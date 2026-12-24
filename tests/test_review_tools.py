@@ -400,6 +400,9 @@ class MechanicalCheckTests(ToolCase):
         out = check(clean(0), clean(1), nothing)
         self.assertEqual((out["ok"], out["seeds"], out["seeds_with_nothing_to_add"]), (True, [0, 1], [1001]))
         self.assertFalse(check(nothing)["ok"])
+        # the other branch had commands, which name things this seed's house lacks: that is not "nothing to add"
+        lost = dict(nothing[0], unmapped=2), None
+        self.assertIn("1001", check(clean(0), clean(1), lost).get("why", ""))
 
     def test_the_checks_generate_a_policy_on_every_seed(self):
         """The battery runs a family on a few seeds; the review check generates the same policies on all of them, and

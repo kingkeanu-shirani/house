@@ -305,6 +305,18 @@ class SupersetTests(unittest.TestCase):
         added = [it["step"] for it in pols[0].items if it.get("tag") == "added"]
         self.assertEqual(added, [{"skill": "use", "action": "lock", "target": "door_1"}])
 
+    def test_a_command_with_no_counterpart_here_is_counted(self):
+        """The skip said the other branch adds nothing, though its commands were only dropped as unmappable."""
+        def skip(leave):
+            _, skips = generate.B8(context([leave, self.pair(door_open=True)[0]]))
+            return [s for s in skips if s["sub"] == "superset" and s["seed"] == 0][0]
+        bare = seed_ctx(seed=0, trace=[{"action": "look", "ok": True, "target": "", "args": {}}])     # no door here
+        bare.branch = "leave"
+        self.assertEqual((skip(bare)["outcome"], skip(bare)["unmapped"]), ("skipped:na", 2))
+        shut = self.pair(door_open=False)[1]
+        shut.baseline["entities"]["door_1"]["locked"] = True
+        self.assertNotIn("unmapped", skip(shut))                # already shut and locked: truly nothing to add
+
     def test_a_close_of_an_open_door_is_added(self):
         pols, _ = self.superset(door_open=True)
         added = [it["step"].get("action") for it in pols[0].items if it.get("tag") == "added"]

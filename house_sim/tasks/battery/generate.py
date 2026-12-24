@@ -1298,7 +1298,7 @@ def B8(c):
                                        "about": _effect_ids(ctx)}, meta={"branch": mine}))
         else:
             skips.append(_skip("B8", "never", ctx.seed, "the seed's reference has no command of its own branch"))
-        merged_items, added, noops = [], 0, 0
+        merged_items, added, noops, unmapped = [], 0, 0, 0
         added_ids = set()
         base = list(ctx.trace)
         for k in keys:
@@ -1316,6 +1316,8 @@ def B8(c):
                     other.append(m)
                     # ids in the new values mapped to this house (its cup's shelf is another one), as the command is
                     changes[id(m)] = [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]
+                elif trace_mod.effectful(e, src.baseline):
+                    unmapped += 1       # it names a thing this house has no counterpart of
             merged = mapping.lcs_merge(base, other, lambda e: mapping.canon(e, ctx.bindings))
             base = [e for e, _ in merged]
             merged_items, cur, detour = [], {}, False
@@ -1349,8 +1351,10 @@ def B8(c):
                                        "budget": c.budget_formula_ok, "about": _effect_ids(ctx)},
                                meta={"branch": mine, "differs": True}))
         else:
-            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no command" + (
-                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "")))
+            skip = _skip("B8", "superset", ctx.seed, "the other branches add no command" + (
+                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "") + (
+                "; {} could not be carried over to this house".format(unmapped) if unmapped else ""))
+            skips.append(dict(skip, unmapped=unmapped) if unmapped else skip)
     return pols, skips
 
 

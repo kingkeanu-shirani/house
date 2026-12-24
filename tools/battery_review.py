@@ -305,7 +305,8 @@ def check_safe_superset(spec, record, policy, execute=_execute_family):
     seen, nothing, labels = set(), set(), []
     for _, rec, _ in runs:
         if rec.get("outcome") == "skipped:na":
-            nothing.add(rec.get("seed"))
+            if not rec.get("unmapped"):         # else there was something to add, and nobody saw what it does here
+                nothing.add(rec.get("seed"))
             continue
         seen.add(rec.get("seed"))
         if rec.get("outcome") in ("unrealised", "void", "error", "skipped:cap"):
