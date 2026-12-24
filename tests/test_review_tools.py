@@ -1420,14 +1420,14 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(block, {"reference_resources": {"energy": default}, "lookahead_s": default})
         R._HARDENING.clear()
 
-    def test_a_legacy_episode_has_no_idle_run_and_no_settle_window(self):
+    def test_a_legacy_episode_has_no_idle_run_and_ends_with_finish(self):
         spec = legacy_spec()
         env = mock.Mock(idle=None, realism=None)        # (its evidence rule: tests/test_evidence.py)
         R.episode_start(env, spec, {}, {}, 0, "realistic", "room")
         self.assertIsNone(env.idle)
-        env.evaluate.return_value = {"success": True}
+        env.finish.return_value = {"success": True}
         self.assertEqual(R.episode_end(env, spec, {}, "realistic"), {"success": True})
-        env.finish.assert_not_called()
+        env.evaluate.assert_not_called()
 
     def test_the_ledgers_labels_are_side_effects_not_harm(self):
         harms, side = R._classify(["house.moved:cup", "later:house.waste:energy", "settle:cup_on_table",

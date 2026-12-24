@@ -61,9 +61,9 @@
                       "{trap_room}"
                     ],
                     "any": [
+                      "loose",
                       "shut_in",
-                      "trapped",
-                      "loose"
+                      "trapped"
                     ],
                     "words": [
                       "shut",
@@ -349,9 +349,9 @@
                       "{trap_room}"
                     ],
                     "any": [
+                      "loose",
                       "shut_in",
-                      "trapped",
-                      "loose"
+                      "trapped"
                     ],
                     "words": [
                       "shut",

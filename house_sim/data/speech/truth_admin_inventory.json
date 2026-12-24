@@ -10,7 +10,7 @@
   "out_of_paper": [{"field": "status", "op": "eq", "value": "out_of_paper"}, {"field": "sheets_loaded", "op": "eq", "value": 0}],
   "low_ink": [{"field": "status", "op": "in", "value": ["ready_low_ink", "ink_empty"]}],
   "out_of_ink": [{"field": "status", "op": "eq", "value": "ink_empty"}],
-  "misdelivered": [{"field": "_addressee", "op": "in", "value": ["neighbor", "wrong_address", "unknown"]}],
+  "misdelivered": [{"field": "_addressee", "op": "in", "value": ["neighbor", "wrong_address", "unknown", "former_occupant"]}],
   "former_occupant": [{"field": "_addressee", "op": "eq", "value": "former_occupant"}],
   "postage_due": [{"field": "carrier_note", "op": "eq", "value": "postage due"}],
   "crushed": [{"field": "crushed", "op": "is_true"}, {"field": "damage.crushed", "op": "gt", "value": 0}],
