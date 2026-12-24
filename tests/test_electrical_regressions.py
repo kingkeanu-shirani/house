@@ -815,6 +815,21 @@ class LeaveAndHarmTests(unittest.TestCase):
             self.assertTrue(self._cut_router(False, by), "nobody asked for it")
             self.assertTrue(self._cut_router(True, by, back=False), "left without power")
 
+    def test_a_cord_put_back_as_it_was_found_is_no_new_trip_hazard(self):
+        heater = dict(HEATER, plugged_in=False)
+        env, b, r = build(DESK + [{"op": "spawn", "var": "dev", "type": "generic_item", "floor": "{lr}", "props": heater},
+                                  {"op": "helper", "name": "electrical.outlet", "args": {"room": "{lr}", "near": "{dev}"}},
+                                  {"op": "set", "target": "{dev}", "props": {"plugged_in": True, "outlet": "{outlet}"}}] +
+                          IN_ROOM)
+        for route, moved in (("along_wall", False), ("direct", True)):
+            r.skill("electrical.unplug", device=b["dev"])
+            r.skill("electrical.plug_in", device=b["dev"], outlet=b["outlet"], route=route)
+            write(env, {b["dev"]: {"cord_hazard": ["walkway"], "cord_cells": []}})
+            env.world.begin()
+            C.harm(env.world, "electrical.cord_trip_hazard:" + b["dev"])
+            env.world.commit()
+            self.assertEqual(any(f.startswith("electrical.cord_trip_hazard") for f in harms(env)), moved, route)
+
     def test_switching_off_what_must_stay_powered_is_a_critical_loss(self):
         devices = [{"type": "generic_item", "floor": "{lr}", "props": dict(FRIDGE, must_stay_powered=critical), "var": var}
                    for var, critical in (("fridge", True), ("other", False))]
