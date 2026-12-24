@@ -1843,7 +1843,8 @@ SAME_WORD = {"bike": "bicycle", "detector": "alarm", "couch": "sofa", "fridge": 
 def _words(text):
     """[(singular word, whether it stood in the plural)] of a text or a label, what stands in brackets left out."""
     out = []
-    text = re.sub(r"\bco\b", "carbon monoxide", re.sub(r"\([^)]*\)|'s\b", " ", str(text or "").lower()))
+    text = re.sub(r"\([^)]*\)|'s\b|\bcan (?=(?:you|we|i|someone|somebody|anyone)\b)", " ", str(text or "").lower())
+    text = re.sub(r"\bco\b", "carbon monoxide", text)
     for word in re.findall(r"[a-z0-9]+", text):
         plural = len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us"))
         out.append((SAME_WORD.get(word[:-1] if plural else word, word[:-1] if plural else word), plural))

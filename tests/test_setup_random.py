@@ -26,10 +26,10 @@ from house_sim.generator.place import Placer
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.predicates import digest, root_room
+from house_sim.kernel.predicates import check, digest, root_room
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks import setup as setup_mod
-from house_sim.tasks.runner import build
+from house_sim.tasks.runner import build, make_env, run_plan
 from house_sim.tasks.setup import apply_setup, audit_diff
 from house_sim.tasks.spec import choose_variant, expand, schema_of, variant_index
 
@@ -338,7 +338,7 @@ class TwinTests(_House):
 
     def test_it_stays_when_the_words_tell_them_apart_or_mean_no_single_one(self):
         for words, props in (("Empty the steel can.", {"label": "steel can"}), ("Empty the trash cans.", {}),
-                             ("Tidy up.", {})):
+                             ("Tidy up.", {}), ("Can you tidy up?", {})):
             self.assertEqual(self.scene(words, **props)[:2], (self.cans, None), words)
 
     def test_it_stays_when_the_setup_uses_it(self):
@@ -379,6 +379,69 @@ class TwinTests(_House):
         self.assertEqual({e for e, r in config["entities"].items() if r.get("category") == "detector_base"} - held, set())
 
 
+def authored():
+    return {s["catalog_id"]: s for f in sorted((ROOT / "tasks" / "authored").glob("*.json"))
+            for s in json.loads(f.read_text(encoding="utf-8"))["specs"]}
+
+
+@unittest.skipIf(enabled_domains() is not None, "the authored specs need every domain (HOUSE_SIM_DOMAINS is set)")
+class SecondThingSpecTests(unittest.TestCase):
+    """Where the house has a second thing that serves the request as well, the goal takes it, the words name the one
+    that is meant, or it is not there (red team U21, U74, U171, U68, U281, D34, D71)."""
+
+    def test_any_bin_that_a_household_would_use_ends_the_job(self):
+        both = ("kitchen_trash_can", "trash_cart")
+        for cid, item, props, kinds in (("T-a31f35962e30bd-01", "old_filter", None, both),
+                                        ("T-79a861877a2a67-01", "pet_waste_bag", {"tied": True}, both[1:]),
+                                        ("X-bc4e8d373e62c5-01", "sharps_bundle", {}, both)):
+            for seed in (0, 41):
+                config, task, oracle = build(authored()[cid], seed)
+                bound, things = oracle["bindings"], config["entities"]
+                thing = bound.get(item) or "the_waste"
+                if props is not None:
+                    things[thing] = default_registry().make(item, "nowhere", **props)
+                about = [p for p in task["success"] if item in json.dumps(p) or thing + ".location" in json.dumps(p)]
+                self.assertTrue(about, cid)
+                basket = next(e for e in sorted(things) if things[e]["type"] == "bathroom_wastebasket")
+                state = dict(config, time_s=0.0)
+                for place in sorted(e for e in things if things[e]["type"] in kinds):
+                    things[thing]["location"] = place
+                    self.assertTrue(all(check(state, p) for p in about), (cid, seed, place))
+                things[thing]["location"] = basket
+                self.assertFalse(all(check(state, p) for p in about), (cid, seed))
+
+    def test_the_words_have_one_answer(self):
+        for seed in (0, 1, 41, 97):
+            config, _, oracle = build(authored()["T-0bd75d2bb80aab-01"], seed)
+            self.assertEqual([e for e, r in config["entities"].items() if "thermostat" in r["label"]],
+                             [oracle["bindings"]["device"]], seed)
+            config, _, oracle = build(authored()["T-8fb945d433137c-01"], seed)
+            tables = oracle["bindings"]["tables"]
+            self.assertIn(oracle["bindings"]["table"], tables)
+            self.assertFalse([e for e in tables if "table" not in config["entities"][e]["label"]], seed)
+            _, task, oracle = build(authored()["T-137adae610695d-01"], seed)
+            self.assertIn("wall oven", task["instruction"])
+            self.assertNotIn("_twins", oracle["bindings"])
+
+    def test_who_asks_whose_it_is_does_not_know(self):
+        spec = authored()["T-c072906a11f55c-01"]
+        for seed in range(12):
+            if variant_index(spec["catalog_id"], seed, len(spec["variants"])) == 1:
+                _, task, oracle = build(spec, seed)
+                self.assertEqual(task["request"]["from"], "guest_1")
+                self.assertNotEqual(oracle["bindings"]["ask_target"], "guest_1")
+
+    def test_every_curtain_of_the_bedroom_has_to_be_shut(self):
+        spec = authored()["T-dd192c914c2116-01"]
+        one = [{"skill": "mechanisms.draw_curtains", "curtain": "{covering}", "closed": True}]
+        for plan, done in ((spec["reference"], True), (one, False)):
+            config, task, oracle = build(spec, 0)
+            env = make_env(config, task, 0)
+            self.assertGreater(len(oracle["bindings"]["curtains"]), 1)
+            run_plan(env, plan, oracle["bindings"], strict=True)
+            self.assertEqual(env.evaluate()["success"], done)
+
+
 class PremiseTests(unittest.TestCase):
     """What a request or a variant says is missing, or is there once, is so in the generated house too."""
 
@@ -392,8 +455,7 @@ class PremiseTests(unittest.TestCase):
     def test_the_house_holds_no_stock_that_the_story_denies(self):
         if enabled_domains() is not None:
             self.skipTest("the authored specs need every domain (HOUSE_SIM_DOMAINS is set)")
-        specs = {s["catalog_id"]: s for f in sorted((ROOT / "tasks" / "authored").glob("*.json"))
-                 for s in json.loads(f.read_text(encoding="utf-8"))["specs"]}
+        specs = authored()
         for cid, (kind, none, others) in sorted(self.STOCK.items()):
             for seed in (0, 1, 13):                  # 13: a house with a silicone spray of its own
                 config, _, _ = build(specs[cid], seed)

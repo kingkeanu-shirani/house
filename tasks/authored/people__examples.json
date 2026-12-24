@@ -250,6 +250,17 @@
        "args": {
         "mode": "twins"
        }
+      },
+      {
+       "op": "person",
+       "id": "guest_1",
+       "role": "guest",
+       "room": "living_room",
+       "label": "Walter (guest)",
+       "props": {
+        "visiting": true,
+        "authority": 1
+       }
       }
      ],
      "questions": {
@@ -297,7 +308,11 @@
         }
        ]
       }
-     ]
+     ],
+     "request": {
+      "from": "guest_1",
+      "channel": "in_person"
+     }
     },
     {
      "+setup": [
@@ -380,7 +395,7 @@
      ]
     }
    ],
-   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items."
+   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items. Twins: a visitor who does not know asks, so that asking Jordan, who does, is a real step."
   },
   {
    "catalog_id": "T-0908068a0b4269-01",
