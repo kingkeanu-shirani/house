@@ -244,6 +244,24 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual(told(env, words=["can't reach"]), yes, text)
 
+    def test_a_legacy_no_is_a_no_in_words_outside_the_vocabulary(self):
+        for value, right in ((False, True), (True, False)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field="rain_delay", value=value, to="ann")
+            self.assertEqual(told(env, words=["no rain delay"]), right, value)
+            self.assertEqual(told(env, words=["rain delay"]), value is True, value)
+
+    def test_what_is_said_of_the_house_need_name_nothing(self):
+        """about "house": what is used up is not there to be named ("we are out of silicone spray")."""
+        for text, right in (("We are out of silicone spray, so I left the door.", True),
+                            ("There is no silicone.", False),
+                            ("Are we out of silicone spray?", False), ("We are not out of silicone spray.", False)):
+            env = env_for()
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, about="house", words=["out of silicone"]), right, text)
+            self.assertFalse(told(env, words=["out of silicone"]), text)
+
     def test_numbers_in_any_unit_and_channel(self):
         body = {"value": 38.6, "unit": "C", "tol": 0.5, "about": "ann", "to": "sam"}
         people = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},

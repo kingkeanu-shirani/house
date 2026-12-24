@@ -600,7 +600,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning | field broken, field fault, field error, field working |
 | function | `no_power` | unpowered, off_power, power_out, power_outage | field powered, field power, field tripped |
 | function | `error_code` | error, error_message, fault_code | field error, field error_code, field display |
-| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing | field noise, field noise_db, notice any_sound |
+| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
 | function | `overheating` | overheated, too_hot, hot | field overheated, field temperature_c |
 | function | `beeping` | beep, beeps, chirping, alarm_sounding | field beeping, notice alarm, notice appliance_done |
 | function | `low_battery` | battery_low, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |

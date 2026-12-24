@@ -188,7 +188,7 @@
   "not_working": {"class": "function", "synonyms": ["broken_down", "doesnt_work", "doesn't_work", "dead", "out_of_order", "faulty", "malfunctioning"], "evidence": [{"field": "broken"}, {"field": "fault"}, {"field": "error"}, {"field": "working"}]},
   "no_power": {"class": "function", "synonyms": ["unpowered", "off_power", "power_out", "power_outage"], "evidence": [{"field": "powered"}, {"field": "power"}, {"field": "tripped"}]},
   "error_code": {"class": "function", "synonyms": ["error", "error_message", "fault_code"], "evidence": [{"field": "error"}, {"field": "error_code"}, {"field": "display"}]},
-  "noisy": {"class": "function", "synonyms": ["loud", "rattling", "grinding", "squeaking", "squeaky", "buzzing"], "evidence": [{"field": "noise"}, {"field": "noise_db"}, {"notice": "any_sound"}]},
+  "noisy": {"class": "function", "synonyms": ["loud", "rattling", "grinding", "squeaking", "squeaky", "buzzing", "clicking", "strange_noise", "odd_noise", "weird_noise", "unusual_noise"], "evidence": [{"field": "noise"}, {"field": "noise_db"}, {"notice": "any_sound"}]},
   "overheating": {"class": "function", "synonyms": ["overheated", "too_hot", "hot"], "evidence": [{"field": "overheated"}, {"field": "temperature_c"}]},
   "beeping": {"class": "function", "synonyms": ["beep", "beeps", "chirping", "alarm_sounding"], "evidence": [{"field": "beeping"}, {"notice": "alarm"}, {"notice": "appliance_done"}]},
   "low_battery": {"class": "function", "synonyms": ["battery_low", "needs_charging", "needs_charge"], "evidence": [{"field": "battery_level"}, {"field": "battery"}, {"field": "low_battery"}, {"field": "led"}, {"notice": "chirp"}]},

@@ -279,7 +279,8 @@ class _Wanted(object):
             return self._number_in(rec)
         if kind == "field":
             value = rec.get("value")
-            text = "" if value in (False, None) else "{} {}".format(rec.get("field"), "" if value is True else value)
+            text = "" if value is None else "no {}".format(rec.get("field")) if value is False else \
+                "{} {}".format(rec.get("field"), "" if value is True else value)
             return bool(self.meanings & _field_says(rec.get("field") or "", value)) or self.in_words(text)
         word = rec.get("issue") or rec.get("issue_raw") or rec.get("state") or rec.get("state_raw")
         found = _meanings(-1 if kind == "none_found" else 1, word or rec.get("of") or "")
@@ -412,7 +413,11 @@ def _clauses_about(state, text, about):
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room it names, and of those the ones the robot has looked
     at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the one it
-    looked at first), or each of them is one of the things."""
+    looked at first), or each of them is one of the things. About "house" is every clause, whatever it names: "we are
+    out of silicone spray" is said of the household, and no such can is left to name."""
+    if "house" in about:
+        yield from ((" ".join(tokens), sign) for tokens, sign in _clauses(text))
+        return
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
         for eid in state.get(table) or {}:
