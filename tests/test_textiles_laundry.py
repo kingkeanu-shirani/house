@@ -1102,6 +1102,17 @@ class IronSteamTests(unittest.TestCase):
         self.assertFalse(ent(env, s["iron"])["on"])
         self.assertIn("iron_left_on", env.evaluate()["failures"])
 
+    def test_an_iron_with_its_plug_pulled_is_off_whatever_its_switch_says(self):
+        for unplug in (True, False):
+            env, s, shirt = self._ironing("dress_shirt")
+            ok(env, "switch_on", s["iron"])
+            ok(env, "wait", seconds=120)
+            if unplug:
+                ok(env, "unplug", s["iron"])
+            ok(env, "place", s["iron"], s["board"], orientation="upright")
+            ok(env, "wait", seconds=1800)
+            self.assertEqual("iron_left_on" in env.evaluate()["failures"], not unplug)
+
     def test_an_iron_somebody_left_on_before_is_not_the_robots(self):
         from house_sim.systems.textiles_laundry.helpers import station
         config, p, s = build()

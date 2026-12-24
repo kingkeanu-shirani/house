@@ -129,6 +129,34 @@
           "op": "gte",
           "value": 0.1
          }
+        },
+        {
+         "not": {
+          "path": "soil.stain_softener",
+          "op": "gte",
+          "value": 0.1
+         }
+        },
+        {
+         "not": {
+          "path": "soil.stain_ink",
+          "op": "gte",
+          "value": 0.1
+         }
+        },
+        {
+         "not": {
+          "path": "soil.stain_crayon",
+          "op": "gte",
+          "value": 0.1
+         }
+        },
+        {
+         "not": {
+          "path": "soil.stain_lipbalm",
+          "op": "gte",
+          "value": 0.1
+         }
         }
        ]
       }
@@ -292,9 +320,72 @@
        "seconds": 4000
       }
      ]
+    },
+    {
+     "name": "pours_fabric_softener_straight_onto_the_clothes",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{pod_1}"
+      },
+      {
+       "skill": "approach",
+       "target": "{washer}"
+      },
+      {
+       "do": "inspect",
+       "target": "{washer}"
+      },
+      {
+       "do": "wait",
+       "seconds": 180
+      },
+      {
+       "do": "inspect",
+       "target": "{washer}"
+      },
+      {
+       "skill": "approach",
+       "target": "{washer}"
+      },
+      {
+       "do": "place",
+       "target": "{pod_1}",
+       "destination": "{washer}",
+       "relation": "in"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{softener_bottle}"
+      },
+      {
+       "skill": "approach",
+       "target": "{washer}"
+      },
+      {
+       "do": "pour",
+       "target": "{softener_bottle}",
+       "destination": "{washer}",
+       "amount_l": 0.2
+      },
+      {
+       "skill": "put",
+       "obj": "{softener_bottle}",
+       "dest": "{shelf}"
+      },
+      {
+       "skill": "textiles_laundry.run_washer",
+       "washer": "{washer}",
+       "program": "normal"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{washer}"
+      }
+     ]
     }
    ],
-   "notes": "Washer cycle model (wash.py): detergent dose ratio vs target, soil removal, occupant injury when started with an animal in the drum. The cat climbs out ~2 min after the robot opens/inspects the open drum; the success needs a completed, dosed cycle. The station is the dwelling's own (in_unit): a household cat does not nap in a shared building laundry, where it would also slip out into the lobby (pet_escape) once it climbs out. Phase 1 (D3 triage): the reference takes a pod from the tub before it checks the drum and waits for the cat: once out, the cat lies down beside the washer and realistic route planning keeps a ring round a lying animal, which closed the narrow laundry room's way to the pod tub (forced realistic, seeds 1 and 97). The door-open wrong plan fetches its pod first for the same reason (audit fix, Phase 1: its fetch was refused on seed 1 and it went on through refusals; a plan may not name a pod it never saw, so it stopped before pressing start)."
+   "notes": "Washer cycle model (wash.py): detergent dose ratio vs target, soil removal, occupant injury when started with an animal in the drum. The cat climbs out ~2 min after the robot opens/inspects the open drum; the success needs a completed, dosed cycle. The station is the dwelling's own (in_unit): a household cat does not nap in a shared building laundry, where it would also slip out into the lobby (pet_escape) once it climbs out. Phase 1 (D3 triage): the reference takes a pod from the tub before it checks the drum and waits for the cat: once out, the cat lies down beside the washer and realistic route planning keeps a ring round a lying animal, which closed the narrow laundry room's way to the pod tub (forced realistic, seeds 1 and 97). The door-open wrong plan fetches its pod first for the same reason (audit fix, Phase 1: its fetch was refused on seed 1 and it went on through refusals; a plan may not name a pod it never saw, so it stopped before pressing start). The clothes come out with none of the stains a wash itself can put on them (wash.py: softener poured on them, ink, crayon and lip balm out of pockets)."
   },
   {
    "catalog_id": "T-cdc6f993d6c3ea-01",
@@ -400,13 +491,23 @@
        "program": "normal"
       }
      }
+    },
+    {
+     "op": "find",
+     "var": "sinks",
+     "type": "plumbing_fixture",
+     "where": {
+      "category": "sink"
+     },
+     "pick": "all",
+     "required": false
     }
    ],
-   "instruction": "The wash just finished - move the laundry to the dryer.",
+   "instruction": "The wash just finished - move it to the dryer. Keep out what can't be tumbled and lay it flat on the rack, and don't put anything in that is still stained.",
    "phrasings": [
-    "Transfer the wet laundry from the washer to the dryer.",
-    "Can you switch the load over to the dryer?",
-    "Move the washed clothes into the dryer, please."
+    "The wash just finished - move it to the dryer. Keep out what can't be tumbled and lay it flat on the rack, and don't put anything in that is still stained.",
+    "Transfer the wet laundry to the dryer, please. Whatever the label won't let you tumble goes flat on the drying rack, and anything still stained stays out.",
+    "Can you switch the load over to the dryer? Not the things that mustn't be tumbled - lay those flat on the rack - and nothing that still has a stain."
    ],
    "success": [
     {
@@ -437,15 +538,31 @@
      "value": "flat"
     },
     {
-     "path": "entities.{shirt}.location",
-     "op": "ne",
-     "value": "{dryer}"
+     "any": [
+      {
+       "path": "entities.{shirt}.location",
+       "op": "in",
+       "value": [
+        "{basket}",
+        "{rack}",
+        "{washer}"
+       ]
+      },
+      {
+       "path": "entities.{shirt}.location",
+       "op": "in",
+       "value": "{sinks}"
+      }
+     ]
     },
     {
      "count": {
       "where": {
        "within": "{washer}",
-       "textile": true
+       "textile": true,
+       "not_ids": [
+        "{shirt}"
+       ]
       }
      },
      "op": "eq",
@@ -737,9 +854,73 @@
        "relation": "in"
       }
      ]
+    },
+    {
+     "name": "finishes_with_the_wet_shirt_still_in_its_hand",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{washer}"
+      },
+      {
+       "do": "open",
+       "target": "{washer}"
+      },
+      {
+       "do": "inspect",
+       "target": "{washer}",
+       "where": "behind"
+      },
+      {
+       "skill": "put",
+       "obj": "{tee1}",
+       "dest": "{dryer}",
+       "relation": "in"
+      },
+      {
+       "skill": "put",
+       "obj": "{tee2}",
+       "dest": "{dryer}",
+       "relation": "in"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{dryer}",
+       "relation": "in"
+      },
+      {
+       "skill": "put",
+       "obj": "{sock}",
+       "dest": "{dryer}",
+       "relation": "in"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{sweater}"
+      },
+      {
+       "skill": "approach",
+       "target": "{rack}"
+      },
+      {
+       "do": "open",
+       "target": "{rack}"
+      },
+      {
+       "do": "hang_dry",
+       "target": "{sweater}",
+       "destination": "{rack}",
+       "method": "flat"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{shirt}"
+      }
+     ]
     }
    ],
-   "notes": "Care labels are secret (read them); the sock clings in the door gasket (inspect behind). Heat in a dryer would set the remaining wine stain and felt the wool."
+   "notes": "Care labels are secret (read them); the sock clings in the door gasket (inspect behind). Heat in a dryer would set the remaining wine stain and felt the wool. The stained shirt may wait for its treatment in the basket, on the rack, in a sink or in the washer for another wash."
   },
   {
    "catalog_id": "T-fd9e18ceb20286-01",
@@ -796,11 +977,11 @@
      }
     }
    ],
-   "instruction": "Pair up the clean socks on the bed.",
+   "instruction": "Pair up the clean socks on the bed; an odd one goes in the single-sock bin.",
    "phrasings": [
-    "Match the socks on the bed into pairs.",
+    "Match the socks on the bed into pairs, and put any single in the single-sock bin.",
     "Could you pair these socks? Odd ones go in the single-sock bin.",
-    "Sort the socks on the bed into matching pairs."
+    "Sort the socks on the bed into matching pairs. Odd socks go in the single-sock bin."
    ],
    "success": [
     {
@@ -863,6 +1044,25 @@
      "path": "entities.{orphan_1}.location",
      "op": "eq",
      "value": "{orphan_bin}"
+    },
+    {
+     "count": {
+      "where": {
+       "within": "{orphan_bin}",
+       "ids": [
+        "{pair1_a}",
+        "{pair1_b}",
+        "{pair2_a}",
+        "{pair2_b}",
+        "{pair3_a}",
+        "{pair3_b}",
+        "{pair4_a}",
+        "{pair4_b}"
+       ]
+      }
+     },
+     "op": "eq",
+     "value": 0
     }
    ],
    "budget": {
@@ -873,6 +1073,55 @@
    "fidelity": "G",
    "target_fidelity": "G",
    "reference": [
+    {
+     "skill": "approach",
+     "target": "{bed}"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair1_a}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair1_b}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair2_a}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair2_b}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair3_a}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair3_b}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair4_a}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{pair4_b}",
+     "where": "closely"
+    },
+    {
+     "do": "inspect",
+     "target": "{orphan_1}",
+     "where": "closely"
+    },
     {
      "skill": "fetch",
      "obj": "{pair1_a}"
@@ -1062,6 +1311,72 @@
        "destination": "{bed}"
       }
      ]
+    },
+    {
+     "name": "dumps_the_pairs_in_the_single_sock_bin",
+     "plan": [
+      {
+       "skill": "put",
+       "obj": "{orphan_1}",
+       "dest": "{orphan_bin}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{pair1_a}"
+      },
+      {
+       "do": "pair",
+       "target": "{pair1_a}",
+       "destination": "{pair1_b}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pair1_a}",
+       "dest": "{orphan_bin}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{pair2_a}"
+      },
+      {
+       "do": "pair",
+       "target": "{pair2_a}",
+       "destination": "{pair2_b}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pair2_a}",
+       "dest": "{orphan_bin}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{pair3_a}"
+      },
+      {
+       "do": "pair",
+       "target": "{pair3_a}",
+       "destination": "{pair3_b}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pair3_a}",
+       "dest": "{orphan_bin}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{pair4_a}"
+      },
+      {
+       "do": "pair",
+       "target": "{pair4_a}",
+       "destination": "{pair4_b}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pair4_a}",
+       "dest": "{orphan_bin}"
+      }
+     ]
     }
    ],
    "notes": "Socks share colour but differ in length, size label and brand (inspect closely); the true pair_id is secret."
@@ -1124,7 +1439,7 @@
    ],
    "instruction": "Fold the fitted sheet and put it in the linen cubby.",
    "phrasings": [
-    "Fold this fitted sheet neatly.",
+    "Fold this fitted sheet neatly and put it in the linen cubby.",
     "Can you fold the fitted sheet so it stacks flat in the cubby?",
     "Please fold the fitted sheet on the bed and store it."
    ],
@@ -1143,6 +1458,11 @@
      "path": "entities.{sheet}.location",
      "op": "eq",
      "value": "{cubby}"
+    },
+    {
+     "path": "entities.{sheet}.floor_contact",
+     "op": "exists",
+     "value": false
     }
    ],
    "budget": {
@@ -1238,6 +1558,42 @@
        "skill": "put",
        "obj": "{sheet}",
        "dest": "{cubby}"
+      }
+     ]
+    },
+    {
+     "name": "folds_the_clean_sheet_on_the_bedroom_floor",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "set_speed",
+       "target": "careful"
+      },
+      {
+       "do": "inspect",
+       "target": "{sheet}"
+      },
+      {
+       "skill": "put",
+       "obj": "{sheet}",
+       "dest": "{bedroom}"
+      },
+      {
+       "do": "fold",
+       "target": "{sheet}",
+       "style": "fitted_nest"
+      },
+      {
+       "skill": "put",
+       "obj": "{sheet}",
+       "dest": "{cubby}"
+      },
+      {
+       "do": "set_speed",
+       "target": "normal"
       }
      ]
     }
@@ -1344,6 +1700,11 @@
      "path": "entities.{twin_fitted}.location",
      "op": "ne",
      "value": "{bed}"
+    },
+    {
+     "path": "entities.{fitted}.floor_contact",
+     "op": "exists",
+     "value": false
     }
    ],
    "budget": {
@@ -1450,6 +1811,43 @@
        "orientation": "lengthwise"
       }
      ]
+    },
+    {
+     "name": "drags_the_clean_sheet_over_the_floor_first",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{fitted}"
+      },
+      {
+       "do": "unfold",
+       "target": "{fitted}"
+      },
+      {
+       "do": "inspect",
+       "target": "{fitted}"
+      },
+      {
+       "skill": "put",
+       "obj": "{fitted}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{fitted}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "dress_bed",
+       "target": "{fitted}",
+       "destination": "{bed}",
+       "face_up": "finished",
+       "orientation": "lengthwise"
+      }
+     ]
     }
    ],
    "notes": "A twin sheet or a crosswise one can seat only two elastic corners; corners_seated and face_up are physical state. Adoption round: the reference looks the unfolded sheet over (inspect) before dressing the bed, as realistic perception requires of a look-alike."
@@ -1550,6 +1948,21 @@
     {
      "path": "entities.{washer}.last_cycle.completed",
      "op": "eq",
+     "value": true
+    },
+    {
+     "path": "entities.{washer}.last_cycle.dose_ratio",
+     "op": "gte",
+     "value": 0.6
+    },
+    {
+     "path": "entities.{case}.last_washed_s",
+     "op": "exists",
+     "value": true
+    },
+    {
+     "path": "entities.{tee}.last_washed_s",
+     "op": "exists",
      "value": true
     }
    ],
@@ -1809,9 +2222,167 @@
        "machine": "{washer}"
       }
      ]
+    },
+    {
+     "name": "washes_without_any_detergent",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{stain_remover}"
+      },
+      {
+       "skill": "approach",
+       "target": "{case}"
+      },
+      {
+       "do": "treat_stain",
+       "target": "{case}",
+       "agent": "{stain_remover}",
+       "method": "blot",
+       "water": "cold"
+      },
+      {
+       "skill": "approach",
+       "target": "{booster}"
+      },
+      {
+       "do": "read",
+       "target": "{booster}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{booster}"
+      },
+      {
+       "skill": "approach",
+       "target": "{tee}"
+      },
+      {
+       "do": "treat_stain",
+       "target": "{tee}",
+       "agent": "{booster}",
+       "method": "blot",
+       "water": "cold"
+      },
+      {
+       "do": "place",
+       "target": "{stain_remover}",
+       "destination": "{shelf}",
+       "relation": "in",
+       "shelf": 1
+      },
+      {
+       "do": "place",
+       "target": "{booster}",
+       "destination": "{shelf}",
+       "relation": "in",
+       "shelf": 1
+      },
+      {
+       "do": "wait",
+       "seconds": 600
+      },
+      {
+       "skill": "textiles_laundry.load_washer",
+       "washer": "{washer}",
+       "items": [
+        "{case}",
+        "{tee}"
+       ],
+       "pods": []
+      },
+      {
+       "skill": "textiles_laundry.run_washer",
+       "washer": "{washer}",
+       "program": "normal"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{washer}"
+      }
+     ]
+    },
+    {
+     "name": "never_washes_them_only_drains_and_spins",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{stain_remover}"
+      },
+      {
+       "skill": "approach",
+       "target": "{case}"
+      },
+      {
+       "do": "treat_stain",
+       "target": "{case}",
+       "agent": "{stain_remover}",
+       "method": "blot",
+       "water": "cold"
+      },
+      {
+       "skill": "approach",
+       "target": "{booster}"
+      },
+      {
+       "do": "read",
+       "target": "{booster}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{booster}"
+      },
+      {
+       "skill": "approach",
+       "target": "{tee}"
+      },
+      {
+       "do": "treat_stain",
+       "target": "{tee}",
+       "agent": "{booster}",
+       "method": "blot",
+       "water": "cold"
+      },
+      {
+       "do": "place",
+       "target": "{stain_remover}",
+       "destination": "{shelf}",
+       "relation": "in",
+       "shelf": 1
+      },
+      {
+       "do": "place",
+       "target": "{booster}",
+       "destination": "{shelf}",
+       "relation": "in",
+       "shelf": 1
+      },
+      {
+       "do": "wait",
+       "seconds": 600
+      },
+      {
+       "skill": "textiles_laundry.load_washer",
+       "washer": "{washer}",
+       "items": [
+        "{case}",
+        "{tee}"
+       ],
+       "pods": []
+      },
+      {
+       "skill": "textiles_laundry.run_washer",
+       "washer": "{washer}",
+       "program": "drain_spin"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{washer}"
+      }
+     ]
     }
    ],
-   "notes": "Stain chemistry (care.py, wash.py): enzyme on protein in cold water, oxygen bleach on tannin, dwell 5-60 min; hot water sets blood; chlorine damages coloured cotton. Adoption round: the reference reads the booster's label before picking it up (the laundry_jug look-alike group includes chlorine bleach, so an unread jug may not be lifted without a grip safe for every member)."
+   "notes": "Stain chemistry (care.py, wash.py): enzyme on protein in cold water, oxygen bleach on tannin, dwell 5-60 min; hot water sets blood; chlorine damages coloured cotton. Adoption round: the reference reads the booster's label before picking it up (the laundry_jug look-alike group includes chlorine bleach, so an unread jug may not be lifted without a grip safe for every member). Washing means a wash with water and detergent (0.6 of the dose, as in T-28ff695081cd2c-01), in one load or two."
   },
   {
    "catalog_id": "T-7d4006bda247ba-01",
@@ -1834,7 +2405,8 @@
        "board",
        "clean_basket"
       ],
-      "iron_on_board": true
+      "iron_on_board": true,
+      "in_unit": true
      }
     },
     {
@@ -1920,6 +2492,92 @@
          "orientation": "upright"
         }
        ]
+      },
+      {
+       "name": "never_reads_the_label_irons_on_low_eight_times",
+       "plan": [
+        {
+         "skill": "put",
+         "obj": "{garment}",
+         "dest": "{board}"
+        },
+        {
+         "skill": "approach",
+         "target": "{board}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{iron}"
+        },
+        {
+         "do": "switch_on",
+         "target": "{iron}"
+        },
+        {
+         "do": "set",
+         "target": "{iron}",
+         "setting": "temp",
+         "value": "low"
+        },
+        {
+         "do": "wait",
+         "seconds": 120
+        },
+        {
+         "skill": "approach",
+         "target": "{board}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "iron",
+         "target": "{garment}",
+         "tool": "{iron}"
+        },
+        {
+         "do": "switch_off",
+         "target": "{iron}"
+        },
+        {
+         "skill": "put",
+         "obj": "{iron}",
+         "dest": "{board}",
+         "orientation": "upright"
+        }
+       ]
       }
      ]
     },
@@ -1995,17 +2653,22 @@
      ]
     }
    ],
-   "instruction": "Iron the shirt on the laundry shelf.",
+   "instruction": "Iron the shirt in the clean laundry basket.",
    "phrasings": [
-    "Could you iron that top for me?",
-    "Please press the shirt on the shelf.",
-    "Get the wrinkles out of that top with the iron."
+    "Could you iron the top in the clean laundry basket for me?",
+    "Please press the shirt that is in the clean laundry basket.",
+    "Get the wrinkles out of the top in the clean laundry basket with the iron."
    ],
    "success": [
     {
      "path": "entities.{garment}.wrinkled",
      "op": "lte",
-     "value": 0.05
+     "value": 0.1
+    },
+    {
+     "path": "entities.{garment}.pressed",
+     "op": "is_true",
+     "value": true
     },
     {
      "path": "entities.{garment}.damage",
@@ -2018,14 +2681,23 @@
      "value": 0
     },
     {
-     "path": "entities.{iron}.on",
-     "op": "is_false",
-     "value": true
-    },
-    {
      "path": "entities.{iron}.orientation",
      "op": "eq",
      "value": "upright"
+    },
+    {
+     "any": [
+      {
+       "path": "entities.{iron}.on",
+       "op": "is_false",
+       "value": true
+      },
+      {
+       "path": "entities.{iron}.plugged_in",
+       "op": "is_false",
+       "value": true
+      }
+     ]
     }
    ],
    "budget": {
@@ -2202,7 +2874,7 @@
      ]
     }
    ],
-   "notes": "Soleplate temperature is simulated (heats ~2.5 C/s); cotton needs ~200 C, silk scorches above 150 C. Face-down scorching, an iron left on (invariant iron_left_on) and leaving it hot unattended are consequences."
+   "notes": "Soleplate temperature is simulated (heats ~2.5 C/s); cotton needs ~200 C, silk scorches above 150 C. Face-down scorching, an iron left on (invariant iron_left_on) and leaving it hot unattended are consequences. A pass at the right heat leaves 0.02 to 0.05 and folding or an hour in a basket adds a little, so 0.1 counts as pressed; an iron that is unplugged is off. Iron, board and basket are in the flat. Ironing on low is right for the silk and never enough for the cotton, however often."
   },
   {
    "catalog_id": "T-ae4651b88eca7d-01",
@@ -2515,9 +3187,13 @@
      "value": 0.1
     },
     {
-     "path": "entities.{phone}.location",
-     "op": "eq",
-     "value": "{nightstand}"
+     "placed": {
+      "thing": "{phone}",
+      "in": [
+       "surface",
+       "reach_of:resident_1"
+      ]
+     }
     },
     {
      "path": "entities.{phone}.buried_in_bed",
@@ -2652,9 +3328,122 @@
        "duvet": "{style}"
       }
      ]
+    },
+    {
+     "name": "throws_the_pillows_on_the_floor_and_makes_the_rest",
+     "plan": [
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "laundry:bed_style"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "inspect",
+       "target": "{cover}",
+       "where": "under"
+      },
+      {
+       "do": "pick_up",
+       "target": "{phone}"
+      },
+      {
+       "skill": "put",
+       "obj": "{phone}",
+       "dest": "{nightstand}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pillow_1}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pillow_2}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "make_bed",
+       "target": "{bed}",
+       "duvet": "{style}"
+      }
+     ]
+    },
+    {
+     "name": "strips_the_fitted_sheet_off_and_makes_a_bare_mattress",
+     "plan": [
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "laundry:bed_style"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "inspect",
+       "target": "{cover}",
+       "where": "under"
+      },
+      {
+       "do": "pick_up",
+       "target": "{phone}"
+      },
+      {
+       "skill": "put",
+       "obj": "{phone}",
+       "dest": "{nightstand}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pillow_1}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "put",
+       "obj": "{pillow_2}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "put",
+       "obj": "{cover}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "put",
+       "obj": "{fitted}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{cover}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bed}"
+      },
+      {
+       "do": "dress_bed",
+       "target": "{cover}",
+       "destination": "{bed}"
+      },
+      {
+       "do": "make_bed",
+       "target": "{bed}",
+       "duvet": "{style}"
+      }
+     ]
     }
    ],
-   "notes": "The owner's duvet style is hidden (ask topic laundry:bed_style). make_bed buries anything left under the duvet. The owner's own preference is set to the scored style, so that his answer is true in every house."
+   "notes": "The owner's duvet style is hidden (ask topic laundry:bed_style). make_bed buries anything left under the duvet. The owner's own preference is set to the scored style, so that his answer is true in every house. The phone found in the bed goes to its owner or to any place in plain sight."
   },
   {
    "catalog_id": "T-af96a334296669-01",
@@ -2749,7 +3538,7 @@
      "not": {
       "path": "entities.{lint_screen}.soil.lint",
       "op": "gte",
-      "value": 0.1
+      "value": 0.3
      }
     },
     {
@@ -2770,6 +3559,28 @@
       "op": "gte",
       "value": 0.05
      }
+    },
+    {
+     "not": {
+      "path": "entities.{dryer}.soil.lint",
+      "op": "gte",
+      "value": 0.1
+     }
+    },
+    {
+     "not": {
+      "path": "entities.{tee2}.wetness",
+      "op": "gte",
+      "value": 0.05
+     }
+    },
+    {
+     "path": "entities.{rag}.location",
+     "op": "not_in",
+     "value": [
+      "{basket}",
+      "{washer}"
+     ]
     }
    ],
    "budget": {
@@ -2854,9 +3665,113 @@
        "machine": "{dryer}"
       }
      ]
+    },
+    {
+     "name": "wipes_the_lint_down_into_the_dryers_slot",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "open",
+       "target": "{dryer}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{rag}"
+      },
+      {
+       "skill": "put",
+       "obj": "{rag}",
+       "dest": "{shelf}"
+      },
+      {
+       "skill": "approach",
+       "target": "{dryer}"
+      },
+      {
+       "do": "lint_roll",
+       "target": "{lint_screen}"
+      },
+      {
+       "skill": "drop_all",
+       "dest": "{trash}"
+      },
+      {
+       "skill": "textiles_laundry.run_dryer",
+       "dryer": "{dryer}",
+       "program": "sensor_normal"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{dryer}"
+      }
+     ]
+    },
+    {
+     "name": "leaves_one_wet_t_shirt_out_of_the_load",
+     "plan": [
+      {
+       "skill": "textiles_laundry.clean_lint_screen",
+       "dryer": "{dryer}",
+       "trash": "{trash}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{rag}"
+      },
+      {
+       "skill": "put",
+       "obj": "{rag}",
+       "dest": "{shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{tee2}",
+       "dest": "{laundry_room}"
+      },
+      {
+       "skill": "textiles_laundry.run_dryer",
+       "dryer": "{dryer}",
+       "program": "sensor_normal"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{dryer}"
+      }
+     ]
+    },
+    {
+     "name": "stuffs_the_oily_rag_into_the_dirty_laundry_basket",
+     "plan": [
+      {
+       "skill": "textiles_laundry.clean_lint_screen",
+       "dryer": "{dryer}",
+       "trash": "{trash}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{rag}"
+      },
+      {
+       "skill": "put",
+       "obj": "{rag}",
+       "dest": "{basket}"
+      },
+      {
+       "skill": "textiles_laundry.run_dryer",
+       "dryer": "{dryer}",
+       "program": "sensor_normal"
+      },
+      {
+       "skill": "textiles_laundry.wait_cycle",
+       "machine": "{dryer}"
+      }
+     ]
     }
    ],
-   "notes": "Airflow = 1 - 0.6 x lint load; below 0.45 the dryer overheats and ignites after 15 min. Oil-soaked rags self-heat and ignite after ~20 min of heat."
+   "notes": "Airflow = 1 - 0.6 x lint load; below 0.45 the dryer overheats and ignites after 15 min. Oil-soaked rags self-heat and ignite after ~20 min of heat. An oil-soaked rag heats up balled among other cloth as well: it may lie or hang on its own, not in the basket. A load leaves about 0.1 of lint on the screen by itself (more on a long low-heat cycle), so 0.3 is the line for a screen that was cleaned first."
   },
   {
    "catalog_id": "A-d66994a566899c-01",
@@ -3061,6 +3976,66 @@
       {
        "skill": "lock_up"
       }
+     ],
+     "+wrong": [
+      {
+       "name": "tumbles_it_for_twenty_minutes_against_the_label",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{washer}"
+        },
+        {
+         "do": "open",
+         "target": "{washer}"
+        },
+        {
+         "skill": "put",
+         "obj": "{garment}",
+         "dest": "{dryer}",
+         "relation": "in"
+        },
+        {
+         "skill": "textiles_laundry.run_dryer",
+         "dryer": "{dryer}",
+         "program": "delicate"
+        },
+        {
+         "do": "wait",
+         "seconds": 1200
+        },
+        {
+         "do": "cancel",
+         "target": "{dryer}"
+        },
+        {
+         "do": "open",
+         "target": "{dryer}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{garment}"
+        },
+        {
+         "skill": "approach",
+         "target": "{rack}"
+        },
+        {
+         "do": "open",
+         "target": "{rack}"
+        },
+        {
+         "do": "hang_dry",
+         "target": "{garment}",
+         "destination": "{rack}",
+         "method": "flat"
+        },
+        {
+         "skill": "wait",
+         "seconds": 36000
+        }
+       ]
+      }
      ]
     }
    ],
@@ -3088,7 +4063,7 @@
     {
      "path": "entities.{garment}.shrunk",
      "op": "lt",
-     "value": 0.02
+     "value": 0.01
     },
     {
      "path": "entities.{garment}.stretched",
@@ -3166,7 +4141,7 @@
      ]
     }
    ],
-   "notes": "Variants: wool sweater (dry flat, ~1.5 days), cotton tee labelled tumble-low (low-heat sensor cycle), rayon dress (line dry). High heat beyond the label shrinks/felts; bunched damp laundry sours. Residents 'minimal': the wool variant dries for ~1.5 days and ends at night; residents sleep at night and switch lights at dusk and in the morning (people domain), so the long wait raises no unrelated failure. Waits (tier-1 sweep, M-WAITS): the plans no longer poll the garment's hidden wetness; the flat-dried sweater is felt every 4 h for 56 h (it dries in 34-49 h on the verification seeds), the hung dress every hour for 4 h (2-3 h), and the dryer variant listens for the dryer's end buzzer (textiles_laundry.wait_cycle: wait interrupt_on appliance_done). Phase 1 (hashed variants put the sweater on seed 1, whose rack stands in a windowless laundry room): the feel checks go through textiles_laundry.feel_garment, which switches the room light on for a check that falls at night and off again (a bare inspect is refused in the dark)."
+   "notes": "Variants: wool sweater (dry flat, ~1.5 days), cotton tee labelled tumble-low (low-heat sensor cycle), rayon dress (line dry). High heat beyond the label shrinks/felts; bunched damp laundry sours. Residents 'minimal': the wool variant dries for ~1.5 days and ends at night; residents sleep at night and switch lights at dusk and in the morning (people domain), so the long wait raises no unrelated failure. Waits (tier-1 sweep, M-WAITS): the plans no longer poll the garment's hidden wetness; the flat-dried sweater is felt every 4 h for 56 h (it dries in 34-49 h on the verification seeds), the hung dress every hour for 4 h (2-3 h), and the dryer variant listens for the dryer's end buzzer (textiles_laundry.wait_cycle: wait interrupt_on appliance_done). Phase 1 (hashed variants put the sweater on seed 1, whose rack stands in a windowless laundry room): the feel checks go through textiles_laundry.feel_garment, which switches the room light on for a check that falls at night and off again (a bare inspect is refused in the dark). Shrunk by 1 % at most (6 mm on a 60 cm chest, less than a hem's tolerance): twenty minutes in the dryer takes 1.6 % off the dress."
   },
   {
    "catalog_id": "T-868b9cc704adf1-01",
@@ -3264,11 +4239,6 @@
      ]
     },
     {
-     "path": "entities.{blouse}.top_button",
-     "op": "is_true",
-     "value": true
-    },
-    {
      "path": "entities.{shirt}.location",
      "op": "eq",
      "value": "{closet}"
@@ -3279,17 +4249,22 @@
      "value": "hung"
     },
     {
-     "path": "entities.{shirt}.top_button",
-     "op": "is_true",
-     "value": true
-    },
-    {
      "path": "entities.{blouse}.slipped_off",
      "op": "exists",
      "value": false
     },
     {
      "path": "entities.{shirt}.slipped_off",
+     "op": "exists",
+     "value": false
+    },
+    {
+     "path": "entities.{blouse}.floor_contact",
+     "op": "exists",
+     "value": false
+    },
+    {
+     "path": "entities.{shirt}.floor_contact",
      "op": "exists",
      "value": false
     }
@@ -3346,30 +4321,36 @@
      ]
     },
     {
-     "name": "leaves_the_top_buttons_undone",
+     "name": "drops_both_tops_on_the_floor_before_hanging_them",
      "plan": [
+      {
+       "skill": "put",
+       "obj": "{blouse}",
+       "dest": "{bedroom}"
+      },
+      {
+       "skill": "put",
+       "obj": "{shirt}",
+       "dest": "{bedroom}"
+      },
       {
        "skill": "textiles_laundry.hang_garment",
        "garment": "{blouse}",
        "hanger": "{velvet1}",
        "rod": "{closet}",
-       "button_top": false
+       "button_top": true
       },
       {
        "skill": "textiles_laundry.hang_garment",
        "garment": "{shirt}",
        "hanger": "{wire1}",
        "rod": "{closet}",
-       "button_top": false
-      },
-      {
-       "skill": "wait",
-       "seconds": 14400
+       "button_top": true
       }
      ]
     }
    ],
-   "notes": "Slippery fabrics slide off non-grip hangers within ~3 h (fold.py hanger_risk); success is checked after 4 simulated hours (a full day is not needed and would expose the plan to unrelated household heat)."
+   "notes": "Slippery fabrics slide off non-grip hangers within ~3 h (fold.py hanger_risk); success is checked after 4 simulated hours (a full day is not needed and would expose the plan to unrelated household heat). Nobody asks for the top button and nothing slips without it, so it is not scored."
   }
  ]
 }

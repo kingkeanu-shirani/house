@@ -16,6 +16,7 @@ from house_sim.kernel.errors import SpecError  # noqa: E402
 from house_sim.systems.textiles_laundry import helpers as H  # noqa: E402
 from house_sim.systems.textiles_laundry import model as M  # noqa: E402
 from house_sim.systems.textiles_laundry import physical as P  # noqa: E402
+from house_sim.systems.textiles_laundry.dry import _airflow  # noqa: E402
 from house_sim.systems.textiles_laundry.furnish import dress_bed  # noqa: E402
 from house_sim.tasks import runner as R  # noqa: E402
 from tests import test_textiles_laundry as T  # noqa: E402
@@ -315,6 +316,18 @@ class WashIntegrityTests(unittest.TestCase):
 
 
 class DryingIntegrityTests(unittest.TestCase):
+    def test_lint_brushed_into_the_slot_blocks_the_air_like_lint_on_the_screen(self):
+        air = {}
+        for where in ("nowhere", "screen", "slot"):
+            config, p, s = build()
+            if where != "nowhere":
+                eid = s["dryer"] if where == "slot" else config["entities"][s["dryer"]]["slots"]["lint_screen"]["item"]
+                config["entities"][eid]["soil"] = {"lint": 0.95}
+            env = env_of(config)
+            air[where] = _airflow(env.world, ent(env, s["dryer"]), {})
+        self.assertLess(max(air["slot"], air["screen"]), 0.45)          # where the dryer overheats
+        self.assertGreater(air["nowhere"], 0.8)
+
     def test_only_garments_that_must_dry_flat_stretch_on_a_rack(self):
         for kind, stretches in (("t_shirt", False), ("athletic_shirt", False), ("leggings", False),
                                 ("polo_shirt", False), ("hoodie", False), ("sweater", True),

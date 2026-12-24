@@ -146,6 +146,7 @@ def dryer_start(w, eid):
 
 def _airflow(w, rec, cycle):
     airflow = float(rec.get("vent_airflow", 1.0))
+    airflow *= max(0.05, 1.0 - 0.6 * M.soil_level(rec, "lint"))         # lint brushed down into the slot blocks it too
     screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
     if screen and w.has(screen):
         srec = w.ent(screen)

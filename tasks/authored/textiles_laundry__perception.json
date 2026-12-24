@@ -230,11 +230,11 @@
      ]
     }
    ],
-   "instruction": "Find the matching sock for the one on the bed.",
+   "instruction": "Find the matching sock for the one on the bed and pair them up.",
    "phrasings": [
-    "Find the matching sock.",
+    "Find the matching sock and pair it with the one on the bed.",
     "There's a sock on the bed - can you find its partner in the sock basket and pair them up?",
-    "Match up that lonely sock on the bed, would you?"
+    "Match up that lonely sock on the bed with its partner, would you?"
    ],
    "success": [
     {

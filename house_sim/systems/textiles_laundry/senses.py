@@ -425,7 +425,7 @@ def iron_left_on(state, baseline, world=None):
             continue
         if rec.get("auto_off_tripped") and rec["auto_off_tripped"] != before.get("auto_off_tripped"):
             return "iron_left_on"       # so long that its own cut-out had to switch it off
-        if not rec.get("on"):
+        if not rec.get("on") or rec.get("plug_required") and not rec.get("plugged_in"):     # unplugged is off as well
             continue
         if eid in held:
             continue
