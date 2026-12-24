@@ -618,6 +618,19 @@ class PurifierTests(unittest.TestCase):
         h.c["rooms"]["bedroom"]["pm25"] = 30.0
         return h
 
+    def test_unplugged_or_switched_off_is_safe_as_the_label_says(self):
+        """D130: "Unplug or switch off before opening"; the slot refused an unplugged purifier whose switch was on."""
+        for made_safe in ("unplug", "switch_off", None):
+            env = self.house().env()
+            go_to(self, env, "bedroom")
+            near(self, env, "purifier")
+            if made_safe:
+                ok(self, env.step(made_safe, "purifier"))
+            ok(self, env.step("open_cover", "purifier"))
+            taken = env.step("uninstall", "purifier", slot="cartridge")
+            self.assertEqual(taken["ok"], made_safe is not None, (made_safe, taken["message"]))
+        self.assertIn("unplug it", taken["message"].lower())
+
     def test_cartridge_swap_restores_cadr_reset_alone_does_not(self):
         env = self.house().env()
         env.step("wait", seconds=60)

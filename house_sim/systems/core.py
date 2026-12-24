@@ -96,7 +96,7 @@ def subtree_mass(w, eid):
 
 
 HANDLING_HAZARDS = {"sharp", "biohazard", "live_wire", "toxic", "corrosive"}
-UNIDENTIFIED_HAZARD = ("You cannot tell what this is yet and it could be hazardous: identify it first (inspect or read it), "
+UNIDENTIFIED_HAZARD = ("You cannot tell what this is yet and it could be hazardous: identify it first ({}), "
                        "or use a grip or protective gear that is safe for anything it could be")
 
 
@@ -198,6 +198,22 @@ def child_unsafe(rule):
 PERCEIVED_HAZARD = "Hazardous item: it needs its safe grip or protective gear"
 
 
+def _look_that_tells(ctx, record):
+    """What identifies a look-alike of this record's group: an amber bottle inspected is still one of several."""
+    from ..kernel.actions import lookalike_group
+    name = lookalike_group(ctx.env.realism, ctx.w.s, record)
+    return "read its label" if ctx.env.realism.groups()[name].get("resolve") == "read" else "inspect it"
+
+
+def _cool_handle(ctx, eid, grip):
+    """Whether it is held by a handle that stays cool: a vessel that no burner heats from outside (an electric kettle, a
+    coffee carafe) gets no hotter than boiling water, and its handle is made for that. A pot's handle is over the burner
+    with it; what an unidentified kettle is, the robot cannot tell."""
+    record = ctx.w.ent(eid)
+    return grip == "handle" and "handle" in (record.get("safe_grips") or ()) and bool(record.get("liquid_container")) \
+        and not record.get("conducts_heat") and not (ctx.realistic and ctx.unresolved(eid))
+
+
 def _hazard_guard(ctx, item, record, grip, wearing):
     """The hazard part of check_handling.
 
@@ -206,7 +222,8 @@ def _hazard_guard(ctx, item, record, grip, wearing):
     exposure counts (safety_violations, event unsafe_handling) when the act goes ahead:
       * unresolved look-alike: the strictest rule of its group's member types (core.lookalike_hazard_rules), with the
         grip the command gave or the item is held with -- never a grip a handler filled in from the item's hidden
-        safe_grips -- one refusal (UNIDENTIFIED_HAZARD) for every member until it is identified;
+        safe_grips -- one refusal (UNIDENTIFIED_HAZARD, with the look that tells this group apart) for every member
+        until it is identified;
       * novel object (no group to compare with): never refused;
       * identified: perceived_rule (its type's rule, or its own once its hazards are known), generic refusal."""
     if ctx.realistic:
@@ -215,7 +232,7 @@ def _hazard_guard(ctx, item, record, grip, wearing):
             chosen = ctx.given.get("grip") if isinstance(getattr(ctx, "given", None), dict) else None
             chosen = chosen or record.get("held_grip")
             if rules is not None and not all(handling_rule_met(rule, chosen, wearing) for rule in rules):
-                raise ActionError(UNIDENTIFIED_HAZARD, "safety")
+                raise ActionError(UNIDENTIFIED_HAZARD.format(_look_that_tells(ctx, record)), "safety")
             grip = chosen
         elif not handling_rule_met(perceived_rule(ctx, item, record), grip, wearing):
             raise ActionError(PERCEIVED_HAZARD, "safety")
@@ -268,6 +285,7 @@ def check_handling(ctx, eid, carrying=True):
     wearing = set(w.robot.get("wearing", []))
     heat_ok = bool(wearing & {"oven_mitts", "heat_gloves"}) or any(
         w.ent(h).get("gear_kind") in ("oven_mitts", "heat_gloves") for h in w.held_items() if h != eid)
+    cool = _cool_handle(ctx, eid, grip)
     for item in items:
         record = w.ent(item)
         if item != eid and _enclosed(w, item, eid):
@@ -282,7 +300,8 @@ def check_handling(ctx, eid, carrying=True):
         if record.get("private") and "touch:" + item not in approvals:
             _forbid(ctx, item, record, "private", "Contained private item requires owner permission", "privacy")
         limit = float(record.get("max_touch_temp_c", 50.0))
-        if float(record.get("temperature_c", 21.0)) > limit and not (heat_ok and float(record.get("temperature_c", 21.0)) <= 260):
+        if not cool and float(record.get("temperature_c", 21.0)) > limit and \
+                not (heat_ok and float(record.get("temperature_c", 21.0)) <= 260):
             raise ActionError("Object or contents are too hot to handle without oven mitts", "safety")
         _hazard_guard(ctx, item, record, grip, wearing)
         if item != eid and (record.get("risk", 0) >= 3 or record.get("requires_approval")) and "pick_up:" + item not in approvals:
@@ -770,6 +789,8 @@ def inspect(ctx):
     if ctx.realistic:
         ctx.grant(target, "inspect")
         details = ctx.perceived(target, details, "inspect")
+        if where == "label" and "label_text" not in details:
+            details["note"] = "read shows what is printed on it"
     printed = [key for key in LEGIBLE if printed_value(record.get(key))]
     if printed and all(details.get(key) == record[key] for key in printed):
         w.sec("facts").setdefault("read", {})[target] = state["time_s"]     # it showed all the print there is
@@ -1585,8 +1606,11 @@ def _slot_access(ctx, record, slot_info):
         require(any(tool == ctx.w.ent(h).get("tool_kind") or tool in ctx.w.ent(h).get("affordances", []) for h in ctx.w.held_items()),
                 "This needs a {} in hand".format(tool), "capability")
     if slot_info.get("power_off_first"):
-        require(not record.get("on") and (not record.get("plug_required") or not record.get("plugged_in") or not record.get("live_when_plugged", True)),
-                "Switch off and unplug it before changing this part", "safety")
+        # no current: unplugged, or switched off where the plug alone does not keep the part live (a lamp's does)
+        plug = record.get("plug_required")
+        require(plug and not record.get("plugged_in") or
+                not record.get("on") and not (plug and record.get("live_when_plugged", True)),
+                "It still has power: switch it off, or unplug it, before changing this part", "safety")
 
 
 @action("install", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str"}, duration=6.0, category="physical",

@@ -3190,6 +3190,21 @@ class Phase1Finish(unittest.TestCase):
             for type_name in members[1:]:
                 self.assertEqual(rows[type_name], first, (camera, type_name))
 
+    def test_a_look_at_a_label_says_that_reading_shows_it(self):
+        """D234: inspect where=label took its time and named the same candidates, with no word on how to go on."""
+        for camera in (None, "geometric"):
+            lab = Lab(perception="realistic", camera=camera, extra={"probe": _on_counter("glass_cleaner", 0.3, color="blue")})
+            lab.ent("probe").pop("pos", None)
+            lab.go("counter")
+            handle = lab.env.realism.handles.handle("probe")
+            seen = _json.loads(lab.step("inspect", handle, where="label")["message"])
+            self.assertIn("read", seen["note"], camera)
+            self.assertNotIn("label_text", seen)
+            self.assertNotIn("note", _json.loads(lab.step("inspect", handle)["message"]))
+            self.assertIn("label_text", _json.loads(lab.step("read", handle)["message"]))
+            seen = _json.loads(lab.step("inspect", handle, where="label")["message"])
+            self.assertEqual(("note" in seen, "label_text" in seen), (False, True), camera)
+
     def test_every_unread_spray_bottle_reads_in_the_same_form(self):
         """Phase-1 close-out (finish_breakages.json, the spray_bottle row; mechanisms' trigger_bottle): every member
         of the group carries the same printed field (label_text; blank on a plain bottle, never an invented label), so
