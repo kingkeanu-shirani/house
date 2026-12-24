@@ -493,8 +493,11 @@ class ViewerTests(unittest.TestCase):
         out = viewer.export_viewer(run / "episodes.jsonl")
         self.assertEqual(out.parent, run / "viewer")
         data = viewer.extract_data(out.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["frames"]), record["steps"] + 1)
-        self.assertEqual(len(data["pframes"]), record["steps"] + 1)
+        # the start, every command and, for a schema-4 spec, the declared end: what the house does after "done"
+        ends = [i for i, step in enumerate(data["steps"]) if step["a"] == "finish"]
+        self.assertEqual(ends, [record["steps"]] if self.HARDENED else [])
+        self.assertEqual(len(data["frames"]), record["steps"] + 1 + len(ends))
+        self.assertEqual(len(data["pframes"]), record["steps"] + 1 + len(ends))
         self.assertEqual(data["meta"]["split"], "dev")
         self.assertFalse([w for w in data["meta"]["warnings"] if "diverge" in w or "differs" in w], data["meta"]["warnings"])
         self.assertNotIn("recorded_from", data["meta"])
