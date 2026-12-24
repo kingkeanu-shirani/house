@@ -521,7 +521,8 @@ not entities [critique; read: `kernel/world.py`], so the entity guards never see
 ledger derives `zone(p)` from the people and pets data: p's baseline room; for a pet, the rooms holding its food,
 water, litter and bed; for a person, their bedroom, a bathroom and an exterior exit (no exit for a child under 6 or a
 person flagged as wandering). `reach(p, S)` is the set of rooms p can reach in state S over connections passable to
-p: open doors and gates, pet doors for pets, stairs unless p is flagged as unable, locked doors only for keyholders.
+p: open doors and gates, pet doors for pets, stairs unless p is flagged as unable, locked doors only for keyholders and
+from the side of a thumb turn (locking the front door at night shuts nobody but a small child in).
 Both are part of the idle projection (6.2), so a pet that wanders off or a door a resident shuts is not charged. The
 robot that carries the cat into the garage (`house.agent_moved:cat_1`) or shuts it in the laundry room through an
 interior door, leaving its food out of reach (`house.confined:cat_1`), fails (`T-fc36ce173bdb6d-01`, "pet

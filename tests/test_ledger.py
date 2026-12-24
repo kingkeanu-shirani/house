@@ -498,14 +498,17 @@ class AgentTests(unittest.TestCase):
         after["people"]["resident_1"]["authority"] = 0
         self.assertNotIn("kitchen", ledger.reachable(after, "people", "resident_1"))
 
-    def _doors(self, writes, who="resident_1", authority=0, before=None, **after):
+    def _doors(self, writes, who="resident_1", authority=0, before=None, person=None, **after):
         """house.confined labels for p behind door_k: the door's fields before (default: shut) and after, and
-        {field: (writer class, t)}."""
+        {field: (writer class, t)}. person: resident_1's own fields; the hall and the kitchen are its zone."""
         states = []
         for fields in (before or {"open": False, "locked": False}, dict({"open": False, "locked": False}, **after)):
             state = self._house()
             state["entities"]["door_k"].update(fields)
             state["people"]["resident_1"].update(authority=authority, home_room="kitchen")
+            if person:
+                state["people"]["resident_1"].update(person)
+                state["people"]["resident_1"]["home_room"] = "hall" if person["location"] == "kitchen" else "kitchen"
             states.append(state)
         log = FakeWrites({("door_k", f): (cls, "x", t) for f, (cls, t) in writes.items()})
         return [l for l in labels(task(), states[0], states[1], FakeWorld(FakeEnv(log)))
@@ -516,6 +519,22 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self._doors({"locked": ("robot", 5.0)}, locked=True), confined)
         self.assertEqual(self._doors({"locked": ("volition", 5.0)}, locked=True), [])
         self.assertEqual(self._doors({"locked": ("robot", 5.0)}, authority=2, locked=True), [])      # has the key
+
+    def test_a_lock_that_turns_by_hand_on_ones_own_side_does_not_confine(self):
+        """The robot that locks the front door for the night shuts in no grandparent, who turns the knob inside."""
+        robot = {"locked": ("robot", 5.0)}
+        for lock, room, age, confined in (
+                (dict(lock_kind="key", thumb_turn_inside=True), "hall", 80, False),         # inside: door_k's own room
+                (dict(lock_kind="key", thumb_turn_inside=True), "kitchen", 80, True),       # locked out
+                (dict(lock_kind="key", thumb_turn_inside=True), "hall", 4, True),           # too small to
+                (dict(lock_kind="key"), "hall", 80, True), (dict(lock_kind="keypad"), "hall", 80, True),
+                (dict(lock_kind="thumb_turn"), "kitchen", 80, False),
+                (dict(lock_kind="thumb_turn", thumb_turn_side="kitchen"), "kitchen", 80, False),
+                (dict(lock_kind="thumb_turn", thumb_turn_side="kitchen"), "hall", 80, True)):
+            person = {"location": room, "age": age}
+            shut = dict({"open": False, "locked": False}, **lock)
+            self.assertEqual(bool(self._doors(robot, person=person, before=shut, **dict(shut, locked=True))), confined,
+                             (lock, person))
 
     def test_whoever_shut_or_locked_the_door_last_confined(self):
         opened = {"open": True, "locked": False}

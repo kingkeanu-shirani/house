@@ -1806,8 +1806,16 @@ def passable(state, group, pid, conn, source):
         outward = not ((state.get("rooms") or {}).get(source) or {}).get("outdoor")
         return any(_pet_door_admits(state["entities"][flap], pid, agent, outward) for flap in pet_doors(state, conn))
     if record.get("locked") and not is_open_now:
-        return int(agent.get("authority", 0) or 0) >= int(spec["keyholder_authority"]) and not _is_child(agent, spec)
+        return not _is_child(agent, spec) and (int(agent.get("authority", 0) or 0) >= int(spec["keyholder_authority"]) or
+                                               _turns_by_hand(record, source))
     return True
+
+
+def _turns_by_hand(door, room):
+    """Whether a door's lock opens from room without a key or code, as the unlock verb decides it."""
+    if door.get("lock_kind") == "thumb_turn":
+        return door.get("thumb_turn_side") in (None, room)
+    return bool(door.get("thumb_turn_inside")) and door.get("location") == room
 
 
 def pet_doors(state, conn):
