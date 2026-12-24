@@ -1748,7 +1748,8 @@
          "glass": false,
          "caps": "on",
          "film_dropoff": false,
-         "compost": "none"
+         "compost": "none",
+         "glass_dropoff": false
         }
        }
       },
@@ -1984,7 +1985,7 @@
      ]
     }
    ],
-   "notes": "True stream from material/resin/residue/cap state and the randomized local rule set; each deposit judged (stream_ok). What was recyclable when the robot got it has to be recycled: spoiling a thing does not turn it into trash. A town that takes no glass says so in the guide, and the jar goes in the trash as the request says."
+   "notes": "True stream from material/resin/residue/cap state and the randomized local rule set; each deposit judged (stream_ok). What was recyclable when the robot got it has to be recycled: spoiling a thing does not turn it into trash. The town of variant 0 takes no glass and has no drop-off for it (glass_dropoff false): its guide says trash, as the request does."
   },
   {
    "catalog_id": "T-db0caa23574cee-01",
