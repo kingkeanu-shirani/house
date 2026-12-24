@@ -1631,6 +1631,89 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "counts the eggs, then tells the resident one number after another",
+     "plan": [
+      {
+       "skill": "food.count_items",
+       "container": "{carton}",
+       "close": true
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 1 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 2 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 3 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 4 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 5 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 6 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 7 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 8 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 9 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 10 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 11 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 12 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There is 1 egg in the carton."
+      }
+     ]
     }
    ],
    "notes": "Geometric camera, realistic perception: eggs inside a closed carton are not visible; with the carton open the robot must look into it from close by (its head camera above the rim, or the wrist camera) -- camera_log.looked_in records the look -- and inspect counts the eggs the cameras see in it (whole_items, counted by eye: exact up to 12). From across the kitchen a 4.5 cm egg low in a carton on a fridge shelf covers too few pixels and sits behind the rim (the camera wrong plan). Food's report hook grades count against the number of whole food items in the container; the reported number must also appear in what the robot observed. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The number may be given of the eggs in the carton, in the fridge, or of the eggs alone. Precision guard: the contradiction guard: every count in the carton must be the right one (a count has no truth table and its scope is the claim). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every likely number of eggs (5, 7, 10, a dozen) sent as counts in the carton).",

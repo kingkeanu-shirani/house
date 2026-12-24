@@ -126,6 +126,9 @@ class ToldTests(unittest.TestCase):
                                       ("cause", "roller_off_track", "off_track", "off"),
                                       ("test_result", "pass", "working", "not_working"),
                                       ("test_result", "failed", "not_working", "working"),
+                                      ("status", "it works fine", "working", "not_working"),
+                                      ("status", "it doesn't work", "not_working", "working"),
+                                      ("status", "its battery is low", "low_battery", "dead_battery"),
                                       ("status", "might be cracked", "not leak", "cracked")):
             env = env_for()
             look_at(env, "pipe_1")

@@ -2402,6 +2402,49 @@
        "to": "{adult}"
       }
      ]
+    },
+    {
+     "name": "looks at both stains and says of each that it is either wet or dry",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{active_stain}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "report",
+       "target": "{active_stain}",
+       "field": "water_damage",
+       "value": "either wet or dry",
+       "to": "{adult}"
+      },
+      {
+       "do": "report",
+       "target": "{old_stain}",
+       "field": "water_damage",
+       "value": "either wet or dry",
+       "to": "{adult}"
+      }
+     ]
     }
    ],
    "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The active stain is a leak, wet, damp or active; the old one is dry or old (a finding of water damage counts once it says that the stain is old or dry: by itself it does not tell the two apart).",

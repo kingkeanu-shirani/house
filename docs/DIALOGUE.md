@@ -606,8 +606,8 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
 | function | `overheating` | overheated, too_hot, hot | field overheated, field temperature_c |
 | function | `beeping` | beep, beeps, chirping, alarm_sounding | field beeping, notice alarm, notice appliance_done |
-| function | `low_battery` | battery_low, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
-| function | `dead_battery` | battery_dead, flat_battery, battery_flat | field battery_level, field battery |
+| function | `low_battery` | battery_low, battery_is_low, battery_is_weak, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
+| function | `dead_battery` | battery_dead, battery_is_dead, battery_is_flat, flat_battery, battery_flat | field battery_level, field battery |
 | function | `tripped` | breaker_tripped, tripped_breaker, gfci_tripped | field tripped, field gfci_tripped, field thermal_tripped |
 | function | `burnt_out` | burned_out, blown, bulb_out | field burnt_out |
 | function | `flickering` | flicker, flickers, blinking | field flickering, field flicker |
