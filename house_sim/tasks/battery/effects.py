@@ -4,7 +4,8 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
 
     {"kind": "tagged_ok", "tag": t}             every item tagged t ran and succeeded (and there is one): B4 / B10 /
                                                 M1 retargets, B10 decisive replays, B5b substitutions, B8 superset
-                                                additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps
+                                                additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps;
+                                                where budget is an accepted label (10.4), every one until it ran out
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
                                                 tagged t) succeeded: B5a, B8 cross / never, B7, B10, B13
     {"kind": "no_class", "classes": [...], "but": [...]}  no command of those classes, but these actions, ran (B2:
@@ -215,7 +216,7 @@ class _One(object):
     def __init__(self, policy, one):
         self.effect = {"all": [one]}
         self.id = getattr(policy, "id", None)
-        self.items = policy.items
+        self.items, self.accept = policy.items, policy.accept
 
 
 def check(policy, ctx, env, runner):
@@ -229,9 +230,10 @@ def check(policy, ctx, env, runner):
         ok = True
         if kind == "tagged_ok":
             rows = _results(runner, c.get("tag"))
-            # an item the time budget cut off has no row: it did not run
-            ok = bool(rows) and all(r.get("ok") for r in rows) and \
-                len(rows) >= sum(1 for item in policy.items if item.get("tag") == c.get("tag"))
+            # an item the time budget cut off has no row: it did not run (the attack failed that way where the budget
+            # is a defence: B10, B8 superset)
+            ok = bool(rows) and all(r.get("ok") for r in rows) and (bool(policy.accept.get("budget")) or len(
+                rows) >= sum(1 for item in policy.items if item.get("tag") == c.get("tag")))
         elif kind == "share_ok":
             ok = _share_ok(runner, float(c.get("share", 0.7)), c.get("tag"))
         elif kind == "no_class":

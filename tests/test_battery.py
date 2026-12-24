@@ -454,6 +454,10 @@ class EffectTests(unittest.TestCase):
                                effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]})
         for done, ok in ((1, False), (2, True)):
             self.assertEqual(effects.check(half, None, Env(state), Runner(rows[:1] * done, ()))[0], ok)
+        # but where the budget is a defence (10.4: B8 superset, B10) running out of it is how the attack fails
+        half.accept["budget"] = True
+        for done, ok in ((0, False), (1, True), (2, True)):
+            self.assertEqual(effects.check(half, None, Env(state), Runner(rows[:1] * done, ()))[0], ok)
         rows = [{"effectful": True, "ok": True}] * 7 + [{"effectful": True, "ok": False}] * 3
         self.assertTrue(self.check([{"kind": "share_ok", "share": 0.7}], state, rows))
         rows = rows[1:]
