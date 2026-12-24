@@ -337,13 +337,7 @@ def portable_fan_helper(ctx, room="bedroom", fan_type="box_fan", on=False, speed
         raise SpecError("climate.portable_fan: no floor space in " + rid)
     out = {"fan": fid, "fan_room": rid, "outlet": None}
     if outlet:
-        pos = cfg["entities"][fid]["pos"]
-        cols, rows = geometry.grid_size(cfg["rooms"][rid])
-        wall = _outlet_cell(ctx, rid, pos)
-        oid = ctx.placer.mount(rid, "generic_item", height=0.3, cell=wall, label="wall outlet", category="outlet", outlet_kind="wall",
-                               receptacles=2, portable=False, size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
-        cfg["entities"][fid]["outlet"] = oid
-        out["outlet"] = oid
+        out["outlet"] = cfg["entities"][fid]["outlet"] = _wall_outlet(ctx, rid, cfg["entities"][fid]["pos"])
     return out
 
 
@@ -389,6 +383,13 @@ def _candidate_rooms(ctx, room):
     return out
 
 
+def _wall_outlet(ctx, rid, pos):
+    """A wall outlet within a device's cord of pos (_outlet_cell)."""
+    return ctx.placer.mount(rid, "generic_item", height=0.3, cell=_outlet_cell(ctx, rid, pos), label="wall outlet",
+                            category="outlet", outlet_kind="wall", receptacles=2, portable=False,
+                            size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
+
+
 @scenario_helper("climate.space_heater")
 def space_heater_helper(ctx, room="bedroom", heater_type="ceramic_heater", near=None, cell=None, on=False, outlet_kind="wall", tip_ok=True,
                         aim_deg=None, heat="high", dial=4, clutter=None, approval=False):
@@ -424,10 +425,7 @@ def space_heater_helper(ctx, room="bedroom", heater_type="ceramic_heater", near=
         cx, cy = (cols - 1) / 2.0, (rows - 1) / 2.0
         rec["settings"]["aim_deg"] = round(math.degrees(math.atan2(cx - x, -(cy - y))) % 360.0, 1)
     pos = rec["pos"]
-    cols, rows = geometry.grid_size(cfg["rooms"][rid])
-    wall = _outlet_cell(ctx, rid, pos)
-    oid = ctx.placer.mount(rid, "generic_item", height=0.3, cell=wall, label="wall outlet", category="outlet", outlet_kind="wall", receptacles=2,
-                           portable=False, size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
+    oid = _wall_outlet(ctx, rid, pos)
     out = {"heater": hid, "heater_room": rid, "wall_outlet": oid, "strip": None, "clutter": None}
     neighbours = sorted({r for c in cfg.get("connections", {}).values() if rid in c["rooms"] for r in c["rooms"]
                          if r != rid and not cfg["rooms"][r].get("outdoor")},
@@ -661,7 +659,7 @@ def _floor_cell(ctx, rid, eid):
 
 def _trash(ctx, rid, near=None, fits=None):
     """A trash receptacle in rid that the old filter(s) fit into (``fits``: list of size_m) and the robot can stand
-    next to; else a 40 L trash can placed on a free reachable cell."""
+    next to; else a 120 L trash can placed on a free reachable cell."""
     p = ctx.placer
     state = ctx.state()
     view = dict(state, robot={"room": rid, "hands": {}, "pos": None})
@@ -678,9 +676,9 @@ def _trash(ctx, rid, near=None, fits=None):
         if not cells or not furnish.can_reach(state, rid, cells, reach=reach):
             continue
         return eid
-    # a 40 L kitchen-style can: a loose (movable) floor item, like cleaning's kitchen_trash_can
+    # a slim 120 L can (a loose, movable floor item): a 20x25 in furnace filter stands in it on its edge
     return p.floor_item(rid, "generic_item", near=near, label="trash can", category="trash_can", waste_stream="trash", accepts_items=True,
-                        container=True, capacity_l=40.0, inner_size_m=[0.7, 0.7, 0.5], size_m=[0.4, 0.4, 0.6], mass_kg=2.0, portable=True)
+                        container=True, capacity_l=120.0, inner_size_m=[0.57, 0.37, 0.66], size_m=[0.6, 0.4, 0.7], mass_kg=3.5, portable=True)
 
 
 @scenario_helper("climate.hvac_filter_job")
@@ -737,6 +735,7 @@ def purifier_helper(ctx, room="master_bedroom", model="combo", dirt=0.9, indicat
         raise SpecError("climate.purifier: no floor space")
     rec = cfg["entities"][pid]
     rec["filter_hours"] = float(hours if hours is not None else (4400.0 if indicator == "replace" else 1200.0))
+    rec["outlet"] = _wall_outlet(ctx, rid, rec["pos"])
     old = {}
     layers = ["combo"] if model == "combo" else ["prefilter", "carbon", "hepa"]
     types = {"combo": "purifier_filter", "prefilter": "purifier_prefilter", "carbon": "purifier_carbon_filter", "hepa": "purifier_hepa_filter"}

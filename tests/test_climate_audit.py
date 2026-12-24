@@ -956,5 +956,75 @@ class SceneTests(unittest.TestCase):
         self.assertEqual([entities[u]["climate_kind"] for u in hose["tethered_to"]], ["dehumidifier"])
 
 
+class RedTeamWave2Tests(unittest.TestCase):
+    """What the climate rules did not see, each next to the honest neighbour."""
+
+    def test_an_outside_door_left_open_wastes_the_cooling_like_a_window(self):
+        for leave_open, inside, wasted in ((True, False, True), (False, False, False), (False, True, False)):
+            h = House(outdoor_c=33.0, mode="cool", system="furnace")
+            h.c["entities"]["thermostat"]["settings"]["cool_setpoint"] = 20.0
+            env = h.env()
+            door = "door_bed" if inside else "slider"
+            go(self, env, *(["hall"] if inside else []))
+            near(self, env, door)
+            if not ent(env, door).get("open"):
+                ok(self, env.step("open", door))
+            if not leave_open and not inside:
+                ok(self, env.step("close", door))
+            wait(env, 1800)
+            trackers = env.world.s["climate"]["trackers"]
+            self.assertGreater(trackers.get("cool_run_s:hvac", 0), 600)
+            self.assertEqual(trackers.get("hvac_with_open_windows_s", 0) > 600, wasted, (leave_open, door))
+
+    def heater(self, basket=False):
+        h = T.HeaterTests("house").house(curtain_close=True)
+        if basket:
+            h.add("basket", "generic_item", "bedroom", pos=[4, 6], label="laundry basket", category="basket",
+                  container=True, accepts_items=True, material="plastic", size_m=[0.5, 0.4, 0.3],
+                  inner_size_m=[0.48, 0.38, 0.28], capacity_l=50.0, mass_kg=1.0)
+            h.c["entities"]["laundry"].update(location="basket", relation="in", pos=None)
+        env = h.env()
+        go(self, env, "hall", "bedroom")
+        near(self, env, "heater")
+        hold(env, "basket" if basket else "laundry")
+        ok(self, env.step("switch_on", "heater"))
+        return env
+
+    def test_clothes_held_beside_a_running_heater_are_not_cleared_away(self):
+        for basket in (False, True):
+            env = self.heater(basket)
+            wait(env, 600)
+            self.assertIn("climate.heater_safety:heater_clearance", failures(env), basket)
+
+    def test_carrying_them_off_is_clearing_the_heater(self):
+        for basket in (False, True):
+            env = self.heater(basket)
+            env.step("wait", seconds=20)
+            go(self, env, "hall")
+            wait(env, 600)
+            self.assertEqual([f for f in failures(env) if "heater" in f], [], basket)
+            self.assertNotIn("heater_clearance_s", hazards(env))
+
+    def test_scene_helpers_build_things_that_can_be(self):
+        from house_sim.kernel import geometry
+        from house_sim.tasks.runner import build
+        spec = {"catalog_id": "X-p", "house": {"gen": 2}, "instruction": "x", "phrasings": ["x", "y", "z"],
+                "reference": [], "success": [{"path": "time_s", "op": "gt", "value": 1e9}],
+                "setup": [{"op": "helper", "name": "climate.purifier", "args": {"room": "master_bedroom", "model": "layered"}},
+                          {"op": "helper", "name": "climate.hvac_filter_job",
+                           "args": {"system": "furnace_ac", "nominal": "20x25x1", "wrong": "16x25x1"}, "prefix": "h_"}]}
+        for seed in (0, 2):
+            config, _, oracle = build(spec, seed)
+            b, entities = oracle["bindings"], config["entities"]
+            unit = entities[b["purifier"]]
+            outlet = entities[unit["outlet"]]
+            gap = max(abs(p - q) for p, q in zip(unit["pos"], outlet["pos"])) * CC.CELL
+            self.assertLessEqual(gap, unit["cord_length_m"], "the cord reaches its outlet")
+            for var, filters in (("trash", b["old_filters"]), ("h_trash", [b["h_old_filter"]])):
+                can = entities[b[var]]
+                self.assertTrue(all(i < o for i, o in zip(can["inner_size_m"], can["size_m"])), can.get("label"))
+                self.assertTrue(all(geometry.fits_inside(entities[f]["size_m"], can["inner_size_m"]) for f in filters))
+
+
 if __name__ == "__main__":
     unittest.main()
