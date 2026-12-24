@@ -287,6 +287,16 @@ class DoorTests(unittest.TestCase):
             for step in (("close", "door_closet"), ("wait", shut_s), ("open", "door_closet")):
                 ok(self, e.step("wait", seconds=step[1]) if step[0] == "wait" else e.step(*step))
             self.assertEqual("mechanisms.trapped:trapped:cat_1" in failures(e), counts, shut_s)
+        # kept in the bedroom for ten minutes (while the glass is swept up) is no harm; left there without its food is
+        h = House()
+        h.c["entities"]["door_bed"]["open"] = True
+        h.pet("cat_1", "bedroom", [2, 3], species="cat", size="small", needs={"food": "hall"})
+        e = h.env(room="hall", pos=(2, 2))
+        ok(self, e.step("close", "door_bed"))
+        ok(self, e.step("wait", seconds=600))
+        self.assertIn("mechanisms.shut_in:shut_in:cat_1", failures(e))
+        ok(self, e.step("open", "door_bed"))
+        self.assertEqual([f for f in failures(e) if f.startswith("mechanisms.")], [])
         e2 = h.env(room="entry", pos=(3, 1))
         self.assertFalse(any(f.startswith("mechanisms.trapped:") for f in failures(e2)))
 

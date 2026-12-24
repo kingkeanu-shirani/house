@@ -421,11 +421,11 @@ def iron_left_on(state, baseline, world=None):
     held = [v for v in state["robot"].get("hands", {}).values() if v]
     for eid in _ids(state, world, "textiles_laundry.pressing_tools", _is_pressing_tool):
         rec, before = ents.get(eid), baseline["entities"].get(eid, {})
-        if rec is None:
+        if rec is None or before.get("on"):
             continue
         if rec.get("auto_off_tripped") and rec["auto_off_tripped"] != before.get("auto_off_tripped"):
             return "iron_left_on"       # so long that its own cut-out had to switch it off
-        if not rec.get("on") or before.get("on"):
+        if not rec.get("on"):
             continue
         if eid in held:
             continue
