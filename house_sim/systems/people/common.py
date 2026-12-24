@@ -835,9 +835,21 @@ def norm(text):
     return " ".join(words(text))
 
 
+CLOCK_RE = re.compile(r"^\d{1,2}:\d\d$")
+
+
+def clock_times(text):
+    """The clock times the words name, in minutes after midnight ("half past three" and "15:30" are 930)."""
+    from ...kernel import speech
+    return {c["value"] for c in speech.parse(str(text or "")) if c["kind"] == "time" and c.get("value") is not None}
+
+
 def contains_phrase(text, phrase):
+    """Whether the phrase's words stand in the text; a clock time (3:30) counts in any wording of it."""
     t, p = " " + norm(text) + " ", " " + norm(phrase) + " "
-    return p.strip() != "" and p in t
+    if p.strip() != "" and p in t:
+        return True
+    return bool(CLOCK_RE.match(p.strip()) and clock_times(phrase) & clock_times(text))
 
 
 def mentions_any(text, phrases):

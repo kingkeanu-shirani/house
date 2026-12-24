@@ -371,8 +371,9 @@ class ThermalAndThermostatTests(unittest.TestCase):
         no(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "08:30", "heat": 21, "cool": 25}), "same time")
         before = copy.deepcopy(ent(env, "thermostat")["settings"])
         ok(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "06:00", "heat": 22.0, "cool": 25.0}))
+        ok(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "6:00", "heat": 22.0, "cool": 25.0}))
         after = ent(env, "thermostat")["settings"]
-        self.assertEqual(after["weekday_wake"], {"time": "06:00", "heat": 22.0, "cool": 25.0})
+        self.assertEqual(after["weekday_wake"], {"time": "06:00", "heat": 22.0, "cool": 25.0})   # one form, however typed
         for key in HV.SCHEDULE_KEYS:
             if key != "weekday_wake":
                 self.assertEqual(after[key], before[key])
