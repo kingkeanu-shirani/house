@@ -1384,6 +1384,17 @@
    },
    "setup": [
     {
+     "op": "find",
+     "var": "own_hooks",
+     "type": "adhesive_hook_medium",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_hooks}"
+    },
+    {
      "op": "room",
      "var": "lr",
      "type": "living_room"
@@ -2431,6 +2442,17 @@
     {
      "+setup": [
       {
+       "op": "find",
+       "var": "own_spray",
+       "type": "silicone_spray",
+       "pick": "all",
+       "required": false
+      },
+      {
+       "op": "remove",
+       "target": "{own_spray}"
+      },
+      {
        "op": "helper",
        "name": "tools_vehicles.hinge",
        "args": {
@@ -2827,6 +2849,28 @@
     "gen": 2
    },
    "setup": [
+    {
+     "op": "find",
+     "var": "own_ph2",
+     "type": "screwdriver_phillips_2",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_ph2}"
+    },
+    {
+     "op": "find",
+     "var": "own_bits",
+     "type": "driver_bit_ph2",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_bits}"
+    },
     {
      "op": "room",
      "var": "k",

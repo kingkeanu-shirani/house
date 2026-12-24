@@ -677,6 +677,19 @@
           ]
         },
         {
+          "+setup": [
+           {
+            "op": "find",
+            "var": "own_dish_soap",
+            "type": "dish_soap",
+            "pick": "all",
+            "required": false
+           },
+           {
+            "op": "remove",
+            "target": "{own_dish_soap}"
+           }
+          ],
           "+success": [
             {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
             {"any": [{"path": "household.lists.shopping.items.dish_soap.done", "op": "eq", "value": false},

@@ -31,7 +31,7 @@ from house_sim.kernel.registry import default_registry
 from house_sim.tasks import setup as setup_mod
 from house_sim.tasks.runner import build
 from house_sim.tasks.setup import apply_setup, audit_diff
-from house_sim.tasks.spec import choose_variant, expand, schema_of
+from house_sim.tasks.spec import choose_variant, expand, schema_of, variant_index
 
 ROOT = Path(__file__).resolve().parents[1]
 CID = "T-wp9random-01"
@@ -376,6 +376,30 @@ class TwinTests(_House):
         self.assertEqual({e for e, rid in before.items() if rid not in halls}, set(after) - {bindings["new"]})
         held = {r.get("location") for r in config["entities"].values()}
         self.assertEqual({e for e, r in config["entities"].items() if r.get("category") == "detector_base"} - held, set())
+
+
+class PremiseTests(unittest.TestCase):
+    """What a request or a variant says is missing, or is there once, is so in the generated house too."""
+
+    # catalog id: (type, the variants whose story is "there is none", what any other build holds)
+    STOCK = {"T-2b7563797edbfd-01": ("screwdriver_phillips_2", {1: 1}, 2),
+             "T-8181b198c09f12-01": ("silicone_spray", {1: 0}, None),
+             "T-92f2736b7f949c-01": ("dish_soap", {1: 0}, None), "T-1df40780f5ddf2-01": ("hen_egg", {}, 4),
+             "T-a03bc04a3a311c-01": ("hen_egg", {}, 4), "T-9f83cbcee53083-01": ("adhesive_hook_medium", {}, 1),
+             "T-902505feb41f4e-01": ("stick_vacuum", {}, 1)}
+
+    def test_the_house_holds_no_stock_that_the_story_denies(self):
+        if enabled_domains() is not None:
+            self.skipTest("the authored specs need every domain (HOUSE_SIM_DOMAINS is set)")
+        specs = {s["catalog_id"]: s for f in sorted((ROOT / "tasks" / "authored").glob("*.json"))
+                 for s in json.loads(f.read_text(encoding="utf-8"))["specs"]}
+        for cid, (kind, none, others) in sorted(self.STOCK.items()):
+            for seed in (0, 1, 13):                  # 13: a house with a silicone spray of its own
+                config, _, _ = build(specs[cid], seed)
+                index = variant_index(cid, seed, len(specs[cid].get("variants") or [1]))
+                want = none.get(index, others)
+                if want is not None:
+                    self.assertEqual(sum(r["type"] == kind for r in config["entities"].values()), want, (cid, seed))
 
 
 class ArrangeTests(_House):
