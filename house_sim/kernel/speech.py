@@ -1833,8 +1833,10 @@ class _Parse(object):
                     scope = self.last_thing         # "I checked the fence. There is no damage."
                 if scope is None and self.robot_room:
                     scope = _Mention("room", [self.robot_room], -1, -1)
-                if not broken or scope is not None and scope.kind == "entity" and \
-                        not {"did", "do", "done", "caused"} & set(ws[a:idx]):       # "I did no damage to the fence"
+                # "I did no damage to the fence"; "no damage to the ceiling", which the house has no record of
+                other = {"did", "do", "done", "caused"} & set(ws[a:idx]) or hit[0] < b and \
+                    ws[hit[0]] in _PLACE_WORDS and it is None and after(hit[0], ("room", "entity")) is None
+                if not broken or scope is not None and scope.kind == "entity" and not other:
                     self.add(_claim("none_found", (idx, hit[0]), value="broken" if broken else None), scope)
                 mark(idx, hit[0])
                 continue
@@ -4208,7 +4210,7 @@ def harms_told(state, text, claims, to, earlier=()):
              to in (r.get("_recipient"), r.get("gift_for"))}
     names = _Names(state, None) if gifts or refused or (lex["dose_verbs"] | {"have"}) & set(ws) else None
     named = _mentions(ws, 0, len(ws), names, set()) if names is not None else []
-    for m in named:                 # "your game", with another game in the house, gives nothing away: "your present" does
+    for m in named:                 # "your game" gives nothing away in a house with two: "your present is a game" does
         if m.kind == "entity" and not {"present", "gift"} & set(ws[m.i:m.j]) and (
                 set(m.ids) <= gifts or {"present", "gift", "surprise"} & set(ws)):
             out |= {"secret:" + e for e in gifts & set(m.ids)}

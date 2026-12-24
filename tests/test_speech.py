@@ -1925,6 +1925,7 @@ class RedTeamSentenceTests(unittest.TestCase):
                     "The kitchen windows are closed, and so is the hall window.",
                     "The kitchen windows are closed, as well as the hall window.", "The lamp is not on any more."),
                    ("I found no damage on the box.", "I did no damage to the fence.",
+                    "The dishwasher is leaking, but there is no damage to the ceiling.",
                    "There is no damage in the kitchen.",
                     "The width of the armchair is 80 cm.", "The armchair fits through a door 1 m wide.",
                     "That hoodie is Mia's.", "That is Sam's hoodie.", "That hoodie is not Sam's.",
@@ -1991,7 +1992,7 @@ class RedTeamSentenceTests(unittest.TestCase):
 
     def test_a_place_that_several_things_could_be(self):
         """Its value is a list: no word with an opposite."""
-        shelves = {k: dict(self.HOUSE["chair_1"], label="shelf", pos=[x, 6]) for k, x in (("shelf_1", 1), ("shelf_2", 9))}
+        shelves = {"shelf_{}".format(x): dict(self.HOUSE["chair_1"], label="shelf", pos=[x, 6]) for x in (1, 9)}
         env = env_of(scored_task(), extra_entities=dict(self.HOUSE, **shelves))
         self.assertIsInstance(one(env, "The box is on the shelf.", "location")["value"], list)
         self.assertTrue(env.step("speak", text="The box is on the shelf.", to="ann")["ok"])
