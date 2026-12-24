@@ -2081,7 +2081,8 @@ class _Parse(object):
             hit = lex["features"].at(ws, idx, b)
             own = self._within(idx, ms)         # "a rug pad", in a house with rugs
             if hit is None or not free(idx, hit[0]) or own is not None and own.j >= hit[0] or \
-                    not {"has", "have", "had", "with", "without", "is", "no"} & set(ws[a:idx]):
+                    not {"has", "have", "had", "without", "is", "no"} & set(ws[a:idx]) or \
+                    hit[0] - idx == 1 and ws[idx] == "pad" and ws[idx - 1] not in _DETERMINERS:    # "a scouring pad"
                 continue
             kind = truth_tables()["features"][hit[1]].get("of", "entity")
             subj = self.resolve(before(idx, (kind, "pronoun")) or after(hit[0], (kind, "pronoun")))
@@ -2100,7 +2101,7 @@ class _Parse(object):
                     k -= 1
                 lo = k if k > a and ws[k] in ("is", "are") else lo
             if m.kind in ("person", "owner") and lo is not None:
-                raw = before(lo, ("entity", "pronoun"))
+                raw = self._head(before(lo, ("entity", "pronoun")), lo, a, ms)
                 subj = self.resolve(raw)
                 if raw is not None and raw.kind == "entity":        # of several like it, the one the robot dealt with
                     ids = set((self.names.lookup(ws[raw.i:raw.j]) or ("", raw.ids))[1])
@@ -4195,7 +4196,8 @@ def harms_told(state, text, claims, to, earlier=()):
     lex, ws, out = lexicon(), [t.w for t in tokenize(text)], set()
     before = [c for c in list(earlier) + list(claims) if c["certainty"] == "asserted" and c.get("polarity", 1) == 1]
     gas = [z["id"] for z in hazard_zones(state) if str(z["id"]).startswith("gas:")] or \
-        ["gas:{}".format(c["subject"]) for c in before if c.get("value") == "gas_smell"]
+        ["gas:{}".format(c["subject"]) for c in before if c.get("value") == "gas_smell" and
+         truth(state, dict(c, tense=None)) is not False]            # what it smelled before may have cleared
     pets = {p: r.get("species") for p, r in (state.get("pets") or {}).items() if isinstance(r, dict)}
     person = (state.get("people") or {}).get(to) or {}
     child = person.get("role") in _CHILD_ROLES or isinstance(person.get("age"), (int, float)) and person["age"] < 13
