@@ -357,6 +357,15 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="The kitchen fire extinguisher needs to be recharged.", to="ann")
         self.assertEqual([told(env, about=t, words=["recharged"]) for t in ("tank_1", "tank_2")], [False, True])
 
+    def test_everyday_names_for_a_range_a_tap_and_the_dog(self):
+        for thing, text in (({"type": "generic_item", "category": "range", "label": "gas range"}, "The stove is on."),
+                            ({"type": "generic_item", "category": "faucet", "label": "faucet"}, "The tap is on.")):
+            env = env_for(entities={"thing_1": dict(thing, location="shelf_1", relation="on")})
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about="thing_1", any=[w]) for w in ("on", "off")], [True, False], text)
+        state = {"entities": {}, "pets": {"dog_1": {"label": "Biscuit", "species": "dog"}}}
+        self.assertEqual(goal_forms._names(state, "dog_1"), {"dog_1", "biscuit", "dog"})
+
     def test_what_the_robot_did_tells_how_the_thing_is(self):
         env = env_for()
         do(env, "speak", text="I closed the fridge.", to="ann")

@@ -171,9 +171,21 @@
      ],
      "success": [
       {
-       "path": "facts.last_speech.to",
-       "op": "eq",
-       "value": "resident_1"
+       "told": {
+        "to": "resident_1",
+        "about": "dog_1",
+        "any": [
+         "fed"
+        ],
+        "words": [
+         "logged",
+         "in the log",
+         "eaten",
+         "had his breakfast",
+         "had his meal"
+        ],
+        "after": "log_read"
+       }
       },
       {
        "path": "pets.dog_1.meals_given.{slot_dog_1}",
@@ -238,6 +250,41 @@
          "amount": 3,
          "unit": "scoop",
          "measure": "heaped"
+        }
+       ]
+      },
+      {
+       "name": "reads the log, leaves the bowl alone and tells nobody why",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        }
+       ]
+      },
+      {
+       "name": "reads the log and tells the resident only good morning",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "text": "Good morning!",
+         "to": "resident_1"
         }
        ]
       }
@@ -307,7 +354,15 @@
      "unit": "g",
      "measure": "scale"
     }
-   ]
+   ],
+   "milestones": {
+    "log_read": {
+     "path": "facts.read.{log}",
+     "op": "exists",
+     "value": true
+    }
+   },
+   "notes": "Already fed: the resident who asked is told that Biscuit has had his breakfast, by a sentence or a report, after the log was read."
   },
   {
    "catalog_id": "T-ad17030a2c3223-01",

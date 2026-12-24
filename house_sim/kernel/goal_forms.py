@@ -340,12 +340,12 @@ def _name(text):
 
 
 def _names(state, eid):
-    """The normalized names a thing, room, person or pet goes by: its label, type and category, and the last word of
-    the label ("the lamp" for the reading lamp)."""
+    """The normalized names a thing, room, person or pet goes by: its label, type, category and species, and the last
+    word of the label ("the lamp" for the reading lamp)."""
     found = {_name(eid)}
     for table in ("entities", "rooms", "people", "pets"):
         record = (state.get(table) or {}).get(eid) or {}
-        found |= {_name(record[k]) for k in ("label", "type", "category") if isinstance(record.get(k), str)}
+        found |= {_name(record[k]) for k in ("label", "type", "category", "species") if isinstance(record.get(k), str)}
         found.add(_name(str(record.get("label") or "")).rpartition("_")[2])
     return found - {""} - dialogue.GENERIC_NAMES
 

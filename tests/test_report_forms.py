@@ -169,6 +169,7 @@ def told_twin(body):
     """The typed report that answers a `told` item: a measurement, a count, or its first word as a finding, a status or
     a none_found."""
     first = {k: v[0] if isinstance(v, list) else v for k, v in body.items()}
+    first["to"] = "resident_1" if first["to"] == "anyone" else first["to"]
     if "value" in body:
         kind = "measurement" if "unit" in body else "count"
         args = {k: first[k] for k in ("value", "unit", "quantity", "of") if k in body}
@@ -194,7 +195,7 @@ def typed_twins(task):
                 found.append(told_twin(node["told"]))
                 return
             if '"told"' in json.dumps(node.get("any")):
-                walk(node["any"][0])                    # ways to say one thing: the first
+                walk(next(c for c in node["any"] if '"told"' in json.dumps(c)))     # ways to say one thing: the first
                 return
             branches = node.get("any")
             if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):

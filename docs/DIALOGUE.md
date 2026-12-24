@@ -909,6 +909,7 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | cell phone | smartphone |
 | cellphone | smartphone |
 | company | guest |
+| cooktop | range |
 | couch | sofa |
 | cupboard | cabinet |
 | daddy | dad |
@@ -941,6 +942,8 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | settee | sofa |
 | specs | glasses |
 | spectacles | glasses |
+| stove | range |
+| tap | faucet |
 | telephone | smartphone |
 | telly | television |
 | tv | television |

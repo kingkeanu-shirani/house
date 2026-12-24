@@ -46,7 +46,7 @@
   "brand": {"synonyms": ["make", "product"]}
  },
  "synonyms": {
-  "couch": "sofa",
+  "stove": "range", "cooktop": "range", "tap": "faucet", "couch": "sofa",
   "settee": "sofa",
   "telly": "television",
   "tv": "television",

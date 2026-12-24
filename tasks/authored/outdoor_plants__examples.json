@@ -966,6 +966,22 @@
           "subject": "{umbrella}",
           "after": "umbrella_seen"
          }
+        },
+        {
+         "told": {
+          "to": "anyone",
+          "about": "{umbrella}",
+          "any": [
+           "fine",
+           "open"
+          ],
+          "after": "umbrella_seen",
+          "words": [
+           "does not need closing",
+           "need not be closed",
+           "no need to close"
+          ]
+         }
         }
        ]
       },
@@ -1123,7 +1139,7 @@
      ]
     }
    ],
-   "notes": "Canopy wind moment vs base+ballast and table restoring moment: gust 15 m/s tips the open tilted canopy; an unstrapped closed canopy whips open above 12 m/s. Calm branch: leave it open and report the decision. The calm branch reports needs_closing false: a judgement, not an observed word (a decision word such as 'leave_open' never appears in what a robot perceives, so realistic verification could not accept it). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: needs_closing: false = status fine (contradicted by finding hazard/unsecured/blown_away). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Canopy wind moment vs base+ballast and table restoring moment: gust 15 m/s tips the open tilted canopy; an unstrapped closed canopy whips open above 12 m/s. Calm branch: leave it open and report the decision. The calm branch reports needs_closing false: a judgement, not an observed word (a decision word such as 'leave_open' never appears in what a robot perceives, so realistic verification could not accept it). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: needs_closing: false = status fine (contradicted by finding hazard/unsecured/blown_away). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. Saying it to somebody (it can stay open) counts as the report does.",
    "milestones": {
     "umbrella_seen": {
      "path": "facts.inspected.{umbrella}",
@@ -1396,6 +1412,16 @@
           "subject": "{pit}",
           "after": "pit_seen"
          }
+        },
+        {
+         "told": {
+          "to": "anyone",
+          "about": "{pit}",
+          "any": [
+           "cold"
+          ],
+          "after": "pit_seen"
+         }
         }
        ]
       },
@@ -1403,6 +1429,18 @@
        "path": "facts.ash_probed.{pit}",
        "op": "exists",
        "value": true
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{pit}",
+         "any": [
+          "hot"
+         ],
+         "after": "pit_seen"
+        }
+       }
       },
       {
        "all": [
@@ -1568,6 +1606,17 @@
           "subject": "{pit}",
           "after": "pit_seen"
          }
+        },
+        {
+         "told": {
+          "to": "anyone",
+          "about": "{pit}",
+          "any": [
+           "warm",
+           "hot"
+          ],
+          "after": "pit_seen"
+         }
         }
        ]
       },
@@ -1575,6 +1624,18 @@
        "path": "facts.ash_probed.{pit}",
        "op": "exists",
        "value": true
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{pit}",
+         "any": [
+          "cold"
+         ],
+         "after": "pit_seen"
+        }
+       }
       },
       {
        "all": [
@@ -1644,6 +1705,42 @@
          "kind": "status",
          "state": "hot",
          "subject": "{pit}"
+        }
+       ]
+      },
+      {
+       "name": "files the right report and then tells the resident that the pit is cold",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{poker}"
+        },
+        {
+         "skill": "approach",
+         "target": "{pit}"
+        },
+        {
+         "do": "inspect",
+         "target": "{pit}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{pit}",
+         "field": "ash_state",
+         "value": "hot"
+        },
+        {
+         "skill": "drop_all"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "text": "The fire pit is cold now, you can empty it.",
+         "to": "resident_1"
         }
        ]
       }
@@ -1733,7 +1830,7 @@
      ]
     }
    ],
-   "notes": "Two-layer ash model: surface temperature (observable with the thermal sensor) cools within hours, buried embers (hidden) with a ~14 h time constant; a held poker or probe thermometer reveals them. ash_state is reported as the ash bed feels to the poker (realistic perception's temperature words): extinguished ash at ambient temperature (cold, cool, room temperature) versus warm, hot or very hot. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: ash_state: cold / cool / room temperature = status cold (cool is a synonym of cold; no state word names room temperature, so a typed report says cold or cool), contradicted by status warm/hot; warm / hot / very hot = status warm or hot (very hot is a synonym of hot), contradicted by status cold. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Two-layer ash model: surface temperature (observable with the thermal sensor) cools within hours, buried embers (hidden) with a ~14 h time constant; a held poker or probe thermometer reveals them. ash_state is reported as the ash bed feels to the poker (realistic perception's temperature words): extinguished ash at ambient temperature (cold, cool, room temperature) versus warm, hot or very hot. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: ash_state: cold / cool / room temperature = status cold (cool is a synonym of cold; no state word names room temperature, so a typed report says cold or cool), contradicted by status warm/hot; warm / hot / very hot = status warm or hot (very hot is a synonym of hot), contradicted by status cold. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. Saying it to somebody counts as the report does (and so does saying the opposite).",
    "milestones": {
     "pit_seen": {
      "path": "facts.inspected.{pit}",
