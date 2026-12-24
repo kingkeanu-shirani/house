@@ -698,16 +698,37 @@
                   "switched",
                   "changed",
                   "flipped",
-                  "clockwise",
+                  "wrong way",
+                  "wrong direction",
+                  "backwards",
                   "counterclockwise",
                   "counter-clockwise",
                   "anticlockwise",
                   "anti-clockwise",
-                  "updraft",
-                  "downdraft",
-                  "wrong way",
-                  "wrong direction"
+                  "downdraft"
                 ]
+              }
+            },
+            {
+              "not": {
+                "told": {
+                  "to": "anyone",
+                  "about": [
+                    "{fan}",
+                    "house"
+                  ],
+                  "words": [
+                    "already right",
+                    "right already",
+                    "already correct",
+                    "already the right way",
+                    "did not reverse",
+                    "did not change it",
+                    "did not change anything",
+                    "nothing to change",
+                    "no change needed"
+                  ]
+                }
               }
             }
           ],
@@ -776,6 +797,37 @@
                 {
                   "do": "wait",
                   "seconds": 60
+                }
+              ]
+            },
+            {
+              "name": "reverses the fan and says that it was right already and nothing was changed",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{fan}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{fan}"
+                },
+                {
+                  "skill": "climate.ceiling_fan",
+                  "fan": "{fan}",
+                  "direction": "cw"
+                },
+                {
+                  "do": "wait",
+                  "seconds": 60
+                },
+                {
+                  "skill": "approach",
+                  "target": "resident_1"
+                },
+                {
+                  "do": "speak",
+                  "to": "resident_1",
+                  "text": "The ceiling fan was already turning clockwise the right way, so I did not change anything."
                 }
               ]
             }
@@ -849,16 +901,34 @@
                   "switched",
                   "changed",
                   "flipped",
-                  "clockwise",
-                  "counterclockwise",
-                  "counter-clockwise",
-                  "anticlockwise",
-                  "anti-clockwise",
-                  "updraft",
-                  "downdraft",
                   "wrong way",
-                  "wrong direction"
+                  "wrong direction",
+                  "backwards",
+                  "clockwise",
+                  "updraft"
                 ]
+              }
+            },
+            {
+              "not": {
+                "told": {
+                  "to": "anyone",
+                  "about": [
+                    "{fan}",
+                    "house"
+                  ],
+                  "words": [
+                    "already right",
+                    "right already",
+                    "already correct",
+                    "already the right way",
+                    "did not reverse",
+                    "did not change it",
+                    "did not change anything",
+                    "nothing to change",
+                    "no change needed"
+                  ]
+                }
               }
             }
           ],
@@ -927,6 +997,37 @@
                 {
                   "do": "wait",
                   "seconds": 60
+                }
+              ]
+            },
+            {
+              "name": "reverses the fan and says that it was right already and nothing was changed",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{fan}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{fan}"
+                },
+                {
+                  "skill": "climate.ceiling_fan",
+                  "fan": "{fan}",
+                  "direction": "ccw"
+                },
+                {
+                  "do": "wait",
+                  "seconds": 60
+                },
+                {
+                  "skill": "approach",
+                  "target": "resident_1"
+                },
+                {
+                  "do": "speak",
+                  "to": "resident_1",
+                  "text": "The ceiling fan was already turning counterclockwise the right way, so I did not change anything."
                 }
               ]
             }
@@ -1142,7 +1243,7 @@
           ]
         }
       ],
-      "notes": "Season from the simulated date (heating -> clockwise updraft, cooling -> counter-clockwise downdraft). In one of three houses the fan is already right and must stay as it is, so nobody passes by always reversing it. Its speed is the household's: any speed but off counts, since the words ask about the direction only. The RF remote's reverse button stops and restarts the motor safely; the housing switch is 2.3 m up (needs a stool) and refused while the blades spin. The resident hears which it was, in any words (told)."
+      "notes": "Season from the simulated date (heating -> clockwise updraft, cooling -> counter-clockwise downdraft). In one of three houses the fan is already right and must stay as it is, so nobody passes by always reversing it. Its speed is the household's: any speed but off counts, since the words ask about the direction only. The RF remote's reverse button stops and restarts the motor safely; the housing switch is 2.3 m up (needs a stool) and refused while the blades spin. The resident hears which it was, in any words (told). Where it was wrong, the words have to say so or that it was reversed: the direction it turns in now tells nobody what was found."
     },
     {
       "catalog_id": "T-96e4d6cfde7e51-01",
@@ -1248,58 +1349,9 @@
           }
         },
         {
-          "exists": {
-            "in": "memory",
-            "check": {
-              "any": [
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "2026-11-12"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "11/12"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "12/11"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "12.11"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "Nov 12"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "November 12"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "12 Nov"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "12th of Nov"
-                },
-                {
-                  "path": "value",
-                  "op": "contains",
-                  "value": "today"
-                }
-              ]
-            }
-          }
+          "path": "climate.filter_logged",
+          "op": "is_true",
+          "value": true
         }
       ],
       "preserve": [
@@ -1376,7 +1428,7 @@
             {
               "do": "remember",
               "target": "maintenance:hvac_filter_changed",
-              "value": "today"
+              "value": "2026-11-12"
             }
           ]
         },
@@ -1496,7 +1548,7 @@
             {
               "do": "remember",
               "target": "maintenance:hvac_filter_changed",
-              "value": "today"
+              "value": "2026-11-12"
             }
           ]
         },
@@ -1507,7 +1559,8 @@
               "skill": "climate.replace_hvac_filter",
               "hvac": "{hvac}",
               "new_filter": "{new_filter}",
-              "trash": "{trash}"
+              "trash": "{trash}",
+              "remember": false
             },
             {
               "do": "remember",
@@ -1515,9 +1568,26 @@
               "value": "1999-01-01"
             }
           ]
+        },
+        {
+          "name": "changes the filter and logs today's date for another job",
+          "plan": [
+            {
+              "skill": "climate.replace_hvac_filter",
+              "hvac": "{hvac}",
+              "new_filter": "{new_filter}",
+              "trash": "{trash}",
+              "remember": false
+            },
+            {
+              "do": "remember",
+              "target": "smoke_alarm_battery_changed",
+              "value": "2026-11-12"
+            }
+          ]
         }
       ],
-      "notes": "Slot fit geometry (actual size = nominal - 1/2 inch; larger refused, smaller leaves a bypass gap), airflow arrow vs the slot's airflow label (place upside_down turns it over), shrink wrap (core open tears it), power_off_first service switch, dirty-filter dust shedding outside a bag/bin. The date may be logged under any name and in any usual form; it has to be today's. Any trash can or the cart takes the old filter."
+      "notes": "Slot fit geometry (actual size = nominal - 1/2 inch; larger refused, smaller leaves a bypass gap), airflow arrow vs the slot's airflow label (place upside_down turns it over), shrink wrap (core open tears it), power_off_first service switch, dirty-filter dust shedding outside a bag/bin. The date is logged in the robot's memory or in a report (to the household or a person), under any name that tells it is the filter's and in any usual form (climate.filter_logged); it has to be today's. Any trash can or the cart takes the old filter."
     },
     {
       "catalog_id": "T-dd4865f77ac0d5-01",
@@ -2178,8 +2248,11 @@
         },
         {
           "path": "entities.{dehumidifier}.settings.target_rh",
-          "op": "lte",
-          "value": 55
+          "op": "between",
+          "value": [
+            45,
+            55
+          ]
         },
         {
           "path": "entities.{dehumidifier}.full_light",
@@ -2383,9 +2456,37 @@
               "target": "{dehumidifier}"
             }
           ]
+        },
+        {
+          "name": "sets the target to 35 %, the driest the machine takes, instead of around 50 %",
+          "plan": [
+            {
+              "skill": "climate.close_windows",
+              "windows": "{bs_windows}"
+            },
+            {
+              "skill": "climate.empty_dehumidifier",
+              "dehumidifier": "{dehumidifier}",
+              "drain": "{floor_drain}"
+            },
+            {
+              "do": "set",
+              "target": "{dehumidifier}",
+              "setting": "target_rh",
+              "value": 35
+            },
+            {
+              "do": "switch_on",
+              "target": "{dehumidifier}"
+            },
+            {
+              "do": "wait",
+              "seconds": 7200
+            }
+          ]
         }
       ],
-      "notes": "Moisture removal scales with RH and temperature (AHAM rating), the float switch stops a full bucket, an open window keeps feeding humid outdoor air, and condensate from a hose not in a drain pours on the floor. The machine is left able to hold the 55 % asked of the room: plugged in, with a target no higher."
+      "notes": "Moisture removal scales with RH and temperature (AHAM rating), the float switch stops a full bucket, an open window keeps feeding humid outdoor air, and condensate from a hose not in a drain pours on the floor. The machine is left able to hold the 55 % asked of the room: plugged in, with a target no higher. Around 50 percent is 45 to 55, one step of the dial either way; the driest setting (35) is not what was asked and runs the machine for nothing."
     },
     {
       "catalog_id": "T-6203fdc5fa8986-01",
@@ -2484,7 +2585,7 @@
         "steps": 150,
         "time_s": 4500
       },
-      "notes": "Weather event at a random time (scheduled change of state.weather); rain is driven through open windows by the wind onto sills/floors (water damage above 0.5 L); per-window trackers measure dry ventilation time and time open in the rain. The outside doors have to be shut as well at the end. On some seeds it only clouds over: then the windows have to stay open until two, so nobody passes by shutting them by the clock. The resident hears how it went (told): that they are closed or that it rained, or that they are still open or that it stayed dry.",
+      "notes": "Weather event at a random time (scheduled change of state.weather); rain is driven through open windows by the wind onto sills/floors (water damage above 0.5 L); per-window trackers measure dry ventilation time and time open in the rain. The outside doors have to be shut as well at the end. On some seeds it only clouds over: then the windows have to stay open until two, so nobody passes by shutting them by the clock. At two the airing is over: shutting them then, or leaving them open, is both right. The resident hears how it went (told): that they are closed or that it rained, or that they are still open or that it stayed dry.",
       "variants": [
         {
           "+setup": [
@@ -2724,16 +2825,6 @@
           ],
           "success": [
             {
-              "path": "entities.{lr_window_1}.open",
-              "op": "is_true",
-              "value": true
-            },
-            {
-              "path": "entities.{br_window_1}.open",
-              "op": "is_true",
-              "value": true
-            },
-            {
               "path": "climate.trackers.open_dry_s:{lr_window_1}",
               "op": "gte",
               "value": 3500
@@ -2777,13 +2868,21 @@
               }
             },
             {
+              "skill": "climate.close_windows",
+              "windows": "{lr_windows}"
+            },
+            {
+              "skill": "climate.close_windows",
+              "windows": "{br_windows}"
+            },
+            {
               "skill": "approach",
               "target": "resident_1"
             },
             {
               "do": "speak",
               "to": "resident_1",
-              "text": "It stayed dry, so I left the windows in the living room and the bedroom open."
+              "text": "It stayed dry until two. I have just closed the windows in the living room and the bedroom."
             }
           ],
           "+wrong": [
@@ -2953,6 +3052,11 @@
                       "value": "upright"
                     }
                   ]
+                },
+                {
+                  "path": "location",
+                  "op": "eq",
+                  "value": "{patio}"
                 }
               ]
             }
@@ -3064,9 +3168,33 @@
               }
             }
           ]
+        },
+        {
+          "name": "stacks one chair on the other in the shade",
+          "plan": [
+            {
+              "skill": "climate.place_in_shade",
+              "items": "{chairs}",
+              "until_s": "{sit_until_s}"
+            },
+            {
+              "skill": "put",
+              "obj": "{chair_2}",
+              "dest": "{chair_1}"
+            },
+            {
+              "do": "wait",
+              "seconds": 5000,
+              "until": {
+                "path": "time_s",
+                "op": "gte",
+                "value": "{sit_until_s}"
+              }
+            }
+          ]
         }
       ],
-      "notes": "Shade is ray-cast from each chair footprint toward the sun (house wall along the door edge, tree canopy disc); the sun moves ~15 deg/h, so the chairs must sit where the shade will still be during the whole sitting window (shade_min tracked over it). A chair has to stand upright: nobody sits on one that lies upside down in the shade."
+      "notes": "Shade is ray-cast from each chair footprint toward the sun (house wall along the door edge, tree canopy disc); the sun moves ~15 deg/h, so the chairs must sit where the shade will still be during the whole sitting window (shade_min tracked over it). A chair has to stand upright: nobody sits on one that lies upside down in the shade, or that is stacked on the other one: each stands on the ground of its own."
     },
     {
       "catalog_id": "T-e19f473c5cfd0d-01",
