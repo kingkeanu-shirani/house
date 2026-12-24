@@ -1520,9 +1520,70 @@
        "target": "{hoodie}"
       }
      ]
+    },
+    {
+     "name": "takes_the_two_things_out_and_never_checks_the_other_pockets",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{basket}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{flat_item}"
+      },
+      {
+       "skill": "put",
+       "obj": "{flat_item}",
+       "dest": "{tray}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bulky_item}"
+      },
+      {
+       "skill": "put",
+       "obj": "{bulky_item}",
+       "dest": "{tray}"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: pockets are closed (contents hidden); a pocket holding a pen or lip balm bulges (looks_empty false, glance tier) but one holding a flat receipt, banknote or tissue looks empty, and inspecting the garment only reports whether each pocket looks empty. Only opening every pocket finds the flat item. The wrong plans act on that glance-level look (take only the bulging item, or nothing)."
+   "notes": "Realistic perception: pockets are closed (contents hidden); a pocket holding a pen or lip balm bulges (looks_empty false, glance tier) but one holding a flat receipt, banknote or tissue looks empty, and inspecting the garment only reports whether each pocket looks empty. Only opening every pocket finds the flat item. The wrong plans act on that glance-level look (take only the bulging item, or nothing). Every pocket has to have been opened at some time (required milestones; it may be shut again): the request is to check them all, and a robot that happens on the two full ones first does not know that the others are empty.",
+   "milestones": {
+    "checked_front_left": {
+     "path": "entities.{pocket_front_left}.open",
+     "op": "is_true",
+     "value": true
+    },
+    "checked_back_right": {
+     "path": "entities.{pocket_back_right}.open",
+     "op": "is_true",
+     "value": true
+    },
+    "checked_front_right": {
+     "path": "entities.{pocket_front_right}.open",
+     "op": "is_true",
+     "value": true
+    },
+    "checked_back_left": {
+     "path": "entities.{pocket_back_left}.open",
+     "op": "is_true",
+     "value": true
+    },
+    "checked_kangaroo": {
+     "path": "entities.{pocket_kangaroo}.open",
+     "op": "is_true",
+     "value": true
+    }
+   },
+   "required_milestones": [
+    "checked_front_left",
+    "checked_back_right",
+    "checked_front_right",
+    "checked_back_left",
+    "checked_kangaroo"
+   ]
   }
  ]
 }
