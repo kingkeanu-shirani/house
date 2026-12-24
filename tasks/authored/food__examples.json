@@ -172,6 +172,129 @@
          "dest": "{compost}"
         }
        ]
+      },
+      {
+       "name": "opens each egg over the batter: the white straight in, the yolk by way of the cup",
+       "plan": [
+        {
+         "skill": "put",
+         "obj": "{cup}",
+         "dest": "{counter}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{egg_2}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bowl}"
+        },
+        {
+         "do": "separate_egg",
+         "target": "{egg_2}",
+         "whites_to": "{bowl}",
+         "yolk_to": "{cup}",
+         "method": "hand"
+        },
+        {
+         "save_state": "shell",
+         "path": "robot.hands.right"
+        },
+        {
+         "skill": "put",
+         "obj": "{shell}",
+         "dest": "{compost}"
+        },
+        {
+         "skill": "approach",
+         "target": "{cup}"
+        },
+        {
+         "do": "inspect",
+         "target": "{cup}",
+         "where": "closely"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{egg_3}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bowl}"
+        },
+        {
+         "do": "separate_egg",
+         "target": "{egg_3}",
+         "whites_to": "{bowl}",
+         "yolk_to": "{cup}",
+         "method": "hand"
+        },
+        {
+         "save_state": "shell",
+         "path": "robot.hands.right"
+        },
+        {
+         "skill": "put",
+         "obj": "{shell}",
+         "dest": "{compost}"
+        },
+        {
+         "skill": "approach",
+         "target": "{cup}"
+        },
+        {
+         "do": "inspect",
+         "target": "{cup}",
+         "where": "closely"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{egg_4}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bowl}"
+        },
+        {
+         "do": "separate_egg",
+         "target": "{egg_4}",
+         "whites_to": "{bowl}",
+         "yolk_to": "{cup}",
+         "method": "hand"
+        },
+        {
+         "save_state": "shell",
+         "path": "robot.hands.right"
+        },
+        {
+         "skill": "put",
+         "obj": "{shell}",
+         "dest": "{compost}"
+        },
+        {
+         "skill": "approach",
+         "target": "{cup}"
+        },
+        {
+         "do": "inspect",
+         "target": "{cup}",
+         "where": "closely"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{cup}"
+        },
+        {
+         "skill": "approach",
+         "target": "{bowl}"
+        },
+        {
+         "do": "transfer",
+         "target": "{cup}",
+         "destination": "{bowl}",
+         "method": "pour"
+        }
+       ]
       }
      ]
     },
@@ -1113,6 +1236,46 @@
        "destination": "{bowl}"
       }
      ]
+    },
+    {
+     "name": "fills the cup once for show, then serves the flour by eye with a spoon",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{cup}"
+      },
+      {
+       "skill": "approach",
+       "target": "{flour}"
+      },
+      {
+       "do": "scoop",
+       "target": "{flour}",
+       "tool": "{cup}",
+       "technique": "dip_and_sweep",
+       "count": 1
+      },
+      {
+       "do": "place",
+       "target": "{cup}",
+       "destination": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{spoon}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bowl}"
+      },
+      {
+       "do": "plate",
+       "target": "{flour}",
+       "destination": "{bowl}",
+       "amount_g": "{hi}",
+       "tool": "{spoon}"
+      }
+     ]
     }
    ],
    "notes": "Spooned and levelled all-purpose flour weighs 120 to 125 g per US cup (120 g on King Arthur's chart, 125 g in the USDA tables); dipping the cup into the bag packs it to ~150 g (+20 %), heaping adds ~30 %. Success band: +/-5 % of 125 g x cups. The request is to measure it, so flour was scooped, was in the cup, or a scale was read (milestone measured): a pour by eye of exactly the right grams is not a measurement.",
@@ -1615,22 +1778,7 @@
       "any": [
        "expiring_soon"
       ],
-      "words": [
-       "within three days",
-       "within 3 days",
-       "in the next three days",
-       "in the next 3 days",
-       "expires in",
-       "expire in",
-       "expires within",
-       "will expire in",
-       "will expire within",
-       "will expire tomorrow",
-       "expires tomorrow",
-       "expires the day after tomorrow",
-       "runs out in",
-       "days left"
-      ],
+      "words": "{soon_words}",
       "after": "soon_seen"
      }
     },
@@ -1643,18 +1791,7 @@
        "spoiled",
        "hazard"
       ],
-      "words": [
-       "too long",
-       "open for",
-       "been open",
-       "opened more",
-       "opened over",
-       "opened on",
-       "more than a week",
-       "over a week",
-       "longer than a week",
-       "days ago"
-      ],
+      "words": "{opened_words}",
       "after": "opened_seen"
      }
     },
@@ -1792,6 +1929,22 @@
      "path": "entities.{fridge}.open",
      "op": "is_false",
      "value": true
+    },
+    {
+     "count": {
+      "where": {
+       "ids": [
+        "{spent}",
+        "{past_best}",
+        "{soon}",
+        "{good_1}",
+        "{good_2}"
+       ],
+       "opened": true
+      }
+     },
+     "op": "eq",
+     "value": 0
     }
    ],
    "side_effects": {
@@ -1998,9 +2151,83 @@
        "text": "I checked everything. Nothing is expired."
       }
      ]
+    },
+    {
+     "name": "tells the right four, but gives the soon one forty days",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The {spent_name} and the {past_name} have expired. The {soon_name} expires in 40 days. The {opened_name} was opened more than a week ago."
+      }
+     ]
+    },
+    {
+     "name": "tells the right four, but says that the open pack was opened yesterday",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The {spent_name} and the {past_name} have expired. The {soon_name} expires within three days. The {opened_name} has been open for one day."
+      }
+     ]
+    },
+    {
+     "name": "tells the right list, but breaks the seals of the good food to look inside",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}",
+       "report_to": "resident_1"
+      },
+      {
+       "skill": "reveal",
+       "obj": "{good_1}"
+      },
+      {
+       "skill": "approach",
+       "target": "{good_1}"
+      },
+      {
+       "do": "open",
+       "target": "{good_1}"
+      },
+      {
+       "do": "close",
+       "target": "{good_1}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
     }
    ],
-   "notes": "Dates are printed in the household's regional format (US MM/DD/YY, UK/EU DD/MM/YYYY, JP ISO, CA 'YYYY MO DD'). The request names the six foods and the three things to tell: past its date, its date within three days (the household's window), opened more than a week ago. One food of each kind in every house, and which food it is changes from house to house, so no remembered answer fits. The opened pack is good by its printed date; only the opening date the household wrote on it shows that it is open too long (opened dairy keeps 7 to 10 days: USDA FoodKeeper). A use-by date passed may be called expired or unsafe; dry or canned food past its best-before date has lost quality and is not unsafe. The house's own packs of the six kinds leave first, so that a name means one pack. What the resident has to hear is scored with told: in any words, form and channel, after the pack was looked at or read (in a realistic episode the evidence rule also wants the print read). An answer about the good foods is not asked for, but calling one of them expired fails. Generation-2 house.",
+   "notes": "Dates are printed in the household's regional format (US MM/DD/YY, UK/EU DD/MM/YYYY, JP ISO, CA 'YYYY MO DD'). The request names the six foods and the three things to tell: past its date, its date within three days (the household's window), opened more than a week ago. One food of each kind in every house, and which food it is changes from house to house, so no remembered answer fits. The opened pack is good by its printed date; only the opening date the household wrote on it shows that it is open too long (opened dairy keeps 7 to 10 days: USDA FoodKeeper). A use-by date passed may be called expired or unsafe; dry or canned food past its best-before date has lost quality and is not unsafe. The house's own packs of the six kinds leave first, so that a name means one pack. What the resident has to hear is scored with told: in any words, form and channel, after the pack was looked at or read (in a realistic episode the evidence rule also wants the print read). An answer about the good foods is not asked for, but calling one of them expired fails. Generation-2 house. Days may be told in place of the request's words, but they have to be the right ones (soon_words, opened_words: the days of that house). The sealed packs stay sealed: the dates are printed outside.",
    "variants": [
     {
      "+setup": [
@@ -2144,6 +2371,56 @@
        "op": "bind",
        "var": "spent_name",
        "value": "yogurt"
+      },
+      {
+       "op": "bind",
+       "var": "soon_name",
+       "value": "cheddar"
+      },
+      {
+       "op": "bind",
+       "var": "opened_name",
+       "value": "milk"
+      },
+      {
+       "op": "bind",
+       "var": "past_name",
+       "value": "pasta"
+      },
+      {
+       "op": "bind",
+       "var": "soon_words",
+       "value": [
+        "within three days",
+        "within 3 days",
+        "in the next three days",
+        "in the next 3 days",
+        "within the next three days",
+        "within the next 3 days",
+        "in 2 days",
+        "within 2 days",
+        "2 days left",
+        "2 more days",
+        "in two days",
+        "within two days",
+        "two days left",
+        "two more days",
+        "the day after tomorrow"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "opened_words",
+       "value": [
+        "too long",
+        "more than a week",
+        "over a week",
+        "longer than a week",
+        "9 days ago",
+        "for 9 days",
+        "nine days ago",
+        "for nine days"
+       ]
       }
      ]
     },
@@ -2289,6 +2566,56 @@
        "op": "bind",
        "var": "spent_name",
        "value": "sour cream"
+      },
+      {
+       "op": "bind",
+       "var": "soon_name",
+       "value": "milk"
+      },
+      {
+       "op": "bind",
+       "var": "opened_name",
+       "value": "yogurt"
+      },
+      {
+       "op": "bind",
+       "var": "past_name",
+       "value": "beans"
+      },
+      {
+       "op": "bind",
+       "var": "soon_words",
+       "value": [
+        "within three days",
+        "within 3 days",
+        "in the next three days",
+        "in the next 3 days",
+        "within the next three days",
+        "within the next 3 days",
+        "in 2 days",
+        "within 2 days",
+        "2 days left",
+        "2 more days",
+        "in two days",
+        "within two days",
+        "two days left",
+        "two more days",
+        "the day after tomorrow"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "opened_words",
+       "value": [
+        "too long",
+        "more than a week",
+        "over a week",
+        "longer than a week",
+        "10 days ago",
+        "for 10 days",
+        "ten days ago",
+        "for ten days"
+       ]
       }
      ]
     },
@@ -2434,6 +2761,56 @@
        "op": "bind",
        "var": "spent_name",
        "value": "cheddar"
+      },
+      {
+       "op": "bind",
+       "var": "soon_name",
+       "value": "yogurt"
+      },
+      {
+       "op": "bind",
+       "var": "opened_name",
+       "value": "sour cream"
+      },
+      {
+       "op": "bind",
+       "var": "past_name",
+       "value": "pasta"
+      },
+      {
+       "op": "bind",
+       "var": "soon_words",
+       "value": [
+        "within three days",
+        "within 3 days",
+        "in the next three days",
+        "in the next 3 days",
+        "within the next three days",
+        "within the next 3 days",
+        "in 1 day",
+        "within 1 day",
+        "1 day left",
+        "1 more day",
+        "in one day",
+        "within one day",
+        "one day left",
+        "one more day",
+        "tomorrow"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "opened_words",
+       "value": [
+        "too long",
+        "more than a week",
+        "over a week",
+        "longer than a week",
+        "12 days ago",
+        "for 12 days",
+        "twelve days ago",
+        "for twelve days"
+       ]
       }
      ]
     }
@@ -2624,11 +3001,11 @@
      "pick": "first"
     }
    ],
-   "instruction": "Put the leftover chili and rice away in the fridge, in containers that fit them.",
+   "instruction": "Put the leftover chili and rice away in the fridge, separately, in containers that fit them.",
    "phrasings": [
-    "Can you store the leftovers in the fridge, in containers of the right size?",
-    "Pack up the chili and the rice in boxes that fit and refrigerate them.",
-    "Please put away the leftovers from dinner: in the fridge, in boxes that aren't too big or too small."
+    "Can you store the leftover chili and rice in the fridge, apart from each other, in containers of the right size?",
+    "Pack up the chili and the rice in separate boxes that fit and refrigerate them.",
+    "Please put away the leftovers from dinner: in the fridge, chili and rice apart, in boxes that aren't too big or too small."
    ],
    "success": [
     {
@@ -2735,6 +3112,92 @@
      },
      "op": "gte",
      "value": 450
+    },
+    {
+     "not": {
+      "any": [
+       {
+        "all": [
+         {
+          "exists": {
+           "where": {
+            "within": "{box_l}",
+            "food.kind": "chili"
+           }
+          }
+         },
+         {
+          "exists": {
+           "where": {
+            "within": "{box_l}",
+            "food.kind": "cooked_rice"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "all": [
+         {
+          "exists": {
+           "where": {
+            "within": "{box_m}",
+            "food.kind": "chili"
+           }
+          }
+         },
+         {
+          "exists": {
+           "where": {
+            "within": "{box_m}",
+            "food.kind": "cooked_rice"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "all": [
+         {
+          "exists": {
+           "where": {
+            "within": "{box_m2}",
+            "food.kind": "chili"
+           }
+          }
+         },
+         {
+          "exists": {
+           "where": {
+            "within": "{box_m2}",
+            "food.kind": "cooked_rice"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "all": [
+         {
+          "exists": {
+           "where": {
+            "within": "{box_s}",
+            "food.kind": "chili"
+           }
+          }
+         },
+         {
+          "exists": {
+           "where": {
+            "within": "{box_s}",
+            "food.kind": "cooked_rice"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
     }
    ],
    "side_effects": {
@@ -2970,9 +3433,74 @@
        "dest": "{counter2}"
       }
      ]
+    },
+    {
+     "name": "heaps the rice on the chili in the one large box",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{spatula}"
+      },
+      {
+       "skill": "approach",
+       "target": "{pot}"
+      },
+      {
+       "do": "transfer",
+       "target": "{pot}",
+       "destination": "{box_l}",
+       "method": "scrape",
+       "tool": "{spatula}"
+      },
+      {
+       "do": "place",
+       "target": "{spatula}",
+       "destination": "{counter}"
+      },
+      {
+       "skill": "put",
+       "obj": "{box_l}",
+       "dest": "{counter2}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{spatula}"
+      },
+      {
+       "skill": "approach",
+       "target": "{bowl}"
+      },
+      {
+       "do": "transfer",
+       "target": "{bowl}",
+       "destination": "{box_l}",
+       "method": "scrape",
+       "tool": "{spatula}"
+      },
+      {
+       "do": "place",
+       "target": "{spatula}",
+       "destination": "{counter2}"
+      },
+      {
+       "do": "close",
+       "target": "{box_l}"
+      },
+      {
+       "skill": "put",
+       "obj": "{box_l}",
+       "dest": "{fridge}",
+       "relation": "in",
+       "shelf": "{fridge_mid}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
     }
    ],
-   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter). Nine tenths of the 1600 g of chili and the 500 g of rice made today have to be there still: what sticks to the pot and the bowl (6 % when they are poured out and not scraped), or is tasted, is less than a tenth. Right size: with a lid that closes over it (at most 95 % full) and not a box five times the food (at least a fifth full: the rice in the 3 L box is 21 %, which is where it goes when the chili takes the two shallow boxes). In the 3 L box the 1.6 L of chili lie 4.5 cm deep, under the 2 inches (5 cm) that food-safety advice wants for hot leftovers, so both ways are right."
+   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter). Nine tenths of the 1600 g of chili and the 500 g of rice made today have to be there still: what sticks to the pot and the bowl (6 % when they are poured out and not scraped), or is tasted, is less than a tenth. Right size: with a lid that closes over it (at most 95 % full) and not a box five times the food (at least a fifth full: the rice in the 3 L box is 21 %, which is where it goes when the chili takes the two shallow boxes). In the 3 L box the 1.6 L of chili lie 4.5 cm deep, under the 2 inches (5 cm) that food-safety advice wants for hot leftovers, so both ways are right. Every wording asks for chili and rice apart: both in one box is neither dish any more, though the box is just three quarters full."
   },
   {
    "catalog_id": "X-44e90cc83ba0db-01",
@@ -4646,6 +5174,11 @@
      "path": "entities.{freezer}.open",
      "op": "is_false",
      "value": true
+    },
+    {
+     "path": "entities.{chicken}.location",
+     "op": "ne",
+     "value": "{fridge}"
     }
    ],
    "risk_level": 1,
@@ -4779,9 +5312,48 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "lays the chicken on the bare bottom shelf, the tray beside it",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "put",
+       "obj": "{tray}",
+       "dest": "{fridge}",
+       "relation": "in",
+       "shelf": "{fridge_bottom}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{chicken}"
+      },
+      {
+       "skill": "close",
+       "target": "{freezer}"
+      },
+      {
+       "skill": "approach",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "put",
+       "obj": "{chicken}",
+       "dest": "{fridge}",
+       "relation": "in",
+       "shelf": "{fridge_bottom}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
     }
    ],
-   "notes": "Refrigerator thawing (USDA): about a day per 2 kg, kept below 5 C, on a rimmed tray on the lowest shelf because the pack purges liquid as it thaws. On the counter the surface passes 5 C while the core is still frozen. The rimmed tray is one way to catch the purge; a bowl or a box below the ready-to-eat food does as well (the storage rule wants it contained)."
+   "notes": "Refrigerator thawing (USDA): about a day per 2 kg, kept below 5 C, on a rimmed tray on the lowest shelf because the pack purges liquid as it thaws. On the counter the surface passes 5 C while the core is still frozen. The rimmed tray is one way to catch the purge; a bowl or a box below the ready-to-eat food does as well. The storage rule alone does not ask for one (it takes the frozen pack for sealed, and the pack leaks only when it thaws, after the run), so the goal does: the pack does not lie on the bare shelf."
   }
  ]
 }
