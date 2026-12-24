@@ -30,7 +30,8 @@ The robot has perceived a fact by any channel: the same field by whatever comman
 reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
 inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
 compared were all answered and treated differently; or by a close look at the thing that tells the houses apart as the
-fact does (the fabric for the care label).
+fact does (the fabric for the care label). Beside the point are leave to do it, whose the thing is and where it is kept,
+the display of a scale the thing never lay on, and a reading of another part or zone of it.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.
@@ -510,31 +511,43 @@ def _shown(idx, fact, step):
 
 
 def _statements(run, step):
-    """The texts people told the robot before the step, but for the request: it asks for the thing, it tells nothing
-    of it ("if the soap is low", "shut the windows when it rains")."""
+    """[(step, text)] of what people told the robot before the step, but for the request: it asks for the thing, it
+    tells nothing of it ("if the soap is low", "shut the windows when it rains")."""
     asked = {m["text"] for m in run.idx.heard if m.get("request")}
-    return [text for _s, text in run.idx.person_statements(step) if text not in asked]
+    return [(s, text) for s, text in run.idx.person_statements(step) if text not in asked]
+
+
+def _beside(run, fact, act):
+    """The answer to this question says nothing of how things stand: leave to do it, whose the thing is and where, or
+    which one is meant when there is only one of its name."""
+    (field, reply), asked = _reply(run.idx, act["step"]), _asked(act)
+    if field == "granted" and "granted" not in fact.answer:
+        return True
+    label = (run.things.get(fact.subject) or {}).get("label")
+    aside = asked in ASIDE or asked == "which" and not any(
+        r["label"] == label for eid, r in run.things.items() if eid != fact.subject)
+    return aside and asked != fact.part and not _shares(reply, fact.answer)
 
 
 def _told(run, fact, step, instruction):
     """A person spoke of it: words that name the thing, or the answer to a question that names it (a question about
     what the task is about, for a fact on something the act does not touch)."""
+    questions = [act for act in run.idx.acts if act.get("action") in ("ask", "point") and act.get("ok") and
+                 act["step"] < step]
+    beside = {act["step"] for act in questions if _beside(run, fact, act)}
     label = perceive._words((run.things.get(fact.subject) or {}).get("label") or "")
-    if label and any(perceive._runs(perceive._words(text), label) for text in _statements(run, step)):
+    said = [perceive._words(text) for s, text in _statements(run, step) if s not in beside]
+    if label and any(perceive._runs(words, label) for words in said):
         return True
     topic = {w for w in perceive._words(instruction) if len(w) > 2} - COMMON
     if fact.verb == "ask" and fact.subject not in run.things:
         topic |= {w for w in perceive._words(fact.subject.replace("_", " ")) if len(w) > 2} - COMMON
-        if any(topic & set(perceive._words(text)) for text in _statements(run, step)):
+        if any(topic & set(words) for words in said):
             return True
-    for act in run.idx.acts:
-        if act.get("action") not in ("ask", "point") or not act.get("ok") or act["step"] >= step:
+    for act in questions:
+        if act["step"] in beside:
             continue
-        field, reply = _reply(run.idx, act["step"])
-        if field == "granted" and "granted" not in fact.answer:
-            continue                    # leave to do it says nothing about how things stand
-        if _asked(act) in ASIDE and _asked(act) != fact.part and not _shares(reply, fact.answer):
-            continue                    # nor does whose it is
+        reply = _reply(run.idx, act["step"])[1]
         named = [w.strip() for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
         about = named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named]
         # (what a note says that was only read is about something else, too: whoever wrote it may say it)
@@ -565,7 +578,7 @@ def _held(run, fact, step):
         return True                     # nothing the index keeps: not judged
     if any(check({"v": v}, dict(fact.rule, path="v")) for v in seen):
         return True
-    return isinstance(value, str) and (any(value.lower() in text.lower() for text in _statements(run, step)) or
+    return isinstance(value, str) and (any(value.lower() in text.lower() for _s, text in _statements(run, step)) or
                                        any(value in str(n.get("kind")) for n in run.idx.notices if n["step"] < step))
 
 

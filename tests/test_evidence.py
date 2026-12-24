@@ -222,12 +222,17 @@ class RuleTests(unittest.TestCase):
             return "ask", {"target": "resident_1", "topic": topic}, {"say": said}
         plug, names = ("plug_in", {"target": "x"}, {}), {"lamp": "x"}
         facts = evidence.deciding(play(look("sound"), plug, bindings=names), [play(look("frayed"), bindings=names)])
-        for topic, said, expected in (("owner:x", "shared", ["x"]), ("where:x", "Wherever it usually goes.", ["x"]),
+        for topic, said, expected in (("owner:x", "shared", ["x"]), ("where:x", "The envelope is on the desk.", ["x"]),
+                                      ("permission:plug_in:x", {"granted": True, "said": "Yes, the envelope."}, ["x"]),
+                                      ("weather", "Fine. The envelope is sound, by the way.", []),
                                       ("status:x", "It is fine.", []), ("owner:x", "Mine. The cord is sound.", [])):
             with self.subTest(topic, said=said):
                 self.assertEqual(blamed(facts, ask(topic, said), plug), expected)
         form = ("ask", {"target": "resident_1", "about": "x", "aspect": "owner"}, {"say": "shared"})
         self.assertEqual(blamed(facts, form, plug), ["x"])
+        which = ask("which:envelope", "The envelope on the desk.")      # one of two, or the only one there is
+        only = {eid: r for eid, r in play().things.items() if eid != "y"}
+        self.assertEqual((blamed(facts, which, plug), blamed(facts, which, plug, things=only)), ([], ["x"]))
         # the name on a label is told by its owner, and a question the reference asked itself is as good from anybody
         facts = evidence.deciding(play(*SORTED))
         self.assertEqual(blamed(facts, ask("owner:x", "It is Sam's."), *SORTED[1:]), [])
