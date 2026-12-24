@@ -191,7 +191,8 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
   ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)). A Python script calling `run(workers=N)` needs the
   `if __name__ == "__main__":` guard; without it the run stops before it starts and names the guard.
 - **Leaderboard**: `reports/leaderboard.{md,csv,json,html}` with 95% bootstrap intervals and the top failure
-  categories. "Every branch solved" stands next to the success rate: a task whose right answer depends on what the robot
+  categories. Episodes in which doing nothing already meets the goal are left out of every success rate and counted.
+  "Every branch solved" stands next to the success rate: a task whose right answer depends on what the robot
   finds counts only as far as the agent solved its hardest branch, so one fixed answer scores 0 there.
   **Viewer**: one offline HTML page per episode: floor plan, room view, timeline, oracle and perceived views.
 - **Splits**: `train` (seeds 1,000,000 to 899,999,999), `dev` (0, 1, 2, 41, 97, plus published extras 3, 8, 13, 24,
@@ -343,6 +344,10 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull req
   were set on (the worst reported failure was 1.48 times its limit; the true worst may be higher), so the job doubles
   every absolute or difference limit (`HOUSE_SIM_PERF_HEADROOM=2`): such a test passes under twice its limit.
   Without it, `--perf` asserts the bounds as written.
+
+Once a week [.github/workflows/extra-seeds.yml](.github/workflows/extra-seeds.yml) runs idle and the wrong plans of the
+older (schema 2 and 3) specs on ten new public seeds, and lists each one that meets the goal
+(`tools/run_check.py extra`, [docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 11).
 
 ## Project status and limits
 

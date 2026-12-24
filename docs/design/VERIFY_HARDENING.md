@@ -986,10 +986,10 @@ For every success predicate p and seed s of V, `free(p, s)` = p holds at t=0.
 ### 8.7 Idle at every sample (B1)
 
 The schema-4 idle run waits out the whole budget (no early exit, because its projections are the counterfactual of
-6.2) and evaluates success at every sample point `k x max(60 s, budget / 48)`; success at any sample is an idle pass.
-A sample that passes is confirmed with a settle from a savepoint before it counts. Measured idle cost at today's
-budgets: 0.24-1.76 CPU-s for 20-60 minute budgets, 32-40 CPU-s for a 64 h budget [measured]; formula budgets (17) are
-several times shorter.
+6.2) and evaluates success at the start and at every sample point `k x max(60 s, budget / 48)`; success at any sample
+is an idle pass. A sample that passes is confirmed with a settle from a savepoint before it counts. Measured idle cost
+at today's budgets: 0.24-1.76 CPU-s for 20-60 minute budgets, 32-40 CPU-s for a 64 h budget [measured]; formula budgets
+(17) are several times shorter.
 
 ---------------------------------------------------------------------------------------------------------------------
 

@@ -304,6 +304,16 @@ def idle(env, task):
     return env.evaluate()
 
 
+def idle_meets_goal(env, task):
+    """Whether a robot that only waits, and declares done at its best moment, meets the goal at a sample of
+    idle_rollout (the start is one). A legacy episode is judged at done, without a settle, so a sample the settle undoes
+    counts too. A multi-phase task takes no step after its last phase: it is waited out and declared done as idle does."""
+    if task.get("phases"):
+        return idle(env, task)["success"]
+    _, facts = idle_rollout(env, task)
+    return bool(facts["passes_at"] or facts["unconfirmed"])
+
+
 def temporal_lint(env, task):
     """(errors, warnings) of the temporal keys on the initial state: a never predicate without an "after" window that
     already holds is an error (it is violated before the robot acts); a milestone that already holds is a warning (it
@@ -619,6 +629,34 @@ def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
     record["fidelity"] = spec.get("fidelity", "S")
     return record
+
+
+def unearned(spec, seeds):
+    """What passes on these seeds and must not: idle and each wrong plan of a legacy spec, run as run_trial runs them
+    (the spec's own perception and camera) but without the reference. {"catalog_id", "passes": [{"seed", "plan"}],
+    "not_run": [{"seed", "plan", "error"}], "not_built": [{"seed", "error"}], "errors": [{"seed", "error"}]}: a scene
+    that cannot be built on a seed, or a plan that fails there without making its mistake (record["ran"]), shows
+    nothing about the spec; anything else that raises left the seed unchecked."""
+    out = {"catalog_id": spec.get("catalog_id"), "passes": [], "not_run": [], "not_built": [], "errors": []}
+    for seed in seeds:
+        try:
+            config, task, oracle = build(spec, seed)
+        except SpecError as exc:
+            out["not_built"].append({"seed": seed, "error": str(exc)[:200]})
+            continue
+        mode = task.get("perception") or "oracle"
+        try:
+            if idle_meets_goal(make_env(config, task, seed, perception=mode), task):
+                out["passes"].append({"seed": seed, "plan": "idle"})
+            for item in oracle["wrong"]:
+                record = wrong_plan_record(make_env(config, task, seed, perception=mode), item, oracle["bindings"])
+                if not record["fails"]:
+                    out["passes"].append({"seed": seed, "plan": record["name"]})
+                elif not record["ran"]:
+                    out["not_run"].append({"seed": seed, "plan": record["name"], "error": short_error(record)})
+        except Exception as exc:            # noqa: BLE001  (reported: one seed's defect hides no other seed)
+            out["errors"].append({"seed": seed, "error": "{}: {}".format(type(exc).__name__, exc)[:200]})
+    return out
 
 
 def spec_hash(spec):
@@ -1218,10 +1256,11 @@ def _confirm_sample(env):
 def idle_rollout(env, task, horizon_s=None):
     """The schema-4 idle run (8.7, 6.2): the robot does nothing for the whole budget plus settle plus look-ahead
     (no early exit). The idle counterfactual's projections (kernel/counterfactual.py project) are taken at the start,
-    every counterfactual.interval_for(budget) and at the end; success is evaluated at every k x max(60 s, budget / 48)
-    within the budget (a multi-phase task declares each phase done at its budget's end, as the legacy idle does), and
-    a sample that succeeds is confirmed with a settle from a savepoint. Returns (Projections, {"fails", "samples",
-    "projections", "passes_at", "unconfirmed"})."""
+    every counterfactual.interval_for(budget) and at the end; success is evaluated at the start (done declared at once)
+    and at every k x max(60 s, budget / 48) within the budget (a multi-phase task declares each phase done at its
+    budget's end, as the legacy idle does), and a sample that succeeds is confirmed with a settle from a savepoint.
+    The step budget is lifted: the waits between samples are the harness's, and a robot waits as long in one step.
+    Returns (Projections, {"fails", "samples", "projections", "passes_at", "unconfirmed"})."""
     from ..kernel import counterfactual
     block = task.get("hardening") or {}
     budget = float(task.get("time_budget_s", 7200))
@@ -1236,6 +1275,8 @@ def idle_rollout(env, task, horizon_s=None):
     projections = counterfactual.Projections(meta={"start_s": start, "horizon_s": horizon, "interval_s": interval})
     projections.add(counterfactual.project(env.world.s))
     env.idle = projections                  # the ledger of a sample compares with what is known so far
+    if env._task:
+        env._task["step_budget"] = 10 ** 9
     phases = task.get("phases") or []
     phase_ends = []
     if phases:
@@ -1247,6 +1288,11 @@ def idle_rollout(env, task, horizon_s=None):
             phase_ends.append(t)
     next_proj, next_sample = start + interval, start + sample_every
     samples, passes, unconfirmed = 0, [], []
+
+    def sample(t):
+        if env.evaluate().get("success"):
+            (passes if _confirm_sample(env) else unconfirmed).append(round(t, 3))
+    sample(0.0)
     while True:
         now = float(env.world.s.get("time_s", 0.0) or 0.0)
         if now >= end - 1e-9:
@@ -1273,16 +1319,13 @@ def idle_rollout(env, task, horizon_s=None):
                 next_proj += interval
         if next_sample <= start + budget + 1e-9 and now >= next_sample - 1e-9:
             samples += 1
-            if env.evaluate().get("success"):
-                if _confirm_sample(env):
-                    passes.append(round(now - start, 3))
-                else:
-                    unconfirmed.append(round(now - start, 3))
+            sample(now - start)
             while next_sample <= now + 1e-9:
                 next_sample += sample_every
     if projections.times[-1] < float(env.world.s.get("time_s", 0.0) or 0.0) - 1e-9:
         projections.add(counterfactual.project(env.world.s))
     env.idle = projections
+    projections.meta["passes_at"] = passes[:10]     # kept with a cached rollout: eval/run.py episode_vacuous
     return projections, {"fails": not passes, "samples": samples, "projections": len(projections),
                          "passes_at": passes[:10], "unconfirmed": unconfirmed[:10], "horizon_s": horizon,
                          "digest": projections.digest()}

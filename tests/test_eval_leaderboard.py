@@ -322,6 +322,37 @@ class StatisticsTests(_TempDirCase):
         self.assertEqual(boot([fake_record("T-x", 0, success=False)], 100, "cost_per_success")["value"], None)
         self.assertEqual(boot(all_ok, 200), boot(all_ok, 200))
 
+    def test_vacuous_episodes_are_left_out_of_success_and_counted_in_every_report(self):
+        records = [fake_record("T-a", 0, success=True, cost=0.02), fake_record("T-a", 1, success=False, cost=0.02),
+                   fake_record("T-a", 2, success=True, cost=0.5, vacuous=True),
+                   fake_record("T-b", 0, success=False, failures=["damage"], vacuous=True)]
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, "run_vacuous", records)]), resamples=50,
+                               spec_statuses={})
+        row = summary["rows"][0]
+        self.assertEqual((row["episodes"], row["vacuous_episodes"]), (4, 2))
+        m = row["metrics"]
+        self.assertEqual((m["success_rate"]["value"], m["success_rate"]["n"]), (0.5, 2))
+        self.assertEqual(m["cost_per_success"]["value"], 0.04)
+        self.assertEqual(m["harm_rate"]["value"], 0.25)                 # what the agent broke still counts
+        self.assertEqual(row["failures"]["failed_episodes"], 1)         # neither a success nor a failure
+        self.assertNotIn("damage", row["failures"]["labels"])
+        lb.write_reports(summary, self.tmp / "out")
+        for name in ("leaderboard.md", "leaderboard.html"):
+            text = (self.tmp / "out" / name).read_text(encoding="utf-8")
+            self.assertIn("4 (2 vacuous)", text, name)
+        with (self.tmp / "out" / "leaderboard.csv").open(encoding="utf-8", newline="") as stream:
+            self.assertEqual(next(csv.DictReader(stream))["vacuous_episodes"], "2")
+
+    def test_a_run_of_vacuous_episodes_only_has_no_success_rate_and_still_renders(self):
+        records = [fake_record("T-a", n, success=bool(n), vacuous=True) for n in (0, 1)]
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, "run_all_vacuous", records)]), resamples=50,
+                               spec_statuses={})
+        row = summary["rows"][0]
+        self.assertIsNone(row["metrics"]["success_rate"]["value"])
+        self.assertEqual(row["failures"]["failed_episodes"], 0)
+        lb.write_reports(summary, self.tmp / "out")
+        self.assertIn("2 (2 vacuous) | n/a |", (self.tmp / "out" / "leaderboard.md").read_text(encoding="utf-8"))
+
     def test_rates_breakdowns_and_failure_taxonomy(self):
         records = [
             fake_record("T-a", 0, success=True, cost=0.02, steps=10, sim=100.0),
@@ -485,6 +516,18 @@ class BranchSuccessTests(_TempDirCase):
         for i, rec in enumerate(records):
             rec["log"] = "logs/trial_{}.json".format(i)
         self.assertEqual(self.row(records)["branch_success"]["value"], 0.5)
+
+    def test_a_branch_the_house_solves_by_itself_is_not_staged(self):
+        # a fixed answer right on branch 0 only: where waiting was enough on branch 1, its success there is no answer
+        records = self.spec_records("T-cond", 2, (0, 1), {0, 1})
+        records[1]["vacuous"] = True
+        row = self.row(records)
+        self.assertEqual(row["branch_success"], {"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1})
+        self.assertIsNone(row["chance_corrected"]["value"])
+        # an honest run that loses such an episode loses nothing, when a counted one stages the branch
+        honest = self.spec_records("T-good", 2, (0, 1, 1), {0, 1}, seeds=(0, 1, 2))
+        honest[2].update(vacuous=True, success=False)
+        self.assertEqual(self.row(honest)["branch_success"]["value"], 1.0)
 
     def test_a_run_that_recorded_no_branch_has_an_empty_column(self):
         old = [fake_record("T-cond", seed) for seed in (0, 1)]
@@ -1205,6 +1248,30 @@ class LuckyBranchHarnessTests(_HarnessCase):
             edit_json(path, lambda log: log.update(harness_fingerprint="older"))
         result = self.verify(out, allow_mixed=True)
         self.assertTrue(result["passed"], self.reasons(result))
+
+    def test_a_vacuous_mark_is_replayed_and_only_an_older_harness_may_lack_it(self):
+        from house_sim.eval import run as R
+        with mock.patch.object(R, "episode_vacuous", lambda spec, config, task, seed, *rest: seed == 1):
+            out = self.play("vacuous", self.LOOKS_THEN_ACTS)
+            records = read_records(out)
+            self.assertEqual([r["vacuous"] for r in records], [False, True])
+            row = self.row(out)
+            self.assertEqual(row["branch_success"], {"value": None, "specs": 0, "partly_staged": 1, "one_branch": 1})
+            self.assertEqual(json.loads((out / "run.json").read_text(encoding="utf-8"))["totals"]["branch_success"],
+                             {row["config"]["camera"]: row["branch_success"]})
+            self.assertTrue(self.verify(out)["passed"], self.reasons(self.verify(out)))
+            for rec in records:
+                del rec["vacuous"]
+            write_records(out, records)
+            rejected = self.verify(out)["rejected"]
+            self.assertEqual([[m["field"] for m in item["mismatches"]] for item in rejected], [["vacuous"]])
+            # a run from before the mark, whose figures counted the episode, is still replayable under its label
+            edit_json(out / "run.json", lambda meta: (meta.update(harness_fingerprint="older"),
+                                                      meta["totals"].pop("branch_success")))
+            for path in sorted((out / "logs").glob("*.json")):
+                edit_json(path, lambda log: log.update(harness_fingerprint="older"))
+            result = self.verify(out, allow_mixed=True)
+            self.assertTrue(result["passed"], self.reasons(result))
 
 
 class VerdictTrustTests(_HarnessCase):
