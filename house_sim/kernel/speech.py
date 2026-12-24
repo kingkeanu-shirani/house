@@ -502,7 +502,8 @@ class _Names(object):
             self.ids[eid.lower()] = ("entity", eid)
             phrases, words_ = dialogue.entity_names(env, rec)
             if "'s " in str(rec.get("label")):              # "Leo's plate": tokenize drops the 's
-                phrases = sorted(set(phrases) | {dialogue.phrase(rec["label"].replace("'s ", " "))})
+                bare = re.sub(r"\(.*?\)", "", rec["label"]).replace("'s ", " ")
+                phrases = sorted(set(phrases) | {dialogue.phrase(bare)})
             for p in phrases:
                 self.exact.setdefault(p, set()).add(("entity", eid))
                 self.heads.setdefault(_head_word(p), []).append(("entity", eid, words_))

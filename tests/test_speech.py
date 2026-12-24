@@ -959,6 +959,15 @@ class RecordingTests(unittest.TestCase):
             "I could not see that the sink is leaking.", "The hall window is closed rather than open.",
             "Rather than open a kitchen window, I left them closed.")), [])
 
+    def test_a_unit_in_brackets_is_no_name(self):
+        """"chef's knife (20 cm)" was named by every "cm" said in its house (an honest plan of T-13da1385e2f81c-01)."""
+        env = env_of(extra_entities={"knife_1": {"type": "generic_item", "label": "chef's knife (20 cm)",
+                                                 "location": "lab", "pos": [2, 7]}})
+        found = claims(env, "The box is 40 cm wide, 30 cm deep and 20 cm high.")
+        self.assertEqual([(c["subject"], c["of"]) for c in found],
+                         [("box_1", "width"), ("box_1", "depth"), ("box_1", "height")])
+        self.assertEqual(one(env, "The chef's knife is broken.", "state")["subject"], "knife_1")
+
     def test_a_number_of_unlike_things_names_none_of_them(self):
         for other, held in (("alarm panel", None), ("fence panel", False)):
             env = env_of(extra_entities={"panel_%d" % i: {"type": "generic_item", "label": label, "location": "lab",
