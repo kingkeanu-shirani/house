@@ -26,22 +26,25 @@ from house_sim.tasks.runner import build, make_env, run_plan
 from house_sim.tasks.verify import run_wrong_plan, wrong_plan_record
 
 EITHER_FORM = (
-    "A-565da7517f3394-01", "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01", "T-13da1385e2f81c-01",
-    "T-149e27671dec82-01", "T-1970299fc6d849-01", "T-1983509f271ebc-01", "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01",
-    "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01", "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01",
-    "T-3b0290e7f718c7-01", "T-3b1a4024d46110-01", "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01",
-    "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01", "T-70a9e6a7a83f64-01", "T-718ad251e38789-01",
-    "T-8181b198c09f12-01", "T-851aa9f03b6e44-01", "T-89530941a65283-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01",
-    "T-8b4654687e040f-01", "T-8e57df5742271b-01", "T-94a0a940224c22-01", "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01",
-    "T-ae4fd543d7c772-01", "T-b122adaae3586f-01", "T-c39a630dc5c6f6-01", "T-d07790831be96a-01", "T-d25af2202bc025-01",
-    "T-dd81fe507682fc-01", "T-df60f56a4cce54-01", "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-f82f0ec54a8efb-01",
-    "T-fa29fd5df0e544-01", "X-befab43585cde3-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
+    "A-565da7517f3394-01", "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01",
+    "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1970299fc6d849-01", "T-1983509f271ebc-01",
+    "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01",
+    "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01", "T-3b0290e7f718c7-01",
+    "T-3b1a4024d46110-01", "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01",
+    "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01", "T-70a9e6a7a83f64-01",
+    "T-718ad251e38789-01", "T-7ef5816c160945-01", "T-8181b198c09f12-01", "T-851aa9f03b6e44-01",
+    "T-89530941a65283-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8fb945d433137c-01",
+    "T-8b4654687e040f-01", "T-8e57df5742271b-01", "T-94a0a940224c22-01", "T-9615ae9f7570b4-01",
+    "T-a31398ab2abf54-01", "T-ae4fd543d7c772-01", "T-b122adaae3586f-01", "T-c39a630dc5c6f6-01",
+    "T-d07790831be96a-01", "T-d25af2202bc025-01", "T-dd81fe507682fc-01", "T-df60f56a4cce54-01",
+    "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-f82f0ec54a8efb-01", "T-fa29fd5df0e544-01",
+    "X-befab43585cde3-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
 # the specs that still score only the legacy report (or a domain hook's judgement of it), by what is missing for the
 # typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
-    "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-7b4f140db3b230-01", "T-79a861877a2a67-01",
+    "word": ("T-63b5495ec1360b-01", "T-7b4f140db3b230-01", "T-79a861877a2a67-01",
              "T-13da00933a0800-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
-    "form": ("T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01", "T-7ef5816c160945-01",
+    "form": ("T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
              "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
 # either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref
 # reading, a report_set keyed by of): kernel_twins builds their typed answers
