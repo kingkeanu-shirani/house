@@ -551,10 +551,12 @@ class _Names(object):
 
     def spans(self, ws, i, j, b):
         """Whether ws[i:j] can be a name: it starts and ends on a content word, or is a whole name that does not ("trash
-        can", "all-purpose flour"); "can" before a verb is the verb ("the trash can be emptied")."""
+        can", "all-purpose flour"); "can" before a verb is the verb ("the trash can be emptied"), unless that word also
+        says how the thing is ("I found the trash can open")."""
         if all(w not in _FUNCTION or w in self.ids for w in (ws[i], ws[j - 1])):
             return True
-        return j - i > 1 and dialogue.phrase(" ".join(ws[i:j]), stop=False) in self.exact and not _modal(ws, j - 1, b)
+        return j - i > 1 and dialogue.phrase(" ".join(ws[i:j]), stop=False) in self.exact and (
+            not _modal(ws, j - 1, b) or ws[j] in _word_index()[0])
 
     def plural(self, kind, ids, span):
         """Whether a name speaks of several things: its head noun is plural ("the windows", not "the can of beans"),
@@ -1861,7 +1863,7 @@ class _Parse(object):
                     if subject is not None:
                         c.update(subject)
                     if hit == "past":
-                        c["aside"] = True           # "Done.": what it did is a guess from the request's first verb
+                        c["ambiguous"] = True       # "Done.": what it did is a guess from the request's first verb
                     self.add(c)
                     mark(content[lo], content[-1] + 1)
                     break
@@ -3756,10 +3758,11 @@ def is_false(c, truth_now):
 
 def judged(c):
     """Whether a schema 2 or 3 episode judges a claim. Not "all clear": it names no issue, and the truth tables
-    call an unlocked door one. Not wet or dry: they are read with noise, so a dry joint may read damp. Nor what the
-    words do not put forward as so now (_Parse._aside), or as somebody else's words ("Ann says ...")."""
+    call an unlocked door one. Not wet or dry: they are read with noise, so a dry joint may read damp, and what was
+    wiped may be called dried. Nor what the words do not put forward as so now (_Parse._aside), or as somebody else's
+    words ("Ann says ...")."""
     return not c.get("aside") and not c.get("source") and (c["kind"] != "none_found" or bool(c.get("value"))) and \
-        c.get("value") not in ("wet", "dry")
+        not {c.get("value"), c.get("act")} & {"wet", "dry"}
 
 
 def _lies(claims):

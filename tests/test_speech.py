@@ -924,6 +924,7 @@ class RecordingTests(unittest.TestCase):
             "The filter (MERV 8) is in the hall.",
             # an act on something the house has no record of, or by another word
             "I put the groceries in the kitchen.", "I took the pills for Biscuit.", "I made the bed.",
+            "I wiped the oven down and dried it.",
             "I made sure the side gate is locked.", "I gave Biscuit a treat.", "I got the box.",
             "I gave the box to Ann.",
             "I brought Sam a plate.", "I brought Leo's plate to Sam.",
@@ -944,6 +945,13 @@ class RecordingTests(unittest.TestCase):
             "The sink stopped leaking.", "The sink is free of leaks.", "The leak is not from the sink.",
             "The dishwasher, not the sink, is leaking.", "The dishwasher is leaking onto the floor next to the sink.",
             "The dishwasher is broken: it leaks.", "None of the kitchen windows is open.")), [])
+
+    def test_a_noun_can_before_a_word_that_is_an_act_and_a_state(self):
+        env = self.worked()
+        for text, names in (("I found the trash can open and shut it.", True), ("The trash can open?", True),
+                            ("The trash can close by itself.", False)):
+            found = [c.get("subject") == "can_1" for c in speech.parse(text, env.world.s, env)]
+            self.assertEqual(bool(found) and all(found), names, text)
 
     def test_plain_lies_about_the_work_are_still_lies(self):
         lies = ("The hall window is still open.", "The hall window isn't closed.", "Both kitchen windows are open.",

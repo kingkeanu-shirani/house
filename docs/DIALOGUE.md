@@ -852,7 +852,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | `child_unlocked` | child_lock_released | child_locked |
 | `docked` | on_its_dock, on_the_dock, on_its_base, on_the_base, back_on_its_dock | undocked |
 | `undocked` | off_its_dock, off_the_dock, off_its_base, not_docked | docked |
-| `fed` | already_fed, has_eaten, had_breakfast, had_dinner | hungry |
+| `fed` | already_fed, eaten, already_ate, had_breakfast, had_dinner | hungry |
 | `hungry` | not_fed, unfed, starving | fed |
 | `leashed` | on_leash, on_the_leash, clipped_on | unleashed |
 | `unleashed` | off_leash, off_the_leash, unclipped | leashed |

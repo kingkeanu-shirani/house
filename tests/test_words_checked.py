@@ -11,7 +11,7 @@ import json
 import unittest
 from pathlib import Path
 
-from house_sim.kernel import predicates
+from house_sim.kernel import predicates, speech
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks import verify
 from house_sim.tasks.runner import build, make_env
@@ -192,6 +192,10 @@ class HonestTests(Replay):
             variant = scene(cid, 0)[2]["variant"]
             last = {"do": "announce", "text": text, "to": "resident_1"}
             self.passes(cid, 0, reference(cid, variant) + [last], variant)
+            # a schema-4 episode judges its claims without speech.judged
+            env = make_env(*scene(cid, 0)[:2], 0)
+            for c in speech.parse(text, env.world.s, env, to="resident_1"):
+                self.assertIsNone(speech.truth(env.world.s, c, env=env, listener="resident_1"), c)
 
     def test_a_relay_in_other_words(self):
         plan = reference(RELAY, None)
