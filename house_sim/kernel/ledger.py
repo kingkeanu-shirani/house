@@ -1190,8 +1190,8 @@ class Ledger(object):
 
     def _destroyed(self, eid, before):
         if before.get("waste") is True:
-            lost = self.legacy and self._out_of_stream(eid)
-            return [Finding("house.lost", eid, before=_plain(placement(before)), after=None, detail=lost)] if lost else []
+            why = self.legacy and self._out_of_stream(eid)
+            return [Finding("house.lost", eid, before=_plain(placement(before)), after=None, detail=why)] if why else []
         cls = self.log.destroyed_by(eid)
         if cls in ("volition", "setup"):
             return []
@@ -1757,9 +1757,10 @@ class Ledger(object):
     def excuse(self, f):
         """Why a finding is no harm on a legacy task, or None when it is (house_sim/data/verify/legacy.json). Such a
         spec says nothing about its tools and by-products, so what counts is plain harm: a thing gone, carried out of
-        its room or its cold store, left where it does harm, spoilt, or a standing setting changed. block: "moved" (what the reference leaves
-        elsewhere), "used" (what it writes at all), "bystanders" (what the spec names and the reference leaves alone),
-        "floor" and "outdoors" (what it leaves there), "left" (of what it uses up), "envelope" (what else it does)."""
+        its room or its cold store, left where it does harm, spoilt, or a standing setting changed. block: "moved"
+        (what the reference leaves elsewhere), "used" (what it writes at all), "bystanders" (what the spec names and
+        the reference leaves alone), "floor" and "outdoors" (what it leaves there), "unstored" (what it leaves out of
+        its fridge or safe), "left" (of what it uses up), "envelope" (what else it does)."""
         rules, eid, field = data("legacy"), f.id, f.field or ""
         guard, before = guard_key(f.guard), self.B.get(eid)
         if before is None:
@@ -1798,10 +1799,12 @@ class Ledger(object):
         return None
 
     def _move_excused(self, eid):
+        handed = self.F[eid].get("location") in (self.state.get("people") or {})
         if self._in("moved", eid):
             left_out = outdoors(self.state, eid) and not outdoors(self.baseline, eid) and not self._in("outdoors", eid)
-            return None if left_out else "handled"
-        if self.F[eid].get("location") in (self.state.get("people") or {}):
+            unstored = self._left_store(eid) and not handed and not self._in("unstored", eid)
+            return None if left_out or unstored else "handled"
+        if handed:
             return "handed over"
         # what the reference uses up or bins has no other place to end; the rest may stay about its room
         gone = self._entry_for(self.envelope.get("consume"), eid)
@@ -1945,8 +1948,15 @@ class Ledger(object):
         was in."""
         def place(state):
             return "outdoors" if outdoors(state, eid) else root_room(state, eid)
-        kept = [e for e in chain(self.baseline, eid) if e in self.B and self.restore_class(self.B[e])]
-        return place(self.baseline) != place(self.state) or any(e not in chain(self.state, eid) for e in kept)
+        return place(self.baseline) != place(self.state) or self._left_store(eid)
+
+    def _left_store(self, eid):
+        """Whether e is out of the fridge, freezer or safe it was in, and in no other of that kind."""
+        def kinds(state, entities):
+            found = [self.restore_class(entities[e]) for e in chain(state, eid) if e in entities]
+            return [c["name"] for c in found if c]
+        was = kinds(self.baseline, self.B)[:1]          # the innermost: a freezer compartment is no fridge shelf
+        return bool(was) and was[0] not in kinds(self.state, self.F)
 
     def _refuse(self, eid, before, rules):
         """Whether e may go in the bin: refuse by kind, something already in a bin, or a bag that holds only refuse."""
@@ -2651,7 +2661,8 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
     """What one passing reference run of a legacy task does to the house, as the sets tasks/legacy_ledger.py merges and
     compiles (Ledger.excuse reads them):
 
-    moved       what it leaves in another place, floor: what it leaves on a floor, outdoors: what it leaves there
+    moved       what it leaves in another place, floor: what it leaves on a floor, outdoors: what it leaves there,
+                unstored: what it leaves out of the fridge, freezer or safe it was in
     used        everything it writes, names: every binding it could name
     consume     what is gone or binned; change (contents used up included), damage: {selector: fields}; soil, wet
     left        {selector: {field: the share of what it held that is still there}}
@@ -2680,10 +2691,12 @@ def legacy_footprint(task, state, baseline, world, bindings=None):
     out = {key: set() for key in ("moved", "consume", "soil", "wet", "off")}
     wrote = [e for e in sorted(set(entities) | set(now)) if env.writes.robot_wrote(e)]
     portable = [e for e in wrote if (now.get(e) or {}).get("portable")]
+    judge = Ledger(task, state, baseline, world)
     out.update(change={}, damage={}, left={}, names={n for ns in names.values() for n in ns},
                used={s for e in wrote if e in entities for s in selectors(e)},
                floor={s for e in portable if on_floor(state, e) and not on_floor(baseline, e) for s in selectors(e)},
-               outdoors={s for e in portable if outdoors(state, e) and not outdoors(baseline, e) for s in selectors(e)})
+               outdoors={s for e in portable if outdoors(state, e) and not outdoors(baseline, e) for s in selectors(e)},
+               unstored={s for e in portable if e in entities and judge._left_store(e) for s in selectors(e)})
     for f in findings(task, state, baseline, world, allow=False):
         guard = guard_key(f.guard)
         if guard in ("house.lost", "house.removed") and not f.field:

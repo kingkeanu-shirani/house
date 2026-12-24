@@ -1307,7 +1307,18 @@ class LegacyTaskTests(GuardCase):
     def test_the_cold_store_counts_as_a_place_of_its_own(self):
         for state in (self.before, self.after):
             state["entities"]["soup"] = ent("soup", "fridge", relation="in", category="food_container")
-        self.assertEqual(self.charged(self.put("soup", location="counter", relation="on")), ["house.moved:soup"])
+        wrote = self.put("soup", location="counter", relation="on")
+        self.assertEqual(self.charged(wrote), ["house.moved:soup"])
+        self.assertEqual(self.charged(wrote, moved=["soup"]), ["house.moved:soup"])     # its reference keeps it in there
+        self.assertEqual(self.charged(wrote, moved=["soup"], unstored=["soup"]), [])
+        self.assertEqual(self.charged(self.put("soup", location="fridge", shelf=1), moved=["soup"]), [])
+        for state in (self.before, self.after):
+            state["entities"].update({
+                "fridge2": ent("second fridge", "kitchen", portable=False, type="mini_fridge"),
+                "freezer": ent("freezer", "fridge", portable=False, type="freezer_compartment", category="freezer")})
+        self.assertEqual(self.charged(self.put("soup", location="fridge2")), [])        # as cold as the first
+        self.before["entities"]["soup"]["location"] = "freezer"
+        self.assertEqual(self.charged(self.put("soup", location="fridge")), ["house.hidden:soup"])      # it thaws
 
     def test_the_garden_is_one_place(self):
         for state in (self.before, self.after):

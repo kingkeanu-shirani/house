@@ -19,7 +19,7 @@ from .spec import expand
 
 NAME = "legacy_envelopes"
 TABLES = ("change", "damage")
-LISTS = ("moved", "floor", "outdoors", "used", "names", "consume", "soil", "wet", "off")
+LISTS = ("moved", "floor", "outdoors", "unstored", "used", "names", "consume", "soil", "wet", "off")
 # what a spec says about judging a run; everything else can change what its reference does
 JUDGE_KEYS = ("wrong", "success", "failure", "side_effects", "preserve", "milestones", "order", "deadlines", "rubric",
               "questions", "allow", "required_milestones", "never", "always", "responses", "notes", "title",
@@ -62,8 +62,9 @@ def block(catalog_id, variant, bindings):
             into = left.setdefault(eid, {})
             into.update({field: min(share, into.get(field, share)) for field, share in shares.items()})
     used = listed("used")
-    return {"moved": listed("moved"), "floor": listed("floor"), "outdoors": listed("outdoors"), "used": used,
-            "left": left, "bystanders": sorted(set(listed("bystanders")) - set(used)),
+    return {"moved": listed("moved"), "floor": listed("floor"), "outdoors": listed("outdoors"),
+            "unstored": listed("unstored"), "used": used, "left": left,
+            "bystanders": sorted(set(listed("bystanders")) - set(used)),
             "envelope": {"consume": listed("consume"), "change": table("change"), "damage": table("damage"),
                          "soil": listed("soil"), "wet": listed("wet")},
             "protections": {"off": {label: "the reference does this too" for label in allowed.get("off", ())}}}
