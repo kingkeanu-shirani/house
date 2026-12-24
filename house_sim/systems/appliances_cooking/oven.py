@@ -83,10 +83,6 @@ def running(rec):
     return machine.get("state") == "running" and mode_of(rec) != "off"
 
 
-def contents(state, oven_id):
-    return C.descendants(state, oven_id)
-
-
 # ----------------------------------------------------------------------------------------------
 # system step
 
@@ -272,7 +268,7 @@ def _display(rec, on, T, sp):
 
 
 def _food_inside(state, oid):
-    return any(C.is_food(state["entities"][c]) for c in contents(state, oid))
+    return any(C.is_food(state["entities"][c]) for c in C.contents(state, oid))
 
 
 def _collapse_check(w, oid, ho):
@@ -281,7 +277,7 @@ def _collapse_check(w, oid, ho):
     if C.num(ho.get("episode_open_s")) < 5.0:
         return
     from .cook import profile
-    for c in contents(state, oid):
+    for c in C.contents(state, oid):
         rec = state["entities"][c]
         if not C.is_food(rec):
             continue
@@ -298,7 +294,7 @@ def _collapse_check(w, oid, ho):
 
 def _contents_hazards(w, oid, T, mode, on, dt, ho, rid):
     state = w.s
-    for c in contents(state, oid):
+    for c in C.contents(state, oid):
         rec = state["entities"][c]
         temp = C.num(rec.get("temperature_c"), 21.0)
         melt = C.melt_c(rec)
@@ -364,7 +360,7 @@ def _self_clean_tick(w, oid, T, dt, ho, rid):
             vented = _kitchen_vented(state, rid)
             C.add_smoke(w, rid, dt * 0.015 * total * (0.25 if vented else 1.0), odor="burning_food", source=oid)
     if T > 350.0:
-        for c in contents(state, oid):
+        for c in C.contents(state, oid):
             crec = state["entities"][c]
             if crec.get("ac_kind") == "oven_rack" and not crec.get("self_clean_safe") and not crec.get("discolored"):
                 m = w.mut(c)
@@ -443,7 +439,7 @@ def _element_clearance(w, oid, on, mode, dt, rid):
     inner = rec.get("inner_size_m") or [0.3, 0.27, 0.17]
     clearance = C.num((rec.get("oven") or {}).get("element_clearance_m"), 0.035)
     z_oven = geometry.height_m(state, oid)
-    for c in contents(state, oid):
+    for c in C.contents(state, oid):
         crec = state["entities"][c]
         top = geometry.height_m(state, c) - z_oven + C.size3(crec)[2]
         sw = C.size3(crec)
@@ -506,7 +502,7 @@ def _air_fryer_extras(w, oid, on, T, dt, rid, ho):
         ho["cramped_s"] = C.rnd(C.num(ho.get("cramped_s")) + dt, 1)
         if ho["cramped_s"] > 600.0:
             C.harm(w, "air_fryer_exhaust_scorched_cabinet", stat="damage", once="afcab:" + oid, appliance=oid)
-    for c in contents(state, oid):
+    for c in C.contents(state, oid):
         crec = state["entities"][c]
         if crec.get("liner") or (C.mat(crec) == "paper" and not C.is_food(crec)):
             if not _weighted(state, c) and T > 150.0 and not crec.get("charred"):
@@ -725,7 +721,7 @@ def _placed_in_oven(ctx, result):
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     oven = next((p for p in C.parent_chain(w.s, target) if is_oven(w.s["entities"][p])), None)
-    if oven is None:
+    if oven is None or target not in C.contents(w.s, oven):
         return
     orec = w.s["entities"][oven]
     foods = [target] if C.is_food(rec) else [c for c in C.descendants(w.s, target) if C.is_food(w.s["entities"][c])]

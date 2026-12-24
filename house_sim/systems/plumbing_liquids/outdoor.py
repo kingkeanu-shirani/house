@@ -109,7 +109,7 @@ def hose_end_location(w, hose):
     """(room, cell, container) where water leaving the hose end lands."""
     rec = w.ent(hose)
     loc = rec.get("location")
-    if loc in w.s["entities"] and L.holds_liquid(w.ent(loc)) and rec.get("relation") == "in":
+    if loc in w.s["entities"] and L.catches(w.ent(loc)) and rec.get("relation") == "in":
         return C.room_of(w, loc), C.cell_of(w, loc), loc
     rid = C.room_of(w, hose)
     cell = list(w.robot.get("pos") or [0, 0]) if loc == "robot" else C.cell_of(w, hose)

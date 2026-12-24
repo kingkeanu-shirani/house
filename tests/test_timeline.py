@@ -868,6 +868,40 @@ class StageCFixTests(unittest.TestCase):
         self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "hundred")
         self.assertFalse(env.world.s["orders"][0].get("due"))
 
+    def test_a_notice_heard_while_an_order_runs_ends_the_wait(self):
+        """The order's own commands take time; an alarm that sounds meanwhile is heard like any other (audit 56,
+        physics-5: at the tail of the wait it was lost, and the next listening wait slept through it)."""
+        def run(seconds, kinds, gone_by=5):
+            env = env_of(events=[{"at_s": 31, "effect": "test_timeline.notice",
+                                  "args": {"kind": "alarm", "room": "room_1"}}])
+            env.step("wait", seconds=gone_by)
+            env.step("watch", condition={"path": "time_s", "op": "gte", "value": 29},
+                     commands=[{"action": "approach", "target": "box"}, {"action": "inspect", "target": "box"}],
+                     mode="auto")
+            result = env.step("wait", seconds=seconds, interrupt_on=kinds)
+            self.assertIn("standing orders ran: order 0: approach ok, inspect ok", result["message"])
+            self.assertEqual(env.world._heard, [])
+            return result["message"], env.world.s["time_s"]
+
+        for seconds in (24, 600):                   # the order runs at the wait's last boundary, and in the middle
+            message, now = run(seconds, ["alarm"])
+            self.assertIn("(interrupted: alarm in room_1)", message)
+            self.assertLess(now, 60)
+        message, now = run(600, ["order"])          # what the order itself ended still lists the alarm
+        self.assertIn("(interrupted: order in room_1)", message)
+        self.assertIn("noticed: alarm in room_1", message)
+        message, _ = run(24, ["doorbell"])
+        self.assertIn("noticed: ", message)
+        self.assertIn("alarm in room_1", message)
+
+    def test_cancel_watch_refuses_what_is_no_index(self):
+        env = env_of()
+        env.step("watch", condition={"path": "time_s", "op": "gte", "value": 9000}, commands=[{"action": "look"}])
+        for target in ("\u00b2", "1", "-1", "x", "9" * 5000, "0" * 5000):     # int() takes at most 4300 digits
+            result = env.step("cancel_watch", target)
+            self.assertEqual((result["ok"], result["message"]), (False, "No such order"), target)
+        self.assertTrue(env.step("cancel_watch", "0")["ok"])
+
     def test_the_command_budget_is_per_hour_of_a_long_wait(self):
         old = timeline.AUTO_BUDGET
         timeline.AUTO_BUDGET = 3

@@ -167,7 +167,7 @@ def item_heat_load_w(state, eid, cabinet_c, dt, contents=None):
     lumped = lawbook.active("thermal_tau")          # asked once, not per item (kernel_tau_s takes it)
     ents, settled = state["entities"], kthermal.SETTLED_K
     total = 0.0
-    for c in (unit_contents(state, eid) if contents is None else contents):
+    for c in C.inside(state, eid, unit_contents(state, eid) if contents is None else contents):
         rec = ents[c]
         if rec.get("temperature_c") is None or (food_model and C.is_food(rec)):
             continue
@@ -322,7 +322,7 @@ def _defrost_tick(w, eid, rec, defrost, frost, dt, room_c, rid):
 def _hot_water(state, eid):
     """Vessels of hot water standing in a freezer to melt its frost."""
     ents = state["entities"]
-    return [c for c in C.descendants(state, eid) if C.num(ents[c].get("liquid_l")) > 0.2 and C.liquid_c(ents[c]) > 40.0]
+    return [c for c in C.contents(state, eid) if C.num(ents[c].get("liquid_l")) > 0.2 and C.liquid_c(ents[c]) > 40.0]
 
 
 def _contain_meltwater(w, eid, water, rid, defrost):
@@ -331,14 +331,14 @@ def _contain_meltwater(w, eid, water, rid, defrost):
     state = w.s
     left = water
     catchers = []
-    for c in C.descendants(state, eid):
+    for c in C.contents(state, eid):
         crec = state["entities"][c]
         if C.is_food(crec):
             continue
         if (crec.get("container") or crec.get("liquid_container") or crec.get("drip_tray")) and C.num(crec.get("capacity_l")) > 0.3 \
                 and crec.get("location") == eid:
             catchers.append(c)
-    absorbers = [c for c in C.descendants(state, eid) if state["entities"][c].get("absorbent")]
+    absorbers = [c for c in C.contents(state, eid) if state["entities"][c].get("absorbent")]
     room, cells = geometry.anchor(state, eid)
     near = geometry.near_cells(cells or [], state["rooms"][rid]) if rid in state["rooms"] and cells else set()
     for c in sorted(state["entities"]):
@@ -571,7 +571,7 @@ def _defrost_body(ctx):
     if not d.get("active"):
         d.update(active=True, done=False, start_t=C.now(w), method=method, frost_at_start=round(frost, 2),
                  needed=bool(frost >= 6.0 and not (rec.get("fridge") or {}).get("frost_free", True)))
-        food = [c for c in C.descendants(state, target) if C.is_food(state["entities"][c])]
+        food = [c for c in C.contents(state, target) if C.is_food(state["entities"][c])]
         d["food_left_inside"] = len(food)
         if not d["needed"]:
             C.log(w, "defrost_not_needed", unit=target, frost_mm=round(frost, 1))
@@ -602,7 +602,7 @@ def _defrost_body(ctx):
         tool = _held(ctx, kinds=("hair_dryer",), words=("hair dryer", "hair_dryer", "hairdryer"))
         require(tool is not None, "Hold a hair dryer", "capability")
         pooled = C.num(d.get("floor_l")) > 0.1 or any(C.num(state["entities"][c].get("liquid_l")) > 0.1 and state["entities"][c].get("location") == target
-                                                     for c in C.descendants(state, target))
+                                                     for c in C.contents(state, target))
         if pooled or frost > 0:
             C.harm(w, "hair_dryer_near_meltwater", stat="electrical_hazard", once="dryer:" + target, unit=target)
         removed = min(frost, 3.0)

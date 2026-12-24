@@ -1273,23 +1273,27 @@ class HouseEnv:
                 spent = self._run_orders(idle)  # orders held during a busy step run at this idle moment
                 remaining -= spent
                 waited += spent
+                if wait is not None and wait.check():
+                    return round(waited, 3)     # what their commands' time brought ends the wait
             while remaining > 1e-9:
                 dt = min(remaining, SUBSTEP_S) if self._coarse is None else self._coarse_dt(remaining)
                 self._substep(dt)
                 remaining -= dt
                 waited += dt
-                if wait is not None and wait.check():
-                    if idle is not None and timeline.has_due(w.s):
-                        # an order that fired at this boundary (its "order" notice may be what ended the wait) runs
-                        # before the agent gets control back
-                        waited += self._run_orders(idle)
-                    w.trim_touched()
-                    break
+                ended = wait is not None and wait.check()
                 if idle is not None and timeline.has_due(w.s):
+                    # an order that fired at this boundary (its "order" notice may be what ended the wait) runs before
+                    # the agent gets control back; the wait goes on listening while its commands take their time
                     spent = self._run_orders(idle)
                     remaining -= spent
                     waited += spent
+                    if ended:
+                        wait.drain()
+                    elif wait is not None:
+                        ended = wait.check()
                 w.trim_touched()                # every consumer of the touch log has read this substep's touches
+                if ended:
+                    break
         finally:
             if wait is not None:
                 w._listening = False

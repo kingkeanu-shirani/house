@@ -225,6 +225,8 @@ Sub-models:
   things at the kernel's own cooling rates (`cold.item_heat_load_w`, section 10), door alarm after 2 min, temperature alarm, frost growth while running (+0.6 mm per hour
   open, +0.25 mm/h ajar), defrost melting and meltwater (tray/towels contain it, otherwise a floor puddle and flood
   above 3 L).
+* **On top is not inside** (`common.contents`): what stands on top of an oven, fridge, freezer or microwave is in room
+  air. It neither cooks nor cools there, gives the unit no heat, and a dial there does not read the unit.
 * **Countertop**: microwave absorption by load, toaster element 235 C (both heat only for the time left on the cycle, and
   the toaster is stepped in 2 s pieces with its slices, so a cook does not depend on how the robot waits), kettle boiling
   and auto-off (an electric kettle's lid and spout vent the steam: the pot model's foam and boil-over are off for it; only

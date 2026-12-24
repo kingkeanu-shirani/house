@@ -17,7 +17,7 @@ start is off or unpowered now.
 """
 import copy
 
-from ...kernel import timeline
+from ...kernel import physics, timeline
 from ...kernel.actions import NOVEL_OPERATE_MESSAGE
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, answerer, before, inspector, invariant, observer
@@ -337,7 +337,7 @@ def details(w, eid, rec, out, ctx):
         out["oven"] = {"display": rec.get("display"), "mode": (rec.get("settings") or {}).get("mode"), "set_temp": (rec.get("settings") or {}).get("temp"),
                        "unit": (rec.get("oven") or {}).get("unit"), "preheated": rec.get("preheated"), "door_locked": rec.get("locked"),
                        "hot_light": rec.get("hot_light"), "light": (rec.get("settings") or {}).get("light")}
-        therm = [c for c in C.descendants(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
+        therm = [c for c in C.contents(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
         if therm and (rec.get("open") or rec.get("transparent")):
             out["oven"]["oven_thermometer_c"] = round(C.num(rec.get("internal_temp_c")) / 5.0) * 5
         if rec.get("open") or rec.get("transparent"):
@@ -389,7 +389,8 @@ def details(w, eid, rec, out, ctx):
                                                                                      "frost_ridge": "has a frost ridge on the rim"}[k]))
             out["cold"]["seal_problems"] = causes
         from .cold import unit_contents
-        therm = [c for c in unit_contents(state, eid) if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
+        therm = [c for c in C.inside(state, eid, unit_contents(state, eid))
+                 if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
         if therm and rec.get("open"):
             out["cold"]["thermometer_c"] = round(C.num(rec.get("internal_temp_c")))
     if kind == "microwave":
@@ -462,7 +463,7 @@ def _details_seen(w, eid, rec, out, ctx):
             view["display"] = rec.get("display")
             ctx.grant(eid, "read", ["display"])
         see_in = rec.get("open") or rec.get("transparent")
-        therm = _dial_inside(ctx, C.descendants(state, eid), see_in)
+        therm = _dial_inside(ctx, C.contents(state, eid), see_in)
         if therm:
             # a dial thermometer read through the door/window, at its own marks (5 C on an oven dial)
             view["oven_thermometer_c"] = P.dial_reading(ctx, eid, "internal_temp_c", C.num(rec.get("internal_temp_c")), therm[1])
@@ -532,7 +533,7 @@ def _details_seen(w, eid, rec, out, ctx):
                                                    "frost_ridge": "has a frost ridge on the rim"}[k]))
             view["seal_problems"] = causes
         from .cold import unit_contents
-        therm = _dial_inside(ctx, unit_contents(state, eid), rec.get("open"))
+        therm = _dial_inside(ctx, C.inside(state, eid, unit_contents(state, eid)), rec.get("open"))
         if therm:
             # the dial thermometer inside, read to its marks (a fridge dial's 1 C marks, instrument accuracy about +-1 C;
             # an oven dial's 5 C)
@@ -611,19 +612,24 @@ def _dial_inside(ctx, ids, see_in):
 DIAL_STEP_C = {"oven_thermometer": 5.0, "fridge_thermometer": 1.0}
 
 
+def _compartment(state, eid):
+    """The nearest unit around eid with an air temperature of its own (a dial on top of a fridge is not in it)."""
+    child = state["entities"][eid]
+    for pid in C.parent_chain(state, eid):
+        prec = state["entities"].get(pid) or {}
+        if prec.get("internal_temp_c") is not None and not physics.rests_outside(child, prec):
+            return pid
+        child = prec
+    return None
+
+
 def dial_text(state, eid):
     """The dial of an oven / fridge thermometer: the air temperature around it (the nearest enclosing compartment's
     internal_temp_c, else the room's), to its scale marks (5 C oven, 1 C fridge)."""
     rec = state["entities"][eid]
     step = DIAL_STEP_C.get(rec.get("tool_kind"), 1.0)
-    temp = None
-    for pid in C.parent_chain(state, eid):
-        prec = state["entities"].get(pid) or {}
-        if prec.get("internal_temp_c") is not None:
-            temp = C.num(prec.get("internal_temp_c"))
-            break
-    if temp is None:
-        temp = C.room_temp(state, C.room_of(state, eid))
+    around = _compartment(state, eid)
+    temp = C.num(state["entities"][around]["internal_temp_c"]) if around else C.room_temp(state, C.room_of(state, eid))
     return "{} C".format(int(round(temp / step) * step))
 
 
@@ -640,9 +646,9 @@ def instrument_reading(subject, value, field=None, instrument=None):
 def dial_reading(state, eid, text):
     """The reading behind a dial's text: the compartment around the dial and its internal_temp_c, else the dial's own
     face."""
-    for pid in C.parent_chain(state, eid):
-        if (state["entities"].get(pid) or {}).get("internal_temp_c") is not None:
-            return instrument_reading(pid, text.split()[0], "internal_temp_c", eid)
+    around = _compartment(state, eid)
+    if around:
+        return instrument_reading(around, text.split()[0], "internal_temp_c", eid)
     return instrument_reading(eid, text.split()[0])
 
 

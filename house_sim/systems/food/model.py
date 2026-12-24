@@ -16,6 +16,7 @@ import datetime
 import math
 
 from ...kernel import clock, dialogue, geometry
+from ...kernel.physics import rests_outside, room_temperature
 from ...kernel.predicates import root_room
 from . import data as D
 
@@ -934,14 +935,15 @@ def ambient(state, eid):
         enclosed *= 0.8
     if rec.get("covered") or (food(rec) or {}).get("covered"):
         enclosed *= 0.85
-    location, seen, depth = rec.get("location"), {eid}, 0
+    location, seen, depth, child = rec.get("location"), {eid}, 0, rec
     while location is not None and location not in seen and depth < 12:
         depth += 1
         seen.add(location)
         parent = entities.get(location)
         if parent is None:
             break
-        if parent.get("internal_temp_c") is not None:
+        outside, child = rests_outside(child, parent), parent
+        if parent.get("internal_temp_c") is not None and not outside:
             t = float(parent["internal_temp_c"])
             if parent.get("ice_bath"):
                 return t, D.H_WATER, enclosed, location
@@ -956,10 +958,9 @@ def ambient(state, eid):
             return float(parent.get("temperature_c", 21.0)), D.H_CONTACT, 1.0, None
         if parent.get("rack") and depth == 1:
             enclosed *= 1.6         # air reaches the underside on a cooling rack
-        if parent.get("openable") and not parent.get("open") or parent.get("covered"):
+        if not outside and (parent.get("openable") and not parent.get("open") or parent.get("covered")):
             enclosed *= D.ENCLOSED_FACTOR
         location = parent.get("location")
-    from ...kernel.physics import room_temperature
     rid = root_room(state, eid)
     if rid is None or rid not in state["rooms"]:
         return float(state.get("utilities", {}).get("indoor_temp_c", 21.0)), D.H_STILL_AIR, enclosed, None
@@ -979,7 +980,9 @@ def _actively_heated(state, vessel):
     outer = state["entities"].get(rec.get("location"))
     if outer is None:
         return False
-    return outer.get("internal_temp_c") is not None or bool(outer.get("conducts_heat")) or bool(outer.get("heat_source"))
+    if outer.get("internal_temp_c") is not None and not rests_outside(rec, outer):
+        return True
+    return bool(outer.get("conducts_heat")) or bool(outer.get("heat_source"))
 
 
 def _cold_unit_part(state, rec):
@@ -987,7 +990,8 @@ def _cold_unit_part(state, rec):
     conducts_heat so the kernel moves their non-food contents with them). Food inside sits in the unit's air, it is
     not in contact with a heated/cooled pan."""
     outer = state["entities"].get(rec.get("location"))
-    if outer is None or outer.get("internal_temp_c") is None or float(outer["internal_temp_c"]) >= 20.0:
+    if outer is None or outer.get("internal_temp_c") is None or float(outer["internal_temp_c"]) >= 20.0 or \
+            rests_outside(rec, outer):
         return False
     return rec.get("category") == "appliance_part" or rec.get("material") in ("plastic", "polypropylene", "acrylic")
 
@@ -1057,7 +1061,7 @@ def zone_of(state, eid):
     f = food(rec) or {}
     info["covered"] = bool(rec.get("covered") or f.get("covered") or (rec.get("package") and not rec.get("open")))
     info["contained"] = bool(rec.get("package") and not rec.get("open") and not rec.get("_leaking"))
-    location, seen, chain = rec.get("location"), {eid}, []
+    location, seen, chain, child = rec.get("location"), {eid}, [], rec
     while location is not None and location not in seen:
         seen.add(location)
         if location == "robot":
@@ -1074,15 +1078,19 @@ def zone_of(state, eid):
         chain.append(location)
         if info["container"] is None:
             info["container"] = location
-        if parent.get("drip_catch") or (parent.get("food_safe") and parent.get("container")) or parent.get("category") in ("food_container", "bag"):
-            info["contained"] = True
         closed = (parent.get("openable") and not parent.get("open")) or parent.get("covered")
-        if closed and parent.get("internal_temp_c") is None and parent.get("category") not in ("appliance", "furniture"):
+        outside, child = rests_outside(child, parent), parent
+        on_lid = outside and closed
+        if not on_lid and (parent.get("drip_catch") or (parent.get("food_safe") and parent.get("container")) or
+                           parent.get("category") in ("food_container", "bag")):
+            info["contained"] = True
+        if closed and not outside and parent.get("internal_temp_c") is None and \
+                parent.get("category") not in ("appliance", "furniture"):
             info["covered"] = True
         sub = sub_zone_of(parent)
         if sub and info["sub"] is None:
             info["sub"] = sub
-        if parent.get("internal_temp_c") is not None and not parent.get("insulated"):
+        if parent.get("internal_temp_c") is not None and not parent.get("insulated") and not outside:
             t = float(parent["internal_temp_c"])
             if t <= D.FREEZER_TEMP_MAX:
                 info["zone"] = "freezer"
@@ -1093,15 +1101,15 @@ def zone_of(state, eid):
             info["unit"] = location
             info["level"] = round(geometry.height_m(state, eid) - geometry.height_m(state, location), 3)
             return info
-        if parent.get("insulated"):
+        if parent.get("insulated") and not outside:
             info["zone"] = "lunchbox" if parent.get("category") == "lunch_box" else "cooler"
             info["unit"] = location
             return info
-        if parent.get("waste_stream") and food(parent) is None:
+        if parent.get("waste_stream") and food(parent) is None and not on_lid:
             info["zone"] = "compost" if parent["waste_stream"] == "compost" else "trash"
             info["unit"] = location
             return info
-        if parent.get("food_zone"):
+        if parent.get("food_zone") and not on_lid:
             info["zone"] = parent["food_zone"]
             info["unit"] = location
             info["level"] = round(geometry.height_m(state, eid), 3)
