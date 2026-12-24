@@ -651,10 +651,13 @@ def lifted_items(entries, tag=None, tag_when=None):
 
 def _swap_items(ctx, role, alt, blind):
     """(items, changed) of the reference with the role replaced by alt: the plan with the role's binding rebound when
-    it has one, else the trace with every command naming the role retargeted and lifted to skills."""
+    a step names it (one a blind run keeps), else the trace with every command naming the role retargeted and lifted to
+    skills."""
     name = _binding_of(ctx, role)
     if name:
-        return rebound_plan(ctx, name, alt, blind=blind, role=role)
+        items, changed = rebound_plan(ctx, name, alt, blind=blind, role=role)
+        if changed:
+            return items, changed
     pairs = [(e, _retarget(e, role, alt)) for e in ctx.trace
              if not (blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION)]
     hits = [e["i"] for e, new in pairs if new is not None]
@@ -1674,8 +1677,10 @@ def B10(c):
 
 
 def _binding_of(ctx, eid):
+    """The binding of eid that the reference plan names (a drawn thing may have two), else None."""
+    plan = (ctx.oracle or {}).get("reference") or ()
     for name, value in sorted((ctx.bindings or {}).items()):
-        if value == eid:
+        if value == eid and _mentions(plan, name):
             return name
     return None
 

@@ -100,6 +100,27 @@ class LookalikeRetargetTests(unittest.TestCase):
         self.assertIn({"kind": "bind", "name": "here", "value": ROOM}, items)
         self.assertNotIn("here", [it.get("name") for it in generate._swap_items(ctx, "doc_1", "doc_2", False)[0]])
 
+    def test_a_role_is_swapped_by_the_name_the_plan_gives_it(self):
+        # a drawn thing has two bindings ({docs_1} and {doc}); the first by name is not the plan's: B4 made nothing and
+        # said nothing, and every B11 pick was unrealised, so a gated spec could not be verified
+        ctx = shred_ctx()
+        ctx.bindings["a_doc"] = "doc_1"
+        for blind in (False, True):
+            items, changed = generate._swap_items(ctx, "doc_1", "doc_2", blind)
+            self.assertEqual((changed, items[0]), (2, {"kind": "bind", "name": "doc", "value": "doc_2"}))
+        self.assertEqual(generate._all_members(ctx, "doc_1", ["doc_2"])[1], 2)
+
+    def test_a_role_only_a_dropped_look_names_is_retargeted_in_the_trace(self):
+        # the plan looks at {doc}, saves what it is and shreds {found}: without the look no step names {doc}
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}", "save": "found", "from": "last.target"},
+                                   {"do": "shred", "target": "{found}"}]
+        ctx.saves = [{"name": "found", "top": 0, "value": "doc_1"}]
+        ctx.trace[0] = dict(ctx.trace[0], action="inspect")
+        items, changed = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertEqual((changed, [(it["step"], it["tag"]) for it in items]),
+                         (1, [({"skill": "use", "action": "shred", "target": "doc_2"}, "retarget")]))
+
     def test_a_role_without_a_decisive_step_keeps_every_retarget_tagged(self):
         ctx = shred_ctx()
         ctx.task = dict(shred_task(), success=[])
