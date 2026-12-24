@@ -325,7 +325,8 @@ class GuardTests(unittest.TestCase):
         # "dead" of a battery is its charge
         for charge, held in ((0.03, True), (0.9, False)):
             self.assertIs(truth({"charge": charge}, issue="not_working"), held, charge)
-            self.assertIs(reports.field_truth(env, env.world.s, "box_1", "charge", "dead, needs replacing"), held, charge)
+            said = reports.field_truth(env, env.world.s, "box_1", "charge", "dead, needs replacing")
+            self.assertIs(said, held, charge)
         # a tripped breaker is off, whatever its handle's record says
         for word, tripped, held in (("off", True, True), ("on", True, False), ("off", False, False),
                                     ("on", False, True)):
