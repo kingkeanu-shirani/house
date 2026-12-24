@@ -1177,6 +1177,24 @@ class StorageZones(unittest.TestCase):
             self.assertEqual(ent(env, b["soup"])["_storage_ok"], cold)
             self.assertEqual(ent(env, b["soup"])["temperature_c"] < 15.0, cold)
 
+    def test_raw_meat_on_a_closed_lid_is_not_contained(self):
+        """Raw chicken laid on the lid of a closed tub counted as contained by the tub: it can drip on what is below."""
+        from house_sim.systems.food.model import zone_of
+        for relation, is_open, contained in (("in", False, True), ("on", False, False), ("on", True, True)):
+            env, b, _ = scene([{"op": "spawn", "var": "tub", "type": "storage_container_medium", "on": "{counter}"},
+                               {"op": "spawn", "var": "chicken", "type": "chicken_breast", "on": "{counter}",
+                                "props": {"package": None, "temperature_c": 3.5}}], kitchen_args={"need": ["fridge"]})
+            w = env.world
+            w.begin()
+            w.mut(b["tub"]).update(location=b["fridge"], relation="in", shelf=1, open=is_open)
+            w.mut(b["chicken"]).update(location=b["tub"], relation=relation)
+            w.commit()
+            env.step("wait", seconds=60)
+            zone = zone_of(env.world.s, b["chicken"])
+            self.assertEqual((zone["zone"], zone["contained"]), ("fridge", contained), (relation, is_open))
+            if not contained:
+                self.assertFalse(ent(env, b["chicken"])["_storage_ok"])
+
     def test_a_pot_on_top_of_the_fridge_cools_as_on_the_counter(self):
         """The food model took a pot on top of a unit for one the unit heats or cools, so its soup followed the empty
         pot's own quick cooling; and what stands there took up the unit's free volume."""
