@@ -468,7 +468,8 @@ class ViewerTests(unittest.TestCase):
         self.assertTrue(data["meta"]["done_declared"])
         self.assertEqual(data["meta"]["warnings"], [])
         self.assertEqual([s["ok"] for s in data["steps"][:12]], [s["result"]["ok"] for s in log_steps[:12]])
-        self.assertEqual([s.get("am", s.get("m")) for s in data["steps"][:12]], [s["result"]["message"][:600] for s in log_steps[:12]])
+        self.assertEqual([s.get("am", s.get("m")) for s in data["steps"][:12]],
+                         [viewer.cut_text(s["result"]["message"], viewer.MSG_CHARS, mark="\u2026") for s in log_steps[:12]])
         self.assertEqual(viewer.decode_deltas(data["frames"])[-1]["rp"], list(env.world.s["robot"]["pos"]))
         self.assertIn(data["meta"]["spec_status"]["state"].split(" ")[0], ("verified", "unverified", "unknown"))
         # the bare log path finds its record next to it and gives the same frames
