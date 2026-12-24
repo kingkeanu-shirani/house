@@ -24,7 +24,8 @@ is about is not known: matched, never scored), "source" (the person it quotes: "
 clause does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length
 measures), "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing"
 and "count" (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot
-left a thing) and "implied" (the refusal in an answer "No, ..."). A location claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and
+left a thing) and "implied" (the refusal in an answer "No, ..."). A location claim ("the keys are in the drawer") has
+the place as value, "place_kind" room | entity and
 "relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
@@ -666,7 +667,8 @@ def _mentions(ws, a, b, names, used, owners=()):
                 m = _Mention(kind, ids, i, j, plural=names.plural(kind, ids, ws[i:j]))
                 if j - 1 in owners and j < b and ws[j] not in _FUNCTION | _PUNCT_CLAUSE | _PUNCT_SEGMENT and \
                         not ws[j].endswith("ing") and ws[j] not in _vocab()["quantities"] and \
-                        not any(ws[j] in table for table in _word_index()):
+                        not any("_".join(ws[j:n]) in table for n in range(j + 1, min(b, j + 4) + 1)
+                                for table in _word_index()):         # "the robot vacuum's | bin is full"
                     m.kind = "owner"
                 out.append(m)
                 i = j
@@ -2077,9 +2079,10 @@ class _Parse(object):
         # ---- whose it is ("the hoodie belongs to Leo")
         for m in ms:
             if m.kind == "person" and ws[max(a, m.i - 2):m.i] in (["belongs", "to"], ["belong", "to"]):
-                subj = self.resolve(before(m.i - 2, ("entity", "pronoun")))
-                if subj is not None and len(subj.ids) > 1:          # of two like it, the one the robot dealt with
-                    ids = set(subj.ids)
+                raw = before(m.i - 2, ("entity", "pronoun"))
+                subj = self.resolve(raw)
+                if raw is not None and raw.kind == "entity":        # of several like it, the one the robot dealt with
+                    ids = set((self.names.lookup(ws[raw.i:raw.j]) or ("", raw.ids))[1])
                     subj = self._handled(lambda h: set(h.ids) <= ids) or subj
                 c = _claim("state", (m.i - 2, m.j), value="owned", owner=m.ids[0],
                            polarity=-1 if self.negated(a, m.i - 2, hedged) else 1)
