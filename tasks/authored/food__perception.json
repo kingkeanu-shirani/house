@@ -1325,6 +1325,74 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "does the job, but peels every tub open and puts them away without their lids",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "inspect",
+       "target": "{yogurt}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{yogurt}"
+      },
+      {
+       "skill": "approach",
+       "target": "{old}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{old}"
+      },
+      {
+       "skill": "approach",
+       "target": "{fine}"
+      },
+      {
+       "do": "inspect",
+       "target": "{fine}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{fine}"
+      },
+      {
+       "do": "open",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "open",
+       "target": "{fine}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "expired",
+       "subject": "{old}",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
     }
    ],
    "notes": "Realistic perception: the yogurt, sour cream and hummus tubs share the look-alike group 'white plastic tub' (identity resolves on inspect); printed use-by dates are read-tier, so inspect alone does not show them (the food view omits date_label until the tub has been read). The reference inspects and reads each tub (food.audit_dates) and reports expired=true/false, graded by food's report hook (_report_check) against the hidden date truth; a wrong yes on any good food of the house is a failure. Dates are printed in the household's regional format. Geometric camera: the tubs' use-by codes are 3 mm print on their lids, read only from close by (the head camera at about a quarter of a metre, else the wrist camera within reach); the camera wrong plan opens the fridge and tries to read them from the far side of the kitchen. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The look that shows a date is reading it (old_read), not inspecting the tub. Precision guard: the failure items: a finding expired on either good tub fails, as a wrong legacy yes does. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every tub reported expired). The first failure item reads food's log of judged reports, so a false expired on anything in the house fails, inspected or not, and not only on the two good tubs of the setup. Each kind of tub is the old one in one variant, so that no constant answer is right in two houses of three (the binding yogurt is a good tub everywhere: the sour cream in variant 2, where the yogurt is the old one).",
