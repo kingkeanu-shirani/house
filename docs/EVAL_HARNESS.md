@@ -597,7 +597,7 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
 
 ## Results (`results/<run_id>/`)
 
-* `run.json`: `format`, `harness_version` (`"4"`), `run_id`, `status` (running / complete / incomplete / aborted),
+* `run.json`: `format`, `harness_version` (`"5"`), `run_id`, `status` (running / complete / incomplete / aborted),
   `agent`, `agent_spec`, `privileged`, `split`, `filters`, `seeds` (never for test), `caps` (including
   `require_done` and `max_steps`: the done protocol and step cap every log must repeat), `workers`, `perception`,
   `perception_modes` (the modes the episodes actually ran in) and `privileged_perception` (true when that is anything
