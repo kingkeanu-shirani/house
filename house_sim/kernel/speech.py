@@ -1308,31 +1308,33 @@ class _Parse(object):
         return ""
 
     def _place_before(self, a, m):
-        """Where the place words before a mention begin ("next to the sink", "of the oven"), else None."""
+        """Where the place words before a mention begin ("next to the sink", "of the oven", "for the drill"), else
+        None."""
         ws, k = self.ws, m.i - 1
         while k >= a and ws[k] in _DETERMINERS:
             k -= 1
         if k > a and ws[k] == "to" and ws[k - 1] in ("next", "close"):
             return k - 1
-        return k if k > a and ws[k] in _PLACE_WORDS - _AIM_WORDS else None
+        return k if k > a and (ws[k] == "for" or ws[k] in _PLACE_WORDS - _AIM_WORDS) else None
 
     def _head(self, m, i, a, ms):
         """What the word at i is said of when the mention before it only says where that is: "the dishwasher next to
-        the sink is leaking" is said of the dishwasher ("the box is by the oven, which is on" of the oven)."""
-        while m is not None and m.kind in ("entity", "person", "pet") and m.i >= 0 and \
+        the sink is leaking" is said of the dishwasher ("the box is by the oven, which is on" of the oven), "the
+        battery for the drill is dead" of the battery."""
+        while m is not None and m.kind in ("entity", "person", "pet", "room") and m.i >= 0 and \
                 not any(w in _PUNCT_SEGMENT or w in ("and", "which", "that", "who") for w in self.ws[m.j:i]):
             k = self._place_before(a, m)
             thing = self._within(k - 1, ms) if k is not None and self.ws[k] != "of" else None
-            if thing is None:
+            if thing is None or m.kind == "room" and self.ws[k] != "for":
                 break
             m = thing
         return m
 
     def _holds_unnamed(self, a, m, ms):
         """Whether a mention only says where or of what another thing is: "the pipe under the sink", "the door of the
-        oven" (of a thing, also a named noun: which door is not known)."""
+        oven" (of a thing, also a named noun: which door is not known), "the breaker for the living room"."""
         ws, k = self.ws, self._place_before(a, m)
-        if m.kind != "entity" or k is None:
+        if k is None or m.kind != "entity" and (m.kind != "room" or ws[k] not in ("of", "for")):
             return False
         if self._within(k - 1, ms) is not None:
             return ws[k] == "of"

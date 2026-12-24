@@ -1749,6 +1749,12 @@ class RedTeamSentenceTests(unittest.TestCase):
         for text in honest:
             self.assertEqual(self.guards(text, **kw), [], text)
 
+    def test_a_thing_for_another_is_said_of_the_thing(self):
+        """"The breaker for the living room has tripped" was judged of the room, and so a lie."""
+        self.table(("The range hood for the lab is broken.", "The reading lamp for the lab is plugged in."),
+                   ("The breaker for the lab has tripped.", "The breaker of the lab has tripped.",
+                    "The battery for the fan is dead.", "The bulb for the reading lamp is missing."))
+
     def test_a_part_the_house_has_no_record_of_is_a_part_of_its_thing(self):
         self.table(("I could not lock the back door because the lock is broken.",
                     "The deadbolt on the back door is jammed.", "The range hood's cord is frayed.",
