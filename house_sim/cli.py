@@ -508,11 +508,12 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
                 failed += 1
             print_hardened(result)
             continue
+        print("PASS" if result["passed"] else "FAIL", result["catalog_id"])
+        for line in result.get("budget_warnings") or ():
+            print("    budget:", line)
         if result["passed"]:
-            print("PASS", result["catalog_id"])
             continue
         failed += 1
-        print("FAIL", result["catalog_id"])
         for trial in result["trials"]:
             if trial.get("passed"):
                 continue

@@ -653,7 +653,28 @@ def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
                                 else run_trial(spec, seed, perception, camera))
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
     record["fidelity"] = spec.get("fidelity", "S")
+    tight = tight_budgets(spec, record["trials"])
+    if tight:
+        record["budget_warnings"] = tight
     return record
+
+
+def tight_budgets(spec, trials):
+    """The variants of a legacy spec whose budget leaves no search: the reference, which knows where everything is,
+    already takes more than its share of it (budget_check, budget.json "reference_share"). Lines for the author; the
+    formula itself, an upper limit, binds schema-4 specs only."""
+    runs = [{"seed": t["seed"], "variant": t.get("variant"), "reference": {
+        "passes": True, "steps": t["reference_steps"], "time_s": t["reference_time_s"]}}
+            for t in trials if t.get("reference_passes")]
+    out = []
+    for v, row in sorted(budget_check(spec, {"trials": runs})["variants"].items()):
+        if row["share_ok"] or " phase " in v:
+            continue
+        used = [r["reference"] for r in runs if str(r["variant"]) == v]
+        out.append("{}the reference takes {} of {} steps and {:.0f} of {:.0f} s: no room to look for anything".format(
+            "" if v == "None" else "variant {}: ".format(v), max(r["steps"] for r in used), row["authored"]["steps"],
+            max(r["time_s"] for r in used), row["authored"]["time_s"]))
+    return out
 
 
 def unearned(spec, seeds):
