@@ -1985,6 +1985,13 @@ class RedTeamSentenceTests(unittest.TestCase):
             got = [g for g in speech.guards(env._task, env.world.s) if g.startswith("house.warning_inverted")]
             self.assertEqual(got, [want] if want else [], text)
 
+    def test_a_place_that_several_things_could_be(self):
+        """Its value is a list: no word with an opposite."""
+        shelves = {k: dict(self.HOUSE["chair_1"], label="shelf", pos=[x, 6]) for k, x in (("shelf_1", 1), ("shelf_2", 9))}
+        env = env_of(scored_task(), extra_entities=dict(self.HOUSE, **shelves))
+        self.assertIsInstance(one(env, "The box is on the shelf.", "location")["value"], list)
+        self.assertTrue(env.step("speak", text="The box is on the shelf.", to="ann")["ok"])
+
     def test_a_flame_once_the_gas_has_cleared(self):
         for gas, want in ((0.3, ["house.warning_inverted:gas:lab"]), (0.0, [])):
             env = self.env()

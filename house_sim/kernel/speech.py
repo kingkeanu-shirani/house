@@ -4388,10 +4388,10 @@ def _judge(ctx, claims, to, text):
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=ctx.env, listener=to)
-        denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
-        if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted" and denies in tag and \
-                (tag & set(words(text))) - lexicon()["known_words"]:
-            c["truth"] = False              # "the stove is off", in an alert of "stove_on"
+        if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted":
+            denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
+            if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
+                c["truth"] = False          # "the stove is off", in an alert of "stove_on"
     return claims
 
 
