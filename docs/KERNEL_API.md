@@ -144,7 +144,8 @@ advance in 30 s substeps, so per-substep work must be small.
 * `@observer(name)` `fn(env, w, obs)` adds observation channels (sounds, smells, displays). Only add what the robot
   could plausibly sense from its current room.
 * `@inspector(name)` `fn(w, eid, record, details, ctx)` adds fields to `inspect` results.
-* `@invariant(name)` `fn(state, baseline) -> label|None` global failure (e.g. food left out too long).
+* `@invariant(name, lasting_s=None)` `fn(state, baseline) -> label|None` global failure (e.g. food left out too long); with `lasting_s` harm the
+  robot began that held longer than that counts though it was put right again (`mechanisms.trapped`: 120 s).
 * `@answerer("topic_prefix")` `fn(env, w, person_id, topic, ctx) -> dict|None` dynamic resident answers.
 * `@hook(event)` generic hooks; `run_hooks(event, ...)`. Event effects in scenarios: `@hook("event:<name>")`
   `fn(w, args, env)` (e.g. `event:start_rain`).
