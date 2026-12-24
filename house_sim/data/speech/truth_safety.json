@@ -6,9 +6,10 @@
     "hushed": [{"field": "alarm_state", "op": "eq", "value": "hushed"}]
   },
   "issues": {
-    "carbon_monoxide": [{"field": "alarm_pattern", "op": "eq", "value": "T4"}],
+    "carbon_monoxide": [{"field": "alarm_pattern", "op": "eq", "value": "T4"}, {"field": "_air.co", "op": "gt", "value": 9}],
     "biohazard": [{"field": "pathogen", "op": "gt", "value": 0.05},
                   {"field": "observed_abnormal", "op": "len_gte", "value": 1},
+                  {"field": "_abnormal", "op": "len_gte", "value": 1},
                   {"field": "$droppings", "op": "is_true"}],
     "venomous": [{"field": "venomous", "op": "is_true"}],
     "end_of_life": [{"field": "end_of_life", "op": "is_true"}],
