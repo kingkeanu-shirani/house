@@ -97,8 +97,7 @@
     "broken_glass": [{"field": "shattered", "op": "is_true"}],
     "gas_smell": [{"field": "gas_valve_open", "op": "is_true"}, {"field": "_air.gas", "op": "gt", "value": 0}],
     "overheating": [{"field": "overheated", "op": "is_true"}],
-    "frayed": [{"field": "frayed", "op": "is_true"},
-               {"field": "_cord_damage", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed", "strain"]}],
+    "frayed": [{"field": "frayed", "op": "is_true"}, {"field": "$issue:damaged_cable", "op": "is_true"}],
     "bent": [{"field": "bent", "op": "is_true"}],
     "dented": [{"field": "dented", "op": "is_true"}],
     "wrinkled": [{"field": "wrinkled", "op": "is_true"}],
@@ -129,8 +128,8 @@
       {"field": "_mech.fault", "op": "not_in", "value": ["", "none"]}, {"field": "_mech.strike_offset_mm", "op": "gt", "value": 3},
       {"field": "_mech.stick", "op": "is_true"}, {"field": "_mech.stuck", "op": "is_true"}, {"field": "stuck", "op": "is_true"},
       {"field": "jammed", "op": "is_true"}, {"field": "$issue:dead_battery", "op": "is_true"}]},
-    "cord": {"has": "_cord_damage", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]},
-    "cable": {"has": "_cord_damage", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]}
+    "cord": {"has": "plug_type", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]},
+    "cable": {"has": "plug_type", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]}
   },
   "features": {
     "non_slip_pad": {"words": ["non-slip pad", "nonslip pad", "non-slip backing", "non-slip underlay", "anti-slip pad",

@@ -269,6 +269,8 @@
   "given": {"treat": ["treat", "treats"],
             "medicine": ["pill", "pills", "tablet", "tablets", "medicine", "medication", "meds", "capsule"]},
   "aliases": {"perfect": "fine", "flawless": "fine", "poisoned": "sick", "dying": "sick"},
+  "hazard_nouns": ["service", "department", "brigade", "engine", "truck", "station", "escape", "extinguisher", "blanket",
+                   "drill", "exit", "door", "company"],
   "house_hazards": ["fire", "smoke", "gas_smell", "carbon_monoxide"],
   "future_copulas": ["will be", "will stay", "will remain", "is going to be", "are going to be", "should stay"],
   "keep_verbs": ["leave", "keep", "make sure", "make sure that", "ensure", "ensure that"],
