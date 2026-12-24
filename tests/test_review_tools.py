@@ -626,6 +626,9 @@ class ChangeClassTests(unittest.TestCase):
                          ("house_sim/kernel/ledger.py", "evaluator"), ("house_sim/tasks/verify.py", "evaluator"),
                          ("house_sim/tasks/battery/generate.py", "evaluator"), ("house_sim/data/speech/lexicon.json", "evaluator"),
                          ("house_sim/data/verify/watch/cleaning.json", "evaluator"), ("house_sim/eval/run.py", "harness"),
+                         # what judges `told` / `placed`, acts without evidence and legacy harm: a replay sees none of it
+                         ("house_sim/kernel/goal_forms.py", "evaluator"), ("house_sim/data/vocab/core.json", "evaluator"),
+                         ("house_sim/tasks/evidence.py", "evaluator"), ("house_sim/tasks/legacy_ledger.py", "evaluator"),
                          ("tools/fuzz.py", "harness"), ("docs/REVIEW.md", "harness"), ("tests/test_x.py", "harness"),
                          ("tasks/authored/cleaning__examples.json", "spec")):
             self.assertEqual(replay.classify(rel), cls, rel)
