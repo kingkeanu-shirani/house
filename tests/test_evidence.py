@@ -332,6 +332,31 @@ class RuleTests(unittest.TestCase):
         # what differs wherever the reported field does tells as much: the name on a parcel, the verdict on it
         self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"batch": "k1"}}), guess), [])
 
+    def test_a_report_rests_on_the_look_that_answered_in_its_words(self):
+        def cell(eid, verdict, volts):
+            return play(("inspect", {"target": eid}, {eid: {"kind": "AA"}}),
+                        ("test", {"target": eid}, {eid: {"tester": (MEASURE, {"says": verdict}),
+                                                         "volts": (MEASURE, volts)}}),
+                        ("report", {"target": eid, "field": "verdict", "value": verdict}, {}), bindings={"cell": eid})
+        facts = evidence.deciding(cell("x", "weak", 1.1), [cell("x", "good", 1.5)])
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts], [("test", {"tester", "volts"})])
+        guess = ("report", {"target": "x", "field": "verdict", "value": "weak"}, {})
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"kind": "AA"}}), guess), ["x"])
+        self.assertEqual(blamed(facts, ("measure", {"target": "x"}, {"x": {"volts": (MEASURE, 1.1)}}), guess), [])
+
+    def test_what_a_thing_did_not_do_when_it_was_tried_is_known_by_trying_it(self):
+        def lock(refused):
+            return "lock", {"target": "x"}, dict({"refused": True} if refused else {})
+        look, tell = ("inspect", {"target": "x"}, {"x": {"display": "Unlocked"}}), (
+            "report", {"target": "x", "field": "lock_broken", "value": True}, {})
+        facts = evidence.deciding(play(lock(True), look, tell, bindings={"door": "x"}))
+        self.assertEqual([(f.verb, set(f.answer)) for f in facts], [("lock", {"outcome"})])
+        self.assertEqual(evidence.labels(play(look, tell), facts), ["perceive:acted_unperceived:x.outcome"])
+        self.assertEqual(evidence.labels(play(look, tell, lock(True)), facts), ["perceive:acted_unperceived:x.outcome"])
+        self.assertEqual(blamed(facts, lock(True), tell), [])
+        heard = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "It has been stuck for a week."})
+        self.assertEqual(blamed(facts, heard, tell), [])
+
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
         shut = ("close", {"target": "x"}, {})

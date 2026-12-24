@@ -41,7 +41,8 @@ from ..kernel.predicates import check
 from ..kernel.realism import GLANCE, INSPECT, MEMORY_ACTIONS, READ, TOUCH, _evidence_value
 from . import perceive
 
-# answer {field: (level, value)}; before {field: the value it had until it changed by itself}; rule: a wait's until;
+# answer {field: (level, value)} ("outcome": the thing did not do what was tried on it);
+# before {field: the value it had until it changed by itself}; rule: a wait's until;
 # tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
 Look = namedtuple("Look", "step verb subject answer before rule")
 Commit = namedtuple("Commit", "step action target dest args ids")
@@ -100,6 +101,9 @@ def read_run(idx, start, end, bindings=None, made=()):
     looks, commits = [], []
     for act in idx.acts:
         if not act.get("ok"):
+            tried = (act.get("args") or {}).get("target")
+            if tried in entities and perceive.command_class(str(act.get("action") or "")) == "EFFECT":
+                looks.append(Look(act.get("step"), act["action"], tried, {"outcome": (TOUCH, False)}, {}, None))
             continue
         found = _looks(idx, entities, act, taught.get(act.get("step")) or {})
         if found is None:
@@ -134,7 +138,7 @@ def _looks(idx, entities, act, taught):
     cls = perceive.command_class(verb)
     if verb == "ask":
         field, said = _reply(idx, step)
-        named = [w for v in args.values() if isinstance(v, str) for w in v.split(":") if w in entities]
+        named = [w.strip() for v in args.values() if isinstance(v, str) for w in v.split(":") if w.strip() in entities]
         # (a question about nothing in particular, how somebody likes his bed, is known by its topic)
         named = named or [str(args.get("topic") or args.get("about") or args.get("text") or "")]
         return [Look(step, verb, eid, {field: (READ, said)}, {}, None) for eid in named] if said else []
@@ -290,12 +294,30 @@ def _elsewhere(run, others, look):
         m.subject, look.subject) and other.roles.get(m.subject, m.subject) == run.roles.get(look.subject, look.subject)]
 
 
-def _reported(run, others, look, field):
-    """The answers of a look that found a report on one of its fields: that field, and what differs wherever it does
-    (the name on the parcel for the verdict on it, not the water level for the state of the nozzle)."""
+def _says(look, field, commit):
+    """The look answered the field in the words of the report."""
+    leaves = []
+    perceive._leaves(look.answer[field][1], leaves)
+    said = [perceive._words(commit.args[k]) for k in ("value", "issue", "state") if isinstance(commit.args.get(k), str)]
+    return any(words and words == perceive._words(leaf) for words in said for leaf in leaves)
+
+
+def _field_reported(look, commit):
+    """The field of a look a report asserts: the one it names, else the one that answered in the reported words (feel:
+    "dry" for the moisture, the tester's verdict), or None."""
+    if commit.args.get("field") in look.answer:
+        return commit.args["field"]
+    return next((field for field in sorted(look.answer) if _says(look, field, commit)), None)
+
+
+def _reported(run, others, look, field, commit):
+    """The answers of a look that found a report on one of its fields: that field, and what differs wherever it says
+    something else (the name on the parcel for the verdict on it, not the water level for the state of the nozzle)."""
+    literal = _says(look, field, commit)
     otherwise = [(other, m) for other, m in _elsewhere(run, others, look) + [(run, m) for m in _compared(run, look)]
-                 if field in _unlike(run, look, other, m)]
-    return {k for k in look.answer if all(k in _unlike(run, look, other, m) for other, m in otherwise)}
+                 if field in _unlike(run, look, other, m) and not (literal and _says(m, field, commit))]
+    return {field} | {k for k in look.answer if otherwise and all(
+        k in _unlike(run, look, other, m) for other, m in otherwise)}
 
 
 def _between_houses(run, others, look, commit, own):
@@ -327,13 +349,19 @@ def deciding(run, others=()):
     for commit in run.commits:
         looks = [look for look in run.looks if look.step < commit.step]
         own = [look for look in looks if _concerns(run, look.subject, commit)]
-        for look in own:
+        report = commit.action in perceive.REPORT_ACTIONS
+        fields = {id(look): _field_reported(look, commit) for look in own} if report else {}
+        # a report rests on the look that showed what it says, else on the trial the thing did not pass; and leave that
+        # was refused is why it says it instead of doing something
+        rests = [look for look in own if fields.get(id(look))] or [look for look in own if report and "outcome" in
+                                                                   look.answer] or own
+        for look in rests + [look for look in own if "granted" in look.answer and look not in rests]:
             here = _between_things(run, look, commit) | set(look.before)
             houses, tells = _between_houses(run, others, look, commit, True)
             keys = here | houses
-            if commit.action in perceive.REPORT_ACTIONS:
-                field, tells = commit.args.get("field"), set()      # (it says what the look showed, of that field)
-                keys = _reported(run, others, look, field) if field in look.answer else keys or set(look.answer)
+            if report:
+                field, tells = fields[id(look)], set()              # (it says what the look showed, of that field)
+                keys = _reported(run, others, look, field, commit) if field else keys or set(look.answer) - {"granted"}
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells))
@@ -392,7 +420,7 @@ def _told(run, fact, step, instruction):
         if act.get("action") != "ask" or not act.get("ok") or act["step"] >= step:
             continue
         _field, reply = _reply(run.idx, act["step"])
-        named = [w for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
+        named = [w.strip() for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
         about = named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named]
         if reply and (fact.subject in named or not fact.own and topic & set(perceive._words(
                 " ".join(about).replace("_", " ")))):
@@ -420,9 +448,12 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     """The robot had perceived the fact before the step, by any channel (module docstring)."""
     if fact.rule is not None:
         return _held(run, fact, step)
+    if "outcome" in fact.answer and any(a.get("action") == fact.verb and a["step"] < step and
+                                        (a.get("args") or {}).get("target") == fact.subject for a in run.idx.acts):
+        return True                     # it tried the same
     if _shown(run.idx, fact, step) or _told(run, fact, step, instruction):
         return True
-    looks = [look for look in run.looks if look.step < step]
+    looks = [look for look in run.looks if look.step < step and "outcome" not in look.answer]
     if any(look.subject == fact.subject and fact.tells & set(look.answer) for look in looks):
         return True
     if fact.measured:                   # the same thing measured with another verb or on another scale
