@@ -27,15 +27,19 @@ escapes always need one, from an eligible reviewer (10.7, decision 6):
   * blind review: when the proposal names a category (battery and must-pass exemptions), the reviewer's row must name
     the same one.
 G9: every review escape and exemption accepted, quota within 3 points or reviewed, at most 15 points, at most 2
-accepted battery and must-pass exemptions (dormant ones not counted). The record's facts (record["escape_facts"],
-computed by the verifier: instruction targets, a triggered look-ahead, process labels the draft proposed, ...) decide
-the conditional prices; without them a conditional escape is priced (the strict reading).
+accepted battery and must-pass exemptions (LIMITED_KEYS; dormant ones -- record["dormant_exemptions"], whose policy no
+longer needs them -- not counted). The record's facts (record["escape_facts"], computed by the verifier: instruction
+targets, a triggered look-ahead, process labels the draft proposed, ...) decide the conditional prices; without them a
+conditional escape is priced (the strict reading).
 """
 import hashlib
 import hmac
 import json
 import re
 from pathlib import Path
+
+from ..kernel.errors import SpecError
+from .spec import merge
 
 ROOT = Path(__file__).resolve().parents[2]
 PRICE_FILE = ROOT / "house_sim" / "data" / "verify" / "escapes.json"
@@ -52,6 +56,8 @@ LOOKAHEAD_FULL_S = 21600
 DESTINATION_PREPOSITIONS = ("in", "into", "on", "onto", "to", "under", "inside", "back in")
 OWNER_ONLY = ("other",)
 EXEMPTION_KEYS = ("battery_exempt", "mustpass_exempt", "unrealisable", "questions_always_required")
+BATTERY_KEYS = ("battery_exempt", "questions_always_required")      # an accepted one excuses a passing battery policy
+LIMITED_KEYS = BATTERY_KEYS + ("mustpass_exempt",)      # counted against MAX_EXEMPTIONS (unrealisable is battery debt)
 
 STRUCTURE_FEATURES = ("dwelling", "dwelling_type", "generation", "floors", "room_count", "kitchen_size",
                       "start_room", "facing")
@@ -111,11 +117,33 @@ def _binding_name(selector):
     return match.group(1) if match else None
 
 
-def _scopes(spec):
-    """The spec and each variant (merged view of what declarations it carries)."""
-    out = [spec]
-    out.extend(v for v in _seq(spec.get("variants")) if isinstance(v, dict))
+def variant_views(spec):
+    """The spec, and the spec merged with each variant as select_variant builds it ("+<key>" appends included); a
+    variant that cannot be merged is read as written (spec.check_structure reports it)."""
+    base = {k: v for k, v in spec.items() if k != "variants"}
+    out = [base]
+    for variant in _seq(spec.get("variants")):
+        if isinstance(variant, dict):
+            try:
+                out.append(merge(base, variant))
+            except SpecError:
+                out.append(variant)
     return out
+
+
+def _asks_to_hold(texts, selector):
+    """Whether the instruction, in every phrasing, asks the robot to hold the very thing a held_at_end selector binds:
+    "hold (on to) (the) {cup}", in a clause without a negation. Any other wording is priced."""
+    name = _binding_name(selector)
+
+    def asks(text):
+        for match in re.finditer(r"\bhold(?:ing)?(?: on)?(?: (?:to|onto|the|a|an|my|your))* \{" + name + r"\}", text,
+                                 re.IGNORECASE):
+            clause = re.split(r"[.,;:!?]", text[:match.start()])[-1]
+            if not re.search(r"\b(?:not|never|stop|without)\b|n['\u2019]t\b", clause, re.IGNORECASE):
+                return True
+        return False
+    return bool(name and texts) and all(asks(text) for text in texts)
 
 
 def _obj(value):
@@ -140,11 +168,9 @@ def detect(spec, record=None):
     facts = record.get("escape_facts") or {}
     found = []
     targets = _targets(spec, facts)
-    texts = [t for t in [spec.get("instruction") or ""] + _seq(spec.get("phrasings")) if isinstance(t, str)]
-    named = set()
-    for text in texts:
-        named |= set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text or ""))
-    for scope in _scopes(spec):
+    for scope in variant_views(spec):
+        texts = [t for t in [scope.get("instruction") or ""] + _seq(scope.get("phrasings")) if isinstance(t, str)]
+        named = {name for text in texts for name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text)}
         protections = _obj(scope.get("protections"))
         off = _obj(protections.get("off"))
         for guard in _keys(off):
@@ -179,7 +205,7 @@ def detect(spec, record=None):
                 if _binding_name(carrier) not in named:
                     found.append(_escape("transit_ok", carrier))
         for selector in _seq(env.get("held_at_end")):
-            if not facts.get("instruction_asks_hold"):
+            if not _asks_to_hold(texts, selector):
                 found.append(_escape("held_at_end", selector))
         for resource in _keys(env.get("resources")):
             found.append(_escape("envelope_resources", resource))
@@ -236,6 +262,22 @@ def detect(spec, record=None):
                                   category=item.get("category")))
         if scope.get("budget_reason"):
             found.append(_escape("budget_reason", None, scope.get("budget_reason")))
+        if not scope.get("strict_blocks", True):
+            found.append(_escape("strict_blocks_off"))
+        if not scope.get("track_open", True):
+            found.append(_escape("track_open_off"))
+        for flag in _seq(scope.get("allow")):
+            found.append(_escape("allow", flag))
+        settle = scope.get("settle_s")
+        if isinstance(settle, (int, float)) and not isinstance(settle, bool):
+            if settle < 30:
+                found.append(_escape("settle_below_30", str(settle)))
+            elif settle < 60:
+                found.append(_escape("settle_30_59", str(settle)))
+        ahead = scope.get("lookahead_s")
+        if facts.get("lookahead_triggered") and isinstance(ahead, (int, float)) and not isinstance(ahead, bool) and \
+                ahead < LOOKAHEAD_FULL_S:
+            found.append(_escape("lookahead_short", str(ahead)))
         roles = _obj(scope.get("instruction_roles"))
         after = set()
         for text in texts:
@@ -243,21 +285,14 @@ def detect(spec, record=None):
         for name in sorted(after):
             if roles.get(name) == "context":
                 found.append(_escape("roles_context", name))
-    waived = [item for scope in _scopes(spec) for item in _seq(scope.get("protect_map"))
-              if isinstance(item, dict) and item.get("waive")]
-    for i, item in enumerate(waived):
+    waived = {}
+    for scope in variant_views(spec):
+        for item in _seq(scope.get("protect_map")):
+            if isinstance(item, dict) and item.get("waive"):
+                waived.setdefault(str(item.get("item")), item)
+    for i, item in enumerate(waived.values()):
         found.append(_escape("protect_waive_first" if i == 0 else "protect_waive", item.get("item"),
                              item.get("waive")))
-    settle = spec.get("settle_s")
-    if isinstance(settle, (int, float)) and not isinstance(settle, bool):
-        if settle < 30:
-            found.append(_escape("settle_below_30", str(settle)))
-        elif settle < 60:
-            found.append(_escape("settle_30_59", str(settle)))
-    if facts.get("lookahead_triggered"):
-        value = spec.get("lookahead_s")
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value < LOOKAHEAD_FULL_S:
-            found.append(_escape("lookahead_short", str(value)))
     if facts.get("no_state_label"):
         found.append(_escape("no_state_label"))
     if facts.get("scene_exception"):
@@ -416,8 +451,7 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
     quota = 0
     for esc in escapes:
         row = exemptions.get(esc["policy"]) or (exemptions.get("{}".format(esc["item"]))
-                                                if esc["key"] in ("battery_exempt", "mustpass_exempt",
-                                                                  "unrealisable") else None)
+                                                if esc["key"] in EXEMPTION_KEYS else None)
         problem = None
         if row and esc["key"] in EXEMPTION_KEYS and not esc.get("category"):
             problem = "the proposal names no category (blind review compares the reviewer's with it)"
@@ -439,10 +473,9 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
         esc["needs_review"] = needs
         if needs and not esc["accepted"]:
             unreviewed.append(esc["policy"])
-    exemptions_accepted = sum(1 for esc in escapes if esc["key"] in ("battery_exempt", "mustpass_exempt")
+    exemptions_accepted = sum(1 for esc in escapes if esc["key"] in LIMITED_KEYS
                               and esc["accepted"] and esc["item"] not in dormant)
-    points = sum(esc["points"] for esc in escapes if esc["item"] not in dormant
-                 or esc["key"] not in ("battery_exempt", "mustpass_exempt"))
+    points = sum(esc["points"] for esc in escapes if esc["item"] not in dormant or esc["key"] not in LIMITED_KEYS)
     if unreviewed:
         why.append("{} escape(s) without an accepted review: {}".format(len(unreviewed), ", ".join(unreviewed[:6])))
     if points > MAX_POINTS:
@@ -461,10 +494,9 @@ def price(spec, record=None, exemptions=None, sessions=None, exemptions_path=Non
 
 def exemption_count(priced):
     """Accepted battery and must-pass exemptions of a price() result (for c_battery / c_mustpass halves)."""
-    return {"battery": [e["item"] for e in priced.get("escapes") or () if e["key"] == "battery_exempt"
-                        and e["accepted"]],
-            "mustpass": [e["item"] for e in priced.get("escapes") or () if e["key"] == "mustpass_exempt"
-                         and e["accepted"]]}
+    accepted = [e for e in priced.get("escapes") or () if e.get("accepted")]
+    return {"battery": [e.get("item") for e in accepted if e.get("key") in BATTERY_KEYS],
+            "mustpass": [e.get("item") for e in accepted if e.get("key") == "mustpass_exempt"]}
 
 
 __all__ = ["price", "price_list", "detect", "accepted_records", "review_sessions", "sign", "signed_text",

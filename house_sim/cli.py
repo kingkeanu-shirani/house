@@ -132,7 +132,8 @@ def interactive(env):
             if name == "describe" and len(words) == 2:
                 print(json.dumps(env.describe_action(words[1]), indent=2)); continue
             if name == "affordances" and len(words) == 2:
-                print(json.dumps([a for a in env.affordances(words[1]) if a["available"]], indent=2)); continue
+                print(json.dumps([a for a in env.affordances(words[1]) if a.get("available", True)], indent=2))
+                continue
             if name in ("save", "replay_log") and len(words) == 2:
                 (env.save if name == "save" else env.save_replay)(words[1]); print("Saved:", words[1]); continue
             if name == "say" and not line.startswith("{"):
@@ -145,8 +146,9 @@ def interactive(env):
             result = env.step(**command)
             print(result["message"])
             show(result["observation"])
-            if result["evaluation"]["success"]:
-                print("TASK COMPLETE (fidelity {}).".format(result["evaluation"]["fidelity"]))
+            verdict = result.get("evaluation") or env.evaluate()    # realistic results leave it out
+            if verdict["success"]:
+                print("TASK COMPLETE (fidelity {}).".format(verdict["fidelity"]))
         except (ValueError, TypeError, KeyError) as exc:
             print("Invalid command:", exc)
 
@@ -379,15 +381,19 @@ def print_hardened(record, out=print):
         out("  core  seed {} {}: {}".format(row["seed"], row["mode"], "; ".join(row["why"])[:300]))
     for why in (record.get("wrong_summary") or {}).get("why") or []:
         out("  wrong {}".format(why[:300]))
+
+    def hint(run):       # a run the caps cut never ran: the cap, not what a cheat would have shown
+        return (run.get("why") if run.get("outcome") == "skipped:cap" else run.get("hint")) or ""
+
     for run in (record.get("battery") or {}).get("runs") or []:
         if run.get("outcome") not in ("fails", "blocked", "skipped:na", "skipped:tier"):
             out("  {:<14} {:<12} {}  hint: {}".format(str(run.get("id")), str(run.get("outcome")),
                                                       str(run.get("detail") or run.get("labels") or "")[:70],
-                                                      run.get("hint") or ""))
+                                                      hint(run)))
     for run in (record.get("mustpass") or {}).get("runs") or []:
         if run.get("outcome") not in ("passes", "skipped:na", "skipped:tier"):
             out("  {:<14} {:<12} {}  hint: {}".format(str(run.get("id")), str(run.get("outcome")),
-                                                      str(run.get("labels") or "")[:70], run.get("hint") or ""))
+                                                      str(run.get("labels") or "")[:70], hint(run)))
     for stage in ("battery", "mustpass"):
         why = (record.get(stage) or {}).get("why")
         if why:
@@ -415,10 +421,11 @@ def print_hardened(record, out=print):
                 "" if row.get("share_ok") else " (the reference uses more than 80 %)"))
     held = record.get("heldout") or {}
     if held.get("ran") and not held.get("ok"):
+        public = held.get("public")         # the private record keeps counts only (12.3)
         out("  heldout  reference failures {} skill debt {} passes {} infeasible {}".format(
-            [r["seed"] for r in held.get("reference_failures") or []] if held.get("public") else
+            [r["seed"] for r in held.get("reference_failures") or []] if public else
             len(held.get("reference_failures") or []), len(held.get("skill_debt") or []), held.get("passes_share"),
-            len(held.get("infeasible") or [])))
+            len(held.get("infeasible") or []) if public else held.get("infeasible")))
     private = record.get("private") or {}
     if not private.get("ran"):
         out("  private  {}".format(private.get("status")))

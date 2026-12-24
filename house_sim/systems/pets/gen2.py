@@ -24,6 +24,7 @@ generation-2 layout note. Generation 1 is untouched (the furnisher returns at on
 import datetime
 
 from ...generator.place import Placer
+from ...generator.profile import unused_name
 from ...kernel.errors import SpecError
 from ...kernel.plugins import furnisher
 from . import common as C
@@ -99,7 +100,9 @@ def _supplies(ctx, rid, types):
 
 def _pet_record(ctx, pid, species, rid, enclosure, rng):
     pets = ctx.config.setdefault("pets", {})
-    record = {"species": species, "label": rng.choice(NAMES.get(species, ("Pip",))), "location": rid, "enclosure": enclosure,
+    names = NAMES.get(species, ("Pip",))
+    label = unused_name(rng.choice(names), names, {p.get("label") for p in pets.values()})
+    record = {"species": species, "label": label, "location": rid, "enclosure": enclosure,
               "pos": list(ctx.config["entities"][enclosure].get("pos") or ctx.config["entities"][ctx.config["entities"][enclosure]
                                                                                               ["location"]].get("pos") or [0, 0])}
     if species in BREEDS:

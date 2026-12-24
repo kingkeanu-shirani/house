@@ -14,7 +14,8 @@ clean_shards target=<floor or room> method=pick|sweep|damp_wipe|vacuum [radius=0
   sweep      broom + dustpan held: large and small on hard floors (60 % of slivers stay); poor on carpet
   damp_wipe  damp paper towel / tape (`sliver_pickup` or a wet paper towel) held, crouched: small + slivers
   vacuum     a vacuum held: small + slivers (large pieces cut the hose/bag: vacuum damaged)
-Collected shards go into the held dustpan/box/bag (destination) - then stage_hazardous prep=wrap_label to bundle them.
+Collected shards go into the held dustpan/box/bag (destination: an open container; the vacuum takes them in itself) -
+then stage_hazardous prep=wrap_label to bundle them.
 Loose shards put in a trash bag are a harm (safety.loose_sharps_in_trash). Driving over shards pushes them along the
 cells the robot actually walked (the motion record, cut short by a slip or a stop), never shards that broke during that
 same motion (spreading the field). People/pets stepping on shard cells barefoot get cut (walkers.py, evac, toddler).
@@ -147,6 +148,9 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
     n_sliver = min(12, 6 + int(mass / 0.1)) if hard else 4
     spec = [("large", n_large, 0.5, [0.06, 0.04, 0.004], 0.03), ("small", n_small, 1.5, [0.02, 0.015, 0.002], 0.004),
             ("sliver", n_sliver, 3.0 if hard else 1.0, [0.004, 0.002, 0.001], 0.0005)]
+    # the item loses what the pieces weigh, at most half of it (it stays the biggest piece)
+    whole_kg = float(rec.get("mass_kg", 0.25))
+    share = min(1.0, whole_kg / 2.0 / sum(count * smass for _, count, _, _, smass in spec))
     blocked = geometry.blocked_cells(state, rid, include_agents=False)
     created = []
     for size_name, count, radius, size, smass in spec:
@@ -168,9 +172,10 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
                         cell = nxt          # slid under the bed / sofa / table
                     break
                 cell = nxt
-            props = {"shard_size": size_name, "size_m": list(size), "mass_kg": smass, "label": "{} glass {}".format(
-                size_name, "piece" if size_name == "large" else ("shard" if size_name == "small" else "sliver")),
-                "origin": eid, "spotted": size_name != "sliver", "in_carpet": not hard}
+            props = {"shard_size": size_name, "size_m": list(size), "mass_kg": round(smass * share, 6),
+                     "label": "{} glass {}".format(
+                       size_name, "piece" if size_name == "large" else ("shard" if size_name == "small" else "sliver")),
+                     "origin": eid, "spotted": size_name != "sliver", "in_carpet": not hard}
             sid = w.new_id("glass_shard")
             if cell in blocked and not open_below(state, blocked[cell][0]):
                 parent = blocked[cell][0]
@@ -187,6 +192,7 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
     m = w.mut(eid)
     m["broken"] = True
     m["shattered"] = True
+    m["mass_kg"] = round(whole_kg - sum(state["entities"][sid]["mass_kg"] for sid in created), 6)
     m["category"] = "debris"            # the base/biggest piece stays at the impact point
     m["shard_size"] = "large"
     m["origin"] = eid
@@ -199,8 +205,6 @@ def shatter(w, eid, impact_cell=None, seed=None, floor_material=None, kernel_bre
     m["safe_grips"] = ["edges"]
     m["handled_with"] = ["cut_resistant_gloves", "rubber_gloves"]
     m["label"] = "broken " + str(rec.get("label", "glass"))
-    if m.get("location") not in state["rooms"] and C.root_room(state, eid):
-        pass
     sec = C.ledger(w)
     sec.setdefault("glass_events", []).append({"time_s": C.now(state), "item": eid, "room": rid, "impact": list(impact_cell),
                                                "shards": len(created)})
@@ -369,7 +373,7 @@ def _held_kind(w, *kinds):
     for eid in w.held_items():
         rec = w.ent(eid)
         caps = set(rec.get("affordances", [])) | set(rec.get("capabilities", [])) | {rec.get("tool_kind"), rec.get("category")}
-        if caps & set(kinds):
+        if caps & set(kinds) or ("dustpan" in kinds and rec.get("dustpan")):      # (dustpan: cleaning's own)
             return eid
     return None
 
@@ -386,6 +390,17 @@ def _damp_pickup(w):
     return None
 
 
+def _require_glass_receiver(ctx, receiver):
+    """The glass goes into something that holds it: a dustpan or an open container, as core `place` judges one (never
+    the floor itself, a pair of gloves or a shut cabinet)."""
+    rec = ctx.w.ent(receiver)
+    ctx.refuse_unfamiliar(receiver)
+    inside = rec.get("container") or rec.get("openable") or rec.get("accepts_in")
+    require(rec.get("dustpan") or rec.get("tool_kind") == "dustpan" or (rec.get("accepts_items") and inside),
+            "That cannot hold the glass: use a dustpan, box or bag")
+    require(not rec.get("openable") or rec.get("open"), "Open it first")
+
+
 @action("clean_shards", params={"target": "target", "method": "str:pick|sweep|damp_wipe|vacuum",
                                 "radius": {"type": "number", "default": 1.0, "min": 0.5, "max": 1.5},
                                 "destination": "?entity"},
@@ -394,6 +409,7 @@ def _damp_pickup(w):
             "dustpan), damp_wipe (damp paper towel/tape for slivers, crouched), vacuum. Shards go into the held "
             "dustpan/box/bag or destination container.")
 def clean_shards(ctx):
+    from . import disposal as D
     w = ctx.w
     state = w.s
     target = ctx.args["target"]
@@ -427,6 +443,7 @@ def clean_shards(ctx):
     else:
         tool = _held_kind(w, "vacuum", "vacuum_cleaner")
         require(tool is not None, "Hold a vacuum", "capability")
+        receiver = receiver or tool         # it sucks the glass into its own bin or bag
         sizes = ("large", "small", "sliver")
     if receiver is None:
         receiver = _held_kind(w, "dustpan", "box", "bag", "container")
@@ -434,6 +451,8 @@ def clean_shards(ctx):
             "capability")
     if receiver not in w.held_items():
         ctx.obj(receiver, touch=True)
+    if method != "vacuum" or receiver != tool:
+        _require_glass_receiver(ctx, receiver)
     pos = tuple(robot.get("pos") or (0, 0))
     floor_mat = state["rooms"][rid].get("floor_material", "tile")
     hard = floor_mat in HARD_FLOORS
@@ -484,6 +503,7 @@ def clean_shards(ctx):
             m["spotted"] = True       # realistic: a sliver nobody saw stays unseen in the dustpan too
         seen_collected += 1 if seen else 0
         collected.append(sid)
+        D.check_disposal(w, sid)      # loose glass straight into the trash is the harm it is by way of a dustpan
     if damaged_tool and tool:
         tm = w.mut(tool)
         tm["damaged"] = True
@@ -535,7 +555,8 @@ def _across_threshold(state, rid, pos):
 
 
 def _spread_along(w, path, rid, skip_origins=()):
-    """Shards lying on the walked cells are pushed ahead of the wheels (two cells on along the direction of travel).
+    """Shards lying on the walked cells are pushed ahead of the wheels (two cells on along the direction of travel, one
+    where a wall or furniture that is not open below stops them).
     skip_origins: items whose shard field appeared during this very motion (they broke where the robot already was)."""
     state = w.s
     if not path or len(path) < 2:
@@ -546,15 +567,15 @@ def _spread_along(w, path, rid, skip_origins=()):
         rec = state["entities"][sid]
         if rec.get("location") == rid and rec.get("pos") and rec.get("origin") not in skip_origins:
             on_path.setdefault(tuple(rec["pos"]), []).append(sid)
+    blocked = geometry.blocked_cells(state, rid, include_agents=False) if on_path else {}
     moved = 0
     for i, cell in enumerate(cells[:-1]):
         for sid in on_path.get(cell, []):
             nxt = cells[i + 1]
-            m = w.mut(sid)
-            m["pos"] = [nxt[0] + (nxt[0] - cell[0]), nxt[1] + (nxt[1] - cell[1])]
-            room = state["rooms"][rid]
-            if not geometry.in_grid(room, tuple(m["pos"])):
-                m["pos"] = list(nxt)
+            far = (nxt[0] + (nxt[0] - cell[0]), nxt[1] + (nxt[1] - cell[1]))
+            stopped = not geometry.in_grid(state["rooms"][rid], far) or \
+                any(not open_below(state, eid) for eid in blocked.get(far, ()))
+            w.mut(sid)["pos"] = list(nxt if stopped else far)
             moved += 1
     if moved:
         sec = C.ledger(w)
@@ -602,11 +623,13 @@ def glass_break_event(w, args, env):
         return False
     cell = args.get("cell")
     if args.get("to_room") and args["to_room"] in w.s["rooms"]:
+        from ..core import release_from_hands
+        release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"] = args["to_room"]
         m["relation"] = "on"
         m["pos"] = list(cell) if cell else C.floor_cell(w.s, args["to_room"], ignore=(eid,))
-        for key in ("spos", "shelf"):
+        for key in ("spos", "shelf", "held_hand", "held_grip"):
             m.pop(key, None)
     shatter(w, eid, impact_cell=cell)
     return True

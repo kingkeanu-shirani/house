@@ -16,7 +16,8 @@ At most 24 runs (P3 5, P4 3, P5 3, P7 8, P8 2, PM 3), the tier's cap (30 for H0 
 outcome class and the label class only (12.3); the instance details (seeds, destinations, tau values, plans) are in
 "details" for the private store, never in the public record.
 
-    run(spec, references, seeds, mode, level, salt=None, key=None, pool=None) -> {"results", "runs", "details", ...}
+    run(spec, references, seeds, mode, level, salt=None, key=None, pool=None, builds=None)
+        -> {"results", "runs", "details", ...}
     label_class(labels) -> conservation | placement | goal | content | timing | perception | budget | other | none
 """
 import hashlib
@@ -308,13 +309,14 @@ def PM(c):
     return out[:CAPS["PM"]]
 
 
-def run(spec, references, seeds, mode, level, salt=None, key=None, pool=None):
-    """The private families (module docstring); {"ran": False} without the salt."""
+def run(spec, references, seeds, mode, level, salt=None, key=None, pool=None, builds=None):
+    """The private families (module docstring); {"ran": False} without the salt. builds: what the verifier hands the
+    public battery (its budget record: a run only a correct budget stops is met here as it is there)."""
     from . import Session, _branch_diffs, prepare
     started = time.process_time()
     if salt is None:
         return {"ran": False, "status": private_mod.NOT_RUN, "results": [], "runs": []}
-    ctxs, errors = prepare(spec, {"references": references}, references, seeds, mode)
+    ctxs, errors = prepare(spec, builds, references, seeds, mode)
     out = {"ran": True, "results": [], "runs": [], "mustpass_runs": [], "details": [],
            "harness_errors": list(errors)}
     try:
@@ -322,8 +324,8 @@ def run(spec, references, seeds, mode, level, salt=None, key=None, pool=None):
             out["ran"] = False
             out["why"] = "no seed with a reference"
             return out
-        tier = budget_mod.tier_of({}, ctxs)
-        c = gen.Context(spec, {}, ctxs, mode, level, tier, salt=salt)
+        tier = budget_mod.tier_of(builds, ctxs)
+        c = gen.Context(spec, builds, ctxs, mode, level, tier, salt=salt)
         cap = int(tier.get("private_cap", 30))
         budget = budget_mod.Budget(level, tier, "private", budget_s=max(x.time_budget() for x in ctxs),
                                    caps=CAPS, spec_runs=cap)

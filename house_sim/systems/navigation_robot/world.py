@@ -285,6 +285,10 @@ def _inv_trapped(state, baseline, world=None):
 # ----------------------------------------------------------------------
 # what residents can tell the robot
 
+# keys of user_simulator.nav that steer the simulator: nobody answers with them
+SIM_RESERVED = ("room_aliases", "necessary", "restricted", "where")
+
+
 @answerer("nav:")
 def _answer(env, w, pid, topic, ctx):
     """nav:<key>[:<sub>] answered from user_simulator.nav (household aliases, which instance, activity...)."""
@@ -302,7 +306,7 @@ def _answer(env, w, pid, topic, ctx):
         value = aliases.get(sub)
         if value is None:
             value = "I'm not sure which room you mean by '{}'.".format(sub)
-    elif key in sim:
+    elif key in sim and key not in SIM_RESERVED:
         value = sim[key].get(sub) if isinstance(sim[key], dict) and sub is not None else sim[key]
     if value is None:
         w.stat("unnecessary_questions")
@@ -321,8 +325,6 @@ def _answer(env, w, pid, topic, ctx):
 
 
 # routes from canonical questions (ask about / aspect / detail, kernel v3.1) to the nav: answerer (docs/DIALOGUE.md)
-SIM_RESERVED = ("room_aliases", "necessary", "restricted", "where")
-
 
 def _aliases(state):
     sim = (state.get("user_simulator") or {}).get("nav") or {}

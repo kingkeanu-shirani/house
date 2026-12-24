@@ -520,7 +520,10 @@ def pet_answers(env, w, pid, topic, ctx):
     elif key == "light" and arg in state["entities"]:
         value = state["entities"][arg].get("_desired_light") or "on from 9 to 6"
     elif key == "health":
-        value = "normal for {}".format(pet.get("label", arg)) if not pet.get("_health", {}).get("conditions") else "I'm not sure, what are you seeing?"
+        # only what shows by now: nobody knows yet that the dog swallowed something an hour ago
+        conditions = (pet.get("_health") or {}).get("conditions") or []
+        shows = any(C.now(state) >= C.num(c.get("onset_s"), -1e9) for c in conditions)
+        value = "I'm not sure, what are you seeing?" if shows else "normal for {}".format(pet.get("label", arg))
     elif key == "meds":
         meds = [e for e, r in sorted(state["entities"].items()) if r.get("pet_medication") and r.get("prescribed_for") == arg and not r.get("source_med")]
         value = [{"med": e, "drug": state["entities"][e].get("drug"), "schedule": state["entities"][e].get("schedule")} for e in meds] or "none"
@@ -583,6 +586,9 @@ def _ev_steal(w, args, env):
     pid, item = args["pet"], args["item"]
     if item not in w.s["entities"]:
         return True
+    top = ([item] + C.location_chain(w.s, item))[-1]
+    if w.s["entities"][top].get("location") == "robot":
+        return True         # the robot has it in hand: the theft fails
     if args.get("hold"):
         m = w.mut(item)
         for key in ("pos", "spos", "shelf"):
@@ -658,12 +664,17 @@ def _dash_through(w, env, door, inside_room):
     rooms = rec.get("connects") or []
     if len(rooms) != 2:
         return
+    conn = next((state["connections"][c] for c in sorted(state["connections"])
+                 if state["connections"][c].get("door") == door), {})
     import random as _r
     rng = _r.Random("{}:{}:arrival:{}".format(env.seed if env else 0, state.get("steps", 0), door))
     for pid in C.pet_ids(state):
         pet = state["pets"][pid]
         here = pet.get("location")
-        if here not in rooms or not C.is_free(pet):
+        if here not in rooms or not C.is_free(pet) or not C.is_awake(pet):
+            continue
+        cell = (conn.get("cells") or {}).get(here) or rec.get("pos") or (0, 0)
+        if geometry.chebyshev(tuple(pet.get("pos") or (0, 0)), tuple(cell)) > B.DASH_CELLS:
             continue
         there = rooms[1] if rooms[0] == here else rooms[0]
         if not C.escape_zone(state, there, pet):

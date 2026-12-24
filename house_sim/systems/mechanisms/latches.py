@@ -99,15 +99,20 @@ def pet_door_test(ctx, eid, rec):
     return "The flap swings through" if passes else "The flap holds"
 
 
+def _side(part):
+    """The side a part names: "frame_left" or "frame left" -> "left", "frames" -> ""."""
+    return part.replace(" ", "_").partition("_")[2]
+
+
 def _high_chair(ctx, eid, part, engage):
     w = ctx.w
     rec = w.ent(eid)
     rm, mech = C.mut_mech(w, eid)
     if part.startswith("frame"):
         locks = dict(C.mget(rec, "frame_locks") or {"left": True, "right": True})
-        sides = ["left", "right"] if part == "frame" else [part.split("_", 1)[1]]
+        sides = ["left", "right"] if part == "frame" else [_side(part)]
         for side in sides:
-            require(side in locks, "No {} frame lock".format(side), "argument")
+            require(side in locks, "Frame locks here: " + ", ".join(sorted(locks)), "argument")
             require(not rec.get("folded") and C.mget(rec, "folded") is not True, "Unfold it first (open)", "precondition")
             locks[side] = engage
         mech["frame_locks"] = locks
@@ -146,10 +151,10 @@ def _covering_part(ctx, eid, part, engage):
     if part.startswith("tieback"):
         ties = dict(C.mget(rec, "tiebacks") or {})
         require(ties, "This curtain has no tiebacks", "precondition")
-        sides = sorted(ties) if part in ("tieback", "tiebacks") else [part.split("_", 1)[1]]
+        sides = sorted(ties) if part in ("tieback", "tiebacks") else [_side(part)]
         panels = C.mget(rec, "panels") or {}
         for side in sides:
-            require(side in ties, "No {} tieback".format(side), "argument")
+            require(side in ties, "Tiebacks here: " + ", ".join(sorted(ties)), "argument")
             if engage:
                 require(C.num(panels.get(side), 0.0) <= 0.15, "Draw the {} panel open before tying it back".format(side), "precondition")
             ties[side] = engage

@@ -152,6 +152,7 @@ from ..kernel import geometry, sight
 from ..kernel.errors import SpecError
 from ..kernel.plugins import SCENARIO_HELPERS
 from ..kernel.predicates import check, root_room
+from ..kernel.schema import normalize
 from .spec import substitute
 
 # what the physics lint compares to tell the entities a setup created or changed from the generated house
@@ -907,13 +908,15 @@ def op_prior_knowledge(ctx, op):
             for eid in sorted(entities):
                 if _max_dim(entities[eid]) >= smallest and _config_visible(state, eid, rid):
                     note(eid, t, level)
+    # a snapshot is compared with observed records: the types' defaults filled in (open False, relation "on" ...)
+    normal = normalize(config, ctx.reg)["entities"] if op.get("snapshots") else {}
     for name, spec in sorted((op.get("snapshots") or {}).items()):
         if not isinstance(spec, dict) or not spec.get("room"):
             raise SpecError("prior_knowledge: snapshot {} needs a room".format(name))
         rid = _resolve_room(ctx, spec["room"])
         t = _prior_at(ctx, spec.get("at"))
         times.append(t)
-        scene = {eid: {k: copy.deepcopy(entities[eid].get(k)) for k in mind_mod.SNAPSHOT_FIELDS}
+        scene = {eid: {k: normal[eid].get(k) for k in mind_mod.SNAPSHOT_FIELDS}
                  for eid in sorted(entities) if _config_visible(state, eid, rid)}
         prior["snapshots"][name] = {"room": rid, "time_s": t, "entities": scene}
         if rid not in prior["map"]:

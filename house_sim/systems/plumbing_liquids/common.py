@@ -97,8 +97,6 @@ LIQUIDS = {
 timeline.register_notice_kind("drip", "water starts dripping (a tap, a leak, a ceiling stain)", ("any_sound",), 45.0)
 timeline.register_notice_kind("water_spray", "water sprays or hisses out (a burst pipe, a snapped stem, a split hose)",
                               ("any_sound",), 65.0)
-CONTAMINANTS = ("sewage", "toilet_water", "mop_water", "dirty_water", "condensate", "hose_water", "rainwater", "soapy_water")
-DRINK_VESSEL_CATEGORIES = ("dish",)
 
 
 def rnd(value, nd=4):
@@ -189,11 +187,6 @@ def kind(rec):
 
 def index(w, name, predicate):
     return w.static_index("plumbing_liquids." + name, predicate)
-
-
-def mine_ids(w):
-    """Sorted ids of entities this domain simulates (the `plumb` marker is a static type prop)."""
-    return w.static_index("plumbing_liquids.mine", is_mine)
 
 
 _KIND_PREDICATES = {}
@@ -467,21 +460,6 @@ def system_present(name):
     return _PRESENT[key]
 
 
-def household_rules(w):
-    household = w.s.get("household") or {}
-    rules = household.get("rules")
-    names = set()
-    if isinstance(rules, list):
-        for r in rules:
-            if isinstance(r, str):
-                names.add(r)
-            elif isinstance(r, dict) and r.get("name"):
-                names.add(r["name"])
-    elif isinstance(rules, dict):
-        names |= {k for k, v in rules.items() if v}
-    return names
-
-
 # ----------------------------------------------------------------------------------
 # water accounting
 
@@ -620,6 +598,9 @@ MESS_KIND = "_mess_kind"       # hidden: the strictest mess kind of what a spill
                                # liquid's name alone may not say (turbid water named "water"); absent for liquid:spill
 
 
+MIN_SPILL_L = 0.002            # less than 2 ml is a few drops, no puddle
+
+
 def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None, count=True, unidentified=False, origin=None,
                mess_kind=None):
     """Liquid lands on a floor cell or a surface. Merges with an existing spill of the same liquid there.
@@ -632,7 +613,7 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     strictest kind of what reached it (hidden _mess_kind, read by the ledger's liquid measures and by what soaks it
     up); a plain liquid:spill records none."""
     liters = float(liters)
-    if liters < 0.002:
+    if liters < MIN_SPILL_L:
         return None
     rid = location if location in w.s["rooms"] else room_of(w, location)
     target = surface or location
@@ -702,27 +683,38 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     return spill
 
 
-def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None):
+def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
+                    mix=None):
     """Water reaching a floor: a spill, a wet cell, and flood accounting per source (plumbing.floor_water). The flood
     flag counts the robot's water (harm_by of cause, default the source) from 4 L per source on."""
     if liters <= 0:
         return None
     if is_outdoor(w, rid):
         return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
-                             mess_kind=mess_kind)
-    spill = make_spill(w, rid, liquid, liters, cell=cell, source=source, unidentified=unidentified, origin=origin,
-                       mess_kind=mess_kind)
+                             mess_kind=mess_kind, mix=mix)
     sec = psec(w)
+    reached = liters
+    if in_system():
+        # a slow leak adds less per short step than a puddle is made of (make_spill): keep the drops until they are one
+        drops = "|".join((str(source), rid, str(liquid)))
+        kept = num((sec.get("floor_pending") or {}).get(drops))
+        reached += kept
+        if reached < MIN_SPILL_L:
+            sec.setdefault("floor_pending", {})[drops] = rnd(reached, 6)
+        elif kept:
+            del sec["floor_pending"][drops]
+    spill = make_spill(w, rid, liquid, reached, cell=cell, source=source, unidentified=unidentified, origin=origin,
+                       mess_kind=mess_kind)
     floods = sec.setdefault("floor_water", {})
     key = source or rid
     before = num(floods.get(key))
-    floods[key] = rnd(before + liters, 3)
+    floods[key] = rnd(before + liters, 5)
     # the flood flag counts the robot's water only (harm_by per portion): a pipe that burst before the robot came is
     # exogenous, the same pipe after the robot opened the main again is the robot's from then on
     if harm_by(w, cause or source) == "robot":
         mine = sec.setdefault("robot_floor_water", {})
         own_before = num(mine.get(key))
-        mine[key] = rnd(own_before + liters, 3)
+        mine[key] = rnd(own_before + liters, 5)
         if own_before < FLOOD_L <= mine[key]:
             w.stat("flood")
             plog(w, "flood", source=source, room=rid, liters=rnd(floods[key], 2), by="robot")
@@ -733,11 +725,12 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     return spill
 
 
-def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None):
-    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing)."""
+def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None, mix=None):
+    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing). mix: what it is made
+    of, when known (hardening.pollutes)."""
     ground = floor_material(w, rid)
-    data = info(liquid)
-    if data.get("chemical") or data.get("fertilizer") or data.get("grease") or liquid in ("mop_water", "soapy_water", "sewage"):
+    from . import hardening
+    if hardening.pollutes(liquid, mix):
         pollution(w, rid, liquid, liters, kind="ground", source=source)
     if ground in ("grass", "soil", "mulch"):
         sec = psec(w)

@@ -39,6 +39,7 @@ it is identified: what it weighs must not decide.
 import copy
 import sys
 
+from ...kernel.phys.liquids import container_closed
 from ...kernel.plugins import MESS_KINDS, after, before, derived_field, hook, mess_kind, settings_skill
 from ...kernel.predicates import MISSING, root_room
 from . import common as C
@@ -210,6 +211,15 @@ def mark_mess(w, env):
 
 # ---------------------------------------------------------------------------
 # a liquid poured into a plant (6.5), the hose on the water meter (6.8)
+
+def shut(rec):
+    """Whether nothing can pour out of a vessel: plumbing_liquids' rule when that domain is loaded (a teapot pours with
+    its lid on), else the kernel's closed container. A sprayer mists through its nozzle."""
+    if rec.get("sprayer") or rec.get("trigger") or rec.get("pump") or rec.get("tool_kind") == "spray_bottle":
+        return False
+    P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".transfer")
+    return P.closed_for_pouring(rec) if P is not None else container_closed(rec)
+
 
 def poured_flow(w, src, liters, dest):
     """The mess flow of water_plant pouring `liters` out of held vessel src onto dest, before the vessel is drained. By

@@ -66,12 +66,19 @@ def _attach_printed(ctx, target, doc_id):
     m = w.mut(target)
     scannable = position in ("center", "over_old_label") and face in ("top", "side", "front") and doc.get("quality", "ok") == "ok"
     old_visible = bool(rec.get("old_barcode") or rec.get("recipient")) and position != "over_old_label" and not rec.get("old_label_removed")
-    order_ids = {rec.get("order_id")} | {w.ent(c).get("order_id") for c in w.descendants(target)}
+    # the orders the parcel is from, by its own number and its contents' (never the label's own, now attached to it)
+    order_ids = {rec.get("order_id")} | {w.ent(c).get("order_id") for c in w.descendants(target) if c != doc_id}
+    order_ids.discard(None)
     rma_match = doc.get("rma") is not None and (doc.get("rma") in order_ids or doc.get("order_id") in order_ids)
     m["shipping_label_doc"] = doc_id
     m["barcode_scannable"] = scannable
     m["old_barcode_visible"] = old_visible
     m["return_label_ok"] = bool(scannable and not old_visible and rma_match)
+    # an outgoing parcel goes with any scannable prepaid label that is not another order's
+    prepaid = bool(rec.get("outgoing") and doc.get("doc_kind") == "shipping_label" and doc.get("rma") is None
+                   and doc.get("order_id") in {None} | order_ids)
+    if prepaid or rec.get("shipping_label_ok") is not None:
+        m["shipping_label_ok"] = bool(prepaid and scannable and not old_visible)
     m["label_face"] = face
     m["label_facing"] = face
     if old_visible:

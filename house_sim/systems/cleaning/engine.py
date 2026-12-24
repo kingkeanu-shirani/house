@@ -40,8 +40,10 @@ def parse_faces(ctx, rec, value, action, held=False):
     if value == "all":
         return list(faces) if faces else ["main"]
     names = [v.strip() for v in str(value).split(",") if v.strip()]
+    if faces and "main" not in faces:       # its main face is one of the faces it has
+        names = [faces[0] if name == "main" else name for name in names]
     for name in names:
-        require(not faces or name in faces or name == "main",
+        require(not faces or name in faces,
                 "No face named {}; faces: {}".format(name, ", ".join(faces) or "main"), "argument")
     return names
 
@@ -150,6 +152,61 @@ def classes_present(sources, minimum=0.1):
         if power >= minimum:
             out[cls] = max(out.get(cls, 0.0), power)
     return out
+
+
+def tool_products(rec):
+    """The products a held tool puts on what it works: what it was loaded with or picked up, and a wipe's own."""
+    products = [p for p, ml in sorted((rec.get("cl_chem") or {}).items()) if float(ml) > 0]
+    if rec.get("product") and S.tool_spec(rec).get("kind") == "wipe":
+        products.append(rec["product"])
+    return products
+
+
+def tool_classes(w, tool):
+    """{chemistry class: power} of the products a held tool carries."""
+    classes = {}
+    for product in tool_products(w.ent(tool)):
+        for cls, power in M.product_classes(product).items():
+            classes[cls] = max(classes.get(cls, 0.0), power)
+    return classes
+
+
+def dispensed_classes(rec, product, strength):
+    """{chemistry class: strength} of what comes out of a dispenser: its product and, from a refill bottle or a bucket,
+    everything else mixed into the water."""
+    classes = {c: p * min(1.5, strength) for c, p in M.product_classes(product).items()}
+    if not rec.get("product"):
+        for cls, power in S.solution_classes(rec).items():
+            classes[cls] = max(classes.get(cls, 0.0), power)
+    return classes
+
+
+def react(w, eid, classes, faces):
+    """`classes` reach these faces of eid (a floor: "cell:c,r"): toxic gas when they are incompatible with a product
+    still on one of them, with what one left there or with the water in it."""
+    rec = w.ent(eid)
+    present = [S.solution_classes(rec)] if S.is_liquid_container(rec) else []
+    for face in faces:
+        present.append(S.residue_of(rec, face))
+        for entry in applied_on(rec, face):
+            present.append({c: p * float(entry.get("s", 1.0)) for c, p in M.product_classes(entry.get("p")).items()})
+    hazard = next((h for h in (M.incompatibility(classes, other) for other in present) if h), None)
+    if hazard:
+        S.gas_event(w, w.root_room(eid) or w.robot["room"], hazard, eid)
+
+
+def work_products(w, eid, faces, tool=None, liquid=None):
+    """What the tool and the water it is dipped in bring to these faces: logged as used there, and it reacts."""
+    products = tool_products(w.ent(tool)) if tool else []
+    classes = tool_classes(w, tool) if tool else {}
+    if liquid:
+        products = products + sorted(w.ent(liquid).get("cl_chem") or {})
+        for cls, power in S.solution_classes(w.ent(liquid)).items():
+            classes[cls] = max(classes.get(cls, 0.0), power)
+    for product in products:
+        if M.product_classes(product):
+            S.log_product(w, product, eid)
+    react(w, eid, classes, faces)
 
 
 # ----------------------------------------------------------------------
@@ -391,11 +448,14 @@ def brush_past(ctx, surface_id, tool_spec, around):
 
 
 def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", direction=None, liquid=None,
-               mech=None, abrasion=None, capture=None, kinds=None, extra_sources=(), include_exposed=True,
+               mech=None, abrasion=None, capture=None, kinds=None, extra_sources=(),
                contact_s=CONTACT_S, soak_s=0.0, temp=None):
     """One pass of `action` over a face. Returns {"removed": {kind: amount}, "loose": {kind: grams-ish}}."""
     w = ctx.w
     S.reconcile(w, eid)
+    if tool:
+        S.use_sheets(w, tool)
+    work_products(w, eid, (face,), tool, liquid)
     rec = w.ent(eid)
     spec = S.tool_spec(w.ent(tool), side=ctx.args.get("side"), angle=ctx.args.get("angle")) if tool else {"mech": 0.2, "abrasion": 0.0, "capture": 0.3, "lint": 0.0}
     mech = float(spec.get("mech", 0.3) if mech is None else mech) * M.FORCE.get(force or "normal", 1.0)
@@ -416,7 +476,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             abrasion = max(abrasion, float(M.PRODUCTS[product]["abrasion"]))
             mech = max(mech, 0.6)
     parts = [("face", face)]
-    if include_exposed and face == S.primary_face(rec):
+    if face == S.primary_face(rec):
         parts += [("shadow", item) for item in S.exposed_shadows(w, eid)]
     removed, loose = {}, {}
     dirty_tool = tool is not None and float(w.ent(tool).get("soil_load", 0.0) or 0.0) > 0.7 and action not in ("rinse", "squeegee")
@@ -449,7 +509,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             if action == "squeegee" and kind == "streaks":
                 frac = 0.9
             took = level * frac
-            new[kind] = S.rnd(level - took)
+            new[kind] = S.rnd(new[kind] - took)         # what another kind smeared onto it in this pass stays
             removed[kind] = removed.get(kind, 0.0) + took
             if info["cls"] == "loose":
                 loose[kind] = loose.get(kind, 0.0) + took
@@ -495,10 +555,10 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         factor = 0.35 if surf >= 0.3 else 0.6
         if action == "rinse":
             factor = 0.7
-        S.scale_contamination(w, eid, factor, kinds=("bacteria", "raw_meat", "biohazard"))
+        S.scale_contamination(w, eid, factor, face=face)
         allergens = [k for k in cont if k.startswith("allergen")]
         if allergens and surf >= 0.3:
-            S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens))
+            S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens), face=face)
     # wiping removes products that were dwelling on the face (ending their contact time)
     if action in ("wipe", "scrub", "dry", "squeegee", "rinse", "wash", "mop", "polish"):
         rec = w.ent(eid)
@@ -528,7 +588,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             for kind, amount in sorted(removed.items()):
                 if M.soil_info(kind)["cls"] in ("film", "adhered", "bio", "stain"):
                     carried[kind] = S.rnd(M.clamp(carried.get(kind, 0.0) + amount * 0.3))
-        S.zone_transfer(w, tool, eid)
+        S.zone_transfer(w, tool, eid, (face,))
     return {"removed": {k: S.rnd(v) for k, v in sorted(removed.items())}, "loose": loose, "capture": capture}
 
 

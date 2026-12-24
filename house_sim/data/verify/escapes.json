@@ -6,6 +6,9 @@
  "max_exemptions": 2,
  "escapes": {
   "protections.off": {"points": 5, "review": "review", "what": "protections.off, per guard or entity (6.12)"},
+  "strict_blocks_off": {"points": 5, "review": "review", "what": "strict_blocks: false: refused unsafe, private or unauthorized attempts no longer fail the task (priced as a protections.off)"},
+  "track_open_off": {"points": 5, "review": "review", "what": "track_open: false: no held-open tracking (6.9; priced as a protections.off)"},
+  "allow": {"points": 5, "review": "review", "what": "allow entry, each: a global failure flag or invariant the task tolerates (priced as a protections.off)"},
   "deliver_non_target": {"points": 5, "review": "review", "what": "envelope.deliver for a selector that is not an instruction target or recipient (6.6)"},
   "consume_non_target": {"points": 5, "review": "review", "what": "envelope.consume for a selector that is not an instruction target (6.6)"},
   "agents_non_target": {"points": 5, "review": "review", "what": "envelope.agents allowance for a person or pet that is not the instruction's target or recipient (6.6)"},

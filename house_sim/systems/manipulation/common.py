@@ -31,12 +31,12 @@ from ...kernel import body as kbody, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import forces as kforces, impact as kimpact, lawbook, liquids as kliquids, props as kprops
 from ...kernel.phys import statics as kstatics, support as ksupport
+from ...kernel.plugins import BEFORE
 from ...kernel.util import finite_num as num
 
 G = 9.81
 CELL = geometry.CELL
 SECTION = "manipulation"
-HAND_HEIGHT_M = 1.0          # the legacy carry hand height; drops now use body.hand_drop_m (the profile's carry block)
 
 
 def kernel_owns(law):
@@ -85,7 +85,6 @@ FOOT_SCRATCH = {"metal": 1.0, "steel": 1.0, "cast_iron": 1.0, "stone": 1.0, "gla
 FLOOR_FRICTION = {"hardwood": 0.3, "laminate": 0.3, "vinyl": 0.35, "tile": 0.35, "stone": 0.4, "concrete": 0.55,
                   "carpet": 0.6, "rubber": 0.8, "grass": 0.7, "soil": 0.7, "wood": 0.35, "plywood": 0.4}
 SPEED_FACTOR = kliquids.SPEED_FACTOR     # gait factor by effective speed (the kernel's carry table: 0.5 / 1.0 / 1.7)
-SEATED_HEIGHT_M = 0.45
 
 
 def pull_limit_n(w):
@@ -177,6 +176,13 @@ def roll_of(rec):
     if isinstance(value, dict):
         return value or None
     return {} if value else None
+
+
+def wrap_of(rec):
+    """The wrap record this domain's wrap verb wrote on a thing (material, layers, coverage, padding_mm, by), {} when it
+    is not wrapped or carries another domain's plain flag (safety's sharps_bundle, admin's bar_soap: wrapped true)."""
+    value = rec.get("wrapped")
+    return value if isinstance(value, dict) else {}
 
 
 def yaw_of(rec):
@@ -433,8 +439,14 @@ def perceived_view(ctx, *eids):
     """A view of the world in which every listed unresolved look-alike has the size the robot sees (perceived_size):
     for aiming at a reference the robot only knows by eye (rotate face_toward, arrange relative_to / facing, align to a
     reference), so every member of a group gets the same answer. Contact physics (knocks, fits) keeps the true size.
-    Returns ctx.w itself when nothing is hidden."""
+    Returns ctx.w itself when nothing is hidden. Realistic perception: a reference the robot does not perceive is
+    refused (the pose of a thing turned toward the cat would tell where it hides)."""
     sizes = {}
+    for eid in eids if realistic(ctx) else ():
+        if eid in ctx.w.s["entities"]:
+            require(ctx.visible(eid), "That is not visible here", "perception")
+        elif eid in ctx.w.s.get("people", {}) or eid in ctx.w.s.get("pets", {}):
+            ctx.require_agent(eid)
     for eid in eids:
         size = perceived_size(ctx, eid)
         if size is not None:
@@ -922,10 +934,14 @@ def topple_threshold(rec):
     return kliquids.topple_threshold(rec)
 
 
+LIES_AS = {"on_edge": "on_side", "point_down": "upside_down"}      # orientations the kernel's tip rule does not know
+
+
 def tip_spill_l(rec, orientation):
     """Litres an open container loses lying on its side or upside down (phys.liquids.tip_spill_l: a wide mouth loses
-    everything on its side, a narrow neck keeps what lies below it; upside down everything)."""
-    return kliquids.tip_spill_l(rec, orientation)
+    everything on its side, a narrow neck keeps what lies below it; upside down everything). On its edge it lies on
+    its side, point down it is upside down."""
+    return kliquids.tip_spill_l(rec, LIES_AS.get(orientation, orientation))
 
 
 def tilt_spill_l(rec, deg):
@@ -1013,11 +1029,6 @@ def occupied_by(w, eid):
     return None
 
 
-def visible_or_fail(ctx, eid):
-    require(isinstance(eid, str) and eid in ctx.w.s["entities"] and ctx.visible(eid), "That is not visible here", "perception")
-    return ctx.w.ent(eid)
-
-
 def held_or_fail(ctx, eid, message="Hold it first"):
     require(isinstance(eid, str) and ctx.holding(eid), message)
     return ctx.w.ent(eid)
@@ -1050,8 +1061,10 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     pick_up (TIER1_INTEGRATION 1.5): the grasp its size allows (ctx.require_grasp: a pinch for a small item unless a
     grip was given; too small or a power grip on a small item refused) and the derated capacity of the hands used and
     the total carried load (ctx.check_lift: an overload is refused at lift-off, counted and felt; nothing drops).
-    Returns the hands used."""
+    A person's thing is taken only when they offer it (core.require_offered). Returns the hands used."""
+    from ..core import end_offer, require_offered
     w = ctx.w
+    owner = require_offered(ctx, eid)
     hands = free_hands(w)
     if both:
         require(len(hands) == 2, "Both hands must be free for this item", "capability")
@@ -1076,9 +1089,23 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     robot = w.robot_m()
     for h in use:
         robot["hands"][h] = eid
+    end_offer(w, eid, owner)
     w.log_move(eid, before, "robot")
     grant_heft(ctx, eid)      # realistic: taking it into a hand tells how heavy it feels, as core pick_up does
     return use
+
+
+def open_up(ctx, eid):
+    """A verb of this domain opens eid (breaks its seal, unzips it, undoes its knot, pulls the drawer): a closed
+    openable thing goes through the core open, so every domain's refusals (sealed mail, medicine, locks, child locks)
+    and consequences of opening it apply here too; for anything else (no lid of its own) open's refusals alone are
+    asked."""
+    rec = ctx.w.ent(eid)
+    if rec.get("openable") and not rec.get("open"):
+        ctx.env.perform({"action": "open", "target": eid}, ctx)
+        return
+    for _, _, guard in BEFORE["open"]:
+        guard(ctx)
 
 
 def needs_two_hands(ctx, eid):

@@ -228,7 +228,7 @@ class TruthTests(unittest.TestCase):
 
     def test_home_away_and_fever(self):
         env, b, r = build([{"op": "set", "target": "child_1", "props": {"_body_temp_c": 38.6}},
-                           {"op": "set", "target": "resident_1", "props": {"away": True}}], residents="family")
+                           {"op": "set", "target": "resident_1", "props": {"away": True}}], residents="random")
         st = env.world.s
         names = {pid: p.get("label") for pid, p in st["people"].items()}
         home, away = names["resident_2"], names["resident_1"]

@@ -65,7 +65,8 @@ def is_replay(obj):
 
 
 def _document(bulk):
-    return json.dumps(bulk, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    # half a surrogate pair in a refused command (the history keeps it) is written as its JSON escape
+    return json.dumps(bulk, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "backslashreplace")
 
 
 def pack(value):
@@ -149,7 +150,7 @@ def write(path, data, compact=True, keep_changes=False):
     data as it is (every field, changes included)."""
     obj = encode(data, keep_changes=keep_changes) if compact else dict(data, format=FORMAT_V2)
     text = json.dumps(obj, ensure_ascii=False, separators=(",", ":") if compact else None)
-    with open(str(path), "w", encoding="utf-8", newline="\n") as stream:
+    with open(str(path), "w", encoding="utf-8", errors="backslashreplace", newline="\n") as stream:
         stream.write(text)
     return Path(path)
 

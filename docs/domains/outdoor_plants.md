@@ -319,12 +319,48 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
 * Lifting a staked, pinned, weighted or stacked thing ends what held it.
 * Water drawn through the hose counts on the house meter.
 
+## 0f. Audit fixes (2026-12-22)
+
+Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest neighbour.
+
+* **Supplies run out.** `spread_granular`, `fertilize`, `overseed` and de-icing apply at most what the bag or hopper holds
+  (a lawn is covered patch by patch until it is gone, a paved surface thinner; under half of what a paved surface needs, or an
+  empty bag, is refused); plant food is mixed into the water the can still holds. A spreader spreads only
+  while it is held. `compost_cm` of a bed is the mean depth over the whole bed.
+* **Things go only where the robot can put them.** Whatever collects debris, netted toys or shovelled compost is held or
+  within 2 cells and open (`garden.require_collector`); a lawn is raked into something in the same yard, and only the loose
+  stones in the raked area join the pile; `toward=pool|lawn` needs one; litter and debris on paving go along with the leaves.
+  `secure_outdoor` lifts ballast and stacked chairs as `pick_up` would (`verbs.lift_onto`: never into themselves, a fixed or
+  too heavy thing is refused), `pin` takes covers, tarps and cloths, `close_lid` a thing with a lid.
+* **Compost.** An item taken back out takes its share along, by whatever verb (`compost._after_move_compost`; `_composted`
+  keeps the bin and what it added), and scraps tipped or thrown in count like scraps placed in. Classes follow
+  whole words and the material: metal, glass, ceramic and plastic things are contaminants whatever they are called, paper
+  and cardboard are browns, a "compostable" liner is a brown. An open bin gets wet only in rain.
+* **Harm is charged to who did it, once.** Prunings of a diseased plant are trash; loosening a bed strikes every buried line
+  its depth reaches; plant food mixed into a wrong liquid harms like watering with it; a propane cylinder `on_side` or
+  `upside_down` breaks the invariant. A wanted vine too thick for the tool, a frost cloth the scene left in the sun
+  (`exogenous_harms.plant_harm`), a clean cloth on a leaf ("soil" is not "oil"), a can on a hose-ban day, rain on a full bed
+  and droplets under 5 ml on wood are no harm of the robot's. A seedling hardened off in its pot is hardened off, and so is
+  one that grows in an outdoor bed; its days outdoors go along into another pot (`garden.carry_hardening`), whose own days,
+  an earlier plant's, count for nothing.
+* **The forecast the robot is shown is the one it is judged by** (`weather.forecast_items`: the scenario's, else the default
+  weather process's) for de-icing ahead of a freeze, feeding before rain and planting before a frost. A `weather_plan` event
+  with a temperature gives the old temperature back when it ends.
+* **Water and soil balance.** A seed tray's bottom tray holds 3 cm; the rest runs over the rim (a spill indoors). A topped-up
+  tray holds the mixture of both mixes, a full one takes none. `repot` keeps the root ball's water and adds what the bag
+  gave, nearly dry: water it in afterwards. Leaves that fall or are raked into a pool stay in `debris_kg` and `debris_grid`.
+* **Refusals instead of crashes**: patches and areas off the lawn or the bed (an area that is partly on it covers that part,
+  whichever corners name it), lists of the wrong length or type, a product that is only a name.
+* A plant set into a hole dug in the lawn stands in the yard with a root zone of its own (`medium`, the hole's volume at the
+  turf's moisture). `rake` takes a lawn patch as `cell=[c,r]` (the engine accepts only text as `destination`).
+
 ## 1. Model overview
 
 * **Slow dynamics** (plant water use, growth, drying, compost, lawn growth, fire-pit cooling, de-icers,
   pool debris) are kernel periodic systems (`@system(..., period=600)`): each runs once per 600 s of
   simulated time with `dt` = the accumulated time, and every rate is per day/hour (linear) or a closed-form
-  exponential, so the result does not depend on how the engine slices time. A two-week wait costs ~2000
+  exponential, so the result does not depend on how the engine slices time, up to the rounding of the stored values
+  (soil moisture: see the known limits below). A two-week wait costs ~2000
   slow steps per system. Event-sensitive effects (rain/snow wetting, wind gusts, running sprinklers and
   irrigation controllers) stay per 30 s substep but are O(1) in calm dry weather with no emitter running.
 * **Performance contract**: no system walks every entity on a tick. Systems use cached static indexes
@@ -340,7 +376,7 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
   Derived evaluation fields live in each entity's `_op_status` dict (lawns also keep `_eval`). They are
   refreshed by the domain's systems at slow ticks and by every domain action/hook that changes them;
   they are computed once at reset by the kernel `episode_start` hook (before the evaluation baseline), with
-  the `outdoor_plants.derive` system as an O(1) fallback for worlds reset with `preserve_world`.
+  the `outdoor_plants.derive` system as an O(1) fallback for a world where it did not run.
   `_op_status` is namespaced because the food domain owns `_status` on food records.
 * **Container water** (`medium`: kind, soil_l, moisture = volumetric water content theta, moisture_top,
   compaction, headspace_cm). RWC = (theta - wilt) / (fc - wilt). Pouring fills headspace, infiltrates,
@@ -353,7 +389,8 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
   and cold glass; outdoors the air temperature plus any frost cover (`protect_c`, reduced when unpinned).
 * **Health** integrates water stress, light, temperature, frost, pests (spread to neighbors within
   reach), root rot (sustained waterlogging), root-bound pots, and cutting damage. `plant_harm` counts
-  every harmful event the robot caused.
+  every harmful event the robot caused (`plants.harm`; a time system's harm counts only on a plant or through a cover the
+  robot set there, else in `exogenous_harms`).
 * **Beds**: soil medium, compaction, a mulch depth grid (per 25 cm cell), weeds with root fragments,
   sowings (depth, spacing, labels, germination), planting holes and spoil, buried utility lines (strike
   = damage + electrical_hazard or gas_exposure), covers (frost cloth/plastic/shade cloth).
@@ -564,7 +601,7 @@ undone by core `undo`; the plan has to avoid the mistake instead.
 | `firm_soil` | target, ?pressure=gentle|firm|stomp | physical | 12.0 | Firm soil around a plant (or in a tray/pot) by hand: gentle removes air pockets, stomping over-compacts and crushes roots. |
 | `mulch` | target, source, depth_cm:number[0.5..30.0] (default 7.0), clearance_cm:number[0.0..50.0] (default 0.0), ?area:list, skip_rows:bool (default true) | physical | 60.0 | Spread mulch from a held bag or a nearby pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m) to depth_cm, keeping clearance_cm bare around every stem/trunk; skip_rows leaves fresh seed rows uncovered. |
 | `weed` | target, ?method=pull|tool|hoe|dig|crack_weeder, ?select:list, ?area:list, ?tool, ?destination, ?cell:cell | physical | 20.0 | Remove weeds: from a bed (select = plant ids to pull, or method=hoe over area=[x0,y0,x1,y1] m which cuts every small plant there), from a lawn patch (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand. |
-| `rake` | target, ?area:any, ?material=leaves|clippings|granules|debris|soil|stones|ash, ?tool, ?destination:any, ?toward=pile|street|neighbor|pool|lawn|bed, level:bool (default false), ?collect, ?method=rake|hand, ?grade=away|toward|flat | physical | 20.0 | Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile, lawn patch [c,r], or 'street'), granules/sod off hardscape back onto the lawn, leaves off a walkway/deck/patio surface (toward=pile/lawn/street/pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away/toward/flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash. |
+| `rake` | target, ?area:any, ?material=leaves|clippings|granules|debris|soil|stones|ash, ?tool, ?destination:any, ?cell:cell, ?toward=pile|street|neighbor|pool|lawn|bed, level:bool (default false), ?collect, ?method=rake|hand, ?grade=away|toward|flat | physical | 20.0 | Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, leaves off a walkway/deck/patio surface (toward=pile/lawn/street/pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away/toward/flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash. |
 | `bag_leaves` | target, destination, ?compact=light|moderate|hard, ?amount_kg:number[0.1..100.0] | physical | 40.0 | Fill a yard-waste bag (destination) from a leaf/clipping pile, a tarp load or a mower catcher (target). Anything mixed into the pile (stones, litter, pet waste) goes in too. Paper bags tear above ~18 kg (less when wet). Close the bag with core close. |
 | `mow` | target, ?area:any, ?tool | physical | 20.0 | Mow a lawn with a held (pushed) mower at its deck height setting: area = 'lawn' (all lawn patches, default) or [c0,r0,c1,r1]. Requires approval use:<mower> and an adult on site. Patches steeper than 15 deg when wet (20 deg dry) make the mower slide; people/pets within 3 m are a safety violation; loose objects are struck and thrown. |
 | `edge` | target, ?along=hardscape|beds|all, ?tool, depth_cm:number[1.0..15.0] (default 5.0), ?line=existing|freehand | physical | 30.0 | Cut a clean edge between lawn and hardscape/beds with a half-moon or power edger following the existing line; sod chunks land on the paving (rake material=debris after). On a bed (target=garden_bed) it defines the bed edge. |
@@ -704,7 +741,8 @@ artificial plant's plain-inspect `appearance` is that of the species it imitates
   `artificial_seen`, `pests_seen`, `nest_seen`, sprinkler `fault_seen`); leaf-underside pests only with `where=under`.
 * `check_moisture`: a finger (no meter held) gives `feel` (dry / barely damp / moist / wet / soggy) at its depth and
   grants touch; a held moisture meter adds its 1-10 `meter` dial (the instrument's whole precision) and grants measure;
-  `sensed_with` says which. The compost squeeze test gives words only. `advice` appears once the species is identified.
+  `sensed_with` says which. The compost squeeze test gives words only. `advice` appears once the species is identified,
+  from more than 3 cm deep: a finger in the crust tells nothing of the root zone.
 * fire pit: `surface_temp` is felt (cold ... very hot); `where=closely` with a fire poker stirs up `glowing_embers` and an
   `ash_bed_feel` word; with a probe thermometer `ash_bed_core_c` (whole degrees, +-0.3 C noise).
 * compost (open lid): `pile_look`, `greens_browns`, `scraps_exposed`, `warmth`, visible `contaminants_seen`, worms; a
@@ -765,7 +803,7 @@ over gives away a hidden value or the identity of something the robot has not id
   for a garden chemical), and loading refuses any part-filled hopper ("Empty the spreader before loading it"), never
   "a different product"; `loaded_kg` is to 0.5 kg.
 * ballast: `secure_outdoor method=weight` refuses only an obviously light thing (< 0.5 kg, "light" when lifted); a
-  medium weight below 2 kg is put on and simply holds less.
+  medium weight below 2 kg is put on and simply holds less. Ballast on the ground is lifted by `pick_up`'s rules.
 * inspectors list only children the robot can see (fire-pit `debris_in_pit`, a bed's `plants`); an ungerminated sown row
   shows only its row position (seeds under soil show no crop, variety or depth; seedlings that are up show crop and
   count).
@@ -875,7 +913,7 @@ swings, surfaces, fallback rooms) and raises `SpecError` only when the house lac
 |---|---|---|
 | `houseplants` | room, plants=[{species (or list), rwc dry/moist/wet/medium/number, on table/floor/sill/shelf, near, size, drainage, saucer, saucer_water_l, pebble_tray, pests, diseased, variegated, root_bound, leggy_stems, role, owner_wants, health, root_rot, dormant, flower_buds, dead_leaves, yellow_leaves, lean_deg, fallen_leaves, dust, flowers, material, pot_d, props}] | p1.., pot1.., saucer1.., plants, pots, saucers, needs_water, skip, artificial |
 | `garden_bed` | room, bed_type, size, sun, rwc, compaction, plants=[{species, role, spos, size, type, flowers, produce, owner_wants, seeding, diseased, nest, pests, ...}], weeds, weed_species, buried, plan, flags, mulch_cm, near_house, sowings, props | bed, room, plant1.., plants, weeds, crops, wanted, volunteers_keep, volunteers_pull, produce, ripe, unripe, side_cell, plan, n_weeds |
-| `lawn` | room, height_mm, moisture, leaves, leaf_cells, clippings, issues (list of {kind, cell} or a count), slopes, buried, flags, thin, compaction, seed, target, weeds, shade, hidden | lawn, room, expected_issues, leaf_patches, seed_cells, full_area, target, hidden |
+| `lawn` | room, height_mm, moisture, leaves, clippings, issues (list of {kind, cell} or a count), slopes, buried, flags, thin, compaction, seed, target, weeds, shade, hidden | lawn, room, expected_issues, leaf_patches, seed_cells, full_area, target, hidden |
 | `weather_plan` | now {condition, temperature_c, wind_mps, gust_mps, rain_mm_h}, events [{in_h, hours, condition, rain_mm_h, wind_mps, gust_mps, temperature_c, snow_cm_h}], forecast, rules | (schedules events + forecast) |
 | `patio_set` | room, chairs, cushions out/stored/none, wet_chairs, damp_cushions, umbrella {open, ballast_kg, tilt_deg, strapped, in_table}, deck_box {leaky}, covers [{on, fits_kind, fastened}], table, cushion_fits | table, chairs, cushions, cushion1.., umbrella, umbrella_base, deck_box, covers |
 | `grill` | room (default: first patio/deck with space, else the backyard), temperature_c, gas_open, lit, kind, hung_tools, covered, cover_water_l, nest, propane_tank | grill, room, cover, tools, tank |
@@ -1242,6 +1280,12 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
 * Rain/wind see items carried outdoors by people/pets during a long wait at the next 600 s boundary
   (`outdoor_map` cache); robot actions invalidate the cache immediately.
 * Leaf-pile scattering in wind is 15 %/30 s per 6 m/s of gust above 6 m/s, scaled by substep length.
+* Soil moisture is stored to 4 decimals and rounded at every 600 s tick, and an in-ground shrub's change under 1e-4 is not
+  written: a bed that loses less than 0.007 a day (a big one without thirsty plants) and a shrub that loses less than
+  0.014 do not dry at all over days of simulated time. Storing more decimals moves pinned state digests
+  (tests/data/room_golden.json: the waits of seeds 1 and 2), so it waits for a reviewed re-record.
+* `_op_status` of a paved surface follows new snow and ice within 600 s, a natural thaw only once something acts on the
+  surface (a schema-4 evaluation recomputes it).
 * Tier 1: only `mow` walks the ground it works (a motion record); raking, edging, aerating, overseeding and spreading
   over an `area` still work it from where the robot stands (their time grows with the area, the walk is not
   recorded). Pot drainage is immediate within the watering action (no drip process: the kernel's drip has no robot

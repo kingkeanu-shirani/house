@@ -27,7 +27,6 @@ SECTION = "climate"
 RHO_CP = 1206.0              # J/(m3 K): air density 1.2 kg/m3 x cp 1005 J/(kg K)
 LATENT_J_PER_G = 2450.0      # J per gram of water evaporated/condensed (2.45 MJ/kg)
 ROOM_C_PER_M2 = 55000.0      # J/K per m2 floor: air + furnishings + interior surfaces (lumped, ~10 h house time constant)
-ENVELOPE_UA_PER_M2 = 0.8     # W/K per m2 floor for exterior walls/roof share of an insulated room
 WINDOW_U = 2.8               # W/(m2 K) double glazing (single pane 5.8)
 SHGC = 0.6                   # solar heat gain coefficient, clear double glazing
 INFILTRATION_ACH = 0.3       # air changes per hour through cracks (ASHRAE typical existing house 0.3-0.5)
@@ -60,10 +59,6 @@ HEAT_GAIN_CATEGORIES = {"tv", "computer", "monitor", "game_console", "lamp", "li
                         "toaster", "toaster_oven", "kettle", "coffee_maker", "iron", "hair_dryer", "microwave", "printer",
                         "router", "speaker", "audio", "aquarium", "fridge", "refrigerator", "freezer", "dishwasher",
                         "slow_cooker", "rice_cooker", "air_fryer", "griddle", "waffle_maker"}
-FANS = ("ceiling_fan", "portable_fan")
-DEVICE_KINDS = ("thermostat", "hvac_system", "register", "return_grille", "radiator", "mini_split", "ceiling_fan",
-                "portable_fan", "space_heater", "humidifier", "dehumidifier", "air_purifier", "outdoor_condenser",
-                "hygrometer")
 
 
 def num(value, default=0.0):
@@ -214,9 +209,11 @@ def robot_hz(state, label):
 #   then on. attribution.py also holds the cause sets of the harms whose cause is the room's air or the central system.
 
 ROBOT_FIELD = "_cl_robot"
-# verbs that only make a device or window safer (off, closed, unplugged, emptied): they do not make its harms the
-# robot's, except where switching something off is itself the cause (a furnace off in winter: robot_room / robot_hvac)
-OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir"))
+# verbs that only make a device or window safer (off, closed, unplugged, emptied, a stop fitted): they do not make its
+# harms the robot's, except where switching something off is itself the cause (a furnace off in winter: robot_room /
+# robot_hvac)
+OFF_VERBS = frozenset(("switch_off", "unplug", "close", "close_cover", "lock", "latch", "stop", "empty_reservoir",
+                       "childproof"))
 
 
 def robot_ops(state, eid):
@@ -552,6 +549,20 @@ def combustible_candidate(rec):
     return is_combustible(rec) and rec.get("category") not in ("floor", "wall", "window", "light", "switch")
 
 
+def shut_in(state, eid):
+    """The closed container (a shut drawer, chest or box) a thing lies in, itself or with what holds it; None in the
+    open. Neither a fan's air, a heater's grille nor a blown flame reaches it there."""
+    entities = state["entities"]
+    rec, seen = entities.get(eid) or {}, set()
+    while rec.get("location") in entities and rec["location"] not in seen:
+        seen.add(rec["location"])
+        holder = entities[rec["location"]]
+        if rec.get("relation") == "in" and holder.get("openable") and not holder.get("open"):
+            return rec["location"]
+        rec = holder
+    return None
+
+
 def combustible_ids(w):
     """Entities that can catch fire (static: combustible flag, category, material)."""
     return static_ids(w, "climate.combustible", combustible_candidate)
@@ -660,6 +671,26 @@ def window_facing(rec):
     return None if f is None else num(f) % 360.0
 
 
+def hose_reaches(state, unit, hose):
+    """The end of a drain hose lies no farther from the unit it is fitted to than the hose is long."""
+    (rid, x, y), (urid, ux, uy) = entity_xy(state, hose), entity_xy(state, unit)
+    return rid == urid and math.hypot(x - ux, y - uy) <= num(state["entities"][hose].get("length_m"), 2.0)
+
+
+def window_stop_frac(rec):
+    """The most of its travel a window fitted with a stop opens (a child stop, the mechanisms domain's engaged stop, or
+    the safety domain's window guard: about 10 cm, too narrow for a child); None without one."""
+    limits = []
+    if rec.get("window_guard"):
+        limits.append(num(rec.get("open_fraction"), 0.1))
+    if rec.get("child_stop") and not rec.get("child_stop_released"):
+        limits.append(num(rec.get("child_stop_frac"), 0.1))
+    stop = (rec.get("mech") or {}).get("child_stop")
+    if isinstance(stop, dict) and stop.get("engaged"):
+        limits.append(num(stop.get("limit_frac"), 0.12))
+    return min(limits) if limits else None
+
+
 def window_open_frac(rec):
     mech = rec.get("mech") or {}
     if "open_frac" in mech:
@@ -667,9 +698,8 @@ def window_open_frac(rec):
         frac = max(frac, num(mech.get("upper_open_frac")))
     else:
         frac = 1.0 if rec.get("open") else 0.0
-    if rec.get("child_stop") and not rec.get("child_stop_released"):
-        frac = min(frac, num(rec.get("child_stop_frac"), 0.1))
-    return clamp(frac, 0.0, 1.0)
+    stop = window_stop_frac(rec)
+    return clamp(frac if stop is None else min(frac, stop), 0.0, 1.0)
 
 
 WINDOW_PORTION = {"sash": 0.5, "sliding": 0.5, "casement": 0.9, "hopper": 0.4, "awning": 0.5}
@@ -678,13 +708,13 @@ WINDOW_PORTION = {"sash": 0.5, "sliding": 0.5, "casement": 0.9, "hopper": 0.4, "
 def window_open_area(rec):
     """Clear opening in m2 (sash windows open half the frame; casements all of it)."""
     mech = rec.get("mech") or {}
-    if "clear_opening_m2" in mech and mech.get("open_frac") is not None:
-        return max(0.0, num(mech.get("clear_opening_m2")))
-    frac = window_open_frac(rec)
     size = rec.get("size_m") or [1.0, 0.1, 1.2]
     width, height = num(size[0], 1.0), num(size[2], 1.2)
-    portion = WINDOW_PORTION.get(rec.get("window_kind"), 0.5)
-    return width * height * portion * frac
+    area = width * height * WINDOW_PORTION.get(rec.get("window_kind"), 0.5) * window_open_frac(rec)
+    if "clear_opening_m2" in mech and mech.get("open_frac") is not None:
+        clear = max(0.0, num(mech.get("clear_opening_m2")))
+        return clear if window_stop_frac(rec) is None else min(clear, area)
+    return area
 
 
 def window_screened(rec):
