@@ -530,6 +530,64 @@ class CountsAndPieces(unittest.TestCase):
         r.do("dice", target=b["x"], size="large")
         self.assertEqual((food(env, b["x"])["piece_mm"], food(env, b["x"])["pieces"]), ([1.0, 1.0, 1.0], n))
 
+    def test_a_cut_that_divides_nothing_is_refused(self):
+        env, b, r = scene([spawn("x", "chicken_breast", on("board")), spawn("knife", "chef_knife", on("counter"))])
+        knife_ready(r, b)
+        for style in ("strips", "chunks"):
+            res = step(env, "cut", b["x"], style=style, size_mm=200)
+            self.assertIn("leave it whole", res["message"])
+        self.assertEqual(food(env, b["x"]).get("cut", "whole"), "whole")
+        r.do("cut", target=b["x"], style="strips", size_mm=10)
+        n = food(env, b["x"])["pieces"]
+        self.assertGreater(n, 4)
+        r.do("cut", target=b["x"], style="chunks", size_mm=200)        # already in strips: nothing changes
+        self.assertEqual((food(env, b["x"])["cut"], food(env, b["x"])["pieces"]), ("strips", n))
+
+    def test_a_toddlers_grape_needs_four_pieces_whatever_the_cut_is_called(self):
+        def issue(action, **kw):
+            env, b, r = scene([spawn("x", "grapes", on("board"), food={"count": 10, "qty_g": 80.0}, mass_kg=0.08),
+                               spawn("knife", "paring_knife", on("counter"))])
+            knife_ready(r, b)
+            r.do(action, target=b["x"], **kw)
+            return M.choking_issue(ent(env, b["x"]), 2)
+        for kw in ({"style": "halve"}, {"style": "wedges", "pieces": 2}, {"style": "wedges", "pieces": 3},
+                   {"style": "pieces", "pieces": 2}, {"style": "strips", "size_mm": 9},
+                   {"style": "quarter", "axis": "crosswise"}):
+            self.assertEqual(issue("cut", **kw), "choking:round_pieces_grapes", kw)
+        for kw in ({"style": "quarter", "axis": "lengthwise"}, {"style": "wedges", "pieces": 4},
+                   {"style": "pieces", "pieces": 4}):
+            self.assertIsNone(issue("cut", **kw), kw)
+        self.assertIsNone(issue("dice", size="small"))
+
+    def test_food_moved_whole_is_the_same_food(self):
+        env, b, r = scene([spawn("x", "cucumber", on("board")), spawn("knife", "chef_knife", on("counter")),
+                           dict(BOWL, on="{counter2}"), spawn("plate", "dinner_plate", on("counter2"))])
+        knife_ready(r, b)
+        r.do("cut", target=b["x"], style="flat_side")
+        r.do("slice", target=b["x"], thickness_mm=4)
+        r.skill("put", obj=b["knife"], dest=b["counter"])
+        before = dict(food(env, b["x"]))
+        out = msg_json(r.do("transfer", target=b["x"], destination=b["bowl"])["message"])
+        self.assertEqual((out["new"], out["residue_left_g"]), (b["x"], 0.0))
+        self.assertEqual(ent(env, b["x"])["location"], b["bowl"])
+        self.assertEqual({k: food(env, b["x"])[k] for k in ("cut", "pieces", "qty_g")},
+                         {k: before[k] for k in ("cut", "pieces", "qty_g")})
+        out = msg_json(r.do("transfer", target=b["bowl"], destination=b["plate"], fraction=0.5)["message"])
+        self.assertNotEqual(out["new"], b["x"])                                 # half of it is another portion
+        self.assertEqual(ent(env, b["x"])["location"], b["bowl"])
+        self.assertAlmostEqual(food(env, b["x"])["qty_g"] + food(env, out["new"])["qty_g"], before["qty_g"], delta=0.1)
+
+    def test_raw_meat_beside_ready_to_eat_food_on_one_board(self):
+        def beside(where, first="cucumber", second="chicken_breast"):
+            env, b, r = scene([spawn("x", first, on(where)), spawn("y", second, on("counter2"))])
+            r.skill("put", obj=b["y"], dest=b[where])
+            rte = b["x"] if first == "cucumber" else b["y"]
+            return ent(env, rte).get("contamination", {}).get("raw_meat", 0.0)
+        self.assertGreaterEqual(beside("board"), 0.05)
+        self.assertGreaterEqual(beside("board", "chicken_breast", "cucumber"), 0.05)
+        self.assertLess(beside("counter"), 0.05)                                # a counter has room between them
+        self.assertLess(beside("board", second="bell_pepper"), 0.05)
+
     def test_large_pieces_tipped_onto_small_ones_stay_large(self):
         env, b, r = scene([eater(texture="minced_moist"), BOWL])
         w = env.world
@@ -608,7 +666,7 @@ class Clocks(unittest.TestCase):
         env, b, r = scene([spawn("oven", "bread_box", on("counter2"), internal_temp_c=200.0, label="countertop oven",
                                  open=True),
                            spawn("pan", "cake_pan", inside("oven"), size_m=[0.2, 0.18, 0.05], temperature_c=200.0),
-                           BOWL,
+                           spawn("bowl", "mixing_bowl", on("counter"), measure_kind="liquid"),     # the same 200 g
                            spawn("soup", "soup", inside("bowl"), **soup)])
         r.skill("fetch", obj=b["bowl"])
         r.skill("approach", target=b["pan"])
@@ -744,7 +802,7 @@ class Recipes(unittest.TestCase):
         recipe = {"name": "x", "servings": 2, "steps": ["mix"],
                   "ingredients": [{"kind": k, "qty": g, "unit": "g", "g": g, "tol": 0.1} for k, g in kinds]}
         return scene([{"op": "helper", "name": "food.recipe", "args": {"on": "{counter2}", "recipe": recipe}},
-                      spawn("bowl", "mixing_bowl", on("counter"), recipe="{recipe}")] + list(ops))
+                      spawn("bowl", "mixing_bowl", on("counter"), recipe="{recipe}", measure_kind="liquid")] + list(ops))
 
     def ok(self, env, b):
         return ent(env, b["bowl"])["_recipe_check"]

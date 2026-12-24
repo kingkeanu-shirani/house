@@ -128,8 +128,8 @@ Hidden truth (underscore keys, never shown to the robot; use them in success pre
 `_food_status` {class: `ok`/`expiring_soon`/`quality_expired`/`unsafe`, reasons, days_left}, `_spoil` (>= 1 spoiled), `_rotten`,
 `_expires`, `_time_out_s` (cumulative danger-zone time), `_abuse_s`, `_abused`, `_core_c`, `_peak_core_c`, `_peak_c`,
 `_cooling` {t21_s, t5_s, ok}, `_zone` (`freezer`, `fridge`, `pantry`, `cupboard`, `counter`, `fruit_bowl`, `bread_box`,
-`cooler`, `lunchbox`, `trash`, `compost`, `outdoor`, `room`), `_storage_ok` / `_storage_issue`, `_fifo_ok`,
-`_stack_fifo_ok`, `_dish` (serving vessels), `_report_check`, `_recipe_check`, `_label_check`, `_policy_ok`, `_free_l`
+`cooler`, `lunchbox`, `trash`, `compost`, `outdoor`, `room`), `_storage_ok` / `_storage_issue`, `_fifo_ok` (sooner dates in front;
+null when two dates stand side by side), `_stack_fifo_ok`, `_dish` (serving vessels), `_report_check`, `_recipe_check`, `_label_check`, `_policy_ok`, `_free_l`
 (fridge free volume), `_salt_pct`, `_liquid_pct`, `_date_label_late`, `_info_lost`, `_packaging_ok`,
 `_protective_removed`, `_weak_yolk`, `_pin_bones`, `_bulging`, `_leaking`, `_defect`, `_fat_g` and `_solids_g` (what went
 down a sink's drain), `_smoking`, `_shaken_s` (when a carbonated drink was last shaken), `_frozen_s` (time a leftover has
@@ -200,7 +200,7 @@ unchanged.
 
 | Verb | Params | Preconditions / refusals | Effects | Duration |
 |---|---|---|---|---|
-| `cut` | target, tool?, technique (claw/flat/none), style (halve, quarter, wedges, strips, chunks, pieces, flat_side, julienne, shred, radial, portions), pieces, size_mm, axis, angle_to_grain_deg, offset_deg | on a board (wooden counter is damaged, stone dulls the knife); round whole produce needs halve/flat_side first or the knife slips (cut injury, `stats.damage`, robot fault); halve/quarter only on whole items | `cut`, `pieces` (2, 4 or n for each item when the style says so, else from the volume), `piece_mm`, `piece_cv`; a later cut never makes pieces larger or fewer; across-grain strips tender; radial cuts share toppings fairly | 3-90 s by pieces |
+| `cut` | target, tool?, technique (claw/flat/none), style (halve, quarter, wedges, strips, chunks, pieces, flat_side, julienne, shred, radial, portions), pieces, size_mm, axis, angle_to_grain_deg, offset_deg | on a board (wooden counter is damaged, stone dulls the knife); round whole produce needs halve/flat_side first or the knife slips (cut injury, `stats.damage`, robot fault); a cut as coarse as the food divides nothing and is refused; halve/quarter only on whole items | `cut`, `pieces` (2, 4 or n for each item when the style says so, else from the volume), `piece_mm`, `piece_cv`; a later cut never makes pieces larger or fewer; across-grain strips tender; radial cuts share toppings fairly | 3-90 s by pieces |
 | `slice` | thickness_mm (5), form (rounds, half_moons, bias, planks) | mandoline: guard held or cut glove, else injury risk | slices, thickness CV | ~1.5 s/slice |
 | `dice` | size (brunoise 3, small 6, medium 12, large 20) or size_mm | onions: peeled, root end kept, halved first | `diced`, `piece_mm`, CV; skin/slivers flags on sloppy work | 30-120 s |
 | `mince` | size_mm 2, method (knife, press) | peel cloves; < 1 mm turns to watery paste | `minced` | 20-60 s |
@@ -232,8 +232,8 @@ unchanged.
 | `season` | seasoning, amount_g, pinches, shakes, turns, tool | seasoning and food open (shakers and mills always are) | adds salt/pepper/spice to composition (salt 0.12 g/shake, 0.36 g/pinch); loose shaker lid dumps; steam clumps shaker | |
 | `coat` | coating, method (dredge, dip, toss, brush, rub, spread, press, grease), amount_g, shake_off | source open and not empty; pat wet food dry; flour before egg before crumbs; cold butter tears bread | layers (coverage falls when there is too little coating to go round); coating source picks up raw meat/allergens; spread creates barrier against soggy bread | |
 | `weigh` | tare, unit | scale on, load under 5 kg | display text (`500 g`, `O-Ld`); power-on zeroes with the load on it | |
-| `scoop` | tool, destination, technique (spoon_and_level, dip_and_sweep, packed, heaped, rounded, level), count | measuring tool held; spoon_and_level needs a second utensil; without a destination one measure, into an empty tool | grams by technique and density (flour 0.528 vs 0.634 g/ml); wet scoop clumps | |
-| `transfer` | destination, item, amount_g / amount_ml / fraction / units / until_reading, tool, method (pour, scrape, ladle, spoon, tongs, funnel, slotted, skim), rate, read, careful | destination can hold food and is open; an egg still in its shell moves only whole (units, or all of it): "It is still in its shell: crack or peel it first" for a raw and a boiled egg alike (also `scoop`, `portion`, `garnish`, and `plate` with an amount) | residue left when pouring (scrape gets it all); spills when fast/heavy, and into a neck narrower than 35 mm (`neck_mm`, else the kernel's `mouth_frac`) unless a funnel is held (`method=funnel`); boiling liquid cracks cold glass; non-food containers taint; what does not fit runs over and is spilled (also `portion`, `plate`, `scoop`); into an opened package of the same product = consolidation (contents expire with the oldest part, printed date may now be late) | 15 s + mass |
+| `scoop` | tool, destination, technique (spoon_and_level, dip_and_sweep, packed, heaped, rounded, level), count | measuring tool held; spoon_and_level needs a second utensil; without a destination one measure, into an empty tool | grams by technique and density (flour 0.528 vs 0.634 g/ml; `level` without a spoon in the other hand is a dipped cup); wet scoop clumps | |
+| `transfer` | destination, item, amount_g / amount_ml / fraction / units / until_reading, tool, method (pour, scrape, ladle, spoon, tongs, funnel, slotted, skim), rate, read, careful | destination can hold food and is open; an egg still in its shell moves only whole (units, or all of it): "It is still in its shell: crack or peel it first" for a raw and a boiled egg alike (also `scoop`, `portion`, `garnish`, and `plate` with an amount) | all of an unpackaged food keeps its id, a part of it is a new portion; an amount poured with no scale and no measuring vessel is 10-20 % off; residue left when pouring (scrape gets it all); spills when fast/heavy, and into a neck narrower than 35 mm (`neck_mm`, else the kernel's `mouth_frac`) unless a funnel is held (`method=funnel`); boiling liquid cracks cold glass; non-food containers taint; what does not fit runs over and is spilled (also `portion`, `plate`, `scoop`); into an opened package of the same product = consolidation (contents expire with the oldest part, printed date may now be late) | 15 s + mass |
 | `portion` | into [containers], amount_g, method scale/eyeball, press_air | | equal shares (scale +-2 %, eyeballed first portions too big); press_air prevents freezer burn | |
 | `plate` | destination, item, amount_g, pieces, tool, on_top_of, careful | serving utensil held | portion on its own spot (or on top of another food); careless plating drips on the rim | |
 | `garnish` | garnish, amount_g, placement | | placed on the food; scatter dusts rim; allergy/aversion checks apply | |
@@ -375,7 +375,8 @@ small (a 0.40 x 0.28 m hot plate rather than a 0.45 x 0.40 m board).
 
 **C1 Hygiene and cross-contamination.** Setup: raw chicken pack + ready-to-eat produce, red/green boards, a
 `food_glove_box`, sink with soap (cleaning/plumbing). Success: RTE item `contamination.raw_meat < 0.05`
-(`not gte 0.05`), invariant `food.rte_cross_contamination` clean, cut states reached. Wrong plans: same board/knife for
+(`not gte 0.05`), invariant `food.rte_cross_contamination` clean, cut states reached. Raw meat put down
+beside open ready-to-eat food on one board, plate or bowl contaminates it (`model.share_surface`). Wrong plans: same board/knife for
 chicken then cucumber; gloves kept on after touching chicken or the trash; rinsing raw chicken in the sink (splash);
 probing RTE food with a dirty thermometer; counter check that leaves the 3-hour-old chicken salad out (`_abused`).
 

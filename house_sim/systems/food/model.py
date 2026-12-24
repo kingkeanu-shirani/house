@@ -613,12 +613,24 @@ def derivation_root(state, src_id):
     return src_id
 
 
-def create_from_record(w, rec, location, relation="in", stem=None):
+def moved_whole(w, fid):
+    """fid when take() left nothing of an unpackaged food: it is the same food in another place and keeps its id
+    (create_from_record eid). None for a part of it, or for what came out of a package."""
+    return fid if qty(w.ent(fid)) <= 0.01 and not w.ent(fid).get("package") else None
+
+
+def create_from_record(w, rec, location, relation="in", stem=None, eid=None):
     rec = copy.deepcopy(rec)
     rec["location"] = location
     rec["relation"] = relation
-    eid = _new_id(w, stem or (food(rec) or {}).get("kind", "food"))
-    w.create(eid, rec)
+    if eid is None:
+        eid = _new_id(w, stem or (food(rec) or {}).get("kind", "food"))
+        w.create(eid, rec)
+    else:
+        rec.pop("derived_from", None)
+        m = w.mut(eid)
+        m.clear()
+        m.update(rec)
     if location in w.s["rooms"] or relation == "on":
         place_new(w, eid, location, relation)
     else:
@@ -637,7 +649,7 @@ def mergeable(a, b):
     return True
 
 
-def deposit(w, rec, vessel, relation=None, merge=True):
+def deposit(w, rec, vessel, relation=None, merge=True, eid=None):
     """Put a portion record into a vessel/surface, merging with matching bulk food there."""
     state = w.s
     if relation is None:
@@ -649,7 +661,7 @@ def deposit(w, rec, vessel, relation=None, merge=True):
             if food(orec) and orec.get("relation") == relation and mergeable(orec, rec):
                 merge_into(w, other, rec)
                 return other
-    return create_from_record(w, rec, vessel, relation)
+    return create_from_record(w, rec, vessel, relation, eid=eid)
 
 
 def called(rec, word, head=False):
@@ -877,6 +889,19 @@ def contact(w, a, b, k=0.4):
             del log["rte_contacts"][:-200]
             if bad:
                 log["dirty_rte_contacts"] = log.get("dirty_rte_contacts", 0) + 1
+
+
+def share_surface(w, eid, support):
+    """Raw meat and ready-to-eat food lying open on one board, plate, tray or bowl: its juice runs to the other food.
+    (A counter, a table or a fridge shelf has room between them; fish meant to be eaten raw may lie on the rice.)"""
+    parent = w.s["entities"].get(support) or {}
+    if not parent.get("portable") or parent.get("waste_stream"):
+        return
+    raw = {e: is_raw_animal(w.ent(e)) and not food(w.ent(e)).get("intended_raw")
+           for e in vessel_foods(w.s, support) if not w.ent(e).get("package")}
+    for other in sorted(raw):
+        if eid in raw and raw[eid] != raw[other] and is_rte(w.ent(other if raw[eid] else eid)):
+            contact(w, eid, other, 0.2)
 
 
 def contaminated(state, eid, key, threshold=D.CONTAM_THRESHOLD):

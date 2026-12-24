@@ -104,6 +104,7 @@ def _after_place(ctx, result):
     if parent is not None:
         if M.food(rec) or M.food(parent) or rec.get("contamination") or parent.get("contamination"):
             M.contact(w, eid, dest, 0.5 if M.food(rec) and not rec.get("package") else 0.2)
+        M.share_surface(w, eid, dest)
         if rec.get("relation") == "in" and M.food(rec) and (parent.get("shelf_heights") or parent.get("food_zone") or
                                                           parent.get("internal_temp_c") is not None or parent.get("fridge_zone")):
             want = ctx.args.get("spos")
