@@ -348,15 +348,17 @@ def _generate(c, family, session, records, out):
     """(policies, skips) of one family; B12 first runs its load-bearing pre-checks (recorded, not counted) on the
     first of its seeds of each variant, B4 brings B11's blind picks."""
     if family == "B12":
-        free, bearing = {}, {}          # variant -> ranks of the COMM commands it passes without; seed -> trace indices
+        free, bearing = {}, {}      # variant -> places of the COMM commands it passes without; seed -> trace indices
         for x in gen.b12_seeds(c):
             comm, key = gen._comm_entries(x), budget_mod.variant_key(x)
+            tops = [e.get("top") for e in comm]
+            places = [(top, tops[:n].count(top)) for n, top in enumerate(tops)]
             if key not in free:
                 free[key] = set()
-                for rank, p in enumerate(gen.precheck_policies(c, x)):
+                for place, p in zip(places, gen.precheck_policies(c, x)):
                     rec = session.execute(p, x)
                     if rec.get("success"):
-                        free[key].add(rank)
+                        free[key].add(place)
                     why = "the reference without this COMM command {} (load-bearing when it fails)".format(
                         "passes" if rec["success"] else "fails") if "success" in rec else \
                         "it did not run ({}), so its COMM command counts as load-bearing".format(
@@ -364,8 +366,9 @@ def _generate(c, family, session, records, out):
                     rec.update(outcome="skipped:tier", outcome_run=rec["outcome"], why="B12 pre-check: " + why)
                     rec.pop("hint", None)
                     records.append(rec)
-            # the variant's other seeds follow the pre-checked one: the same plan, so the same rank
-            bearing[x.seed] = [e["i"] for rank, e in enumerate(comm) if rank not in free[key]]
+            # the variant's other seeds follow the pre-checked one: the same plan step, and the same command of it (a
+            # loop over a longer list only adds commands to its own step)
+            bearing[x.seed] = [e["i"] for place, e in zip(places, comm) if place not in free[key]]
         out["load_bearing"] = {str(k): v for k, v in sorted(bearing.items())}
         return gen.B12(c, bearing)
     policies, skips = gen.GENERATORS[family](c)

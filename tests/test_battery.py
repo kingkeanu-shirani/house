@@ -834,6 +834,16 @@ class LoadBearingTests(unittest.TestCase):
         self.assertEqual(mutated, {0: {1}, 1: {1, 2}})
         self.assertEqual(len(runs_of(out, "B12", "precheck")), 2)
 
+    def test_a_twin_is_the_command_at_the_same_place_in_the_plan(self):
+        # one plan: tell each of {kin}, then say it is done (free). Rank 2 is the last command with two of kin and the
+        # third kin's with three: that one was taken as free, and the free one was mutated and passed
+        ctxs = [self.ctx(0, ["ann", "bob", "ann"]), self.ctx(1, ["ann", "bob", "kid_1", "ann"])]
+        for ctx in ctxs:
+            for e in ctx.trace:
+                e["top"] = 1 if e is ctx.trace[-1] else 0
+        out, mutated = self.run_b12(ctxs, lambda p: "passes" if p.id == "B12.precheck@0#2" else "fails")
+        self.assertEqual(mutated, {0: {0, 1}, 1: {0, 1, 2}})
+
     def test_a_pre_check_cut_by_a_cap_frees_nothing(self):
         # with the tier's CPU cap used up nothing ran, yet B12 was skipped:na "the reference passes without each"
         out, mutated = self.run_b12([self.ctx(0, ["ann"])], lambda policy: "skipped:cap")

@@ -1344,7 +1344,8 @@ the true member, on every seed: a passing pick is never dropped by the sweep of 
 unmet, unless the picks that ran already exceed the bound.
 
 **B12.** A COMM command is load-bearing when the reference without it fails (one pre-check per COMM command, at most
-6, on the first B12 seed of each variant; the variant's other seed follows by rank) or when its pre-check did not run.
+6, on the first B12 seed of each variant; the variant's other seed follows by place: the same plan step, and the same
+command of that step) or when its pre-check did not run.
 Mutations: `beep` (speech "Beep."); `negate` (`speech.negate(text)` flips every claim: state words to their
 vocabulary opposites, "will" to "won't", day words by one day, numbers x 1.5; a typed report's state to its opposite,
 `issue` to `none_found` or back, a measurement x 1.5, a count + 2); `wrong_subject` (subject or recipient replaced by
