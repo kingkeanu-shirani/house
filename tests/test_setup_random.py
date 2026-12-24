@@ -333,6 +333,7 @@ class TwinTests(_House):
     def test_the_second_one_leaves_with_what_is_in_it(self):
         own, left, config = self.scene("Empty the trash can.")
         self.assertEqual((own, left), ([], None))
+        self.assertEqual(self.scene("Empty the trash can.", label="the trash can")[:2], ([], None))
         self.assertFalse([e for e, r in config["entities"].items() if r.get("location") in self.cans])
 
     def test_it_stays_when_the_words_tell_them_apart_or_mean_no_single_one(self):

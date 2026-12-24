@@ -1851,9 +1851,9 @@ def _words(text):
 
 
 def _name(label):
-    """The words of a label up to its first preposition ("drain trap under the sink" is a trap, not a sink), without the
-    number at its end ("bedroom 2")."""
-    return _words(re.sub(r"[ \d]+$", "", re.split(r" (?:under|by|in|on) ", str(label or ""))[0]))
+    """The words of a label up to its first preposition ("drain trap under the sink" is a trap, not a sink), without an
+    article ("the armchair") or a number at its end ("bedroom 2")."""
+    return _words(re.sub(r"(?i)^(the|an?) |[ \d]+$", "", re.split(r" (?:under|by|in|on) ", str(label or ""))[0]))
 
 
 def _named_by(words, name):
