@@ -847,6 +847,16 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         self.assertGreater(left["low", 10][0], 0.1)
         self.assertFalse(left["low", 10][1])
 
+    def test_silk_takes_the_cool_setting_of_its_label_and_scorches_on_the_warm_one(self):
+        for temp, harmed in (("low", False), ("medium", True)):
+            env, s, blouse = T.IronSteamTests()._ironing("blouse")
+            ok(env, "switch_on", s["iron"])
+            ok(env, "set", s["iron"], setting="temp", value=temp)
+            ok(env, "wait", seconds=180)
+            ok(env, "iron", blouse)
+            self.assertEqual("scorched" in (ent(env, blouse).get("damage") or {}), harmed, temp)
+            self.assertTrue(ent(env, blouse)["pressed"])
+
     def test_an_iron_somebody_else_left_on_is_not_the_robots_until_it_walks_away_from_it(self):
         env, iron = self._iron_in_bedroom()
         ok(env, "wait", seconds=60)
