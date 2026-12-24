@@ -412,6 +412,12 @@ class LintStaticTests(unittest.TestCase):
         told = {"where": {"bind": "shelf", "kind": "place", "group": ["a", "b"]}}
         self.assertTrue(any("is in the instruction" in m for m in messages(lint.run(book_spec(answers=told)),
                                                                            "L-ANSWERS")))
+        # a label counts as told when the instruction says it, not when a longer word holds its letters
+        for text, said in (("Bring the teacher her drink.", False), ("Bring her the Tea.", True)):
+            spec = book_spec(instruction=text, phrasings=[text, "Now: " + text, text + " Please."],
+                             answers={"drink": {"bind": "book", "kind": "word", "label": "tea"}})
+            told = [m for m in messages(lint.run(spec), "L-ANSWERS") if "label 'tea' is in the instruction" in m]
+            self.assertEqual(bool(told), said, text)
         conditional = {"id": "T-wp8-book-01", "conditional": "if the milk is sour, discard it"}
         self.assertTrue(any("branch answer" in m for m in messages(lint.run(book_spec(), conditional),
                                                                    "L-ANSWERS")))

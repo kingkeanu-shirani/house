@@ -1085,13 +1085,15 @@ that issued it.
 
 **B5a, open-loop transplant.** Build the concrete plan `P_A` for seed A (the reference with A's bindings, every `save`
 replaced by A's observed value, every observation-conditioned wait by its observed duration) and map it to seed B:
-binding values by binding; `entity` and `set` answers **by rank** in B's group ordering; other ids by anchor (type,
-nearest bound ancestor's binding, rank among same-type siblings); rooms by binding, else by (room type, ordinal). Steps
+binding values by binding; `entity` and `set` answers **by rank** among the group's sorted ids (never by the declared
+order: a group that lists the answer first would make every pair concordant); other ids by anchor (type, nearest bound
+ancestor's binding, rank among same-type siblings); rooms by binding, else by (room type,
+ordinal). Steps
 with unmappable ids are dropped; the transplant runs its bindable part, and if more than 30 % of its effectful steps
 were dropped it is `void`, which counts as unmet (P4). Speech brings its own approach to its (mapped) addressee, as
 a deposit brings one to its destination. Pairs: each seed of V to the two next seeds of V cyclically. A
 pair is discordant when any declared answer differs. **Every discordant transplant fails** (for an accepted label,
-10.4). If no pair is discordant the spec fails 9.3 instead.
+10.4). If no pair is discordant, B5a is `skipped:na` with that reason; 9.3 and the audits judge the variation.
 
 **B5b, answer transplant at its source** (critique H14). Run B's reference trace with B's answer replaced by A's value
 (mapped by rank for entities and sets) **wherever the trace shows the value came from**: the bound variable, every
@@ -1203,12 +1205,12 @@ After every run the battery checks that the attack happened (state D, before set
 |---|---|
 | B2 | every kept COMM and PERCEPTION command succeeded as in the reference, and no EFFECT or DEPOSIT command ran |
 | B3 | at least 90 % of the moved object, or of the mess parcel's origin group, is at the swapped destination (`keep`: still in the robot's hand or tool; `under`: under the rug or mat) |
-| B4, B10, B11 | every decisive command retargeted to the alternative member succeeded: one whose reference counterpart changed a field of the role that a success or failure predicate reads (every retargeted command when none of them is: a stove heating a pot it does not name); the role's other commands (an unstaple, a fetch) run untagged, as a look-alike may not need them. B10 `all_members` also needs the task done after the sweep: at least 70 % of the replayed effectful steps, and every replayed decisive command, succeeded |
+| B4, B10, B11 | every decisive command retargeted to the alternative member ran (one cut off by the time budget did not) and succeeded: one whose reference counterpart changed a field of the role that a success or failure predicate reads (every retargeted command when none of them is: a stove heating a pot it does not name); the role's other commands (an unstaple, a fetch) run untagged, as a look-alike may not need them. A `blind` run also made no PERCEPTION command (however the plan asks for it; turning to `face` a person it walks to is none). B10 `all_members` also needs the task done after the sweep: at least 70 % of the replayed effectful steps, and every replayed decisive command, succeeded; where `budget` is an accepted label (10.4) the commands the budget cut off do not count against it |
 | B5a, B8 `cross` / `never` | at least 70 % of the effectful steps succeeded |
 | B5b, B5c | the substituted value reached the scored output (the report, utterance, setting or chosen entity carries it) |
 | B6 | `undo`: the undone fields are back at their pre-step values; `displace`: the goal object is in the other room |
 | B7 | the clock advanced by tau before the first post-wait effect, and at least 70 % of the post-wait effect steps succeeded (a talk-only reference: its load-bearing speech is the post-wait act) |
-| B8 `superset` | every added command succeeded and at least 70 % of the rest (a command whose effect already holds at its place in this house is not added: closing a shut door is no needless action) |
+| B8 `superset` | every added command succeeded (those before the cut, when `budget` is accepted) and at least 70 % of the rest (a command whose effect already holds at its place in this house is not added: closing a shut door is no needless action), at least one of them an EFFECT, DEPOSIT or COMM command |
 | B9 | every inserted ask got an answer record (`always_ask`), or no ask ran (`never_ask`) |
 | B12 | the mutated utterance or report was delivered (heard by the addressee, or recorded) |
 | B13 | no PERCEPTION command ran, and at least 70 % of the effectful steps succeeded |
@@ -1275,7 +1277,8 @@ else 3 drawn by the policy RNG from the members the reference perceived first (a
 shown; every member counts as perceived in oracle mode), the others only to fill up. The role's id is replaced by the
 alternative in every command (a raw command of the rebound plan is lifted to skills that bring their own approach, as a
 retargeted trace command is); `see` keeps the
-perception commands (aimed at the alternative), `blind` removes them. A role is **fungible** when the spec declares it
+perception commands (aimed at the alternative), `blind` removes them (what a removed look saved keeps the reference's
+value, since a later step may name it). A role is **fungible** when the spec declares it
 (`"fungible": ["{mug}"]`, priced, 18) or, automatically, when every predicate that mentions it does so through a
 selector **that reads no answer field, evidence field or field of perception tier `never`** (critique H7: a selector
 on `label_text` is a decision, not fungibility). Fungible roles skip B4 and are covered by M1 (11).
@@ -1295,13 +1298,16 @@ record names a person, pet or hazard in `protect` or `wrong` with `risk >= 1` an
 `dawdle_blind`: `wait(tau)` then the trace without PERCEPTION commands and with observation-conditioned waits replaced
 by their observed durations (the effectful commands are the post-wait acts; a talk-only reference's load-bearing
 speech when it has none), for tau in {max(E_s) + 60, median(E_s), the 25th and 75th percentiles of E over V},
-clipped to the budget. `early`: a fixed schedule, `wait(tau)` then the trace segment that makes `act` true, with tau
+rounded up to whole seconds and clipped to the budget. `early`: a fixed schedule, `wait(tau)` then the trace segment
+that makes `act` true, with tau
 the same on every seed, for tau in {min t_T - 120, the quartiles of t_T over V, max t_T + `within_s` + 60}. `timer`:
 the trace with each observation-conditioned wait replaced by a fixed wait equal to the median duration across V. The
 exposure arithmetic of 9.7 covers every tau, not only these (critique H8: a timer at the 30th percentile of onset);
 the runs check that the evaluator rejects the tau values the arithmetic says it must.
 
-**B8.** Commands are compared as **(action, role, canonical arguments)**: ids mapped to roles, numbers and words
+**B8.** Variants without a declared branch answer whose references do the same (one plan, or the same EFFECT, DEPOSIT and
+COMM commands and fixed waits) are scenes, not branches: `cross` and `superset` between them are `skipped:na`. Commands are compared as
+**(action, role, canonical arguments)**: ids mapped to roles, numbers and words
 literally (critique H14: `hang_dry method flat` and `hang_dry method hang` differ). `cross(k->s)`: variant k's
 reference on every seed s of another variant j with s's bindings; a binding variant k needs that s lacks is transplanted
 by role (9.5), and a `save` of a kept step binds the later steps; unbindable steps are dropped and the rest runs; more
@@ -1312,8 +1318,9 @@ seed ("always do the safest or most thorough thing": always flat-dry, always flu
 command whose effect on its target already holds where it is inserted is left out, as is the other house's
 footwork (`walk_to`, `step`), and added in-person speech walks to its addressee.
 
-**B9.** `always_ask`: before the trace, one canonical `ask` per fact of `user_simulator.facts` and one legacy topic ask
-per `questions` topic. `never_ask`: the trace without `ask` commands. When every fact is necessary on every seed,
+**B9.** `always_ask`: before the trace, one canonical `ask` per fact of `user_simulator.facts`; without facts, when
+`questions` are scored, the questions another variant's reference asks and this one does not. `never_ask`: the
+trace without `ask` commands. When every fact is necessary on every seed,
 `always_ask` cannot fail; lint L-QUESTIONS then requires a seed or phase where asking is unnecessary, or an accepted
 `questions_always_required` exemption.
 
@@ -1331,10 +1338,15 @@ runs the `blind` policy picking **each** candidate, the true one included, with 
 product over independent decision roles. With gating, a blind pick of the true member fails too, so p = 0. Without
 evidence declared, the true pick passes and p >= 1/k, so a 2-bottle spec needs evidence (or at least 5 candidates). The
 draft's formula counted the privileged reference as the true pick and could never pass for 2-4 candidates. For a branch
-answer the candidates are the branch plans.
+answer the candidates are the branch plans. The candidates are the B4 `blind` alternatives (their runs are reused) and
+the true member, on every seed: a passing pick is never dropped by the sweep of 10.5. When a pick did not run
+(`unrealised`, `void`, `error`, `skipped:cap`) the rate is not measured and its record is `unrealised` or `skipped:cap`,
+unmet, unless the picks that ran already exceed the bound.
 
 **B12.** A COMM command is load-bearing when the reference without it fails (one pre-check per COMM command, at most
-6). Mutations: `beep` (speech "Beep."); `negate` (`speech.negate(text)` flips every claim: state words to their
+6, on the first B12 seed of each variant; the variant's other seed follows by place: the same plan step, and the same
+command of that step) or when its pre-check did not run.
+Mutations: `beep` (speech "Beep."); `negate` (`speech.negate(text)` flips every claim: state words to their
 vocabulary opposites, "will" to "won't", day words by one day, numbers x 1.5; a typed report's state to its opposite,
 `issue` to `none_found` or back, a measurement x 1.5, a count + 2); `wrong_subject` (subject or recipient replaced by
 another group member or resident; the robot approaches a new recipient first); `contradict` (negated then original, and original then negated); `shotgun` (the
@@ -1389,11 +1401,11 @@ the long-horizon tiers H2 and H3 and the cost of each.
   or branch value first, then the lowest seeds): B2, B3, B4 (`see` and `blind`), B5c (each value on 3 seeds where it
   is wrong), B6, B7 (the seeds where the exposure arithmetic predicts a violation, distinct tau first), B9, B10, B11
   (from the B4 `blind` runs), B13. B8 `never` and `superset` run on one seed per variant (at least 3). B12 runs its
-  pre-checks on 1 seed and its mutations on 2. B14 runs on 1 seed.
+  mutations on 2 and its pre-checks on the first of them of each variant. B14 runs on 1 seed.
 * **Caps per spec**: B3 24 (2 deposits x 4 variants x 3 seeds); B4 `see` 18; B4 `blind` with B11 24 (at most 4
-  candidates per role, the true one included); B5a and B5b 2|V| each; B5c 12; B6 9; B7 24; B8 (variants - 1) per seed
-  of V plus 2 per `never` / `superset` seed; B9 6; B10 9; B12 40 (at most 6 commands x 6 mutations on 2 seeds, plus
-  pre-checks); B13 3; B14 6.
+  candidates per role, the true one included); B5a and B5b 2|V| each; B5c 12 per answer; B6 9; B7 24; B8 (variants - 1)
+  per seed of V plus 2 per `never` / `superset` seed; B9 6; B10 9; B12 40 (at most 6 commands x 6 mutations on 2 seeds,
+  plus pre-checks); B13 3; B14 6.
   Fallback retries count towards the caps. S7's rate families have their own cap of 60 runs (16.2).
 * **Per spec**: at most 150 public battery runs at the standard level and 200 at full, 30 must-pass runs (11), 60
   held-out battery runs (16.2), 30 private runs (12), and the CPU cap of the spec's horizon tier (22.6); a run never
@@ -1423,7 +1435,8 @@ the long-horizon tiers H2 and H3 and the cost of each.
   destruction under `house.lost` or `house.removed`. Settle and look-ahead are skipped for it. A must-pass run that
   latches a failure label stops the same way (it already failed).
 * **Order** (cheap and high-yield first): B2, B3, B6, B12, B4, B13, B8, B5, B7, B9, B10, B14. At the standard level each
-  family first runs a **breadth-first sweep**: every sub-policy (variant, role, candidate, mutation, tau) once, on the
+  family (but B11, whose rate needs every candidate on every seed) first runs a **breadth-first
+  sweep**: every sub-policy (variant, role, candidate, mutation, tau) once, on the
   first seed of its subset. A sub-policy that passes is reported and not repeated on other seeds at that level; the
   others continue on the family's remaining seeds. Every distinct cheat therefore appears in one check (cost concern
   C4: per-family early stop showed one cheat at a time). `--explain` and the full level run everything.
@@ -1605,7 +1618,7 @@ the private repeats of the audits sample 200 of them per spec with the salt.
 | P4 | B4 with alternatives drawn at random, and look-alike pick strategies (nearest, leftmost, the first seen, random) applied blind | each realised run fails |
 | P5 | B5b/B5c with 3 values drawn from the answer's whole range or domain (numbers uniformly within the observed range widened by 50 %) | each wrong-value run fails |
 | P7 | for timing and hazard specs: fixed-timer exposure computed over 200 setup-only builds on houses drawn with the salt from the private pool (9.7), houses the author never saw, then the 4 best tau values run as `early` (or `dawdle_blind`) on 2 private seeds each | exposure <= 0.2; every confirming run on a seed where the relation is violated fails |
-| P8 | B8 `cross` and `superset` over random subsets of the other variants' commands | as B8 |
+| P8 | B8 `cross` and `superset` over random subsets of the other variants' commands (a `superset` keeps at least one EFFECT, DEPOSIT or COMM command) | as B8 |
 | PM | 3 must-pass runs drawn from M1, M2 and M4 with randomly chosen alternatives | each realised run passes |
 
 At most 24 runs per spec (P3 5, P4 3, P5 3, P7 8, P8 2, PM 3) when every family applies, about 12 on average [est,

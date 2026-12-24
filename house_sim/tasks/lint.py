@@ -1204,6 +1204,11 @@ def _answer_kinds(scope):
             if isinstance(body, dict)}
 
 
+def _says(text, value):
+    """Whether an instruction text says a value: as whole words, whatever the case ("tea" is not in "teacher")."""
+    return re.search(r"(?<!\w){}(?!\w)".format(re.escape(value)), text, re.IGNORECASE) is not None
+
+
 def lint_answers(scope, analysis, entry, dynamic=None, index=None):
     """9.1 L-ANSWERS: answers are not told (binding or label in the instruction texts); entity, set and branch
     answers carry evidence; which specs must declare answers (entry primitives and text, conditional / adaptability
@@ -1222,7 +1227,7 @@ def lint_answers(scope, analysis, entry, dynamic=None, index=None):
             out.append(problem("L-ANSWERS", "answer {} ({{{}}}) is in the instruction: an answer is what the robot "
                                "must discover".format(name, bind)))
         label = body.get("label")
-        if isinstance(label, str) and label and any(label.lower() in t.lower() for t in texts):
+        if isinstance(label, str) and label and any(_says(t, label) for t in texts):
             out.append(problem("L-ANSWERS", "answer {}'s label {!r} is in the instruction".format(name, label)))
         if body.get("kind") in ("entity", "set", "branch") and not body.get("evidence"):
             out.append(problem("L-ANSWERS", "{} answer {} needs evidence (the field and tier that reveal it, "
@@ -1277,8 +1282,7 @@ def lint_answers(scope, analysis, entry, dynamic=None, index=None):
             for seed in seeds:
                 value = (bindings.get(seed) or {}).get(body.get("bind"))
                 if isinstance(value, str) and len(value) > 2 and body.get("kind") not in ("entity", "set", "place") \
-                        and any(re.search(r"\b{}\b".format(re.escape(value)), t, re.IGNORECASE)
-                                for t in drawn.get(seed) or ()):
+                        and any(_says(t, value) for t in drawn.get(seed) or ()):
                     out.append(problem("L-ANSWERS", "seed {}: answer {}'s value {!r} is in the drawn "
                                        "instruction".format(seed, name, value)))
                     break

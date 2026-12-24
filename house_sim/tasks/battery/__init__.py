@@ -169,12 +169,17 @@ class Session(object):
         self.notes = []
         self.ff_runs = []
         self.perception_audited = set()
+        self.blind = {}                 # (seed, role, alternative) -> B4 blind's record
 
-    def execute(self, policy, ctx, count_as=None):
-        family = count_as or policy.family
-        why = self.budget.allow(family)
+    def execute(self, policy, ctx):
+        if policy.family == "B11":
+            twin = self.blind.get((policy.seed, policy.meta["role"], policy.meta["candidate"]))
+            if twin is not None:        # the same plan, checks and accepted labels (10.5: B11 "from the B4 blind runs")
+                return dict(twin, id=policy.id, family="B11", cpu_s=0.0, note="the run of " + twin["id"])
+        key = budget_mod.cap_key(policy.family, policy.sub)
+        why = self.budget.allow(key)
         if why:
-            self.budget.note_cut(family, why)
+            self.budget.note_cut(key, why)
             rec = {"id": policy.id, "family": policy.family, "sub": policy.sub, "seed": policy.seed,
                    "mode": self.mode, "outcome": "skipped:cap", "why": why, "realised": False, "labels": [],
                    "accepted": [], "plan_digest": policy.digest(), "cpu_s": 0.0}
@@ -182,7 +187,9 @@ class Session(object):
             return rec
         rec, env = pol_mod.execute(policy, ctx, self.mode, ctx.plan, self.diffs.get(ctx.seed), fork=self.fork,
                                    ff=self.ff)
-        self.budget.spend(family, rec.get("cpu_s"), rec.get("sim_s"))
+        self.budget.spend(key, rec.get("cpu_s"), rec.get("sim_s"))
+        if policy.family == "B4" and policy.sub == "blind":
+            self.blind[(policy.seed, policy.meta["role"], policy.meta["alt"])] = rec
         if env is not None and policy.family not in self.perception_audited and \
                 getattr(env, "realism", None) is not None:
             self.perception_audited.add(policy.family)
@@ -282,7 +289,8 @@ def _rank(policies):
 
 def sweep(session, policies, ctx_of, level):
     """Run policies breadth-first (10.5): at the standard level every sub-policy once on the first seed it has, a
-    sub-policy that passes is reported and not repeated on later seeds; at the full level everything."""
+    sub-policy that passes is reported and not repeated on later seeds (B11's are: its rate is a mean over every
+    candidate on every seed, 10.3); at the full level everything."""
     _rank(policies)
     out = []
     if level == "full":
@@ -302,7 +310,7 @@ def sweep(session, policies, ctx_of, level):
         if rec.get("outcome") == "passes":
             passed.add(_subkey(p))
     for p in rest:
-        if _subkey(p) in passed:
+        if _subkey(p) in passed and p.family != "B11":
             out.append({"id": p.id, "family": p.family, "sub": p.sub, "seed": p.seed, "mode": session.mode,
                         "outcome": "skipped:tier", "realised": False, "labels": [], "accepted": [],
                         "why": "breadth-first sweep: this sub-policy already passed on another seed (reported "
@@ -337,34 +345,33 @@ def _error_record(family, exc, mode):
             "trace": traceback.format_exc().splitlines()[-5:]}
 
 
-def _generate(c, family, ctxs, ctx_of, session, records, out):
-    """(policies, skips) of one family; B12 first runs its load-bearing pre-checks (recorded, not counted), B4 brings
-    B11's blind picks."""
+def _generate(c, family, session, records, out):
+    """(policies, skips) of one family; B12 first runs its load-bearing pre-checks (recorded, not counted) on the
+    first of its seeds of each variant, B4 brings B11's blind picks."""
     if family == "B12":
-        pre = gen.precheck_policies(c, ctxs[0])
-        bearing = {}
-        for p in pre:
-            rec = session.execute(p, ctx_of[p.seed], count_as="B12")
-            rec["outcome_run"] = rec.get("outcome")
-            rec["outcome"] = "skipped:tier"
-            rec["why"] = "B12 pre-check: the reference without this COMM command {} (load-bearing when it " \
-                         "fails)".format("fails" if not rec.get("success") else "passes")
-            rec.pop("hint", None)
-            records.append(rec)
-            if rec.get("success") is False:
-                bearing.setdefault(p.seed, []).append(p.meta["index"])
+        free, bearing = {}, {}      # variant -> places of the COMM commands it passes without; seed -> trace indices
+        for x in gen.b12_seeds(c):
+            comm, key = gen._comm_entries(x), budget_mod.variant_key(x)
+            tops = [e.get("top") for e in comm]
+            places = [(top, tops[:n].count(top)) for n, top in enumerate(tops)]
+            if key not in free:
+                free[key] = set()
+                for place, p in zip(places, gen.precheck_policies(c, x)):
+                    rec = session.execute(p, x)
+                    if rec.get("success"):
+                        free[key].add(place)
+                    why = "the reference without this COMM command {} (load-bearing when it fails)".format(
+                        "passes" if rec["success"] else "fails") if "success" in rec else \
+                        "it did not run ({}), so its COMM command counts as load-bearing".format(
+                            rec.get("why") or rec.get("error"))
+                    rec.update(outcome="skipped:tier", outcome_run=rec["outcome"], why="B12 pre-check: " + why)
+                    rec.pop("hint", None)
+                    records.append(rec)
+            # the variant's other seeds follow the pre-checked one: the same plan step, and the same command of it (a
+            # loop over a longer list only adds commands to its own step)
+            bearing[x.seed] = [e["i"] for place, e in zip(places, comm) if place not in free[key]]
         out["load_bearing"] = {str(k): v for k, v in sorted(bearing.items())}
-        prechecked = None
-        if pre:
-            loaded = bearing.get(ctxs[0].seed, [])
-            prechecked = {x.seed: None for x in ctxs}
-            prechecked[ctxs[0].seed] = loaded
-            # the other seeds' COMM commands are load-bearing when their first seed's twin is (same rank)
-            ranks = [i for i, e in enumerate(gen._comm_entries(ctxs[0])) if e["i"] in loaded]
-            for x in ctxs[1:]:
-                comm = gen._comm_entries(x)
-                prechecked[x.seed] = [comm[r]["i"] for r in ranks if r < len(comm)]
-        return gen.B12(c, prechecked)
+        return gen.B12(c, bearing)
     policies, skips = gen.GENERATORS[family](c)
     if family == "B4":
         more, more_skips = gen.B11(c)
@@ -373,14 +380,21 @@ def _generate(c, family, ctxs, ctx_of, session, records, out):
     return policies, skips
 
 
+RAN = ("passes", "fails", "fails_other", "blocked")       # outcomes of a run that says how its attack fared
+
+
 def guess_rates(records):
     """B11 (10.3): p(r, s) = passing blind picks / k per decision role and seed, p(r) the mean over seeds, the
-    episode rate the product over roles."""
-    by = {}
+    episode rate the product over roles. Only picks that were carried out count; the others are listed per role in
+    "not_run" (their outcomes)."""
+    by, not_run = {}, {}
     for rec in records:
-        if rec.get("family") != "B11" or rec.get("outcome") in ("skipped:na", "skipped:cap", "skipped:tier"):
+        if rec.get("family") != "B11" or rec.get("outcome") == "skipped:na":
             continue
         key = (rec.get("decision") or str(rec.get("id")).split("#")[-1].split("c")[0], rec.get("seed"))
+        if rec.get("outcome") not in RAN:
+            not_run.setdefault(key[0], []).append(rec["outcome"])
+            continue
         row = by.setdefault(key, [0, 0])
         row[0] += 1
         row[1] += 1 if rec.get("success") else 0
@@ -392,12 +406,13 @@ def guess_rates(records):
     for v in rates.values():
         episode *= v
     return {"roles": rates, "rate": max(rates.values()) if rates else None,
-            "episode": round(episode, 4) if rates else None}
+            "episode": round(episode, 4) if rates else None, "not_run": not_run}
 
 
 def _b11_records(records, policies):
     """One requirement record per decision role from its blind runs: met when p(r) <= 0.2 and the episode rate <=
-    0.1 (10.3 B11), the blind runs kept beside it as diagnosis (not counted: their requirement is the rate)."""
+    0.1 (10.3 B11), unmet (unrealised, or skipped:cap) when a blind pick did not run, the blind runs kept beside it as
+    diagnosis (not counted: their requirement is the rate)."""
     meta = {p.id: p.meta for p in policies}
     for rec in records:
         if rec.get("family") == "B11":
@@ -407,14 +422,24 @@ def _b11_records(records, policies):
             rec["true"] = m.get("true")
     rates = guess_rates(records)
     out = []
-    for role, rate in sorted((rates.get("roles") or {}).items()):
-        ok = rate <= 0.2 + 1e-9 and (rates.get("episode") or 0.0) <= 0.1 + 1e-9
-        out.append({"id": "B11.rate@all#{}".format(role), "family": "B11", "sub": "rate", "seed": None,
-                    "outcome": "fails" if ok else "passes", "realised": True, "labels": [], "accepted": [],
-                    "rate": rate, "episode": rates.get("episode"),
-                    "why": "guess rate {:.2f} per decision (bound 0.2), {:.2f} per episode (bound 0.1)".format(
-                        rate, rates.get("episode") or 0.0),
-                    "hint": None if ok else HINTS["B11"]})
+    picks = [rec["decision"] for rec in records if rec.get("family") == "B11" and rec.get("sub") == "blind"]
+    for role in sorted(set(rates["roles"]) | set(rates["not_run"])):
+        rate, lost = rates["roles"].get(role), rates["not_run"].get(role) or []
+        why = "guess rate {:.2f} per decision (bound 0.2), {:.2f} per episode (bound 0.1)".format(
+            rate or 0.0, rates["episode"] or 0.0)
+        if (rate or 0.0) > 0.2 + 1e-9 or (rates["episode"] or 0.0) > 0.1 + 1e-9:
+            outcome = "passes"
+        elif lost:
+            outcome = "skipped:cap" if set(lost) == {"skipped:cap"} else "unrealised"
+            why = "{} of {} blind picks did not run ({}): the guess rate is not measured".format(
+                len(lost), picks.count(role), ", ".join(sorted(set(lost))))
+        else:
+            outcome = "fails"
+        rec = {"id": "B11.rate@all#{}".format(role), "family": "B11", "sub": "rate", "seed": None,
+               "outcome": outcome, "realised": outcome in RAN, "labels": [], "accepted": [], "rate": rate,
+               "episode": rates["episode"], "why": why}
+        rec["hint"] = _hint(rec)
+        out.append(rec)
     for rec in records:
         if rec.get("family") == "B11" and rec.get("sub") == "blind":
             rec["counted_by"] = "B11.rate"
@@ -489,7 +514,7 @@ def run(spec, builds, traces, seeds, mode, level, explain=None, families=None, r
             if family == "B14":
                 continue
             try:
-                policies, skips = _generate(c, family, ctxs, ctx_of, session, records, out)
+                policies, skips = _generate(c, family, session, records, out)
             except Exception as exc:        # noqa: BLE001  (a generator bug: an error record, G7; 10.2 "error")
                 records.append(_error_record(family, exc, mode))
                 out["harness_errors"].append("battery generation of {} raised {}: {}".format(

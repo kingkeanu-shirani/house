@@ -1,8 +1,9 @@
 """Moving a concrete plan from one house to another (VERIFY_HARDENING 9.5 B5a, 10.3 B8 cross; WP6).
 
-    Mapper(src, dst)              src, dst: trace.Seed
+    Mapper(src, dst, ranked=False)  src, dst: trace.Seed
         .map_id(eid) -> id | None     binding values by binding name (a list binding by index); entity and set
-                                      answers by rank in the destination's group order; other things by anchor
+                                      answers by their place in the declared group (its roles, B8), ranked: by the
+                                      rank of their sorted ids (B5a: answers.by_rank); other things by anchor
                                       (type, nearest bound ancestor's binding, rank among same-type siblings under
                                       it); rooms by binding, else by (room type, ordinal); people and pets by
                                       binding, else by (role or species, ordinal)
@@ -32,7 +33,7 @@ def _kind_of(state, value):
 
 
 class Mapper(object):
-    def __init__(self, src, dst):
+    def __init__(self, src, dst, ranked=False):
         self.src, self.dst = src, dst
         self.sb, self.db = src.baseline or {}, dst.baseline or {}
         self._reverse = {}
@@ -48,7 +49,8 @@ class Mapper(object):
             group = ans.get("group")
             dgroup = ((dst.answers or {}).get(name) or {}).get("group")
             if isinstance(group, list) and isinstance(dgroup, list) and len(group) == len(dgroup):
-                self._answers.append((list(group), list(dgroup)))
+                order = sorted if ranked else list
+                self._answers.append((order(group), order(dgroup)))
         self._cache = {}
 
     def map_id(self, eid):
@@ -171,7 +173,7 @@ def _chain(entities, eid):
 def transplant(src, dst, entries=None):
     """(replay items for dst, effectful steps dropped, effectful steps in all) of src's trace (or entries) moved to
     dst's house by a Mapper; a step with an id that cannot be mapped is dropped (9.5)."""
-    mapper = Mapper(src, dst)
+    mapper = Mapper(src, dst, ranked=True)
     items, dropped, total = [], 0, 0
     for entry in entries if entries is not None else src.trace:
         eff = trace_mod.effectful(entry, src.baseline)

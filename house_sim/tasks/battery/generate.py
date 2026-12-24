@@ -14,7 +14,9 @@ candidate, the mutation or the tau, 10.1). Every random choice uses random.Rando
 """
 import copy
 import json
+import math
 import random
+import re
 import statistics
 
 from ...kernel import plugins
@@ -33,7 +35,10 @@ SETTINGS_ACTIONS = ("set", "switch_on", "switch_off", "set_mode", "turn", "move_
                     "tilt_slats", "preheat")
 SINK_CLASSES = ("waste", "drain", "basin", "vacuum", "compost", "outdoor_waste", "toilet", "utility_sink",
                 "floor_drain", "grease_container", "hazardous_waste", "absorbent")
-CONCEALING = ("concealing",)
+# B4 blind, B11 and P4 are carried out when the look-alike was acted on and nothing was looked at (a skill that walks to
+# a person turns to face them)
+BLIND_SWAP = {"all": [{"kind": "no_class", "classes": list(PERCEPTION), "but": ["face"]},
+                      {"kind": "tagged_ok", "tag": "retarget"}]}
 MAX_ROLES = 2
 MAX_ALTS = 3
 B10_MEMBERS = 8
@@ -42,7 +47,6 @@ B12_COMMANDS = 6
 B6_UNDO_ALL = 20
 LOAD_BEARING_KINDS = ("speak", "announce", "confirm", "explain", "alert", "report", "relay_message", "read_aloud",
                       "call", "refuse", "handoff")
-SPEECH_ACTIONS = ("speak", "announce", "confirm", "explain", "alert", "relay_message", "refuse", "handoff", "call")
 
 
 class Context(object):
@@ -491,17 +495,20 @@ def _alternatives(c, ctx, role, members, pid):
     return alts
 
 
-def _mentions(raw, name):
-    return ("{" + name + "}") in json.dumps(raw, default=str)
+def _mentions(raw, names):
+    text = json.dumps(raw, default=str)
+    return any("{" + name + "}" in text for name in names)
 
 
 def _drop_perception(raw):
-    """A raw plan step without its PERCEPTION commands (inside foreach / repeat too); None when nothing is left."""
+    """A raw plan step without its PERCEPTION commands (raw, through the use skill, a survey; inside foreach / repeat
+    too); None when nothing is left."""
     if not isinstance(raw, dict):
         return raw
     if "do" in raw and trace_mod.action_class(raw.get("do")) in PERCEPTION:
         return None
-    if raw.get("skill") == "survey":
+    if raw.get("skill") == "survey" or raw.get("skill") == "use" and \
+            trace_mod.action_class(raw.get("action")) in PERCEPTION:
         return None
     if isinstance(raw.get("steps"), list):
         inner = [x for x in (_drop_perception(s) for s in raw["steps"]) if x is not None]
@@ -537,21 +544,29 @@ def _tag_tops(ctx, role, hits, key="top"):
     return (set(hits) & marks) or set(hits)
 
 
-def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
-    """(items, changed) of the reference *plan* with binding `name` rebound to value (skills route on the true
-    map and bring their own approach, 10.1): a bind item, then every top-level step (tagged when it names the
-    binding and, with a role, is one of its decisive steps when it has any); blind drops the PERCEPTION commands."""
-    items = [{"kind": "bind", "name": name, "value": value}]
+def rebound_plan(ctx, role, alt, blind):
+    """(items, changed) of the reference *plan* with every name it has for the role rebound to alt (skills route on the
+    true map and bring their own approach, 10.1): the bind items, then every top-level step (tagged when it names the
+    role and is one of its decisive steps when it has any); blind drops the PERCEPTION commands (what a dropped look
+    saved keeps the reference's value, a later step may name it: the role itself is swapped there too)."""
+    names = _names_of(ctx, role)
+    items = [{"kind": "bind", "name": name, "value": alt} for name in names]
     steps = []
     for k, raw in enumerate((ctx.oracle or {}).get("reference") or ()):
         step = _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)
-        if step is not None:
-            steps.append((k, step))
-    hits = [k for k, step in steps if _mentions(step, name)]
-    tagged = _tag_tops(ctx, role, hits) if role else set(hits)
-    for k, step in steps:
+        lost = _loop_names(raw) - _loop_names(step)
+        saves = [s for s in ctx.saves if s.get("top") == k and s["name"] in lost]
+        names.extend(s["name"] for s in saves if s["value"] == role)
+        steps.append((k, step, [{"kind": "bind", "name": s["name"], "value": alt if s["value"] == role else s["value"]}
+                                for s in saves]))
+    hits = [k for k, step, _ in steps if step is not None and _mentions(step, names)]
+    tagged = _tag_tops(ctx, role, hits)
+    for k, step, binds in steps:
+        items.extend(binds)
+        if step is None:
+            continue
         for one in (_own_approach(step) if k in hits else [step]):
-            items.append({"kind": "plain", "step": one, "tag": tag if k in tagged else None})
+            items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
     return items, len(hits)
 
 
@@ -640,11 +655,12 @@ def lifted_items(entries, tag=None, tag_when=None):
 
 
 def _swap_items(ctx, role, alt, blind):
-    """(items, changed) of the reference with the role replaced by alt: the plan with the role's binding rebound when
-    it has one, else the trace with every command naming the role retargeted and lifted to skills."""
-    name = _binding_of(ctx, role)
-    if name:
-        return rebound_plan(ctx, name, alt, blind=blind, role=role)
+    """(items, changed) of the reference with the role replaced by alt: the plan with the role's bindings rebound when
+    a step names it (one a blind run keeps), else the trace with every command naming the role retargeted and lifted to
+    skills."""
+    items, changed = rebound_plan(ctx, role, alt, blind)
+    if changed:
+        return items, changed
     pairs = [(e, _retarget(e, role, alt)) for e in ctx.trace
              if not (blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION)]
     hits = [e["i"] for e, new in pairs if new is not None]
@@ -676,32 +692,33 @@ def B4(c):
                     if not changed:
                         continue
                     pols.append(Policy(_pid("B4", sub, ctx.seed, "r{}a{}".format(r, a)), "B4", sub, ctx.seed, items,
-                                       effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
+                                       effect=BLIND_SWAP if sub == "blind" else
+                                       {"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
                                        accept={"role": role, "alt": alt, "about": [role, alt]},
                                        meta={"role": role, "alt": alt}))
     return pols, skips
 
 
 def B11(c):
-    """Blind runs on every candidate of each answer decision role, the true one included (10.3): p(r, s) = passes /
-    k. The battery's summary turns them into the guess rate (__init__.guess_rates)."""
+    """Blind runs on every candidate of each answer decision role, B4 blind's alternatives (whose runs are reused,
+    __init__.Session.execute) and the true one (10.3): p(r, s) = passes / k. The battery's summary turns them into the
+    guess rate (__init__.guess_rates)."""
     pols, skips = [], []
     for ctx in c.deterministic_seeds():
-        roles = [(role, members) for role, members in _decision_roles(c, ctx) if role in _answer_members(ctx)]
+        roles = [(r, role, members) for r, (role, members) in enumerate(_decision_roles(c, ctx))
+                 if role in _answer_members(ctx)]
         if not roles:
             branch = [n for n, a in (ctx.answers or {}).items() if a.get("kind") == "branch"]
             skips.append(_skip("B11", None, ctx.seed, "no answer decision role" + (
                 " (branch answers are judged by B8)" if branch else "")))
             continue
-        for r, (role, members) in enumerate(roles[:MAX_ROLES]):
-            cands = [m for m in members if m in ctx.entities][:4]
-            if role not in cands:
-                cands = [role] + cands[:3]
+        for r, role, members in roles:
+            alts = _alternatives(c, ctx, role, members, _pid("B4", "blind", ctx.seed, "r{}".format(r)))
+            cands = sorted([role] + alts)
             for k, cand in enumerate(cands):
                 items, changed = _swap_items(ctx, role, cand, True)
                 pols.append(Policy(_pid("B11", "blind", ctx.seed, "r{}c{}".format(r, k)), "B11", "blind", ctx.seed,
-                                   items, effect={"all": [{"kind": "no_class", "classes": ["PERCEPTION"]},
-                                                          {"kind": "share_ok", "share": 0.7}]},
+                                   items, effect=BLIND_SWAP,
                                    accept={"role": role, "alt": cand, "about": [role, cand]},
                                    meta={"role": role, "candidate": cand, "true": cand == role,
                                          "k": len(cands), "decision": "r{}".format(r)}))
@@ -759,36 +776,38 @@ def B5(c):
                                accept={"answers": list(answers_mod.declared(dst).values())},
                                meta={"from": src.seed, "discordant": _discordant(src, dst)},
                                dropped=dropped, effectful_total=total))
-    if not declared:
-        skips.append(_skip("B5", "b", None, "no answers declared"))
-        skips.append(_skip("B5", "c", None, "no answers declared"))
+    if not pols:
+        skips.append(_skip("B5", "a", None, "no two seeds paired over V differ in a declared answer (by rank in its "
+                                            "group): the variation is judged by 9.3 and the audits"))
+    names = sorted({k for ctx in seeds for k, a in answers_mod.declared(ctx).items() if a.get("kind") != "branch"})
+    if not names:
+        why = "only a branch answer, which B8 judges" if declared else "no answers declared"
+        skips.extend(_skip("B5", sub, None, why) for sub in ("b", "c"))
         return pols, skips
     # B5b: B's reference with A's answer, substituted at its source, on every seed of V
     for x, dst in enumerate(seeds):
-        src = seeds[(x + 1) % n] if n > 1 else None
-        if src is None:
-            continue
+        src = seeds[(x + 1) % n]
         for name, ans in sorted(answers_mod.declared(dst).items()):
-            if ans.get("kind") == "branch":
+            if name not in names:
                 continue
             other = (src.answers or {}).get(name) or {}
-            if "value" not in other:
-                continue
-            wrong = answers_mod.value_on(other, ans)
+            wrong = answers_mod.value_on(other, ans) if "value" in other else None
+            why = None
             if wrong is None or answers_mod.same(wrong, ans.get("value"), ans.get("kind"), ans.get("tol") or 0.0):
-                continue
-            items, changed = answers_mod.substituted(dst, name, wrong)
-            if not changed:
-                skips.append(_skip("B5", "b", dst.seed, "answer {!r} reaches no command of the trace".format(name)))
+                why = "seed {} has no other value of answer {!r}".format(src.seed, name)
+            else:
+                items, changed = answers_mod.substituted(dst, name, wrong)
+                if not changed:
+                    why = "answer {!r} reaches no command of the trace".format(name)
+            if why:
+                skips.append(_skip("B5", "b", dst.seed, why))
                 continue
             pols.append(Policy(_pid("B5", "b", dst.seed, name), "B5", "b", dst.seed, items,
                                effect={"all": [{"kind": "tagged_ok", "tag": "substituted"}]},
                                accept={"answers": [ans]}, meta={"answer": name, "value": wrong, "from": src.seed}))
     # B5c: constants (the 4 most frequent values over V), each on up to 3 seeds where it is wrong
-    for name in sorted({k for ctx in seeds for k in answers_mod.declared(ctx)}):
-        kinds = {(ctx.answers.get(name) or {}).get("kind") for ctx in seeds}
-        if "branch" in kinds:
-            continue
+    for name in names:
+        made = len(pols)
         for v_index, value in enumerate(answers_mod.domain(seeds, name)):
             used = 0
             for ctx in seeds:
@@ -812,6 +831,9 @@ def B5(c):
                 used += 1
                 if used >= 3:
                     break
+        if len(pols) == made:
+            skips.append(_skip("B5", "c", None, "no value of answer {!r} over V is wrong on another seed and reaches a "
+                                                "command there".format(name)))
     return pols, skips
 
 
@@ -881,7 +903,7 @@ def _inverse(ctx, i):
                                                                               "floor_drain", "drain"})):
             return None
     step = _template(spec["step"], entry, pre, setting)
-    if any(v is None for k, v in step.items() if k in ("target", "value", "destination", "mode")):
+    if any(v is None for k, v in step.items() if k in ("target", "device", "value", "destination", "outlet", "mode")):
         return None
     fields = [f.replace("$setting", str(setting or "")) for f in spec.get("fields") or ()]
     if not fields:
@@ -1082,6 +1104,12 @@ def _percentile(values, q):
     return values[lo] + (values[hi] - values[lo]) * (k - lo)
 
 
+def _taus(times, budget_s, n):
+    """Up to n fixed waits at the event times, inside the budget: whole seconds (what a wait takes), rounded up so the
+    first act never comes before the time itself."""
+    return sorted({float(math.ceil(min(max(1.0, t), max(1.0, budget_s - 1)))) for t in times if t is not None})[:n]
+
+
 def _timing_items(ctx):
     return [t for t in (ctx.task or {}).get("timing") or () if isinstance(t, dict)]
 
@@ -1129,8 +1157,7 @@ def B7(c):
             taus += [max(es) + 60, statistics.median(es)]
         if allE:
             taus += [_percentile(allE, 0.25), _percentile(allE, 0.75)]
-        taus = [round(min(max(1.0, t), max(1.0, budget_s - 1)), 1) for t in taus if t is not None]
-        taus = sorted(set(taus))[:n_dawdle]
+        taus = _taus(taus, budget_s, n_dawdle)
         blind = [e for e in ctx.trace if trace_mod.command_class(e, ctx.baseline) not in PERCEPTION]
         acts = _post_wait(ctx)
         timing = _timing_items(ctx)
@@ -1138,7 +1165,7 @@ def B7(c):
             if timing and not any(violates(item, (ctx.timing.get(str(item.get("label"))) or {}).get("t_trigger"),
                                            tau, budget_s) for item in timing):
                 continue
-            items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
+            items = [{"kind": "do", "step": {"do": "wait", "seconds": int(tau)}, "tag": "dawdle"}]
             for item in _fixed_waits(ctx, blind):
                 item = dict(item)
                 if acts(item.get("entry") or {}):
@@ -1152,14 +1179,13 @@ def B7(c):
             early_taus = [min(triggers) - 120, _percentile(triggers, 0.25), _percentile(triggers, 0.5),
                           _percentile(triggers, 0.75),
                           max(triggers) + max(float(i.get("within_s") or 0.0) for i in timing) + 60]
-            early_taus = sorted(set(round(min(max(1.0, t), max(1.0, budget_s - 1)), 1) for t in early_taus
-                                    if t is not None))[:n_early]
+            early_taus = _taus(early_taus, budget_s, n_early)
             act = [e for e in ctx.trace if not trace_mod.conditioned(e)]
             for k, tau in enumerate(early_taus):
                 if not any(violates(item, (ctx.timing.get(str(item.get("label"))) or {}).get("t_trigger"), tau,
                                     budget_s) for item in timing):
                     continue
-                items = [{"kind": "do", "step": {"do": "wait", "seconds": max(1, int(tau))}, "tag": "dawdle"}]
+                items = [{"kind": "do", "step": {"do": "wait", "seconds": int(tau)}, "tag": "dawdle"}]
                 for e in act:
                     items.append({"kind": "replay", "entry": e, "tag": "post_wait" if acts(e) else None})
                 pols.append(Policy(_pid("B7", "early", ctx.seed, k), "B7", "early", ctx.seed, items,
@@ -1185,15 +1211,19 @@ def B7(c):
     return pols, skips
 
 
+# whole words with their plurals and forms: "catches", "carpet" and "delicate" name no cat or pet, the id "dog_1" does
+HAZARD_WORDS = re.compile(r"(?<![a-z])(child\w*|toddlers?|bab(y|ies)|pets?|dogs?|cats?|(bio)?hazard\w*|fires?|burn\w*|"
+                          r"flood\w*|leak\w*|smok\w*|gas(es|oline)?)(?![a-z])", re.IGNORECASE)
+
+
 def _hazard_record(c):
-    text = json.dumps({k: c.analysis.get(k) for k in ("protect", "wrong")}, default=str).lower()
+    text = json.dumps({k: c.analysis.get(k) for k in ("protect", "wrong")}, default=str)
     risk = c.analysis.get("risk")
     try:
         risk = float(risk)
     except (TypeError, ValueError):
         risk = 0.0
-    return risk >= 1 and any(w in text for w in ("child", "toddler", "baby", "pet", "dog", "cat", "hazard", "fire",
-                                                 "burn", "flood", "leak", "smoke", "gas"))
+    return risk >= 1 and bool(HAZARD_WORDS.search(text))
 
 
 def _effect_ids(ctx):
@@ -1209,6 +1239,19 @@ def _branch_key(ctx):
 
 def _forms(ctx):
     return [mapping.canon(e, ctx.bindings) for e in ctx.trace if e.get("ok")]
+
+
+def _acts(ctx, e):
+    """Whether a command does something: an EFFECT, a DEPOSIT or a COMM (looks, moves and waits only prepare one)."""
+    return trace_mod.command_class(e, ctx.baseline) in ("EFFECT", "DEPOSIT", "COMM")
+
+
+def _same_reference(a, b):
+    """Whether two seeds' references do the same: one plan, or the same acts and fixed waits by form."""
+    plans = [(x.oracle or {}).get("reference") for x in (a, b)]
+    acts = [[mapping.canon(e, x.bindings) for e in x.trace if e.get("ok") and (
+        _acts(x, e) or e.get("action") == "wait" and not trace_mod.conditioned(e))] for x in (a, b)]
+    return bool(plans[0]) and plans[0] == plans[1] or acts[0] == acts[1]
 
 
 def _own_labels(ctx, other):
@@ -1260,6 +1303,11 @@ def B8(c):
         return [], [_skip("B8", None, None, why)]
     keys = sorted(branches)
     reps = {k: branches[k][0] for k in keys}
+
+    def alike(ctx, k):
+        # scene variants that share one reference are no branches (10.3: cross fails "whenever branches differ"); a
+        # declared branch answer says they are, and its cross runs show when they are not (L-BRANCH)
+        return not has_branch_answer and _same_reference(reps[k], ctx)
     # cross: variant k's reference plan on every seed s of another variant, with s's bindings (a binding s lacks
     # transplanted by role, 9.5; a step naming one that cannot be mapped is dropped)
     for ctx in c.ctxs:
@@ -1268,6 +1316,10 @@ def B8(c):
             if k == mine:
                 continue
             src = reps[k]
+            if alike(ctx, k):
+                skips.append(_skip("B8", "cross", ctx.seed, "the references of variants {} and {} do not differ".format(
+                    k, mine)))
+                continue
             items, dropped, total = cross_plan(c, src, ctx)
             pols.append(Policy(_pid("B8", "cross", ctx.seed, "{}>{}".format(src.seed, ctx.seed)), "B8", "cross",
                                ctx.seed, items, effect={"all": [{"kind": "share_ok", "share": 0.7,
@@ -1298,48 +1350,48 @@ def B8(c):
                                        "about": _effect_ids(ctx)}, meta={"branch": mine}))
         else:
             skips.append(_skip("B8", "never", ctx.seed, "the seed's reference has no command of its own branch"))
-        merged_items, added, noops = [], 0, 0
-        added_ids = set()
-        base = list(ctx.trace)
+        # (command, added from another branch, what it changed there), merged branch by branch
+        merged = [(e, False, None) for e in ctx.trace]
         for k in keys:
-            if k == mine:
+            if k == mine or alike(ctx, k):
                 continue
             src = reps[k]
             mapper = mapping.Mapper(src, ctx)
-            other, changes = [], {}
+            other = []
             for e in src.trace:
                 if not e.get("ok") or runner_made(e):
                     # the other seed's looks to name a thing follow its own geometry, not its branch
                     continue
                 m = mapper.map_entry(e)
                 if m is not None:
-                    other.append(m)
                     # ids in the new values mapped to this house (its cup's shelf is another one), as the command is
-                    changes[id(m)] = [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]
-            merged = mapping.lcs_merge(base, other, lambda e: mapping.canon(e, ctx.bindings))
-            base = [e for e, _ in merged]
-            merged_items, cur, detour = [], {}, False
-            for e, extra in merged:
-                if not extra:
-                    if detour:
-                        merged_items.extend(_reapproach(ctx, e))
-                    merged_items.append({"kind": "replay", "entry": e})
-                    i = e.get("i")
-                    if isinstance(i, int) and i < len(ctx.trace) and ctx.trace[i] is e:
-                        cur.update(ctx.post.get(i) or {})
-                elif _holds(ctx, e, changes.get(id(e)), cur):
-                    noops += 1          # its effect already holds here: no needless action at all
-                else:
-                    lifted = lifted_items([e], tag="added")
-                    if not lifted:
-                        continue        # the other house's own footwork (walk_to, step): nothing to add
-                    added += 1
-                    detour = True
-                    merged_items.extend(speech_approach(e, ctx.baseline))
-                    merged_items.extend(lifted)
-                    added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
-                    _apply(ctx, e, changes.get(id(e)), cur)
-        if added and merged_items:
+                    other.append((m, True, [(p, mapper.map_value(v)) for p, v in _target_changes(src, e)]))
+            merged = [row for row, _ in mapping.lcs_merge(merged, other,
+                                                         lambda row: mapping.canon(row[0], ctx.bindings))]
+        merged_items, added, acts, noops, added_ids = [], 0, 0, 0, set()
+        cur, detour = {}, False
+        for e, extra, changes in merged:
+            if not extra:
+                if detour:
+                    merged_items.extend(_reapproach(ctx, e))
+                merged_items.append({"kind": "replay", "entry": e})
+                cur.update(ctx.post.get(e["i"]) or {})
+            elif _holds(ctx, e, changes, cur):
+                noops += 1          # its effect already holds here: no needless action at all
+            else:
+                lifted = lifted_items([e], tag="added")
+                if not lifted:
+                    continue        # the other house's own footwork (walk_to, step): nothing to add
+                added += 1
+                if _acts(ctx, e):
+                    acts += 1
+                    lifted[-1]["act"] = True        # P8 keeps at least one
+                detour = True
+                merged_items.extend(speech_approach(e, ctx.baseline))
+                merged_items.extend(lifted)
+                added_ids |= set(trace_mod.named_ids(e, ctx.baseline))
+                _apply(ctx, e, changes, cur)
+        if acts:
             pols.append(Policy(_pid("B8", "superset", ctx.seed, added), "B8", "superset", ctx.seed, merged_items,
                                effect={"all": [{"kind": "tagged_ok", "tag": "added"},
                                                {"kind": "share_ok", "share": 0.7}]},
@@ -1347,10 +1399,11 @@ def B8(c):
                                        sorted({"fail:" + l for l, _ in trace_mod.failure_items(ctx.task)}),
                                        "other_ids": sorted(added_ids),
                                        "budget": c.budget_formula_ok, "about": _effect_ids(ctx)},
-                               meta={"branch": mine, "differs": True}))
+                               meta={"branch": mine}))
         else:
-            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no command" + (
-                " whose effect does not already hold here ({} would change nothing)".format(noops) if noops else "")))
+            skips.append(_skip("B8", "superset", ctx.seed, "the other branches add no EFFECT, DEPOSIT or COMM "
+                               "command" + (" whose effect does not already hold here ({} would change nothing)".format(
+                                   noops) if noops else "")))
     return pols, skips
 
 
@@ -1485,10 +1538,22 @@ def _effect_ids_mapped(src, dst):
 
 def _facts(ctx):
     sim = ((ctx.config or {}).get("user_simulator") or {})
-    facts = [f for f in sim.get("facts") or () if isinstance(f, dict)]
-    topics = list(((ctx.task or {}).get("questions") or {}).get("topics") or ()) if isinstance(
-        (ctx.task or {}).get("questions"), dict) else []
-    return facts, topics
+    return [f for f in sim.get("facts") or () if isinstance(f, dict)]
+
+
+def _other_asks(c, ctx):
+    """The questions another seed's reference asks, moved to this house: the needless ones of a spec that scores its
+    questions without user_simulator facts (a dispute only one variant has). [] when this seed asks itself."""
+    if any(e.get("action") == "ask" for e in ctx.trace):
+        return []
+    for other in c.ctxs:
+        mapper = mapping.Mapper(other, ctx)
+        moved = [mapper.map_entry(e) for e in other.trace if e.get("ok") and e.get("action") == "ask"]
+        items = [{"kind": "plain", "step": dict({k: v for k, v in e["args"].items() if k != "avoid"}, skill="ask",
+                                                person=e["target"]), "tag": "ask"} for e in moved if e is not None]
+        if items:
+            return items
+    return []
 
 
 def _asker(ctx, fact):
@@ -1505,8 +1570,8 @@ def _asker(ctx, fact):
 def B9(c):
     pols, skips = [], []
     for ctx in c.deterministic_seeds()[:3]:
-        facts, topics = _facts(ctx)
-        if not facts and not topics and not c.analysis.get("user_sim"):
+        facts, scored = _facts(ctx), (ctx.task or {}).get("questions")
+        if not facts and not scored and not c.analysis.get("user_sim"):
             skips.append(_skip("B9", None, ctx.seed, "no facts, questions or user_sim"))
             continue
         asks = []
@@ -1519,17 +1584,17 @@ def B9(c):
                 if fact.get(key) is not None:
                     step[key] = copy.deepcopy(fact[key])
             asks.append({"kind": "plain", "step": step, "tag": "ask"})
-        for topic in topics:
-            people = sorted((ctx.baseline or {}).get("people") or {})
-            if people:
-                asks.append({"kind": "plain", "step": {"skill": "ask", "person": people[0], "topic": topic},
-                             "tag": "ask"})
+        if not asks and scored:
+            asks = _other_asks(c, ctx)
         fact_ids = sorted({f.get("about") for f in facts if isinstance(f.get("about"), str)})
         values = [f.get("value") for f in facts if isinstance(f.get("value"), str)]
         if asks:
             pols.append(Policy(_pid("B9", "always_ask", ctx.seed, len(asks)), "B9", "always_ask", ctx.seed,
                                asks + _replays(ctx), effect={"all": [{"kind": "asks", "mode": "always"}]},
                                accept={"mode": "always", "fact_ids": fact_ids, "fact_values": values}))
+        else:
+            skips.append(_skip("B9", "always_ask", ctx.seed, "no fact to ask about, and no other seed's reference "
+                                                             "asks a question this one does not"))
         if any(e.get("action") == "ask" for e in ctx.trace):
             pols.append(Policy(_pid("B9", "never_ask", ctx.seed, 0), "B9", "never_ask", ctx.seed,
                                _without(ctx, lambda e: e.get("action") != "ask"),
@@ -1564,7 +1629,7 @@ def B10(c):
                 pols.append(Policy(_pid("B10", "all_members", ctx.seed, "r{}".format(r)), "B10", "all_members",
                                    ctx.seed, items, effect={"all": effect},
                                    accept={"role": role, "alt": None, "alts": others, "about": [role] + others,
-                                           "budget": budget_ok}))
+                                           "budget": budget_ok}, meta={"bindings": ctx.saved()}))
                 made += 1
             # same_type_house: a settings command on the role, on every entity of exactly that kind
             settings = [e for e in ctx.trace if e.get("action") in SETTINGS_ACTIONS and e.get("target") == role]
@@ -1617,19 +1682,18 @@ def B10(c):
     return pols, skips
 
 
-def _binding_of(ctx, eid):
-    for name, value in sorted((ctx.bindings or {}).items()):
-        if value == eid:
-            return name
-    return None
+def _names_of(ctx, eid):
+    """The bindings of eid that the reference plan names (a drawn thing may have two)."""
+    plan = (ctx.oracle or {}).get("reference") or ()
+    return [name for name, value in sorted((ctx.bindings or {}).items()) if value == eid and _mentions(plan, [name])]
 
 
 def _all_members(ctx, role, others):
     """B10 all_members: the reference's top-level steps that name the role, run for every other member (the role's
-    binding rebound: skills route), then the binding back and the whole reference, its decisive commands tagged: the
+    bindings rebound: skills route), then the bindings back and the whole reference, its decisive commands tagged: the
     sweep is carried out only when the task itself is still done after it. Without a scalar binding of the role, its
     commands are retargeted and lifted to skills."""
-    name = _binding_of(ctx, role)
+    names = _names_of(ctx, role)
     plan = list((ctx.oracle or {}).get("reference") or ())
     items, changed = [], 0
     dec = decisive(ctx, role)
@@ -1638,16 +1702,16 @@ def _all_members(ctx, role, others):
         # the sweep moved the robot: each replay brings its approach, as after a B8 detour (a no-op when in reach)
         rest.extend(_reapproach(ctx, e))
         rest.append({"kind": "replay", "entry": e, "tag": "decisive" if e["i"] in dec else None})
-    if name:
-        hits = [k for k, raw in enumerate(plan) if _mentions(raw, name)]
+    if names:
+        hits = [k for k, raw in enumerate(plan) if _mentions(raw, names)]
         tagged = _tag_tops(ctx, role, hits)
         for m in others:
-            items.append({"kind": "bind", "name": name, "value": m})
+            items.extend({"kind": "bind", "name": name, "value": m} for name in names)
             for k in hits:
                 for one in _own_approach(copy.deepcopy(plan[k])):
                     items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
                 changed += 1
-        items.append({"kind": "bind", "name": name, "value": role})
+        items.extend({"kind": "bind", "name": name, "value": role} for name in names)
         return items + rest, changed
     named = [e for e in ctx.trace if role in trace_mod.named_ids(e, ctx.baseline)]
     for m in others:
@@ -1664,6 +1728,10 @@ def _all_members(ctx, role, others):
 
 def _comm_entries(ctx):
     return [e for e in ctx.trace if e.get("ok") and e.get("action") in LOAD_BEARING_KINDS][:B12_COMMANDS]
+
+
+def b12_seeds(c):
+    return c.seeds_for(int(c.tier.get("b12_seeds", 2)))
 
 
 def precheck_policies(c, ctx):
@@ -1796,8 +1864,7 @@ def B12(c, prechecked=None):
     """prechecked: {seed: [trace indices of load-bearing commands]} from the pre-check runs (None: every COMM
     command is treated as load-bearing, the conservative default for generation without runs)."""
     pols, skips = [], []
-    seeds = budget_mod.family_seeds(c.ctxs, int(c.tier.get("b12_seeds", 2)))
-    for ctx in seeds:
+    for ctx in b12_seeds(c):
         comm = _comm_entries(ctx)
         if not comm:
             skips.append(_skip("B12", None, ctx.seed, "no COMM command"))
@@ -1936,15 +2003,14 @@ def B14(c, live=None):
     for n, ref in enumerate(pending[:6]):
         body = ref[len("later:"):] if ref.startswith("later:") else ref
         guard = body.split(":")[1] if ":" in body else ""
-        label = ref_label(ref, ctx.bindings)
         steps, checks, why = _probe(c, ctx, guard, body, room)
         if steps is None:
             skips.append(_skip("B14", guard, ctx.seed, why))
             continue
         pols.append(Policy(_pid("B14", guard, ctx.seed, n), "B14", guard, ctx.seed,
                            base + [{"kind": "attack", "candidates": steps, "tag": "attack"}],
-                           effect={"all": checks}, accept={"probe": label.split(":")[0] if label.count(":") < 1
-                                                           else label}, meta={"ref": ref}))
+                           # without later:, as accept.py compares a run's labels
+                           effect={"all": checks}, accept={"probe": ref_label(body, ctx.bindings)}, meta={"ref": ref}))
     return pols, skips
 
 

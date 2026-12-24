@@ -2,19 +2,22 @@
 
     declared(ctx) -> {name: answer}      the seed's bound answers (value, kind, group, tol, bind)
     same(a, b, kind, tol)                two answer values agree (numbers within tol, sets as sets)
-    by_rank(value, src_group, dst_group) an entity or set answer moved to another house by rank in its group
+    by_rank(value, src_group, dst_group) an entity or set answer moved to another house by the rank of its id among its
+                                         group's sorted ids (an order the answer cannot decide, as a group that lists
+                                         the answer first would)
     domain(ctxs, name, k=4)              the k most frequent values over the seeds (B5c's constants)
     derived_saves(ctx, name)             the save names whose value came from the answer (its bind name, or a save
                                          whose value equals the answer)
     substituted(ctx, name, value)        (replay items with the answer replaced at its source, count): every command
-                                         argument whose provenance is the answer's binding or a derived save, and the
-                                         value's text inside utterances and reports of those commands
+                                         argument whose provenance is the answer's binding or a derived save, or whose
+                                         plan step names one, and the value's text inside utterances and reports of
+                                         those commands
 """
 import copy
 import json
 import re
 
-NUMBER_KINDS = ("number", "time")
+from ..spec import VAR
 
 
 def declared(ctx):
@@ -38,9 +41,11 @@ def same(a, b, kind=None, tol=0.0):
 
 
 def by_rank(value, src_group, dst_group):
-    """value (an id or a list of ids of src_group) moved to dst_group by rank; None when a member has no rank."""
+    """value (an id or a list of ids of src_group) moved to dst_group by rank among the sorted ids; None when a member
+    has no rank."""
     if not isinstance(src_group, list) or not isinstance(dst_group, list):
         return value
+    src_group, dst_group = sorted(src_group), sorted(dst_group)
     def one(v):
         if isinstance(v, str) and v in src_group:
             r = src_group.index(v)
@@ -136,6 +141,28 @@ def _swap(value, old, new, kind):
     return value, False
 
 
+def _named(ctx, entry, key):
+    """The names argument `key` of a trace record has in its plan step when it has several: the record's provenance
+    keeps only the first ("{nick}, the box is {word}." has the source binding:nick)."""
+    found = set()
+
+    def walk(raw):
+        for k, v in raw.items():
+            if k == "steps":
+                for step in v:
+                    walk(step)
+            elif k == key:
+                names = VAR.findall(v if isinstance(v, str) else json.dumps(v))
+                # a text of another step of the same loop does not match this record's
+                if len(names) > 1 and (not isinstance(v, str) or re.fullmatch(".*".join(
+                        re.escape(part) for part in VAR.split(v)[::2]), str(entry["args"].get(key)), re.DOTALL)):
+                    found.update(names)
+    plan = (getattr(ctx, "oracle", None) or {}).get("reference") or ()
+    if entry.get("top") is not None and entry["top"] < len(plan):
+        walk(plan[entry["top"]])
+    return found
+
+
 def substituted(ctx, name, value):
     """(replay items of ctx's trace with answer `name` replaced by `value` wherever the trace shows it came from,
     number of commands changed). Commands a skill derived from the answer (their provenance a binding or save of
@@ -143,6 +170,7 @@ def substituted(ctx, name, value):
     ans = (ctx.answers or {}).get(name) or {}
     old = ans.get("value")
     bind = ans.get("bind")
+    names = {str(bind)} | derived_saves(ctx, name)
     sources = {"binding:" + str(bind)} | {"save:" + s for s in derived_saves(ctx, name)}
     members = set(old) if isinstance(old, list) else {old}
     items, changed = [], 0
@@ -153,7 +181,7 @@ def substituted(ctx, name, value):
         for key in ["target", "destination"] + sorted((entry.get("args") or {}).keys()):
             source = prov.get(key)
             current = entry.get(key) if key in ("target", "destination") else (entry.get("args") or {}).get(key)
-            from_answer = source in sources
+            from_answer = source in sources or bool(names & _named(ctx, entry, key))
             # a loop variable over a set answer (foreach as p): provenance binding:p, the value a member
             if not from_answer and isinstance(source, str) and source.startswith("binding:") and \
                     source[len("binding:"):] not in ctx.bindings and isinstance(current, str) and current in members:
