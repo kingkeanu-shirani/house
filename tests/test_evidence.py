@@ -169,6 +169,32 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(evidence.deciding(due, [house("no entry", put("x", "b"))]), [])
         self.assertEqual(evidence.deciding(due, [house("fed at 7", put("x", "b"))]), [])    # and does the same: no fact
 
+    def test_a_close_look_that_tells_the_houses_apart_stands_for_the_label(self):
+        def house(fabric, label, method, colour="red"):
+            things = {"x": {"type": "garment", "label": "garment", "location": "lab", "fabric": fabric, "colour": colour,
+                            "stuff": "cloth"}, "b": {"type": "rack", "label": "rack", "location": "lab"}}
+            return play(("read", {"target": "x"}, {"x": {"care": (READ, label)}}),
+                        ("hang_dry", {"target": "x", "destination": "b", "method": method}, {}),
+                        things=things, bindings={"garment": "x", "rack": "b"})
+        wool, others = house("wool", "dry flat", "flat"), [house("rayon", "hang", "hang"), house("cotton", "hang", "hang",
+                                                                                                "blue")]
+        facts = evidence.deciding(wool, others)
+        self.assertEqual([f.tells for f in facts], [{"fabric"}])        # not the colour: one house to hang in has it too
+        hang = ("hang_dry", {"target": "x", "destination": "b", "method": "flat"}, {})
+
+        def look(field, value, action="inspect"):
+            return action, {"target": "x"}, {"x": {field: value}}
+        self.assertEqual(blamed(facts, look("fabric", "wool"), hang), [])
+        self.assertEqual(blamed(facts, hang, look("fabric", "wool")), ["x"])
+        self.assertEqual(blamed(facts, look("colour", "red"), look("stuff", "cloth"), hang), ["x"])
+        self.assertEqual(blamed(facts, look("fabric", "wool", "pick_up"), hang), ["x"])     # it never looked
+        # a report says what the look showed: no other word of the thing stands for it
+        told = [play(("read", {"target": "x"}, {"x": {"care": (READ, care)}}),
+                     ("report", {"target": "x", "field": "care", "value": care}, {}), bindings={"garment": "x"},
+                     things={"x": {"type": "garment", "label": "garment", "location": "lab", "fabric": fabric}})
+                for care, fabric in (("dry flat", "wool"), ("hang", "rayon"))]
+        self.assertEqual([f.tells for f in evidence.deciding(told[0], told[1:])], [set()])
+
     def test_opening_a_thing_shows_what_an_inspect_of_it_would(self):
         def fridge(state, *acts):
             return play(("inspect", {"target": "a"}, {"a": {"seal": state}}), *acts,
@@ -208,6 +234,29 @@ class RuleTests(unittest.TestCase):
         things["pot"]["relation"] = "in"                    # a look at the milk does not decide to shut the fridge
         shut = ("close", {"target": "ring"}, {})
         self.assertEqual(evidence.deciding(play(look(21.0), look(81.0), shut, things=things)), [])
+
+    def test_a_percept_in_words_of_its_own_is_no_change_of_the_record(self):
+        things = {"x": {"type": "bottle", "label": "bottle", "location": "lab", "debris": 0.0, "care": None, "level": 0.8},
+                  "b": {"type": "tray", "label": "tray", "location": "lab"}}
+        idx = perceive.Index()
+        for step, (action, args) in enumerate((("check_pet", {"target": "x"}), put("x", "b")[:2]), 1):
+            idx.acts.append({"step": step, "t": 1.0 * step, "action": action, "ok": True, "args": args, "ids": ["x"],
+                             "targets": {}, "placed": {"x": "b"} if action == "place" else {}})
+        idx.add("x", "debris", perceive.Obs(1.0, 1, INSPECT, "clear", None, "result"))
+        idx.add("x", "care", perceive.Obs(1.0, 1, READ, None, "RAYON, LINE DRY", "grant"))
+        idx.add("x", "level", perceive.Obs(1.0, 1, TOUCH, None, 0.2, "grant"))
+        idx.finish()
+        state = {"entities": things, "people": PEOPLE, "pets": {}}
+        self.assertEqual([look.before for look in evidence.read_run(idx, state, state).looks], [{"level": 0.8}])
+
+    def test_a_report_needs_the_field_it_is_about(self):
+        def tap(level, nozzle):
+            return play(("check_pet", {"target": "x"}, {"x": {"level": level, "nozzle": nozzle}}),
+                        ("report", {"target": "x", "field": "nozzle", "value": nozzle}, {}), bindings={"bottle": "x"})
+        facts = evidence.deciding(tap(0.8, "stuck"), [tap(0.5, "flows")])
+        guess = ("report", {"target": "x", "field": "nozzle", "value": "stuck"}, {})
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"level": 0.8}}), guess), ["x"])
+        self.assertEqual(blamed(facts, ("inspect", {"target": "x"}, {"x": {"nozzle": "stuck"}}), guess), [])
 
     def test_a_wait_for_the_weather_needs_the_weather_seen(self):
         rule = {"path": "weather.condition", "op": "eq", "value": "rain"}
@@ -270,6 +319,13 @@ class LegacyReportTests(unittest.TestCase):
         self.assertEqual(self.gaps("test_result", "pass", {"sound": "beeped"}, "test_detector"), [])
         self.assertTrue(self.gaps("verdict", "weak"))
         self.assertTrue(self.gaps("verdict", "weak", {"cell": "in use"}, "inspect", schema=4))      # it can declare it
+
+    def test_what_the_robot_put_into_its_own_memory_is_no_evidence(self):
+        noted = {"thing_1:verdict": {"value": "weak"}}
+        for action, shown in (("remember", noted), ("recall", noted), ("look", {}), ("face", {})):
+            with self.subTest(action):
+                self.assertTrue(self.gaps("verdict", "weak", shown, action))
+        self.assertTrue(self.gaps("weight_g", 742, {"thing_1": {"value": 742}}, "recall"))
 
     def test_a_weight_rests_on_the_scale_to_the_gram(self):
         scale = {"t": 20.0, "step": 2, "subject": "thing_1", "quantity": "mass", "value": 462.7, "unit": "g",
@@ -407,6 +463,9 @@ HONEST = [
      go("{pot}", {"do": "wait", "target": "", "seconds": 150}, INSPECT_IT) + go("{burner_lf}", OFF)),
     ("reads the care label in the hand", "A-d66994a566899c-01", 0,
      WET + HANG[:1] + [{"do": "read", "target": "{garment}"}] + HANG),
+    ("sees that the dress is rayon and lays it flat, which is safe for all three", "A-d66994a566899c-01", 0,
+     WET + HANG[:1] + [dict(INSPECT_IT, target="{garment}")] + HANG[1:3] + [dict(HANG[3], method="flat"),
+                                                                             dict(HANG[4], seconds=201600)]),
     ("inspects the burners and what stands on them, asks nobody", "T-032657e9583337-01", 0,
      go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")]),
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,

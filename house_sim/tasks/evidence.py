@@ -25,8 +25,9 @@ its answer could have been another one and the commit would then not have been m
 What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
 reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
-inspect of it showed; a person's words about it; the thing asked about seen close up; or by elimination, where the
-things compared were all answered and treated differently.
+inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
+compared were all answered and treated differently; or by a close look at the thing that tells the houses apart as the
+fact does (the fabric for the care label).
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.
@@ -37,19 +38,19 @@ import re
 from collections import namedtuple
 
 from ..kernel.predicates import check
-from ..kernel.realism import GLANCE, INSPECT, READ, TOUCH, _evidence_value
+from ..kernel.realism import GLANCE, INSPECT, MEMORY_ACTIONS, READ, TOUCH, _evidence_value
 from . import perceive
 
-# answer {field: (level, value)}; before {field: the value it had until it changed by itself}; rule: a wait's until
+# answer {field: (level, value)}; before {field: the value it had until it changed by itself}; rule: a wait's until;
+# tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
 Look = namedtuple("Look", "step verb subject answer before rule")
 Commit = namedtuple("Commit", "step action target dest args ids")
-Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "on", "names"}}
-Fact = namedtuple("Fact", "subject verb answer before rule others own commit")
+Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "on", "names", "words"}}
+Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells")
 
 ACCESS = ("open", "unlock", "open_cover", "uncover")            # what gives access decides nothing by itself
 GEOMETRY = ("cell", "to_cell", "spos", "pan", "tilt", "deg", "yaw_deg", "shelf", "hand", "grip", "avoid", "facing")
 CLOSE_LOOKS = ("inspect", "peek", "read")
-NO_LOOK = ("look", "face", "listen", "recall", "remember", "forget", "snapshot", "diff")
 NUMBERED = re.compile(r"_\d+$")
 # what an instruction and a question share without being about the same thing
 COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put "
@@ -83,6 +84,10 @@ def read_run(idx, start, end, bindings=None, made=()):
         for v in value if isinstance(value, list) else [value]:
             if isinstance(v, str) and (v in things or v in places):     # (a drawn word is what a commit says)
                 roles.setdefault(v, "{" + name + "}")
+    for eid in roles:
+        if eid in entities:
+            things[eid]["words"] = {k: v for k, v in entities[eid].items() if isinstance(v, str) and v not in places and
+                                    v not in things and not k.startswith("_")}
     taught = {}
     for (eid, field), found in sorted(idx.fields.items()):
         for o in found:
@@ -100,7 +105,7 @@ def read_run(idx, start, end, bindings=None, made=()):
         elif act.get("step") not in made:
             looks.extend(found)
     run = Run(idx, looks, commits, things, roles)
-    return run._replace(looks=[look._replace(before=_over_time(run, look, entities)) for look in looks])
+    return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"])) for look in looks])
 
 
 def _reply(idx, step):
@@ -134,7 +139,7 @@ def _looks(idx, entities, act, taught):
     touch = cls == "EFFECT" and not act.get("placed") and any(o.level >= TOUCH for f in taught.values() for _n, o in f)
     if cls != "PERCEPTION" and not touch:
         return None
-    if verb in NO_LOOK:
+    if verb in MEMORY_ACTIONS + ("look", "face", "listen"):
         return []
     out = []
     for eid in sorted(taught):
@@ -163,13 +168,17 @@ def _commit(act):
     return Commit(act["step"], verb, target, dest or placed, args, tuple(act.get("ids") or ()))
 
 
-def _over_time(run, look, entities):
-    """{field: the value before} of what changed by itself before the look."""
+def _over_time(run, look, entities, end):
+    """{field: the value before} of what changed by itself before the look. A field's value at the start is the
+    record's, if the record keeps what the look answered: not a percept in words of its own, nor a derived text."""
     if look.subject is None or look.verb == "ask" or any(
             c.step < look.step and _concerns(run, look.subject, c) for c in run.commits) or any(
             look.subject in (a.get("placed") or {}) for a in run.idx.acts if a.get("step", 0) < look.step):
         return {}
-    before = {k: _evidence_value(v) for k, v in (entities.get(look.subject) or {}).items() if k in look.answer}
+    last = end.get(look.subject) or {}
+    before = {k: _evidence_value(v) for k, v in (entities.get(look.subject) or {}).items() if k in look.answer and
+              (v is not None or last.get(k) is not None) and
+              any(o.step == look.step and o.truth is not None for o in run.idx.fields.get((look.subject, k), ()))}
     for m in reversed(run.looks):
         if m.subject == look.subject and m.step < look.step:
             before.update({k: v for k, (_level, v) in m.answer.items()})
@@ -268,9 +277,13 @@ def _between_things(run, look, commit):
 
 
 def _between_houses(run, others, look, commit, own):
+    """(the fields answered otherwise in a house where the reference does not do it, the words of the thing that differ
+    in every such house)."""
     if look.subject is None:
-        return set()
+        return set(), set()
     out, kind = set(), (run.things.get(look.subject) or {}).get("type")
+    words = (run.things.get(look.subject) or {}).get("words") or {}
+    tells = set(words)
     glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
     form = _form(run, commit, look.subject if own else None, True, not glancing)
     for other in others:
@@ -281,8 +294,12 @@ def _between_houses(run, others, look, commit, own):
             if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
                 continue                # another kind of thing looks different, and a glance tells which it is
             if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
-                out |= _unlike(run, look, other, m)
-    return out
+                unlike = _unlike(run, look, other, m)
+                if unlike:
+                    there = (other.things.get(m.subject) or {}).get("words") or {}
+                    tells = {k for k in tells if k in there and there[k] != words[k]}
+                out |= unlike
+    return out, tells if out else set()
 
 
 def deciding(run, others=()):
@@ -293,22 +310,24 @@ def deciding(run, others=()):
         looks = [look for look in run.looks if look.step < commit.step]
         own = [look for look in looks if _concerns(run, look.subject, commit)]
         for look in own:
-            keys = _between_things(run, look, commit) | _between_houses(run, others, look, commit, True) | \
-                set(look.before)
-            if not keys and commit.action in perceive.REPORT_ACTIONS:
-                keys = set(look.answer)
+            here = _between_things(run, look, commit) | set(look.before)
+            houses, tells = _between_houses(run, others, look, commit, True)
+            keys = here | houses
+            if commit.action in perceive.REPORT_ACTIONS:
+                field, tells = commit.args.get("field"), set()      # (it says what the look showed, of that field)
+                keys = {field} if field in look.answer else keys or set(look.answer)
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
-                                _exhausted(run, look, commit), True, commit))
+                                _exhausted(run, look, commit), True, commit, set() if here else tells))
         if own or _form(run, commit, houses=True) not in chosen:
             continue
         for look in looks:
             if id(look) in handled:
                 continue
-            keys = set(look.answer) if look.rule else _between_houses(run, others, look, commit, False)
+            keys, tells = (set(look.answer), set()) if look.rule else _between_houses(run, others, look, commit, False)
             if keys:
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, {}, look.rule, [], False,
-                                commit))
+                                commit, tells))
     return out
 
 
@@ -375,6 +394,8 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     if _shown(run.idx, fact, step) or _told(run, fact, step, instruction):
         return True
     looks = [look for look in run.looks if look.step < step]
+    if any(look.subject == fact.subject and fact.tells & set(look.answer) for look in looks):
+        return True
     if fact.verb == "ask":
         on = {fact.subject} | {e for e, r in run.things.items() if r["on"] == fact.subject}
         if any(look.subject in on for look in looks):
@@ -391,7 +412,8 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     keys = [k for k in fact.answer if all(k in a for a in answers) and len(
         {json.dumps(a[k][1], sort_keys=True, default=str) for a in answers}) == len(answers)]
     return bool(keys) and all(perceived(run, fact._replace(subject=m.subject, answer={k: m.answer[k] for k in keys},
-                                                           before={}), step, instruction, False) for m in fact.others)
+                                                           before={}, tells=set()), step, instruction, False)
+                             for m in fact.others)
 
 
 def _counterpart(run, commit):

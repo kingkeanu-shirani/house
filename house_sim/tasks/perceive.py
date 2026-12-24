@@ -42,8 +42,8 @@ import os
 import re
 from collections import namedtuple
 
-from ..kernel.realism import (DEFAULT_TIERS, GLANCE, INSPECT, MEASURE, READ, TOUCH, ObservationLog,
-                              drift_slack)
+from ..kernel.realism import (DEFAULT_TIERS, GLANCE, INSPECT, MEASURE, MEMORY_ACTIONS, READ, TOUCH,
+                              ObservationLog, drift_slack)
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 DERIVATIONS = os.path.join(DATA, "derivations.json")
@@ -552,7 +552,7 @@ def _index_message(out, text, t, step, env=None, action=None, target=None):
         data = json.loads(stripped)
     except ValueError:
         return
-    if action and env is not None and command_class(action) != "COMM":
+    if action and env is not None and command_class(action) != "COMM" and action not in MEMORY_ACTIONS:
         _index_result(out, data, t, step, env, action, target)
     found = []
     _walk_readings(data, found)
@@ -1007,7 +1007,8 @@ def _judged(idx, env, eid, field, value, step, tol):
     if need < 99:
         return any(o.level >= need for f, o in seen if f == field)
     return bool(seen) or any(a.get("ok") and a.get("step", 0) < step and (a.get("args") or {}).get("target") == eid and
-                             command_class(str(a.get("action"))) in ("PERCEPTION", "EFFECT") for a in idx.acts)
+                             command_class(str(a.get("action"))) in ("PERCEPTION", "EFFECT") and
+                             a.get("action") not in MEMORY_ACTIONS + ("look", "face") for a in idx.acts)
 
 
 def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing, judged=False):
