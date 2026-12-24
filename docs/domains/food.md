@@ -268,6 +268,9 @@ Ambient rule for appliance parts: a plastic bin/drawer inside a refrigerator or 
 `fridge_door_bin`, which carry `conducts_heat` for the kernel) is not a heated/cooled pan: food in it sits in the unit's
 air (fridge h, closed drawer = enclosure factor).
 
+What stands on top of a closed unit or on a closed lid is not in it (`physics.rests_outside`): leftovers on the fridge are at
+room storage, raw meat laid on a tub's lid is not contained by the tub.
+
 Storage rules (`_storage_issue` codes, `model.storage_check`): `wrong_zone:<zone>`, `raw_above_ready_to_eat` and
 `below_raw_meat` (raw meat belongs below ready-to-eat food), `raw_meat_not_contained`, `warm_door_zone` (milk/eggs in the
 door), `wrong_crisper` (leafy greens high, ethylene fruit low), `not_in_crisper`, `ethylene_exposure` (apples/bananas next
