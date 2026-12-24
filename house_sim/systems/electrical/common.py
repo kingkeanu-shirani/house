@@ -348,7 +348,8 @@ def soft_material(material):
 
 
 def on_soft_surface(state, eid, flammable=False, w=None):
-    """True if the item sits on/in/under bedding, upholstery or cushions (poor heat dissipation)."""
+    """True if the item sits on/in/under bedding, upholstery or cushions (poor heat dissipation); a charging pad between
+    them does not help, it gets warm itself."""
     rec = state["entities"].get(eid) or {}
     if rec.get("relation") == "under":
         return True
@@ -358,7 +359,7 @@ def on_soft_surface(state, eid, flammable=False, w=None):
             return True
         if material_kind(p.get("material"))[1 if flammable else 0] and not p.get("antistatic"):
             return True
-        if p.get("surface") or p.get("category") in ("table", "counter", "furniture", "charger"):
+        if p.get("category") != "charger" and (p.get("surface") or p.get("category") in ("table", "counter", "furniture")):
             if p.get("material") in ("wood", "stone", "metal", "glass", "plastic", "laminate", "ceramic"):
                 return False
     # covered by something soft (pillow/blanket placed on top of it)

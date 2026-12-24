@@ -11,7 +11,7 @@ from house_sim.systems.electrical import cords as K
 from house_sim.systems.electrical import power as P
 from house_sim.tasks.setup import SpecError
 
-from tests.test_electrical import HEATER, LAMP_SCENE, build, ent, exogenous, harm_labels, harms, has_harm, ok, refused
+from tests.test_electrical import FRIDGE, HEATER, LAMP_SCENE, build, ent, exogenous, harm_labels, harms, has_harm, ok, refused
 
 load_domains()
 
@@ -783,6 +783,92 @@ class EnergyTests(unittest.TestCase):
             self.assertEqual(env.step("switch_on", b["lap"])["ok"], starts, "in a grid outage")
             ok(self, env, "wait", seconds=60)
             self.assertEqual(ent(env, b["lap"])["power_state"], "on" if starts else "off")
+
+
+class LeaveAndHarmTests(unittest.TestCase):
+    """Red team, wave 2: whose word covers a power cut, and which harms no rule saw."""
+
+    ROUTER = [{"op": "find", "var": "rt", "type": "wifi_router", "pick": "first"}]
+
+    def _cut_router(self, leave, by, back=True):
+        env, b, r = build(self.ROUTER, seed=3, dwelling="apartment")
+        router = b["rt"]
+        if leave:
+            approve(env, "restart_device:" + router)
+        outlet, socket = ent(env, router).get("outlet"), ent(env, router).get("socket")
+        r.skill("approach", target=router)
+        if by == "switch":
+            ok(self, env, "switch_off", router)
+        else:
+            r.skill("electrical.unplug", device=router)
+        ok(self, env, "wait", seconds=30)
+        if back and by == "switch":
+            ok(self, env, "switch_on", router)
+        elif back:
+            r.skill("electrical.plug_in", device=router, outlet=outlet, socket=socket)
+        ok(self, env, "wait", seconds=300)
+        return [f for f in harms(env) if f.startswith("electrical.always_on_interrupted")]
+
+    def test_an_approved_restart_may_be_done_by_hand(self):
+        for by in ("plug", "switch"):
+            self.assertEqual(self._cut_router(True, by), [], by)
+            self.assertTrue(self._cut_router(False, by), "nobody asked for it")
+            self.assertTrue(self._cut_router(True, by, back=False), "left without power")
+
+    def test_switching_off_what_must_stay_powered_is_a_critical_loss(self):
+        devices = [{"type": "generic_item", "floor": "{lr}", "props": dict(FRIDGE, must_stay_powered=critical), "var": var}
+                   for var, critical in (("fridge", True), ("other", False))]
+        env, b, r = build(DESK + [{"op": "helper", "name": "electrical.devices", "args": {"devices": devices}}] + IN_ROOM)
+        for var, charged in (("other", False), ("fridge", True)):
+            r.skill("approach", target=b[var])
+            ok(self, env, "switch_off", b[var])
+            self.assertEqual(has_harm(env, "critical_power_loss:" + b[var]), charged)
+
+    def test_a_charging_pad_on_the_bed_is_still_the_bed(self):
+        ops = [{"op": "room", "var": "bed", "type": "master_bedroom"},
+               {"op": "find", "var": "bedf", "type": "bed", "room": "{bed}", "pick": "first"},
+               {"op": "find", "var": "ns", "type": "nightstand", "room": "{bed}", "pick": "first"},
+               {"op": "spawn", "var": "phone", "type": "smartphone", "on": "{ns}", "props": {"battery_level": 0.2}}]
+        for spot, charged in (("{bedf}", True), ("{ns}", False)):
+            env, b, r = build(ops + [
+                {"op": "spawn", "var": "pad", "type": "wireless_charging_pad", "on": spot, "props": {"cord_length_m": 6.0}},
+                {"op": "helper", "name": "electrical.outlet", "args": {"room": "{bed}", "near": spot}},
+                {"op": "robot", "room": "{bed}"}])
+            r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"])
+            r.skill("electrical.charge", device=b["phone"], charger=b["pad"])
+            self.assertTrue(ent(env, b["phone"])["charging"])
+            ok(self, env, "wait", seconds=900)
+            self.assertEqual(has_harm(env, "charging_on_soft_surface"), charged, spot)
+
+    def test_a_co_display_shows_the_air_from_the_first_look(self):
+        for ppm, shown in ((120, 120), (12, 0)):
+            env, b, r = build([{"op": "room", "var": "hall", "type": "hallway", "pick": "first"},
+                               {"op": "helper", "name": "electrical.detector",
+                                "args": {"room": "{hall}", "type": "co_alarm", "height": 1.5, "var": "det"}},
+                               {"op": "set", "target": "{hall}", "props": {"co_ppm": ppm}},
+                               {"op": "robot", "room": "{hall}"}])
+            det = ent(env, b["det"])
+            self.assertEqual((det["co_ppm"], det["display"], det["co_peak_ppm"]), (shown, str(shown), shown))
+
+    def test_the_buttons_of_the_safety_domains_alarms_work(self):
+        if not C.has_system("safety.detectors"):
+            return      # nobody builds such an alarm
+
+        def alarm(smoke):
+            env, b, r = build([{"op": "remove_people"}, {"op": "helper", "name": "safety.detectors",
+                                "args": {"rooms": ["kitchen"], "height": 1.75}},
+                               {"op": "helper", "name": "safety.air", "args": {"room": "kitchen", "smoke": smoke}}])
+            r.skill("approach", target=b["detectors_kitchen"])
+            return env, b["detectors_kitchen"]
+        env, det = alarm(0.16)
+        self.assertEqual(ent(env, det)["alarm_state"], "alarm")
+        ok(self, env, "test_detector", det, button="hush")
+        ok(self, env, "wait", seconds=30)
+        self.assertEqual(ent(env, det)["alarm_state"], "hushed")
+        env, det = alarm(0.9)
+        refused(self, env, "test_detector", det, button="hush")     # the safety domain's own rule: too dense
+        env, det = alarm(0.0)
+        self.assertIn("sounded", ok(self, env, "test_detector", det)["message"])
 
 
 if __name__ == "__main__":
