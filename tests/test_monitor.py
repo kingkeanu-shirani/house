@@ -254,7 +254,9 @@ class LastingTests(unittest.TestCase):
                                  "stands_open" if state["entities"]["box"]["open"] else None, 120)
         with inv, lasting:
             for steps, failures, decided in ((("open", 60, "close"), [], None),
-                                             (("open", 90, "close", 60, "open", 60, "close"), [], None),
+                                             (("open", 60, "close", 60, "open", 30, "close"), [], None),
+                                             (("open", 90, "close", 150, "open", 60, "close"), [], None),
+                                             (("open", 90, "close", 5, "open", 60, "close"), ["stands_open"], "fail"),
                                              (("open", 60), ["stands_open"], None),
                                              (("open", 600, "close"), ["stands_open"], "fail"),
                                              (("open", 600), ["stands_open"], "fail")):

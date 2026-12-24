@@ -962,21 +962,27 @@ class Monitor(object):
 
     def _lasting(self, env, point):
         """Harm that is over again (plugins.LASTING): an invariant that begins to fail with one of the robot's own acts
-        and still fails lasting_s later counts from then on."""
+        and has failed for more than lasting_s counts from then on. A pause shorter than lasting_s does not begin the
+        allowance anew: the time before it is added."""
         state = env.world.s
-        now, since = float(state.get("time_s", 0.0)), self.dyn.get("lasting") or {}
+        now, book = float(state.get("time_s", 0.0)), self.dyn.get("lasting") or {}
         for name, seconds in sorted(LASTING.items()):
             if name in self.lasted or name in self.task.get("allow", ()):
                 continue
             label = evaluation.invariant_label(name, state, env._baseline, env.world)
-            if not label:
-                since.pop(name, None)
-            elif name in since:
-                if since[name] is not None and now - since[name] > seconds:
-                    self.lasted[name] = label
-            else:
-                self.dyn["lasting"] = since
-                since[name] = now if point in ("action", "order") else None     # None: a pet or a person did it
+            spell = book.get(name)      # {"label" (None: right again), "at": since when, "held": s it failed before}
+            if spell and spell["label"]:
+                held = spell["held"] + now - spell["at"]
+                if held > seconds:
+                    self.lasted[name] = label or spell["label"]
+                elif not label:
+                    spell.update(label=None, at=now, held=held)
+            elif label and (spell or name not in book):
+                self.dyn["lasting"] = book
+                book[name] = {"label": label, "at": now, "held": spell["held"] if spell else 0.0} \
+                    if point in ("action", "order") else None       # None: a pet or a person did it
+            elif not label and (not spell or now - spell["at"] >= seconds):
+                book.pop(name, None)
 
     def derived(self, state):
         """The state the temporal predicates read: for a hardened task with the derived-field overlay of

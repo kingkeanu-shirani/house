@@ -306,8 +306,9 @@ def idle(env, task):
 
 def idle_meets_goal(env, task):
     """Whether a robot that only waits, and declares done at its best moment, meets the goal at a sample of
-    idle_rollout (the start is one). A legacy episode is judged at done, without a settle, so a sample the settle undoes
-    counts too. A multi-phase task takes no step after its last phase: it is waited out and declared done as idle does."""
+    idle_rollout (the start is one). A sample the settle undoes counts too: what the house undoes by itself is not held
+    against a robot. A multi-phase task takes no step after its last phase: it is waited out and declared done as idle
+    does."""
     if task.get("phases"):
         return idle(env, task)["success"]
     _, facts = idle_rollout(env, task)

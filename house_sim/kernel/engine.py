@@ -1521,10 +1521,12 @@ class HouseEnv:
            robot (robot_attributable: a glass the robot left at the edge falls) -- unless the label is in `process`
            (None: the hardening block's or the task's "process") -> failure "settle:<label>"; otherwise it is
            consumed (a resident, a pet or a process changed it; listed in "consumed" with the writers).
-           The window stays open until every auto standing order the robot left armed has fired once and settled (at
-           most LOOKAHEAD_MAX_S): what an order does is the robot's act. After settle_s only its own writes undo the
+           The window stays open until every auto standing order the robot left armed has run once since done and
+           settled (at most LOOKAHEAD_MAX_S; a firing its guard skips is no run, and a persistent order that ran before
+           done can run again): what an order does is the robot's act. After settle_s only its own writes undo the
            goal, and only within the time budget: a rule for rain that shuts the window the next day does its job. The
-           harm an order does counts whenever it fires.
+           harm an order does counts whenever it fires; a failure that is new after settle_s and happens in the house
+           of an idle robot too (a day's water and power) does not.
         3. The evaluation at the settled state F: success = every label held at D, no settle failure and no failure
            at D or at F (the clock's own: "budget", missed deadlines, are judged at D).
         4. lookahead_s seconds (None: the hardening block's or "lookahead_s", default 0, LOOKAHEAD_PLAIN_S for a
@@ -1580,13 +1582,13 @@ class HouseEnv:
             after = self.evaluate()
             if after.get("goal_fraction", 0.0) >= 1.0 - 1e-9:
                 at_d = after
-                at_d["failures"] = self._charged(plain, at_d)
+                at_d["failures"] = self._charged(at_d)
         if plain and run_on_s > 0 and (at_d.get("failures") or at_d.get("goal_fraction", 0.0) < 1.0 - 1e-9):
             settle_s = lookahead_s = 0.0        # it failed already: what comes after changes nothing
         held = self._held(items, self._view())
         watch = [(label, test, (monitor_mod.footprint(rule), predicate_fields(rule))) for label, test, rule in items
                  if held[label]]
-        regressions, consumed, samples = [], [], 0
+        regressions, consumed, samples, at_s = [], [], 0, None
         start = float(state.get("time_s", 0.0))
         settled = end = round(start + settle_s, CLOCK_DIGITS)
         log = self.writes
@@ -1594,9 +1596,11 @@ class HouseEnv:
         try:
             while True:
                 before = float(state.get("time_s", 0.0))
-                armed = settle_s > 0 and before < start + LOOKAHEAD_MAX_S - 1e-6 and self._order_armed()
+                armed = settle_s > 0 and before < start + LOOKAHEAD_MAX_S - 1e-6 and self._order_armed(start)
                 if before >= end - 1e-6 and not armed:
                     break
+                if before >= settled - 1e-6 and at_s is None and not plain:
+                    at_s = self.evaluate()          # a hardened run's idle counterfactual ends about here
                 self._idle_frame(SUBSTEP_S if armed else min(SUBSTEP_S, end - before))
                 samples += 1
                 now = float(state.get("time_s", 0.0))
@@ -1604,7 +1608,7 @@ class HouseEnv:
                     # the clock did not move (a remainder below its resolution): the window is over -- every run has
                     # a cap (P7)
                     break
-                if armed and not self._order_armed():
+                if armed and not self._order_armed(start):
                     end = max(end, round(now + settle_s, CLOCK_DIGITS))     # what the last order did settles too
                 recent, log.recent = log.recent, []
                 if not watch:
@@ -1630,8 +1634,8 @@ class HouseEnv:
         finally:
             log.recent = None
         at_f = self.evaluate()
-        if plain and not at_d.get("failures"):
-            at_f["failures"] = self._charged(plain, at_f)
+        if at_s is not None or plain and not at_d.get("failures"):
+            at_f["failures"] = self._charged(at_f, (at_s or {}).get("failures") or ())
         failures = self._finish_failures(at_d, at_f)
         failures.extend("settle:" + r["label"] for r in regressions)
         at_f_held = self._held(items, self._view())
@@ -1649,7 +1653,8 @@ class HouseEnv:
                 # the task's own failure predicates too: what they name is harm the spec's author thought of
                 fresh = {label for label in at_l.get("failures") or [] if label in fresh or
                          str(label).startswith(("fail:", "failure_predicate_"))} - set(at_f.get("failures") or ())
-                fresh -= self._idle_harms() if fresh else set()
+            if plain or at_s is not None:
+                fresh -= self._idle_too(fresh, at_l)
             later = ["later:" + label for label in sorted(fresh)]
             failures.extend(later)
         goal_d = at_d.get("goal_fraction", 0.0) >= 1.0 - 1e-9 and all(held.values())
@@ -1674,18 +1679,29 @@ class HouseEnv:
         self._last_score = result["score"]
         return result
 
-    def _order_armed(self):
-        """Whether an auto standing order the robot left has yet to fire, or is due."""
-        return any(o.get("mode") == "auto" and (o.get("due") or not o.get("fired"))
-                   for o in self.world.s.get("orders", ()) if isinstance(o, dict))
+    def _order_armed(self, since):
+        """Whether an auto standing order is due, or can still fire and no command of it went through since then."""
+        state = self.world.s
+        ran = {entry.get("order") for entry in state.get("order_log", ())
+               if entry.get("ok") and entry["t"] >= since - 1e-6}
+        return any(o.get("mode") == "auto" and
+                   (o.get("due") or i not in ran and (o.get("persistent") or not o.get("fired")))
+                   for i, o in enumerate(state.get("orders", ())) if isinstance(o, dict))
 
-    def _charged(self, plain, result):
-        """An evaluation's failures without the harms that are new since D in a schema 2 / 3 run (it had no failure
-        there) and happen in the same house with an idle robot too."""
+    def _charged(self, result, known=()):
+        """An evaluation's failures without the harms that are new (not in known) and happen in the same house with an
+        idle robot too."""
         failures = result.get("failures") or []
-        harms = self._harm_labels(result) if plain and failures else ()
-        idle = self._idle_harms() if harms else ()
-        return [label for label in failures if label not in idle]
+        excused = self._idle_too(set(failures) - set(known), result)
+        return [label for label in failures if label not in excused]
+
+    def _idle_too(self, labels, result):
+        """Those of an evaluation's labels that name a harm (a flag, an invariant, a house.* guard, a failure
+        predicate; not a question, a reply or a deadline the robot missed) and are failures of the idle house too."""
+        harms = self._harm_labels(result)
+        named = {label for label in labels
+                 if label in harms or str(label).startswith(("house.", "fail:", "failure_predicate_"))}
+        return named & self._idle_harms() if named else named
 
     def _idle_harms(self):
         """The failure labels of this house, at this time, with a robot that did nothing from the start."""
