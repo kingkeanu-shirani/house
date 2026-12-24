@@ -244,6 +244,13 @@ def faces_of(rec):
     return declared
 
 
+BOWL_FACES = ("bowl", "under_rim", "waterline")         # a toilet's faces that the flush rinses
+
+
+def in_bowl(rec, face):
+    return face in BOWL_FACES and bool(rec.get("toilet") or rec.get("category") == "toilet")
+
+
 def primary_face(rec):
     faces = faces_of(rec)
     return faces[0] if faces else "main"
@@ -971,13 +978,18 @@ def add_residue(w, eid, classes, amount=1.0, cells=()):
         m["_cl_residue_robot"] = True     # what this residue later causes (fumes in a heated oven) is the robot's
 
 
-def scale_residue(w, eid, factor):
+FILM_LEFT = 0.2         # what wiping without clean water leaves of a product (a dried spray is 0.5): only a rinse takes it
+
+
+def scale_residue(w, eid, factor, floor=0.0):
+    """A pass takes a share of the product left on a thing; floor: the level it cannot get it below."""
     rec = w.ent(eid)
     if not rec.get("_chem_residue"):
         return
     m = w.mut(eid)
     for cls in sorted(m["_chem_residue"]):
-        m["_chem_residue"][cls] = rnd(float(m["_chem_residue"][cls]) * factor)
+        level = float(m["_chem_residue"][cls])
+        m["_chem_residue"][cls] = rnd(max(level * factor, min(level, floor)))
         if m["_chem_residue"][cls] < 0.005:
             del m["_chem_residue"][cls]
 

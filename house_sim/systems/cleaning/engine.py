@@ -577,7 +577,11 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
                     for a in lifted:
                         if a.get("p") and a.get("p") not in ("water",):
                             chem[a["p"]] = S.rnd(float(chem.get(a["p"], 0.0)) + float(a.get("ml", 8.0)) * 0.4, 2)
-        S.scale_residue(w, eid, 0.15 if action in ("rinse",) else (0.5 if action in ("wipe", "scrub", "wash", "mop") else 0.8))
+        if not S.in_bowl(w.ent(eid), face) or action in ("rinse", "wash"):      # a brushed bowl keeps it until the flush
+            clean_water = action in ("rinse", "wash") or (
+                tool and float(w.ent(tool).get("wetness", 0.0) or 0.0) >= 0.2 and not tool_classes(w, tool))
+            S.scale_residue(w, eid, 0.15 if action == "rinse" else (0.5 if action in ("wipe", "scrub", "wash", "mop") else 0.8),
+                            floor=0.0 if clean_water else S.FILM_LEFT)
     S.sync(w, eid)
     if tool:
         total = sum(removed.values())

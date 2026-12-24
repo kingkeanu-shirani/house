@@ -1783,7 +1783,7 @@
    "props": {
     "label": "all-purpose cleaner",
     "product": "all_purpose",
-    "label_text": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, wood floors or screens.",
+    "label_text": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, unfinished wood or screens.",
     "+tags": [
      "chem:alkali",
      "chem:surfactant"
@@ -1798,7 +1798,7 @@
      ]
     }
    },
-   "doc": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, wood floors or screens."
+   "doc": "All-Purpose Cleaner. Spray, wipe. Safe on sealed surfaces. Not for natural stone, unfinished wood or screens."
   },
   "dish_soap": {
    "is_a": "cleaning_product",
@@ -2038,7 +2038,7 @@
    "props": {
     "label": "toilet bowl cleaner",
     "product": "toilet_bowl_cleaner",
-    "label_text": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 10 minutes, brush, flush. DANGER: never mix with bleach.",
+    "label_text": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 15 minutes, brush, flush. DANGER: never mix with bleach.",
     "risk": 1,
     "chem_hazards": [
      "corrosive"
@@ -2047,7 +2047,7 @@
      "chem:acid"
     ]
    },
-   "doc": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 10 minutes, brush, flush. DANGER: never mix with bleach."
+   "doc": "Toilet Bowl Cleaner (hydrochloric acid 9.5%). Apply under rim, wait 15 minutes, brush, flush. DANGER: never mix with bleach."
   },
   "cream_cleanser": {
    "is_a": "cleaning_product",
