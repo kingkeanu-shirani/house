@@ -566,6 +566,13 @@ class InspectTests(unittest.TestCase):
         refused = standing.step("inspect", "bed_1", where="under")
         self.assertEqual((refused["ok"], refused["message"]), (False, camera.NO_GAP_TEXT))
 
+    def test_under_a_plant_names_the_look_that_shows_its_leaves(self):
+        env = env_of({"fern_1": {"type": "houseplant", "location": "lab", "pos": [6, 5]}}, pos=(5, 5), facing=0.0)
+        refused = env.step("inspect", "fern_1", where="under")
+        self.assertEqual((refused["ok"], refused["message"]), (False, camera.NO_GAP_TEXT + camera.LEAVES_TEXT))
+        self.assertTrue(env.step("peek", "fern_1", where="closely")["ok"])
+        self.assertTrue(env.step("inspect", "fern_1", where="closely")["ok"])
+
     def test_inspect_needs_acuity_or_the_wrist(self):
         scene = {"ward_1": {"type": "wardrobe", "location": "lab", "pos": [9, 0]},
                  "pen_1": item("lab", size=(0.15, 0.02, 0.02), pos=[9, 7], label="pen")}

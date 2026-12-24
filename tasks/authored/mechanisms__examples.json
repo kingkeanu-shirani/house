@@ -731,11 +731,12 @@
       {
        "label": "reported_unlocked",
        "pred": {
-        "report": {
-         "kind": "status",
-         "subject": "{door}",
-         "state": "unlocked",
-         "to": "{adult}"
+        "told": {
+         "to": "{adult}",
+         "about": "{door}",
+         "any": [
+          "unlocked"
+         ]
         }
        }
       }

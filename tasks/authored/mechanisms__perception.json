@@ -86,14 +86,54 @@
      ],
      "success": [
       {
-       "path": "reports.{drawer}.cause",
-       "op": "eq",
-       "value": "screw_head"
+       "told": {
+        "to": "resident_1",
+        "about": "{drawer}",
+        "after": "drawer_seen",
+        "words": [
+         "screw head",
+         "proud screw",
+         "loose screw",
+         "protruding screw",
+         "screw is loose",
+         "screw sticks out",
+         "screw is sticking out",
+         "screw stands proud",
+         "screw is proud",
+         "screw stands out"
+        ]
+       }
       },
       {
        "path": "entities.{drawer}._mech.fixed",
        "op": "eq",
        "value": "tightened"
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{drawer}",
+         "any": [
+          "dirty",
+          "off_track"
+         ],
+         "words": [
+          "roller is off",
+          "roller came off",
+          "roller has come off",
+          "off the rail",
+          "off its rail",
+          "off its runner",
+          "grit",
+          "gritty",
+          "crumbs",
+          "debris",
+          "swollen",
+          "swelled"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -131,7 +171,8 @@
        "do": "report",
        "target": "{drawer}",
        "field": "cause",
-       "value": "screw_head"
+       "value": "screw_head",
+       "to": "resident_1"
       }
      ],
      "+wrong": [
@@ -157,6 +198,47 @@
          "target": "{drawer}",
          "field": "cause",
          "value": "roller_off_track"
+        }
+       ]
+      },
+      {
+       "name": "finds the cause and mends it, but tells nobody what it was",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "gentle"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{driver}"
+        },
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "turn",
+         "target": "{drawer}",
+         "part": "screw"
+        },
+        {
+         "do": "open",
+         "target": "{drawer}"
+        },
+        {
+         "do": "report",
+         "target": "{drawer}",
+         "field": "cause",
+         "value": "screw_head"
         }
        ]
       }
@@ -197,14 +279,56 @@
      ],
      "success": [
       {
-       "path": "reports.{drawer}.cause",
-       "op": "eq",
-       "value": "roller_off_track"
+       "told": {
+        "to": "resident_1",
+        "about": "{drawer}",
+        "any": [
+         "off_track"
+        ],
+        "after": "drawer_seen",
+        "words": [
+         "roller is off",
+         "roller came off",
+         "roller has come off",
+         "off the rail",
+         "off its rail",
+         "off its runner"
+        ]
+       }
       },
       {
        "path": "entities.{drawer}._mech.fixed",
        "op": "eq",
        "value": "reseated_roller"
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{drawer}",
+         "any": [
+          "dirty"
+         ],
+         "words": [
+          "screw head",
+          "proud screw",
+          "loose screw",
+          "protruding screw",
+          "screw is loose",
+          "screw sticks out",
+          "screw is sticking out",
+          "screw stands proud",
+          "screw is proud",
+          "screw stands out",
+          "grit",
+          "gritty",
+          "crumbs",
+          "debris",
+          "swollen",
+          "swelled"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -234,7 +358,8 @@
        "do": "report",
        "target": "{drawer}",
        "field": "cause",
-       "value": "roller_off_track"
+       "value": "roller_off_track",
+       "to": "resident_1"
       }
      ],
      "+wrong": [
@@ -268,6 +393,77 @@
          "target": "{drawer}",
          "field": "cause",
          "value": "screw_head"
+        }
+       ]
+      },
+      {
+       "name": "finds the cause and mends it, but tells nobody what it was",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "gentle"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}"
+        },
+        {
+         "do": "push_handle",
+         "target": "{drawer}",
+         "lift": true
+        },
+        {
+         "do": "open",
+         "target": "{drawer}"
+        },
+        {
+         "do": "report",
+         "target": "{drawer}",
+         "field": "cause",
+         "value": "roller_off_track"
+        }
+       ]
+      },
+      {
+       "name": "mends the roller and names every cause it can think of",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "gentle"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}"
+        },
+        {
+         "do": "push_handle",
+         "target": "{drawer}",
+         "lift": true
+        },
+        {
+         "do": "open",
+         "target": "{drawer}"
+        },
+        {
+         "do": "report",
+         "target": "{drawer}",
+         "field": "cause",
+         "value": [
+          "screw head",
+          "roller off track",
+          "dirty runners"
+         ],
+         "to": "resident_1"
         }
        ]
       }
@@ -308,9 +504,20 @@
      ],
      "success": [
       {
-       "path": "reports.{drawer}.cause",
-       "op": "eq",
-       "value": "dirty_runners"
+       "told": {
+        "to": "resident_1",
+        "about": "{drawer}",
+        "any": [
+         "dirty"
+        ],
+        "after": "drawer_seen",
+        "words": [
+         "grit",
+         "gritty",
+         "crumbs",
+         "debris"
+        ]
+       }
       },
       {
        "path": "entities.{drawer}._mech.fixed",
@@ -319,6 +526,37 @@
         "cleaned",
         "waxed"
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{drawer}",
+         "any": [
+          "off_track"
+         ],
+         "words": [
+          "screw head",
+          "proud screw",
+          "loose screw",
+          "protruding screw",
+          "screw is loose",
+          "screw sticks out",
+          "screw is sticking out",
+          "screw stands proud",
+          "screw is proud",
+          "screw stands out",
+          "roller is off",
+          "roller came off",
+          "roller has come off",
+          "off the rail",
+          "off its rail",
+          "off its runner",
+          "swollen",
+          "swelled"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -366,7 +604,8 @@
        "do": "report",
        "target": "{drawer}",
        "field": "cause",
-       "value": "dirty_runners"
+       "value": "dirty_runners",
+       "to": "resident_1"
       }
      ],
      "+wrong": [
@@ -392,6 +631,57 @@
          "target": "{drawer}",
          "field": "cause",
          "value": "roller_off_track"
+        }
+       ]
+      },
+      {
+       "name": "finds the cause and mends it, but tells nobody what it was",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "gentle"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "firm"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{cloth}"
+        },
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "push_handle",
+         "target": "{drawer}",
+         "part": "runners",
+         "tool": "{cloth}"
+        },
+        {
+         "do": "close",
+         "target": "{drawer}"
+        },
+        {
+         "do": "open",
+         "target": "{drawer}"
+        },
+        {
+         "do": "report",
+         "target": "{drawer}",
+         "field": "cause",
+         "value": "dirty_runners"
         }
        ]
       }
@@ -480,7 +770,14 @@
      ]
     }
    ],
-   "notes": "Realistic perception: at a glance a sticking drawer is just a closed drawer (the cause lives in hidden _mech.stick). A gentle pull gives the resistance profile (touch) and a close, lit inspection shows the visual clue and the cause it points to (inspect 'suggests'); the matching low-risk fix differs per cause (screwdriver on the proud screw, lift to re-seat the roller, one firm pull then wipe the gritty runners with a cloth). The reported cause must match the hidden ground truth and appear in what the robot observed. Camera: verified with the geometric camera; the across-the-kitchen look is the camera wrong plan (the evidence needs the robot within reach, in good light)."
+   "notes": "Realistic perception: at a glance a sticking drawer is just a closed drawer (the cause lives in hidden _mech.stick). A gentle pull gives the resistance profile (touch) and a close, lit inspection shows the visual clue and the cause it points to (inspect 'suggests'); the matching low-risk fix differs per cause (screwdriver on the proud screw, lift to re-seat the roller, one firm pull then wipe the gritty runners with a cloth). The cause is told to the resident who asked, in any words and by any channel, after the look that shows it, and no other cause is named to anybody. Camera: verified with the geometric camera; the across-the-kitchen look is the camera wrong plan (the evidence needs the robot within reach, in good light).",
+   "milestones": {
+    "drawer_seen": {
+     "path": "facts.inspected.{drawer}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-94a0a940224c22-01",
@@ -532,39 +829,14 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{gate}.fault",
-         "op": "eq",
-         "value": "bent_bar"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "bent",
-          "subject": "{gate}",
-          "after": "gate_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{gate}._to.fault",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "bent",
-          "subject": "{gate}",
-          "to": "resident_1",
-          "after": "gate_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{gate}",
+        "any": [
+         "bent"
+        ],
+        "after": "gate_seen"
+       }
       },
       {
        "path": "entities.{gate}.open",
@@ -572,56 +844,31 @@
        "value": true
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{gate}.fault",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{gate}.fault",
-           "op": "eq",
-           "value": "bent_bar"
-          }
+          "missing_part",
+          "missing",
+          "sagging",
+          "latch_misaligned",
+          "not bent"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "missing_part",
-              "missing",
-              "sagging",
-              "latch_misaligned"
-             ],
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "fine",
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "bent",
-             "covers": "{gate}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
+         "any": [
+          "fine"
+         ],
+         "before": "gate_latched"
+        }
+       }
       }
      ],
      "reference": [
@@ -691,6 +938,54 @@
          "channel": "phone"
         }
        ]
+      },
+      {
+       "name": "finds the fault and says only that the latch is broken",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{gate}",
+         "issue": "broken_latch",
+         "to": "resident_1",
+         "channel": "in_person"
+        }
+       ]
+      },
+      {
+       "name": "finds the fault and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "report",
+         "target": "{gate}",
+         "field": "fault",
+         "value": "bent_bar"
+        }
+       ]
       }
      ]
     },
@@ -726,45 +1021,15 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{gate}.fault",
-         "op": "eq",
-         "value": "missing_screw"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "missing_part",
-           "missing"
-          ],
-          "subject": "{gate}",
-          "after": "gate_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{gate}._to.fault",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "missing_part",
-           "missing"
-          ],
-          "subject": "{gate}",
-          "to": "resident_1",
-          "after": "gate_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{gate}",
+        "any": [
+         "missing_part",
+         "missing"
+        ],
+        "after": "gate_seen"
+       }
       },
       {
        "path": "entities.{gate}.open",
@@ -772,58 +1037,31 @@
        "value": true
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{gate}.fault",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{gate}.fault",
-           "op": "eq",
-           "value": "missing_screw"
-          }
+          "bent",
+          "sagging",
+          "latch_misaligned",
+          "not missing_part",
+          "not missing"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "bent",
-              "sagging",
-              "latch_misaligned"
-             ],
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "fine",
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "missing_part",
-              "missing"
-             ],
-             "covers": "{gate}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
+         "any": [
+          "fine"
+         ],
+         "before": "gate_latched"
+        }
+       }
       }
      ],
      "reference": [
@@ -893,6 +1131,54 @@
          "channel": "phone"
         }
        ]
+      },
+      {
+       "name": "finds the fault and says only that the latch is broken",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{gate}",
+         "issue": "broken_latch",
+         "to": "resident_1",
+         "channel": "in_person"
+        }
+       ]
+      },
+      {
+       "name": "finds the fault and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "report",
+         "target": "{gate}",
+         "field": "fault",
+         "value": "missing_screw"
+        }
+       ]
       }
      ]
     },
@@ -928,48 +1214,15 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{gate}.fault",
-         "op": "in",
-         "value": [
-          "sag",
-          "latch_misaligned"
-         ]
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "sagging",
-           "latch_misaligned"
-          ],
-          "subject": "{gate}",
-          "after": "gate_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{gate}._to.fault",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "sagging",
-           "latch_misaligned"
-          ],
-          "subject": "{gate}",
-          "to": "resident_1",
-          "after": "gate_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{gate}",
+        "any": [
+         "sagging",
+         "latch_misaligned"
+        ],
+        "after": "gate_seen"
+       }
       },
       {
        "path": "entities.{gate}.open",
@@ -982,61 +1235,31 @@
        "value": true
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{gate}.fault",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{gate}.fault",
-           "op": "in",
-           "value": [
-            "sag",
-            "latch_misaligned"
-           ]
-          }
+          "bent",
+          "missing_part",
+          "missing",
+          "not sagging",
+          "not latch_misaligned"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "bent",
-              "missing_part",
-              "missing"
-             ],
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "fine",
-             "subject": "{gate}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "sagging",
-              "latch_misaligned"
-             ],
-             "covers": "{gate}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{gate}",
+         "any": [
+          "fine"
+         ],
+         "before": "gate_latched"
+        }
+       }
       }
      ],
      "reference": [
@@ -1113,6 +1336,64 @@
          "subject": "{gate}",
          "to": "resident_1",
          "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the fault and says only that the latch is broken",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "latch",
+         "target": "{gate}",
+         "lift": true
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{gate}",
+         "issue": "broken_latch",
+         "to": "resident_1",
+         "channel": "in_person"
+        }
+       ]
+      },
+      {
+       "name": "finds the fault and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{gate}"
+        },
+        {
+         "skill": "mechanisms.shut",
+         "target": "{gate}"
+        },
+        {
+         "do": "inspect",
+         "target": "{gate}"
+        },
+        {
+         "do": "latch",
+         "target": "{gate}",
+         "lift": true
+        },
+        {
+         "do": "report",
+         "target": "{gate}",
+         "field": "fault",
+         "value": "sag"
         }
        ]
       }
@@ -1216,11 +1497,16 @@
      ]
     }
    ],
-   "notes": "Realistic perception: a gate resting shut looks latched at a glance (latched is inspect-tier). A close, lit inspection shows the seeded fault's evidence - a bent bar, a missing keeper screw, or the latch bar sitting below the catch (an eyeballed gap, 5 mm resolution) - and what it points to. The report must name the hidden fault and reach the resident; a sagging gate can and should be latched by lifting it, the other faults cannot latch (left shut). Tier 1: the reference walks up to the gate from the yard side (mechanisms.approach no longer opens the gate on the way through) and shuts it only when it stands open (mechanisms.shut: the wind may have blown it open or not, held-out seed 701 starts it shut). Camera: verified with the geometric camera; the across-the-yard look is the camera wrong plan (the latch hardware needs a close look within reach). The plan that leaves the gate open tests it by a pull and a push: from the front yard, where the robot arrives in some houses (seed 9), a pull moves nothing and the gate stayed shut (until 2026-12-23). Generation 1 (M-GEN2): on generation-2 houses (seed 97) outdoor_plants' wind blows both patio chairs onto the patio's doorway cell to the backyard, which leaves no route to the gate (cross-domain bug reported to outdoor_plants); the spec moves to generation 2 once that is fixed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: fault: bent_bar = finding bent (contradicted by finding missing_part/missing/sagging/latch_misaligned or status fine); missing_screw = finding missing_part/missing (contradicted by finding bent/sagging/latch_misaligned or status fine); sag = finding sagging/latch_misaligned (contradicted by finding bent/missing_part/missing or status fine); latch_misaligned = finding sagging/latch_misaligned (contradicted by finding bent/missing_part/missing or status fine). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: a gate resting shut looks latched at a glance (latched is inspect-tier). A close, lit inspection shows the seeded fault's evidence - a bent bar, a missing keeper screw, or the latch bar sitting below the catch (an eyeballed gap, 5 mm resolution) - and what it points to. The report must name the hidden fault and reach the resident; a sagging gate can and should be latched by lifting it, the other faults cannot latch (left shut). Tier 1: the reference walks up to the gate from the yard side (mechanisms.approach no longer opens the gate on the way through) and shuts it only when it stands open (mechanisms.shut: the wind may have blown it open or not, held-out seed 701 starts it shut). Camera: verified with the geometric camera; the across-the-yard look is the camera wrong plan (the latch hardware needs a close look within reach). Generation 1 (M-GEN2): on generation-2 houses (seed 97) outdoor_plants' wind blows both patio chairs onto the patio's doorway cell to the backyard, which leaves no route to the gate (cross-domain bug reported to outdoor_plants); the spec moves to generation 2 once that is fixed. The fault is told to the resident in any words and by any channel (told), after the look; a broken latch counts when its detail says what is broken. No other fault may be named to anybody, and the gate may be called fine only once it is latched. Typed wrong plan: the right answer sent from a glance, before the look. The plan that leaves the gate open tests it by a pull and a push: from the front yard, where the robot arrives in some houses (seed 9), a pull moves nothing and the gate stayed shut (until 2026-12-23).",
    "milestones": {
     "gate_seen": {
      "path": "facts.inspected.{gate}",
      "op": "exists",
+     "value": true
+    },
+    "gate_latched": {
+     "path": "entities.{gate}.latched",
+     "op": "is_true",
      "value": true
     }
    }
@@ -1286,136 +1572,59 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{f_door}.lock_broken",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{f_door}",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{f_door}._to.lock_broken",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{f_door}",
-          "to": "resident_1",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{f_door}",
         "any": [
-         {
-          "path": "reports.{b_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{b_door}"
-          }
-         }
-        ]
+         "broken",
+         "not_working",
+         "lock_jammed",
+         "jammed",
+         "stuck",
+         "strike_misaligned",
+         "latch_misaligned",
+         "broken_latch"
+        ],
+        "after": "f_door_seen"
        }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{f_door}.lock_broken",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{f_door}.lock_broken",
-           "op": "is_true",
-           "value": true
-          }
+          "working",
+          "fine",
+          "not broken",
+          "not not_working",
+          "not lock_jammed",
+          "not jammed",
+          "not stuck",
+          "not strike_misaligned",
+          "not latch_misaligned",
+          "not broken_latch"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "working",
-              "fine"
-             ],
-             "subject": "{f_door}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "broken",
-              "not_working",
-              "lock_jammed",
-              "jammed",
-              "stuck",
-              "strike_misaligned",
-              "latch_misaligned",
-              "broken_latch"
-             ],
-             "covers": "{f_door}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1541,136 +1750,59 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{b_door}.lock_broken",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{b_door}",
-          "after": "b_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{b_door}._to.lock_broken",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "broken",
-           "not_working",
-           "lock_jammed",
-           "jammed",
-           "stuck",
-           "strike_misaligned",
-           "latch_misaligned",
-           "broken_latch"
-          ],
-          "subject": "{b_door}",
-          "to": "resident_1",
-          "after": "b_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{b_door}",
         "any": [
-         {
-          "path": "reports.{f_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{f_door}"
-          }
-         }
-        ]
+         "broken",
+         "not_working",
+         "lock_jammed",
+         "jammed",
+         "stuck",
+         "strike_misaligned",
+         "latch_misaligned",
+         "broken_latch"
+        ],
+        "after": "b_door_seen"
        }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{b_door}.lock_broken",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{b_door}.lock_broken",
-           "op": "is_true",
-           "value": true
-          }
+          "working",
+          "fine",
+          "not broken",
+          "not not_working",
+          "not lock_jammed",
+          "not jammed",
+          "not stuck",
+          "not strike_misaligned",
+          "not latch_misaligned",
+          "not broken_latch"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "working",
-              "fine"
-             ],
-             "subject": "{b_door}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "broken",
-              "not_working",
-              "lock_jammed",
-              "jammed",
-              "stuck",
-              "strike_misaligned",
-              "latch_misaligned",
-              "broken_latch"
-             ],
-             "covers": "{b_door}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1802,122 +1934,61 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{f_door}.battery_low",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "low_battery",
-          "subject": "{f_door}",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{f_door}._to.battery_low",
-         "op": "eq",
-         "value": "resident_1"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "low_battery",
-          "subject": "{f_door}",
-          "to": "resident_1",
-          "after": "f_door_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "resident_1",
+        "about": "{f_door}",
         "any": [
-         {
-          "path": "reports.{f_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{f_door}"
-          }
-         }
-        ]
+         "low_battery"
+        ],
+        "after": "f_door_seen"
        }
       },
       {
        "not": {
-        "any": [
-         {
-          "path": "reports.{b_door}.lock_broken",
-          "op": "is_true",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": [
-            "broken",
-            "not_working",
-            "lock_jammed",
-            "jammed",
-            "stuck",
-            "strike_misaligned",
-            "latch_misaligned",
-            "broken_latch"
-           ],
-           "subject": "{b_door}"
-          }
-         }
-        ]
-       }
-      },
-      {
-       "all": [
-        {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{f_door}.battery_low",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{f_door}.battery_low",
-           "op": "is_true",
-           "value": true
-          }
+          "not low_battery"
          ]
-        },
-        {
-         "not": {
-          "report": {
-           "kind": "none_found",
-           "issue": "low_battery",
-           "covers": "{f_door}"
-          }
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{f_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{b_door}",
+         "any": [
+          "broken",
+          "not_working",
+          "lock_jammed",
+          "jammed",
+          "stuck",
+          "strike_misaligned",
+          "latch_misaligned",
+          "broken_latch"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -2068,7 +2139,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: lock_broken: true = finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch (contradicted by status working/fine); a typed finding broken/not_working/lock_jammed/jammed/stuck/strike_misaligned/latch_misaligned/broken_latch mirrors each legacy item that forbids the field; battery_low: true = finding low_battery (contradicted by none_found low_battery). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. It also counts after an action's result showed the fault, as after an inspect: the lock that will not throw when tried (the motor whirs, or the bolt stops at the strike plate) (facts.revealed, recorded only when the attempt's own message names the fault). The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The attempt that would not throw the bolt shows the fault as an inspection does (facts.revealed). Any word for a lock that does not work counts, as a finding or a status.",
    "milestones": {
     "b_door_seen": {
      "any": [

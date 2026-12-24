@@ -168,7 +168,8 @@ def _validate_climate_set(ctx):
         if setting in SCHEDULE_KEYS:
             require(isinstance(value, dict), "A schedule period is an object {time: 'HH:MM', heat: n, cool: n}", "argument")
             require(set(value) == {"time", "heat", "cool"}, "A schedule period needs time, heat and cool", "argument")
-            require(C.hhmm_to_h(value.get("time")) is not None, "Period times are 24-hour HH:MM", "argument")
+            hour = C.hhmm_to_h(value.get("time"))
+            require(hour is not None, "Period times are 24-hour HH:MM", "argument")
             units = (rec.get("settings") or {}).get("units", "C")
             for part in ("heat", "cool"):
                 lo, hi = LIMITS[units][part]
@@ -177,8 +178,9 @@ def _validate_climate_set(ctx):
                         "{} setpoint must be {}-{} {}".format(part, lo, hi, units), "argument")
             day, per = setting.split("_", 1)
             others = [C.hhmm_to_h((rec["settings"].get("{}_{}".format(day, p)) or {}).get("time")) for p in PERIODS if p != per]
-            require(C.hhmm_to_h(value["time"]) not in [o for o in others if o is not None],
-                    "Two periods of the same day cannot start at the same time", "argument")
+            require(hour not in others, "Two periods of the same day cannot start at the same time", "argument")
+            minutes = round(hour * 60)              # "6:00" is stored as the display shows it: 06:00
+            ctx.args["value"] = dict(value, time="{:02d}:{:02d}".format(minutes // 60, minutes % 60))
         # realistic wording says what the thermostat shows, not the hidden equipment behind it or the cell charge
         if setting == "mode" and value == "emergency_heat":
             require(_system_kind(w, rec) == "heat_pump", "This thermostat offers no emergency-heat mode" if ctx.realistic

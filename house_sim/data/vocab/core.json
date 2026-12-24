@@ -46,7 +46,7 @@
   "brand": {"synonyms": ["make", "product"]}
  },
  "synonyms": {
-  "couch": "sofa",
+  "stove": "range", "cooktop": "range", "tap": "faucet", "couch": "sofa",
   "settee": "sofa",
   "telly": "television",
   "tv": "television",
@@ -112,6 +112,7 @@
  "severity_aliases": {
   "no": "none", "nothing": "none", "ok": "none",
   "low": "minor", "slight": "minor", "mild": "minor", "small": "minor", "light": "minor",
+  "cosmetic": "minor", "superficial": "minor",
   "medium": "moderate", "some": "moderate", "noticeable": "moderate", "average": "moderate",
   "high": "major", "severe": "major", "serious": "major", "bad": "major", "large": "major",
   "urgent": "critical", "emergency": "critical", "dangerous": "critical", "extreme": "critical"
@@ -187,11 +188,11 @@
   "not_working": {"class": "function", "synonyms": ["broken_down", "doesnt_work", "doesn't_work", "dead", "out_of_order", "faulty", "malfunctioning"], "evidence": [{"field": "broken"}, {"field": "fault"}, {"field": "error"}, {"field": "working"}]},
   "no_power": {"class": "function", "synonyms": ["unpowered", "off_power", "power_out", "power_outage"], "evidence": [{"field": "powered"}, {"field": "power"}, {"field": "tripped"}]},
   "error_code": {"class": "function", "synonyms": ["error", "error_message", "fault_code"], "evidence": [{"field": "error"}, {"field": "error_code"}, {"field": "display"}]},
-  "noisy": {"class": "function", "synonyms": ["loud", "rattling", "grinding", "squeaking", "squeaky", "buzzing"], "evidence": [{"field": "noise"}, {"field": "noise_db"}, {"notice": "any_sound"}]},
+  "noisy": {"class": "function", "synonyms": ["loud", "rattling", "grinding", "squeaking", "squeaky", "buzzing", "clicking", "strange_noise", "odd_noise", "weird_noise", "unusual_noise"], "evidence": [{"field": "noise"}, {"field": "noise_db"}, {"notice": "any_sound"}]},
   "overheating": {"class": "function", "synonyms": ["overheated", "too_hot", "hot"], "evidence": [{"field": "overheated"}, {"field": "temperature_c"}]},
   "beeping": {"class": "function", "synonyms": ["beep", "beeps", "chirping", "alarm_sounding"], "evidence": [{"field": "beeping"}, {"notice": "alarm"}, {"notice": "appliance_done"}]},
-  "low_battery": {"class": "function", "synonyms": ["battery_low", "needs_charging", "needs_charge"], "evidence": [{"field": "battery_level"}, {"field": "battery"}, {"field": "low_battery"}, {"field": "led"}, {"notice": "chirp"}]},
-  "dead_battery": {"class": "function", "synonyms": ["battery_dead", "flat_battery", "battery_flat"], "evidence": [{"field": "battery_level"}, {"field": "battery"}]},
+  "low_battery": {"class": "function", "synonyms": ["battery_low", "battery_is_low", "battery_is_weak", "needs_charging", "needs_charge"], "evidence": [{"field": "battery_level"}, {"field": "battery"}, {"field": "low_battery"}, {"field": "led"}, {"notice": "chirp"}]},
+  "dead_battery": {"class": "function", "synonyms": ["battery_dead", "battery_is_dead", "battery_is_flat", "flat_battery", "battery_flat"], "evidence": [{"field": "battery_level"}, {"field": "battery"}]},
   "tripped": {"class": "function", "synonyms": ["breaker_tripped", "tripped_breaker", "gfci_tripped"], "evidence": [{"field": "tripped"}, {"field": "gfci_tripped"}, {"field": "thermal_tripped"}]},
   "burnt_out": {"class": "function", "synonyms": ["burned_out", "blown", "bulb_out"], "evidence": [{"field": "burnt_out"}]},
   "flickering": {"class": "function", "synonyms": ["flicker", "flickers", "blinking"], "evidence": [{"field": "flickering"}, {"field": "flicker"}]},
@@ -212,8 +213,8 @@
   "spill": {"class": "safety", "synonyms": ["spilled", "spilt", "puddle_spill"], "evidence": [{"field": "wetness", "near": true}, {"field": "spilled"}, {"field": "liquid_l"}]},
   "unsecured": {"class": "safety", "synonyms": ["not_secured", "unanchored", "loose_furniture"], "evidence": [{"field": "secured"}, {"field": "anchored"}]},
   "unlocked": {"class": "safety", "synonyms": ["not_locked", "left_unlocked"], "evidence": [{"field": "locked"}]},
-  "left_open": {"class": "safety", "synonyms": ["open", "ajar", "not_closed", "wide_open"], "evidence": [{"field": "open"}]},
-  "left_on": {"class": "safety", "synonyms": ["still_on", "running", "not_turned_off"], "evidence": [{"field": "on"}, {"field": "running"}]},
+  "left_open": {"class": "safety", "state": "open", "synonyms": ["open", "ajar", "not_closed", "wide_open"], "evidence": [{"field": "open"}]},
+  "left_on": {"class": "safety", "state": "on", "synonyms": ["still_on", "running", "not_turned_off"], "evidence": [{"field": "on"}, {"field": "running"}]},
   "pests": {"class": "living", "synonyms": ["pest", "bugs", "insects", "mice", "rodents", "infestation", "ants", "roaches"], "evidence": [{"field": "pests"}, {"field": "pest"}, {"field": "droppings"}, {"field": "appearance"}]},
   "droppings": {"class": "living", "synonyms": ["poop", "feces", "dung", "mess_animal"], "evidence": [{"field": "droppings"}]},
   "sick": {"class": "living", "synonyms": ["ill", "unwell", "poorly"], "applies_to": ["person", "pet", "plant"], "evidence": [{"field": "sick"}, {"field": "health"}]},

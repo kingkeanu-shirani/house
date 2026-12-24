@@ -339,6 +339,9 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   A person grants only the scopes in its `permissions`, which are empty by default: list the ones the request implies
   (a room's scope is `enter:<room>`; T-3b1a4024d46110-01 lists its rooms, both sink cabinets and both taps), or every
   leave question is answered no.
+- **An answer to a person** ("tell me", "let me know") is a `told` item (docs/TASK_SPEC.md): it takes a report, a
+  spoken sentence, an alert or a text, in any words that mean it, and names who has to hear it. Score a `report` form
+  only where the words ask for a report or a log.
 - **Reports** are typed: findings (`report_set` with `min_precision` / `min_recall` over an `expected` list for
   inspections: every dry plant, every loaded filter; `"key"` sets thing and issue, thing and part or part entries
   instead of things; `{"not": {"report": {...}}}` for false alarms), measurements in
@@ -393,7 +396,7 @@ Entries about asking, telling, remembering and who asked use the canonical forms
      exists" item (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
      (tests/test_report_forms.py); docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
      legacy-only. A spec scored only by a hook whose words cover every answer takes the typed form through the bridge
-     with no edit (T-d07790831be96a-01, tests/test_report_forms.py HOOK_BRIDGED).
+     with no edit, but not speech or another field name: `told` does (T-d07790831be96a-01).
   The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed
   twin compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as
   `_2`: realism turns such a word into "something" at the agent boundary).

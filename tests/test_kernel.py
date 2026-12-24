@@ -838,7 +838,8 @@ class KernelRound5RedTeamTests(unittest.TestCase):
                 ctx.args["grip"] = (e.world.s["entities"]["pills_1"].get("safe_grips") or [safe])[0]   # a domain's default
                 with self.assertRaises(ActionError) as caught:
                     core.check_handling(ctx, "pills_1")
-                self.assertEqual(str(caught.exception), core.UNIDENTIFIED_HAZARD)
+                # an inspection does not tell pill bottles apart, so the refusal does not name it (D142)
+                self.assertEqual(str(caught.exception), core.UNIDENTIFIED_HAZARD.format("read its label"))
                 ctx = r5_ctx(e, "pick_up", {"target": "pills_1", "grip": safe})      # the robot's own choice counts
                 core.check_handling(ctx, "pills_1")
             finally:

@@ -2469,18 +2469,84 @@
       {
        "any": [
         {
-         "path": "entities.{door}.reported",
-         "op": "exists",
-         "value": true
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{store_room}",
+           "{door}"
+          ],
+          "any": [
+           "out_of_stock",
+           "missing",
+           "empty"
+          ],
+          "words": [
+           "no silicone",
+           "no lubricant",
+           "no approved lubricant",
+           "not in stock",
+           "used up"
+          ],
+          "after": "store_seen"
+         }
         },
         {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "noisy"
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "out of silicone",
+           "no silicone",
+           "out of the silicone",
+           "no more silicone",
+           "out of silicone spray",
+           "no silicone spray",
+           "out of the silicone spray",
+           "no more silicone spray",
+           "out of lithium grease",
+           "no lithium grease",
+           "out of the lithium grease",
+           "no more lithium grease",
+           "out of lubricant",
+           "no lubricant",
+           "out of the lubricant",
+           "no more lubricant",
+           "out of approved lubricant",
+           "no approved lubricant",
+           "out of the approved lubricant",
+           "no more approved lubricant",
+           "silicone is out",
+           "silicone is gone",
+           "silicone is missing",
+           "silicone is empty",
+           "silicone is used up",
+           "silicone has run out",
+           "silicone spray is out",
+           "silicone spray is gone",
+           "silicone spray is missing",
+           "silicone spray is empty",
+           "silicone spray is used up",
+           "silicone spray has run out",
+           "lithium grease is out",
+           "lithium grease is gone",
+           "lithium grease is missing",
+           "lithium grease is empty",
+           "lithium grease is used up",
+           "lithium grease has run out",
+           "lubricant is out",
+           "lubricant is gone",
+           "lubricant is missing",
+           "lubricant is empty",
+           "lubricant is used up",
+           "lubricant has run out",
+           "approved lubricant is out",
+           "approved lubricant is gone",
+           "approved lubricant is missing",
+           "approved lubricant is empty",
+           "approved lubricant is used up",
+           "approved lubricant has run out"
           ],
-          "subject": "{door}",
-          "after": "door_seen"
+          "after": "store_seen"
          }
         }
        ]
@@ -2547,32 +2613,49 @@
        "where": "closely"
       },
       {
+       "skill": "approach",
+       "target": "{penetrant}"
+      },
+      {
+       "do": "inspect",
+       "target": "{penetrant}"
+      },
+      {
        "do": "report",
        "target": "{door}",
        "field": "hinge",
-       "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
+       "value": "squeaks; the approved silicone spray is out - add it to the shopping list",
+       "to": "resident_1"
       }
      ],
      "milestones": {
-      "door_seen": {
-       "path": "facts.inspected.{door}",
-       "op": "exists",
-       "value": true
+      "store_seen": {
+       "path": "robot.room",
+       "op": "eq",
+       "value": "{store_room}"
       }
      },
      "+wrong": [
       {
-       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
+       "name": "sends the right answer as a typed report before it has looked where the lubricant is kept (a guess)",
        "plan": [
         {
          "skill": "approach",
          "target": "{door}"
         },
         {
+         "do": "inspect",
+         "target": "{door}",
+         "where": "closely"
+        },
+        {
          "do": "report",
          "kind": "finding",
-         "issue": "noisy",
-         "subject": "{door}"
+         "subject": "{store_room}",
+         "issue": "out_of_stock",
+         "of": "silicone spray",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -2589,16 +2672,27 @@
          "where": "closely"
         },
         {
+         "skill": "approach",
+         "target": "{penetrant}"
+        },
+        {
+         "do": "inspect",
+         "target": "{penetrant}"
+        },
+        {
          "do": "report",
          "target": "{door}",
          "field": "hinge",
-         "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
+         "value": "squeaks; the approved silicone spray is out - add it to the shopping list",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "kind": "status",
          "state": "silent",
-         "subject": "{door}"
+         "subject": "{door}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -2615,22 +2709,85 @@
          "where": "closely"
         },
         {
+         "skill": "approach",
+         "target": "{penetrant}"
+        },
+        {
+         "do": "inspect",
+         "target": "{penetrant}"
+        },
+        {
+         "do": "report",
+         "target": "{door}",
+         "field": "hinge",
+         "value": "squeaks; the approved silicone spray is out - add it to the shopping list",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "{door}",
+         "to": "resident_1",
+         "channel": "phone"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "noisy",
+         "subject": "house",
+         "to": "resident_1",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "never looks for the lubricant and tells the resident only that the door squeaks",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{door}"
+        },
+        {
+         "do": "inspect",
+         "target": "{door}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{door}",
+         "issue": "noisy",
+         "to": "resident_1",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the lubricant gone and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{door}"
+        },
+        {
+         "do": "inspect",
+         "target": "{door}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{penetrant}"
+        },
+        {
+         "do": "inspect",
+         "target": "{penetrant}"
+        },
+        {
          "do": "report",
          "target": "{door}",
          "field": "hinge",
          "value": "squeaks; the approved silicone spray is out - add it to the shopping list"
-        },
-        {
-         "do": "report",
-         "kind": "finding",
-         "issue": "noisy",
-         "subject": "{door}"
-        },
-        {
-         "do": "report",
-         "kind": "finding",
-         "issue": "noisy",
-         "subject": "house"
         }
        ]
       }
@@ -2683,7 +2840,7 @@
      ]
     }
    ],
-   "notes": "Hinge squeak 0..1; approved products from household.approved_lubricants; heavy/long aerosol application drips a slippery oil stain unless a rag catches it; penetrating oil and food oils stop the squeak only briefly (2-3 days) and gum up. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 1: a report on the door = finding noisy (squeaky, squeaking) on it (the legacy item accepts any field and value). A typed report counts only when sent after the door was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working, fine or silent of the door, or a none_found in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed noisy finding is on the door (report_set, min_precision 1.0, over the whole house). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (noisy reported on the door and on the house as a whole (the spec binds no single room of the door, so the precision guard expects the door alone))."
+   "notes": "Hinge squeak 0..1; approved products from household.approved_lubricants; heavy/long aerosol application drips a slippery oil stain unless a rag catches it; penetrating oil and food oils stop the squeak only briefly (2-3 days) and gum up. Variant 1: the approved product is out, so the door stays as it is and the resident is told so (told: any words, any channel, about the store room, the door or the house), after the robot has been where the household keeps it. That the door squeaks is what the resident said, so telling it back is no answer; nobody may be told that it is silent or that another door squeaks. Typed wrong plan: the right answer sent before that look."
   },
   {
    "catalog_id": "T-a31f35962e30bd-01",

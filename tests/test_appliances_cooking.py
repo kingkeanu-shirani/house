@@ -1997,6 +1997,22 @@ class HandlingStatusTests(unittest.TestCase):
         kit.add("mitts", "oven_mitts", "counter_2")
         return kit, oven
 
+    def test_a_boiled_electric_kettle_is_lifted_by_its_handle(self):
+        """D233: nobody could make the tea: the heat rule did not look at the grip. A stove-top pot's handle is over
+        the same burner as the pot, so it needs mitts however it is held."""
+        for thing, grip, right in (("electric_kettle", "handle", True), ("electric_kettle", None, False),
+                                   ("coffee_carafe", "handle", True), ("stovetop_kettle", "handle", False)):
+            kit = Kit("electric_coil")
+            kit.add("vessel", thing, "counter_2", liquid="water", liquid_l=0.8, temperature_c=98.0)
+            env = kit.env()
+            ok(env, "approach", "vessel")
+            res = env.step("pick_up", "vessel", **({"grip": grip} if grip else {}))
+            self.assertEqual(res["ok"], right, (thing, grip, res["message"]))
+            if right:
+                ok(env, "place", "vessel", destination="counter_2")
+            else:
+                self.assertIn("too hot", res["message"])
+
     def take_out(self, env, kit, oven):
         hold(env, "mitts")
         ok(env, "wear", "mitts")

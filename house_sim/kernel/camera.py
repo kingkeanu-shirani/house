@@ -131,6 +131,7 @@ WHO_TEXT = "Too far or against the light to tell who it is; get closer or change
 GLARE_TEXT = "Glare on it; change the angle"
 DIRTY_TEXT = "Camera too dirty to read text; clean the camera"
 NO_GAP_TEXT = "No gap to look under it"
+LEAVES_TEXT = "; its leaves show their undersides to a peek where=closely, then an inspect where=closely"
 NOT_BEHIND_TEXT = "Cannot see behind it from here"
 TOO_HIGH_TEXT = "Too high to look on top"
 NOT_OPEN_TEXT = "It is closed; open it first"
@@ -1032,7 +1033,7 @@ def wrist_access(state, eid, where=None):
         gap = under_gap_m(state, support_id)
         low = state["robot"].get("posture", "standing") in ("crouching", "kneeling")
         if not ((low and gap >= UNDER_GAP_M - EPS) or _liftable(support)):
-            return False, NO_GAP_TEXT
+            return False, NO_GAP_TEXT + (LEAVES_TEXT if support.get("category") == "plant" else "")
         if where is None and not _within_wrist_depth(state, eid, support_id):
             return False, NOT_SEEN_TEXT
         return True, None

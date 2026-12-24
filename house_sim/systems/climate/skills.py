@@ -378,7 +378,7 @@ def shade(r, shades, lowered=1.0):
 
 
 @skill("climate.check_vents")
-def check_vents(r, vents):
+def check_vents(r, vents, to=None):
     for v in vents:
         rec = _ent(r, v)
         if rec.get("relation") in ("under", "behind") and not rec.get("revealed"):
@@ -387,7 +387,7 @@ def check_vents(r, vents):
         careful_approach(r, v)
         r.do("inspect", target=v)
         issues = list(_ent(r, v).get("vent_issues") or [])
-        r.do("report", target=v, field="issues", value=issues)
+        r.do("report", target=v, field="issues", value=issues, **({"to": to} if to else {}))
 
 
 def _cells_shaded_until(state, rid, until_s, from_s=None):

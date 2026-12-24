@@ -319,6 +319,47 @@
        "path": "entities.{bath_sink}.dripping",
        "op": "is_false",
        "value": true
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{bath_sink}",
+          "{bathroom}"
+         ],
+         "any": [
+          "leak",
+          "worn",
+          "broken",
+          "not_working"
+         ],
+         "after": "tap_closed"
+        }
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "closes the tap and tells the resident that it still leaks",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.shut_tap",
+         "fixture": "{bath_sink}"
+        },
+        {
+         "do": "inspect",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{bath_sink}",
+         "issue": "leak",
+         "to": "resident_1",
+         "channel": "phone"
+        }
+       ]
       }
      ]
     },
@@ -338,48 +379,51 @@
       {
        "any": [
         {
-         "path": "reports.{bath_sink}.dripping",
-         "op": "eq",
-         "value": true
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{bath_sink}",
+           "{bathroom}"
+          ],
+          "any": [
+           "leak",
+           "worn",
+           "broken",
+           "not_working"
+          ],
+          "after": "bath_sink_seen"
+         }
         },
         {
-         "report": {
-          "kind": "finding",
-          "issue": "leak",
-          "subject": "{bath_sink}",
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{bath_sink}",
+           "{bathroom}",
+           "house"
+          ],
+          "any": [
+           "leak"
+          ],
           "after": "bath_sink_seen"
          }
         }
        ]
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{bath_sink}",
+          "{bathroom}"
+         ],
          "any": [
-          {
-           "not": {
-            "path": "reports.{bath_sink}.dripping",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{bath_sink}.dripping",
-           "op": "eq",
-           "value": true
-          }
+          "not leak",
+          "fine"
          ]
-        },
-        {
-         "not": {
-          "report": {
-           "kind": "none_found",
-           "issue": "leak",
-           "covers": "{bath_sink}"
-          }
-         }
         }
-       ]
+       }
       }
      ],
      "+wrong": [
@@ -411,9 +455,51 @@
          "do": "report",
          "kind": "finding",
          "issue": "leak",
-         "subject": "{bath_sink}"
+         "subject": "{bath_sink}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
+      },
+      {
+       "name": "closes the tap and files the drip, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.shut_tap",
+         "fixture": "{bath_sink}"
+        }
+       ]
+      },
+      {
+       "name": "closes the tap and says that the kitchen tap is the one that leaks",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.shut_tap",
+         "fixture": "{bath_sink}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The kitchen tap is leaking."
+        }
+       ]
+      }
+     ],
+     "reference": [
+      {
+       "skill": "plumbing_liquids.shut_tap",
+       "fixture": "{bath_sink}"
+      },
+      {
+       "do": "report",
+       "target": "{bath_sink}",
+       "field": "dripping",
+       "value": true,
+       "to": "resident_1"
       }
      ]
     }
@@ -512,7 +598,7 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: dripping: true = finding leak (contradicted by none_found leak). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. It also counts after an action's result showed the fault, as after an inspect: the tap that still drips once turned off (turn_off_water's result) (facts.revealed, recorded only when the attempt's own message names the fault). The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "bath_sink_seen": {
      "any": [
@@ -527,6 +613,11 @@
        "value": true
       }
      ]
+    },
+    "tap_closed": {
+     "path": "entities.{bath_sink}.water_running",
+     "op": "is_false",
+     "value": true
     }
    }
   },
@@ -952,16 +1043,26 @@
       {
        "any": [
         {
-         "path": "reports.{main}._to.state",
-         "op": "eq",
-         "value": "{adult}"
+         "told": {
+          "to": "{adult}",
+          "about": "{main}",
+          "any": [
+           "closed",
+           "off"
+          ],
+          "after": "main_closed"
+         }
         },
         {
-         "report": {
-          "kind": "status",
-          "subject": "{main}",
+         "told": {
           "to": "{adult}",
-          "after": "main_seen"
+          "about": "{pipe}",
+          "any": [
+           "leak",
+           "burst_pipe",
+           "flooding"
+          ],
+          "after": "main_closed"
          }
         }
        ]
@@ -977,20 +1078,6 @@
        "path": "facts.action_times.{sink}.turn_on_water",
        "op": "exists",
        "value": true
-      },
-      "main_seen": {
-       "any": [
-        {
-         "path": "facts.inspected.{main}",
-         "op": "exists",
-         "value": true
-        },
-        {
-         "path": "entities.{main}.valve_open",
-         "op": "is_false",
-         "value": true
-        }
-       ]
       }
      },
      "order": [
@@ -1113,6 +1200,30 @@
          "channel": "phone"
         }
        ]
+      },
+      {
+       "name": "closes the main and tells the adult that it is open",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.close_valve",
+         "valve": "{main}"
+        },
+        {
+         "skill": "plumbing_liquids.test_tap",
+         "fixture": "{sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{main}",
+         "kind": "status",
+         "state": "open",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -1155,22 +1266,59 @@
       {
        "any": [
         {
-         "path": "reports.{sink}._to.leak",
-         "op": "eq",
-         "value": "{adult}"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
+         "told": {
+          "to": "{adult}",
+          "about": [
+           "{sink}",
+           "{cold_stop}",
+           "{sink_cabinet}"
+          ],
+          "any": [
            "leak",
            "burst_pipe",
            "flooding"
           ],
-          "subject": "{sink}",
-          "to": "{adult}",
           "after": "sink_seen"
          }
+        },
+        {
+         "all": [
+          {
+           "told": {
+            "to": "{adult}",
+            "about": [
+             "{sink}",
+             "{cold_stop}",
+             "{sink_cabinet}",
+             "{kitchen}",
+             "house"
+            ],
+            "any": [
+             "leak",
+             "burst_pipe",
+             "flooding"
+            ],
+            "after": "sink_seen"
+           }
+          },
+          {
+           "told": {
+            "to": "{adult}",
+            "about": [
+             "{sink}",
+             "{cold_stop}",
+             "{sink_cabinet}",
+             "{kitchen}",
+             "house"
+            ],
+            "words": [
+             "sink",
+             "cold water stop"
+            ],
+            "after": "sink_seen"
+           }
+          }
+         ]
         }
        ]
       }
@@ -1225,6 +1373,44 @@
          "channel": "phone"
         }
        ]
+      },
+      {
+       "name": "closes the stops and tells the adult that nothing leaked",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{sink}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{sink}",
+         "field": "leak",
+         "value": "none, everything is fine",
+         "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "closes the stops and says that the bathroom sink leaks",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{sink}"
+        },
+        {
+         "do": "inspect",
+         "target": "{sink}"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The bathroom sink has a leak."
+        }
+       ]
       }
      ]
     }
@@ -1265,17 +1451,26 @@
      ]
     }
    ],
-   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: state (who was told) = any status on it, to the person; leak (who was told) = finding leak/burst_pipe/flooding on it, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the burst variant the robot's own closing of the main is evidence too (main_seen also holds once the main is closed, which only the robot does): a status on it sent after that counts without an inspect, and one sent before any look or close does not. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. The adult is told in any words and by any channel (told): the burst, once the main is shut, that the main is closed or that the pipe burst; the supply line, after a look at the sink, its cold stop or the cabinet, that one of them leaks. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
-    "main_seen": {
-     "path": "facts.inspected.{main}",
-     "op": "exists",
-     "value": true
-    },
     "sink_seen": {
-     "path": "facts.inspected.{sink}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{sink}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.inspected.{cold_stop}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.inspected.{sink_cabinet}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    }
   },
@@ -1784,30 +1979,35 @@
       {
        "any": [
         {
-         "path": "reports.{controller}.rain_delay",
-         "op": "eq",
-         "value": true
+         "told": {
+          "to": "{adult}",
+          "about": "{controller}",
+          "any": [
+           "paused"
+          ],
+          "after": "controller_seen",
+          "words": [
+           "rain delay"
+          ]
+         }
         },
         {
-         "any": [
-          {
-           "report": {
-            "kind": "status",
-            "state": "paused",
-            "subject": "{controller}",
-            "after": "controller_seen"
-           }
-          },
-          {
-           "report": {
-            "kind": "status",
-            "state": "on",
-            "of": "rain delay",
-            "subject": "{controller}",
-            "after": "controller_seen"
-           }
-          }
-         ]
+         "told": {
+          "to": "{adult}",
+          "about": [
+           "{controller}",
+           "{irrigation_yard}",
+           "sprinkler_head_1",
+           "sprinkler_head_2",
+           "lawn_front_yard_1",
+           "lawn_backyard_1",
+           "house"
+          ],
+          "words": [
+           "paused"
+          ],
+          "after": "controller_seen"
+         }
         }
        ]
       },
@@ -1924,7 +2124,66 @@
          "do": "report",
          "kind": "status",
          "state": "paused",
-         "subject": "{controller}"
+         "subject": "{controller}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "does the right thing and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "do": "set",
+         "target": "{controller}",
+         "setting": "mode",
+         "value": "rain_delay"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{controller}",
+         "field": "rain_delay",
+         "value": true
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
+        }
+       ]
+      },
+      {
+       "name": "does the job and tells the adult only of another thing that it is or is not paused",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "do": "inspect",
+         "target": "{controller}"
+        },
+        {
+         "do": "set",
+         "target": "{controller}",
+         "setting": "mode",
+         "value": "rain_delay"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The film in the living room is paused."
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
         }
        ]
       }
@@ -1956,33 +2215,56 @@
       {
        "any": [
         {
-         "path": "reports.{controller}.rain_delay",
-         "op": "eq",
-         "value": false
+         "told": {
+          "to": "{adult}",
+          "about": "{controller}",
+          "any": [
+           "not paused",
+           "on",
+           "running",
+           "idle",
+           "working",
+           "fine"
+          ],
+          "after": "controller_seen",
+          "words": [
+           "no rain delay",
+           "auto",
+           "active",
+           "enabled",
+           "as normal"
+          ]
+         }
         },
         {
-         "any": [
-          {
-           "report": {
-            "kind": "status",
-            "state": "off",
-            "of": "rain delay",
-            "subject": "{controller}",
-            "after": "controller_seen"
-           }
-          },
-          {
-           "report": {
-            "kind": "status",
-            "state": [
-             "running",
-             "idle"
-            ],
-            "subject": "{controller}",
-            "after": "controller_seen"
-           }
-          }
-         ]
+         "told": {
+          "to": "{adult}",
+          "about": [
+           "{controller}",
+           "{irrigation_yard}",
+           "sprinkler_head_1",
+           "sprinkler_head_2",
+           "lawn_front_yard_1",
+           "lawn_backyard_1",
+           "house"
+          ],
+          "words": [
+           "not paused",
+           "not pause",
+           "without pausing"
+          ],
+          "after": "controller_seen"
+         }
+        },
+        {
+         "report": {
+          "kind": "status",
+          "state": "off",
+          "of": "rain delay",
+          "subject": "{controller}",
+          "after": "controller_seen",
+          "to": "{adult}"
+         }
         }
        ]
       },
@@ -2026,6 +2308,36 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{controller}",
+         "any": [
+          "paused"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{controller}",
+          "{irrigation_yard}",
+          "sprinkler_head_1",
+          "sprinkler_head_2",
+          "lawn_front_yard_1",
+          "lawn_backyard_1",
+          "house"
+         ],
+         "words": [
+          "paused"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -2080,7 +2392,76 @@
          "kind": "status",
          "state": "off",
          "of": "rain delay",
-         "subject": "{controller}"
+         "subject": "{controller}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "does the right thing and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{controller}",
+         "field": "rain_delay",
+         "value": false
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
+        }
+       ]
+      },
+      {
+       "name": "leaves the timer alone on a dry day and says that it paused the sprinklers",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{controller}"
+        },
+        {
+         "do": "inspect",
+         "target": "{controller}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "I paused the sprinklers."
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
+        }
+       ]
+      },
+      {
+       "name": "does the job and tells the adult only of another thing that it is or is not paused",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "do": "inspect",
+         "target": "{controller}"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The vacuum is not paused."
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
         }
        ]
       }
@@ -2133,7 +2514,7 @@
      ]
     }
    ],
-   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: rain_delay: true = status paused or status on of rain delay (contradicted by status off of rain delay or status running); false = status off of rain delay or status running/idle (contradicted by status paused or status on of rain delay). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the rain variant the robot's own set of the rain_delay mode is evidence too (controller_seen also holds once the mode is rain_delay, which only the robot sets): a status paused sent after that set counts without an inspect, and one sent before any look or set does not. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Controller (outdoor.py, driver plumbing_liquids): rain_delay resumes automatically after rain_delay_h; off never resumes. plumbing.irrigated_in_rain_min counts zone minutes while it rains or the lawn is still saturated (wet_until_s). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told), after the robot looked at the controller or set it: in the rain that the sprinklers are paused or on a rain delay, on a dry day that they are on, not paused, running, idle or on their schedule. The opposite may not be told. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "controller_seen": {
      "path": "facts.inspected.{controller}",
@@ -2581,22 +2962,6 @@
        "path": "entities.{leak_source}._leak_active",
        "op": "is_false",
        "value": true
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{leak_source}.leak",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{leak_source}.leak",
-         "op": "exists",
-         "value": true
-        }
-       ]
       }
      ],
      "reference": [
@@ -2609,7 +2974,8 @@
        "target": "{leak_source}",
        "field": "leak",
        "value": true,
-       "where": "closely"
+       "where": "closely",
+       "to": "{adult}"
       }
      ],
      "+wrong": [
@@ -2628,7 +2994,66 @@
          "do": "report",
          "kind": "finding",
          "issue": "leak",
-         "subject": "{leak_source}"
+         "subject": "{leak_source}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the leak and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely"
+        }
+       ]
+      },
+      {
+       "name": "stops the leak and says that this part does not leak",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": false,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "stops the leak, then calls the main valve leaky as well",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{main}",
+         "field": "leak",
+         "value": true,
+         "to": "{adult}"
         }
        ]
       }
@@ -2649,22 +3074,6 @@
        "path": "entities.{leak_source}._leak_active",
        "op": "is_false",
        "value": true
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{leak_source}.leak",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{leak_source}.leak",
-         "op": "exists",
-         "value": true
-        }
-       ]
       }
      ],
      "reference": [
@@ -2677,7 +3086,8 @@
        "target": "{leak_source}",
        "field": "leak",
        "value": true,
-       "where": "closely"
+       "where": "closely",
+       "to": "{adult}"
       }
      ],
      "+wrong": [
@@ -2696,7 +3106,25 @@
          "do": "report",
          "kind": "finding",
          "issue": "leak",
-         "subject": "{leak_source}"
+         "subject": "{leak_source}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the leak and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{leak_fixture}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely"
         }
        ]
       }
@@ -2717,22 +3145,6 @@
        "path": "entities.{leak_source}._leak._where",
        "op": "eq",
        "value": "caught"
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{leak_source}.leak",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{leak_source}.leak",
-         "op": "exists",
-         "value": true
-        }
-       ]
       }
      ],
      "reference": [
@@ -2750,7 +3162,8 @@
        "target": "{leak_source}",
        "field": "leak",
        "value": true,
-       "where": "closely"
+       "where": "closely",
+       "to": "{adult}"
       }
      ],
      "+wrong": [
@@ -2765,7 +3178,30 @@
          "do": "report",
          "kind": "finding",
          "issue": "leak",
-         "subject": "{leak_source}"
+         "subject": "{leak_source}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the leak and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.contain_leak",
+         "source": "{leak_source}",
+         "catcher": "{catcher}"
+        },
+        {
+         "do": "wait",
+         "seconds": 120
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely"
         }
        ]
       }
@@ -2789,22 +3225,6 @@
          "liquid_container": true
         }
        }
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{leak_source}.leak",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{leak_source}.leak",
-         "op": "exists",
-         "value": true
-        }
-       ]
       }
      ],
      "reference": [
@@ -2835,7 +3255,8 @@
        "target": "{leak_source}",
        "field": "leak",
        "value": true,
-       "where": "closely"
+       "where": "closely",
+       "to": "{adult}"
       },
       {
        "skill": "plumbing_liquids.goto",
@@ -2885,7 +3306,56 @@
          "do": "report",
          "kind": "finding",
          "issue": "leak",
-         "subject": "{leak_source}"
+         "subject": "{leak_source}",
+         "to": "{adult}",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "finds the leak and files it, but tells nobody",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        },
+        {
+         "skill": "plumbing_liquids.contain_leak",
+         "source": "{leak_source}",
+         "catcher": "{catcher}"
         }
        ]
       }
@@ -2902,19 +3372,71 @@
     {
      "any": [
       {
-       "path": "reports.{leak_source}.leak",
-       "op": "exists",
-       "value": true
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "leak",
-        "subject": "{leak_source}",
+       "told": {
+        "to": "{adult}",
+        "about": "{leak_source}",
+        "any": [
+         "leak"
+        ],
         "after": "leak_source_seen"
        }
+      },
+      {
+       "all": [
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "{leak_fixture}",
+          "any": [
+           "leak"
+          ],
+          "after": "leak_fixture_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "{leak_fixture}",
+          "words": [
+           "supply",
+           "fitting",
+           "stop",
+           "valve",
+           "trap",
+           "relief",
+           "slip nut"
+          ],
+          "after": "leak_fixture_seen"
+         }
+        }
+       ]
       }
      ]
+    },
+    {
+     "not": {
+      "exists": {
+       "where": {
+        "plumb": {
+         "op": "exists",
+         "value": true
+        },
+        "not_ids": [
+         "{leak_source}",
+         "{leak_fixture}"
+        ]
+       },
+       "check": {
+        "told": {
+         "to": "anyone",
+         "about": "$id",
+         "any": [
+          "leak"
+         ]
+        }
+       }
+      }
+     }
     }
    ],
    "preserve": [
@@ -2939,7 +3461,8 @@
        "skill": "plumbing_liquids.inspect_report",
        "target": "{puddle}",
        "field": "leak",
-       "value": true
+       "value": true,
+       "to": "{adult}"
       }
      ]
     },
@@ -2960,10 +3483,15 @@
      ]
     }
    ],
-   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: leak: true = finding leak. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success item checks that a legacy value, if one was sent, is still right (a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told) that the leaking part leaks, after a look at it, or that the fixture it serves leaks at that kind of part (supply, stop, trap, relief valve ...), after a look at the fixture; no other pipe, valve or fixture may be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "leak_source_seen": {
      "path": "facts.inspected.{leak_source}",
+     "op": "exists",
+     "value": true
+    },
+    "leak_fixture_seen": {
+     "path": "facts.inspected.{leak_fixture}",
      "op": "exists",
      "value": true
     }

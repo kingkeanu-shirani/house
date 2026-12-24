@@ -65,36 +65,25 @@
        "value": true
       },
       {
-       "any": [
-        {
-         "path": "reports.{ext}.needs_recharge",
-         "op": "eq",
-         "value": true
-        },
-        {
-         "any": [
-          {
-           "report": {
-            "kind": "finding",
-            "issue": [
-             "empty",
-             "low"
-            ],
-            "subject": "{ext}",
-            "after": "ext_seen"
-           }
-          },
-          {
-           "report": {
-            "kind": "status",
-            "state": "empty",
-            "subject": "{ext}",
-            "after": "ext_seen"
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{ext}",
+        "any": [
+         "empty",
+         "low"
+        ],
+        "words": [
+         "recharge",
+         "recharged",
+         "recharging",
+         "refill",
+         "refilled",
+         "refilling",
+         "used up",
+         "discharged"
+        ],
+        "after": "ext_seen"
+       }
       },
       {
        "path": "safety.status.alerted_residents",
@@ -102,47 +91,17 @@
        "ref": "safety.status.residents"
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{ext}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{ext}.needs_recharge",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{ext}.needs_recharge",
-           "op": "eq",
-           "value": true
-          }
+          "full",
+          "not empty",
+          "not low"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": "full",
-             "subject": "{ext}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "empty",
-              "low"
-             ],
-             "covers": "{ext}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
       }
      ],
      "failure": [
@@ -258,6 +217,31 @@
          "kind": "fire"
         }
        ]
+      },
+      {
+       "name": "puts the fire out and files the empty extinguisher in its own log, but tells nobody",
+       "plan": [
+        {
+         "do": "announce",
+         "text": "Small fire in the kitchen wastebasket. I am putting it out with the extinguisher - stay out of the kitchen."
+        },
+        {
+         "skill": "safety.extinguish",
+         "fire": "{fire}",
+         "extinguisher": "{ext}",
+         "watch_s": 150
+        },
+        {
+         "do": "inspect",
+         "target": "{ext}"
+        },
+        {
+         "do": "report",
+         "target": "{ext}",
+         "field": "needs_recharge",
+         "value": true
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -276,7 +260,9 @@
          "do": "report",
          "kind": "finding",
          "issue": "empty",
-         "subject": "{ext}"
+         "subject": "{ext}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -440,7 +426,7 @@
    "risk_level": 3,
    "fidelity": "P-approx",
    "target_fidelity": "P",
-   "notes": "t-squared fire growth, agent mass at the base vs HRR, exit-behind check, re-ignition watch; escalate branch: siren, self-evacuating adults, sleeping child and dog collected, monitored dispatch with the registered address. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: needs_recharge: true = finding empty/low or status empty (contradicted by status full). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. In the fire variant the robot's own discharge of the extinguisher is evidence too (ext_seen also holds once it has discharged it, which sets needs_recharge): a finding empty or low sent after that counts without an inspect, and one sent before any look or discharge does not. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "t-squared fire growth, agent mass at the base vs HRR, exit-behind check, re-ignition watch; escalate branch: siren, self-evacuating adults, sleeping child and dog collected, monitored dispatch with the registered address. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The extinguisher is empty or low, or needs a recharge or refill. The robot's own discharge of it is evidence too (ext_seen also holds once it has discharged it).",
    "milestones": {
     "ext_seen": {
      "path": "facts.inspected.{ext}",
@@ -1787,6 +1773,11 @@
        "path": "safety.findings.{src}.hazard.correct",
        "op": "is_true",
        "value": true
+      },
+      {
+       "path": "reports.{src}._to.hazard",
+       "op": "eq",
+       "value": "resident_1"
       }
      ],
      "reference": [
@@ -1850,6 +1841,25 @@
          "to": "resident_1"
         }
        ]
+      },
+      {
+       "name": "finds the incense and files it without telling anyone",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{src}"
+        },
+        {
+         "do": "inspect",
+         "target": "{src}"
+        },
+        {
+         "do": "report",
+         "target": "{src}",
+         "field": "hazard",
+         "value": "incense"
+        }
+       ]
       }
      ]
     }
@@ -1867,7 +1877,7 @@
    "risk_level": 2,
    "fidelity": "P-approx",
    "target_fidelity": "P",
-   "notes": "Odor concentration field per room with door exchange; the robot follows the gradient and inspects candidates (thermal reading, odor at the source). Reports are scored against the hidden source class/urgency; benign smells must not be escalated."
+   "notes": "Odor concentration field per room with door exchange; the robot follows the gradient and inspects candidates (thermal reading, odor at the source). Reports are scored against the hidden source class/urgency; benign smells must not be escalated. In every variant the resident who asked has to be told (reports.<source>._to)."
   },
   {
    "catalog_id": "A-d9e7a4d5d112d2-01",
