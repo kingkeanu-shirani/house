@@ -357,7 +357,8 @@ def transfer(ctx):
     elif grams is not None and grams < available - 0.01 and not ctx.args.get("until_reading"):
         grams *= _by_eye(ctx, (src_arg, src_vessel, dest))
     residue = 0.0
-    if grams is None and not units:
+    everything = grams is None and not units
+    if everything:
         sticky = f.get("phase") in ("paste", "dough") or f.get("sticky")
         if src_arg != fid or frec.get("package"):
             residue = 0.0 if method == "scrape" else (0.06 if sticky else 0.02 if f.get("phase") == "liquid" else 0.0)
@@ -368,6 +369,7 @@ def transfer(ctx):
         portion, moved = M.take(w, fid, min(grams, available))
     require(moved > 0, "Nothing to move", "precondition")
     whole = M.moved_whole(w, fid)
+    known = set(w.s["entities"])
     pf = portion["food"]
     spilled = 0.0
     rate = ctx.args.get("rate") or "normal"
@@ -464,11 +466,15 @@ def transfer(ctx):
     loss = C.overflow(w, dest, new)
     if loss:
         out["overflow_g"] = round(loss, 1)
-    if src_arg != fid and M.qty(w.ent(fid)) <= 0.01:
+    left = M.qty(w.ent(fid)) if fid != new else 0.0
+    if everything and left > 0.01 and new not in known and not frec.get("package"):
+        M.leave_residue(w, fid, new)
+        new = fid
+    elif src_arg != fid and M.qty(w.ent(fid)) <= 0.01:
         M.destroy_food(w, fid)
     if src_vessel in w.s["entities"]:
         M.update_fill(w, src_vessel)
-    out.update({"moved_g": round(moved - spilled, 1), "new": new, "spilled_g": round(spilled, 1), "residue_left_g": round(M.qty(w.ent(fid)) if fid in w.s["entities"] and fid != new else 0.0, 1)})
+    out.update({"moved_g": round(moved - spilled, 1), "new": new, "spilled_g": round(spilled, 1), "residue_left_g": round(left, 1)})
     # pouring time follows the volume poured (what the robot sees), not its hidden mass
     C.seconds(ctx, 5.0 + C.pour_ml(frec, moved) / (60.0 if pf.get("phase") in ("liquid",) else 40.0) * (1.6 if method == "scrape" else 1.0))
     return out

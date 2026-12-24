@@ -576,6 +576,17 @@ class CountsAndPieces(unittest.TestCase):
         self.assertNotEqual(out["new"], b["x"])                                 # half of it is another portion
         self.assertEqual(ent(env, b["x"])["location"], b["bowl"])
         self.assertAlmostEqual(food(env, b["x"])["qty_g"] + food(env, out["new"])["qty_g"], before["qty_g"], delta=0.1)
+        # soup poured out of its bowl: the smear left behind is the new thing, not the soup
+        env, b, r = scene([spawn("x", "soup", inside("bowl")), dict(BOWL), spawn("box", "storage_container_large",
+                                                                                  on("counter2"), open=True)][::-1])
+        r.skill("fetch", obj=b["bowl"])
+        r.skill("approach", target=b["box"])
+        grams = food(env, b["x"])["qty_g"]
+        out = msg_json(r.do("transfer", target=b["bowl"], destination=b["box"])["message"])
+        self.assertEqual((out["new"], ent(env, b["x"])["location"]), (b["x"], b["box"]))
+        smear, = [e for e, x in env.world.s["entities"].items() if x.get("location") == b["bowl"] and x.get("food")]
+        self.assertAlmostEqual(food(env, smear)["qty_g"], out["residue_left_g"], delta=0.1)
+        self.assertAlmostEqual(food(env, smear)["qty_g"] + food(env, b["x"])["qty_g"], grams, delta=0.1)
 
     def test_raw_meat_beside_ready_to_eat_food_on_one_board(self):
         def beside(where, first="cucumber", second="chicken_breast"):
@@ -587,6 +598,14 @@ class CountsAndPieces(unittest.TestCase):
         self.assertGreaterEqual(beside("board", "chicken_breast", "cucumber"), 0.05)
         self.assertLess(beside("counter"), 0.05)                                # a counter has room between them
         self.assertLess(beside("board", second="bell_pepper"), 0.05)
+
+    def test_raw_chicken_hands_dirty_the_plate_they_pick_up(self):
+        for dirty in (True, False):
+            env, b, r = scene([spawn("x", "chicken_breast" if dirty else "cucumber", on("board")),
+                               spawn("plate", "dinner_plate", on("counter2"))])
+            r.skill("put", obj=b["x"], dest=b["counter"])
+            r.skill("fetch", obj=b["plate"])
+            self.assertEqual(M.contaminated(env.world.s, b["plate"], "raw_meat"), dirty)
 
     def test_large_pieces_tipped_onto_small_ones_stay_large(self):
         env, b, r = scene([eater(texture="minced_moist"), BOWL])

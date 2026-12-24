@@ -90,7 +90,8 @@ SAFE_CORE_C = {"poultry": 74, "ground_meat": 71, "meat": 63, "fish": 63, "shellf
                "prepared": 74, "mixture": 71, "frozen_meal": 74}
 
 # ----------------------------------------------------------------------
-# bulk densities g/ml by measuring technique (King Arthur weight chart, 1 US cup = 236.6 ml). level: the measure pushed
+# bulk densities g/ml by measuring technique (flour spooned: 125 g/cup as in the USDA tables, King
+# Arthur's chart says 120; 1 US cup = 236.6 ml). level: the measure pushed
 # into the bag and struck off, which packs a powder as dip_and_sweep does unless the row says otherwise (sugar runs;
 # the tin of baby formula is dosed that way)
 

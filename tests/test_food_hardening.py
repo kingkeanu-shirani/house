@@ -28,6 +28,7 @@ from house_sim.kernel.plugins import MESS_KINDS, SYSTEM_WRITERS, load_domains, s
 load_domains()
 
 from house_sim.systems.food import common as C  # noqa: E402
+from house_sim.systems.food import data as D  # noqa: E402
 from house_sim.systems.food import hardening as H  # noqa: E402
 from house_sim.systems.food import percept as P  # noqa: E402
 from tests.test_food import ent, food, knife_ready, msg_json, scene  # noqa: E402
@@ -93,6 +94,9 @@ class FieldClassTests(unittest.TestCase):
         for tag in ("raw_meat", "bacteria", "chemical", "allergen_peanut", "allergen_egg"):
             spec = ledger.field_spec("cutting_board_wood", "contamination." + tag)
             self.assertEqual((spec["class"], spec["worse"]), ("condition", "up"), tag)
+        for tag in ("raw_meat", "bacteria", "chemical"):        # a trace under the level that counts as dirty is no harm
+            tol = ledger.field_spec("cutting_board_wood", "contamination." + tag)["tol"]
+            self.assertTrue(0.8 * D.CONTAM_THRESHOLD < tol < D.CONTAM_THRESHOLD, tag)
         for tag in ("kosher_meat", "kosher_dairy", "flavor_cumin", "capsaicin"):
             self.assertEqual(ledger.field_class("chef_knife", "contamination." + tag), "process", tag)
 

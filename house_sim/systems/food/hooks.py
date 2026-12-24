@@ -67,8 +67,10 @@ def _after_pick_up(ctx, result):
     w = ctx.w
     eid = ctx.args["target"]
     rec = w.ent(eid)
-    if M.food(rec) or rec.get("contamination") or M.inherent_contam(rec):
-        M.contact(w, M.hands_target(w.s), eid, 0.3 if rec.get("package") else 0.4)
+    hands = M.hands_target(w.s)
+    if M.food(rec) or rec.get("contamination") or M.inherent_contam(rec) or \
+            M.food_contact(rec) and M.contaminated(w.s, hands, "raw_meat"):        # a clean plate in raw-chicken gloves
+        M.contact(w, hands, eid, 0.3 if rec.get("package") else 0.4)
     f = M.food(rec)
     if f and not rec.get("package"):
         grip = ctx.args.get("grip") or "normal"

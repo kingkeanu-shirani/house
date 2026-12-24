@@ -114,12 +114,12 @@
   "contamination.bacteria": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contamination.chemical": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contamination.fat": {
    "class": "condition",
@@ -134,7 +134,7 @@
   "contamination.raw_meat": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contents_from": "bookkeeping",
   "date_type": "identity",

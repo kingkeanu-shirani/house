@@ -619,6 +619,18 @@ def moved_whole(w, fid):
     return fid if qty(w.ent(fid)) <= 0.01 and not w.ent(fid).get("package") else None
 
 
+def leave_residue(w, fid, new):
+    """A food emptied out of its vessel but for what sticks there: the food that moved (new) takes the id fid, the smear
+    left behind the new one."""
+    moved, smear = copy.deepcopy(w.ent(new)), copy.deepcopy(w.ent(fid))
+    moved.pop("derived_from", None)
+    smear["derived_from"] = fid
+    for eid, rec in ((fid, moved), (new, smear)):
+        m = w.mut(eid)
+        m.clear()
+        m.update(rec)
+
+
 def create_from_record(w, rec, location, relation="in", stem=None, eid=None):
     rec = copy.deepcopy(rec)
     rec["location"] = location
@@ -1232,7 +1244,7 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
     f = food(rec) or {}
     z = zinfo or zone_of(state, eid)
     allowed = allowed_zones(state, rec)
-    zone = z["zone"]
+    zone, advice = z["zone"], None      # advice: safe, but it keeps longer elsewhere (ok with an issue)
     if zone in ("trash", "compost"):
         return True, None
     if zone not in allowed:
@@ -1253,9 +1265,9 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "warm_door_zone"
         hum = f.get("humidity")
         if hum and z["sub"] in ("crisper_high", "crisper_low") and z["sub"] != D.HUMIDITY_CLASS.get(hum):
-            return False, "wrong_crisper"
+            advice = "wrong_crisper"
         if hum and rec.get("needs_crisper") and z["sub"] not in ("crisper_high", "crisper_low") and _unit_has_crisper(state, z["unit"], index):
-            return False, "not_in_crisper"
+            advice = "not_in_crisper"
         if f.get("ethylene") in ("sensitive", "producer") and z["sub"] in ("crisper_high", "crisper_low"):
             drawer = _sub_container(state, eid, z["sub"])
             clash = "producer" if f.get("ethylene") == "sensitive" else "sensitive"
@@ -1293,7 +1305,7 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "blocks_rear_vent"
     if z["container"] and state["entities"][z["container"]].get("leaks"):
         return False, "container_not_sealed"
-    return True, None
+    return True, advice
 
 
 def _unit_has_crisper(state, unit, index=None):
