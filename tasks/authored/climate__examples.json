@@ -705,7 +705,15 @@
                   "counter-clockwise",
                   "anticlockwise",
                   "anti-clockwise",
-                  "downdraft"
+                  "downdraft",
+                  "i set",
+                  "now turns",
+                  "now runs",
+                  "now spins",
+                  "now turning",
+                  "now running",
+                  "now spinning",
+                  "now set"
                 ]
               }
             },
@@ -905,7 +913,15 @@
                   "wrong direction",
                   "backwards",
                   "clockwise",
-                  "updraft"
+                  "updraft",
+                  "i set",
+                  "now turns",
+                  "now runs",
+                  "now spins",
+                  "now turning",
+                  "now running",
+                  "now spinning",
+                  "now set"
                 ]
               }
             },
