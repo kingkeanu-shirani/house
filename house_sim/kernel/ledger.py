@@ -1829,9 +1829,9 @@ class Ledger(object):
             off = rules["running_settings"].get(setting, ())
             left_running = _value(before, field) in off and _value(self.F[eid], field) not in off
             return None if left_running or setting in rules["standing_settings"] else "a setting of the moment"
-        left_so = self.F[eid].get(head) is True     # a tap running, a cover off, a pack of food open
-        if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or
-                        head == "open" and "food_contact" in classes_of(before)):
+        left_so = self.F[eid].get(head) is True     # a tap running, a cover off, a car or a pack of food open
+        if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or head == "open" and
+                        ("food_contact" in classes_of(before) or _matches(before, rules["cars"]))):
             return None
         if used or head in rules["cord_fields"]:
             return "the job's own"

@@ -20,6 +20,7 @@
   "standing_settings": ["clock", "language", "volume", "damper", "supply_valve", "away_mode", "child_lock", "door_alarm"],
   "running_settings": {"flow": [0], "left": [0], "right": [0], "valve": [0], "heat": [0, "off"], "mode": ["off"]},
   "taps": {"categories": ["sink", "bathtub", "shower", "faucet", "tap", "spigot"]},
+  "cars": {"types": ["car", "car_trunk"]},
   "stands_by": {"categories": ["media_source", "network", "hub", "security", "medical_device"]},
   "passing_fields": ["open", "open_frac", "ajar", "latched", "locked", "mech"],
   "cord_fields": ["outlet", "plug_seated", "cord_route", "coiled"],

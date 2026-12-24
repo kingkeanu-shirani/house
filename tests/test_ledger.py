@@ -1198,11 +1198,13 @@ class LegacyTaskTests(GuardCase):
         self.before["entities"]["oven"]["settings"]["mode"] = "broil"   # another program of an oven in use
         self.assertEqual(self.charged(wrote), [])
 
-    def test_a_tap_a_cover_or_a_pack_of_food_the_job_uses_is_not_left_open(self):
+    def test_a_tap_a_cover_a_car_or_a_pack_of_food_the_job_uses_is_not_left_open(self):
         for state in (self.before, self.after):
             state["entities"]["tank"] = ent("toilet tank", "bath", portable=False, category="toilet", cover_open=False)
             state["entities"]["cream"] = ent("sour cream", "fridge", relation="in", category="food", open=False)
-        opened = {"sink": "on", "tank": "cover_open", "cream": "open"}
+            state["entities"]["trunk"] = ent("car trunk", "yard", portable=False, type="car_trunk", container=True,
+                                             open=False)
+        opened = {"sink": "on", "tank": "cover_open", "cream": "open", "trunk": "open"}
         wrote = [w for eid, field in opened.items() for w in self.put(eid, **{field: True})]
         self.assertEqual(self.charged(wrote, used=sorted(opened)), sorted(
             "house.changed:{}.{}".format(eid, field) for eid, field in opened.items()))
