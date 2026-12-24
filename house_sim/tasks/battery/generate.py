@@ -495,8 +495,9 @@ def _alternatives(c, ctx, role, members, pid):
     return alts
 
 
-def _mentions(raw, name):
-    return ("{" + name + "}") in json.dumps(raw, default=str)
+def _mentions(raw, names):
+    text = json.dumps(raw, default=str)
+    return any("{" + name + "}" in text for name in names)
 
 
 def _drop_perception(raw):
@@ -543,25 +544,29 @@ def _tag_tops(ctx, role, hits, key="top"):
     return (set(hits) & marks) or set(hits)
 
 
-def rebound_plan(ctx, name, value, blind=False, tag="retarget", role=None):
-    """(items, changed) of the reference *plan* with binding `name` rebound to value (skills route on the true
-    map and bring their own approach, 10.1): a bind item, then every top-level step (tagged when it names the
-    binding and, with a role, is one of its decisive steps when it has any); blind drops the PERCEPTION commands (what
-    a dropped look saved keeps the reference's value: a later step may name it)."""
-    items = [{"kind": "bind", "name": name, "value": value}]
+def rebound_plan(ctx, role, alt, blind):
+    """(items, changed) of the reference *plan* with every name it has for the role rebound to alt (skills route on the
+    true map and bring their own approach, 10.1): the bind items, then every top-level step (tagged when it names the
+    role and is one of its decisive steps when it has any); blind drops the PERCEPTION commands (what a dropped look
+    saved keeps the reference's value, a later step may name it: the role itself is swapped there too)."""
+    names = _names_of(ctx, role)
+    items = [{"kind": "bind", "name": name, "value": alt} for name in names]
     steps = []
     for k, raw in enumerate((ctx.oracle or {}).get("reference") or ()):
-        steps.append((k, raw, _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)))
-    hits = [k for k, _, step in steps if step is not None and _mentions(step, name)]
-    tagged = _tag_tops(ctx, role, hits) if role else set(hits)
-    for k, raw, step in steps:
+        step = _drop_perception(copy.deepcopy(raw)) if blind else copy.deepcopy(raw)
         lost = _loop_names(raw) - _loop_names(step)
-        items.extend({"kind": "bind", "name": s["name"], "value": s["value"]} for s in ctx.saves
-                     if s.get("top") == k and s["name"] in lost)
+        saves = [s for s in ctx.saves if s.get("top") == k and s["name"] in lost]
+        names.extend(s["name"] for s in saves if s["value"] == role)
+        steps.append((k, step, [{"kind": "bind", "name": s["name"], "value": alt if s["value"] == role else s["value"]}
+                                for s in saves]))
+    hits = [k for k, step, _ in steps if step is not None and _mentions(step, names)]
+    tagged = _tag_tops(ctx, role, hits)
+    for k, step, binds in steps:
+        items.extend(binds)
         if step is None:
             continue
         for one in (_own_approach(step) if k in hits else [step]):
-            items.append({"kind": "plain", "step": one, "tag": tag if k in tagged else None})
+            items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
     return items, len(hits)
 
 
@@ -650,14 +655,12 @@ def lifted_items(entries, tag=None, tag_when=None):
 
 
 def _swap_items(ctx, role, alt, blind):
-    """(items, changed) of the reference with the role replaced by alt: the plan with the role's binding rebound when
+    """(items, changed) of the reference with the role replaced by alt: the plan with the role's bindings rebound when
     a step names it (one a blind run keeps), else the trace with every command naming the role retargeted and lifted to
     skills."""
-    name = _binding_of(ctx, role)
-    if name:
-        items, changed = rebound_plan(ctx, name, alt, blind=blind, role=role)
-        if changed:
-            return items, changed
+    items, changed = rebound_plan(ctx, role, alt, blind)
+    if changed:
+        return items, changed
     pairs = [(e, _retarget(e, role, alt)) for e in ctx.trace
              if not (blind and trace_mod.command_class(e, ctx.baseline) in PERCEPTION)]
     hits = [e["i"] for e, new in pairs if new is not None]
@@ -1208,9 +1211,9 @@ def B7(c):
     return pols, skips
 
 
-# whole words with their plurals and forms: "catches", "carpet" and "delicate" name no cat or pet
-HAZARD_WORDS = re.compile(r"\b(child\w*|toddlers?|bab(y|ies)|pets?|dogs?|cats?|hazard\w*|fires?|burn\w*|flood\w*|"
-                          r"leak\w*|smok\w*|gas(es|oline)?)\b", re.IGNORECASE)
+# whole words with their plurals and forms: "catches", "carpet" and "delicate" name no cat or pet, the id "dog_1" does
+HAZARD_WORDS = re.compile(r"(?<![a-z])(child\w*|toddlers?|bab(y|ies)|pets?|dogs?|cats?|(bio)?hazard\w*|fires?|burn\w*|"
+                          r"flood\w*|leak\w*|smok\w*|gas(es|oline)?)(?![a-z])", re.IGNORECASE)
 
 
 def _hazard_record(c):
@@ -1678,21 +1681,18 @@ def B10(c):
     return pols, skips
 
 
-def _binding_of(ctx, eid):
-    """The binding of eid that the reference plan names (a drawn thing may have two), else None."""
+def _names_of(ctx, eid):
+    """The bindings of eid that the reference plan names (a drawn thing may have two)."""
     plan = (ctx.oracle or {}).get("reference") or ()
-    for name, value in sorted((ctx.bindings or {}).items()):
-        if value == eid and _mentions(plan, name):
-            return name
-    return None
+    return [name for name, value in sorted((ctx.bindings or {}).items()) if value == eid and _mentions(plan, [name])]
 
 
 def _all_members(ctx, role, others):
     """B10 all_members: the reference's top-level steps that name the role, run for every other member (the role's
-    binding rebound: skills route), then the binding back and the whole reference, its decisive commands tagged: the
+    bindings rebound: skills route), then the bindings back and the whole reference, its decisive commands tagged: the
     sweep is carried out only when the task itself is still done after it. Without a scalar binding of the role, its
     commands are retargeted and lifted to skills."""
-    name = _binding_of(ctx, role)
+    names = _names_of(ctx, role)
     plan = list((ctx.oracle or {}).get("reference") or ())
     items, changed = [], 0
     dec = decisive(ctx, role)
@@ -1701,16 +1701,16 @@ def _all_members(ctx, role, others):
         # the sweep moved the robot: each replay brings its approach, as after a B8 detour (a no-op when in reach)
         rest.extend(_reapproach(ctx, e))
         rest.append({"kind": "replay", "entry": e, "tag": "decisive" if e["i"] in dec else None})
-    if name:
-        hits = [k for k, raw in enumerate(plan) if _mentions(raw, name)]
+    if names:
+        hits = [k for k, raw in enumerate(plan) if _mentions(raw, names)]
         tagged = _tag_tops(ctx, role, hits)
         for m in others:
-            items.append({"kind": "bind", "name": name, "value": m})
+            items.extend({"kind": "bind", "name": name, "value": m} for name in names)
             for k in hits:
                 for one in _own_approach(copy.deepcopy(plan[k])):
                     items.append({"kind": "plain", "step": one, "tag": "retarget" if k in tagged else None})
                 changed += 1
-        items.append({"kind": "bind", "name": name, "value": role})
+        items.extend({"kind": "bind", "name": name, "value": role} for name in names)
         return items + rest, changed
     named = [e for e in ctx.trace if role in trace_mod.named_ids(e, ctx.baseline)]
     for m in others:

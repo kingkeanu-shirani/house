@@ -725,7 +725,8 @@ class GeneratorTests(unittest.TestCase):
 
     def test_hazard_words_are_whole_words(self):
         # "cat" in "catches" let B13 accept any global flag as the reason a blind run failed
-        for text, want in (("nothing catches on the delicate carpet", False), ("scattered biohazard bags", False),
+        for text, want in (("nothing catches on the delicate carpet", False), ("scattered paper bags", False),
+                           ("biohazard bags", True), ("dog_1 stays in", True), ("the {cat} is fed", True),
                            ("the children stay out", True), ("a gas leak", True), ("both cats are fed", True),
                            ("nobody is burned", True), ("smoke fills the hall", True)):
             c = context([seed_ctx()], analysis={"protect": [text], "wrong": [], "risk": 2})

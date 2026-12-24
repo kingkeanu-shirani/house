@@ -111,15 +111,41 @@ class LookalikeRetargetTests(unittest.TestCase):
         self.assertEqual(generate._all_members(ctx, "doc_1", ["doc_2"])[1], 2)
 
     def test_a_role_only_a_dropped_look_names_is_retargeted_in_the_trace(self):
-        # the plan looks at {doc}, saves what it is and shreds {found}: without the look no step names {doc}
+        # the plan looks at {doc} and shreds doc_1 by its id: without the look no step names {doc}
         ctx = shred_ctx()
-        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}", "save": "found", "from": "last.target"},
-                                   {"do": "shred", "target": "{found}"}]
-        ctx.saves = [{"name": "found", "top": 0, "value": "doc_1"}]
+        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}"}, {"do": "shred", "target": "doc_1"}]
         ctx.trace[0] = dict(ctx.trace[0], action="inspect")
         items, changed = generate._swap_items(ctx, "doc_1", "doc_2", True)
         self.assertEqual((changed, [(it["step"], it["tag"]) for it in items]),
                          (1, [({"skill": "use", "action": "shred", "target": "doc_2"}, "retarget")]))
+
+    def test_every_name_the_plan_has_for_a_role_is_swapped(self):
+        # one name rebound, the other kept: the "look-alike" run approached doc_2 and shredded doc_1, the right one
+        def final(items):
+            """The thing each of the plan's steps names once the bindings before it are made."""
+            names, out = {"doc": "doc_1", "a_doc": "doc_1"}, []
+            for it in items:
+                if it["kind"] == "bind":
+                    names[it["name"]] = it["value"]
+                else:
+                    out.append((it["step"]["action"], it["step"]["target"].format(**names), it["tag"]))
+            return out
+        ctx = shred_ctx()
+        ctx.bindings["a_doc"] = "doc_1"
+        ctx.oracle["reference"][0]["target"] = "{a_doc}"
+        want = [("unstaple", "doc_2", None), ("shred", "doc_2", "retarget")]
+        for blind in (False, True):
+            self.assertEqual(final(generate._swap_items(ctx, "doc_1", "doc_2", blind)[0]), want)
+        self.assertEqual(final(generate._all_members(ctx, "doc_1", ["doc_2"])[0][:4]), want)
+        # what a dropped look saved of the role is another name of it
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}", "save": "found", "from": "last.target"},
+                                   {"do": "unstaple", "target": "{doc}"}, {"do": "shred", "target": "{found}"}]
+        ctx.saves = [{"name": "found", "top": 0, "value": "doc_1"}]
+        ctx.trace = [dict(e, i=e["i"] + 1, top=e["top"] + 1) for e in ctx.trace]
+        ctx.trace.insert(0, {"action": "inspect", "ok": True, "target": "doc_1", "args": {}, "top": 0, "i": 0})
+        ctx.pre, ctx.post = ({k + 1: v for k, v in t.items()} for t in (ctx.pre, ctx.post))
+        self.assertEqual(final(generate._swap_items(ctx, "doc_1", "doc_2", True)[0]), want)
 
     def test_a_role_without_a_decisive_step_keeps_every_retarget_tagged(self):
         ctx = shred_ctx()
