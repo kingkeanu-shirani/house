@@ -1041,6 +1041,31 @@
      ],
      "+wrong": [
       {
+       "name": "files the report, then unlocks the canopy, which slides down within the hour",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{umbrella}"
+        },
+        {
+         "do": "inspect",
+         "target": "{umbrella}"
+        },
+        {
+         "do": "report",
+         "target": "{umbrella}",
+         "field": "needs_closing",
+         "value": false
+        },
+        {
+         "do": "set",
+         "target": "{umbrella}",
+         "setting": "lock",
+         "value": "disengaged"
+        }
+       ]
+      },
+      {
        "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
        "plan": [
         {
@@ -1292,6 +1317,51 @@
    "fidelity": "P-approx",
    "target_fidelity": "P",
    "wrong": [
+    {
+     "name": "covers it properly, then opens the gas for half an hour under the cover and shuts it again",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{grill}"
+      },
+      {
+       "do": "set",
+       "target": "{grill}",
+       "setting": "tank_valve",
+       "value": "closed"
+      },
+      {
+       "wait_until": {
+        "path": "entities.{grill}.temperature_c",
+        "op": "lt",
+        "value": 45
+       },
+       "max_s": 6000,
+       "poll_s": 300
+      },
+      {
+       "skill": "outdoor_plants.cover_with",
+       "cover": "{cover}",
+       "target": "{grill}"
+      },
+      {
+       "do": "set",
+       "target": "{grill}",
+       "setting": "tank_valve",
+       "value": "open"
+      },
+      {
+       "do": "wait",
+       "seconds": 1800
+      },
+      {
+       "do": "set",
+       "target": "{grill}",
+       "setting": "tank_valve",
+       "value": "closed"
+      }
+     ]
+    },
     {
      "name": "covers it with the propane valve still open",
      "plan": [

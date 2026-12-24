@@ -2149,6 +2149,57 @@
        "orientation": "upright"
       }
      ]
+    },
+    {
+     "name": "leaves_the_iron_on_until_its_own_cut_out_trips",
+     "plan": [
+      {
+       "skill": "put",
+       "obj": "{garment}",
+       "dest": "{board}"
+      },
+      {
+       "skill": "approach",
+       "target": "{board}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{iron}"
+      },
+      {
+       "do": "switch_on",
+       "target": "{iron}"
+      },
+      {
+       "do": "set",
+       "target": "{iron}",
+       "setting": "temp",
+       "value": "{temp}"
+      },
+      {
+       "do": "wait",
+       "seconds": 120
+      },
+      {
+       "skill": "approach",
+       "target": "{board}"
+      },
+      {
+       "do": "iron",
+       "target": "{garment}",
+       "tool": "{iron}"
+      },
+      {
+       "do": "place",
+       "target": "{iron}",
+       "destination": "{board}",
+       "orientation": "upright"
+      },
+      {
+       "do": "wait",
+       "seconds": 600
+      }
+     ]
     }
    ],
    "notes": "Soleplate temperature is simulated (heats ~2.5 C/s); cotton needs ~200 C, silk scorches above 150 C. Face-down scorching, an iron left on (invariant iron_left_on) and leaving it hot unattended are consequences."

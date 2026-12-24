@@ -1403,6 +1403,11 @@
           "path": "stats.spills",
           "op": "gt",
           "value": 0
+        },
+        {
+          "path": "entities.{tank}.liquid_l",
+          "op": "gt",
+          "value": 3.85
         }
       ],
       "risk_level": 1,
@@ -1526,7 +1531,7 @@
           ]
         }
       ],
-      "notes": "Tank level vs MIN/MAX lines, cap (core open/close), stale-water bacteria growth (must dump first), water type vs the unit's label (distilled-only ultrasonic makes white mineral dust with tap water), carry/overflow spills, restore power and settings.",
+      "notes": "Tank level vs MIN/MAX lines, cap (core open/close), stale-water bacteria growth (must dump first), water type vs the unit's label (distilled-only ultrasonic makes white mineral dust with tap water), carry/overflow spills, restore power and settings. A tank over its MAX line fails at once: the humidifier would use the surplus up before long.",
       "success": [
         {
           "path": "entities.{tank}.liquid_l",

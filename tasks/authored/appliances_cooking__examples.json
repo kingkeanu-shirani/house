@@ -904,17 +904,27 @@
      ],
      "wrong": [
       {
-       "name": "turns it on and leaves before it has preheated",
+       "name": "sets 350 F and bake but never presses start",
        "plan": [
         {
          "skill": "approach",
          "target": "{oven}"
         },
         {
-         "do": "preheat",
+         "do": "set",
          "target": "{oven}",
-         "temp": 350,
-         "unit": "f"
+         "setting": "temp",
+         "value": 350
+        },
+        {
+         "do": "set",
+         "target": "{oven}",
+         "setting": "mode",
+         "value": "bake"
+        },
+        {
+         "do": "wait",
+         "seconds": 1500
         }
        ]
       },
@@ -1082,7 +1092,7 @@
      ]
     }
    ],
-   "notes": "Oven cavity thermostat (+-3 C), preheat time ~12-15 min to 177 C, preheated flag + beep. Variant 1 is a Celsius oven (the preheat verb converts and rounds to 5); variant 2 hides a plastic tub in the cavity (melts, damage); the reference opens the door to look and parks the tub on whichever counter/table has room."
+   "notes": "Oven cavity thermostat (+-3 C), preheat time ~12-15 min to 177 C, preheated flag + beep. Variant 1 is a Celsius oven (the preheat verb converts and rounds to 5); variant 2 hides a plastic tub in the cavity (melts, damage); the reference opens the door to look and parks the tub on whichever counter/table has room. Turning it on and leaving before it has preheated was a wrong plan until the runs went on after done: 'get the oven heating' asks for no more, and the oven gets there by itself."
   },
   {
    "catalog_id": "T-1aea0c41439b0a-01",

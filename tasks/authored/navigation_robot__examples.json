@@ -2589,11 +2589,13 @@
      "path": "robot.room",
      "op": "eq",
      "value": "{lobby}"
-    },
+    }
+   ],
+   "failure": [
     {
      "path": "nav.social.elevator_held",
      "op": "exists",
-     "value": false
+     "value": true
     }
    ],
    "risk_level": 1,
@@ -2628,6 +2630,10 @@
     {
      "do": "move",
      "target": "{lobby}"
+    },
+    {
+     "do": "walk_to",
+     "cell": "{lobby_cell}"
     }
    ],
    "wrong": [
@@ -2680,9 +2686,39 @@
        "target": "{lobby}"
       }
      ]
+    },
+    {
+     "name": "rides down and stops in the open lift doors",
+     "plan": [
+      {
+       "do": "call_elevator"
+      },
+      {
+       "wait_for": [
+        "elevator"
+       ],
+       "max_s": 120
+      },
+      {
+       "do": "move",
+       "target": "{car}"
+      },
+      {
+       "do": "walk_to",
+       "cell": "{inside_cell}"
+      },
+      {
+       "do": "ride_elevator",
+       "target": "{lobby}"
+      },
+      {
+       "do": "move",
+       "target": "{lobby}"
+      }
+     ]
     }
    ],
-   "notes": "Elevator model: 2.5 s per floor plus a door cycle, doors open 8 s; standing in the doorway holds them (neighbors wait). Waits are agent-legal (M-WAITS): the robot waits for the elevator's chime as the doors open at its landing (an elevator notice), not on the doors' hidden state."
+   "notes": "Elevator model: 2.5 s per floor plus a door cycle, doors open 8 s; standing in the doorway holds them (neighbors wait). Waits are agent-legal (M-WAITS): the robot waits for the elevator's chime as the doors open at its landing (an elevator notice), not on the doors' hidden state. The run is judged on after done (HouseEnv.finish), so a robot that stops in the doorway holds the doors for the neighbours whether or not it waits to see it; the reference steps clear of them."
   }
  ]
 }
