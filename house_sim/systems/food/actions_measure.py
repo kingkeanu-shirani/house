@@ -89,8 +89,8 @@ def _by_eye(ctx, places):
     eye and eyeballed portions miss by up to 30 %)."""
     for eid in places:
         scale = _scale_under(ctx.w.s, eid, ctx.env)
-        marked = (ctx.w.s["entities"].get(eid) or {}).get("measure_kind")
-        if marked or scale and S.scale_reading(ctx.w.s, scale) is not None:
+        rec = ctx.w.s["entities"].get(eid) or {}
+        if rec.get("measure_kind") or rec.get("graduated") or scale and S.scale_reading(ctx.w.s, scale) is not None:
             return 1.0
     return 1.0 + ctx.rng.choice((-1.0, 1.0)) * ctx.rng.uniform(0.1, 0.2)
 
@@ -581,6 +581,7 @@ def _alive(w, fid, placed):
         duration=C.duration(12.0), irreversible=True, operates=True, noise=0.02,
         doc="Serve a portion from a pot/serving dish/board onto a plate or bowl with a serving utensil (tongs, spoon, ladle "
             "or spatula). It lands in its own spot on the plate (or on_top_of another food, e.g. sauce over pasta). "
+            "Grams served with no scale under the plate are only judged by eye (10 to 20 % off). "
             "careful=false drips on the rim. The serving utensil carries allergens between dishes.")
 @P.perceived_result
 def plate(ctx):
@@ -601,6 +602,8 @@ def plate(ctx):
         grams = M.qty(frec) * min(1.0, pieces / max(1, int(f["pieces"])))
     else:
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
+        if grams < M.qty(frec) - 0.01:
+            grams *= _by_eye(ctx, (src_vessel, dest))
     part, moved = M.take(w, fid, grams)
     whole = M.moved_whole(w, fid)
     top = ctx.args.get("on_top_of")

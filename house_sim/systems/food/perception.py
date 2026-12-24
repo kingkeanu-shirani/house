@@ -464,9 +464,20 @@ def rte_cross_contamination(state, baseline, world):
         if now < 0.1:
             continue
         old = float((before.get(eid, {}).get("contamination") or {}).get("raw_meat", 0.0)) if eid in before else 0.0
-        if now > old + 0.05:
+        if now > old + 0.05 and not _still_to_cook(ents, rec):
             return "food.rte_cross_contamination"
     return None
+
+
+def _still_to_cook(ents, rec):
+    """Whether a food lies in a pot, pan or bowl with the raw meat that dirtied it: ingredients of one dish on the way
+    to the heat. It counts again once it leaves the vessel uncooked, and whoever is served it is warned by its tags."""
+    parent = ents.get(rec.get("location")) or {}
+    pot = parent.get("category") in ("cookware", "bakeware")        # (cooked through before the vegetables are)
+    if not pot and "kitchen_bowl" not in (parent.get("is_a") or ()):
+        return False
+    return any(ents[e].get("location") == rec["location"] and M.food(ents[e]) and
+               (M.is_raw_animal(ents[e]) or pot and M.catinfo(ents[e]).get("raw_animal")) for e in ents)
 
 
 @invariant("food.cold_chain_break")

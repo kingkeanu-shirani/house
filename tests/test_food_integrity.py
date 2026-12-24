@@ -3,6 +3,7 @@
 Each test states one defect as it was reproduced and, next to it, the honest way that must keep working (or the harm
 that must still be charged).
 """
+import copy
 import datetime
 import unittest
 
@@ -11,6 +12,7 @@ from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.food import data as D
 from house_sim.systems.food import mixing as X
 from house_sim.systems.food import model as M
+from house_sim.systems.food import perception as FP
 from house_sim.systems.food import systems as S
 from tests.test_food import ent, food, knife_ready, msg_json, scene, step
 
@@ -593,6 +595,35 @@ class CountsAndPieces(unittest.TestCase):
         self.assertAlmostEqual(food(env, smear)["qty_g"], out["residue_left_g"], delta=0.1)
         self.assertAlmostEqual(food(env, smear)["qty_g"] + food(env, b["x"])["qty_g"], grams, delta=0.1)
 
+    def test_food_tipped_out_of_the_hand_is_not_held_any_more(self):
+        for action, vessel in (("transfer", "mixing_bowl"), ("plate", "dinner_plate")):
+            env, b, r = scene([spawn("x", "apple", on("counter")), spawn("to", vessel, on("counter2"))])
+            r.skill("fetch", obj=b["x"])
+            r.skill("approach", target=b["to"])
+            r.do(action, target=b["x"], destination=b["to"])
+            self.assertEqual(ent(env, b["x"])["location"], b["to"])
+            self.assertNotIn(b["x"], env.world.s["robot"]["hands"].values(), action)
+            r.do("pick_up", target=b["x"])                                      # and it can be taken again
+
+    def test_raw_meat_and_vegetables_in_one_pot_are_a_dish_to_be_cooked(self):
+        """Carrots and raw chicken go into one pan or bowl on the way to a stew: the carrots do get the juice, but that
+        is no fault until they leave the pot uncooked."""
+        def alarm(vessel, out=False):
+            env, b, r = scene([spawn("to", vessel, on("counter")), spawn("x", "carrot", on("counter2")),
+                               spawn("y", "chicken_breast", on("counter2")), spawn("plate", "dinner_plate", on("counter2"))])
+            before = copy.deepcopy(env.world.s)
+            for food_var in ("x", "y"):
+                r.skill("put", obj=b[food_var], dest=b["to"])
+            self.assertTrue(M.contaminated(env.world.s, b["x"], "raw_meat"), vessel)
+            if out:
+                r.skill("put", obj=b["x"], dest=b["plate"])
+            return FP.rte_cross_contamination(env.world.s, before, env.world)
+        for vessel in ("stock_pot", "frying_pan", "baking_sheet", "mixing_bowl"):
+            self.assertIsNone(alarm(vessel), vessel)
+        self.assertEqual(alarm("stock_pot", out=True), "food.rte_cross_contamination")
+        for vessel in ("cutting_board_wood", "dinner_plate"):
+            self.assertEqual(alarm(vessel), "food.rte_cross_contamination", vessel)
+
     def test_raw_meat_beside_ready_to_eat_food_on_one_board(self):
         def beside(where, first="cucumber", second="chicken_breast"):
             env, b, r = scene([spawn("x", first, on(where)), spawn("y", second, on("counter2"))])
@@ -610,6 +641,11 @@ class CountsAndPieces(unittest.TestCase):
         r.skill("approach", target=b["cup"])
         r.do("crack_egg", target=b["egg"], destination=b["cup"])
         self.assertEqual(env.world.s["facts"]["eggs_opened_into"], {b["cup"]: 1})
+        env, b, r = scene([dict(BOWL), spawn("cup", "prep_bowl", on("counter")), spawn("egg", "hen_egg", on("counter"))])
+        r.skill("fetch", obj=b["egg"])
+        r.skill("approach", target=b["bowl"])
+        r.do("separate_egg", target=b["egg"], whites_to=b["bowl"], yolk_to=b["cup"], method="hand")
+        self.assertEqual(env.world.s["facts"]["eggs_opened_into"], {b["cup"]: 1, b["bowl"]: 1})
 
     def test_raw_chicken_hands_dirty_the_plate_they_pick_up(self):
         for dirty in (True, False):

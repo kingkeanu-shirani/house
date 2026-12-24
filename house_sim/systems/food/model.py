@@ -639,10 +639,12 @@ def create_from_record(w, rec, location, relation="in", stem=None, eid=None):
         eid = _new_id(w, stem or (food(rec) or {}).get("kind", "food"))
         w.create(eid, rec)
     else:
+        from ..core import release_from_hands
         rec.pop("derived_from", None)
         m = w.mut(eid)
         m.clear()
         m.update(rec)
+        release_from_hands(w, eid)
     if location in w.s["rooms"] or relation == "on":
         place_new(w, eid, location, relation)
     else:

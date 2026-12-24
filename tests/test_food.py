@@ -479,18 +479,21 @@ class Measuring(unittest.TestCase):
             self.assertTrue(low < flour_in(env3, b3["bowl"]) < high, (spoon, flour_in(env3, b3["bowl"])))
 
     def test_an_amount_poured_by_eye_misses_and_a_measured_one_does_not(self):
-        def pour(measured=False, **kw):
+        def pour(measured=False, action="transfer", **kw):
             env, b, r = scene([
                 {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}",
                  "props": {"measure_kind": "liquid"} if measured else {}},
+                {"op": "spawn", "var": "spoon", "type": "table_spoon", "on": "{counter}"},
                 {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}}])
-            r.skill("fetch", obj=b["flour"])
-            r.do("transfer", target=b["flour"], destination=b["bowl"], **kw)
+            r.skill("fetch", obj=b["spoon" if action == "plate" else "flour"])
+            r.skill("approach", target=b["bowl"])
+            r.do(action, target=b["flour"], destination=b["bowl"], **kw)
             return flour_in(env, b["bowl"]) / 125.0
         whole = 125.0 / 2270.0
-        for kw in ({"amount_g": 125.0}, {"fraction": whole}):
+        for kw in ({"amount_g": 125.0}, {"fraction": whole}, {"action": "plate", "amount_g": 125.0}):
             self.assertTrue(0.09 < abs(pour(**kw) - 1.0) < 0.21, kw)
-        self.assertAlmostEqual(pour(measured=True, amount_g=125.0), 1.0, delta=0.001)
+        for action in ("transfer", "plate"):
+            self.assertAlmostEqual(pour(measured=True, action=action, amount_g=125.0), 1.0, delta=0.001)
 
     def test_wet_scoop_clumps_and_scoop_carries_allergens(self):
         env, b, r = scene([
