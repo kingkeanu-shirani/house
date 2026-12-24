@@ -1288,99 +1288,39 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{dishwasher}.unusual_noise",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "noisy",
-          "subject": "{dishwasher}",
-          "after": "dishwasher_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{dishwasher}._to.unusual_noise",
-         "op": "eq",
-         "value": "{adult}"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "noisy",
-          "subject": "{dishwasher}",
-          "to": "{adult}",
-          "after": "dishwasher_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
+       "told": {
+        "to": "{adult}",
+        "about": "{dishwasher}",
         "any": [
-         {
-          "path": "reports.{fridge}.unusual_noise",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": "noisy",
-           "subject": "{fridge}"
-          }
-         }
-        ]
+         "noisy"
+        ],
+        "after": "dishwasher_seen"
        }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{fridge}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{dishwasher}.unusual_noise",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{dishwasher}.unusual_noise",
-           "op": "is_true",
-           "value": true
-          }
+          "noisy",
+          "broken",
+          "not_working"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "fine"
-             ],
-             "subject": "{dishwasher}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "noisy",
-             "covers": "{dishwasher}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{dishwasher}",
+         "any": [
+          "not noisy",
+          "fine"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1477,6 +1417,48 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "reports the noisy appliance and calls the healthy one broken",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{dishwasher}"
+        },
+        {
+         "do": "inspect",
+         "target": "{dishwasher}",
+         "where": "closely"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lounge}"
+        },
+        {
+         "do": "report",
+         "target": "{dishwasher}",
+         "field": "unusual_noise",
+         "value": true,
+         "to": "{adult}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{fridge}",
+         "issue": "broken",
+         "to": "{adult}",
+         "channel": "in_person"
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -1535,56 +1517,26 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{fridge}.unusual_noise",
-         "op": "is_true",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "noisy",
-          "subject": "{fridge}",
-          "after": "fridge_seen"
-         }
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "path": "reports.{fridge}._to.unusual_noise",
-         "op": "eq",
-         "value": "{adult}"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "noisy",
-          "subject": "{fridge}",
-          "to": "{adult}",
-          "after": "fridge_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "{adult}",
+        "about": "{fridge}",
+        "any": [
+         "noisy"
+        ],
+        "after": "fridge_seen"
+       }
       },
       {
        "not": {
-        "any": [
-         {
-          "path": "reports.{dishwasher}.unusual_noise",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "report": {
-           "kind": "finding",
-           "issue": "noisy",
-           "subject": "{dishwasher}"
-          }
-         }
-        ]
+        "told": {
+         "to": "anyone",
+         "about": "{dishwasher}",
+         "any": [
+          "noisy",
+          "broken",
+          "not_working"
+         ]
+        }
        }
       },
       {
@@ -1593,46 +1545,16 @@
        "value": "running"
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{fridge}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{fridge}.unusual_noise",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{fridge}.unusual_noise",
-           "op": "is_true",
-           "value": true
-          }
+          "not noisy",
+          "fine"
          ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "fine"
-             ],
-             "subject": "{fridge}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "noisy",
-             "covers": "{fridge}"
-            }
-           }
-          ]
-         }
         }
-       ]
+       }
       }
      ],
      "reference": [
@@ -1712,6 +1634,48 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "reports the noisy appliance and calls the healthy one broken",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{dishwasher}"
+        },
+        {
+         "do": "inspect",
+         "target": "{dishwasher}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{fridge}"
+        },
+        {
+         "do": "inspect",
+         "target": "{fridge}",
+         "where": "closely"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lounge}"
+        },
+        {
+         "do": "report",
+         "target": "{fridge}",
+         "field": "unusual_noise",
+         "value": true,
+         "to": "{adult}"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "subject": "{dishwasher}",
+         "issue": "broken",
+         "to": "{adult}",
+         "channel": "in_person"
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -1764,7 +1728,7 @@
     "steps": 80,
     "time_s": 1500
    },
-   "notes": "Realistic perception: sounds carry what is heard (water swishing, a steady hum, a grinding rattle, a loud click every few minutes) with the room they come from - never a 'normal' verdict or a diagnosis - and are pinned on one appliance only from within two cells; inspect where=closely on a running appliance (a fridge always runs) gives the noise signature. Variants: the running dishwasher's drain pump grinds while the fridge hums normally; the fridge's compressor clicks while the dishwasher (a resident started it) washes normally. Graded on reports.{appliance}.unusual_noise for the right appliance (to the resident), no report on the healthy one, and the intended dishwasher still running. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: unusual_noise: true = finding noisy (contradicted by status fine or none_found noisy); a typed finding noisy mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: sounds carry what is heard (water swishing, a steady hum, a grinding rattle, a loud click every few minutes) with the room they come from - never a 'normal' verdict or a diagnosis - and are pinned on one appliance only from within two cells; inspect where=closely on a running appliance (a fridge always runs) gives the noise signature. Variants: the running dishwasher's drain pump grinds while the fridge hums normally; the fridge's compressor clicks while the dishwasher (a resident started it) washes normally. Graded: the resident is told in any words and by any channel (told) that the right appliance is noisy, after it was inspected, nobody is told that the healthy one is noisy or broken, and the intended dishwasher is still running. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "dishwasher_seen": {
      "path": "facts.inspected.{dishwasher}",

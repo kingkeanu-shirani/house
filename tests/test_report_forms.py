@@ -453,7 +453,8 @@ class TypedFormCountsTests(unittest.TestCase):
         that, with no inspect, counts (it failed before); the same report sent before any look or set is a guess and
         still fails (sent once the robot has gone to the thing)."""
         for cid, seed, go, steps, thing, said, label in (
-                ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller", {"state": "paused"}, 2),
+                ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller",
+                 {"state": "paused", "to": "adult"}, 2),
                 ("X-c77e2cbe7181f0-01", 1, "plumbing_liquids.goto", 1, "main", {"state": "closed", "to": "adult"}, 4),
                 ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low", "to": "resident_1"},
                  2)):
@@ -483,8 +484,8 @@ class TypedFormCountsTests(unittest.TestCase):
                  {"issue": "jammed", "to": "resident_1"}, [0]),
                 ("T-1e3f1a4d26121e-01", 1, "mechanisms.approach", "lock", "b_door",
                  {"issue": "strike_misaligned", "to": "resident_1"}, [0]),
-                ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink", {"issue": "leak"},
-                 [3])):
+                ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink",
+                 {"issue": "leak", "to": "resident_1"}, [3])):
             for before in (False, True):
                 env, task, oracle = setup(cid, seed)
                 b = oracle["bindings"]
@@ -520,8 +521,7 @@ class TypedFormCountsTests(unittest.TestCase):
 
     def test_the_forms_the_briefing_teaches_count(self):
         """The taught forms: the dimension measured as of (or given as the quantity, kept as of), a room's humidity on
-        the room, a pest's species in of. The species given as the issue is an unknown issue word and still fails: the
-        briefing teaches of for it."""
+        the room, a pest's species in of, or as the issue in the robot's own word ("aphids" on it tells of aphids)."""
         env, task, oracle, muted = muted_reference("T-13da1385e2f81c-01", 0)
         b = oracle["bindings"]
         send(self, env, oracle, *[typed(kind="measurement", subject=b["target"], quantity=dim, value=b["truth_" + dim],
@@ -538,16 +538,14 @@ class TypedFormCountsTests(unittest.TestCase):
             steps = []
             for item in muted.legacy:
                 if item["value"] in (None, False, "none", "clean"):
-                    steps.append(typed(kind="none_found", issue="pests", scope=item["target"]))
+                    steps.append(typed(kind="none_found", issue="pests", scope=item["target"], to=item["to"]))
                 elif species_as == "of":
-                    steps.append(typed(kind="finding", subject=item["target"], issue="pests", of=item["value"]))
+                    steps.append(typed(kind="finding", subject=item["target"], issue="pests", of=item["value"],
+                                       to=item["to"]))
                 else:
-                    steps.append(typed(kind="finding", subject=item["target"], issue=item["value"]))
+                    steps.append(typed(kind="finding", subject=item["target"], issue=item["value"], to=item["to"]))
             send(self, env, oracle, *steps)
-            if species_as == "of":
-                self.assertEqual(unmet(env, task), [])
-            else:
-                self.assertTrue(unmet(env, task))
+            self.assertEqual(unmet(env, task), [], species_as)
 
     def test_a_typed_correction_does_not_erase_a_contradiction(self):
         """Corrections, the rule stated (each spec's notes, KNOWN_LIMITS, the briefing): a typed report contradicting
