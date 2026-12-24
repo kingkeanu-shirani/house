@@ -4496,8 +4496,9 @@ def _wanted(c):
     return opposite(value) if value and c.get("polarity", 1) == -1 else value
 
 
-def _due(ws, who):
+def _due(text, who):
     """Whether words say that somebody is due without a verb for it: "plumber tomorrow", "the plumber visit is at 3"."""
+    ws = [t.w for t in tokenize(text)]
     for k in range(len(who), len(ws)):
         if ws[k - len(who):k] != who:
             continue
@@ -4549,7 +4550,7 @@ def relayed(own, heard, text):
                 (key.get("day") is None or any(c.get("day") == key["day"] for c in times)):
             carried.add(i)
         who = str(key.get("subject") or "").replace("person:", "").split("_")
-        if key["kind"] == "commit" and key.get("polarity", 1) == 1 and times and _due(ws, who):
+        if key["kind"] == "commit" and key.get("polarity", 1) == 1 and times and _due(text, who):
             carried.add(i)
     return len(keys), carried, against
 
