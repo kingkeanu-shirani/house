@@ -534,7 +534,8 @@ def check(state, rule, full_state=None):
             test = body.get("check")
             hits = [eid for eid in ids if test is None or _relative(world, eid, test)]
         if key == "forall":
-            return len(hits) == len(ids)
+            listed = (body.get("where") or {}).get("ids") if body.get("in") in (None, "entities") else None
+            return len(hits) == len(ids) and all(eid in world.get("entities", {}) for eid in listed or ())
         if key == "exists":
             return bool(hits)
         return compare(len(hits), rule["op"], rule["value"])

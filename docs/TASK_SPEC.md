@@ -101,6 +101,9 @@ list path (`"in": "household.guests"`; a list's ids are its indices as text). `P
 selected record; `"$id"` is its id and `"$room"` its root room. Selector keys (`SEL`): `type` (also `is_a`; for
 people and pets also `role` / `species`), `category`, `label`, `ids`, `not_ids`, `tag`, `tags_any`, `within` (a
 descendant of an id; entities only), `room` (root room), and any field compared with equality or `{"op", "value"}`.
+A `forall` over listed `ids` is false when one of these things no longer exists (poured away, broken up). A `forall`
+over any other selector holds when nothing matches, so where the things may leave the selection (poured out of the pot,
+taken out of the cabinet) ask for them as well: a `count`, an `agg` sum or `placed`.
 
 `report` holds when any `report_log` record matches its expectations; `"after"` (a milestone, `"phase:<id>"` or
 seconds) and `"before_s"` (seconds after `after`, or absolute without it) bound the record times. `report_set` holds
