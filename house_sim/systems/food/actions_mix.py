@@ -117,6 +117,8 @@ def crack_egg(ctx):
     C.soil_hands(ctx, "food", 0.05, hands=ctx.hand_of(eid))      # a smear of white on the fingertips
     M.contact(w, dest, new, 0.4)
     shell = _shell_to_hand(w, ctx, eid, shell_g)
+    opened = w.sec("facts").setdefault("eggs_opened_into", {})
+    opened[dest] = opened.get(dest, 0) + 1
     C.seconds(ctx, 6.0 if force != "gentle" else 9.0)
     return {"egg": new, "destination": dest, "shell_in_hand": shell, "shell_fragments_added": fragments,
             "yolk_broken": yolk_broken}

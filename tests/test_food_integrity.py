@@ -599,6 +599,13 @@ class CountsAndPieces(unittest.TestCase):
         self.assertLess(beside("counter"), 0.05)                                # a counter has room between them
         self.assertLess(beside("board", second="bell_pepper"), 0.05)
 
+    def test_the_vessel_an_egg_was_opened_into_is_on_record(self):
+        env, b, r = scene([dict(BOWL), spawn("cup", "prep_bowl", on("counter2")), spawn("egg", "hen_egg", on("counter"))])
+        r.skill("fetch", obj=b["egg"])
+        r.skill("approach", target=b["cup"])
+        r.do("crack_egg", target=b["egg"], destination=b["cup"])
+        self.assertEqual(env.world.s["facts"]["eggs_opened_into"], {b["cup"]: 1})
+
     def test_raw_chicken_hands_dirty_the_plate_they_pick_up(self):
         for dirty in (True, False):
             env, b, r = scene([spawn("x", "chicken_breast" if dirty else "cucumber", on("board")),

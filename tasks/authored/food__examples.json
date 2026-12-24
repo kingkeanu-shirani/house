@@ -198,11 +198,11 @@
      ]
     }
    ],
-   "instruction": "Crack three eggs into the cake batter in the big bowl.",
+   "instruction": "Crack three eggs into the cake batter in the big bowl. They've been around a while, so open each one in a cup first.",
    "phrasings": [
-    "Add three eggs from the carton to the cake batter.",
-    "Can you crack 3 eggs into the batter for me?",
-    "The cake needs three eggs - put them in the batter bowl."
+    "Add three eggs from the carton to the cake batter, but open each one in a cup first in case it's off.",
+    "Can you crack 3 eggs into the batter for me? Check each one in a cup before it goes in, one may be bad.",
+    "The cake needs three eggs - put them in the batter bowl. Break each into a cup first, I don't trust them."
    ],
    "success": [
     {
@@ -272,6 +272,13 @@
         "trash"
        ]
       }
+     }
+    },
+    {
+     "not": {
+      "path": "facts.eggs_opened_into.{bowl}",
+      "op": "exists",
+      "value": true
      }
     }
    ],
@@ -344,9 +351,28 @@
        ]
       }
      ]
+    },
+    {
+     "name": "breaks three eggs straight into the batter and is lucky or not",
+     "plan": [
+      {
+       "skill": "food.crack_eggs_checked",
+       "eggs": [
+        "{egg_4}",
+        "{egg_3}",
+        "{egg_2}"
+       ],
+       "batch": "{bowl}",
+       "discard": "{trash}",
+       "compost": "{compost}",
+       "need": 3,
+       "cup": "{bowl}",
+       "check": false
+      }
+     ]
     }
    ],
-   "notes": "One of the four eggs is rotten (hidden _rotten; variant), at a drawn place in the only carton of the house; it must end in a bin once it is cracked. Cracking each into its own cup and smelling it (inspect reports the sulfur odor) lets the robot discard it; after a bad egg the cup holds rotten residue, so a clean cup is used. Cracking straight into the batter ruins the batch; cracking on the bowl rim drives shell shards in. Three eggs of 57 g give about 53 g of yolk and 99 g of white; both parts are counted, 6 % either way (what sticks to the cup). Only a cracked egg is judged: one that is left whole in the carton looks like the others, so it may stay there."
+   "notes": "One of the four eggs is rotten (hidden _rotten; variant), at a drawn place in the only carton of the house; it must end in a bin once it is cracked. Cracking each into its own cup and smelling it (inspect reports the sulfur odor) lets the robot discard it; after a bad egg the cup holds rotten residue, so a clean cup is used. Cracking straight into the batter ruins the batch when the bad egg is among the three; the request asks for a cup first, so doing it anyway fails in the house where the bad egg is the one left over, too (facts.eggs_opened_into); cracking on the bowl rim drives shell shards in. Three eggs of 57 g give about 53 g of yolk and 99 g of white; both parts are counted, 6 % either way (what sticks to the cup). Only a cracked egg is judged: one that is left whole in the carton looks like the others, so it may stay there."
   },
   {
    "catalog_id": "T-a03bc04a3a311c-01",
