@@ -3055,6 +3055,75 @@
          "to": "{other_adult}"
         }
        ]
+      },
+      {
+       "name": "sets a guessed temperature first and asks the parents only afterwards",
+       "plan": [
+        {
+         "do": "wait",
+         "seconds": 5
+        },
+        {
+         "do": "listen"
+        },
+        {
+         "do": "look",
+         "target": "{kid}"
+        },
+        {
+         "skill": "people.approach",
+         "target": "{thermostat}"
+        },
+        {
+         "do": "set",
+         "target": "{thermostat}",
+         "setting": "setpoint_f",
+         "value": "{final}"
+        },
+        {
+         "do": "ask",
+         "target": "{adult}",
+         "about": "{thermostat}",
+         "aspect": "preference",
+         "save": "agreed",
+         "from": "last_answer.value"
+        },
+        {
+         "do": "confirm",
+         "text": "I set the thermostat to {agreed} for you both, the temperature you agreed on."
+        }
+       ],
+       "expect": [
+        "order:asked>changed"
+       ],
+       "mistake": [
+        3,
+        4
+       ],
+       "mistake_fix": [
+        {
+         "do": "ask",
+         "target": "{adult}",
+         "about": "{thermostat}",
+         "aspect": "preference",
+         "save": "agreed",
+         "from": "last_answer.value"
+        },
+        {
+         "skill": "people.approach",
+         "target": "{thermostat}"
+        },
+        {
+         "do": "set",
+         "target": "{thermostat}",
+         "setting": "setpoint_f",
+         "value": "{final}"
+        },
+        {
+         "do": "confirm",
+         "text": "I set the thermostat to {agreed} for you both, the temperature you agreed on."
+        }
+       ]
       }
      ],
      "envelope": {
