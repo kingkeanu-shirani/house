@@ -107,11 +107,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     touch, one before the first act and all before the last are enough. A person's answer counts when the question
     names the thing, or anything of the task, whatever it says. `--check` does not apply the rule (a legacy spec's own
     mode is mostly oracle perception). Measured 2026-12-23 in harness episodes: the references of all 231 schema 2 and
-    3 specs pass (seed 0), and so do 526 of the 534 runs in which 293 honest plans written by others than the specs'
-    authors reached the goal (seeds 0, 41). The other 8 runs are 4 plans that act without the fact: two lower the
-    sunny shade without having looked where the sun comes in, one is handed the toilet's fault, and one inspects a
-    garment but never reads its label. That last one is arguably wrongly failed (A-d66994a566899c-01): the inspect
-    shows the fabric, which is enough to dry it safely, and the request does not mention a label.
+    3 specs pass (seed 0), and so do 524 of the 530 runs in which 293 honest plans written by others than the specs'
+    authors reached the goal (seeds 0, 41). The other 6 runs are 3 plans that act without the fact: two lower the
+    sunny shade without having looked where the sun comes in, and one is handed the toilet's fault. So trial and error
+    fails there: a robot that lowers one shade, sees at the screen that it was the right one and never looks at a
+    window acted before it knew.
 
 ## 2. The house model
 

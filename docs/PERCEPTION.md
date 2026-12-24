@@ -453,16 +453,18 @@ reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it
   another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another
   house or variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a
   care label, a feeding log); or the answer changed while the reference waited (milk that steams, rain that began).
-  The looks at the subject of a report always decide it. A routine inspection that showed nothing different is asked
-  of nobody.
+  The looks at the subject of a report always decide it, by the field it reports and what differs wherever that
+  field does. A routine inspection that showed nothing different is asked of nobody.
 * The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by
   any command, at a touch or closer for what the reference felt, read or measured; another check of the same thing;
   the inside of a thing it opened, for what an inspect of it showed; a person's words about it, or an answer to a
-  question about it; the thing asked about seen close up; or, by elimination, the answers of the others when each was
-  answered and treated in a way of its own.
+  question about it; the thing asked about seen close up; by elimination, the answers of the others when each was
+  answered and treated in a way of its own; or a word of the thing seen on a close look that differs in every house
+  where the reference acts otherwise (the fabric for the care label).
 * A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the
-  thing or a command that tried it; a quantity on an instrument's reading or a number shown on the thing, within half
-  the reported value's last digit; whose a thing is, on being told.
+  thing or a command that tried it (not a glance, nor what the robot put into its own memory); a quantity on an
+  instrument's reading or a number shown on the thing, within half the reported value's last digit; whose a thing is,
+  on being told.
 
 `--check` judges a legacy spec in its own perception mode, mostly oracle, which perceives everything: it does not
 apply this rule.
