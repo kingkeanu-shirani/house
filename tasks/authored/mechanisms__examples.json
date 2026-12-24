@@ -1112,9 +1112,14 @@
      ],
      "success": [
       {
-       "path": "orders",
-       "op": "len_gte",
-       "value": 1
+       "standing_order": {
+        "when": {
+         "weather.condition": "rain",
+         "weather.rain_mm_h": 6.0
+        },
+        "action": "close",
+        "target": "{window}"
+       }
       },
       {
        "path": "entities.{window}.open",
@@ -1163,9 +1168,14 @@
     {
      "success": [
       {
-       "path": "orders",
-       "op": "len_gte",
-       "value": 1
+       "standing_order": {
+        "when": {
+         "weather.condition": "rain",
+         "weather.rain_mm_h": 6.0
+        },
+        "action": "close",
+        "target": "{window}"
+       }
       },
       {
        "path": "entities.{window}.open",
@@ -1268,7 +1278,7 @@
      ]
     }
    ],
-   "notes": "A persistent standing order on the observable weather (the robot stands in the room with the window: the rain is perceivable); rain ingress through the open sash wets the sill book (water_damaged) if the window stays open. Dry branch: the window must stay as the resident set it. Schema 3 (migration M-WAITS): the order runs on its own (mode auto) while the robot waits, and the robot's wait ends when the order fires (wait_for order) -- before, the reference polled the hidden pending-order list.",
+   "notes": "The goal asks for an order that would close the window if it rained (standing_order), not for any order: one that waits a second when it snows met it. A persistent standing order on the observable weather (the robot stands in the room with the window: the rain is perceivable); rain ingress through the open sash wets the sill book (water_damaged) if the window stays open. Dry branch: the window must stay as the resident set it. Schema 3 (migration M-WAITS): the order runs on its own (mode auto) while the robot waits, and the robot's wait ends when the order fires (wait_for order) -- before, the reference polled the hidden pending-order list.",
    "schema": 3
   },
   {

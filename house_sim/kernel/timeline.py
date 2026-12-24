@@ -1126,6 +1126,7 @@ def cancel_watch(ctx):
     require(index < len(orders), "No such order", "argument")
     order = orders[index]
     order["fired"], order["persistent"] = True, False
+    order["cancelled"] = True         # else it looks like a one-shot order that has fired
     if order.get("due"):
         order["due"] = False
     return "Cancelled order " + target

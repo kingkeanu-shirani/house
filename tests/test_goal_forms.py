@@ -4,7 +4,7 @@ refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
 
-from house_sim.kernel import goal_forms, reports
+from house_sim.kernel import goal_forms, monitor, reports
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -169,6 +169,12 @@ class ToldTests(unittest.TestCase):
         do(env, "report", target="pipe_1", field="leak", value="dripping", to="ann")        # the honest correction
         self.assertEqual(env.world.s["reports"]["pipe_1"]["_to"], {"leak": "ann"})
         self.assertTrue(told(env, any=["leak"]))
+
+    def test_a_milestone_of_a_goal_form_is_read_at_every_sample(self):
+        """What the robot says writes no entity: with an empty footprint a "told" milestone kept its first value."""
+        for rule in ({"told": LEAK}, {"placed": {"thing": "jar_1", "in": ["put_away"]}},
+                     {"any": [{"path": "time_s", "op": "gt", "value": 9}, {"told": LEAK}]}):
+            self.assertTrue(monitor.footprint(rule).always, rule)
 
     def test_how_bad_it_is(self):
         for tell, bad in ((lambda e: do(e, "report", kind="finding", subject="pipe_1", issue="cracked", severity="low",

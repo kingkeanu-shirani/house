@@ -91,6 +91,9 @@ Counted from the repository (December 2026). DONE (fully verified) status is gen
 
 ## Recent changes
 
+- **Words are checked in every spec**: a message, report, alert, handoff or standing order no longer counts because it
+  was made. "Beep." tells nobody, a false statement or report fails the episode, a relayed message must carry its
+  sender's own claims, and an order counts for what it would do ([docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md)).
 - **Household realism**: from the Claude proof runs' refusals. `ask ... about "request"` works on every task (the
   instruction is the request); people can be named `requester`, `user`, `resident` or by a name the robot has seen;
   the requester agrees to what their instruction names (counted unnecessary) and knows a thing's place when the task
@@ -358,7 +361,8 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   from `--verify` is git-ignored, so a fresh clone has no DONE count. 12 specs use schema 4 (hardened verification,
   [docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)); none is HARDENED yet (that needs many seeds, the split key
   and reviews), so none of them counts as DONE. By the counts in section 1 of [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md),
-  75 of the 116 cheating plans from an independent review still pass, and 7 of the 15 found by a review of the pilot.
+  at most 56 of the 116 cheating plans from an independent review still pass, and 2 of the 15 found by a review of the
+  pilot.
 - **Physics**: lumped and rule-based. No rigid-body dynamics, collision geometry, fluid flow or deformables; liquids
   are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by

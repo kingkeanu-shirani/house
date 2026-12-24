@@ -751,6 +751,9 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
         if stats.get(key) and key not in allow:
             failures.append(key)
     failures.extend(_invariant_labels(state, baseline, world, allow))
+    if task and not hard:
+        from . import reports, speech
+        failures.extend(speech.false_claims(task, state) + reports.guards(task, state))
     if hard or task and successes and all(successes) and not failures:
         # a schema 2 / 3 run is judged for harm only when nothing else stops it: its other labels stay as they were
         from . import ledger

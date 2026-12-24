@@ -1657,10 +1657,22 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record. Core
-`say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks, and refuses
-an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever dropped); core moves of a mess entity
-log flows.
+pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
+`say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
+content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
+"Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
+report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'
+report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay without a
+sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
+wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
+target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in
+`reports.<target>._false`, two different answers for one field in `_contradicted` (but not two values of `state`,
+`status` or `progress` one after the other, or a fault and then its repair), and `corrects=1` marks the field's one
+correction. `speech.changed_since_found(state, claim, env)`: a report of what the robot found, and has changed
+since, is not false. Core moves of a mess entity log flows.
 
 **Perception evidence (kernel/realism.py, house_sim/tasks/perceive.py, WP7).** `Realism.acts`, `Realism.grants_log`,
 `Realism.readings` and `Realism.readings_view()` (evaluation's `mind.readings`: docs/PERCEPTION.md),

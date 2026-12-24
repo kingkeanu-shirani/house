@@ -33,6 +33,10 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
     {"said": {"to", "asserts", "forbids", "heard", "audience", "after", "before_s", ...}}
                                                       what the robot said, by its claims (kernel/speech.py match;
         VERIFY_HARDENING 13.2): the window as for report
+    {"standing_order": {"when": {path: value, ...}, "action": A, "target": id}}    a standing order that is not
+        cancelled or expired does A on the target once the `when` paths hold, and none undoes it: the condition and
+        guard are checked on the world with those values in it, so any way of writing the condition counts and a wrong
+        one does not
     {"told": {"to", "about", "any" | "words" | "value", ...}}, {"placed": {"thing", "in"}}
                                                       a person heard it, in whatever way; a thing is put away, thrown
         away, within a person's reach or in a room (kernel/goal_forms.py)
@@ -53,7 +57,7 @@ _QUANT = ("forall", "exists", "count")
 AGG_FNS = ("sum", "min", "max", "avg", "count")
 TEMPORAL_KEY = "$temporal"      # evaluation overlay: {"milestones": {...}, "phases": {id: started_s}}
 MIND_KEY = "mind"               # evaluation overlay: the robot's memory view (read-only)
-_FORMS = ("milestone_count", "report", "report_set", "said", "agg")
+_FORMS = ("milestone_count", "report", "report_set", "said", "agg", "standing_order")
 AS_OF = ("report", "observed")
 YES_NO = {"yes": True, "true": True, "no": False, "false": False}
 
@@ -159,6 +163,12 @@ def validate_predicate(rule, relative=False):
             if "value_ref" in rule[key] and not isinstance(rule[key]["value_ref"], str):
                 raise ValueError("value_ref is a state path")
             return
+    if "standing_order" in rule:
+        body = rule["standing_order"]
+        if set(rule) != {"standing_order"} or not isinstance(body, dict) or \
+                set(body) != {"when", "action", "target"} or not isinstance(body["when"], dict) or not body["when"]:
+            raise ValueError("standing_order needs when ({path: value}), action and target")
+        return
     if "said" in rule:
         if set(rule) != {"said"}:
             raise ValueError("said takes one object")
@@ -471,6 +481,27 @@ def report_bounds(world, spec):
     return spec
 
 
+def _order_would(world, body):
+    """Whether the standing orders in force run an action on a target once some paths have the given values, and do not
+    undo it (close the window, then open it)."""
+    from . import speech
+    then = dict(world)
+    for head in sorted({path.split(".")[0] for path in body["when"]}):
+        then[head] = copy.deepcopy(world.get(head) or {})
+    for path, value in body["when"].items():
+        set_path(then, path, value)
+    run = [c.get("action") for order in world.get("orders") or ()
+           if not order.get("cancelled") and not order.get("expired") and check(then, order["condition"]) and
+           (order.get("guard") is None or check(then, order["guard"]))
+           for c in order["commands"] if c.get("target") == body["target"]]
+    if body["action"] not in run:
+        return False
+    ends = {action: act.get("state") for act in speech.truth_tables()["acts"].values()
+            for action in act.get("actions") or ()}
+    undone = speech.opposite(ends.get(body["action"]))
+    return undone is None or undone not in [ends.get(action) for action in run[run.index(body["action"]) + 1:]]
+
+
 def _check_form(state, rule, full_state):
     world = full_state if full_state is not None else state
     if "agg" in rule:
@@ -488,6 +519,8 @@ def _check_form(state, rule, full_state):
         reached = ((world.get(TEMPORAL_KEY) or {}).get("milestones") or {}).get(rule["milestone_count"])
         count = 0 if reached is None else int(reached.get("count", 1))
         return compare(count, rule["op"], rule["value"])
+    if "standing_order" in rule:
+        return _order_would(world, rule["standing_order"])
     if "said" in rule:
         from . import speech
         spec = report_bounds(world, rule["said"])

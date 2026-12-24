@@ -607,7 +607,7 @@ class LintDynamicTests(unittest.TestCase):
 
 
 def authored(catalog_id):
-    # a review case whose spec has since been migrated to schema 4 keeps its legacy form here
+    # a review case whose spec has since been corrected or migrated to schema 4 keeps its reviewed form here
     frozen = ROOT / "tests" / "data" / "lint_cases" / (catalog_id + ".json")
     if frozen.is_file():
         return json.loads(frozen.read_text(encoding="utf-8"))

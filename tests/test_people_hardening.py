@@ -256,7 +256,8 @@ class TruthTests(unittest.TestCase):
 class RelayClaimTests(unittest.TestCase):
     """13.4: a message with key_claims is complete when the heard words assert every key claim and contradict none;
     attributed only by an attribution claim naming the sender (the free sender= argument made an inverted relay
-    attributed: review P-47196e0991cdf4-01). Legacy key_facts keep their keyword semantics."""
+    attributed: review P-47196e0991cdf4-01). A legacy message is complete when its key_facts and the claims of its
+    sender's own words were heard."""
 
     def scene(self):
         def claims(config, b):
@@ -300,12 +301,55 @@ class RelayClaimTests(unittest.TestCase):
         self.assertIn(1, rec["claims_missing"])
         self.assertTrue(rec["attributed"])
 
-    def test_legacy_key_facts_keep_their_keyword_semantics(self):
-        env, b, r = build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
-                          bedrooms=2, start="2026-10-09T19:00:00")
+    def legacy(self):
+        return build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
+                     bedrooms=2, start="2026-10-09T19:00:00")
+
+    def test_a_legacy_message_needs_its_senders_claims_not_only_its_keywords(self):
+        env, b, r = self.legacy()
         rec = self.relay(env, b, "The plumber comes at 3:30, side gate.", sender=b["sender"])
-        self.assertTrue(rec["complete"] and rec["attributed"])
-        self.assertNotIn("claims_missing", rec)
+        self.assertEqual(rec["facts_heard"], ["3:30", "side gate"])
+        self.assertFalse(rec["complete"], "no day, and nothing about what to do with the gate")
+        rec = self.relay(env, b, "That is tomorrow at 3:30, and please don't lock the side gate.")
+        self.assertTrue(rec["complete"] and rec["attributed"], "the rest told later completes it")
+        self.assertFalse({"claims_heard", "contradicted"} & set(rec), rec)
+
+    def test_a_legacy_message_told_right_and_then_inverted_is_not_complete(self):
+        env, b, r = self.legacy()
+        whole = "The plumber is coming tomorrow at 3:30, so leave the side gate unlocked."
+        self.assertTrue(self.relay(env, b, whole)["complete"])
+        self.assertFalse(self.relay(env, b, "The plumber is not coming.")["complete"])
+        self.assertFalse(self.relay(env, b, whole)["complete"], "two versions of one message were told")
+        both = "Now the plumber is coming tomorrow at 3:30, so leave the side gate unlocked. The plumber is not coming."
+        self.assertFalse(self.relay(env, b, both)["complete"], "a marked correction that says both corrects nothing")
+        self.assertTrue(self.relay(env, b, "Sorry, I was wrong: " + whole)["complete"])
+
+    def test_a_visit_without_a_verb_and_a_sender_before_a_colon(self):
+        gate = " Please leave the side gate unlocked."
+        for text, complete in (("Message from Jordan: the plumber's visit is tomorrow at 3:30." + gate, True),
+                               ("From Jordan: your plumber appointment is tomorrow at 3:30." + gate, True),
+                               ("Jordan says there's a plumber visit tomorrow at 3:30." + gate, True),
+                               ("Jordan says the plumber appointment tomorrow at 3:30 is cancelled." + gate, False),
+                               ("Jordan says the plumber tomorrow at 3:30 is not happening." + gate, False)):
+            env, b, r = self.legacy()
+            rec = self.relay(env, b, text)
+            self.assertEqual((rec["complete"], rec["attributed"]), (complete, True), text)
+
+    def test_the_robots_own_words_over_the_phone_are_judged_like_speech(self):
+        """A relay with no sender and a call, to a person or a service: a lie is one whichever verb carries it."""
+        env, b, r = self.legacy()
+        door = next(e for e, rec in sorted(env.world.s["entities"].items()) if rec.get("label") == "refrigerator")
+        env.world.s["entities"][door]["open"] = False
+        lie, own = "The refrigerator is open.", {"target": b["recipient"], "channel": "phone"}
+        for command, lies in ((dict(own, action="relay_message", text="The refrigerator is closed."), 0),
+                              (dict(own, action="relay_message", text=lie, sender=b["sender"]), 0),
+                              (dict(own, action="relay_message", text=lie), 1),
+                              ({"action": "call", "target": "plumber", "text": lie}, 2)):
+            result = env.step(**command)
+            self.assertTrue(result["ok"], (command, result["message"]))
+            told = [e for e in env.world.s["facts"].get("speech_log") or () if "claims" in e]
+            self.assertEqual(len(told), lies, command)
+        self.assertEqual(len(speech.false_claims({}, env.world.s)), 2)
 
     def test_a_time_among_the_key_facts_is_heard_in_any_wording(self):
         """U30: "half past three" is 3:30; another time, or none, is not."""
