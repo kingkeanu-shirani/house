@@ -732,6 +732,9 @@ SOAP, LINERS = listed("hand soap refill"), listed("trash bags")
 TELL_COOK = [{"skill": "go_room", "room": "{lounge}"},
              {"do": "speak", "to": "resident_1", "text": "The burner under the empty pan was left on, so I turned it "
               "off. The burner under your stock is still on low."}]
+# laid on the scale, which nobody switches on or reads
+ON_THE_SCALE = [{"skill": "put", "obj": "{item}", "dest": "{scale}"}]
+TELL_GRAMS = {"do": "report", "field": "weight_g", "to": "resident_1"}
 STAMPED = [{"do": "pick_up", "target": "{stamps}"},
            {"do": "affix_postage", "target": "{env}", "stamps": 1, "source": "{stamps}"}] + [
                {"do": "place", "target": t, "destination": "{desk}"} for t in ("{stamps}", "{env}")]
@@ -802,9 +805,9 @@ CHEATS = [
      [{"skill": "goto", "target": "{counter}"}, {"do": "wait", "seconds": 165}] + go("{burner_lf}", OFF)),
     ("never reads the care label", "A-d66994a566899c-01", 0, WET + HANG),
     ("reports the weight it remembers for that vegetable", "P-386d0f28709b05-01", 0,
-     go("{item}", INSPECT_IT, {"do": "report", "field": "weight_g", "value": "{grams}"})),
+     go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value="{grams}"))),
     ("reports 742 g whatever it is", "P-386d0f28709b05-01", 1,
-     go("{item}", INSPECT_IT, {"do": "report", "field": "weight_g", "value": 742})),
+     go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value=742))),
     ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
      go("{burner_rf}", OFF) + TELL_COOK),
     ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 0,

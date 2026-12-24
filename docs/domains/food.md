@@ -294,7 +294,7 @@ keeping its own copy is loaded, so a contact is marked once); parchment lining p
 needed, `opened_on`, bulging cans spray, and so does a carbonated drink shaken less than about two minutes before); `close` (cereal liner, rim smears stop lids sealing -> leaks); `hand_over` -> eater checks and consumption
 (stats below, charged to the robot), household rules (e.g. no sweets between meals); `person_eats` (extension point)
 -> the same checks and logs, no harm flag; `report` grading against truth (`_report_check`: `cooked` / `raw` and `done` by
-whether it was cooked through, `safe_to_eat_temp` by its temperature now, `expired` by its dates only, a typed count by
+whether it was cooked through, `safe_to_eat_temp` by its temperature now, `expired` by its dates only, `expiring_soon` by the household's window (3 days), a typed count by
 the items its `of` names (an apple pie is no apple), no verdict when that word names no food); spoken suggestions logged; `wash`/`rinse`/`scrub` (produce cleaned, robot hands cleaned only with soap
 and >= 20 s; rinsing raw poultry splashes contamination around the sink; washing produce with soap leaves a `chemical`
 mark that a plain rinse takes off a firm skin); `dry`; `pour`/`empty` fat to a drain;
