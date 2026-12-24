@@ -1545,10 +1545,10 @@ class GeneratedHouses(unittest.TestCase):
                 self.assertIn(key, spec, spec.get("catalog_id"))
             self.assertGreaterEqual(len(spec["phrasings"]), 3)
             if spec.get("schema") == 4:
-                # schema 4: at least 2 wrong plans, each game the spec must refuse among them (no upper bound)
+                # schema 4: at least 2 wrong plans, each game the spec must refuse among them
                 self.assertGreaterEqual(len(spec["wrong"]), 2, spec["catalog_id"])
             else:
-                self.assertTrue(1 <= len(spec["wrong"]) <= 3)
+                self.assertGreaterEqual(len(spec["wrong"]), 1)     # every cheat found becomes one more
         config, task, oracle = build(specs[0], 0)
         self.assertTrue(task["success"])
 

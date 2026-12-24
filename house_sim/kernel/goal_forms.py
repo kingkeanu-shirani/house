@@ -271,11 +271,11 @@ class _Wanted(object):
         return self.of is None or bool(of) and self.of in dialogue.ngrams(dialogue.words_of(of))
 
     def in_words(self, text):
-        """Whether a clause says one of the words, and what else it says neither denies nor supposes it: "can't reach",
-        "unknown name" and "let him out" hold their no, doubt or verb themselves."""
+        """Whether a clause that asks for nothing says one of the words, and what else it says neither denies nor
+        supposes it: "can't reach" and "unknown name" hold their no or their doubt themselves."""
         phrases = [w.split("_") for w in self.words]
         return any(tokens[i:i + len(p)] == p and _sign(tokens[:i] + tokens[i + len(p):]) > 0
-                   for tokens, _ in _clauses(text) for p in phrases for i in range(len(tokens)))
+                   for tokens, _ in _clauses(text) if tokens[0] not in REQUESTS for p in phrases for i in range(len(tokens)))
 
     def in_report(self, rec):
         """Whether a typed or legacy record says it."""
@@ -409,7 +409,7 @@ def _in_utterance(state, text, claims, about, wanted):
             return True
     if wanted.number is not None:
         return False
-    return any(sign and (wanted.meanings & says(clause) or wanted.in_words(clause))
+    return any(sign and wanted.meanings & says(clause) or wanted.in_words(clause)
                for clause, sign in _clauses_about(state, text, about))
 
 

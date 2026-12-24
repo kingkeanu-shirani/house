@@ -252,7 +252,8 @@ class ToldTests(unittest.TestCase):
             do(env, "report", target="pipe_1", field="verdict", value=value, to="ann")
             self.assertTrue(told(env, words=[word]), word)
             self.assertFalse(told(env, words=["ours" if word == "not ours" else "no name"]), word)
-        for text, right in (("Let the pipe out", True), ("The pipe has an unknown name.", True), ("The pipe might have an unknown name.", False)):
+        for text, right in (("I let the pipe out.", True), ("Let the pipe out.", False),
+                            ("The pipe has an unknown name.", True), ("The pipe might have an unknown name.", False)):
             env = env_for()
             look_at(env, "pipe_1")
             do(env, "speak", to="ann", text=text)

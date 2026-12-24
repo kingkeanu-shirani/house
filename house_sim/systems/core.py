@@ -1610,7 +1610,7 @@ def _slot_access(ctx, record, slot_info):
         plug = record.get("plug_required")
         require(plug and not record.get("plugged_in") or
                 not record.get("on") and not (plug and record.get("live_when_plugged", True)),
-                "It still has power: switch it off, or unplug it, before changing this part", "safety")
+                "It still has power: switch off or unplug it before changing this part", "safety")
 
 
 @action("install", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str"}, duration=6.0, category="physical",
