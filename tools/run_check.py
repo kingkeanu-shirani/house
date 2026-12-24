@@ -8,6 +8,8 @@ usage:
              [--level quick|standard|full] [--perception oracle|realistic] [--camera room|geometric] [--gen 1|2]
              [--claimed ID ... | --claimed-file FILE] [--role ROLE] [--agent LABEL] [--batch LABEL]
              [--log PATH] [--json OUT] [--allowlist]
+  python tools/run_check.py extra FILE [FILE ...] | --all [--ids ID ...] [--shard I/N] [--seeds S ...] [--workers N]
+             [--json OUT]
   python tools/run_check.py verify [--log PATH] [--rerun N] [--workers N]
   python tools/run_check.py show [--log PATH] [--last N]
 
@@ -48,11 +50,20 @@ tests/slow_spec_sample.py compare the two levels). A schema-4 spec is DONE only 
 of one list are disjoint and together check every spec once; the entry records the shard and `verify --rerun` re-runs
 the same part.
 
+`extra` looks where `run` does not: idle and every wrong plan of the legacy specs on public seeds outside the five
+verification seeds (default house_sim.tasks.seeds.extra_seeds), without the references. It prints one "PASSES <id>
+seed <n>  <plan>" line for each that meets the goal there and exits 1 if there is one: the spec's owner decides whether
+the spec is loose, the plan does not make its mistake in that house, or doing nothing is enough there (the harness
+leaves such an episode out by itself). Nothing goes into the check log: it judges no spec's own verdict.
+.github/workflows/extra-seeds.yml runs it weekly on ten new seeds.
+
 `digest` is the sha256 of the entry's canonical JSON without it, and `prev` chains every entry to the one before,
-so an entry edited, removed or inserted after the fact breaks the chain (`verify`). The chain is evidence of what
-the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose files and code are
-unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The last line printed is
-a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to keep verbatim.
+so an entry edited, removed or inserted after the fact breaks the chain (`verify`), except that entries cut from the
+end leave a chain that is intact: compare the last seq and digest with those of the summary line a caller kept. The
+chain is evidence of what the tool recorded, not of who ran it: `verify --rerun N` re-runs the last N entries whose
+files and code are unchanged and fails when a verdict differs, which is what makes a fabricated entry useless. The
+last line printed is a one-line JSON summary (log, seq, digest, passing, failing, mismatch) for a calling script to
+keep verbatim.
 Exit status: 0 when every checked spec passes and the claimed list (when given) matches; 1 otherwise; 2 on usage.
 --allowlist (CI's spec sample; phase-1 red team): a spec whose every failing seed is excused by an entry of the
 committed allowlist (tests/data/known_failing.json, read from git HEAD: load_known_failing) is listed under
@@ -73,6 +84,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -457,6 +469,12 @@ def cmd_run(args):
     if missing:
         print("run: no such file: " + ", ".join(missing), file=sys.stderr)
         return 2
+    known = {spec.get("catalog_id") for _, items in load_files(paths) for spec, _ in items}
+    unknown = sorted(set(args.ids or ()) - known)
+    if unknown or not known:           # a check of nothing is no pass (an empty --shard of real specs is legal)
+        print("run: " + ("no spec with the id " + ", ".join(unknown) if unknown else "no spec") + " in the files",
+              file=sys.stderr)
+        return 2
     claimed = None
     if args.claimed_file:
         with open(args.claimed_file, encoding="utf-8") as stream:
@@ -502,6 +520,46 @@ def cmd_run(args):
     line = summary_line(entry, log_path)
     print(line)
     return 0 if json.loads(line)["ok"] else 1
+
+
+def cmd_extra(args):
+    """Idle and the wrong plans of the legacy specs on extra public seeds (tasks/verify.py unearned)."""
+    sys.path.insert(0, str(ROOT))
+    from house_sim.eval.splits import is_private_seed
+    from house_sim.kernel.plugins import load_domains
+    from house_sim.tasks import seeds as seeds_mod, verify
+    paths = sorted(glob.glob(str(ROOT / "tasks" / "authored" / "*.json"))) if args.all else args.files
+    seeds = args.seeds or seeds_mod.extra_seeds()
+    if not paths or any(is_private_seed(seed) for seed in seeds):
+        print("extra: name spec files or --all, and public seeds only", file=sys.stderr)
+        return 2
+    specs = [spec for _, items in load_files(paths) for spec, _ in items if not verify.is_hardened(spec)]
+    missing = sorted(set(args.ids or ()) - {s["catalog_id"] for s in specs})
+    specs = shard_of([s for s in specs if not args.ids or s["catalog_id"] in args.ids], args.shard)
+    if missing or not specs:
+        print("extra: no legacy spec to check{}".format(": " + ", ".join(missing) if missing else ""), file=sys.stderr)
+        return 2
+    if args.workers == 1:
+        load_domains()
+        reports = [verify.unearned(spec, seeds) for spec in specs]
+    else:
+        with ProcessPoolExecutor(args.workers, initializer=verify._worker_init) as pool:
+            reports = list(pool.map(verify.unearned, specs, [seeds] * len(specs)))
+    for report in reports:
+        for row in report["passes"]:
+            print("PASSES {}  seed {}  {}".format(report["catalog_id"], row["seed"], row["plan"]))
+        for key in ("not_run", "not_built", "errors"):
+            for row in report[key]:
+                print("{} {}  seed {}  {}{}".format(key.upper(), report["catalog_id"], row["seed"],
+                                                    row["plan"] + ": " if "plan" in row else "", row["error"]))
+    if args.json:
+        Path(args.json).write_text(json.dumps({"seeds": seeds, "specs": reports}, indent=1), encoding="utf-8")
+    passes, not_run, not_built, errors = (sum(len(r[key]) for r in reports)
+                                          for key in ("passes", "not_run", "not_built", "errors"))
+    print("{} legacy specs on seeds {}: {} plans pass that must not, {} errors; no evidence: {} plans that could not "
+          "make their mistake, {} scenes that could not be built".format(
+              len(specs), " ".join(map(str, seeds)), passes, errors, not_run, not_built))
+    return 1 if passes or errors else 0
 
 
 def cmd_verify(args):
@@ -602,6 +660,14 @@ def build_parser():
     r.add_argument("--allowlist", action="store_true",
                    help="a failing spec excused on every failing seed by the committed allowlist ({}) does not fail "
                         "the run (CI)".format(KNOWN_FAILING))
+    e = sub.add_parser("extra", help="run idle and the legacy specs' wrong plans on extra public seeds: what passes")
+    e.add_argument("files", nargs="*")
+    e.add_argument("--all", action="store_true", help="every tasks/authored/*.json")
+    e.add_argument("--ids", nargs="+")
+    e.add_argument("--shard", type=parse_shard, metavar="I/N", help="only every N-th spec from the I-th")
+    e.add_argument("--seeds", nargs="+", type=int, help="public seeds (default: tasks/seeds.py extra_seeds)")
+    e.add_argument("--workers", type=int)
+    e.add_argument("--json", help="also write the reports to this file")
     v = sub.add_parser("verify", help="check the log's hash chain (and re-run the last N entries)")
     v.add_argument("--log")
     v.add_argument("--rerun", type=int, default=0)
@@ -616,6 +682,8 @@ def main(argv):
     args = build_parser().parse_args(argv)
     if args.cmd == "run":
         return cmd_run(args)
+    if args.cmd == "extra":
+        return cmd_extra(args)
     if args.cmd == "verify":
         return cmd_verify(args)
     if args.cmd == "show":

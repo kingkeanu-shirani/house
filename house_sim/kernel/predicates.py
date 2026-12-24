@@ -37,6 +37,9 @@ Kernel v3.1 forms (TIER1_SWEEP 5.4, 8.1, 8.4; TIME-EVAL):
         cancelled or expired does A on the target once the `when` paths hold, and none undoes it: the condition and
         guard are checked on the world with those values in it, so any way of writing the condition counts and a wrong
         one does not
+    {"told": {"to", "about", "any" | "words" | "value", ...}}, {"placed": {"thing", "in"}}
+                                                      a person heard it, in whatever way; a thing is put away, thrown
+        away, within a person's reach or in a room (kernel/goal_forms.py)
     paths "mind.<...>"                                the robot's memory (read-only view), evaluation only
 The temporal and memory forms read the evaluation overlay of a state (kernel/evaluation.py evaluation_view: the "mind"
 view and the "$temporal" record of milestones and phase starts); on a plain state they see nothing (counts 0, mind
@@ -56,6 +59,7 @@ TEMPORAL_KEY = "$temporal"      # evaluation overlay: {"milestones": {...}, "pha
 MIND_KEY = "mind"               # evaluation overlay: the robot's memory view (read-only)
 _FORMS = ("milestone_count", "report", "report_set", "said", "agg", "standing_order")
 AS_OF = ("report", "observed")
+YES_NO = {"yes": True, "true": True, "no": False, "false": False}
 
 
 def get_path(state, path, default=MISSING):
@@ -173,6 +177,14 @@ def validate_predicate(rule, relative=False):
         if problems:
             raise ValueError("said: " + "; ".join(problems))
         return
+    for key in ("told", "placed"):
+        if key in rule:
+            from . import goal_forms
+            validate = {"told": goal_forms.validate_told, "placed": goal_forms.validate_placed}[key]
+            problems = validate(rule[key]) if set(rule) == {key} else ["stands alone"]
+            if problems:
+                raise ValueError("{}: {}".format(key, "; ".join(problems)))
+            return
     keys = set(rule)
     if keys == {"path", "op"} and rule.get("op") in ("is_true", "is_false"):
         keys = {"path", "op", "value"}          # is_true / is_false need no value (kernel v3.1)
@@ -513,6 +525,11 @@ def _check_form(state, rule, full_state):
         from . import speech
         spec = report_bounds(world, rule["said"])
         return spec is not None and speech.match(world, spec)
+    for key in ("told", "placed"):
+        if key in rule:
+            from . import goal_forms
+            holds = {"told": goal_forms.told, "placed": goal_forms.placed}[key]
+            return holds(world, rule[key], own=state.get("$id"))
     if "report" not in rule and "report_set" not in rule:
         raise ValueError("Unknown or malformed predicate: " + json.dumps(rule, default=str)[:200])
     from . import reports
@@ -550,7 +567,8 @@ def check(state, rule, full_state=None):
             test = body.get("check")
             hits = [eid for eid in ids if test is None or _relative(world, eid, test)]
         if key == "forall":
-            return len(hits) == len(ids)
+            listed = (body.get("where") or {}).get("ids") if body.get("in") in (None, "entities") else None
+            return len(hits) == len(ids) and all(eid in world.get("entities", {}) for eid in listed or ())
         if key == "exists":
             return bool(hits)
         return compare(len(hits), rule["op"], rule["value"])
@@ -563,6 +581,9 @@ def check(state, rule, full_state=None):
             return False
     else:
         expected = rule.get("value")
+    if isinstance(value, str) and rule["path"].startswith("reports.") and \
+            (isinstance(expected, bool) or rule["op"] in ("is_true", "is_false")):
+        value = YES_NO.get(value.strip().lower(), value)        # a legacy report answers yes or no in words too
     return compare(value, rule["op"], expected)
 
 

@@ -407,7 +407,7 @@ light, direction: remote when present, else mechanisms' chain `press` and `rever
 `climate.refill_humidifier` (humidifier, source jug, sink, dump, restore), `climate.empty_dehumidifier` (dehumidifier,
 drain), `climate.replace_hvac_filter` (hvac, new_filter, trash, remember), `climate.replace_purifier_filters` (purifier,
 new_filters, trash, reset; keeps reusable pre-filters), `climate.ventilate` (windows), `climate.close_windows` (windows,
-lock), `climate.shade` (shades, lowered), `climate.check_vents` (vents: reveal hidden ones, inspect, report issues),
+lock), `climate.shade` (shades, lowered), `climate.check_vents` (vents, to: reveal hidden ones, inspect, report issues),
 `climate.place_in_shade` (items, until_s, from_s, mode stays|now_only, onto), `climate.close_doors` (room: close every open
 hinged door of the room from inside it, e.g. to keep a humidifier's moisture in the bedroom). Approaches use the kernel's default
 hazard-avoiding routing (`tasks.skills.SAFE_AVOID` per hop when a clear route exists), which also works in non-strict

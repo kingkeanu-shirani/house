@@ -176,6 +176,10 @@ class LiftTests(CoreTestCase):
         self.assertEqual(limp.world.s["stats"].get("overload_attempts", 0), 0)    # the limp derate is no overload
         self.ok(limp, "pick_up", "tub")
         self.assertEqual(ent(limp, "tub")["held_hand"], "both")
+        for battery in (100.0, 4.0):                    # weak legs: charging would not help
+            weak = make({"battery": battery, "fault_state": {"legs_weak": {"kind": "legs_weak"}}},
+                        entities={"drum": thing("drum", 11.0, [0.4, 0.4, 0.4])})
+            self.check(weak, {"action": "pick_up", "target": "drum"}, body.WEAK_LEGS_LIFT_TEXT, "capability")
 
     def test_the_total_carry_counts_what_the_other_hand_holds(self):
         things = {"tote": held("tote", "right", mass_kg=8.0, size_m=[0.4, 0.3, 0.3]),
@@ -221,6 +225,28 @@ class LiftTests(CoreTestCase):
         self.ok(latent, "pick_up", "pot")                             # now known: the left hand takes it
         self.assertEqual(ent(latent, "pot")["held_hand"], "left")
         self.assertEqual(latent.world.s["stats"]["overload_attempts"], 1)
+
+
+# ----------------------------------------------------------------------
+# overhead reach by posture
+
+class ReachTests(CoreTestCase):
+    def test_a_lowered_robot_reaches_as_much_less_high_as_its_eyes_drop(self):
+        for posture, limit in (("standing", 1.85), ("crouch", 1.30), ("kneel", 0.95)):
+            for height in (limit - 0.05, limit + 0.05):
+                env = make(entities={"jar": thing("jar", 0.4, [0.09, 0.09, 0.1], z=height)})
+                if posture != "standing":
+                    self.ok(env, posture)
+                if height < limit:
+                    self.ok(env, "pick_up", "jar")
+                else:
+                    self.check(env, {"action": "pick_up", "target": "jar"},
+                               "Too high to reach safely; use a step stool, ladder or reacher"
+                               if posture == "standing" else "Too high from down here; stand up first",
+                               "capability" if posture == "standing" else "precondition")
+                    if posture != "standing":
+                        self.ok(env, "stand")
+                        self.ok(env, "pick_up", "jar")
 
 
 # ----------------------------------------------------------------------

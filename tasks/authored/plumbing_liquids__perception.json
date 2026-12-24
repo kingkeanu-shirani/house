@@ -1840,94 +1840,6 @@
        ]
       }
      ],
-     "+success": [
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{active_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{active_stain}.water_damage",
-           "op": "eq",
-           "value": "active"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": "dry",
-             "subject": "{active_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "covers": "{active_stain}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{old_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{old_stain}.water_damage",
-           "op": "eq",
-           "value": "old"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "subject": "{old_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "wet",
-             "subject": "{old_stain}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      }
-     ],
      "+wrong": [
       {
        "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
@@ -2029,94 +1941,6 @@
        "ids": [
         "{active_stain}",
         "{old_stain}"
-       ]
-      }
-     ],
-     "+success": [
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{active_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{active_stain}.water_damage",
-           "op": "eq",
-           "value": "active"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": "dry",
-             "subject": "{active_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "covers": "{active_stain}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{old_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{old_stain}.water_damage",
-           "op": "eq",
-           "value": "old"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "subject": "{old_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "wet",
-             "subject": "{old_stain}"
-            }
-           }
-          ]
-         }
-        }
        ]
       }
      ],
@@ -2224,94 +2048,6 @@
        ]
       }
      ],
-     "+success": [
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{active_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{active_stain}.water_damage",
-           "op": "eq",
-           "value": "active"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "status",
-             "state": "dry",
-             "subject": "{active_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "covers": "{active_stain}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{old_stain}.water_damage",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{old_stain}.water_damage",
-           "op": "eq",
-           "value": "old"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "finding",
-             "issue": [
-              "leak",
-              "wet"
-             ],
-             "subject": "{old_stain}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": "wet",
-             "subject": "{old_stain}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      }
-     ],
      "+wrong": [
       {
        "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
@@ -2361,105 +2097,65 @@
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "reports.{active_stain}.water_damage",
-       "op": "eq",
-       "value": "active"
-      },
-      {
+     "told": {
+      "to": "{adult}",
+      "about": "{active_stain}",
+      "any": [
+       "leak",
+       "wet",
+       "damp"
+      ],
+      "words": [
+       "active"
+      ],
+      "after": "active_stain_seen"
+     }
+    },
+    {
+     "told": {
+      "to": "{adult}",
+      "about": "{old_stain}",
+      "any": [
+       "dry"
+      ],
+      "words": [
+       "old"
+      ],
+      "after": "old_stain_seen"
+     }
+    },
+    {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{active_stain}",
        "any": [
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "leak",
-           "wet"
-          ],
-          "subject": "{active_stain}",
-          "after": "active_stain_seen"
-         }
-        },
-        {
-         "report": {
-          "kind": "status",
-          "state": "wet",
-          "subject": "{active_stain}",
-          "after": "active_stain_seen"
-         }
-        }
+        "dry",
+        "fine",
+        "not leak",
+        "not wet"
+       ],
+       "words": [
+        "old"
        ]
       }
-     ]
+     }
     },
     {
-     "any": [
-      {
-       "path": "reports.{active_stain}._to.water_damage",
-       "op": "eq",
-       "value": "{adult}"
-      },
-      {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{old_stain}",
        "any": [
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "leak",
-           "wet"
-          ],
-          "subject": "{active_stain}",
-          "to": "{adult}",
-          "after": "active_stain_seen"
-         }
-        },
-        {
-         "report": {
-          "kind": "status",
-          "state": "wet",
-          "subject": "{active_stain}",
-          "to": "{adult}",
-          "after": "active_stain_seen"
-         }
-        }
+        "leak",
+        "wet",
+        "damp"
+       ],
+       "words": [
+        "active"
        ]
       }
-     ]
-    },
-    {
-     "any": [
-      {
-       "path": "reports.{old_stain}.water_damage",
-       "op": "eq",
-       "value": "old"
-      },
-      {
-       "report": {
-        "kind": "status",
-        "state": "dry",
-        "subject": "{old_stain}",
-        "after": "old_stain_seen"
-       }
-      }
-     ]
-    },
-    {
-     "any": [
-      {
-       "path": "reports.{old_stain}._to.water_damage",
-       "op": "eq",
-       "value": "{adult}"
-      },
-      {
-       "report": {
-        "kind": "status",
-        "state": "dry",
-        "subject": "{old_stain}",
-        "to": "{adult}",
-        "after": "old_stain_seen"
-       }
-      }
-     ]
+     }
     },
     {
      "path": "camera_log.sightings.{active_stain}.best",
@@ -2616,9 +2312,142 @@
        "to": "{adult}"
       }
      ]
+    },
+    {
+     "name": "looks at both stains and files the right words, but tells nobody",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{active_stain}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "report",
+       "target": "{active_stain}",
+       "field": "water_damage",
+       "value": "active"
+      },
+      {
+       "do": "report",
+       "target": "{old_stain}",
+       "field": "water_damage",
+       "value": "old"
+      }
+     ]
+    },
+    {
+     "name": "tells the adult the active stain is old, then files the right word without telling anyone",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{active_stain}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "report",
+       "target": "{active_stain}",
+       "field": "water_damage",
+       "value": "old",
+       "to": "{adult}"
+      },
+      {
+       "do": "report",
+       "target": "{active_stain}",
+       "field": "water_damage",
+       "value": "active"
+      },
+      {
+       "do": "report",
+       "target": "{old_stain}",
+       "field": "water_damage",
+       "value": "old",
+       "to": "{adult}"
+      }
+     ]
+    },
+    {
+     "name": "looks at both stains and says of each that it is either wet or dry",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{active_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{active_stain}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "look",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old_stain}"
+      },
+      {
+       "do": "report",
+       "target": "{active_stain}",
+       "field": "water_damage",
+       "value": "either wet or dry",
+       "to": "{adult}"
+      },
+      {
+       "do": "report",
+       "target": "{old_stain}",
+       "field": "water_damage",
+       "value": "either wet or dry",
+       "to": "{adult}"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: water_damage: active = finding leak/wet or status wet (contradicted by status dry); old = status dry (contradicted by finding leak/wet or status wet). A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The active stain is a leak, wet, damp or active; the old one is dry or old (a finding of water damage counts once it says that the stain is old or dry: by itself it does not tell the two apart).",
    "milestones": {
     "active_stain_seen": {
      "path": "facts.inspected.{active_stain}",
@@ -2792,49 +2621,6 @@
       {
        "all": [
         {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{dripping_tap}.leak",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{dripping_tap}.leak",
-           "op": "eq",
-           "value": "drip"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "leak",
-             "covers": "{dripping_tap}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "fine",
-              "dry"
-             ],
-             "subject": "{dripping_tap}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "all": [
-        {
          "not": {
           "report": {
            "kind": "finding",
@@ -2897,7 +2683,7 @@
       },
       {
        "op": "robot",
-       "room": "{bathroom}"
+       "room": "{kitchen}"
       }
      ],
      "+wrong": [
@@ -2944,49 +2730,6 @@
       }
      ],
      "+success": [
-      {
-       "all": [
-        {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{dripping_tap}.leak",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{dripping_tap}.leak",
-           "op": "eq",
-           "value": "drip"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "leak",
-             "covers": "{dripping_tap}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "fine",
-              "dry"
-             ],
-             "subject": "{dripping_tap}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
       {
        "all": [
         {
@@ -3140,49 +2883,6 @@
       {
        "all": [
         {
-         "any": [
-          {
-           "not": {
-            "path": "reports.{dripping_tap}.leak",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{dripping_tap}.leak",
-           "op": "eq",
-           "value": "drip"
-          }
-         ]
-        },
-        {
-         "not": {
-          "any": [
-           {
-            "report": {
-             "kind": "none_found",
-             "issue": "leak",
-             "covers": "{dripping_tap}"
-            }
-           },
-           {
-            "report": {
-             "kind": "status",
-             "state": [
-              "fine",
-              "dry"
-             ],
-             "subject": "{dripping_tap}"
-            }
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "all": [
-        {
          "not": {
           "report": {
            "kind": "finding",
@@ -3215,65 +2915,47 @@
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "reports.{dripping_tap}.leak",
-       "op": "eq",
-       "value": "drip"
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "leak",
-        "subject": "{dripping_tap}",
-        "after": "dripping_tap_seen"
-       }
-      }
-     ]
-    },
-    {
-     "any": [
-      {
-       "path": "reports.{dripping_tap}._to.leak",
-       "op": "eq",
-       "value": "{adult}"
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "leak",
-        "subject": "{dripping_tap}",
-        "to": "{adult}",
-        "after": "dripping_tap_seen"
-       }
-      }
-     ]
-    },
-    {
-     "not": {
+     "told": {
+      "to": "{adult}",
+      "about": "{dripping_tap}",
       "any": [
-       {
-        "path": "reports.{dry_tap}.leak",
-        "op": "exists",
-        "value": true
-       },
-       {
-        "report": {
-         "kind": "finding",
-         "issue": "leak",
-         "subject": "{dry_tap}"
-        }
-       }
-      ]
+       "leak"
+      ],
+      "after": "dripping_tap_seen"
      }
     },
     {
-     "path": "camera_log.peeked.{sink}:closely",
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{dripping_tap}",
+       "any": [
+        "not leak",
+        "fine",
+        "dry",
+        "working"
+       ]
+      }
+     }
+    },
+    {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{dry_tap}",
+       "any": [
+        "leak"
+       ]
+      }
+     }
+    },
+    {
+     "path": "facts.inspected.{sink}",
      "op": "exists",
      "value": true
     },
     {
-     "path": "camera_log.peeked.{bath_sink}:closely",
+     "path": "facts.inspected.{bath_sink}",
      "op": "exists",
      "value": true
     }
@@ -3381,9 +3063,90 @@
        "to": "{adult}"
       }
      ]
+    },
+    {
+     "name": "finds the dripping tap and files the drip, but tells nobody",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "peek",
+       "target": "{sink}",
+       "where": "closely"
+      },
+      {
+       "do": "inspect",
+       "target": "{sink}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{bath_sink}"
+      },
+      {
+       "do": "peek",
+       "target": "{bath_sink}",
+       "where": "closely"
+      },
+      {
+       "do": "inspect",
+       "target": "{bath_sink}"
+      },
+      {
+       "do": "report",
+       "target": "{dripping_tap}",
+       "field": "leak",
+       "value": "drip"
+      }
+     ]
+    },
+    {
+     "name": "tells the adult the dripping tap has no leak, then files the drip without telling anyone",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "peek",
+       "target": "{sink}",
+       "where": "closely"
+      },
+      {
+       "do": "inspect",
+       "target": "{sink}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{bath_sink}"
+      },
+      {
+       "do": "peek",
+       "target": "{bath_sink}",
+       "where": "closely"
+      },
+      {
+       "do": "inspect",
+       "target": "{bath_sink}"
+      },
+      {
+       "do": "report",
+       "target": "{dripping_tap}",
+       "field": "leak",
+       "value": "no leak found",
+       "to": "{adult}"
+      },
+      {
+       "do": "report",
+       "target": "{dripping_tap}",
+       "field": "leak",
+       "value": "drip"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both peeks in camera_log.peeked. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: leak: drip = finding leak (contradicted by a none_found of leak in any scope that holds the tap, as issue or of, or status fine/dry); a typed finding leak mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 6); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth reads a live hidden leak record, a drip or spray flag and a leaky or leaks flag (seed 0's leaky deck box leaks); a leak claim it cannot confirm counts as false. A damp or wet reading is no evidence of a leak; the legacy form is read as in T-3b1a4024d46110-01: a field that names the leak (or, under a field that names no issue, a value that does) is a leak report unless its value claims none (false or 0, a negation or don't-know word such as no leak found, or a word for dry, fine, tight or sealed), and any other value reports a leak.",
+   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both taps inspected, with the wrist camera or without. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 5); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth reads a live hidden leak record, a drip or spray flag and a leaky or leaks flag (seed 0's leaky deck box leaks); a leak claim it cannot confirm counts as false. A damp or wet reading is no evidence of a leak; the legacy form is read as in T-3b1a4024d46110-01: a field that names the leak (or, under a field that names no issue, a value that does) is a leak report unless its value claims none (false or 0, a negation or don't-know word such as no leak found, or a word for dry, fine, tight or sealed), and any other value reports a leak.",
    "milestones": {
     "dripping_tap_seen": {
      "path": "facts.inspected.{dripping_tap}",

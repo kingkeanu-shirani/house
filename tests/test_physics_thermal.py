@@ -557,6 +557,41 @@ class ThermalStepTests(PhysTest):
         # amortized over the four 30 s substeps of its 120 s period
         wall_clock_bound(self, step_ms / 4, 1.5, "amortized thermal step (ms)")
 
+    def test_on_top_of_a_unit_is_outside_it(self):
+        """A dish left on top of a closed fridge, freezer or cooler stands in room air, not in the unit's; a grill
+        grate or a hot plate (no container) still heats what is on it."""
+        def units():
+            box = {"accepts_items": True, "container": True, "openable": True, "open": False}
+            return world({"fridge": item("kitchen", pos=[0, 0], internal_temp_c=4.0, **box),
+                          "cooler": item("kitchen", pos=[1, 0], insulated=True, temperature_c=2.0, **box),
+                          "grill": item("kitchen", pos=[2, 0], internal_temp_c=200.0, accepts_items=True, surface=True),
+                          "lunch": item("fridge", relation="in", temperature_c=4.0, **box),
+                          "on_fridge": item("fridge", temperature_c=60.0),
+                          "in_fridge": item("fridge", relation="in", temperature_c=60.0),
+                          "gasket": item("fridge", relation="part", temperature_c=60.0),
+                          "on_cooler": item("cooler", temperature_c=60.0),
+                          "in_cooler": item("cooler", relation="in", temperature_c=60.0),
+                          "steak": item("grill", temperature_c=5.0),
+                          "on_lunch": item("lunch", temperature_c=60.0)})    # on a lunch box that is in the fridge
+        w = units()
+        ambient = {eid: physics.ambient(w.s, eid)[0] for eid in w.s["entities"]}
+        self.assertEqual({k: ambient[k] for k in ("on_fridge", "in_fridge", "gasket", "on_cooler", "in_cooler", "steak",
+                                                  "on_lunch")},
+                         {"on_fridge": 21.0, "in_fridge": 4.0, "gasket": 4.0, "on_cooler": 21.0, "in_cooler": 2.0,
+                          "steak": 200.0, "on_lunch": 4.0})
+        legacy = units()
+        for tick in range(200):
+            physics.thermal_system(legacy, 120.0, tick)
+            thermal.thermal_step(w, 120.0, tick)
+        self.assertEqual(legacy.s, w.s)
+        self.assertAlmostEqual(w.s["entities"]["on_fridge"]["temperature_c"], 21.0, delta=0.1)
+        self.assertAlmostEqual(w.s["entities"]["in_fridge"]["temperature_c"], 4.0, delta=0.1)
+        oven = world({"oven": item("kitchen", pos=[0, 0], internal_temp_c=220.0, container=True),
+                      "top": item("oven", material="glass", temperature_c=4.0),
+                      "rack": item("oven", relation="in", material="glass", temperature_c=4.0)})
+        self.assertIsNone(thermal.shock_exposure(oven.s, "top"))
+        self.assertEqual(thermal.shock_exposure(oven.s, "rack"), (220.0, 0.5))
+
     def test_owned_entities_and_the_quiet_writer(self):
         w = world({"pot": item("kitchen", pos=[0, 0], temperature_c=90.0, thermal_owner="food"),
                    "cup": item("kitchen", pos=[1, 0], temperature_c=90.0)})
@@ -577,8 +612,7 @@ class ThermalStepTests(PhysTest):
                                    container=True),
                    "bottle": jar("freezer", 0.5, temperature_c=3.0, lid_on=False),
                    "crayon": item("kitchen", pos=[1, 0], material="wax", temperature_c=48.0),
-                   "radiator": item("kitchen", pos=[2, 0], internal_temp_c=70.0, accepts_items=True,
-                                    container=True)})
+                   "radiator": item("kitchen", pos=[2, 0], internal_temp_c=70.0, accepts_items=True)})
         w.s["entities"]["crayon"]["location"] = "radiator"
         thermal.thermal_step(w, 600.0, 0)
         self.assertEqual(w.s["entities"]["bottle"]["temperature_c"], 0.0)

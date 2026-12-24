@@ -26,12 +26,12 @@ from house_sim.generator.place import Placer
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.predicates import digest
+from house_sim.kernel.predicates import check, digest, root_room
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks import setup as setup_mod
-from house_sim.tasks.runner import build
+from house_sim.tasks.runner import build, make_env, run_plan
 from house_sim.tasks.setup import apply_setup, audit_diff
-from house_sim.tasks.spec import choose_variant, expand, schema_of
+from house_sim.tasks.spec import choose_variant, expand, schema_of, variant_index
 
 ROOT = Path(__file__).resolve().parents[1]
 CID = "T-wp9random-01"
@@ -267,8 +267,8 @@ class SampleRolesTests(unittest.TestCase):
 
 
 class PlacerOrderTests(unittest.TestCase):
-    def test_order_permutes_only_in_shuffle_mode(self):
-        for shuffle in (False, True):
+    def test_order_permutes_in_every_setup_and_never_in_generation(self):
+        for shuffle in (False, True):       # False with no stream of its own: the generator's Placer
             rng = random.Random(3)
             placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng, shuffle=shuffle)
             state = rng.getstate()
@@ -277,8 +277,15 @@ class PlacerOrderTests(unittest.TestCase):
                 self.assertNotEqual(rng.getstate(), state)
                 self.assertEqual(sorted(out), list(range(8)))
             else:
-                self.assertEqual(rng.getstate(), state)      # legacy setups draw nothing more
+                self.assertEqual(rng.getstate(), state)      # generated houses draw nothing more
                 self.assertEqual(out, list(range(8)))
+        rng = random.Random(3)
+        state = rng.getstate()
+        placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng, order_rng=random.Random(1))
+        out = placer.order(range(8))
+        self.assertEqual(rng.getstate(), state)              # nor does an older setup, from the stream it shares
+        self.assertEqual(sorted(out), list(range(8)))
+        self.assertNotEqual(out, list(range(8)))
         rng = random.Random(3)
         placer = Placer(copy.deepcopy(EMPTY), default_registry(), rng)
         self.assertEqual(sorted(placer.permutation("abcd")), list("abcd"))
@@ -289,6 +296,173 @@ class PlacerOrderTests(unittest.TestCase):
             spec = {"catalog_id": CID} if schema is None else {"catalog_id": CID, "schema": schema}
             ctx = setup_mod.SetupCtx(copy.deepcopy(EMPTY), default_registry(), random.Random(0), 0, spec)
             self.assertEqual(ctx.placer.shuffle, expected, schema)
+
+    def test_look_alikes_change_places_in_every_schema(self):
+        """A socket number, a tray's place in the row and the sock next to a sock gave the answer away on every seed of
+        a legacy spec (wave 2: H109, H353, H464, D174, D228)."""
+        for schema in (2, 3, 4):
+            seen = set()
+            for seed in range(24):
+                ctx = setup_mod.SetupCtx(copy.deepcopy(EMPTY), default_registry(), random.Random(seed), seed,
+                                         {"catalog_id": CID, "schema": schema})
+                seen.add(tuple(ctx.placer.order(["lamp", "fridge", "heater"])))
+            self.assertEqual(len(seen), 6, schema)
+
+
+class TwinTests(_House):
+    """One thing answers to the request: the house's own second one leaves (red team: two bicycles with soft tires,
+    two armchairs, two kitchen cans, and only the one the setup added was scored)."""
+
+    def scene(self, instruction, ops=(), **props):
+        config = copy.deepcopy(self.house)
+        spec = {"catalog_id": CID, "instruction": instruction,
+                "success": [{"path": "entities.{can}.fill_level", "op": "lte", "value": 0.0}]}
+        ops = KITCHEN + list(ops) + [{"op": "spawn", "var": "can", "type": "kitchen_trash_can", "floor": "{k}",
+                                      "props": props}]
+        bindings = apply_setup(config, ops, default_registry(), 0, spec)
+        own = [e for e in self.cans if e in config["entities"]]
+        self.assertIn(bindings["can"], config["entities"])
+        return own, bindings.get("_twins"), config
+
+    def setUp(self):
+        if enabled_domains() is not None:
+            self.skipTest("cans and alarms belong to domains (HOUSE_SIM_DOMAINS is set)")
+        self.cans = sorted(e for e, r in self.house["entities"].items() if r["type"] == "kitchen_trash_can")
+        self.assertEqual(len(self.cans), 1)
+
+    def test_the_second_one_leaves_with_what_is_in_it(self):
+        own, left, config = self.scene("Empty the trash can.")
+        self.assertEqual((own, left), ([], None))
+        self.assertEqual(self.scene("Empty the trash can.", label="the trash can")[:2], ([], None))
+        self.assertFalse([e for e, r in config["entities"].items() if r.get("location") in self.cans])
+
+    def test_it_stays_when_the_words_tell_them_apart_or_mean_no_single_one(self):
+        for words, props in (("Empty the steel can.", {"label": "steel can"}), ("Empty the trash cans.", {}),
+                             ("Tidy up.", {}), ("Can you tidy up?", {})):
+            self.assertEqual(self.scene(words, **props)[:2], (self.cans, None), words)
+
+    def test_it_stays_when_the_setup_uses_it(self):
+        find = {"op": "find", "var": "other", "type": "kitchen_trash_can", "room": "{k}"}
+        self.assertEqual(self.scene("Empty the trash can.", [find])[:2], (self.cans, None))
+
+    def test_one_that_something_refers_to_stays_and_is_reported(self):
+        own, left, _ = self.scene("Empty the trash can.", [{"op": "metadata", "note": self.cans[0]}])
+        self.assertEqual(own, self.cans)
+        self.assertEqual(len(left), 1)
+        self.assertIn(self.cans[0], left[0])
+
+    def test_one_put_away_or_in_another_room_stays(self):
+        shut = {"op": "spawn", "var": "box", "type": "cabinet", "furniture": "{k}", "props": {"open": False}}
+        away = {"op": "move", "target": self.cans[0], "to": "{box}", "relation": "in"}
+        self.assertEqual(self.scene("Empty the trash can.", [shut, away])[:2], (self.cans, None))
+        out = [{"op": "room", "var": "b", "type": "living_room"}, {"op": "move", "target": self.cans[0], "to": "{b}"}]
+        self.assertEqual(self.scene("Empty the trash can.", out)[:2], (self.cans, None))
+        self.assertEqual(self.scene("Empty the trash can in the kitchen.", out)[:2], (self.cans, None))
+
+    def test_an_alarm_leaves_with_its_base_and_a_room_name_shared_by_two_rooms_tells_nothing(self):
+        config = generate_house(41)
+        halls = sorted(r for r, v in config["rooms"].items() if v["type"] == "hallway")
+        spec = {"catalog_id": CID, "instruction": "Test the smoke alarm in the hallway.",
+                "success": [{"path": "entities.{new}.tested", "op": "is_true", "value": True}]}
+
+        def alarms():
+            return {e: root_room(config, e) for e, r in config["entities"].items() if r["type"][:11] == "smoke_alarm"}
+        before = alarms()
+        self.assertTrue(set(before.values()) & set(halls))
+        bindings = apply_setup(config, [{"op": "bind", "var": "h", "value": halls[0]}, {
+            "op": "helper", "name": "electrical.detector", "args": {"room": "{h}", "var": "new"}}],
+            default_registry(), 0, spec)
+        after = alarms()
+        self.assertEqual([e for e, rid in after.items() if rid in halls], [bindings["new"]])
+        self.assertEqual({e for e, rid in before.items() if rid not in halls}, set(after) - {bindings["new"]})
+        held = {r.get("location") for r in config["entities"].values()}
+        self.assertEqual({e for e, r in config["entities"].items() if r.get("category") == "detector_base"} - held, set())
+
+
+def authored():
+    return {s["catalog_id"]: s for f in sorted((ROOT / "tasks" / "authored").glob("*.json"))
+            for s in json.loads(f.read_text(encoding="utf-8"))["specs"]}
+
+
+@unittest.skipIf(enabled_domains() is not None, "the authored specs need every domain (HOUSE_SIM_DOMAINS is set)")
+class SecondThingSpecTests(unittest.TestCase):
+    """Where the house has a second thing that serves the request as well, the goal takes it, the words name the one
+    that is meant, or it is not there (red team U21, U74, U171, U68, U281, D34, D71)."""
+
+    def test_any_bin_that_a_household_would_use_ends_the_job(self):
+        both = ("kitchen_trash_can", "trash_cart")
+        for cid, item, props, kinds in (("T-a31f35962e30bd-01", "old_filter", None, both),
+                                        ("T-79a861877a2a67-01", "pet_waste_bag", {"tied": True}, both[1:]),
+                                        ("X-bc4e8d373e62c5-01", "sharps_bundle", {}, both)):
+            for seed in (0, 41):
+                config, task, oracle = build(authored()[cid], seed)
+                bound, things = oracle["bindings"], config["entities"]
+                thing = bound.get(item) or "the_waste"
+                if props is not None:
+                    things[thing] = default_registry().make(item, "nowhere", **props)
+                about = [p for p in task["success"] if item in json.dumps(p) or thing + ".location" in json.dumps(p)]
+                self.assertTrue(about, cid)
+                basket = next(e for e in sorted(things) if things[e]["type"] == "bathroom_wastebasket")
+                state = dict(config, time_s=0.0)
+                for place in sorted(e for e in things if things[e]["type"] in kinds):
+                    things[thing]["location"] = place
+                    self.assertTrue(all(check(state, p) for p in about), (cid, seed, place))
+                things[thing]["location"] = basket
+                self.assertFalse(all(check(state, p) for p in about), (cid, seed))
+
+    def test_the_words_have_one_answer(self):
+        for seed in (0, 1, 41, 97):
+            config, _, oracle = build(authored()["T-0bd75d2bb80aab-01"], seed)
+            self.assertEqual([e for e, r in config["entities"].items() if "thermostat" in r["label"]],
+                             [oracle["bindings"]["device"]], seed)
+            config, _, oracle = build(authored()["T-8fb945d433137c-01"], seed)
+            tables = oracle["bindings"]["tables"]
+            self.assertIn(oracle["bindings"]["table"], tables)
+            self.assertFalse([e for e in tables if "table" not in config["entities"][e]["label"]], seed)
+            _, task, oracle = build(authored()["T-137adae610695d-01"], seed)
+            self.assertIn("wall oven", task["instruction"])
+            self.assertNotIn("_twins", oracle["bindings"])
+
+    def test_who_asks_whose_it_is_does_not_know(self):
+        spec = authored()["T-c072906a11f55c-01"]
+        for seed in range(12):
+            if variant_index(spec["catalog_id"], seed, len(spec["variants"])) == 1:
+                _, task, oracle = build(spec, seed)
+                self.assertEqual(task["request"]["from"], "guest_1")
+                self.assertNotEqual(oracle["bindings"]["ask_target"], "guest_1")
+
+    def test_every_curtain_of_the_bedroom_has_to_be_shut(self):
+        spec = authored()["T-dd192c914c2116-01"]
+        one = [{"skill": "mechanisms.draw_curtains", "curtain": "{covering}", "closed": True}]
+        for plan, done in ((spec["reference"], True), (one, False)):
+            config, task, oracle = build(spec, 0)
+            env = make_env(config, task, 0)
+            self.assertGreater(len(oracle["bindings"]["curtains"]), 1)
+            run_plan(env, plan, oracle["bindings"], strict=True)
+            self.assertEqual(env.evaluate()["success"], done)
+
+
+class PremiseTests(unittest.TestCase):
+    """What a request or a variant says is missing, or is there once, is so in the generated house too."""
+
+    # catalog id: (type, the variants whose story is "there is none", what any other build holds)
+    STOCK = {"T-2b7563797edbfd-01": ("screwdriver_phillips_2", {1: 1}, 2),
+             "T-8181b198c09f12-01": ("silicone_spray", {1: 0}, None),
+             "T-92f2736b7f949c-01": ("dish_soap", {1: 0}, None), "T-1df40780f5ddf2-01": ("hen_egg", {}, 4),
+             "T-a03bc04a3a311c-01": ("hen_egg", {}, 4), "T-9f83cbcee53083-01": ("adhesive_hook_medium", {}, 1),
+             "T-902505feb41f4e-01": ("stick_vacuum", {}, 1)}
+
+    def test_the_house_holds_no_stock_that_the_story_denies(self):
+        if enabled_domains() is not None:
+            self.skipTest("the authored specs need every domain (HOUSE_SIM_DOMAINS is set)")
+        specs = authored()
+        for cid, (kind, none, others) in sorted(self.STOCK.items()):
+            for seed in (0, 1, 13):                  # 13: a house with a silicone spray of its own
+                config, _, _ = build(specs[cid], seed)
+                index = variant_index(cid, seed, len(specs[cid].get("variants") or [1]))
+                want = none.get(index, others)
+                if want is not None:
+                    self.assertEqual(sum(r["type"] == kind for r in config["entities"].values()), want, (cid, seed))
 
 
 class ArrangeTests(_House):
@@ -413,34 +587,31 @@ class SpawnOrderTests(_House):
             ids[b["b_1"]] = ids.get(b["b_1"], 0) + 1
         return counts, ids
 
-    def test_schema_4_roles_land_at_random_ranks_on_a_surface(self):
+    def test_roles_land_at_random_ranks_on_a_surface(self):
         def by_x(config, members, role):
             return sorted(members, key=lambda e: config["entities"][e]["spos"]).index(role)
-        counts, ids = self.ranks(4, {"on": "{counter}"}, by_x)
-        for rank in range(3):
-            self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), counts)
-        self.assertEqual(len(ids), 3)
-        counts, ids = self.ranks(3, {"on": "{counter}"}, by_x)
-        self.assertEqual(len(counts), 1)                            # schema 3: the first member at one fixed rank
-        self.assertEqual(list(ids), [BOTTLE + "_1"])
+        for schema in (3, 4):
+            counts, ids = self.ranks(schema, {"on": "{counter}"}, by_x)
+            for rank in range(3):
+                self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), (schema, counts))
+            self.assertEqual(len(ids), 3)
 
-    def test_schema_4_roles_in_a_container_and_on_the_floor(self):
+    def test_roles_in_a_container_and_on_the_floor(self):
         def packing(config, members, role):        # sight's in-container packing order (blake2b of the id)
             return sorted(members, key=lambda e: hashlib.blake2b(e.encode("utf-8"), digest_size=8).hexdigest()).index(role)
 
         def scan(config, members, role):           # free_floor_cell's scan order
             return sorted(members, key=lambda e: (config["entities"][e]["pos"][1], config["entities"][e]["pos"][0])).index(role)
         cabinet = [{"op": "find", "var": "cab", "type": "cabinet", "room": "{k}", "pick": "first"}]
-        counts, _ = self.ranks(4, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
-        for rank in range(3):
-            self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), counts)
-        counts, _ = self.ranks(3, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
-        self.assertEqual(len(counts), 1)                            # schema 3: the same member first every time
+        for schema in (3, 4):
+            counts, _ = self.ranks(schema, {"in": "{cab}", "shelf": 0}, packing, before=cabinet)
+            for rank in range(3):
+                self.assertTrue(share_ok(counts.get(rank, 0), len(SEEDS), 3), (schema, counts))
         counts, _ = self.ranks(4, {"floor": "{k}"}, scan, seeds=range(120))      # floor placement is slower
         for rank in range(3):
             self.assertTrue(share_ok(counts.get(rank, 0), 120, 3), counts)
         counts, _ = self.ranks(3, {"floor": "{k}"}, scan, seeds=range(20))
-        self.assertEqual(counts, {0: 20})                           # schema 3: the first member first in scan order
+        self.assertEqual(set(counts), {0, 1, 2})
 
     def test_a_single_spawn_draws_nothing_more(self):
         ops = KITCHEN + [{"op": "spawn", "var": "b", "type": BOTTLE, "on": "{counter}"},

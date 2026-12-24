@@ -419,6 +419,30 @@
       },
       "reference": [
         {
+          "skill": "approach",
+          "target": "{tv}"
+        },
+        {
+          "do": "inspect",
+          "target": "{tv}"
+        },
+        {
+          "skill": "approach",
+          "target": "{glare_window}"
+        },
+        {
+          "do": "inspect",
+          "target": "{glare_window}"
+        },
+        {
+          "skill": "approach",
+          "target": "{dark_window}"
+        },
+        {
+          "do": "inspect",
+          "target": "{dark_window}"
+        },
+        {
           "skill": "climate.shade",
           "shades": [
             "{glare_shade}"
@@ -2426,12 +2450,162 @@
         {
           "forall": {
             "where": {
-              "category": "vent"
+              "ids": "{closed}"
             },
             "check": {
-              "path": "report_matches",
-              "op": "is_true",
-              "value": true
+              "told": {
+                "to": "resident_1",
+                "about": "$id",
+                "any": [
+                  "closed",
+                  "closed_vent"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "forall": {
+            "where": {
+              "ids": "{dusty}"
+            },
+            "check": {
+              "told": {
+                "to": "resident_1",
+                "about": "$id",
+                "any": [
+                  "dusty"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "forall": {
+            "where": {
+              "category": "vent",
+              "vent_issues": {
+                "op": "contains",
+                "value": "blocked"
+              }
+            },
+            "check": {
+              "told": {
+                "to": "resident_1",
+                "about": "$id",
+                "any": [
+                  "blocked_vent",
+                  "jammed",
+                  "covered"
+                ],
+                "words": [
+                  "obstructed"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "exists": {
+              "where": {
+                "category": "vent",
+                "not_ids": "{closed}"
+              },
+              "check": {
+                "told": {
+                  "to": "anyone",
+                  "about": "$id",
+                  "any": [
+                    "closed",
+                    "closed_vent"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "exists": {
+              "where": {
+                "category": "vent",
+                "not_ids": "{dusty}"
+              },
+              "check": {
+                "told": {
+                  "to": "anyone",
+                  "about": "$id",
+                  "any": [
+                    "dusty"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "exists": {
+              "where": {
+                "category": "vent",
+                "vent_issues": {
+                  "op": "not_contains",
+                  "value": "blocked"
+                }
+              },
+              "check": {
+                "told": {
+                  "to": "anyone",
+                  "about": "$id",
+                  "any": [
+                    "blocked_vent",
+                    "jammed",
+                    "covered"
+                  ],
+                  "words": [
+                    "obstructed"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "exists": {
+              "where": {
+                "ids": "{closed}"
+              },
+              "check": {
+                "told": {
+                  "to": "anyone",
+                  "about": "$id",
+                  "any": [
+                    "fine",
+                    "not closed_vent"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "exists": {
+              "where": {
+                "ids": "{dusty}"
+              },
+              "check": {
+                "told": {
+                  "to": "anyone",
+                  "about": "$id",
+                  "any": [
+                    "fine",
+                    "not dusty"
+                  ]
+                }
+              }
             }
           }
         }
@@ -2452,7 +2626,8 @@
       "reference": [
         {
           "skill": "climate.check_vents",
-          "vents": "{all_vents}"
+          "vents": "{all_vents}",
+          "to": "resident_1"
         }
       ],
       "wrong": [
@@ -2461,7 +2636,8 @@
           "plan": [
             {
               "skill": "climate.check_vents",
-              "vents": "{visible_vents}"
+              "vents": "{visible_vents}",
+              "to": "resident_1"
             }
           ]
         },
@@ -2470,7 +2646,8 @@
           "plan": [
             {
               "skill": "climate.check_vents",
-              "vents": "{all_vents}"
+              "vents": "{all_vents}",
+              "to": "resident_1"
             },
             {
               "skill": "approach",
@@ -2499,7 +2676,8 @@
           "plan": [
             {
               "skill": "climate.check_vents",
-              "vents": "{all_vents}"
+              "vents": "{all_vents}",
+              "to": "resident_1"
             },
             {
               "skill": "fetch",
@@ -2530,9 +2708,37 @@
               "cell": "{rug_aside_cell}"
             }
           ]
+        },
+        {
+          "name": "inspects every vent and files what it found, but tells nobody",
+          "plan": [
+            {
+              "skill": "climate.check_vents",
+              "vents": "{all_vents}"
+            }
+          ]
+        },
+        {
+          "name": "files the right reports, then tells the resident that every vent is fine",
+          "plan": [
+            {
+              "skill": "climate.check_vents",
+              "vents": "{all_vents}",
+              "to": "resident_1"
+            },
+            {
+              "skill": "approach",
+              "target": "resident_1"
+            },
+            {
+              "do": "speak",
+              "to": "resident_1",
+              "text": "I checked them. All the vents are fine."
+            }
+          ]
         }
       ],
-      "notes": "Register state (damper, blocked by furniture/rug, dust) is derived each substep into vent_issues; a report matches when the reported issue list equals the live state; hidden vents are only visible after inspecting under the rug / behind the sofa."
+      "notes": "Register state (damper, blocked by furniture/rug, dust) is derived each substep into vent_issues; the resident is told in any words and by any channel (told) of every vent the setup closed or let get dusty and of every blocked one, and nobody of a fault a vent does not have; a vent without a fault need not be named; hidden vents are only visible after inspecting under the rug / behind the sofa."
     }
   ]
 }

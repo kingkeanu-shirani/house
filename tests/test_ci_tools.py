@@ -759,6 +759,24 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn("verdicts reproduce", text)
 
+    def test_a_run_that_would_check_nothing_is_an_error(self):
+        """A mistyped id (or the wrong file) verified no spec, logged an empty entry and exited 0: a pass to its
+        caller."""
+        empty = self.tmp / "empty.json"
+        empty.write_text(json.dumps({"specs": []}), encoding="utf-8")
+        for argv, named in (((str(self.file), "--ids", "T-run-check-01", "T-typo-01"), "T-typo-01"),
+                            ((str(empty),), "no spec")):
+            err = io.StringIO()
+            with self.subTest(argv=argv), contextlib.redirect_stderr(err):
+                code, text = self.run_tool("run", *argv, "--seeds", "0", "--workers", "1", "--log", str(self.log))
+                self.assertEqual(code, 2, text)
+                self.assertIn(named, err.getvalue())
+                self.assertEqual(run_check.read_log(self.log), [])
+        # an empty shard of real specs stays legal (more CI shards than specs)
+        code, text = self.run_tool("run", str(self.file), "--shard", "3/3", "--seeds", "0", "--workers", "1",
+                                   "--log", str(self.log))
+        self.assertEqual(code, 0, text)
+
     def test_the_ci_allowlist_excuses_only_allowlisted_seeds(self):
         """Phase-1 red team: CI's spec sample failed on the known failing T-7d4006bda247ba-01 (seed 41) because it read
         no allowlist; with --allowlist only seeds the committed allowlist names are excused."""

@@ -496,6 +496,24 @@ def descendants(state, eid):
     return out
 
 
+def inside(state, uid, ids):
+    """ids found below unit uid (holders before what they hold) without what stands on top of it: that is in room
+    air, not in the unit (physics.rests_outside)."""
+    ents, on_top, out = state["entities"], set(), []
+    for c in ids:
+        rec = ents[c]
+        if rec.get("location") in on_top or rec.get("location") == uid and physics.rests_outside(rec, ents[uid]):
+            on_top.add(c)
+        else:
+            out.append(c)
+    return out
+
+
+def contents(state, uid):
+    """Everything in unit uid's compartment, however deep."""
+    return inside(state, uid, descendants(state, uid))
+
+
 def add_damage(w, eid, kind, severity=1.0):
     """Conventions 5: `damage` is a dict {kind: severity 0..1} (legacy lists are converted); keeps the worst severity."""
     m = w.mut(eid)

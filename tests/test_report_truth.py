@@ -499,10 +499,12 @@ class ClaimHeldTests(unittest.TestCase):
         for value in (False, 0, "none", "None", "no", "nothing", "no leak", "No leaks", "not leaking", "no drip",
                       "not dripping", "dry", "fine", "ok", "false", "no leak found", "none found", "looks dry",
                       "all dry", "dry, no leak", "nothing found", "no visible leak", "tight", "snug", "sealed",
-                      "isn't leaking", "doesn\u2019t leak", "can't tell", "unknown", "no clog"):
+                      "isn't leaking", "doesn\u2019t leak", "can't tell", "unknown", "no clog", "couldn't find one",
+                      "I did not check", "not dry", "fixed", "no leak, I did not open the cabinet"):
             self.assertTrue(reports.legacy_denies(value), value)
         for value in (True, 1, "drip", "leak", "yes", "damp", "wet", "packing nut", "water under the sink",
-                      "slow drip at the packing nut", "", None):
+                      "slow drip at the packing nut", "", None, "spraying, but I could not repair it myself",
+                      "I couldn't shut it", "can not close the valve", "not fixed", "not repaired yet"):
             self.assertFalse(reports.legacy_denies(value), value)
 
     def test_a_legacy_value_that_names_the_issue_is_a_claim_of_it(self):

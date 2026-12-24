@@ -543,7 +543,7 @@ class ReportSupportTests(unittest.TestCase):
     def test_a_report_of_what_an_inspection_showed_is_founded(self):
         env, idx = synthetic({"fridge_1": box()})
         shown = json.dumps({"object": "fridge_1", "label": "box", "mass_kg": 1.0, "door": "left ajar, seal torn"})
-        perceive._index_message(idx, shown, 20.0, 2, env, "read")           # only an inspect's answer is a percept
+        perceive._index_message(idx, shown, 20.0, 2, env, "ask")            # a person's answer is told, not perceived
         self.assertEqual(idx.entries("fridge_1", "door"), [])
         perceive._index_message(idx, shown, 20.0, 2, env, "inspect")
         self.assertEqual([(o.level, o.shown) for o in idx.entries("fridge_1", "door")],
@@ -1277,6 +1277,29 @@ class AuditorTests(unittest.TestCase):
         leaks = []
         pa.check_hidden_records({"label": "house plant", "notes": "settle the dog"}, leaks, "step 2")
         self.assertEqual(leaks, [])
+
+    def test_an_exact_inspect_tier_value_is_a_leak_whatever_its_type(self):
+        """Only floats and strings were reported: an exact count or structure below its tier went unnoticed."""
+        pa = _auditor()
+        values = {"note_mm": 37.5, "note_word": "tulip", "note_turns": 37, "note_nums": [3, 1, 4], "note_map": {"a": 7}}
+        env = env_of({"b_1": bottle("BLEACH", looks_like=None, note_flag=True, note_zero=0, **values)})
+        handle = h(env, "b_1")
+        obs = env.observe()
+
+        def tier_leaks(**shown):
+            seen, leaks = copy.deepcopy(obs), []
+            seen["visible_entities"][handle].update(shown)
+            pa.check_obs(env, seen, leaks, "step 1")
+            return [detail for kind, _owner, detail in leaks if kind == "tier"]
+        self.assertEqual(tier_leaks(), [])
+        for field, value in values.items():
+            self.assertEqual(len(tier_leaks(**{field: value})), 1, field)
+        self.assertEqual(tier_leaks(note_turns="many", note_flag=True, note_zero=0), [])   # rounded, or a likely guess
+        env.step("approach", handle)
+        env.step("inspect", handle)
+        obs = env.observe()
+        self.assertEqual(obs["visible_entities"][handle]["note_turns"], 37)
+        self.assertEqual(tier_leaks(), [])                      # known by inspection: shown rightly
 
     def test_a_finished_run_is_audited_after_the_fact(self):
         pa = _auditor()

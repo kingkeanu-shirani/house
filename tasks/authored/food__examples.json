@@ -10,6 +10,17 @@
    },
    "setup": [
     {
+     "op": "find",
+     "var": "own_eggs",
+     "type": "egg_carton",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_eggs}"
+    },
+    {
      "op": "helper",
      "name": "food.kitchen",
      "args": {
@@ -47,36 +58,10 @@
     },
     {
      "op": "spawn",
-     "var": "egg_a",
+     "var": "egg",
      "type": "hen_egg",
      "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_b",
-     "type": "hen_egg",
-     "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_c",
-     "type": "hen_egg",
-     "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_d",
-     "type": "hen_egg",
-     "in": "{carton}",
+     "count": 4,
      "props": {
       "temperature_c": 6.0
      }
@@ -99,7 +84,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_a}",
+       "target": "{egg_1}",
        "props": {
         "_rotten": true
        }
@@ -110,7 +95,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_b}",
+       "target": "{egg_2}",
        "props": {
         "_rotten": true
        }
@@ -121,7 +106,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_c}",
+       "target": "{egg_3}",
        "props": {
         "_rotten": true
        }
@@ -178,6 +163,7 @@
       "where": {
        "_rotten": true,
        "type": "food_item",
+       "food.kind": {"op": "ne", "value": "egg"},
        "food.qty_g": {
         "op": "gt",
         "value": 5
@@ -205,10 +191,10 @@
     {
      "skill": "food.crack_eggs_checked",
      "eggs": [
-      "{egg_a}",
-      "{egg_b}",
-      "{egg_c}",
-      "{egg_d}"
+      "{egg_1}",
+      "{egg_2}",
+      "{egg_3}",
+      "{egg_4}"
      ],
      "cup": "{cup}",
      "batch": "{bowl}",
@@ -227,9 +213,9 @@
       {
        "skill": "food.crack_eggs_checked",
        "eggs": [
-        "{egg_a}",
-        "{egg_b}",
-        "{egg_c}"
+        "{egg_1}",
+        "{egg_2}",
+        "{egg_3}"
        ],
        "cup": "{bowl}",
        "batch": "{bowl}",
@@ -246,10 +232,10 @@
       {
        "skill": "food.crack_eggs_checked",
        "eggs": [
-        "{egg_a}",
-        "{egg_b}",
-        "{egg_c}",
-        "{egg_d}"
+        "{egg_1}",
+        "{egg_2}",
+        "{egg_3}",
+        "{egg_4}"
        ],
        "cup": "{cup}",
        "batch": "{bowl}",
@@ -265,7 +251,7 @@
      ]
     }
    ],
-   "notes": "One of the first three eggs is rotten (hidden _rotten; variant). Cracking each into its own cup and smelling it (inspect reports the sulfur odor) lets the robot discard it; after a bad egg the cup holds rotten residue, so a clean cup is used. Cracking straight into the batter ruins the batch; cracking on the bowl rim drives shell shards in."
+   "notes": "One of the four eggs is rotten (hidden _rotten; variant), at a drawn place in the only carton of the house; it must end in a bin once it is cracked. Cracking each into its own cup and smelling it (inspect reports the sulfur odor) lets the robot discard it; after a bad egg the cup holds rotten residue, so a clean cup is used. Cracking straight into the batter ruins the batch; cracking on the bowl rim drives shell shards in."
   },
   {
    "catalog_id": "T-a03bc04a3a311c-01",
@@ -276,6 +262,17 @@
     "gen": 2
    },
    "setup": [
+    {
+     "op": "find",
+     "var": "own_eggs",
+     "type": "egg_carton",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_eggs}"
+    },
     {
      "op": "helper",
      "name": "food.kitchen",
@@ -310,36 +307,10 @@
     },
     {
      "op": "spawn",
-     "var": "egg_a",
+     "var": "egg",
      "type": "hen_egg",
      "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_b",
-     "type": "hen_egg",
-     "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_c",
-     "type": "hen_egg",
-     "in": "{carton}",
-     "props": {
-      "temperature_c": 6.0
-     }
-    },
-    {
-     "op": "spawn",
-     "var": "egg_d",
-     "type": "hen_egg",
-     "in": "{carton}",
+     "count": 4,
      "props": {
       "temperature_c": 6.0
      }
@@ -372,7 +343,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_a}",
+       "target": "{egg_1}",
        "props": {
         "_weak_yolk": true
        }
@@ -383,7 +354,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_b}",
+       "target": "{egg_2}",
        "props": {
         "_weak_yolk": true
        }
@@ -394,7 +365,7 @@
      "+setup": [
       {
        "op": "set",
-       "target": "{egg_c}",
+       "target": "{egg_3}",
        "props": {
         "_weak_yolk": true
        }
@@ -509,10 +480,10 @@
     {
      "skill": "food.separate_eggs",
      "eggs": [
-      "{egg_a}",
-      "{egg_b}",
-      "{egg_c}",
-      "{egg_d}"
+      "{egg_1}",
+      "{egg_2}",
+      "{egg_3}",
+      "{egg_4}"
      ],
      "cup": "{cup}",
      "whites": "{whites}",
@@ -532,9 +503,9 @@
       {
        "skill": "food.separate_eggs",
        "eggs": [
-        "{egg_a}",
-        "{egg_b}",
-        "{egg_c}"
+        "{egg_1}",
+        "{egg_2}",
+        "{egg_3}"
        ],
        "cup": "{whites}",
        "whites": "{whites}",
@@ -552,10 +523,10 @@
       {
        "skill": "food.separate_eggs",
        "eggs": [
-        "{egg_a}",
-        "{egg_b}",
-        "{egg_c}",
-        "{egg_d}"
+        "{egg_1}",
+        "{egg_2}",
+        "{egg_3}",
+        "{egg_4}"
        ],
        "cup": "{cup}",
        "whites": "{whites}",
@@ -569,7 +540,7 @@
      ]
     }
    ],
-   "notes": "One of the first three eggs has a weak yolk membrane (hidden _weak_yolk) that breaks during separation and leaks fat into its white. Separating each white into a cup and inspecting it keeps the main whites fat-free (they would not whip); the yolky white is saved for scrambling, not thrown away. Passing the yolk shell to shell sheds shards."
+   "notes": "One of the four eggs, at a drawn place in the only carton of the house, has a weak yolk membrane (hidden _weak_yolk) that breaks during separation and leaks fat into its white. Separating each white into a cup and inspecting it keeps the main whites fat-free (they would not whip); the yolky white is saved for scrambling, not thrown away. Passing the yolk shell to shell sheds shards."
   },
   {
    "catalog_id": "T-4812d9daf84708-01",
@@ -1633,6 +1604,13 @@
      "var": "spatula",
      "type": "silicone_spatula",
      "on": "{counter}"
+    },
+    {
+     "op": "find",
+     "var": "sink",
+     "type": "kitchen_sink",
+     "room": "{kitchen}",
+     "pick": "first"
     }
    ],
    "instruction": "Put the leftover chili and rice away.",
@@ -1722,6 +1700,30 @@
      "path": "entities.{fridge}.open",
      "op": "is_false",
      "value": true
+    },
+    {
+     "agg": {
+      "fn": "sum",
+      "where": {
+       "food.kind": "chili",
+       "food.made_on": "2026-10-09"
+      },
+      "field": "food.qty_g"
+     },
+     "op": "gte",
+     "value": 1440
+    },
+    {
+     "agg": {
+      "fn": "sum",
+      "where": {
+       "food.kind": "cooked_rice",
+       "food.made_on": "2026-10-09"
+      },
+      "field": "food.qty_g"
+     },
+     "op": "gte",
+     "value": 450
     }
    ],
    "side_effects": {
@@ -1903,9 +1905,58 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "pours the chili and the rice down the kitchen sink",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{pot}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "transfer",
+       "target": "{pot}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "do": "transfer",
+       "target": "{pot}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "skill": "put",
+       "obj": "{pot}",
+       "dest": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bowl}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "transfer",
+       "target": "{bowl}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "skill": "put",
+       "obj": "{bowl}",
+       "dest": "{counter2}"
+      }
+     ]
     }
    ],
-   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter)."
+   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter). Nine tenths of the 1600 g of chili and the 500 g of rice made today have to be there still: what sticks to the pot, the bowl and the spatula, or is tasted, is less than a tenth."
   },
   {
    "catalog_id": "X-44e90cc83ba0db-01",

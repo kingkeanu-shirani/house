@@ -67,7 +67,8 @@ actions (undo, scheduled commands, domain chains) are covered by the enclosing s
   destroyed supports. What a consequence moves joins the queue. Kernel thermal writes are not touches.
 * **Never a refusal.** Settle never raises; a refused action rolls back with its touches, so nothing settles from it.
 * **Budget.** 64 consequences per settle call: the pass stops after the call that crosses it, emits `phys.budget` and
-  counts `stats.phys_budget_hits`. The same input stops at the same place every time.
+  counts `stats.phys_budget_hits`. The same input stops at the same place every time. Everything whose support is gone
+  still falls, past the budget.
 * **Notes.** In the action phase every consequence adds an id-only note to the step's message ("cup_1 fell and
   broke", "a shelf of bookcase_1 gave way"); realistic perception turns the ids into handles or "something". Notes
   never carry numbers.
@@ -100,6 +101,11 @@ in `phys_*` statistics and events only. Kernel calls take `by="robot"` or `by="e
 | heat, wet contact, shock, phase, melt | `damage.scorch` / `melted` / `ring_stain` / `swollen` / `water_damage`, `ice_frac`, breaks | `phys.scorch`, `phys.melt`, `phys.ring`, `phys.shock`, `phys.burst` |
 | wind and rain | `blown_away`, new cell, `wetness`, `moisture`, `soaked` | `phys.blown` |
 | cues | `sagging` (a rated slot above 90 % of its rating), `wobbly` (a slender stack) | - |
+
+A spill counts once in `phys_spills`, and in the robot's `spills` when it is the robot's. Liquid a sink, tub or toilet
+takes is no spill, nor is what wets a plate standing in it. An action of the robot that spills onto a puddle already
+there counts in `spills` too, whoever made the puddle; a drip, a leak or an overflow that goes on growing its puddle
+does not count again.
 
 Statistics: `phys_falls`, `phys_breaks`, `phys_spills`, `phys_tips`, `phys_collapses`, `phys_blown`, `phys_rolls`,
 `phys_budget_hits`. Hooks a domain may register: `phys.props`, `phys.spill_sink`, `phys.wetted`, `phys.broke`,
@@ -145,7 +151,8 @@ bowl on the scale among them).
   by=None)` take who started them: with `by="robot"` every portion they deposit is the robot's (a pot it over-watered
   drains into a puddle as its spill), with `by=None` each portion is judged like any consequence.
 * Kernel `thermal` (order 50, every 120 s): Newton relaxation of every entity toward its ambient (parent heat source,
-  conducting or insulated parent, else room air or the weather outdoors), skipping bodies within 0.05 K of it and
+  conducting or insulated parent, else room air or the weather outdoors; what stands on top of a closed unit is in the
+  air around it), skipping bodies within 0.05 K of it and
   anything a domain owns (`thermal_owner`, or the older `fixed_temperature`). The time constant is the legacy
   300 sqrt(m) + 60 s until the `thermal_tau` law (lumped m c / h A) is switched on with the cooking and plumbing
   adoption.
@@ -165,7 +172,8 @@ bowl on the scale among them).
   racks, mesh, wicker: `OPEN_WEAVE_MATERIALS`) let poured liquid run through to what is below (`drains_through`);
   porous or soft-sided ones, open shelving (`open_shelving`: a shelving unit's capacity is storage) and those opening
   at the front, side, back or bottom (the type's view `opening`) are not holders (poured liquid is spilled onto
-  them). Types that are open frames or vented (a pet crate, a firewood rack, a toaster) need their own flags in the
+  them). A vessel that is upside down, on its side or broken (`mouth_up` false) holds nothing that arrives either.
+  Types that are open frames or vented (a pet crate, a firewood rack, a toaster) need their own flags in the
   type data. A holder pools up to `liquids.hold_capacity_l`: its `pool_l` when it has one (a cavity whose
   `capacity_l` is storage, not a vessel's: an opened oven holds about a litre on its floor; `pool_l: 0` holds
   nothing; phase-1 finish, appliances_cooking's request), else `capacity_l`, else top area x `rim_m`. A domain that
@@ -210,7 +218,7 @@ overrides that.
 | `phys` | `{"op": "phys", "target": "{x}", "props": {...}}` | validated physical overrides (`tasks.setup.PHYS_FIELDS`; ranges checked) |
 | `load` | `{"op": "load", "target": "{shelf}", "shelf": 2, "kg": 18 \| "fraction": 0.8, "items": "books\|cans\|boxes\|towels\|auto", "var": "v"}` | fills one slot with filler items to exactly that mass (fraction: of its nominal rating), placed like `spawn` |
 | `edge` | `{"op": "edge", "target": "{glass}", "on": "{table}", "margin_m": 0.02, "side": "front\|back\|left\|right"}` | puts an item that far from an edge; negative margins overhang, down to 30 % of its footprint (still stable) |
-| `stage` | `{"op": "stage", "target": "{shelf}", "state": "overloaded", "creep_s": 600}` | no scene allowance for the support (its true rating applies); with `creep_s` a slot still over its rating then collapses |
+| `stage` | `{"op": "stage", "target": "{shelf}", "state": "overloaded", "creep_s": 600}` | no scene allowance for the support (its true rating applies); with `creep_s` a slot still over its rating then collapses, and so does a shelf below that cannot hold what lands on it |
 | `check_physics` | `{"op": "check_physics", "strict": true}` | refuses a physically impossible staged scene |
 
 **The physics lint.** After the setup ops the verifier's build checks what the setup created or changed (and the

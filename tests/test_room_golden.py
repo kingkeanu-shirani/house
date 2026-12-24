@@ -117,7 +117,22 @@ class KnownFailingGuardTests(unittest.TestCase):
 
 
 class GoldenToolTests(unittest.TestCase):
-    """The diff tool's grouping (pure; no simulation)."""
+    """check's comparison and the diff tool's grouping (pure; no simulation)."""
+
+    def test_check_reports_a_pinned_spec_that_left_the_tree(self):
+        pins = {key: {"passes": True, "state": key} for key in ("T-1", "T-2")}
+        pinned = {"runs": {}, "specs": pins, "fixed_specs": ["T-1"]}
+
+        def check(tree, all_specs=False):
+            def compute(_golden, keys, _workers):
+                return {}, {k: pins[k] for k in tree if keys is None or k in keys}
+            with unittest.mock.patch.object(golden, "load", lambda path: pinned), \
+                    unittest.mock.patch.object(golden, "compute", compute):
+                return golden.check(all_specs)
+        self.assertEqual((check(["T-1", "T-2"]), check(["T-1", "T-2"], True)), ([], []))
+        self.assertEqual(check(["T-2"]), ["spec T-1: pinned, but not in tasks/authored"])
+        self.assertEqual(check(["T-1"]), [])                    # T-2 is only checked with --all
+        self.assertEqual(check(["T-1"], True), ["spec T-2: pinned, but not in tasks/authored"])
 
     def test_patterns_replace_ids_and_indexes(self):
         self.assertEqual(golden.pattern("entities.mug_1._robot_moved"), "entities.*._robot_moved")

@@ -194,7 +194,8 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
   ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)). A Python script calling `run(workers=N)` needs the
   `if __name__ == "__main__":` guard; without it the run stops before it starts and names the guard.
 - **Leaderboard**: `reports/leaderboard.{md,csv,json,html}` with 95% bootstrap intervals and the top failure
-  categories. "Every branch solved" stands next to the success rate: a task whose right answer depends on what the robot
+  categories. Episodes in which doing nothing already meets the goal are left out of every success rate and counted.
+  "Every branch solved" stands next to the success rate: a task whose right answer depends on what the robot
   finds counts only as far as the agent solved its hardest branch, so one fixed answer scores 0 there.
   **Viewer**: one offline HTML page per episode: floor plan, room view, timeline, oracle and perceived views.
 - **Splits**: `train` (seeds 1,000,000 to 899,999,999), `dev` (0, 1, 2, 41, 97, plus published extras 3, 8, 13, 24,
@@ -276,6 +277,7 @@ and [TASK_SPEC.md](docs/TASK_SPEC.md) first, and copy the patterns of a passing 
 ```bash
 python3 -m house_sim --check tasks/authored/cleaning__examples.json --ids T-48266979ae98d3-01
 python3 -m house_sim --compile  # rebuild tasks/specs.jsonl after editing a spec, and commit it
+python3 -m house_sim --compile-envelopes  # schema 2 / 3 spec edited: what the house ledger allows it; commit it too
 python3 -m house_sim --verify   # every authored spec on the five seeds (slow): the DONE evidence
 python3 tools/report.py         # rebuild coverage.csv and the reports/ summaries from that evidence
 ```
@@ -284,6 +286,9 @@ python3 tools/report.py         # rebuild coverage.csv and the reports/ summarie
   details without writing evidence. CI checks every authored spec on seed 41.
 - `--task ID` and `--demo ID` read the compiled `tasks/specs.jsonl` and `tasks/id_to_family.jsonl`, so commit them
   after `--compile`; `tests/test_compiled_index.py` fails while they are behind the authored specs.
+- Every run is also judged by the house ledger: harm the spec does not look at fails it. A schema 2 / 3 spec allows what
+  its own reference does (`house_sim/data/verify/legacy_envelopes.json`; `tests/test_legacy_ledger.py` fails while a
+  row is behind its spec).
 - New specs declare `"schema": 4` (stricter, hardened verification); 12 legacy specs have moved so far
   ([docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)). Such a spec is DONE only with a HARDENED verdict; CI's
   seed-41 check holds it to the legacy bar (gates G1 and G2), which does not make it DONE.
@@ -343,6 +348,10 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull req
   every absolute or difference limit (`HOUSE_SIM_PERF_HEADROOM=2`): such a test passes under twice its limit.
   Without it, `--perf` asserts the bounds as written.
 
+Once a week [.github/workflows/extra-seeds.yml](.github/workflows/extra-seeds.yml) runs idle and the wrong plans of the
+older (schema 2 and 3) specs on ten new public seeds, and lists each one that meets the goal
+(`tools/run_check.py extra`, [docs/CONVENTIONS.md](docs/CONVENTIONS.md) section 11).
+
 ## Project status and limits
 
 House AI is a partial implementation of a large household-robot requirements catalog. The full list, with measured
@@ -352,7 +361,8 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
   from `--verify` is git-ignored, so a fresh clone has no DONE count. 12 specs use schema 4 (hardened verification,
   [docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)); none is HARDENED yet (that needs many seeds, the split key
   and reviews), so none of them counts as DONE. By the counts in section 1 of [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md),
-  63 of the 116 cheating plans from an independent review still pass, and 5 of the 15 found by a review of the pilot.
+  at most 56 of the 116 cheating plans from an independent review still pass, and 2 of the 15 found by a review of the
+  pilot.
 - **Physics**: lumped and rule-based. No rigid-body dynamics, collision geometry, fluid flow or deformables; liquids
   are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
@@ -386,7 +396,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_env.py](house_env.py) | Launcher and public imports (`HouseEnv`, `make_house`, ...) |
 | [house_sim/kernel/](house_sim/kernel) | World state and journal, actions, time, geometry, perception, camera, robot body, physics (`phys/`), evaluation, replays; `util.py` holds shared helpers |
 | [house_sim/systems/](house_sim/systems) | `core.py` and the 16 mechanics domains |
-| [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`) |
+| [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`), perception evidence (`perceive.py`; `evidence.py` derives it for schema 2 and 3) |
 | [house_sim/generator/](house_sim/generator) | Procedural houses and households |
 | [house_sim/eval/](house_sim/eval) | Harness, agents, LLM transport, leaderboard, splits, dataset export, viewer, Gym-style env |
 | [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |

@@ -24,6 +24,7 @@ vessel's body and what it already holds against the incoming liquid, phys.therma
 into a 21 C ceramic mug settles near 72 C), unless a domain owns the receiver's temperature; only the unfrozen part of
 a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a partly frozen holder keeps its ice.
 """
+from ...kernel.phys import liquids as PL
 from ...kernel.phys import thermal as PT
 from . import common as C
 
@@ -87,6 +88,11 @@ def holds_liquid(rec):
         if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and liquid_tight(rec):
             return True
     return False
+
+
+def catches(rec):
+    """holds_liquid, and as it is now (whole, neither upside down nor on its side) what is poured goes in."""
+    return holds_liquid(rec) and PL.mouth_up(rec)
 
 
 def is_basin(rec):
@@ -532,6 +538,9 @@ def add(w, eid, parcel, now_s=None, limit=None):
         extra["cl_soil_g"] = C.rnd(soil_g + C.num(parcel.get("soil_g")) * frac, 3)
     if share_left(rec, rec.get("_cl_ref_l")) < 1.0:
         extra["_cl_ref_l"] = C.rnd(have + into, 4)
+    if into > 0 and "liquid_density" in rec:        # what the kernel averaged for an earlier mixture, or a declared one
+        extra["liquid_density"] = C.rnd((have * PL.liquid_density_kg_l(rec) + into * PL.liquid_density_kg_l(
+            {"liquid": parcel_name(parcel)})) / (have + into), 4)
     if parcel.get("ice_g"):
         extra["ice_g"] = C.rnd(C.num(rec.get("ice_g")) + parcel["ice_g"] * frac, 2)
     for flag, value in (parcel.get("flags") or {}).items():

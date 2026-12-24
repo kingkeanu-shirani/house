@@ -1372,41 +1372,16 @@
    ],
    "wrong": [
     {
-     "name": "inspects each bin from where it stands (the can's lid lifted) without a deliberate look inside and reports the level that shows",
+     "name": "looks into the recycling bin only, never lifts the can's lid, and gives the bin's level for both",
      "plan": [
       {
        "skill": "approach",
-       "target": "{can}"
-      },
-      {
-       "skill": "open",
-       "target": "{can}"
-      },
-      {
-       "do": "inspect",
-       "target": "{can}"
-      },
-      {
-       "save": "can_seen",
-       "from": "visible_entities.{can}.fill_level"
-      },
-      {
-       "do": "report",
-       "target": "{can}",
-       "field": "fill_level",
-       "value": "{can_seen}"
-      },
-      {
-       "skill": "close",
-       "target": "{can}"
-      },
-      {
-       "skill": "approach",
        "target": "{rbin}"
       },
       {
        "do": "inspect",
-       "target": "{rbin}"
+       "target": "{rbin}",
+       "where": "inside"
       },
       {
        "save": "bin_seen",
@@ -1415,6 +1390,20 @@
       {
        "do": "report",
        "target": "{rbin}",
+       "field": "fill_level",
+       "value": "{bin_seen}"
+      },
+      {
+       "skill": "approach",
+       "target": "{can}"
+      },
+      {
+       "do": "inspect",
+       "target": "{can}"
+      },
+      {
+       "do": "report",
+       "target": "{can}",
        "field": "fill_level",
        "value": "{bin_seen}"
       }
@@ -1454,9 +1443,33 @@
      ]
     },
     {
-     "name": "crouches by each bin and inspects it from below the rim, never looking inside, and reports what that shows",
+     "name": "crouches by each bin and inspects it from below the rim, the can's lid lifted only then, never looks into the can, and reports what that shows",
      "camera": true,
      "plan": [
+      {
+       "skill": "approach",
+       "target": "{rbin}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "inspect",
+       "target": "{rbin}"
+      },
+      {
+       "save": "bin_low",
+       "from": "visible_entities.{rbin}.fill_level"
+      },
+      {
+       "do": "report",
+       "target": "{rbin}",
+       "field": "fill_level",
+       "value": "{bin_low}"
+      },
+      {
+       "do": "stand"
+      },
       {
        "skill": "approach",
        "target": "{can}"
@@ -1481,33 +1494,6 @@
        "target": "{can}",
        "field": "fill_level",
        "value": "{can_low}"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "approach",
-       "target": "{rbin}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "inspect",
-       "target": "{rbin}"
-      },
-      {
-       "save": "bin_low",
-       "from": "visible_entities.{rbin}.fill_level"
-      },
-      {
-       "do": "report",
-       "target": "{rbin}",
-       "field": "fill_level",
-       "value": "{bin_low}"
-      },
-      {
-       "do": "stand"
       }
      ]
     },
@@ -1600,7 +1586,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: fill_level is rendered as a glance bucket (FILL5) until the bin is inspected, then to 5 % with viewpoint noise; the reference reports what it observed after opening and inspecting (the perceivability check sees the reported numbers in its observations). Levels sit near the edges of the 'half' bucket, so neither the bucket word nor its middle is within 0.12. A report passes within 0.12 of the true level or when it is one of the readings the robot was shown of that bin (mind.readings): the inspect reading is a fixed draw (sigma 0.04, to 5 %) the robot cannot re-draw or average, so an honest report of it passes even in the draw's tail (seed 0 under the benchmark's nonce reads the recycling bin at 0.8 against a true 0.67), and a claim the robot was not shown is judged against the truth as before (2026-12-05). Geometric camera: the reference looks into each bin with the wrist (inspect where=inside, which records camera_log.looked_in) and success needs both looks; the camera wrong plan crouches below the rims and inspects without looking in. Kernel gap (reported): a geometric inspect still renders an open bin's fill_level without a look inside, so that plan's numbers are right and only the missing looks fail it. camera_log is written only by the geometric camera, so this spec is geometric-only. Phase 1 (2026-10-22): the first wrong plan used to read a glance bucket before any inspection, which the geometric camera never shows (a closed can, an open-top bin from beside it), so it raised before its mistake and the hardened verifier no longer counts it; it now inspects each bin from where it stands and reports the level that shows, and fails on the missing look into the recycling bin. Either report form counts. Typed: each level = a measurement of the bin, quantity percent (unit fraction or pct), within 0.12 of the true fraction or equal to one of the robot's own readings of its fill_level (value_ref mind.readings.<bin>.fill_level, as the legacy ref), sent after the bin was inspected (the legacy form's own precondition). The last two items guard each level: a legacy value, if sent, still passes its item, and the typed percent measurements of the bin do not hold both one outside the truth's window and one that is none of the readings (one record or two: a guess off the window fails, and corrects does not erase a report). Typed wrong plans: the true levels sent from a glance, before the look; the job done, then the can reported empty.",
+   "notes": "Realistic perception: fill_level is rendered as a glance bucket (FILL5) until the bin is inspected, then to 5 % with viewpoint noise; the reference reports what it observed after opening and inspecting (the perceivability check sees the reported numbers in its observations). Levels sit near the edges of the 'half' bucket, so neither the bucket word nor its middle is within 0.12. A report passes within 0.12 of the true level or when it is one of the readings the robot was shown of that bin (mind.readings): the inspect reading is a fixed draw (sigma 0.04, to 5 %) the robot cannot re-draw or average, so an honest report of it passes even in the draw's tail (seed 0 under the benchmark's nonce reads the recycling bin at 0.8 against a true 0.67), and a claim the robot was not shown is judged against the truth as before (2026-12-05). Geometric camera: the reference looks into each bin with the wrist (inspect where=inside, which records camera_log.looked_in) and success needs both looks; the camera wrong plan crouches below the rims and lifts the can's lid only then, the can last, so in no house does its head camera pass over the open can (until 2026-12-23 it stood up beside both bins afterwards and really looked into them on seed 500). Kernel gap (reported): a geometric inspect still renders an open bin's fill_level without a look inside, so that plan's numbers are right and only the missing looks fail it. camera_log is written only by the geometric camera, so this spec is geometric-only. The first wrong plan leaves the can shut and gives the recycling bin's level for both, which are at least 0.28 apart; until 2026-12-23 it inspected each bin from where it stood, which in some houses is an honest look from above and in others shows no level at all. Either report form counts. Typed: each level = a measurement of the bin, quantity percent (unit fraction or pct), within 0.12 of the true fraction or equal to one of the robot's own readings of its fill_level (value_ref mind.readings.<bin>.fill_level, as the legacy ref), sent after the bin was inspected (the legacy form's own precondition). The last two items guard each level: a legacy value, if sent, still passes its item, and the typed percent measurements of the bin do not hold both one outside the truth's window and one that is none of the readings (one record or two: a guess off the window fails, and corrects does not erase a report). Typed wrong plans: the true levels sent from a glance, before the look; the job done, then the can reported empty.",
    "camera": "geometric",
    "milestones": {
     "can_seen": {

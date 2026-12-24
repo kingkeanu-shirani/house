@@ -689,37 +689,50 @@ def _kind_of(state, sid):
     return "house" if sid == "house" else "entity"
 
 
+def _legacy_times(state):
+    """{(target, field): when it was last reported}, from the event log (world.py keeps its report events)."""
+    return {(e.get("target"), e.get("field")): e.get("time_s") for e in state.get("event_log") or []
+            if isinstance(e, dict) and e.get("kind") == "report" and "field" in e}
+
+
+def keep_earlier(state, record, target, field):
+    """Before a legacy report replaces a field's value in `record` (reports.<target>): the value it had, whom it was
+    told and when, kept in _earlier. A new report starts with no recipient (reports.<target>._to): whoever was told the
+    earlier value has not been told this one."""
+    if field in record:
+        record.setdefault("_earlier", []).append({
+            "field": field, "value": record[field], "to": (record.get("_to") or {}).pop(field, None),
+            "t": _legacy_times(state).get((target, field))})
+
+
 def _legacy_records(state):
-    """Legacy field reports (reports.<target>.<field>) as records of kind "field" (time from the event log when the
-    report event is still in it)."""
+    """Legacy field reports (reports.<target>.<field>, and the values they replaced: keep_earlier) as records of kind
+    "field" (time from the event log when the report event is still in it)."""
     out = []
     store = state.get("reports") or {}
     if not store:
         return out
-    times = {}
-    for entry in state.get("event_log") or []:
-        if isinstance(entry, dict) and entry.get("kind") == "report" and "field" in entry:
-            times[(entry.get("target"), entry.get("field"))] = entry.get("time_s")
+    times = _legacy_times(state)
     for target in sorted(store):
         fields = store[target]
         if not isinstance(fields, dict):
             continue
-        sent = fields.get("_to") or {}
-        truths = fields.get("_truth") or {}
-        for field in sorted(fields):
-            if field.startswith("_"):
-                continue
-            to = sent.get(field)
-            item = {"n": None, "t": times.get((target, field)), "kind": "field",
-                    "subject": {"kind": _kind_of(state, target), "id": target}, "field": field,
-                    "value": fields[field], "to": [to] if to else [], "channel": None, "delivered": {},
+        sent, truths = fields.get("_to") or {}, fields.get("_truth") or {}
+        said = [dict(old) for old in fields.get("_earlier") or ()] + [
+            {"field": field, "value": fields[field], "to": sent.get(field), "t": times.get((target, field)),
+             "truth": truths.get(field)} for field in sorted(fields) if not field.startswith("_")]
+        for one in said:
+            item = {"n": None, "t": one["t"], "kind": "field",
+                    "subject": {"kind": _kind_of(state, target), "id": target}, "field": one["field"],
+                    "value": one["value"], "to": [one["to"]] if one["to"] else [], "channel": None, "delivered": {},
                     "location": root_room(state, target), "legacy": True}
-            if isinstance(truths.get(field), dict):
-                item["truth"] = truths[field]           # stored with the last value (uses_as_of tasks)
+            truth = one.get("truth")
+            if isinstance(truth, dict):
+                item["truth"] = truth                   # stored with the value (uses_as_of tasks)
                 if item["t"] is None:
-                    item["t"] = truths[field].get("t")
-                if not truths[field].get("denies"):
-                    item["issue"] = truths[field].get("issue")      # read as a finding of its issue (a denial: none)
+                    item["t"] = truth.get("t")
+                if not truth.get("denies"):
+                    item["issue"] = truth.get("issue")      # read as a finding of its issue (a denial: none)
             out.append(item)
     return out
 
@@ -866,6 +879,14 @@ def _as_of_ok(rec, exp):
     return abs(float(got) - float(want)) <= tol + 1e-9
 
 
+def _whole(of):
+    """What an `of` names without the words for the whole of it: "overall_width" is the width, "seat_width" is not."""
+    words = str(of or "").split("_")
+    while len(words) > 1 and words[0] in ("overall", "full", "total", "max", "maximum", "outer"):
+        words = words[1:]
+    return "_".join(words)
+
+
 def _rec_matches(state, rec, exp, times):
     kinds = _as_list(exp.get("kind"))
     if kinds is not None and rec.get("kind") not in kinds:
@@ -887,7 +908,7 @@ def _rec_matches(state, rec, exp, times):
         return False
     if "quantity" in exp and rec.get("kind") == "measurement" and rec.get("quantity") != quantity_of(exp["quantity"]):
         return False
-    if "of" in exp and rec.get("of") != (dialogue.phrase(exp["of"]) or exp["of"]):
+    if "of" in exp and _whole(rec.get("of")) != _whole(dialogue.phrase(exp["of"]) or exp["of"]):
         return False
     if "scope" in exp:
         if (rec.get("scope") or {}).get("id") != exp["scope"]:
@@ -1222,38 +1243,44 @@ def _content_on(env):
 def uses_as_of(env):
     """Whether the episode's task has a `report` or `report_set` predicate with "as_of" (then a legacy issue field also
     keeps its truth at report time: legacy_truth)."""
+    return _forms_used(env)[0]
+
+
+def uses_told(env):
+    """Whether the episode's task has a `told` predicate (kernel/goal_forms.py): then what the robot says is recorded
+    with its claims and who heard it (core say)."""
+    return _forms_used(env)[1]
+
+
+def _forms_used(env):
     task = getattr(env, "_task", None) if env is not None else None
     if not isinstance(task, dict):
-        return False
-    memo = getattr(env, "_as_of_memo", None)
-    if memo is not None and memo[0] is task:
-        return memo[1]
-    on = _uses_as_of(task)
-    try:
-        env._as_of_memo = (task, on)
-    except AttributeError:
-        pass
-    return on
+        return False, False
+    memo = getattr(env, "_forms_memo", None)
+    if memo is None or memo[0] is not task:
+        memo = (task, (_uses(task, lambda node: any(isinstance(node.get(key), dict) and "as_of" in node[key]
+                                                   for key in ("report", "report_set"))),
+                       _uses(task, lambda node: isinstance(node.get("told"), dict))))
+        try:
+            env._forms_memo = memo
+        except AttributeError:
+            pass
+    return memo[1]
 
 
-def _uses_as_of(node, depth=0):
+def _uses(node, wanted, depth=0):
     if depth > 40:
         return False
     if isinstance(node, dict):
-        for key in ("report", "report_set"):
-            if isinstance(node.get(key), dict) and "as_of" in node[key]:
-                return True
-        return any(_uses_as_of(v, depth + 1) for v in node.values())
-    if isinstance(node, list):
-        return any(_uses_as_of(v, depth + 1) for v in node)
-    return False
+        return bool(wanted(node)) or any(_uses(v, wanted, depth + 1) for v in node.values())
+    return isinstance(node, list) and any(_uses(v, wanted, depth + 1) for v in node)
 
 
 # a legacy issue field's value that claims no issue: a negation or "don't know" word anywhere in it, or a state word
 # for fine, dry, tight or sealed, or for a repair ("no leak found", "looks dry", "unknown", "fixed"); any other value
 # (true, yes, a part's name, damp, a description) reports the issue
 NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "false", "isnt", "arent", "wasnt",
-                  "dont", "doesnt", "didnt", "cant", "cannot", "unknown", "unsure", "unclear", "uncertain")
+                  "dont", "doesnt", "didnt", "cant", "cannot", "couldnt", "unknown", "unsure", "unclear", "uncertain")
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
 NOW_FIELDS = ("state", "status", "progress")        # how a thing is now: every other field may tell what was found
 UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain")
@@ -1273,9 +1300,16 @@ def legacy_denies(value):
     if not isinstance(value, str) or not value.strip():
         return False
     from . import speech
-    words = re.findall(r"[a-z]+", value.lower().replace("'", "").replace("\u2019", ""))
-    return state_of(value) in DENIAL_STATES or any(w in NO_CLAIM_WORDS or state_of(w) in DENIAL_STATES or
-                                                   w in speech.lexicon()["repaired"] for w in words)
+    # "spraying, but I could not repair it", "not fixed": what the robot failed to do denies nothing
+    lex, words = speech.lexicon(), re.findall(r"[a-z]+", value.lower().replace("'", "").replace("\u2019", ""))
+    ends = [act for act, spec in speech.truth_tables()["acts"].items() if spec.get("state")] + ["fix", "stop"]
+    failed = {k for k in range(1, len(words)) if words[k - 1] == "not" and words[k] in lex["repaired"] or
+              (lex["acts_base"].at(words, k) or (0, None))[1] in ends and
+              (words[k - 1] in ("cannot", "cant", "couldnt", "didnt") or
+               words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did"))}
+    return state_of(value) in DENIAL_STATES or any(
+        w in NO_CLAIM_WORDS and k + 1 not in failed or
+        k not in failed and (state_of(w) in DENIAL_STATES or w in lex["repaired"]) for k, w in enumerate(words))
 
 
 def legacy_truth(state, target, field, value):

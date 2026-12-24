@@ -183,7 +183,7 @@ def main(argv=None):
                              "--gen it is a forced check instead, written to reports/verification_forced.jsonl.")
     parser.add_argument("--verify-only", nargs="+", help="Verify only these catalog ids, sections or authored file names.")
     parser.add_argument("--check", metavar="SPEC_FILE", help="Verify the specs in one authored file and print details (no evidence written).")
-    parser.add_argument("--ids", nargs="+", help="With --check / --draft-hardening: only these catalog ids.")
+    parser.add_argument("--ids", nargs="+", help="With --check / --draft-hardening / --compile-envelopes: only these.")
     parser.add_argument("--seeds", nargs="+", type=int,
                         help="With --check: only these seeds (default 0 1 2 41 97; a schema-4 spec's coverage seeds). "
                              "For a schema-4 spec a debugging run that can never be HARDENED.")
@@ -216,6 +216,10 @@ def main(argv=None):
                              "(migration M-GEN2).")
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--compile-envelopes", action="store_true",
+                        help="Rerun the references of the edited schema 2 / 3 specs (--ids ID ...: of these) and "
+                             "rewrite what the house ledger allows them (house_sim/data/verify/"
+                             "legacy_envelopes.json); commit it.")
     parser.add_argument("--list-tasks", action="store_true")
     parser.add_argument("--describe", metavar="ACTION")
     for option in ("load-state", "save-state", "replay", "replay-out"):
@@ -260,6 +264,9 @@ def main(argv=None):
             from .compiler import compile_specs
             _, records, _ = compile_specs()
             print(json.dumps(dict(Counter(r["status"] for r in records)), indent=2)); return 0
+        if args.compile_envelopes:
+            from .tasks.legacy_ledger import compile_all
+            print("{} specs compiled".format(len(compile_all(args.ids)))); return 0
         if args.list_tasks:
             records = read_jsonl(ROOT / "tasks/specs.jsonl")
             counts = Counter(r["status"] for r in records)

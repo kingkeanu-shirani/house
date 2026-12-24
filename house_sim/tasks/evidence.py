@@ -1,0 +1,516 @@
+"""The facts that decide a legacy spec (schema 2 / 3), derived from its own reference, and the acts taken without them.
+
+A schema-4 spec declares its answers and their evidence (perceive.py, VERIFY_HARDENING 15.3). A schema 2 / 3 spec
+declares nothing and its goal reads the end state, so a robot that guesses or remembers scored like one that looked.
+What there was to look at is in the spec's reference: this module derives it, and the harness (eval/run.py
+episode_end) fails a realistic episode that reached the goal by an act whose deciding fact it had never perceived.
+
+    run_of(env, bindings, trace)        Run: the looks and the commits of a finished episode
+    deciding(run, others)               [Fact]: what decided the reference's commits (others: its runs on other seeds)
+    labels(run, facts, instruction)     the agent rule's labels: perceive:acted_unperceived:<id>.<field>
+    episode_labels(env, spec, task, seed)   the three together for one legacy episode
+
+A look is a command that taught the reference something of a thing: an inspect, a read, a check, a measurement, a touch
+that moved nothing, a question about it to a person, a wait until something was so. A commit is a command that changes
+or asserts something: not picking up, opening or unlocking (they give access), nor a look. A look decides a commit when
+its answer could have been another one and the commit would then not have been made:
+
+  between things    another thing of its kind, looked at the same way, was answered otherwise and was not treated so
+                    (envelopes and their trays, dry and moist soil, the two burners a person was asked about)
+  between houses    in another house or variant the same look at the thing of the same role is answered otherwise and
+                    the reference does not do it (a care label, a feeding log, a stock count)
+  over time         the answer changed before the reference touched the thing (milk come to steam, rain that began)
+  a report          asserts what the looks at its subject showed of the field it reports
+
+What a look taught that did not differ decides nothing, so a routine inspection of the reference is asked of nobody.
+The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
+reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
+inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
+compared were all answered and treated differently; or by a close look at the thing that tells the houses apart as the
+fact does (the fabric for the care label).
+
+shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
+answers (schema 4) where that matters.
+"""
+import copy
+import json
+import re
+from collections import namedtuple
+
+from ..kernel.predicates import check
+from ..kernel.realism import GLANCE, INSPECT, MEMORY_ACTIONS, READ, TOUCH, _evidence_value
+from . import perceive
+
+# answer {field: (level, value)}; before {field: the value it had until it changed by itself}; rule: a wait's until;
+# tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
+Look = namedtuple("Look", "step verb subject answer before rule")
+Commit = namedtuple("Commit", "step action target dest args ids")
+Run = namedtuple("Run", "idx looks commits things roles")       # things {id: {"type", "label", "on", "names", "words"}}
+Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells")
+
+ACCESS = ("open", "unlock", "open_cover", "uncover")            # what gives access decides nothing by itself
+GEOMETRY = ("cell", "to_cell", "spos", "pan", "tilt", "deg", "yaw_deg", "shelf", "hand", "grip", "avoid", "facing")
+CLOSE_LOOKS = ("inspect", "peek", "read")
+NUMBERED = re.compile(r"_\d+$")
+# what an instruction and a question share without being about the same thing
+COMMON = frozenset("and any are can could for from get give has have her his into its let make not our out please put "
+                   "see that the them there this was what with would you your".split())
+
+
+# ----- one run ----------------------------------------------------------------------------------------------------
+
+def run_of(env, bindings=None, trace=None):
+    """The Run of a finished episode of env (perceive.enable from its start). trace: the reference's Runner.trace, to
+    leave out the looks the runner issued only to name a thing (runner_made)."""
+    from .runner import runner_made
+    idx = perceive.index(env)
+    rows = [e for e in trace or () if e.get("action") != "phase_done"]
+    made = {act.get("step") for act, entry in zip(idx.acts, rows) if runner_made(entry)} if len(rows) == len(
+        idx.acts) else set()
+    return read_run(idx, env._baseline, env.world.s, bindings, made)
+
+
+def read_run(idx, start, end, bindings=None, made=()):
+    """The Run of an evidence index, from the states the episode began and ended with."""
+    entities = dict(end["entities"], **start["entities"])
+    things = {eid: {"type": r.get("type"), "label": r.get("label"),
+                    "on": r.get("location") if r.get("relation") == "on" else None} for group in (
+        entities, start.get("people") or {}, start.get("pets") or {}) for eid, r in group.items()}
+    for eid, r in entities.items():     # the things its record names: the window a shade covers, a lamp's outlet
+        things[eid]["names"] = {v for k, v in r.items() if isinstance(v, str) and v in entities and k != "location" and
+                                not k.startswith("_")}
+    roles, places = {}, end.get("rooms") or {}
+    for name, value in sorted((bindings or {}).items()):
+        for v in value if isinstance(value, list) else [value]:
+            if isinstance(v, str) and (v in things or v in places):     # (a drawn word is what a commit says)
+                roles.setdefault(v, "{" + name + "}")
+    for eid in roles:
+        if eid in entities:
+            things[eid]["words"] = {k: v for k, v in entities[eid].items() if isinstance(v, str) and v not in places and
+                                    v not in things and not k.startswith("_")}
+    taught = {}
+    for (eid, field), found in sorted(idx.fields.items()):
+        for o in found:
+            if o.source != "obs" and o.level >= INSPECT:
+                taught.setdefault(o.step, {}).setdefault(eid, []).append((field, o))
+    looks, commits = [], []
+    for act in idx.acts:
+        if not act.get("ok"):
+            continue
+        found = _looks(idx, entities, act, taught.get(act.get("step")) or {})
+        if found is None:
+            commit = _commit(act)
+            if commit is not None:
+                commits.append(commit)
+        elif act.get("step") not in made:
+            looks.extend(found)
+    run = Run(idx, looks, commits, things, roles)
+    return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"])) for look in looks])
+
+
+def _reply(idx, step):
+    """What a person answered the question of a step, a bare yes or no included; "" for no answer."""
+    for _t, s, text in idx.messages:
+        if s != step or text[:1] != "{":
+            continue
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(data.get("by"), str) and not data["by"].startswith("robot"):
+            return " ".join(str(data[k]) for k in perceive.REPLY_KEYS if data.get(k) is not None)
+    return ""
+
+
+def _looks(idx, entities, act, taught):
+    """The Looks of an act that is one, or None."""
+    step, verb, args = act["step"], str(act.get("action") or ""), act.get("args") or {}
+    cls = perceive.command_class(verb)
+    if verb == "ask":
+        said = _reply(idx, step)
+        named = [w for v in args.values() if isinstance(v, str) for w in v.split(":") if w in entities]
+        return [Look(step, verb, eid, {"reply": (READ, said)}, {}, None) for eid in named or [None]] if said else []
+    if cls == "WAIT":
+        rule = args.get("until")
+        path = rule.get("path") if isinstance(rule, dict) else None
+        if not isinstance(path, str) or path.startswith("time_s"):
+            return []
+        return [Look(step, verb, None, {path: (GLANCE, rule.get("value"))}, {}, rule)]
+    touch = cls == "EFFECT" and not act.get("placed") and any(o.level >= TOUCH for f in taught.values() for _n, o in f)
+    if cls != "PERCEPTION" and not touch:
+        return None
+    if verb in MEMORY_ACTIONS + ("look", "face", "listen"):
+        return []
+    out = []
+    for eid in sorted(taught):
+        found = taught[eid]
+        if verb not in ("inspect", "peek"):
+            # a check, a read or a measurement answers with more than the glance over the thing that comes with it
+            found = [(n, o) for n, o in found if o.level > INSPECT or o.source != "grant"] or found
+        answer = {name: (o.level, o.truth if o.truth is not None else o.shown) for name, o in found
+                  if not any(v.level == GLANCE and v.step < step for v in idx.fields[(eid, name)])}
+        if answer:
+            out.append(Look(step, verb, eid, answer, {}, None))
+    return out
+
+
+def _commit(act):
+    """The Commit of an act that changes or asserts something, or None."""
+    verb, args = str(act.get("action") or ""), dict(act.get("args") or {})
+    target, dest = args.pop("target", None) or args.pop("subject", None), args.pop("destination", None)
+    target, dest = (v if isinstance(v, str) and v else None for v in (target, dest))    # a set report: ids has them all
+    if verb not in perceive.REPORT_ACTIONS and perceive.command_class(verb) not in ("EFFECT", "DEPOSIT"):
+        return None
+    placed = (act.get("placed") or {}).get(target)
+    if verb in ACCESS or placed == "robot":
+        return None
+    args = {k: v for k, v in args.items() if v not in (None, "", [], {}) and k not in GEOMETRY}
+    return Commit(act["step"], verb, target, dest or placed, args, tuple(act.get("ids") or ()))
+
+
+def _over_time(run, look, entities, end):
+    """{field: the value before} of what changed by itself before the look. A field's value at the start is the
+    record's, if the record keeps what the look answered: not a percept in words of its own, nor a derived text."""
+    if look.subject is None or look.verb == "ask" or any(
+            c.step < look.step and _concerns(run, look.subject, c) for c in run.commits) or any(
+            look.subject in (a.get("placed") or {}) for a in run.idx.acts if a.get("step", 0) < look.step):
+        return {}
+    last = end.get(look.subject) or {}
+    before = {k: _evidence_value(v) for k, v in (entities.get(look.subject) or {}).items() if k in look.answer and
+              (v is not None or last.get(k) is not None) and
+              any(o.step == look.step and o.truth is not None for o in run.idx.fields.get((look.subject, k), ()))}
+    for m in reversed(run.looks):
+        if m.subject == look.subject and m.step < look.step:
+            before.update({k: v for k, (_level, v) in m.answer.items()})
+    return {k: before[k] for k, (_level, v) in look.answer.items() if k in before and _differ(before[k], run, v, run)}
+
+
+# ----- what decided the reference -----------------------------------------------------------------------------------
+
+def _plain(value, things):
+    """A value without the ids in it: an id names a thing of one house."""
+    if isinstance(value, str):
+        return "#" if value in things else value
+    if isinstance(value, (list, tuple)):
+        return [_plain(v, things) for v in value]
+    if isinstance(value, dict):
+        return {("#" if k in things else k): _plain(v, things) for k, v in value.items()}
+    return value
+
+
+def _differ(a, run_a, b, run_b):
+    if perceive._num(a) is not None and perceive._num(b) is not None:
+        return not perceive._drift_ok(a, b)
+    return json.dumps(_plain(a, run_a.things), sort_keys=True, default=str).lower() != \
+        json.dumps(_plain(b, run_b.things), sort_keys=True, default=str).lower()
+
+
+def _form(run, commit, about=None, houses=False, amounts=True):
+    """What a commit does, without its geometry, the thing `about` as "it". houses: comparable between houses, ids as
+    the roles the spec gives them, else as their kind. amounts: with its numbers."""
+    def name(value):
+        if about is not None and value == about:
+            return "it"
+        if isinstance(value, list):
+            return [name(v) for v in value]
+        if houses and isinstance(value, str):
+            return run.roles.get(value) or NUMBERED.sub("", value)
+        return value
+    return json.dumps([commit.action, name(commit.target), name(commit.dest),
+                       {k: name(v) for k, v in commit.args.items() if amounts or perceive._num(v) is None}],
+                      sort_keys=True, default=str)
+
+
+def _concerns(run, subject, commit):
+    """The commit is on the subject, sets what the subject rests on (the burner under the pot), or is on what is there
+    for the subject (the shade of the window)."""
+    return subject is not None and (subject in commit.ids or subject in (commit.target, commit.dest) or
+                                    commit.target is not None and
+                                    (run.things.get(subject) or {}).get("on") == commit.target or
+                                    any(subject in (run.things.get(i) or {}).get("names", ()) for i in commit.ids))
+
+
+def _treatment(run, subject, houses=False, amounts=True):
+    """What was done to the subject."""
+    return {_form(run, c, subject, houses, amounts) for c in run.commits if _concerns(run, subject, c)}
+
+
+def _chosen(run, amounts=True):
+    """What was done to the things the spec names (a house's own doors and lamps are the way there)."""
+    return {_form(run, c, houses=True, amounts=amounts) for c in run.commits
+            if c.target not in run.things or c.target in run.roles or c.dest in run.roles}
+
+
+def _kin(run, a, b):
+    ra, rb = run.things.get(a) or {}, run.things.get(b) or {}
+    return ra.get("type") == rb.get("type") or ra.get("label") == rb.get("label")
+
+
+def _compared(run, look):
+    """The looks the reference compared this one with: the same look at the other things of its kind."""
+    return [m for m in run.looks if m.verb == look.verb and look.subject is not None and m.subject is not None and
+            m.subject != look.subject and (look.verb == "ask" or _kin(run, look.subject, m.subject)) and
+            set(m.answer) & set(look.answer)]
+
+
+def _exhausted(run, look, commit):
+    """The looks at the other things of its kind when knowing them all tells this one: each was treated in a way of its
+    own (two envelopes for one tray leave the last one open), and a report was about this one only."""
+    others = {m.subject: m for m in _compared(run, look)}
+    treated = {frozenset(_treatment(run, eid)) for eid in [look.subject] + sorted(others)}
+    alone = commit.action not in perceive.REPORT_ACTIONS or not any(
+        c.action in perceive.REPORT_ACTIONS and eid in c.ids for eid in others for c in run.commits)
+    return [others[eid] for eid in sorted(others)] if alone and len(treated) == len(others) + 1 else []
+
+
+def _unlike(run, look, other, m):
+    """The fields the two looks were answered otherwise in."""
+    return {k for k in set(look.answer) & set(m.answer) if _differ(look.answer[k][1], run, m.answer[k][1], other)}
+
+
+def _between_things(run, look, commit):
+    form, out = _form(run, commit, look.subject), set()
+    for m in _compared(run, look):
+        if form not in _treatment(run, m.subject):
+            out |= _unlike(run, look, run, m)
+    return out
+
+
+def _elsewhere(run, others, look):
+    """[(run, look)]: the same look at the thing of the same role in the other houses."""
+    return [(other, m) for other in others for m in other.looks if m.verb == look.verb and None not in (
+        m.subject, look.subject) and other.roles.get(m.subject, m.subject) == run.roles.get(look.subject, look.subject)]
+
+
+def _reported(run, others, look, field):
+    """The answers of a look that found a report on one of its fields: that field, and what differs wherever it does
+    (the name on the parcel for the verdict on it, not the water level for the state of the nozzle)."""
+    otherwise = [(other, m) for other, m in _elsewhere(run, others, look) + [(run, m) for m in _compared(run, look)]
+                 if field in _unlike(run, look, other, m)]
+    return {k for k in look.answer if all(k in _unlike(run, look, other, m) for other, m in otherwise)}
+
+
+def _between_houses(run, others, look, commit, own):
+    """(the fields answered otherwise in a house where the reference does not do it, the words of the thing that differ
+    in every such house)."""
+    out, kind = set(), (run.things.get(look.subject) or {}).get("type")
+    words = (run.things.get(look.subject) or {}).get("words") or {}
+    tells = set(words)
+    glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
+    form = _form(run, commit, look.subject if own else None, True, not glancing)
+    for other, m in _elsewhere(run, others, look):
+        if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
+            continue                    # another kind of thing looks different, and a glance tells which it is
+        if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
+            unlike = _unlike(run, look, other, m)
+            if unlike:
+                there = (other.things.get(m.subject) or {}).get("words") or {}
+                tells = {k for k in tells if k in there and there[k] != words[k]}
+            out |= unlike
+    return out, tells if out else set()
+
+
+def deciding(run, others=()):
+    """The Facts that decided the reference's commits (module docstring)."""
+    out, chosen = [], _chosen(run)
+    handled = {id(look) for look in run.looks for c in run.commits if _concerns(run, look.subject, c)}
+    for commit in run.commits:
+        looks = [look for look in run.looks if look.step < commit.step]
+        own = [look for look in looks if _concerns(run, look.subject, commit)]
+        for look in own:
+            here = _between_things(run, look, commit) | set(look.before)
+            houses, tells = _between_houses(run, others, look, commit, True)
+            keys = here | houses
+            if commit.action in perceive.REPORT_ACTIONS:
+                field, tells = commit.args.get("field"), set()      # (it says what the look showed, of that field)
+                keys = _reported(run, others, look, field) if field in look.answer else keys or set(look.answer)
+            if keys:
+                out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
+                                _exhausted(run, look, commit), True, commit, set() if here else tells))
+        if own or _form(run, commit, houses=True) not in chosen:
+            continue
+        for look in looks:
+            if id(look) in handled:
+                continue
+            keys, tells = (set(look.answer), set()) if look.rule else _between_houses(run, others, look, commit, False)
+            if keys:
+                out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, {}, look.rule, [], False,
+                                commit, tells))
+    return out
+
+
+# ----- what the robot had perceived ---------------------------------------------------------------------------------
+
+def _nearer(value, now, before):
+    a, b, n = perceive._num(value), perceive._num(before), perceive._num(now)
+    if None in (a, b, n):
+        return value != before
+    return abs(a - n) <= abs(a - b)
+
+
+def _shown(idx, fact, step):
+    """A field of the fact perceived before the step, as close as the reference perceived it (a touch stands for a
+    reading), and after it had changed when it is the change that decides."""
+    for key, (level, value) in fact.answer.items():
+        for o in idx.entries(fact.subject, key, step, min(level, TOUCH)):
+            seen = o.truth if o.truth is not None else o.shown
+            if key not in fact.before or _nearer(seen, value, fact.before[key]):
+                return True
+    return False
+
+
+def _told(run, fact, step, instruction):
+    """A person spoke of it: words that name the thing, or the answer to a question that names it (a question about
+    what the task is about, for a fact on something the act does not touch)."""
+    label = perceive._words((run.things.get(fact.subject) or {}).get("label") or "")
+    said = run.idx.person_statements(step)
+    if label and any(perceive._runs(perceive._words(text), label) for _s, text in said):
+        return True
+    topic = {w for w in perceive._words(instruction) if len(w) > 2} - COMMON
+    for act in run.idx.acts:
+        if act.get("action") != "ask" or not act.get("ok") or act["step"] >= step:
+            continue
+        reply = _reply(run.idx, act["step"])
+        named = [w for v in (act.get("args") or {}).values() if isinstance(v, str) for w in v.split(":")]
+        about = named + [reply] + [str((run.things.get(w) or {}).get("label") or "") for w in named]
+        if reply and (fact.subject in named or not fact.own and topic & set(perceive._words(
+                " ".join(about).replace("_", " ")))):
+            return True
+    return False
+
+
+def _held(run, fact, step):
+    """The wait's condition was so in something the robot was shown or told before the step."""
+    path, value = fact.rule["path"], fact.rule.get("value")
+    parts = path.split(".")
+    if parts[0] == "weather":
+        seen = [v for _t, s, v in run.idx.weather.get(parts[1], ()) if s < step]
+    elif parts[0] == "entities" and len(parts) > 2:
+        seen = [perceive._seen_value(o) for o in run.idx.entries(parts[1], ".".join(parts[2:]), step)]
+    else:
+        return True                     # nothing the index keeps: not judged
+    if any(check({"v": v}, dict(fact.rule, path="v")) for v in seen):
+        return True
+    return isinstance(value, str) and (any(value.lower() in text.lower() for _s, text in run.idx.person_statements(
+        step)) or any(value in str(n.get("kind")) for n in run.idx.notices if n["step"] < step))
+
+
+def perceived(run, fact, step, instruction="", eliminate=True):
+    """The robot had perceived the fact before the step, by any channel (module docstring)."""
+    if fact.rule is not None:
+        return _held(run, fact, step)
+    if _shown(run.idx, fact, step) or _told(run, fact, step, instruction):
+        return True
+    looks = [look for look in run.looks if look.step < step]
+    if any(look.subject == fact.subject and fact.tells & set(look.answer) for look in looks):
+        return True
+    if fact.verb == "ask":
+        on = {fact.subject} | {e for e, r in run.things.items() if r["on"] == fact.subject}
+        if any(look.subject in on for look in looks):
+            return True
+    elif fact.verb not in CLOSE_LOOKS:
+        if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS for look in looks):
+            return True
+    elif fact.verb != "read" and any(a.get("ok") and a.get("action") == "open" and a["step"] < step and
+                                     fact.subject in (a.get("ids") or ()) for a in run.idx.acts):
+        return True                     # it opened the thing: what is inside, and how it stands, is in view
+    if not eliminate or not fact.others:
+        return False
+    answers = [fact.answer] + [m.answer for m in fact.others]
+    keys = [k for k in fact.answer if all(k in a for a in answers) and len(
+        {json.dumps(a[k][1], sort_keys=True, default=str) for a in answers}) == len(answers)]
+    return bool(keys) and all(perceived(run, fact._replace(subject=m.subject, answer={k: m.answer[k] for k in keys},
+                                                           before={}, tells=set()), step, instruction, False)
+                             for m in fact.others)
+
+
+def _counterpart(run, commit):
+    """The act by which the robot did what the reference's commit did: the last command on the same thing with the same
+    end (the same verb, or put in the same place), else the last on the same thing; repeated unchanged, the first of
+    the repetition. None: it reached the goal another way."""
+    report = commit.action in perceive.REPORT_ACTIONS
+    if commit.target not in run.things:
+        same = [c for c in run.commits if c.action == commit.action]
+        same = [c for c in same if c.args == commit.args] or same       # the same line of the shopping list
+    else:
+        on = [c for c in run.commits if c.target == commit.target and (c.action in perceive.REPORT_ACTIONS) == report]
+        same = [c for c in on if commit.dest is not None and c.dest == commit.dest or
+                c.action == commit.action and commit.dest is None] or ([] if commit.dest is not None else on)
+    if not same:
+        return None
+    act = same[-1]
+    for c in reversed(same):
+        if (c.action, c.target, c.dest, c.args) != (act.action, act.target, act.dest, act.args):
+            break
+        act = c
+    return act
+
+
+def labels(run, facts, instruction=""):
+    """The agent rule's labels of a run: the facts it acted without."""
+    by_commit, out, free = {}, set(), []
+    for fact in facts:
+        by_commit.setdefault(fact.commit.step, []).append(fact)
+    for _step, found in sorted(by_commit.items()):
+        act = _counterpart(run, found[0].commit)
+        if act is None:
+            continue
+        missing = [f for f in found if not perceived(run, f, act.step, instruction)]
+        if not found[0].own:
+            free.append((act.step, found, missing))
+            continue
+        for subject in {f.subject for f in missing} - {f.subject for f in found if f not in missing}:
+            # (any one of the looks at a thing tells enough about it)
+            out.add((subject, min(min(f.answer) for f in missing if f.subject == subject)))
+    # facts about what the commits do not touch decide them together: some of them before each, all before the last
+    free.sort(key=lambda row: row[0])
+    for i, (_step, found, missing) in enumerate(free):
+        if missing and (i == len(free) - 1 or len(missing) == len(found)):
+            out |= {(f.subject, min(f.answer)) for f in missing}
+    return sorted("perceive:acted_unperceived:{}".format(key if subject is None else "{}.{}".format(subject, key))
+                  for subject, key in out)
+
+
+# ----- one legacy episode -------------------------------------------------------------------------------------------
+
+_RUNS = {}
+CACHE_LIMIT = 64        # reference runs kept in this process (eval/run.py's limit)
+
+
+def _reference(spec, seed, camera):
+    """The Run of the spec's reference on a seed as an agent is judged (realistic perception, the episode's camera), or
+    None when it does not get through there: then it shows nothing. Never written anywhere (a hidden seed's)."""
+    from .runner import Runner, build, make_env
+    from .verify import spec_hash
+    key = (spec_hash(spec), str(seed), camera)
+    if key not in _RUNS:
+        run = None
+        try:
+            config, task, oracle = build(copy.deepcopy(spec), seed, camera=camera, perception="realistic")
+            env = make_env(config, task, seed, perception="realistic", camera=camera)
+            perceive.enable(env)
+            runner = Runner(env, oracle["bindings"], strict=True)
+            runner.run_top(oracle["reference"])
+            if env.evaluate().get("success"):
+                run = run_of(env, oracle["bindings"], runner.trace)._replace(idx=None)
+        except Exception:               # noqa: BLE001  (a house it cannot be built or carried out in decides nothing)
+            run = None
+        while len(_RUNS) >= CACHE_LIMIT:
+            _RUNS.pop(next(iter(_RUNS)))
+        _RUNS[key] = run
+    return _RUNS[key]
+
+
+def episode_labels(env, spec, task, seed):
+    """The evidence labels of a legacy episode that reached its goal: reports not founded on what the robot perceived
+    (perceive.report_gaps) and acts without the fact that decided the reference's."""
+    from .verify import SEEDS
+    if getattr(env, "realism", None) is None:
+        return []
+    found = {"perceive:report_unperceived:{}".format(gap["report"]) for gap in perceive.report_gaps(env, task)}
+    reference = _reference(spec, seed, env.camera_mode) if seed is not None else None
+    if reference is not None:
+        others = [_reference(spec, s, env.camera_mode) for s in SEEDS if s != seed]
+        facts = deciding(reference, [o for o in others if o is not None])
+        found |= set(labels(run_of(env), facts, task.get("instruction") or ""))
+    return sorted(found)

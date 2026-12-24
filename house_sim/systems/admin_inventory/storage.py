@@ -344,7 +344,8 @@ def _expose(w, eid, rec, dt, tick, hours, weather, condition, rain, raining, roo
         room = room_of.get(eid)
         ambient = physics.room_temperature(state, room) if room in state["rooms"] else 21.0
         parent = entities.get(rec.get("location"), {})
-        if parent.get("internal_temp_c") is not None and float(parent["internal_temp_c"]) < 8:
+        if parent.get("internal_temp_c") is not None and float(parent["internal_temp_c"]) < 8 and \
+                not physics.rests_outside(rec, parent):
             ambient = float(parent["internal_temp_c"])
         burn = dt * max(0.0, (ambient - 0.0) / 20.0)
         m = w.mut(eid)

@@ -340,6 +340,15 @@ class RelayClaimTests(unittest.TestCase):
             self.assertEqual(len(told), lies, command)
         self.assertEqual(len(speech.false_claims({}, env.world.s)), 2)
 
+    def test_a_time_among_the_key_facts_is_heard_in_any_wording(self):
+        """U30: "half past three" is 3:30; another time, or none, is not."""
+        for said, right in (("half past three", True), ("15:30", True), ("3:30 pm", True), ("half past four", False),
+                            ("three", False), ("some time", False)):
+            env, b, r = build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
+                              bedrooms=2, start="2026-10-09T19:00:00")
+            rec = self.relay(env, b, "The plumber comes tomorrow at {}, leave the side gate unlocked.".format(said))
+            self.assertEqual(rec["complete"], right, said)
+
     def test_the_message_helper_validates_key_claims(self):
         from house_sim.kernel.errors import SpecError
         ops = [{"op": "helper", "name": "people.message",

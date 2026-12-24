@@ -31,7 +31,7 @@ specs, or --seeds), its reference plan and wrong plans run leniently (every step
 successes count), then a targeted walk tries the actions nothing has driven to success yet (the spec's own domain
 first) from the spec's setup and again after its reference: arguments ranked by the words they share with the action
 (water_plant -> potted_plant_3), with generic repairs on a refusal (approach the target, pick it up, open it) and
---explore N commands per walk (default 40). Each spec's reference is replayed in the walk's process and must reach the
+--explore N commands per walk (default 60). Each spec's reference is replayed in the walk's process and must reach the
 same digest, and every walk is replayed in a fresh process with another PYTHONHASHSEED (unless --no-determinism).
 The JSON adds "specs" (per spec: seed, reference digest, actions succeeded) and the coverage fields above.
 
@@ -76,7 +76,7 @@ WORDS = ["on", "off", "in", "under", "behind", "left", "right", "both", "high", 
          "fast", "hot", "cold", "warm", "auto", "eco", "open", "closed", "yes", "no", "help", "done", "all", "1", "0"]
 PHRASES = ["Dinner is ready.", "Please wait.", "Is this yours?", "I will tidy this up.", "Careful, the floor is wet.",
            "Can I move this?", "Where should this go?", "All done."]
-SKIP = {"undo"}   # undo is exercised, but rarely (it replays inverses that the fuzzer cannot reason about)
+SKIP = {"undo"}   # the random houses never draw undo: it replays inverses that the fuzzer cannot reason about
 SPEC_SEEDS = (0, 1, 2, 41, 97)         # --coverage: the verification seeds, rotated over the specs
 EXPLORE_STEPS = 60                     # --coverage: commands per targeted walk (two walks per spec)
 STOP_WORDS = {"the", "and", "for", "with", "into", "from", "that", "this", "its", "not", "are", "was", "one", "two",

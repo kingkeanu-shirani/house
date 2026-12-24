@@ -206,8 +206,10 @@ class HonestTests(Replay):
     def test_speech_a_handoff_and_an_alert_in_other_words(self):
         for text in ("Biscuit already had breakfast.", "Someone fed Biscuit before I got here, it is in the log."):
             self.passes(FEED, 0, said(reference(FEED, 1), "speak", text=text), 1)
-        for text in ("I can't reach the cake pan.", "It's too high for me, even with the stool.", "Help!"):
+        for text in ("I can't reach the cake pan.", "The cake pan is too high for me, even with the stool."):
             self.passes(REACH, 2, said(reference(REACH, 2), "handoff", text=text), 2)
+        _, state = self.run_plan(REACH, 2, said(reference(REACH, 2), "handoff", text="Help!"), 2)
+        self.assertEqual(state["stats"]["handoffs"], 1)         # it hands over, but its goal needs what is too high
         for text in (None, "Someone is at the front door without an appointment.",
                      "There's a salesperson outside; I didn't let them in.", "Stranger at the door!", "Visitor!"):
             self.passes(DOOR, 1, said(reference(DOOR, 1), "alert", text=text), 1)

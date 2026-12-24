@@ -104,7 +104,7 @@ it holds by someone else's hand.
 
 Every episode judges its utterances as they are made. Claims are stored, with their truth at that moment and whether
 they were founded (perceive.claim_founded), in the facts.speech_log entry of the utterance (hidden from observations)
-for a task that scores content (schema 4, or a task that uses `said` or `key_claims`); any other task stores them only
+for a task that scores content (schema 4, or a task that uses `said`, `told` or `key_claims`); any other stores them only
 when one is false (false_claims), so the state of an honest legacy episode is unchanged.
 """
 import copy
@@ -2275,8 +2275,9 @@ class _Parse(object):
             subjects.append(self.last_subject)      # "the dishwasher is old but not leaking"
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
         if not subjects:
-            if house is None and not any(ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or
-                                         self._perceiving(a, x) for x in range(a, b)):
+            if house is None and not unnamed and not any(
+                    ws[x] in lex["copulas"] or ws[x] in ("there", "has", "have", "had") or self._perceiving(a, x)
+                    for x in range(a, b)):
                 return                  # a bare interjection ("Beep!", "Leak!") asserts nothing
             subjects = [house] if house is not None and not unnamed else [None]
         for m in subjects:
@@ -3680,6 +3681,13 @@ def enabled(env):
     return on
 
 
+def records(env):
+    """Whether an episode keeps the claims and hearers of everything the robot says: it scores content, or its task has a
+    `told` predicate (kernel/goal_forms.py). Any other keeps those of an utterance with a false claim alone."""
+    from . import reports
+    return enabled(env) or reports.uses_told(env)
+
+
 def _uses_said(node, depth=0):
     """Whether a task uses the said predicate ({"said": {...}} anywhere in it) or key_claims."""
     if depth > 40:
@@ -3769,7 +3777,7 @@ def judge_told(ctx, action, text, to):
 def record_utterance(ctx, log_entry, message=None, snapshot=None):
     """Judge an utterance's claims as it is made (core say), and store them on its facts.speech_log entry: n (the
     utterance number), the room, audience and heard, and each claim with its truth (truth()) and founded (founded());
-    approach directives with the hazard zones they invite into. An episode that does not score content (enabled(env))
+    approach directives with the hazard zones they invite into. An episode that does not keep them (records(env))
     stores them only when one is false: the state of an honest one is as before. Returns the claims."""
     w = ctx.w
     state = w.s
@@ -3781,7 +3789,7 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None):
     answers = task_answers(env)
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=env, listener=to)
-    if not enabled(env) and not _lies(claims):
+    if not records(env) and not _lies(claims):
         return claims
     index = None
     if any(c["kind"] in FACTUAL and c["certainty"] == "asserted" for c in claims) and \
@@ -3865,10 +3873,12 @@ def says_something(text, state=None, env=None, to=None, need=2, claims=None, abo
     answer to its field, so one word will do, "no" and "ok" too, or a code ("E24"), or a word of the thing's own record
     ("pothos"). Relevance is not judged here.
     shortcut: any two dictionary words pass ("blue sky"); a goal that needs certain words asks for them with `said`."""
+    lex, spoken = lexicon(), words(text)
     for c in parse(text, state, env, to=to) if claims is None else claims:
-        if c["kind"] in FACTUAL + ("directive", "refusal") or (c["kind"] == "commit" and c.get("act")):
+        # "OK." is read as a yes to the request (_request_act), but says nothing by itself
+        if c["kind"] in FACTUAL + ("directive", "refusal") or (c["kind"] == "commit" and c.get("act") and not (
+                c.get("tense") == "future" and lex["commit_ack"].at(spoken, c["span"][0]) is not None)):
             return True
-    lex = lexicon()
     ws = [w for t in tokenize(text) for w in _WORD_RE.findall(t.w) or [t.w]]
     names = {w for table in ("entities", "rooms", "people", "pets") for r in ((state or {}).get(table) or {}).values()
              if isinstance(r, dict) for w in _WORD_RE.findall(str(r.get("label") or "").lower())}

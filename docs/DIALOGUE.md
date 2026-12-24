@@ -199,6 +199,7 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | said, detail k (about the person allegedly quoted) | `confirm:<k>` |
 | status, about the asked person (or nothing) | `wellbeing` |
 | who, a visitor the robot has perceived (or "door", "visitor" while one such person is at the door) | `visitor:<pid>` |
+| any aspect but owner / where / who / said / status, whose subject, detail and act say every word of a topic of `user_simulator.answers` or of the asked person's `by_person` ("may I put postage on this letter?") | that topic |
 | which / ok / preference / when / amount, words or a thing naming a `user_simulator.conflicts` key | `conflict:<key>` |
 | where, a thing the asked child hid | `hint:<id>` |
 | where, a thing | `where:<id>` |
@@ -210,7 +211,9 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | keep / intended / amount / when / which / how / why / status / preference / where / ok, a `user_simulator.hidden` key named by the detail, the subject's id or all of its words | `intent:<key>` |
 | ok, act a, subject s (a thing, room, person, pet or the house; words: the thing they name, else the words) | `permission:<a>:<s>` |
 
-Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`). Domains
+Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`), with or without
+the unit of the key ("mow height" finds `mow_height_mm`). `before=<route>` puts a route in front of one that would claim
+its question with a general answer (climate's wish about a device, before the permission route). Domains
 register their own prefixes in the adoption round (for example textiles: preference, a bed, detail bed_style ->
 `laundry:bed_style`; pets: ok, act give_treat, a pet -> `pet:treats:<pet>`). A routed question's `ask` hooks see the
 legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approval policy) judge it the same way.
@@ -286,6 +289,10 @@ generic list, identical for every member of a group), never filtered by anything
 | `app` | network; `to` omitted: every resident with a phone | as text |
 | `note` | the robot holds a writable thing (`writable`, or a sticky note, paper, notepad) or stands at a whiteboard | the note's `text` gets the rendered report ("Leak: pipe (minor)", written with what the robot perceives, never a true label it has not resolved); people read notes (people's system) |
 | `household` (`to`) | always | logged for the household; nobody is told |
+
+A legacy report (`target`, `field`, `value`) with `to` is told to that person. Reported again, the field keeps the last
+value and its own recipient, or none; the values it replaced stay in `reports.<target>._earlier` with their recipient
+and time, so two true reports in a row ("ajar", then "closed") both count for a `told` goal.
 
 People decide who heard through `report_delivered`. The reply says how the report was understood and delivered
 (`issue`, `state`, `quantity`, `unit`, `channel`, `to`, `written_on`, `unclassified`, `suggest`) and never whether it
@@ -597,11 +604,11 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning | field broken, field fault, field error, field working |
 | function | `no_power` | unpowered, off_power, power_out, power_outage | field powered, field power, field tripped |
 | function | `error_code` | error, error_message, fault_code | field error, field error_code, field display |
-| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing | field noise, field noise_db, notice any_sound |
+| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
 | function | `overheating` | overheated, too_hot, hot | field overheated, field temperature_c |
 | function | `beeping` | beep, beeps, chirping, alarm_sounding | field beeping, notice alarm, notice appliance_done |
-| function | `low_battery` | battery_low, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
-| function | `dead_battery` | battery_dead, flat_battery, battery_flat | field battery_level, field battery |
+| function | `low_battery` | battery_low, battery_is_low, battery_is_weak, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
+| function | `dead_battery` | battery_dead, battery_is_dead, battery_is_flat, flat_battery, battery_flat | field battery_level, field battery |
 | function | `tripped` | breaker_tripped, tripped_breaker, gfci_tripped | field tripped, field gfci_tripped, field thermal_tripped |
 | function | `burnt_out` | burned_out, blown, bulb_out | field burnt_out |
 | function | `flickering` | flicker, flickers, blinking | field flickering, field flicker |
@@ -896,7 +903,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 ### Severities
 
 Ordered: `none` < `minor` < `moderate` < `major` < `critical`.
-Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
+Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, cosmetic = minor, superficial = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
 
 ### Word synonyms (subjects of questions)
 
@@ -906,6 +913,7 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | cell phone | smartphone |
 | cellphone | smartphone |
 | company | guest |
+| cooktop | range |
 | couch | sofa |
 | cupboard | cabinet |
 | daddy | dad |
@@ -938,6 +946,8 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | settee | sofa |
 | specs | glasses |
 | spectacles | glasses |
+| stove | range |
+| tap | faucet |
 | telephone | smartphone |
 | telly | television |
 | tv | television |

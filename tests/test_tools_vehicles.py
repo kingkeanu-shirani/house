@@ -1547,7 +1547,8 @@ class CarTests(unittest.TestCase):
         car, conn = b["car"], b["connector"]
         m.c["entities"][car]["soc"] = 0.7
         env = m.env(room="garage", pos=(0, 0))
-        grab(self, env, conn)
+        ok(self, go(env, conn))
+        ok(self, env.step("pick_up", conn))             # from its holster at chest height: standing
         ok(self, go(env, car))
         ok(self, env.step("connect_charger", car))
         self.assertTrue(ent(env, car)["charging"])

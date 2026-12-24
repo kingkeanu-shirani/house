@@ -240,6 +240,45 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(check(s, {"count": {"where": {"within": "box"}}, "op": "eq", "value": 1}))
         self.assertFalse(check(s, {"forall": {"where": {"portable": True}, "check": {"path": "$room", "op": "eq", "value": "room_1"}}}))
 
+    def test_a_cycle_resumed_after_a_power_cut_shows_no_error(self):
+        from house_sim.kernel import physics
+        c = make_house(3, 1, 3)
+        c["entities"]["washer"] = object_record("washer", "room_1", appliance={"state": "idle", "programs": {"normal": {
+            "duration_s": 300}}})
+        e = HouseEnv(c)
+        w = e.world
+        machine = w.s["entities"]["washer"]["appliance"]
+        for power in (True, False, True):
+            w.begin()
+            w.sec("utilities")["power"] = power
+            if power:
+                physics.appliance_start(w, "washer")
+            w.commit()
+            e.step("wait", seconds=60)
+            machine = w.s["entities"]["washer"]["appliance"]
+            shows = ("running", None) if power else ("paused", "power_loss")
+            self.assertEqual((machine["state"], machine["error"]), shows)
+        e.step("wait", seconds=300)
+        machine = w.s["entities"]["washer"]["appliance"]
+        self.assertEqual((machine["state"], machine["error"], machine["elapsed_s"]), ("done", None, 300.0))
+
+    def test_the_robots_start_resumes_a_cut_cycle_without_the_error(self):
+        c = make_house(3, 1, 3)
+        c["entities"]["washer"] = object_record("washer", "room_1", appliance={"state": "idle", "programs": {"normal": {
+            "duration_s": 300}}})
+        e = HouseEnv(c)
+        w = e.world
+        self.assertTrue(e.step("approach", "washer")["ok"])
+        for power, shows in ((True, ("running", None)), (False, ("paused", "power_loss")), (True, ("running", None))):
+            w.begin()
+            w.sec("utilities")["power"] = power
+            w.commit()
+            if power:
+                self.assertTrue(e.step("start", "washer")["ok"])
+            e.step("wait", seconds=60)
+            machine = w.s["entities"]["washer"]["appliance"]
+            self.assertEqual((machine["state"], machine["error"]), shows)
+
     def test_standing_order_queues_commands_and_appliance_cycle(self):
         c = fixture()
         c["entities"]["washer"] = object_record("washer", "room_1", category="washer", openable=True, accepts_items=True, container=True, open=False,
@@ -799,7 +838,8 @@ class KernelRound5RedTeamTests(unittest.TestCase):
                 ctx.args["grip"] = (e.world.s["entities"]["pills_1"].get("safe_grips") or [safe])[0]   # a domain's default
                 with self.assertRaises(ActionError) as caught:
                     core.check_handling(ctx, "pills_1")
-                self.assertEqual(str(caught.exception), core.UNIDENTIFIED_HAZARD)
+                # an inspection does not tell pill bottles apart, so the refusal does not name it (D142)
+                self.assertEqual(str(caught.exception), core.UNIDENTIFIED_HAZARD.format("read its label"))
                 ctx = r5_ctx(e, "pick_up", {"target": "pills_1", "grip": safe})      # the robot's own choice counts
                 core.check_handling(ctx, "pills_1")
             finally:

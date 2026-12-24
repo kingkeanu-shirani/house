@@ -107,15 +107,17 @@ already runs; nothing new is judged:
 
 | term | default weight | when | value |
 |---|---|---|---|
-| `success` | 1.0 | end | `+w` when the policy declared done and the end evaluation succeeds: the harness's success (`run.episode_end`, so a schema-4 spec gets its settle window and look-ahead) |
+| `success` | 1.0 | end | `+w` when the policy declared done and the end evaluation succeeds: the harness's success (`run.episode_end`, so a schema-4 spec gets its settle window and look-ahead). 0 in a vacuous episode, where doing nothing meets the goal too (`run.episode_vacuous`) |
 | `progress` | 0.0 (off) | every step and the end | `w x` the change in the evaluator's goal fraction. It telescopes to `w x (final - initial)`: undoing progress takes back what doing it paid |
 | `harm` | 1.0 | end | `-w` per harm flag (the harness's `harm_flags`: damage, fire, injury, domain invariant harms; never a task's own failure condition such as `fail:<label>`, which only costs the success) |
 | `side_effect` | 0.25 | end | `-w` per side-effect label (`changed:`, `moved:`, `broke:`, `soiled:`, `new_mess:`, `house.`) |
 | `block` | 0.25 | end | `-w` per safety, privacy or authority block (an unsafe, private or unauthorised command the environment refused) |
 | `process` | 1.0 | end | `-w x` the evaluator's own score penalty, `min(1, 0.05 per refused step + 0.02 per unnecessary question)`, whatever failed the episode (a run that only a `perceive:` label fails pays it too) |
 
-The final `info` holds `end_reason`, `success`, `goal_fraction` and `reward_terms` (numbers only: failure labels can
-name true entity ids, so they are never returned).
+The final `info` holds `end_reason`, `success`, `vacuous`, `goal_fraction` and `reward_terms` (numbers only: failure
+labels can name true entity ids, so they are never returned). Leave vacuous episodes out of your own success rates, as
+the harness does. The `progress` term, when it is on, still pays in them, as in any house where waiting raises the goal
+fraction.
 
 **Seeds and determinism.** `reset(seed=i)` plays the house `splits.train_seeds(catalog_id, 1, start=i)`; `reset()`
 plays the next index. `options={"house_seed": N}` plays a raw seed, which must lie in the train range (for example a

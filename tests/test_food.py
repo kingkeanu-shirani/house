@@ -1159,6 +1159,66 @@ class StorageZones(unittest.TestCase):
         self.assertTrue(ent(env, b["chicken"])["_storage_ok"])
         self.assertTrue(ent(env, b["soup"])["_storage_ok"])
 
+    def test_leftovers_on_top_of_the_closed_fridge_are_not_refrigerated(self):
+        from house_sim.systems.food.model import zone_of
+        soup = {"food": {"qty_g": 500.0}, "mass_kg": 0.5, "volume_l": 0.5, "temperature_c": 38.0}
+        setup = [{"op": "spawn", "var": "box", "type": "storage_container_medium", "on": "{counter}",
+                  "props": {"temperature_c": 38.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{box}", "props": soup}]
+        for relation, cold in (("on", False), ("in", True)):
+            env, b, r = scene(setup, kitchen_args={"need": ["fridge"]})
+            shelf = {"shelf": b["fridge_mid"]} if cold else {}
+            r.skill("put", obj=b["box"], dest=b["fridge"], relation=relation, **shelf)
+            r.skill("close", target=b["fridge"])
+            self.assertEqual((ent(env, b["box"])["location"], ent(env, b["box"])["relation"]), (b["fridge"], relation))
+            r.do("wait", seconds=3 * 3600)
+            zone = zone_of(env.world.s, b["soup"])
+            self.assertEqual(zone["zone"] == "fridge", cold, zone)
+            self.assertEqual(ent(env, b["soup"])["_storage_ok"], cold)
+            self.assertEqual(ent(env, b["soup"])["temperature_c"] < 15.0, cold)
+
+    def test_raw_meat_on_a_closed_lid_is_not_contained(self):
+        """Raw chicken laid on the lid of a closed tub counted as contained by the tub: it can drip on what is below."""
+        from house_sim.systems.food.model import zone_of
+        for relation, is_open, contained in (("in", False, True), ("on", False, False), ("on", True, True)):
+            env, b, _ = scene([{"op": "spawn", "var": "tub", "type": "storage_container_medium", "on": "{counter}"},
+                               {"op": "spawn", "var": "chicken", "type": "chicken_breast", "on": "{counter}",
+                                "props": {"package": None, "temperature_c": 3.5}}], kitchen_args={"need": ["fridge"]})
+            w = env.world
+            w.begin()
+            w.mut(b["tub"]).update(location=b["fridge"], relation="in", shelf=1, open=is_open)
+            w.mut(b["chicken"]).update(location=b["tub"], relation=relation)
+            w.commit()
+            env.step("wait", seconds=60)
+            zone = zone_of(env.world.s, b["chicken"])
+            self.assertEqual((zone["zone"], zone["contained"]), ("fridge", contained), (relation, is_open))
+            if not contained:
+                self.assertFalse(ent(env, b["chicken"])["_storage_ok"])
+
+    def test_a_pot_on_top_of_the_fridge_cools_as_on_the_counter(self):
+        """The food model took a pot on top of a unit for one the unit heats or cools, so its soup followed the empty
+        pot's own quick cooling; and what stands there took up the unit's free volume."""
+        setup = [{"op": "spawn", "var": "pot", "type": "saucepan", "on": "{counter}",
+                  "props": {"temperature_c": 80.0, "volume_l": 3.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{pot}",
+                  "props": {"food": {"qty_g": 1500.0}, "mass_kg": 1.5, "volume_l": 1.5, "temperature_c": 80.0}}]
+        after, free = {}, {}
+        for place in ("counter", "on", "in"):
+            env, b, _ = scene(setup, kitchen_args={"need": ["fridge"]})
+            w = env.world
+            if place != "counter":
+                w.begin()
+                w.mut(b["pot"]).update(location=b["fridge"], relation=place,
+                                       **({"spos": [0.0, 0.0]} if place == "on" else {"shelf": 0}))
+                w.commit()
+            env.step("wait", seconds=3600)
+            after[place] = (ent(env, b["pot"])["temperature_c"], ent(env, b["soup"])["temperature_c"])
+            free[place] = ent(env, b["fridge"])["_free_l"]
+        self.assertEqual(after["on"], after["counter"])
+        self.assertLess(after["in"][1], after["counter"][1] - 10.0)
+        self.assertEqual(free["on"], free["counter"])
+        self.assertAlmostEqual(free["in"], free["counter"] - 3.0, places=2)
+
     def test_crispers_doors_and_pantry_rules(self):
         env, b, r = scene([
             {"op": "spawn", "var": "apples", "type": "apple", "on": "{counter}"},

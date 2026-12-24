@@ -79,9 +79,9 @@ exceed carrying capacity; get help or slide it" (safety); nothing moves or drops
 the event log gets `overload`, and in realistic perception the robot has felt the weight (touch tier of `mass_kg`). A
 weak arm the robot did not know about is found by the first lift it cannot take ("The left arm could not take the load
 (actuator weakness detected)", capability): use the other hand or both. In limp mode a lift that only the limp derate
-forbids is refused with "The battery is too low for a lift this heavy; charge first" (capability). A person's
-hand-over (`receive`) and a part coming out of its slot (`uninstall`) follow the same rules; a heavy part comes out
-into both hands.
+forbids is refused with "The battery is too low for a lift this heavy; charge first", or with weak legs "Weak legs: a
+lift this heavy is not safe now" (capability). A person's hand-over (`receive`) and a part coming out of its slot
+(`uninstall`) follow the same rules; a heavy part comes out into both hands.
 
 **Grasp size** (humanoid hand; a parallel gripper wraps from 5 mm and pinches from 1 mm). Items smaller than 15 mm are
 taken with a pinch when no grip is given (a "pinch grasp" note); `grip=normal | firm | handle | two_hand | underneath`

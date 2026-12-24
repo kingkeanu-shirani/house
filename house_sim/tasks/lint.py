@@ -7,6 +7,9 @@
     classify_protect_item(text)                            {"by", "rules", "restore"} for one analysis protect item
     protect_ref_problem(ref, ...) / normalise_item(text)   the 7.3 grammar, the 7.2 item normalisation
     clauses_of(text)                                       an appendix entry's clauses (L-CLAUSES)
+    report(spec, dynamic)                                  the scene, words and goals of a spec of any schema: L-TWIN,
+                                                           L-WORDS, L-VACUOUS, L-WEAK as warnings for its owner
+                                                           (python -m house_sim.tasks.lint FILE ... --out REPORT.json)
     watch_problems(census=None, domains=None)              L-WATCH (6.3; the domain tests run it)
     analysis_record(catalog_id) / catalog_entry(catalog_id)
 
@@ -30,6 +33,7 @@ dynamic (the verifier's facts over the verification seeds V; dynamic_facts compu
    "timing_initial": {s: {label: bool}} (timing acts at t=0), "scene": {s: {placeholder: look-alike group size}},
    "type_counts": {s: {type: instances}}, "people": {s: [ids]},
    "ids": {s: {id: exists}} (the literal ids of the envelope, protections and protect map: spec_literal_ids),
+   "names": {s: {name: what its thing, room or person is called}}, "twins": {s: [text]} (setup.remove_twins),
    "budget": verify.budget_check(...), "coverage": seeds.coverage(...), "branch_cross": [[a, b, passes], ...]}
 Every key is optional; a lint whose facts are missing is skipped (the verifier records it).
 """
@@ -49,7 +53,7 @@ DOMAIN_DOCS = ROOT / "docs" / "domains"
 SEVERITIES = ("error", "warning")
 LINT_IDS = ("L-SCHEMA", "L-PROTECT", "L-ENVELOPE", "L-WATCH", "L-LATCH", "L-KIND", "L-VACUOUS", "L-WEAK", "L-EXISTS",
             "L-ANSWERS", "L-SCENE", "L-BRANCH", "L-QUESTIONS", "L-TIMING", "L-SPEECH", "L-ROLES", "L-REQUEST",
-            "L-PRIV", "L-EXPECT", "L-NAMEDROOM", "L-CLAUSES", "L-BUDGET", "L-COVER", "L-ESCAPE")
+            "L-PRIV", "L-EXPECT", "L-NAMEDROOM", "L-CLAUSES", "L-BUDGET", "L-COVER", "L-ESCAPE", "L-TWIN", "L-WORDS")
 VAR = spec_mod.VAR
 DESTINATION_PREPOSITIONS = ("back in", "into", "onto", "inside", "under", "in", "on", "to")
 PROTECTIVE_OPS = ("is_false", "not_in", "not_contains")
@@ -1204,6 +1208,11 @@ def _answer_kinds(scope):
             if isinstance(body, dict)}
 
 
+def _says(text, value):
+    """Whether an instruction text says a value: as whole words, whatever the case ("tea" is not in "teacher")."""
+    return re.search(r"(?<!\w){}(?!\w)".format(re.escape(value)), text, re.IGNORECASE) is not None
+
+
 def lint_answers(scope, analysis, entry, dynamic=None, index=None):
     """9.1 L-ANSWERS: answers are not told (binding or label in the instruction texts); entity, set and branch
     answers carry evidence; which specs must declare answers (entry primitives and text, conditional / adaptability
@@ -1222,7 +1231,7 @@ def lint_answers(scope, analysis, entry, dynamic=None, index=None):
             out.append(problem("L-ANSWERS", "answer {} ({{{}}}) is in the instruction: an answer is what the robot "
                                "must discover".format(name, bind)))
         label = body.get("label")
-        if isinstance(label, str) and label and any(label.lower() in t.lower() for t in texts):
+        if isinstance(label, str) and label and any(_says(t, label) for t in texts):
             out.append(problem("L-ANSWERS", "answer {}'s label {!r} is in the instruction".format(name, label)))
         if body.get("kind") in ("entity", "set", "branch") and not body.get("evidence"):
             out.append(problem("L-ANSWERS", "{} answer {} needs evidence (the field and tier that reveal it, "
@@ -1277,8 +1286,7 @@ def lint_answers(scope, analysis, entry, dynamic=None, index=None):
             for seed in seeds:
                 value = (bindings.get(seed) or {}).get(body.get("bind"))
                 if isinstance(value, str) and len(value) > 2 and body.get("kind") not in ("entity", "set", "place") \
-                        and any(re.search(r"\b{}\b".format(re.escape(value)), t, re.IGNORECASE)
-                                for t in drawn.get(seed) or ()):
+                        and any(_says(t, value) for t in drawn.get(seed) or ()):
                     out.append(problem("L-ANSWERS", "seed {}: answer {}'s value {!r} is in the drawn "
                                        "instruction".format(seed, name, value)))
                     break
@@ -1413,7 +1421,7 @@ def lint_speech(scope):
     evidence."""
     out = []
     items = _labelled(scope, "success")
-    has_said = any('"said"' in _dumps(pred) for _, pred in items)
+    has_said = any('"said"' in _dumps(pred) or '"told"' in _dumps(pred) for _, pred in items)
     for label, pred in items:
         paths = _paths(pred)
         for path in paths:
@@ -1568,7 +1576,8 @@ def expect_pattern_problem(pattern, scope, item):
             "{}: no success label {!r}".format(pattern, label)
     if head == "said":
         found = [p for lab, p in _labelled(scope, "success") if lab == rest.split(":")[0]]
-        return None if found and '"said"' in _dumps(found) else "{}: no said success label".format(pattern)
+        return None if found and ('"said"' in _dumps(found) or '"told"' in _dumps(found)) else \
+            "{}: no said success label".format(pattern)
     if head == "fail":
         return None if rest in failure else "{}: no failure label {!r}".format(pattern, rest)
     if head == "flag":
@@ -1816,6 +1825,136 @@ def watch_problems(census=None, domains=None):
     return out
 
 
+# ----- the scene, the words and the goals of any spec (a report) ----------------------------------------------------
+
+TELL_RE = re.compile(r"\?|\b(tell|telling|let \w+ know|report|say|reply|answer|remind|warn|announce|inform|call|text|"
+                     r"message|ask|which|what|who|whose|whether|how|find out|check|figure out|count|flag|mention)\b",
+                     re.IGNORECASE)
+ASK_TO_TELL_RE = re.compile(r"\b(tell (me|us|him|her|them)|let (me|us|\w+) know|report)\b", re.IGNORECASE)
+NOTE_RE = re.compile(r"\b(note|notes|write|log|logged|record|remember|jot|mark|list|date|keep track|schedule)\b",
+                     re.IGNORECASE)
+SPEECH_PATH_RE = re.compile(r"^(reports|received|facts|speech|answers)\.|told_count$")
+LEAD_RE = re.compile(r"^\W*((and|then|also|just|please|so|now|first|finally|can|could|would|will|you|we|i|need|want|to|"
+                     r"be|sure|make|go|ahead|maybe)\b\W*)+", re.IGNORECASE)
+EMPTY_WORDS = frozenset("""
+    a an the it its this that these those them they one ones some any all both each every other of in on at to
+    into onto for from with without by up out off down back away over under and or so then please when while
+    before after again still not no if is are was be been has have do does done get got go me my our your his
+    her their us you we i there here just only right now today tonight morning evening night day time later soon
+    ready thing item generic object house home room place use make sure need want new old good clean safe safely
+    properly carefully portable fixture furniture""".split())
+
+
+def _word_set(text):
+    from .setup import _words
+    return {word for word, _ in _words(str(text).replace("_", " "))} - EMPTY_WORDS
+
+
+def _pred_words(pred, names):
+    """The words a predicate is about: what its bound things are called, and the types and values it names."""
+    text = [names.get(name, "") for name in placeholders(pred)]
+    for leaf, _ in _leaves(pred):
+        for body in [leaf] + [leaf[k] for k in ("forall", "exists", "count") if isinstance(leaf.get(k), dict)]:
+            where = body.get("where") if isinstance(body.get("where"), dict) else {}
+            text += [v for v in list(where.values()) + [leaf.get("value")] if isinstance(v, str)]
+            text += [v for v in where.get("ids") or () if isinstance(v, str)] if isinstance(where.get("ids"), list) \
+                else []
+    return _word_set(VAR.sub(" ", " ".join(text)))
+
+
+def _verbs():
+    """The words a request may start with: the first words of the actions."""
+    from ..kernel.plugins import ACTIONS
+    return {name.split("_")[0] for name in ACTIONS} | {"bring", "fix", "tidy", "sort", "change", "leave", "keep"}
+
+
+def lint_words(scope, index, dynamic):
+    """L-WORDS, both ways, on every wording a robot can get (the phrasings, or the instruction when there are none):
+    a success item that is not already true and that no word of the wording points at, and a clause of the wording that
+    starts with an action and that no scored item is about. Words are compared, not meanings, so it is a hint for the
+    spec's owner and never an error."""
+    facts, variants = dynamic or {}, (dynamic or {}).get("variants") or {}
+    seeds = [s for s in facts.get("names") or {} if index is None or variants.get(s) == index]
+    if not seeds:
+        return []
+    names, bound = facts["names"][seeds[0]], (facts.get("bindings") or {}).get(seeds[0]) or {}
+    free = [(facts.get("free") or {}).get(s) or {} for s in seeds]
+    texts = _texts(dict(scope, instruction=None) if scope.get("phrasings") else scope)
+    if scope.get("phases"):
+        texts = [" ".join(texts)]
+    said = {t: VAR.sub(lambda m: str(names.get(m.group(1)) or bound.get(m.group(1))), t) for t in texts}
+    items, out, verbs = _labelled(scope, "success"), [], _verbs()
+    scored = [scope.get(k) for k in ("success", "failure", "never", "always", "milestones", "order", "response",
+                                     "timing", "preserve", "phases")]
+    tells = re.search(r"said|told|report|received|speech", _dumps(scored))
+    about = _pred_words(scored, names) | {w for path in _paths(scored) for w in _word_set(path.split(".")[-1])}
+    for label, pred in items:
+        paths = _paths(pred)
+        if protective(pred) or all(row.get(label) for row in free):
+            continue
+        if re.search(r'"(said|told|report|report_set)":', _dumps(pred)) or \
+                paths and all(SPEECH_PATH_RE.search(p) for p in paths):
+            missing = [t for t in said if not TELL_RE.search(said[t])]
+        elif paths and all(p.startswith("memory.") for p in paths):
+            missing = [t for t in said if not NOTE_RE.search(said[t])]
+        else:
+            words = _pred_words(pred, names)
+            missing = [t for t in said if words and not words & _word_set(said[t])]
+        if missing:
+            out.append(problem("L-WORDS", "success {!r} ({}): {} asks for it".format(
+                label, ", ".join(sorted(set(paths))[:2]) or _dumps(pred)[:60], "no wording" if len(missing) == len(said)
+                else "nothing in " + " or ".join(repr(t) for t in missing)), "warning"))
+    for t, text in said.items():
+        if ASK_TO_TELL_RE.search(text) and not tells:
+            out.append(problem("L-WORDS", "{!r} asks to be told, and no item scores the telling".format(t),
+                               "warning"))
+        met, unmet = 0, []
+        for part in re.split(r"[.;:!?,]+\s+|\s+-+\s+|\s+(?:and|then)\s+", text):
+            clause = LEAD_RE.sub("", part)
+            verb = re.match(r"[a-z]+", clause.lower())
+            words = _word_set(clause) - {verb.group(0)} if verb else set()
+            if words & about:
+                met += 1
+            elif words and verb.group(0) in verbs and not TELL_RE.search(clause):
+                unmet.append(clause)
+        # a wording with one clause, or with no known word at all, says the task in words of its own
+        out += [problem("L-WORDS", "{!r} asks {!r}, and no scored item is about it".format(t, c), "warning")
+                for c in unmet if met]
+    return out
+
+
+def lint_twins(index, dynamic):
+    """L-TWIN: a thing of the house that answers to the request as well as the one the goal means (setup.remove_twins
+    could not take it out of the scene)."""
+    facts = dynamic or {}
+    variants, rows = facts.get("variants") or {}, facts.get("twins") or {}
+    return [problem("L-TWIN", "seed {}: {}".format(s, text), "warning") for s in sorted(rows)
+            if index is None or variants.get(s) == index for text in rows[s]]
+
+
+def report(spec, dynamic):
+    """What a spec's scene, words and goals look like next to each other, for its owner to read: L-TWIN, L-WORDS,
+    L-VACUOUS and L-WEAK over every variant, as warnings, in every schema. It decides nothing."""
+    found = []
+    for index, scope in _variant_scopes(spec_mod.expand(spec)):
+        free = [p for p in lint_vacuous(scope, index, dynamic) if "(protective)" not in p["message"]]
+        found += [(index, dict(row, severity="warning")) for row in
+                  lint_twins(index, dynamic) + lint_words(scope, index, dynamic) + free + lint_weak(scope)]
+    return _sorted(_collapse(found))
+
+
+def _called(state, value):
+    """What a bound entity, room, person or pet (or each of a list of them) is called, in one text; None for others."""
+    if isinstance(value, list):
+        parts = [_called(state, v) for v in value]
+        return " ".join(parts) if parts and all(parts) else None
+    for kind in ("entities", "rooms", "people", "pets"):
+        record = (state.get(kind) or {}).get(value) if isinstance(value, str) else None
+        if isinstance(record, dict):
+            return " ".join(str(record[k]) for k in ("label", "type", "category", "role", "species") if record.get(k))
+    return None
+
+
 # ----- the entry point --------------------------------------------------------------------------------------------
 
 def _collapse(problems):
@@ -1986,7 +2125,7 @@ def dynamic_facts(spec, seeds, gen=None, hardening=None, builds=None):
     full = spec_mod.expand(spec)
     facts = {"seeds": list(seeds), "variants": {}, "branches": {}, "bindings": {}, "binding_types": {},
              "instructions": {}, "free": {},
-             "timing_initial": {}, "scene": {}, "type_counts": {}, "people": {}, "ids": {}}
+             "timing_initial": {}, "scene": {}, "type_counts": {}, "people": {}, "ids": {}, "names": {}, "twins": {}}
     if hardening is None and not hardened_schema(full):
         hardening = {}
     for seed in seeds:
@@ -1999,12 +2138,15 @@ def dynamic_facts(spec, seeds, gen=None, hardening=None, builds=None):
         facts["branches"][seed] = _jsonable(branch_value(chosen, index))
         bindings = {k: v for k, v in oracle["bindings"].items() if not k.startswith("_")}
         facts["bindings"][seed] = _jsonable(bindings)
+        facts["twins"][seed] = list(oracle["bindings"].get("_twins") or ())
         texts = [task.get("instruction") or ""]
         texts += [(task.get("request") or {}).get("text") or ""]
         texts += [p.get("instruction") or "" for p in task.get("phases") or ()]
         facts["instructions"][seed] = sorted({t for t in texts if t})
         env = make_env(config, task, seed)
         state = env.world.s
+        called = {name: _called(state, value) for name, value in sorted(bindings.items())}
+        facts["names"][seed] = {name: text for name, text in called.items() if text}
         facts.setdefault("binding_types", {})[seed] = {name: _kind_of(state, value) for name, value in
                                                        sorted(bindings.items()) if _kind_of(state, value) is not None}
         view = evaluation.evaluation_view(state, task=task)
@@ -2046,6 +2188,30 @@ def dynamic_facts(spec, seeds, gen=None, hardening=None, builds=None):
     return facts
 
 
-__all__ = ["run", "errors", "dynamic_facts", "draft_protect_map", "classify_protect_item", "protect_rules",
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(prog="python -m house_sim.tasks.lint", description=report.__doc__)
+    parser.add_argument("files", nargs="+")
+    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 41])
+    parser.add_argument("--out")
+    args, rows = parser.parse_args(argv), {}
+    for path in args.files:
+        for spec in json.loads(Path(path).read_text(encoding="utf-8"))["specs"]:
+            found = report(spec, dynamic_facts(spec, args.seeds))
+            if found:
+                rows.setdefault(Path(path).name, {})[spec["catalog_id"]] = [
+                    "{}: {}".format(p["id"], p["message"]) for p in found]
+    text = json.dumps(rows, indent=1, ensure_ascii=False) + "\n"
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        print(text, end="")
+
+
+__all__ = ["run", "errors", "report", "dynamic_facts", "draft_protect_map", "classify_protect_item", "protect_rules",
            "protect_ref_problem", "split_ref", "normalise_item", "clauses_of", "watch_problems", "analysis_record",
            "catalog_entry", "latched_fields", "roles", "protective", "weak", "problem", "LINT_IDS", "SEVERITIES"]
+
+
+if __name__ == "__main__":
+    main()

@@ -29,6 +29,7 @@ SKIP = ("catalog/raw/", "catalog/records/")
 CALLED_BY_NAME = ("test", "setUp", "tearDown", "visit_", "do_", "__")
 CALLED_BY_LIBRARY = {"log_message", "load_tests"}
 MIN_TWIN_LINES = 7
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def tracked(root):
@@ -57,7 +58,7 @@ def same(a, b):
 
 def docstrings(tree):
     """ids of the docstring nodes: prose about a name is no use of it."""
-    scopes = (ast.Module, ast.ClassDef, ast.FunctionDef)
+    scopes = (ast.Module, ast.ClassDef) + FUNCTIONS
     return {id(n.body[0].value) for n in ast.walk(tree)
             if isinstance(n, scopes) and n.body and isinstance(n.body[0], ast.Expr)}
 
@@ -83,10 +84,10 @@ def local_findings(path, tree):
             for a, b in zip(block, block[1:]) if isinstance(block, list) else ():
                 if isinstance(a, (ast.Return, ast.Raise, ast.Continue, ast.Break)):
                     out.append((b.lineno, "unreachable code"))
-        if isinstance(n, (ast.Module, ast.ClassDef)):
+        if isinstance(n, (ast.Module, ast.ClassDef) + FUNCTIONS):
             seen = {}
             for d in n.body:
-                if isinstance(d, (ast.FunctionDef, ast.ClassDef)):
+                if isinstance(d, (ast.ClassDef,) + FUNCTIONS):
                     if d.name in seen and not d.decorator_list:
                         first = "redefined: {} (first at line {} never runs)".format(d.name, seen[d.name])
                         out.append((d.lineno, first))
@@ -169,7 +170,7 @@ def scan(root):
                     if a.name != "*" and name not in used[f] and name not in taken[module_name(f)] \
                             and not re.search(r"\b{}\b".format(name), exported):
                         add(findings, n.lineno, "unused import: {}".format(name))
-            elif isinstance(n, ast.FunctionDef):
+            elif isinstance(n, FUNCTIONS):
                 if n.name not in words and not n.decorator_list and not n.name.startswith(CALLED_BY_NAME + prefixes) \
                         and n.name not in CALLED_BY_LIBRARY:
                     add(findings, n.lineno, "dead function: {}".format(n.name))
