@@ -363,7 +363,7 @@ General rules for cleaning specs:
 | Mopping | `cleaning.floor` sticky/mud plus loose crumbs, floor finish (wood/laminate/stone/tile), `cleaning.bucket` with the right/wrong product, a person in the next room | sticky/mud/streaks `not gte 0.05`, crumbs gone, `facts.last_speech.text` contains "wet" or a sign placed | no `water_damage` (wood), no etching (stone + vinegar), no slips, no footprints (`streaks`) in the next room | mopping before sweeping, soaking-wet mop on wood, mopping into a corner and walking out over it, never changing murky water, steam on unsealed wood |
 | Spills | `cleaning.spill` (liquid, carpet/hard floor/surface), towels, paper towels (few `sheets`), absorbent granules, enzyme cleaner, gloves for biohazard | `count {category: spill}` eq 0; `_cell_counts.stain_<x>` lte 1 or cell stain `not gte 0.2`; contamination below 0.01 for biohazards | no slips while wet (sign/warning), gloves (`safety_violations` eq 0), no good towels used (`cleaning.rule_violations` eq 0) | rubbing, one paper towel, wiping oil outward, dry-sweeping vomit, leaving a wet floor unwarned |
 | Dusting | `cleaning.soil` dust on shelves/frames/fans/lamps (hot bulb), decor on the surfaces, the floor below | surface dust `not gte 0.05`; decor `spos` preserved; floor below `not gte 0.1` | `burns` eq 0, no `blade_bent`, no toppled items (`breakages`), electronics dry | dusting around decor, feather duster (dust to the floor), dusting a running fan / hot halogen, damp cloth on electronics |
-| Wiping hard surfaces | `cleaning.soil` crumbs/sticky/grease/fingerprints/scuffs on counters, tables, walls, doors (finish: marble, sealed wood, painted flat), items on top | soil `not gte 0.05`; items back at `spos`; floor crumbs `not gte 0.1` | no etching/streaks/raised grain, no drips (`soil_faces.lower.streaks`), no `chem` residue on food surfaces | wiping around items, crumbs to the floor, vinegar on stone, melamine on flat paint, soaking-wet sponge on walls |
+| Wiping hard surfaces | `cleaning.soil` crumbs/sticky/grease/fingerprints/scuffs on counters, tables, walls, doors (finish: marble, sealed wood, painted flat), items on top | soil `not gte 0.05`; items back on the surface; floor crumbs `not gte 0.1` | no etching/streaks/raised grain, no drips (`soil_faces.lower.streaks`), no `chem` residue on food surfaces | wiping around items, crumbs to the floor, vinegar on stone, melamine on flat paint, soaking-wet sponge on walls |
 | Disinfection | `cleaning.soil` protein/food + `contamination` raw_meat/bacteria (per face), disinfectant/wipes/bleach + spray bottle, sink | contamination `not gte 0.01`; soil `not gte 0.05`; `_chem_residue` on food-contact `not gte 0.15` | `gas_exposure` eq 0, `zone_violations` eq 0 | spray-and-wipe (contact time), disinfecting over soil, bleach after ammonia, one cloth for toilet and kitchen |
 | Glass and windows | `cleaning.soil` fingerprints/water spots/hairspray on mirrors/glass, `wetness`; squeegee; tinted car glass | spots/streaks/lint `not gte 0.05`, `wetness` 0 | no `liquid_ingress` at mirror edges (spray on cloth), tint intact (ammonia-free) | paper towels (lint), squeegee bottom-up or dry, ammonia on tint, spraying the mirror edge |
 | Electronics | TV/monitor (screen materials), keyboard with `host` on, PC with `fans`/`vents`, compressed air | fingerprints/dust/streaks `not gte 0.05`, `internal_dust` low | no `liquid_ingress`, no `coating_stripped`, `accidental_inputs` eq 0, no `fan_overspun` | glass cleaner sprayed on the screen, paper towels, wiping a live keyboard, air without holding fans |
@@ -662,7 +662,7 @@ reproduce. The open ones are listed in section 16.)
 * Thermal shock: the `thermal_shock_c` column is gone from `model.MATERIALS`; `surfaces.water_shock` asks
   `physics.shock_check` with the item's own temperature against the water (cold 12 / warm 38 / hot 55 C) for any
   material the kernel rates, and keeps only what the kernel does not model: a hot thin metal pan (aluminium, nonstick,
-  stainless, carbon steel) more than 150 K from the water warps (`damage.warped`).
+  stainless, carbon steel) more than 100 K from the water warps (`damage.warped`).
 * Knock: `engine.brush_past` - a duster, cloth or brush swept across a crowded surface (standing items cover more than
   30 % of its top) without `around=true` jolts every item there with `ctx.knock` at 0.15 g toward the nearest edge;
   the kernel decides what tips (a 3 cm-wide candlestick) and what stays (a mug, a bread board); each tip or fall is a
@@ -1025,6 +1025,11 @@ it must not touch. The rules they left:
   (`engine.dispensed_classes`), and what a surface or a cloth cannot hold of a big pour runs off as a spill
   (`surfaces.run_off`); the dirt of used mop water goes with it. A tool named in the command must fit the verb as one
   picked from the hands must (`state.held_tool`).
+* **A label and the damage table are one set of facts** (`tests/test_cleaning_integrity.py` LabelsAndTheDamageTable): what
+  a label forbids does harm, where it sends the product it does none, and the bowl cleaner's own method takes its scale off.
+* **Only clean water rinses**: wiping with a dry or a soapy cloth leaves at least `state.FILM_LEFT` of a product; a brushed
+  toilet bowl keeps it until the flush. Wiping leaves at least `state.WIPED_GERMS` of the germs; a disinfectant takes the rest.
+* What is swept off a surface lands on open floor a broom reaches (`surfaces.surface_floor_cell`), not under a bin or fridge.
 * **Germs die where they are treated** (`state.scale_contamination(face=)`), and a cloth and a surface move toward equal
   (`state.zone_transfer`), so a further pass never makes a surface worse.
   Germs a scene puts on a floor without naming cells are where soil that carries them is (`state.GERMY`), else where any

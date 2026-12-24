@@ -17,7 +17,6 @@ load_domains()
 
 from house_sim.kernel import geometry  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
-from house_sim.kernel.registry import default_registry  # noqa: E402
 from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
@@ -972,7 +971,8 @@ class LabelsAndTheDamageTable(unittest.TestCase):
         self.assertEqual({p for p, info in M.PRODUCTS.items() if words.search(info["label"])}, set(NOT_FOR))
 
     def test_the_bottle_says_what_the_product_table_says(self):
-        types = default_registry().types
+        with open("house_sim/data/types/cleaning.json", encoding="utf-8") as f:
+            types = json.load(f)["types"]
         for name in sorted(types):
             product = types[name].get("props", {}).get("product")
             if isinstance(product, str) and types[name]["props"].get("label_text") and product in M.PRODUCTS:
@@ -1005,7 +1005,8 @@ class ProductsAreRinsedOff(unittest.TestCase):
 
     def test_a_dry_towel_does_not_rinse_and_a_damp_clean_cloth_does(self):
         left = {}
-        for how, cloth in (("dry", {}), ("damp", {"wetness": 0.5}), ("soapy", {"wetness": 0.5, "cl_chem": {"dish_soap": 5.0}})):
+        for how, cloth in (("dry", {}), ("damp", {"wetness": 0.5}),
+                           ("soapy", {"wetness": 0.5, "cl_chem": {"dish_soap": 5.0}})):
             lab = Lab(counter="quartz", props={"counter": {"_chem_residue": {"quat": 0.5}}, "cloth": cloth})
             lab.hold("cloth")
             lab.go("counter")
