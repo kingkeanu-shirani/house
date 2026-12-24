@@ -3027,8 +3027,10 @@ _FAULT_RE = re.compile(r"_(?!cord_damage).*(fault|stuck|jam|dead|worn|seized|fai
 
 
 def _unsure_fault(rec):
-    """Whether a hidden field of a record speaks of a fault no truth table reads (they do read a damaged cord)."""
-    return any(v is False if k.endswith("_ok") else v and v != "none" for k, v in rec.items() if _FAULT_RE.match(k))
+    """Whether a hidden field of a record speaks of a fault no truth table reads (they do read a damaged cord). A number
+    does not: a sound shelf has a _crack_load_kg."""
+    return any(v is False if k.endswith("_ok") else v and v != "none" and (v is True or not isinstance(v, (int, float)))
+               for k, v in rec.items() if _FAULT_RE.match(k))
 
 
 def _leaks_now(rec):

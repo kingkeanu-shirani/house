@@ -319,6 +319,7 @@ class GuardTests(unittest.TestCase):
                                 ({"_nozzle_stuck": "corroded"}, True), ({"_nozzle_stuck": None}, False),
                                 # a hidden mark the tables do not know: neither right nor a lie
                                 ({"_latch_ok": False}, None), ({"_seized": True}, None), ({"_seized": False}, False),
+                                ({"_crack_load_kg": 40.0}, False),
                                 ({"_cord_damage": "none"}, False)):
                 self.assertIs(truth(thing, issue=issue), held, (issue, thing))
         # a tripped breaker is off, whatever its handle's record says
