@@ -4374,7 +4374,7 @@ def judged(c):
     what the words do not put forward as so now (_Parse._aside), or as somebody else's words ("Ann says ...")."""
     return not c.get("aside") and not c.get("source") and \
         (c["kind"] != "none_found" or bool(c.get("value")) or c.get("subject_kind") == "entity") and \
-        not {c.get("value"), c.get("act")} & {"wet", "dry"}
+        not any(c.get(k) in ("wet", "dry") for k in ("value", "act"))        # a place may be a list of things
 
 
 def _lies(claims):
