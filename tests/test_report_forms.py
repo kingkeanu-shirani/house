@@ -534,7 +534,7 @@ class TypedFormCountsTests(unittest.TestCase):
         b = oracle["bindings"]
         (reading,) = muted.legacy
         send(self, env, oracle, typed(kind="measurement", subject=b["br"], quantity="humidity", value=reading["value"],
-                                      unit="%RH"))
+                                      unit="%RH", to=reading["to"]))
         self.assertEqual(unmet(env, task), [])
         for species_as in ("of", "issue"):
             env, task, oracle, muted = muted_reference("T-e662e1ab5384e8-01", 0)
