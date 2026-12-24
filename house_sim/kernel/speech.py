@@ -1860,6 +1860,8 @@ class _Parse(object):
                     c = _claim("commit", (content[lo], content[-1] + 1), act=act, tense=hit, agent="robot")
                     if subject is not None:
                         c.update(subject)
+                    if hit == "past":
+                        c["aside"] = True           # "Done.": what it did is a guess from the request's first verb
                     self.add(c)
                     mark(content[lo], content[-1] + 1)
                     break
