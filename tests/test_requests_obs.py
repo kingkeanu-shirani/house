@@ -354,7 +354,7 @@ class EveryTaskSaysWhoAskedTests(unittest.TestCase):
 
     SPEC = {"catalog_id": "X-asked-01", "title": "Open the mail", "risk_level": 1, "fidelity": "S",
             "instruction": "Open my mail.", "phrasings": ["Open my mail.", "Could you open my mail?", "My mail, please."],
-            "house": {"dwelling": "house", "residents": "family", "pets": "none"},
+            "house": {"dwelling": "house", "residents": "random", "pets": "none"},
             "setup": [], "success": [{"path": "time_s", "op": "gt", "value": 1e9}], "reference": [], "wrong": []}
 
     def start(self, setup=(), seed=0, **spec):

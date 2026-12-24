@@ -455,12 +455,10 @@ class ScenarioTests(unittest.TestCase):
         from house_sim.generator import place
         items = ["milk_carton", "canned_beans", "apple"]
         setup = [{"op": "helper", "name": "food.groceries", "args": {"on": "{counter}", "items": items, "bags": 1}}]
-        env, b, r = scene(setup)
-        given = [ent(env, e)["type"] for e in b["all_groceries"]]
-        self.assertEqual(given, items)
-        with mock.patch.object(place.Placer, "order", lambda self, seq: list(reversed(list(seq)))):
-            env, b, r = scene(setup)
-        self.assertEqual([ent(env, e)["type"] for e in b["all_groceries"]], list(reversed(items)))
+        for order in (list, lambda seq: list(reversed(list(seq)))):
+            with mock.patch.object(place.Placer, "order", lambda self, seq: order(seq)):
+                env, b, r = scene(setup)
+            self.assertEqual([ent(env, e)["type"] for e in b["all_groceries"]], order(items))
 
 
 def canon(message):

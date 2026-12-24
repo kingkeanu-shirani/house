@@ -2597,7 +2597,8 @@ class PerceptionHardeningTests(unittest.TestCase):
         # kernel r5 (C1): an unread jug could be the corrosive bleach, so a bare grab is refused - with the same
         # generic answer for every jug - and a grip safe for every member (the handle) is needed until it is read
         grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach)]
-        self.assertEqual({(r["message"], r["category"]) for r in grabs}, {(grabs[0]["message"], "safety")})
+        self.assertEqual({r["message"] for r in grabs}, {grabs[0]["message"]})
+        self.assertEqual([r["category"] for r in grabs], ["precondition", "safety"])      # only the first is forgiven
         self.assertNotIn("softener", grabs[0]["message"])
         self.assertNotIn("bleach", grabs[0]["message"])
         self._do(env, "pick_up", H(jug), grip="handle")

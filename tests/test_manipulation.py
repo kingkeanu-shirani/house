@@ -3428,7 +3428,7 @@ class KernelRound5AdoptionTests(unittest.TestCase):
             r = e.step("twist", h, direction="ccw")
             answers.append(r)
             self.assertEqual(seen, [("jug", None)])                  # no grip filled in from the hidden safe_grips
-            self.assertEqual(r["category"], "safety")
+            self.assertEqual((r["ok"], r["category"]), (False, "precondition"))     # refused; the first try is a slip
             self.assertEqual(stat(e, "safety_violations"), 0)
             ok(self, e.step("read", h))                              # read-resolved group: now identified
             seen.clear()
