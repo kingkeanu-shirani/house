@@ -33,6 +33,7 @@ with no way through category "route" (PlanError.category, for 16.3's skill-debt 
 the key the robot holds, as reveal does for the containers around it), sets down what it holds when opening needs a
 free hand and picks it up again, and with close=True closes and relocks what it opened. go_room descends winder
 stairs carefully unless a hand on a usable rail (one the robot does not know to be loose) and lit treads guide it.
+approach stands a lowered robot up when the target is too high to reach from down there.
 
 Survey (VERIFY_HARDENING 17): the canonical survey of the budget formula's explore allowance -- from where the robot
 is, go_room to each room (nearest first by route, ties by room id) and look around in it -- and, with places, the
@@ -455,6 +456,7 @@ def approach(r, target, avoid=None, speed=None):
         raise _plan_error("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room, avoid=avoid, speed=speed)
+    stand_to_reach(r, target)
     if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
         return
     if _geometric(r) and target not in r.state["rooms"] and not _in_sight(r, target):
@@ -588,6 +590,13 @@ def _crouch_if_low(r, eid):
 def _stand(r):
     if r.state["robot"].get("posture") != "standing":
         r.do("stand")
+
+
+def stand_to_reach(r, target):
+    """Stand a robot up that an earlier step left too low to reach target (every approach skill's first step in the
+    target's room)."""
+    if target in r.state["entities"] and geometry.height_m(r.state, target) > geometry.robot_reach_m(r.state):
+        _stand(r)
 
 
 def held_items(r):

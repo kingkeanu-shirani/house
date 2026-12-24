@@ -71,6 +71,7 @@ import copy
 import json
 import marshal
 import math
+import re
 import weakref
 
 from . import body, geometry, sight
@@ -150,7 +151,6 @@ LOOK_AROUND_ROWS2_S = 8.3   # twelve frames
 FACE_SETTLE_S = 0.3         # face: the body turns at HW.body_turn_dps, then steadies
 COMPASS_DEG = {"east": 0.0, "south": 90.0, "west": 180.0, "north": 270.0}      # grid degrees (y points south)
 RELATIVE_DEG = {"forward": 0.0, "right": 90.0, "back": 180.0, "behind": 180.0, "left": -90.0}
-PEEK_WHERE = ("under", "behind", "inside", "top", "closely")
 PEEK_S = 6.0                # a wrist-camera look (9.1) ...
 PEEK_DEEP_EXTRA_S = 2.0     # ... +2 s reaching under or behind something ...
 PEEK_LIFT_EXTRA_S = 1.0     # ... +1 s lifting a light support to look under / behind it (C9)
@@ -403,9 +403,9 @@ def wrist_viewer(state, eid, where=None):
     rid, ex, ey, ez = eye(state)
     rec = state["entities"].get(eid) or {}
     edge = box
-    relation = where or rec.get("relation")
+    relation = rec.get("relation")
     support = rec.get("location")
-    if where is None and relation in ("under", "behind") and support in state["entities"]:
+    if relation in ("under", "behind") and support in state["entities"]:
         edge = sight.entity_box(state, support) or box
     tx, ty = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
     nx, ny = _clamp(ex, edge.x0, edge.x1), _clamp(ey, edge.y0, edge.y1)
@@ -415,8 +415,6 @@ def wrist_viewer(state, eid, where=None):
         nx, ny = nx + dx / dist * WRIST_STANDOFF_M, ny + dy / dist * WRIST_STANDOFF_M
     if relation == "under":
         z = max(0.05, min(box.z1 + 0.05, 0.12))
-    elif relation == "top":
-        z = box.z1 + 0.25
     else:
         z = max(0.05, (box.z0 + box.z1) / 2.0)
     tz = (box.z0 + box.z1) / 2.0
@@ -3299,7 +3297,7 @@ def parse_cell(value):
         if text.startswith("[") and text.endswith("]"):
             text = text[1:-1]
         parts = [p.strip() for p in text.split(",")]
-        if len(parts) == 2 and all(p.lstrip("-").isdigit() for p in parts):
+        if len(parts) == 2 and all(re.fullmatch(r"-?[0-9]{1,6}", p) for p in parts):
             return [int(parts[0]), int(parts[1])]
     return None
 

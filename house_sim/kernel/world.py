@@ -96,7 +96,8 @@ digest of an episode that destroys an entity or moves mess) and are never observ
 The last-writer log itself (WriterLog, env.writes) lives outside the state. Per frame (begin() .. commit()) the World
 splits each written record's writes into segments, one per change of writer (a clone of the record is taken only when
 the writer changes); at commit every segment's top-level field changes become (class, name, t, causes) entries of the
-log. Fields written through set_quiet are logged at the write (class physical) and left out of the record diffs.
+log, and so does each changed sub-key of an entity's dict field ("settings.temp_c"). Fields written through set_quiet
+are logged at the write (class physical) and left out of the record diffs.
 A savepoint marks the frame's segment counts, quiet writes and pending records, so rollback_to drops exactly what was
 logged after it; rollback drops the frame's. Cost: one dict lookup per journaled write, one clone per change of
 writer of a record within a frame, one field diff per written record at commit (VERIFY_HARDENING 6.2's 15 % limit).
@@ -176,6 +177,10 @@ def _causes(value):
     return out or None
 
 
+def _amount(value):
+    return float(value) if isinstance(value, (int, float)) else 0.0
+
+
 def _record_key(rid):
     """A writer-log record id ("mug_1", "connections:door_1", ...) -> the journal key (kind, name)."""
     head, sep, rest = rid.partition(":")
@@ -201,15 +206,20 @@ class WriterLog(Mapping):
     state: saved by env.save, rebuilt by a replay, never observed by an agent.
 
     As a mapping: writes[(rid, field)] -> (class, name, t), the last writer of that field; rid is an entity id or
-    "rooms:<id>", "people:<id>", "pets:<id>", "connections:<id>"; field is a top-level field, "$exists" for a creation
-    or destruction, None for a top-level section ("section:<name>"). class is one of WRITER_CLASSES; name the action,
-    system, "event:<kind>", "order:<action>", "physics.settle", ...; t the simulated time of the writer's last write in
-    that frame (a long wait is one frame: t is then the time of its writer's last touch of the record).
+    "rooms:<id>", "people:<id>", "pets:<id>", "connections:<id>"; field is a top-level field, "<field>.<sub-key>" for
+    each changed key of an entity's dict field (one level; not of "_" fields), "$exists" for a creation or destruction,
+    None for a top-level section ("section:<name>"). class is one of WRITER_CLASSES; name the action, system,
+    "event:<kind>", "order:<action>", "physics.settle", ...; t the simulated time of the writer's last write in that
+    frame (a long wait is one frame: t is then the time of its writer's last touch of the record).
 
     Each key keeps a short history (HISTORY_CAP entries): runs of one writer merge into one entry [class, name, t0, t,
-    causes, seq], seq being the log's write order (ties in simulated time: several frames at one moment)."""
+    causes, seq], seq being the log's write order (ties in simulated time: several frames at one moment).
+
+    soil_by(rid) -> {kind: {class: amount}}: what the writers of each class added to each kind of soil, on balance."""
 
     def __init__(self):
+        self.subkeys = True     # False for a log saved before sub-keys had entries (readers use the field's then)
+        self._soil = {}         # eid -> {soil kind: {writer class: amount added on balance}}
         self._hist = {}         # (rid, field) -> [[cls, name, t0, t, causes or None], ...], oldest first
         self._fields = {}       # rid -> {field: None} (an insertion-ordered set)
         self._tail = {}         # (eid, field) -> [writer, t0, t, causes]: quiet writes not merged into _hist yet
@@ -279,7 +289,7 @@ class WriterLog(Mapping):
 
     def absorb(self, records):
         """Apply a committed frame's records (World._wcommit): ("w", rid, field, cls, name, t, causes), ("p", eid,
-        placement, t), ("c", rid, cls, name, t)."""
+        placement, t), ("c", rid, cls, name, t), ("s", eid, soil kind, cls, amount added)."""
         hists, tail, add, recent = self._hist, self._tail, self.add, self.recent
         for rec in records:
             tag = rec[0]
@@ -299,6 +309,9 @@ class WriterLog(Mapping):
                 self._placement[rec[1]] = [rec[3], rec[2]]
             elif tag == "c":
                 self._created[rec[1]] = (rec[2], rec[3], rec[4])
+            elif tag == "s":
+                by = self._soil.setdefault(rec[1], {}).setdefault(rec[2], {})
+                by[rec[3]] = round(by.get(rec[3], 0.0) + rec[4], 9)
 
     def absorb_quiet(self, quiet):
         """A frame's set_quiet writes ({(eid, field): (writer, t, causes)}): kept in a tail merged lazily, since the
@@ -401,6 +414,10 @@ class WriterLog(Mapping):
         entry = self._placement.get(eid)
         return clone(entry[1]) if entry is not None else None
 
+    def soil_by(self, rid):
+        """{soil kind: {writer class: amount its writes added to rid on balance (negative: cleaned off)}}."""
+        return clone(self._soil.get(rid) or {})
+
     def created_by(self, rid):
         """(class, name, t) of rid's creation during the episode, or None (it existed at the baseline)."""
         return self._created.get(rid)
@@ -408,20 +425,22 @@ class WriterLog(Mapping):
     # ----- persistence -----
     def dump(self):
         self._sync()
-        return {"format": "house-writes-v1",
+        return {"format": "house-writes-v2" if self.subkeys else "house-writes-v1",
                 "seq": self._seq,
                 "hist": [[rid, field, [list(e[:4]) + [list(e[4]) if e[4] else None, e[5]] for e in entries]]
                          for (rid, field), entries in self._hist.items()],
                 "placement": [[eid, entry[0], entry[1]] for eid, entry in self._placement.items()],
-                "created": [[rid] + list(value) for rid, value in self._created.items()]}
+                "created": [[rid] + list(value) for rid, value in self._created.items()],
+                "soil": clone(self._soil)}
 
     @classmethod
     def load(cls, data):
         log = cls()
         if not data:
             return log
-        if data.get("format") != "house-writes-v1":
+        if data.get("format") not in ("house-writes-v1", "house-writes-v2"):
             raise ValueError("Unsupported writer log format: {!r}".format(data.get("format")))
+        log.subkeys = data["format"] != "house-writes-v1"
         for rid, field, entries in data.get("hist") or ():
             log._hist[(rid, field)] = [[e[0], e[1], e[2], e[3], tuple(e[4]) if e[4] else None,
                                         e[5] if len(e) > 5 else 0] for e in entries]
@@ -431,6 +450,7 @@ class WriterLog(Mapping):
         log._seq = int(data.get("seq", 0) or 0)
         for row in data.get("created") or ():
             log._created[row[0]] = (row[1], row[2], row[3])
+        log._soil = clone(data.get("soil") or {})
         return log
 
 
@@ -715,7 +735,8 @@ class World:
             self._wbase[key] = MISSING if current is MISSING else clone(current)
 
     def _wdiff(self, rid, kind, seg, before, after, skip):
-        """The write records of one segment: the top-level fields that differ between its start and end records."""
+        """The write records of one segment: the top-level fields that differ between its start and end records, and an
+        entity's differing sub-keys of a dict field."""
         wr, causes, t = seg[0], seg[1], seg[2]
         pend = self._wpend
         if before is MISSING:
@@ -738,6 +759,18 @@ class World:
             fields.sort()
         for field in fields:
             pend.append(("w", rid, field, wr[0], wr[1], t, causes))
+            if kind != "entities" or field.startswith("_"):
+                continue
+            old = {} if before is MISSING else before.get(field)
+            new = after.get(field)
+            if not isinstance(old, dict) and not isinstance(new, dict):
+                continue
+            old, new = (v if isinstance(v, dict) else {} for v in (old, new))
+            for sub in sorted(k for k in set(old) | set(new)
+                              if isinstance(k, str) and old.get(k, MISSING) != new.get(k, MISSING)):
+                pend.append(("w", rid, field + "." + sub, wr[0], wr[1], t, causes))
+                if field == "soil":
+                    pend.append(("s", rid, sub, wr[0], _amount(new.get(sub)) - _amount(old.get(sub))))
         if wr[0] == "robot" and kind == "entities" and any(f in PLACEMENT_FIELDS for f in fields):
             pend.append(("p", rid, {f: clone(after[f]) for f in PLACEMENT_FIELDS if f in after}, t))
 

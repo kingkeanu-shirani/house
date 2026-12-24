@@ -216,6 +216,36 @@ class CarrierTests(unittest.TestCase):
         self.assertNotIn("house.confined:cat_1", labels(env, {"agents": {"cat_1": {"confine": "the entry asks"}}}))
 
 
+class PetDoorReach(unittest.TestCase):
+    def test_the_ledgers_pet_doors_admit_whom_the_pets_domain_admits(self):
+        h = House()
+        h.c["entities"]["back_door"]["open"] = False
+        h.pet("rex", "dog", room="back", pos=[3, 3])
+        h.add("flap", "pet_door", "kitchen", pos=[7, 5], mounted=True)
+        flap = h.c["entities"]["flap"]
+        flap.pop("connects", None)
+        flap.update(in_door="back_door", rooms=["kitchen", "back"], mech={"kind": "pet_door", "registered": ["chip_7"]})
+        state = h.env("kitchen", [6, 5]).world.s
+        flap, rex = state["entities"]["flap"], state["pets"]["rex"]
+        conn = state["connections"]["c_kb"]
+        seen = set()
+        for species, size in (("dog", "toy"), ("dog", "small"), ("dog", "medium"), ("dog", "large"), ("dog", None),
+                              ("cat", None), ("rabbit", "small")):
+            for mode, panel, secured in (("open", "out", False), ("open", "in", False), ("open", "out", True),
+                                         ("locked", "out", False), ("in_only", "out", False),
+                                         ("out_only", "out", False), ("microchip", "out", False)):
+                for chip in (None, "chip_7"):
+                    for source, target, outward in (("kitchen", "back", True), ("back", "kitchen", False)):
+                        rex.update(species=species, size=size, microchip=chip, location=source)
+                        flap["mech"].update(mode=mode, panel=panel)
+                        flap["secured"] = secured
+                        admits = C.pet_door_admits(state, conn, rex, outward)
+                        self.assertEqual(target in ledger.reachable(state, "pets", "rex"), admits,
+                                         (species, size, mode, panel, secured, chip, source))
+                        seen.add(admits)
+        self.assertEqual(seen, {True, False})
+
+
 class PetWasteMess(unittest.TestCase):
     def test_the_kind_is_registered_with_the_tables_tolerances(self):
         spec = ledger.mess_kind_spec("pet_waste")

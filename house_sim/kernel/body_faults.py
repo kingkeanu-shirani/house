@@ -100,9 +100,9 @@ def _new_record(kind, part, severity, now, latent, source, until_s):
 
 
 def add_fault(w, kind, part=None, severity=None, latent=False, source="event", until_s=None):
-    """Start a fault (or worsen an active one of the same id) and apply its effect; returns the fault id. It is
-    detected at once unless its kind is latent-capable and latent=True, or its self-check does not notice it.
-    Runs the fault_onset:<kind> hooks."""
+    """Start a fault (or worsen an active one of the same id: the lower strength and the later end count, no until_s
+    being the latest) and apply its effect; returns the fault id. It is detected at once unless its kind is
+    latent-capable and latent=True, or its self-check does not notice it. Runs the fault_onset:<kind> hooks."""
     spec = _spec(kind)
     fid = fault_id(kind, part)
     side = part if spec["part"] in SIDED_PARTS else spec["part"]
@@ -113,7 +113,12 @@ def add_fault(w, kind, part=None, severity=None, latent=False, source="event", u
     if record is not None and record.get("cleared_s") is None:
         record = dict(record)
         if severity is not None:
-            record["severity"] = float(severity)
+            lasting = kind in ("arm_weak", "legs_weak", "battery_degraded")     # a milder repeat strengthens nothing
+            record["severity"] = min(float(record["severity"]), float(severity)) if lasting else float(severity)
+        if until_s is None:
+            record.pop("until_s", None)
+        elif "until_s" in record:
+            record["until_s"] = max(record["until_s"], float(until_s))
     else:
         record = _new_record(kind, side, severity_or_default(kind, severity, robot), now, latent, source, until_s)
     spec["apply"](robot, record)
@@ -158,8 +163,10 @@ def detect_fault(w, fid, how):
 
 
 def clear_fault(w, fid, how):
-    """End an active fault and undo its effect (how: "cleaned", "cooled", "restored", "battery_swap", "event", ...).
-    Runs the fault_cleared:<kind> hooks. False if it was not active."""
+    """End an active fault (how: "cleaned", "cooled", "restored", "battery_swap", "event", ...) and undo its effect,
+    when its kind has a `clear`. Without one the effect stays until something else mends it: a wipe for camera_dirty's
+    clarity, a new pack for battery_degraded's health, and water_ingress leaves the camera_failed and actuator_failed
+    it started. Runs the fault_cleared:<kind> hooks. False if it was not active."""
     record = body.fault(w.s, fid)
     if record is None:
         return False
@@ -611,6 +618,8 @@ def _network_down(robot, record):
     robot["network"] = False
     if record.get("until_s") is not None:
         robot["network_until_s"] = record["until_s"]
+    else:
+        robot.pop("network_until_s", None)
 
 
 def _network_up(robot, record):

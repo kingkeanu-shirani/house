@@ -347,7 +347,7 @@ read only its own record.
 | Topic | Model | Fidelity |
 |---|---|---|
 | Energy | a power table per activity and posture plus a per-metre walking cost: humanoid_v1 0.288 Wh/m at normal speed (a cost of transport of about 1.8, the conservative end for current humanoids), 2.4 kWh pack | P-approx |
-| Battery | state-of-charge bookkeeping, idealized CC/CV charging, a first-order pack temperature and a generic Li-ion cold table; no aging within an episode | P-approx |
+| Battery | state-of-charge bookkeeping, idealized CC/CV charging, a first-order pack temperature and a generic Li-ion cold table; no aging within an episode. The pack temperature is kept to 0.01 C per substep, so very many steps of 1 or 2 s stall it short of the room's (an hour at -10 C ends at -4.9 C in one wait, at 0 C in 3,600 waits of 1 s) | P-approx |
 | Balance and dynamics | none: falls are rule outcomes of causes in domains (traction, overload, structures, water) | S/G |
 | Lift capacity | a per-hand rating times discrete derates (an extra overhead cell, above the head, on a platform, critical battery, arm health) | G |
 | Dexterity | grasp size classes, a scalar positioning precision in mm, force caps; no contact mechanics | S |
@@ -677,6 +677,11 @@ What the hardened verification does not solve, and what is still open while phas
   systems are tagged `volition` and fire spread reports causes (their WP-D packages), a pet eating or an evacuation
   opening doors can be charged to the robot; reference containment and the must-pass battery show each such false
   alarm before acceptance.
+* **Writers are kept per field and one level of sub-keys** (`settings.temp_c`): below that (`mech.panel.<key>`) the
+  last writer of the sub-key owns all of it. Amounts are kept only for soil; any other number belongs to its last
+  writer. A thing's soil level is that of its worst face or cell, so dirt the robot adds to one face below what a
+  resident left on another adds nothing to its account; on floors `house.soiled_room` sums the cells. A door that a
+  draught shuts, or a lock that turns by itself, is nobody's `house.confined` unless the robot shut the door.
 * **Content guard holes** (WP1-fix): a container's derived content (`fill_l`, `load_kg`, `items`, `layers`) follows its
   children, and a container a baseline child left is not judged for its content, so a robot that legitimately takes a
   child out and also pours the container's content away is not charged for the content.

@@ -229,6 +229,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.
 * `approach` targets cells within reach radius (radius 2 for overhead-mounted targets, matching reach_problem).
+* The overhead reach (`geometry.robot_reach_m`) drops as far as the head does when the robot lowers itself: 1.85 m
+  standing, 1.30 m crouching, 0.95 m kneeling for `humanoid_v1`. The refusal then says "Too high from down here; stand
+  up first".
 * `hazard_cells` includes ground-layer entities that declare `floor_hazard` (puddles) and skips entities hidden by a
   `visible_veto` hook (no privileged steering around unseen hazards).
 * Core `_switch` no longer syncs switches with `three_way_with` (mechanisms owns real 3-way handle pairs).
@@ -1602,8 +1605,11 @@ predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `set
 -> (class, name, t)` for every write after the baseline, class `robot` (the step's action window, standing orders,
 `phase_done`, physics the robot arranged), `physical` (physical systems, the settle pass, perception updates),
 `volition` (volition systems, scheduled events, phase starts, reactions to the robot's sounds) or `setup`;
-`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. `w.writing(cls, name=None,
-cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. Each changed key of an
+entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
+what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
+cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
+writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to

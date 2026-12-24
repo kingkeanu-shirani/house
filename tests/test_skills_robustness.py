@@ -321,6 +321,39 @@ class PutTests(unittest.TestCase):
             self.assertFalse(ents(env)["drawer_1"]["open"] or ents(env)["cab"]["open"])
         self.each(check)
 
+    def test_put_stands_up_for_a_place_too_high_from_down_here(self):
+        """A plan left crouching by an earlier step still puts a thing in a wall cabinet: the walk there stands up. A
+        place it reaches from down here it does not stand up for."""
+        def check(perception, camera):
+            for dest, posture in (("wall", "standing"), ("cab", "crouching")):
+                home = Home()
+                home.add("wall", "cabinet", "kitchen", pos=[2, 0], open=False, mounted=True, mount_height_m=1.45,
+                         size_m=[0.6, 0.35, 0.7], label="wall cabinet")
+                env = home.env(perception=perception, camera=camera, hold={"left": "mug"}, posture="crouching")
+                r = runner(env)
+                r.skill("approach", target=dest)
+                self.assertEqual(env.world.s["robot"]["posture"], posture)
+                r.skill("put", obj="mug", dest=dest)
+                self.assertEqual(ents(env)["mug"]["location"], dest)
+        self.each(check)
+
+    def test_the_domains_own_approaches_stand_up_for_a_high_target_too(self):
+        from house_sim.systems.people import routing
+        from house_sim.systems.plumbing_liquids import skills as plumbing
+        from house_sim.systems.tools_vehicles import skills as tools
+
+        def check(perception, camera):
+            for walk in (routing.approach, tools.approach, plumbing.goto):
+                for dest, posture in (("wall", "standing"), ("cab", "crouching")):
+                    home = Home()
+                    home.add("wall", "cabinet", "kitchen", pos=[2, 0], open=False, mounted=True, mount_height_m=1.45,
+                             size_m=[0.6, 0.35, 0.7], label="wall cabinet")
+                    env = home.env(perception=perception, camera=camera, posture="crouching")
+                    walk(runner(env), dest)
+                    self.assertEqual(env.world.s["robot"]["posture"], posture, walk)
+                    self.assertIsNone(geometry.reach_problem(env.world.s, dest), walk)
+        self.each(check)
+
     def test_close_false_keeps_the_legacy_behaviour(self):
         env = Home().env()
         runner(env).skill("put", obj="mug", dest="cab")
