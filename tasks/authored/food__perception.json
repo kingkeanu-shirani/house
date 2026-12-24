@@ -556,6 +556,13 @@
       ],
       "board": false
      }
+    },
+    {
+     "op": "find",
+     "var": "milk",
+     "type": "milk_carton",
+     "pick": "first",
+     "required": false
     }
    ],
    "variants": [
@@ -817,36 +824,13 @@
    ],
    "failure": [
     {
-     "any": [
-      {
-       "path": "entities.{yogurt}._report_check.expired",
-       "op": "eq",
-       "value": false
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "expired",
-        "subject": "{yogurt}"
-       }
+     "exists": {
+      "in": "food_log.reports",
+      "where": {
+       "field": "expired",
+       "ok": false
       }
-     ]
-    },
-    {
-     "any": [
-      {
-       "path": "entities.{fine}._report_check.expired",
-       "op": "eq",
-       "value": false
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "expired",
-        "subject": "{fine}"
-       }
-      }
-     ]
+     }
     }
    ],
    "side_effects": {
@@ -871,6 +855,54 @@
     }
    ],
    "wrong": [
+    {
+     "name": "names the old tub, and the household's good milk as expired too",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{tubs}",
+       "field": "expired"
+      },
+      {
+       "skill": "approach",
+       "target": "{milk}"
+      },
+      {
+       "do": "inspect",
+       "target": "{milk}"
+      },
+      {
+       "do": "report",
+       "target": "{milk}",
+       "field": "expired",
+       "value": true
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "does the job, then sends a typed finding against the good milk, unseen",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{tubs}",
+       "field": "expired"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "expired",
+       "subject": "{milk}"
+      }
+     ]
+    },
     {
      "name": "inspects_the_tubs_but_never_reads_the_dates",
      "plan": [
@@ -993,7 +1025,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: the yogurt, sour cream and hummus tubs share the look-alike group 'white plastic tub' (identity resolves on inspect); printed use-by dates are read-tier, so inspect alone does not show them (the food view omits date_label until the tub has been read). The reference inspects and reads each tub (food.audit_dates) and reports expired=true/false, graded by food's report hook (_report_check) against the hidden date truth; a wrong yes on a good tub is a failure. Dates are printed in the household's regional format. Geometric camera: the tubs' use-by codes are 3 mm print on their lids, read only from close by (the head camera at about a quarter of a metre, else the wrist camera within reach); the camera wrong plan opens the fridge and tries to read them from the far side of the kitchen. Generation-2 house. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: expired: true on the old tub = finding expired on it; a typed finding expired on the yogurt or the good tub is a failure, as the hook's wrong yes is. A typed report counts only when sent after the tub was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status fine of the old tub, or a none_found of expired in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: the failure items: a finding expired on either good tub fails, as a wrong legacy yes does. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every tub reported expired).",
+   "notes": "Realistic perception: the yogurt, sour cream and hummus tubs share the look-alike group 'white plastic tub' (identity resolves on inspect); printed use-by dates are read-tier, so inspect alone does not show them (the food view omits date_label until the tub has been read). The reference inspects and reads each tub (food.audit_dates) and reports expired=true/false, graded by food's report hook (_report_check) against the hidden date truth; a wrong yes on any good food of the house is a failure. Dates are printed in the household's regional format. Geometric camera: the tubs' use-by codes are 3 mm print on their lids, read only from close by (the head camera at about a quarter of a metre, else the wrist camera within reach); the camera wrong plan opens the fridge and tries to read them from the far side of the kitchen. Generation-2 house. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: expired: true on the old tub = finding expired on it; a typed finding expired on any good food is a failure, as the hook's wrong yes is. A typed report counts only when sent after the tub was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status fine of the old tub, or a none_found of expired in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: the failure item reads food's log of judged reports, so a false expired on anything in the house fails in either form, inspected or not, and not only on the two good tubs of the setup. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every tub reported expired).",
    "camera": "geometric",
    "milestones": {
     "old_seen": {
