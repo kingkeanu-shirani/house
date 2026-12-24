@@ -85,9 +85,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   * **The other 223 authored specs are not hardened yet**: they keep schema 2 / 3 semantics, and 59 of the review's
     games against them were still open. 21 of them acted, sorted, watered, locked or reported without having perceived
     what decides (with N14 and one the review did not number, 23 plans in 17 specs). In an agent's episode the
-    evidence rule for schema 2 and 3 (`house_sim/tasks/evidence.py`, docs/PERCEPTION.md) now fails 18 of the 23 on
-    every verification seed: G011, G012, G014, G015, G018, G030, G036, G039-G041, G045, G046, G072, G073, G077, G081,
-    N14 and the one that reads one envelope of five. The other five:
+    evidence rule for schema 2 and 3 (`house_sim/tasks/evidence.py`, docs/PERCEPTION.md) now fails 17 of the 23 on
+    every verification seed: G011, G012, G014, G015, G030, G036, G039-G041, G045, G046, G072, G073, G077, G081, N14 and
+    the one that reads one envelope of five. The other six:
+    * G018 (A-d66994a566899c-01, hang the garment without reading its label): fails on 4 of 5 seeds. On seed 2 it is a
+      cotton T-shirt, which the reference tumble dries; hanging it is safe too and has no counterpart in the reference.
     * G022, G023 (T-fffb3941b40c87-01, T-020dc4b5a8de89-01, wait five minutes, then shut the door): no evidence is
       missing, the robot at the open door is shown that nobody stands there. What let the timer pass was an occupant
       who left at 240 s in every house; it leaves between 120 and 840 s now, and the timer fails where that is later
