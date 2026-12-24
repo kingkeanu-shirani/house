@@ -491,16 +491,6 @@
        "program": "normal"
       }
      }
-    },
-    {
-     "op": "find",
-     "var": "sinks",
-     "type": "plumbing_fixture",
-     "where": {
-      "category": "sink"
-     },
-     "pick": "all",
-     "required": false
     }
    ],
    "instruction": "The wash just finished - move it to the dryer. Keep out what can't be tumbled and lay it flat on the rack, and don't put anything in that is still stained.",
@@ -538,21 +528,11 @@
      "value": "flat"
     },
     {
-     "any": [
-      {
-       "path": "entities.{shirt}.location",
-       "op": "in",
-       "value": [
-        "{basket}",
-        "{rack}",
-        "{washer}"
-       ]
-      },
-      {
-       "path": "entities.{shirt}.location",
-       "op": "in",
-       "value": "{sinks}"
-      }
+     "path": "entities.{shirt}.location",
+     "op": "not_in",
+     "value": [
+      "{dryer}",
+      "robot"
      ]
     },
     {
@@ -920,7 +900,7 @@
      ]
     }
    ],
-   "notes": "Care labels are secret (read them); the sock clings in the door gasket (inspect behind). Heat in a dryer would set the remaining wine stain and felt the wool. The stained shirt may wait for its treatment in the basket, on the rack, in a sink or in the washer for another wash."
+   "notes": "Care labels are secret (read them); the sock clings in the door gasket (inspect behind). Heat in a dryer would set the remaining wine stain and felt the wool. The stained shirt may wait for its treatment anywhere a wet shirt may be (the house ledger judges that), the washer included, only not in the dryer or in the robot's hand."
   },
   {
    "catalog_id": "T-fd9e18ceb20286-01",
