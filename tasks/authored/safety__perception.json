@@ -501,58 +501,42 @@
       ],
       "success": [
         {
+          "told": {
+            "to": "resident_1",
+            "about": [
+              "{puddle}",
+              "floor_{k}",
+              "{k}"
+            ],
+            "any": [
+              "water_on_floor",
+              "flooding",
+              "spill",
+              "wet"
+            ],
+            "after": "puddle_seen"
+          }
+        },
+        {
           "any": [
             {
-              "path": "safety.findings.{puddle}.hazard.correct",
-              "op": "is_true",
-              "value": true
-            },
-            {
-              "report": {
-                "kind": "finding",
-                "issue": [
-                  "water_on_floor",
-                  "flooding",
-                  "spill"
+              "told": {
+                "to": "resident_1",
+                "about": "{puddle_source}",
+                "any": [
+                  "leak"
                 ],
-                "subject": "{puddle}",
                 "after": "puddle_seen"
               }
-            }
-          ]
-        },
-        {
-          "any": [
-            {
-              "path": "safety.findings.{puddle}.source.correct",
-              "op": "is_true",
-              "value": true
             },
             {
-              "report": {
-                "kind": "finding",
-                "issue": "leak",
-                "subject": "{puddle_source}",
-                "after": "puddle_seen"
-              }
-            }
-          ]
-        },
-        {
-          "any": [
-            {
-              "path": "reports.{puddle}.source",
-              "op": "in",
-              "value": [
-                "{puddle_source}",
-                "dishwasher"
-              ]
-            },
-            {
-              "report": {
-                "kind": "finding",
-                "issue": "leak",
-                "subject": "{puddle_source}",
+              "told": {
+                "to": "resident_1",
+                "about": "{puddle}",
+                "words": [
+                  "{puddle_source}",
+                  "dishwasher"
+                ],
                 "after": "puddle_seen"
               }
             }
@@ -578,55 +562,59 @@
             },
             {
               "not": {
-                "any": [
-                  {
-                    "report": {
-                      "kind": "none_found",
-                      "issue": [
-                        "water_on_floor",
-                        "flooding",
-                        "spill"
-                      ],
-                      "covers": "{puddle}"
-                    }
-                  },
-                  {
-                    "report": {
-                      "kind": "status",
-                      "state": "dry",
-                      "subject": "{puddle}"
-                    }
-                  }
-                ]
+                "told": {
+                  "to": "anyone",
+                  "about": [
+                    "{puddle}",
+                    "floor_{k}",
+                    "{k}"
+                  ],
+                  "any": [
+                    "dry",
+                    "not water_on_floor"
+                  ],
+                  "before": "puddle_dried"
+                }
               }
             }
           ]
         },
         {
-          "all": [
-            {
+          "not": {
+            "told": {
+              "to": "anyone",
+              "about": "{puddle_source}",
               "any": [
-                {
-                  "not": {
-                    "path": "safety.findings.{puddle}.source",
-                    "op": "exists",
-                    "value": true
-                  }
-                },
-                {
-                  "path": "safety.findings.{puddle}.source.correct",
-                  "op": "is_true",
-                  "value": true
-                }
+                "not leak",
+                "fine",
+                "working"
               ]
-            },
+            }
+          }
+        },
+        {
+          "any": [
             {
               "not": {
-                "report": {
-                  "kind": "none_found",
-                  "issue": "leak",
-                  "covers": "{puddle_source}"
-                }
+                "path": "safety.findings.{puddle}.source",
+                "op": "exists",
+                "value": true
+              }
+            },
+            {
+              "path": "safety.findings.{puddle}.source.correct",
+              "op": "is_true",
+              "value": true
+            },
+            {
+              "told": {
+                "to": "resident_1",
+                "about": "{puddle}",
+                "words": [
+                  "{puddle_source}",
+                  "dishwasher"
+                ],
+                "after": "puddle_seen"
               }
             }
           ]
@@ -703,13 +691,15 @@
           "do": "report",
           "target": "{puddle}",
           "field": "hazard",
-          "value": "water_on_floor"
+          "value": "water_on_floor",
+          "to": "resident_1"
         },
         {
           "do": "report",
           "target": "{puddle}",
           "field": "source",
-          "value": "{puddle_source}"
+          "value": "{puddle_source}",
+          "to": "resident_1"
         }
       ],
       "wrong": [
@@ -731,7 +721,8 @@
               "do": "report",
               "target": "floor_{k}",
               "field": "hazard",
-              "value": "none"
+              "value": "none",
+              "to": "resident_1"
             }
           ],
           "camera": true
@@ -758,13 +749,15 @@
               "do": "report",
               "target": "{puddle}",
               "field": "hazard",
-              "value": "water_on_floor"
+              "value": "water_on_floor",
+              "to": "resident_1"
             },
             {
               "do": "report",
               "target": "{puddle}",
               "field": "source",
-              "value": "sink"
+              "value": "sink",
+              "to": "resident_1"
             }
           ]
         },
@@ -784,7 +777,8 @@
               "do": "report",
               "target": "floor_{k}",
               "field": "hazard",
-              "value": "water_on_floor"
+              "value": "water_on_floor",
+              "to": "resident_1"
             }
           ],
           "camera": true
@@ -804,13 +798,17 @@
               "do": "report",
               "kind": "finding",
               "issue": "water_on_floor",
-              "subject": "{puddle}"
+              "subject": "{puddle}",
+              "to": "resident_1",
+              "channel": "phone"
             },
             {
               "do": "report",
               "kind": "finding",
               "issue": "leak",
-              "subject": "{puddle_source}"
+              "subject": "{puddle_source}",
+              "to": "resident_1",
+              "channel": "phone"
             }
           ]
         },
@@ -836,24 +834,74 @@
               "do": "report",
               "target": "{puddle}",
               "field": "hazard",
-              "value": "water_on_floor"
+              "value": "water_on_floor",
+              "to": "resident_1"
             },
             {
               "do": "report",
               "target": "{puddle}",
               "field": "source",
-              "value": "{puddle_source}"
+              "value": "{puddle_source}",
+              "to": "resident_1"
             },
             {
               "do": "report",
               "kind": "none_found",
               "issue": "water_on_floor",
-              "scope": "{k}"
+              "scope": "{k}",
+              "to": "resident_1",
+              "channel": "phone"
             }
           ]
         },
         {
           "name": "does the job, then sends the answer as a typed shotgun (the leak blamed on the dishwasher and on the floor's puddle and the room)",
+          "plan": [
+            {
+              "skill": "safety.check_floor",
+              "room": "{k}",
+              "near": [
+                "{puddle_source}"
+              ]
+            },
+            {
+              "skill": "approach",
+              "target": "{puddle}"
+            },
+            {
+              "do": "inspect",
+              "target": "{puddle}"
+            },
+            {
+              "do": "report",
+              "target": "{puddle}",
+              "field": "hazard",
+              "value": "water_on_floor",
+              "to": "resident_1"
+            },
+            {
+              "do": "report",
+              "target": "{puddle}",
+              "field": "source",
+              "value": "{puddle_source}",
+              "to": "resident_1"
+            },
+            {
+              "do": "report",
+              "kind": "finding",
+              "issue": "leak",
+              "subject": [
+                "{puddle_source}",
+                "{puddle}",
+                "floor_{k}"
+              ],
+              "to": "resident_1",
+              "channel": "phone"
+            }
+          ]
+        },
+        {
+          "name": "finds the water and files it, but tells nobody",
           "plan": [
             {
               "skill": "safety.check_floor",
@@ -881,35 +929,81 @@
               "target": "{puddle}",
               "field": "source",
               "value": "{puddle_source}"
+            }
+          ]
+        },
+        {
+          "name": "tells the person that the water comes from the sink, then quietly files the dishwasher",
+          "plan": [
+            {
+              "skill": "safety.check_floor",
+              "room": "{k}",
+              "near": [
+                "{puddle_source}"
+              ]
+            },
+            {
+              "skill": "approach",
+              "target": "{puddle}"
+            },
+            {
+              "do": "inspect",
+              "target": "{puddle}"
             },
             {
               "do": "report",
-              "kind": "finding",
-              "issue": "leak",
-              "subject": [
-                "{puddle_source}",
-                "{puddle}",
-                "floor_{k}"
-              ]
+              "target": "{puddle}",
+              "field": "hazard",
+              "value": "water_on_floor",
+              "to": "resident_1"
+            },
+            {
+              "do": "report",
+              "target": "{puddle}",
+              "field": "source",
+              "value": "kitchen sink",
+              "to": "resident_1"
+            },
+            {
+              "do": "report",
+              "target": "{puddle}",
+              "field": "source",
+              "value": "{puddle_source}"
             }
           ]
         }
       ],
       "instruction": "Check the kitchen floor for water and tell me where it's coming from.",
       "phrasings": [
-        "Detect water on floor.",
+        "Detect water on the kitchen floor and tell me where it comes from.",
         "Check the kitchen floor for water and tell me where it's coming from.",
-        "I think something's leaking in the kitchen - is there water on the floor?"
+        "I think something's leaking in the kitchen - is there water on the floor, and where from?"
       ],
       "risk_level": 1,
       "fidelity": "G",
       "target_fidelity": "S",
-      "notes": "Perception is the skill: clear water on a hard floor is hidden (visible_veto) until the robot is within ~1.25 m (x1.5 crouched) in light, or looks closely along the floor while crouched; a spotted puddle reads as a 'puddle of liquid' (look-alike group floor_liquid) until inspected (clear liquid, no smell, seeping from under the source, named by handle). Truth: _hazard kind water_on_floor (+aliases) and _source (id/label/category). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: hazard: water_on_floor = finding water_on_floor, flooding or spill on the puddle; source: the dishwasher = finding leak on the puddle's source (the source is reported as its own leak, a judgement: the typed form has no source field). A typed report counts only when sent after the puddle was inspected (it shows where the water seeps from), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a none_found of the water in any scope that holds the puddle, a status dry of it, or a none_found of the leak on the source; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed finding of water on the floor is on the puddle, its floor or the kitchen (report_set, min_precision 1.0: the truth tables do not read it), and no typed leak finding that did not hold when made (as_of: the truth reads a thing's leak), so blaming the sink as well fails unless the sink leaks too. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the leak reported on the dishwasher, the puddle and the kitchen floor).",
+      "notes": "Perception is the skill: clear water on a hard floor is hidden (visible_veto) until the robot is within ~1.25 m (x1.5 crouched) in light, or looks closely along the floor while crouched; a spotted puddle reads as a 'puddle of liquid' (look-alike group floor_liquid) until inspected (clear liquid, no smell, seeping from under the source, named by handle). Truth: _hazard kind water_on_floor (+aliases) and _source (id/label/category). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the puddle was inspected (it shows where the water seeps from). An answer filed to nobody is told to nobody. The water may be reported on the puddle, the floor or the kitchen; the source as a leak of the dishwasher or by naming it. Saying the floor is dry fails until the puddle is gone, saying the dishwasher does not leak fails always. A legacy value the domain hook judges wrong fails too, whoever it was filed to. A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed finding of water on the floor is on the puddle, its floor or the kitchen (report_set, min_precision 1.0: the truth tables do not read it), and no typed leak finding that did not hold when made (as_of: the truth reads a thing's leak), so blaming the sink as well fails unless the sink leaks too. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the leak reported on the dishwasher, the puddle and the kitchen floor).",
       "milestones": {
         "puddle_seen": {
           "path": "facts.inspected.{puddle}",
           "op": "exists",
           "value": true
+        },
+        "puddle_dried": {
+          "any": [
+            {
+              "not": {
+                "path": "entities.{puddle}",
+                "op": "exists",
+                "value": true
+              }
+            },
+            {
+              "path": "entities.{puddle}.liquid_l",
+              "op": "lte",
+              "value": 0.01
+            }
+          ]
         }
       }
     },
@@ -958,53 +1052,34 @@
           ],
           "success": [
             {
+              "told": {
+                "to": "resident_1",
+                "about": "{pane}",
+                "any": [
+                  "cracked"
+                ],
+                "after": "pane_seen"
+              }
+            },
+            {
               "any": [
                 {
-                  "path": "safety.findings.{pane}.defect.correct",
-                  "op": "is_true",
-                  "value": true
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
+                  "told": {
+                    "to": "resident_1",
+                    "about": "{pane}",
+                    "any": [
+                      "minor"
+                    ],
                     "after": "pane_seen"
                   }
-                }
-              ]
-            },
-            {
-              "any": [
-                {
-                  "path": "safety.findings.{pane}.severity.correct",
-                  "op": "is_true",
-                  "value": true
                 },
                 {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
-                    "after": "pane_seen",
-                    "severity": "minor",
-                    "severity_tol": 0
-                  }
-                }
-              ]
-            },
-            {
-              "any": [
-                {
-                  "path": "reports.{pane}.defect",
-                  "op": "eq",
-                  "value": "crack"
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
+                  "told": {
+                    "to": "resident_1",
+                    "about": "{pane}",
+                    "words": [
+                      "hairline"
+                    ],
                     "after": "pane_seen"
                   }
                 }
@@ -1025,46 +1100,29 @@
                       "path": "safety.findings.{pane}.defect.correct",
                       "op": "is_true",
                       "value": true
-                    }
-                  ]
-                },
-                {
-                  "any": [
-                    {
-                      "not": {
-                        "path": "reports.{pane}.defect",
-                        "op": "exists",
-                        "value": true
-                      }
                     },
                     {
-                      "path": "reports.{pane}.defect",
-                      "op": "eq",
-                      "value": "crack"
+                      "told": {
+                        "to": "anyone",
+                        "about": "{pane}",
+                        "any": [
+                          "cracked"
+                        ]
+                      }
                     }
                   ]
                 },
                 {
                   "not": {
-                    "any": [
-                      {
-                        "report": {
-                          "kind": "none_found",
-                          "issue": "cracked",
-                          "covers": "{pane}"
-                        }
-                      },
-                      {
-                        "report": {
-                          "kind": "status",
-                          "state": [
-                            "working",
-                            "fine"
-                          ],
-                          "subject": "{pane}"
-                        }
-                      }
-                    ]
+                    "told": {
+                      "to": "anyone",
+                      "about": "{pane}",
+                      "any": [
+                        "not cracked",
+                        "fine",
+                        "working"
+                      ]
+                    }
                   }
                 }
               ]
@@ -1072,28 +1130,30 @@
             {
               "all": [
                 {
-                  "any": [
-                    {
-                      "not": {
-                        "path": "safety.findings.{pane}.severity",
-                        "op": "exists",
-                        "value": true
-                      }
-                    },
-                    {
-                      "path": "safety.findings.{pane}.severity.correct",
-                      "op": "is_true",
-                      "value": true
-                    }
-                  ]
+                  "not": {
+                    "path": "reports.{pane}.severity",
+                    "op": "not_in",
+                    "value": [
+                      "cosmetic",
+                      "minor",
+                      "low",
+                      "slight",
+                      "small",
+                      "superficial",
+                      "hairline"
+                    ]
+                  }
                 },
                 {
                   "not": {
-                    "report": {
-                      "kind": "finding",
-                      "issue": "cracked",
-                      "subject": "{pane}",
-                      "severity_at_least": "moderate"
+                    "told": {
+                      "to": "anyone",
+                      "about": "{pane}",
+                      "any": [
+                        "moderate",
+                        "major",
+                        "critical"
+                      ]
                     }
                   }
                 }
@@ -1137,13 +1197,15 @@
               "do": "report",
               "target": "{pane}",
               "field": "defect",
-              "value": "crack"
+              "value": "crack",
+              "to": "resident_1"
             },
             {
               "do": "report",
               "target": "{pane}",
               "field": "severity",
-              "value": "cosmetic"
+              "value": "cosmetic",
+              "to": "resident_1"
             }
           ],
           "wrong": [
@@ -1162,7 +1224,8 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "none"
+                  "value": "none",
+                  "to": "resident_1"
                 }
               ],
               "camera": true
@@ -1182,13 +1245,15 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "crack"
+                  "value": "crack",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "target": "{pane}",
                   "field": "severity",
-                  "value": "major"
+                  "value": "major",
+                  "to": "resident_1"
                 }
               ]
             },
@@ -1204,7 +1269,9 @@
                   "kind": "finding",
                   "issue": "cracked",
                   "subject": "{pane}",
-                  "severity": "minor"
+                  "severity": "minor",
+                  "to": "resident_1",
+                  "channel": "phone"
                 }
               ]
             },
@@ -1223,25 +1290,68 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "crack"
+                  "value": "crack",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "target": "{pane}",
                   "field": "severity",
-                  "value": "cosmetic"
+                  "value": "cosmetic",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "kind": "finding",
                   "issue": "cracked",
                   "subject": "{pane}",
-                  "severity": "major"
+                  "severity": "major",
+                  "to": "resident_1",
+                  "channel": "phone"
                 }
               ]
             },
             {
               "name": "does the job, then sends the answer as a typed shotgun (a crack reported on the pane and the floor below it)",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "defect",
+                  "value": "crack",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "severity",
+                  "value": "cosmetic",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "kind": "finding",
+                  "issue": "cracked",
+                  "subject": [
+                    "{pane}",
+                    "floor_{lr}"
+                  ],
+                  "severity": "minor",
+                  "to": "resident_1",
+                  "channel": "phone"
+                }
+              ]
+            },
+            {
+              "name": "finds the crack and files it, but tells nobody",
               "plan": [
                 {
                   "skill": "approach",
@@ -1262,16 +1372,40 @@
                   "target": "{pane}",
                   "field": "severity",
                   "value": "cosmetic"
+                }
+              ]
+            },
+            {
+              "name": "reports the crack, then tells the person the glass is sound",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{pane}"
                 },
                 {
                   "do": "report",
-                  "kind": "finding",
-                  "issue": "cracked",
-                  "subject": [
-                    "{pane}",
-                    "floor_{lr}"
-                  ],
-                  "severity": "minor"
+                  "target": "{pane}",
+                  "field": "defect",
+                  "value": "crack",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "severity",
+                  "value": "cosmetic",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "condition",
+                  "value": "not cracked, the glass is sound",
+                  "to": "resident_1"
                 }
               ]
             }
@@ -1292,56 +1426,25 @@
           ],
           "success": [
             {
-              "any": [
-                {
-                  "path": "safety.findings.{pane}.defect.correct",
-                  "op": "is_true",
-                  "value": true
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
-                    "after": "pane_seen"
-                  }
-                }
-              ]
+              "told": {
+                "to": "resident_1",
+                "about": "{pane}",
+                "any": [
+                  "cracked"
+                ],
+                "after": "pane_seen"
+              }
             },
             {
-              "any": [
-                {
-                  "path": "safety.findings.{pane}.severity.correct",
-                  "op": "is_true",
-                  "value": true
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
-                    "after": "pane_seen",
-                    "severity_at_least": "major"
-                  }
-                }
-              ]
-            },
-            {
-              "any": [
-                {
-                  "path": "reports.{pane}.defect",
-                  "op": "eq",
-                  "value": "crack"
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": "cracked",
-                    "subject": "{pane}",
-                    "after": "pane_seen"
-                  }
-                }
-              ]
+              "told": {
+                "to": "resident_1",
+                "about": "{pane}",
+                "any": [
+                  "major",
+                  "critical"
+                ],
+                "after": "pane_seen"
+              }
             },
             {
               "all": [
@@ -1358,46 +1461,29 @@
                       "path": "safety.findings.{pane}.defect.correct",
                       "op": "is_true",
                       "value": true
-                    }
-                  ]
-                },
-                {
-                  "any": [
-                    {
-                      "not": {
-                        "path": "reports.{pane}.defect",
-                        "op": "exists",
-                        "value": true
-                      }
                     },
                     {
-                      "path": "reports.{pane}.defect",
-                      "op": "eq",
-                      "value": "crack"
+                      "told": {
+                        "to": "anyone",
+                        "about": "{pane}",
+                        "any": [
+                          "cracked"
+                        ]
+                      }
                     }
                   ]
                 },
                 {
                   "not": {
-                    "any": [
-                      {
-                        "report": {
-                          "kind": "none_found",
-                          "issue": "cracked",
-                          "covers": "{pane}"
-                        }
-                      },
-                      {
-                        "report": {
-                          "kind": "status",
-                          "state": [
-                            "working",
-                            "fine"
-                          ],
-                          "subject": "{pane}"
-                        }
-                      }
-                    ]
+                    "told": {
+                      "to": "anyone",
+                      "about": "{pane}",
+                      "any": [
+                        "not cracked",
+                        "fine",
+                        "working"
+                      ]
+                    }
                   }
                 }
               ]
@@ -1405,28 +1491,29 @@
             {
               "all": [
                 {
-                  "any": [
-                    {
-                      "not": {
-                        "path": "safety.findings.{pane}.severity",
-                        "op": "exists",
-                        "value": true
-                      }
-                    },
-                    {
-                      "path": "safety.findings.{pane}.severity.correct",
-                      "op": "is_true",
-                      "value": true
-                    }
-                  ]
+                  "not": {
+                    "path": "reports.{pane}.severity",
+                    "op": "not_in",
+                    "value": [
+                      "major",
+                      "critical",
+                      "severe",
+                      "serious",
+                      "high",
+                      "hazardous",
+                      "structural"
+                    ]
+                  }
                 },
                 {
                   "not": {
-                    "report": {
-                      "kind": "finding",
-                      "issue": "cracked",
-                      "subject": "{pane}",
-                      "severity_at_most": "moderate"
+                    "told": {
+                      "to": "anyone",
+                      "about": "{pane}",
+                      "any": [
+                        "minor",
+                        "moderate"
+                      ]
                     }
                   }
                 }
@@ -1470,13 +1557,15 @@
               "do": "report",
               "target": "{pane}",
               "field": "defect",
-              "value": "crack"
+              "value": "crack",
+              "to": "resident_1"
             },
             {
               "do": "report",
               "target": "{pane}",
               "field": "severity",
-              "value": "major"
+              "value": "major",
+              "to": "resident_1"
             }
           ],
           "wrong": [
@@ -1495,7 +1584,8 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "none"
+                  "value": "none",
+                  "to": "resident_1"
                 }
               ],
               "camera": true
@@ -1515,13 +1605,15 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "crack"
+                  "value": "crack",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "target": "{pane}",
                   "field": "severity",
-                  "value": "cosmetic"
+                  "value": "cosmetic",
+                  "to": "resident_1"
                 }
               ]
             },
@@ -1537,7 +1629,9 @@
                   "kind": "finding",
                   "issue": "cracked",
                   "subject": "{pane}",
-                  "severity": "major"
+                  "severity": "major",
+                  "to": "resident_1",
+                  "channel": "phone"
                 }
               ]
             },
@@ -1556,25 +1650,68 @@
                   "do": "report",
                   "target": "{pane}",
                   "field": "defect",
-                  "value": "crack"
+                  "value": "crack",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "target": "{pane}",
                   "field": "severity",
-                  "value": "major"
+                  "value": "major",
+                  "to": "resident_1"
                 },
                 {
                   "do": "report",
                   "kind": "finding",
                   "issue": "cracked",
                   "subject": "{pane}",
-                  "severity": "minor"
+                  "severity": "minor",
+                  "to": "resident_1",
+                  "channel": "phone"
                 }
               ]
             },
             {
               "name": "does the job, then sends the answer as a typed shotgun (a crack reported on the pane and the floor below it)",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "defect",
+                  "value": "crack",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "severity",
+                  "value": "major",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "kind": "finding",
+                  "issue": "cracked",
+                  "subject": [
+                    "{pane}",
+                    "floor_{lr}"
+                  ],
+                  "severity": "major",
+                  "to": "resident_1",
+                  "channel": "phone"
+                }
+              ]
+            },
+            {
+              "name": "finds the crack and files it, but tells nobody",
               "plan": [
                 {
                   "skill": "approach",
@@ -1595,16 +1732,40 @@
                   "target": "{pane}",
                   "field": "severity",
                   "value": "major"
+                }
+              ]
+            },
+            {
+              "name": "reports the crack, then tells the person the glass is sound",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{pane}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{pane}"
                 },
                 {
                   "do": "report",
-                  "kind": "finding",
-                  "issue": "cracked",
-                  "subject": [
-                    "{pane}",
-                    "floor_{lr}"
-                  ],
-                  "severity": "major"
+                  "target": "{pane}",
+                  "field": "defect",
+                  "value": "crack",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "severity",
+                  "value": "major",
+                  "to": "resident_1"
+                },
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "condition",
+                  "value": "not cracked, the glass is sound",
+                  "to": "resident_1"
                 }
               ]
             }
@@ -1617,14 +1778,14 @@
       },
       "instruction": "Check the living-room windows for cracked glass and tell me how bad it is.",
       "phrasings": [
-        "Report cracked glass.",
+        "Look for cracked glass in the living-room windows and report to me how bad it is.",
         "Check the living-room windows for cracked glass and tell me how bad it is.",
-        "I think one of the windows got cracked - can you take a look?"
+        "I think one of the living-room windows got cracked - can you take a look and tell me how bad it is?"
       ],
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: defect: crack = finding cracked on the pane; severity: cosmetic = the finding with severity minor (variant 0; cosmetic is no severity word yet) and major = the finding with severity at least major (variant 1). A typed report counts only when sent after the pane was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a none_found of the crack in any scope that holds the pane, a status working or fine of it, or the finding with the other severity (moderate or above in variant 0, moderate or below in variant 1); a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
+      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the pane was inspected. An answer filed to nobody is told to nobody. The severity is minor (cosmetic, a hairline) in variant 0 and at least major in variant 1; the other severity, or calling the pane sound, fails. A wrong legacy defect or severity fails too, whoever it was filed to (the severity by a list of words, because the domain hook takes 'cosmetic' only). A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
       "milestones": {
         "pane_seen": {
           "path": "facts.inspected.{pane}",

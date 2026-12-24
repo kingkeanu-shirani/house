@@ -2042,6 +2042,9 @@
      "iron": "{iron}",
      "board": "{board}",
      "temp": "{temp}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -2819,6 +2822,10 @@
        "target": "{washer}"
       },
       {
+       "do": "read",
+       "target": "{garment}"
+      },
+      {
        "skill": "fetch",
        "obj": "{garment}"
       },
@@ -2848,6 +2855,9 @@
          "garment": "{garment}"
         }
        ]
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -2876,6 +2886,10 @@
        "target": "{washer}"
       },
       {
+       "do": "read",
+       "target": "{garment}"
+      },
+      {
        "skill": "put",
        "obj": "{garment}",
        "dest": "{dryer}",
@@ -2889,6 +2903,9 @@
       {
        "skill": "textiles_laundry.wait_cycle",
        "machine": "{dryer}"
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     },
@@ -2912,6 +2929,10 @@
       {
        "do": "open",
        "target": "{washer}"
+      },
+      {
+       "do": "read",
+       "target": "{garment}"
       },
       {
        "skill": "fetch",
@@ -2943,6 +2964,9 @@
          "garment": "{garment}"
         }
        ]
+      },
+      {
+       "skill": "lock_up"
       }
      ]
     }

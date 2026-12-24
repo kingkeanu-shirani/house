@@ -2277,6 +2277,20 @@ class SettleTests(unittest.TestCase):
         h2.pet("dog_1", "dog", room="living", pos=[3, 7], hold_position=True)
         self.assertEqual(h2.env("living", [8, 2]).world.s["pets"]["dog_1"]["pos"], [3, 7])
 
+    def test_a_pet_that_has_eaten_does_not_stay_in_the_only_gap(self):
+        for stays in (False, True):
+            h = House()
+            for x in range(10):
+                if x != 3:
+                    h.add("block_{}".format(x), "generic_item", "living", pos=[x, 7], blocks_path=True, portable=False,
+                          size_m=[0.5, 0.5, 1.2])
+            h.pet("cat_1", "cat", room="living", pos=[3, 5], hold_position=stays)
+            env = h.env("living", [8, 2])
+            env.world.s["pets"]["cat_1"].update(pos=[3, 7], activity="eating")     # its bowl is empty by now
+            env.step("wait", seconds=60)
+            cat = env.world.s["pets"]["cat_1"]
+            self.assertEqual(cat["pos"] == [3, 7], stays, cat["pos"])
+
     def test_a_pet_that_walks_to_a_door_stops_off_its_clearance(self):
         from house_sim.kernel import geometry
         h = House()

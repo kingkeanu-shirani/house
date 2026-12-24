@@ -1545,10 +1545,10 @@ class GeneratedHouses(unittest.TestCase):
                 self.assertIn(key, spec, spec.get("catalog_id"))
             self.assertGreaterEqual(len(spec["phrasings"]), 3)
             if spec.get("schema") == 4:
-                # schema 4: at least 2 wrong plans, each game the spec must refuse among them (no upper bound)
+                # schema 4: at least 2 wrong plans, each game the spec must refuse among them
                 self.assertGreaterEqual(len(spec["wrong"]), 2, spec["catalog_id"])
             else:
-                self.assertTrue(1 <= len(spec["wrong"]) <= 3)
+                self.assertGreaterEqual(len(spec["wrong"]), 1)     # every cheat found becomes one more
         config, task, oracle = build(specs[0], 0)
         self.assertTrue(task["success"])
 
@@ -3189,6 +3189,21 @@ class Phase1Finish(unittest.TestCase):
             self.assertNotIn("vessel_feel", "".join(m for _, _, m in first))
             for type_name in members[1:]:
                 self.assertEqual(rows[type_name], first, (camera, type_name))
+
+    def test_a_look_at_a_label_says_that_reading_shows_it(self):
+        """D234: inspect where=label took its time and named the same candidates, with no word on how to go on."""
+        for camera in (None, "geometric"):
+            lab = Lab(perception="realistic", camera=camera, extra={"probe": _on_counter("glass_cleaner", 0.3, color="blue")})
+            lab.ent("probe").pop("pos", None)
+            lab.go("counter")
+            handle = lab.env.realism.handles.handle("probe")
+            seen = _json.loads(lab.step("inspect", handle, where="label")["message"])
+            self.assertIn("read", seen["note"], camera)
+            self.assertNotIn("label_text", seen)
+            self.assertNotIn("note", _json.loads(lab.step("inspect", handle)["message"]))
+            self.assertIn("label_text", _json.loads(lab.step("read", handle)["message"]))
+            seen = _json.loads(lab.step("inspect", handle, where="label")["message"])
+            self.assertEqual(("note" in seen, "label_text" in seen), (False, True), camera)
 
     def test_every_unread_spray_bottle_reads_in_the_same_form(self):
         """Phase-1 close-out (finish_breakages.json, the spray_bottle row; mechanisms' trigger_bottle): every member

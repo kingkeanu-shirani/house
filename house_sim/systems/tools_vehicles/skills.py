@@ -304,6 +304,7 @@ def approach(r, target):
         raise _err("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room)
+    base.stand_to_reach(r, target)
     if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
         return
     see_first(r, target)

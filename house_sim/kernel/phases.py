@@ -34,6 +34,9 @@ TIER1_SWEEP.md 9 and 10.1; TIER1_INTEGRATION.md 1.4 and 1.9; kernel v3.1, TIME-E
   scored live; phases not started yet fail ("not_started"), except an "optional": true phase (start when / at_s: an
   exogenous interruption that may not happen), which is then unscored and does not keep the episode waiting. Hooks
   phase_start / phase_end: fn(w, env, phase).
+* An exogenous phase may start inside a gap: the gap stops there, so the agent answers it at once, and the scheduled
+  phase keeps its time (it starts then, or when the interruption ends) unless the exogenous one "supersedes" it, which
+  closes it as "superseded" before it began.
 
 State: the list section "requests" and the section "phase" = {"active", "started_s", "started_step", "stats",
 "pending", "history": [...]}, written only for tasks that use phases or requests (journaled like everything else, so
@@ -128,7 +131,7 @@ class PhaseController(object):
         section["started_s"] = state["time_s"]
         section["started_step"] = state.get("steps", 0)
         section["stats"] = {k: stats.get(k, 0) for k in ("unnecessary_questions", "necessary_questions")}
-        section["pending"] = None
+        section["pending"] = self._scheduled()      # an interruption leaves the scheduled phase waiting
         monitor = getattr(env, "_monitor", None)
         if monitor is not None:
             monitor.note_phase(phase["id"], start=state["time_s"])
@@ -140,20 +143,25 @@ class PhaseController(object):
         w.emit("phase_start", phase=phase["id"])
         run_hooks("phase_start", w, env, phase)
 
-    def _next_after(self, ended_id):
-        """The phase that starts after `ended_id` ends (an explicit {"after": id}, or the next phase in the list
-        without a start rule), or None."""
-        index = [p["id"] for p in self.phases].index(ended_id)
-        started = {r["id"] for r in self.history()} | {self._section().get("active")}
-        for i, phase in enumerate(self.phases):
-            if phase["id"] in started:
-                continue
-            start = phase.get("start")
-            if isinstance(start, dict) and start.get("after") == ended_id:
-                return phase
-            if start is None and i == index + 1:
-                return phase
-        return None
+    def _after(self):
+        """[(phase, the id of the phase it starts after)] of the phases that start when another ends: an explicit
+        {"after": id}, or the phase before it in the list when it has no start rule."""
+        out = []
+        for before, phase in zip(self.phases, self.phases[1:]):
+            start = phase.get("start") or {"after": before["id"]}
+            if start.get("after"):
+                out.append((phase, start["after"]))
+        return out
+
+    def _scheduled(self):
+        """The next phase to start by itself, {"id", "at_s" (its gap over), "gap_start_s"}: of the phases not started
+        whose predecessor has ended, the one due first (list order on ties); None when there is none."""
+        ended, due = {r["id"]: r["ended_s"] for r in self.history()}, []
+        for phase, after in self._after():
+            if after in ended and phase["id"] not in ended and phase["id"] != self._section().get("active"):
+                gap = float((phase.get("start") or {}).get("gap_s") or 0.0)
+                due.append({"id": phase["id"], "at_s": round(ended[after] + gap, 3), "gap_start_s": ended[after]})
+        return min(due, key=lambda p: p["at_s"]) if due else None
 
     # ----- ending ----------------------------------------------------------------------------------------------
     def end(self, env, reason):
@@ -185,19 +193,23 @@ class PhaseController(object):
             record.update(score)
         else:
             record.update(success=False, failures=[], goal_fraction=0.0)
-        section = self._write()
-        section["history"] = list(section.get("history") or []) + [record]
-        section["active"] = None
-        nxt = self._next_after(phase["id"])
-        if nxt is not None:
-            gap = float((nxt.get("start") or {}).get("gap_s", 0.0) or 0.0)
-            section["pending"] = {"id": nxt["id"], "at_s": round(now + gap, 3), "gap_start_s": now}
-            self._schedule_gap_events(env, nxt, now)
-            if (nxt.get("start") or {}).get("robot") == "dock":
-                relocate_to_dock(env, nxt["id"])
+        self._write()["active"] = None
+        self._close(env, record)
         w.emit("phase_end", phase=phase["id"], reason=reason, success=record.get("success"))
         run_hooks("phase_end", w, env, phase)
         return record
+
+    def _close(self, env, record):
+        """Put an ended phase's record into the history and schedule what follows it: the gap events, the next phase,
+        the robot on its dock when that phase asks for it."""
+        section = self._write()
+        section["history"] = list(section.get("history") or []) + [record]
+        for phase, after in self._after():
+            if after == record["id"]:
+                self._schedule_gap_events(env, phase, record["ended_s"])
+        section["pending"] = pending = self._scheduled()
+        if pending and (self.by_id[pending["id"]].get("start") or {}).get("robot") == "dock":
+            relocate_to_dock(env, pending["id"])
 
     def _schedule_gap_events(self, env, phase, gap_start):
         events = (phase.get("start") or {}).get("events") or []
@@ -259,11 +271,19 @@ class PhaseController(object):
                 if phase.get("supersedes") != active["id"]:
                     continue
                 self.end(env, "superseded")
-            section = self._write()
-            if section.get("pending") and section["pending"]["id"] != phase["id"]:
-                section["pending"] = None   # an exogenous start replaces the scheduled one
+            pending = self._section().get("pending")
+            if pending and pending["id"] == phase.get("supersedes"):
+                now = state["time_s"]           # it replaces a request still to come: never started, not scored
+                self._close(env, {"id": pending["id"], "started_s": now, "ended_s": now, "steps": 0, "time_s": 0.0,
+                                  "end_reason": "superseded", "ended": True, "scored": False, "success": False,
+                                  "failures": [], "goal_fraction": 0.0})
             self._start(env, phase)
             started.add(phase["id"])
+
+    def _exogenous_left(self):
+        """Whether a phase that starts on its own (at_s / when) is still to come."""
+        started = {r["id"] for r in self.history()} | {self._section().get("active")}
+        return any(p["id"] not in started and {"at_s", "when"} & set(p.get("start") or ()) for p in self.phases[1:])
 
     def waiting(self, env):
         """True while no phase is active or scheduled but a phase that starts on its own (at_s / when) is still to
@@ -287,13 +307,20 @@ class PhaseController(object):
 
     def start_next(self, env):
         """Run the gap (an idle advance with every system, auto standing orders and the gap's events; the robot was
-        parked on its dock when the phase ended) and start the next phase. Returns the started phase or None."""
+        parked on its dock when the phase ended) and start the next phase: the scheduled one, or an exogenous one
+        that begins inside the gap and stops it there. Returns the started phase or None."""
         self.bind(env)
         left = self.gap_left(env)
         if left is None:
             return None
-        if left > 1e-9:
-            env._run_gap(left)
+        if not self._exogenous_left():
+            if left > 1e-9:
+                env._run_gap(left)
+        else:
+            from .engine import SUBSTEP_S
+            while left is not None and left > 1e-9:     # a substep at a time: None once a phase has begun
+                env._run_gap(min(left, SUBSTEP_S))
+                left = self.gap_left(env)
         if self.active() is None and self._section().get("pending"):
             self._start(env, self.by_id[self._section()["pending"]["id"]])
         return self.active()

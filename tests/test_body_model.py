@@ -543,6 +543,30 @@ class SystemTick(PhysicsFakes):
         body.ev_network(w, {"ok": True})
         self.assertTrue(w.s["robot"]["network"])
 
+    def test_the_network_event_brings_up_a_network_that_started_down(self):
+        w = world(network=False)
+        self.assertIsNone(body.fault(w.s, "network_down"))
+        body.ev_network(w, {"ok": True})
+        self.assertTrue(w.s["robot"]["network"])
+        body.set_network(w, False, "router")
+        body.ev_network(w, {"ok": True})
+        self.assertFalse(w.s["robot"]["network"])                # the household router is still down
+
+    def test_a_second_outage_ends_when_the_later_one_does(self):
+        for until, down_at_90 in ((600.0, True), (None, True), (30.0, False)):
+            w = world()
+            body.ev_network(w, {"ok": False, "until_s": 60.0})
+            body.ev_network(w, {"ok": False, "until_s": until})
+            advance(w, FakeEnv(w), 90)
+            self.assertIs(w.s["robot"]["network"], not down_at_90, until)
+            advance(w, FakeEnv(w), 600)
+            self.assertIs(w.s["robot"]["network"], until is not None, until)
+        w = world()
+        body.ev_network(w, {"ok": False})                          # no end: a timed one does not give it one
+        body.ev_network(w, {"ok": False, "until_s": 60.0})
+        advance(w, FakeEnv(w), 90)
+        self.assertFalse(w.s["robot"]["network"])
+
     def test_the_system_writes_nothing_once_the_robot_is_settled(self):
         w = world()
         advance(w, FakeEnv(w), 6 * 3600)                                # pack at room temperature, nothing to do

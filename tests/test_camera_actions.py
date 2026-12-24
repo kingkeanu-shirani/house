@@ -222,10 +222,12 @@ class LookTests(unittest.TestCase):
         result, _ = step(env, "look", "[5, 0]")
         self.assertEqual(result["message"], "You look at cell [5, 0]")
         self.assertEqual(view(env)["aim"], [2.75, 0.25, 0.0])
-        for target in ("sock_1", "far_1", "nobody", "[40, 2]"):         # closed in, another room, unknown, off the grid
-            result = env.step("look", target)
-            self.assertEqual((result["ok"], result["message"], result["category"]),
-                             (False, "That is not visible here", "perception"), target)
+        # closed in, another room, unknown, off the grid, not a cell at all
+        for target in ("sock_1", "far_1", "nobody", "[40, 2]", "--1,2", "\u00b2,1", "9" * 5000 + ",1"):
+            for verb in ("look", "face"):
+                result = env.step(verb, target)
+                self.assertEqual((result["ok"], result["message"], result["category"]),
+                                 (False, "That is not visible here", "perception"), (verb, target[:20]))
 
     def test_head_pan_and_tilt(self):
         env = env_of(pos=(5, 5), facing=0.0)
@@ -563,6 +565,13 @@ class InspectTests(unittest.TestCase):
         standing = env_of(BED_SCENE, pos=(5, 5))
         refused = standing.step("inspect", "bed_1", where="under")
         self.assertEqual((refused["ok"], refused["message"]), (False, camera.NO_GAP_TEXT))
+
+    def test_under_a_plant_names_the_look_that_shows_its_leaves(self):
+        env = env_of({"fern_1": {"type": "houseplant", "location": "lab", "pos": [6, 5]}}, pos=(5, 5), facing=0.0)
+        refused = env.step("inspect", "fern_1", where="under")
+        self.assertEqual((refused["ok"], refused["message"]), (False, camera.NO_GAP_TEXT + camera.LEAVES_TEXT))
+        self.assertTrue(env.step("peek", "fern_1", where="closely")["ok"])
+        self.assertTrue(env.step("inspect", "fern_1", where="closely")["ok"])
 
     def test_inspect_needs_acuity_or_the_wrist(self):
         scene = {"ward_1": {"type": "wardrobe", "location": "lab", "pos": [9, 0]},

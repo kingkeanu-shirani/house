@@ -536,7 +536,7 @@ def _air_outside(state, eid, rec):
     rid = root_room(state, eid)
     t_out = room_temperature(state, rid) if rid in state["rooms"] else 21.0
     outer = state["entities"].get(rec.get("location"))
-    if outer is not None and outer.get("internal_temp_c") is not None:
+    if outer is not None and outer.get("internal_temp_c") is not None and not physics.rests_outside(rec, outer):
         t_out = float(outer["internal_temp_c"])
     return t_out
 
@@ -1093,7 +1093,8 @@ def _derived(w):
                 updates["_policy_issues"] = issues
                 updates["_policy_ok"] = not issues
         if rec.get("internal_temp_c") is not None and rec.get("capacity_l") and cold_storage(rec):
-            used = sum(float(entities[c].get("volume_l", 0.0)) for c in index.get(eid, []))
+            used = sum(float(entities[c].get("volume_l", 0.0)) for c in index.get(eid, [])
+                       if not physics.rests_outside(entities[c], rec))
             free = round(max(0.0, float(rec["capacity_l"]) - used), 2)
             if rec.get("_free_l") != free:
                 updates["_free_l"] = free

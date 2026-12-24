@@ -5,7 +5,8 @@
 * Thermal: object temperatures relax toward their ambient (Newton cooling). The
   ambient of an entity is its parent's internal_temp_c (ovens, fridges, burners),
   else its parent's temperature when the parent conducts_heat (pots, pans), else
-  the room temperature (outdoors: weather temperature).
+  the room temperature (outdoors: weather temperature). What stands on top of a
+  closed-in unit is outside it (rests_outside).
 * Appliance cycles: generic programmable state machines (see appliance_* helpers);
   domains add per-type behavior with hooks "cycle_tick:<type>" and
   "cycle_complete:<type>" (also tried for each ancestor type in is_a).
@@ -70,24 +71,31 @@ def water_available(w, eid=None):
     return True
 
 
+def rests_outside(entity, holder):
+    """True when entity stands on top of a box ("on" a container: a fridge, an oven, a cooler), so the air inside the
+    box is not around it. A grill grate or a hot plate is no container: what is "on" it is in its heat."""
+    return entity.get("relation") == "on" and bool(holder.get("container"))
+
+
 def _source(entities, entity):
     """Walk up through plain (non-insulated) containers to the nearest heat/cold source.
 
     Returns (temperature, coupling) or None when the entity sits in room air.
     A lidded box in a fridge is in fridge air; food in a pot on a burner follows the pot.
     """
-    parent = entities.get(entity.get("location"))
+    child, parent = entity, entities.get(entity.get("location"))
     depth = 0
     while parent is not None and depth < 8:
-        if parent.get("internal_temp_c") is not None:
+        inside = not rests_outside(child, parent)
+        if inside and parent.get("internal_temp_c") is not None:
             return float(parent["internal_temp_c"]), float(parent.get("heat_coupling", 1.0))
         if parent.get("conducts_heat"):
             return float(parent.get("temperature_c", 21.0)), float(parent.get("heat_coupling", 1.5))
-        if parent.get("insulated"):
+        if inside and parent.get("insulated"):
             return float(parent.get("temperature_c", 21.0)), 0.15
         if not (parent.get("container") or parent.get("accepts_items")):
             return None
-        parent = entities.get(parent.get("location"))
+        child, parent = parent, entities.get(parent.get("location"))
         depth += 1
     return None
 
@@ -198,7 +206,7 @@ def appliance_start(w, eid, program=None):
     if machine.get("requires_closed", True) and entity.get("openable"):
         require(not entity.get("open"), "Close the door/lid first")
     if machine.get("state") == "paused" and program is None:
-        machine["state"] = "running"
+        machine["state"], machine["error"] = "running", None
         return machine
     if program:
         require(program in machine.get("programs", {}), "Unknown program: " + program, "argument")

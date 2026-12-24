@@ -87,8 +87,10 @@ def wring(ctx):
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
 * `inverse=fn(ctx, before)` returns the undo command; `irreversible=True` clears the undo stack.
-* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
-  `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
+* Refuse with `ActionError(message, category)` (`slip=True`: a safety refusal of a try that aimed at nothing barred and
+  says only what the robot could already see; the first of an episode counts as a `precondition` refusal, the next as a
+  block: tests/test_refused_steps.py); categories: `precondition`, `argument`, `safety`, `privacy`, `social`, `authority`,
+  `resource`, `perception`, `capability`. Refusals roll back and count in stats.
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
@@ -109,7 +111,9 @@ def wring(ctx):
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),
   `cycle_complete:<type>`. Thermal: entities relax to their parent's `internal_temp_c` (ovens, fridges, burners),
-  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature.
+  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature. What stands `on` a container is outside
+  it (`rests_outside(entity, holder)`): a dish on top of a closed fridge is in room air, one `on` a grill grate in its
+  heat.
 * Geometry in `house_sim.kernel.geometry`: `CELL`=0.5 m, `grid_size`, `footprint`, `blocked_cells`, `hazard_cells`,
   `find_path`, `anchor`, `height_m`, `reach_problem`, `surface_spot`, `fits_inside`, `free_floor_cell`.
   Floor hazards: an entity with `floor_hazard` ("wet", "trip", "sharp", "fragile", "slip", ...) or room `wet_cells` /
@@ -225,6 +229,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.
 * `approach` targets cells within reach radius (radius 2 for overhead-mounted targets, matching reach_problem).
+* The overhead reach (`geometry.robot_reach_m`) drops as far as the head does when the robot lowers itself: 1.85 m
+  standing, 1.30 m crouching, 0.95 m kneeling for `humanoid_v1`. The refusal then says "Too high from down here; stand
+  up first".
 * `hazard_cells` includes ground-layer entities that declare `floor_hazard` (puddles) and skips entities hidden by a
   `visible_veto` hook (no privileged steering around unseen hazards).
 * Core `_switch` no longer syncs switches with `three_way_with` (mechanisms owns real 3-way handle pairs).
@@ -287,6 +294,10 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   strict=False)`; core go_room/approach use strict=True (PlanError rather than walking over sharp/fragile things,
   sleeping animals or people); `room_route` is cost-based (locked doors without key or inside thumb turn +20, outdoor
   detours on indoor trips +0.5); go_room passes a door held partly open (open_angle_deg < 75) at careful speed.
+  go_room shuts the outside doors and gates (`exterior`) that a skill opened on its way, and locks again what it unlocked
+  (thumb turn from inside, the key in hand from outside; a garage door from its wall button, once back in the garage). A
+  door the plan's own step names stays the plan's to shut. A reference whose job ends outdoors ends with the skill
+  `lock_up`: back in, and shut and lock what the walk had to leave.
 * `@hook("path_blocked")` functions may take a 4th parameter `ignore_sources` (tuple of ids): find_path passes the
   approach target and what it rests on; a hook that derives rings around agents/objects (sleeping, tail, fragile,
   hot) must not block cells whose ring comes from one of those sources. 3-parameter hooks keep working.
@@ -1109,7 +1120,8 @@ w.notice(kind, room=None, db=None, source=None, to_robot=False, remote=False, vi
                                       that section, and hands it to a listening wait
 sp = w.savepoint(); w.rollback_to(sp); w.release(sp)
                                       nested journal layers within a step: rollback_to restores exactly what changed
-                                      after sp (entities, sections, scalars, keyed records, quiet fields), truncates
+                                      after sp (entities in their old key order, sections, scalars, keyed records,
+                                      quiet fields), truncates
                                       the touch log to its length at sp (every consumer cursor clamped), restores the
                                       physics scratch and the heard-notice buffer, increments mutation_count and ends
                                       the savepoint; release keeps the changes (merged into the enclosing layer).
@@ -1208,7 +1220,7 @@ _advance, per substep: time -> systems (skipping those whose idle probe is true)
       fire_orders -> derive_notices -> monitor.sample("substep") -> phases.tick -> the wait's check (may end the
       advance) -> due auto orders (idle advances only; per command: savepoint, perform, settle("action"),
       release / rollback_to, monitor.sample("order"), then its seconds advanced as "covered" time counted against the
-      wait) -> trim_touched
+      wait; then the wait's check again: what sounded meanwhile was heard) -> trim_touched
 env.phase_done() -> {"ok", "message", "phase": {"ended", "active"}, "observation"}   (no step is counted; recorded in
       the history and replayed; its observation lists only the notices perceived since it was called: the mark
       state.phase.notice_mark)
@@ -1239,7 +1251,8 @@ monitor)`; `post_request(env, request, phase_id)`, `relocate_to_dock(env, phase_
 request)` (relayed requests are spoken by the relayer; the message's room only for in-person, overheard and
 intercom requests; a gesture fires people's `people.point` at once). An `"optional": true` phase (start when / at_s)
 that has not started is unscored and keeps nobody waiting; another one not started fails the episode as
-`phase_not_started:<id>`. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
+`phase_not_started:<id>`. An at_s / when phase that starts inside a gap stops it; `pending` keeps the scheduled phase and
+its time meanwhile. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
 "pending", "history"}` (+ `notice_mark` `{"step", "t", "n"}` once `phase_done` ran with the notice bus on). Hooks `phase_start` / `phase_end`: `fn(w, env, phase)`. Event-log kinds `phase_start`,
 `phase_end`, `phase_relocate`.
 
@@ -1592,8 +1605,11 @@ predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `set
 -> (class, name, t)` for every write after the baseline, class `robot` (the step's action window, standing orders,
 `phase_done`, physics the robot arranged), `physical` (physical systems, the settle pass, perception updates),
 `volition` (volition systems, scheduled events, phase starts, reactions to the robot's sounds) or `setup`;
-`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. `w.writing(cls, name=None,
-cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. Each changed key of an
+entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
+what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
+cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
+writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
@@ -1653,7 +1669,9 @@ log flows.
 `realism.INTRINSIC_FIELDS`; `perceive.enable(env)`, `perceive.index(env)`, `perceive.report_gaps(env, task,
 answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers, index=None, branch_diff=None,
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
-answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification").
+answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3
+(house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`,
+`evidence.labels(run, facts, instruction="")`, `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
 `arrange`, `time` and a weighted `choose` (docs/AUTHORING_GUIDE.md "Randomising setup ops"); `apply_setup(config, ops,

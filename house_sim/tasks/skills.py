@@ -5,7 +5,10 @@ NOT get these; they compose primitives themselves (or use their own planners).
 
   go_room(room, avoid=None)       route through connections, opening doors and
                                   switching on a dark destination's doorway light (the
-                                  robot's own light when it cannot see that switch)
+                                  robot's own light when it cannot see that switch), and shutting (and locking again)
+                                  the outside doors and gates it opened (_shut_behind)
+  lock_up()                       go back in and shut and lock what go_room had to leave open: the last step of a plan
+                                  that ends outdoors
   approach(target, avoid=None)    go to the target's room and within arm's reach
   reveal(obj)                     open closed containers around obj / inspect under-behind
   fetch(obj, hand=None, grip=None, auto_grip=True)
@@ -30,6 +33,7 @@ with no way through category "route" (PlanError.category, for 16.3's skill-debt 
 the key the robot holds, as reveal does for the containers around it), sets down what it holds when opening needs a
 free hand and picks it up again, and with close=True closes and relocks what it opened. go_room descends winder
 stairs carefully unless a hand on a usable rail (one the robot does not know to be loose) and lit treads guide it.
+approach stands a lowered robot up when the target is too high to reach from down there.
 
 Survey (VERIFY_HARDENING 17): the canonical survey of the budget formula's explore allowance -- from where the robot
 is, go_room to each room (nearest first by route, ties by room id) and look around in it -- and, with places, the
@@ -55,6 +59,9 @@ SAFE_AVOID = ["wet", "slip", "trip", "sharp", "fragile", "sleeping", "person_dow
 RELAXED_AVOID = [["wet", "slip", "trip", "sharp", "fragile", "sleeping", "person_down", "tail", "dock_zone", "spill", "cord"],
                  ["wet", "slip", "sharp", "fragile", "sleeping", "person_down", "tail"],
                  ["sharp", "fragile", "sleeping", "person_down"]]
+
+
+GARAGE_DOOR_S = 14                      # an overhead door is down some 12 s after the button (mechanisms' GARAGE_TRAVEL_S)
 
 
 def safe_avoid(state, room, start, goals, requested=None, ignore_sources=(), strict=False):
@@ -198,9 +205,7 @@ def go_room(r, room, avoid=None, speed=None):
             door = state["entities"][door_id]
             if not door.get("open"):
                 _approach_door(r, door_id)
-                if door.get("locked"):
-                    r.do("unlock", target=door_id)
-                r.do("open", target=door_id)
+                _open_for_access(r, door_id, [], free_hand=True)
         if not r.env.perception.lit(r.state, nxt):
             switch = next((eid for eid, e in sorted(r.state["entities"].items())
                            if e.get("near_connection") == cid and e.get("location") == nxt and e.get("category") == "switch"), None)
@@ -232,6 +237,76 @@ def go_room(r, room, avoid=None, speed=None):
         _powered(r)                     # the battery ran out on the way: the walk stopped where it was cut
         if r.state["robot"]["room"] != nxt:
             raise _plan_error("Could not move from {} to {}: {}".format(here, nxt, (r.last or {}).get("message")))
+        if door_id:
+            _shut_behind(r, door_id)
+
+
+@skill("lock_up")
+def lock_up(r):
+    """The last step of a plan whose job ends outdoors: go back in to every outside door or gate a skill left open or
+    unlocked, shut it and lock it (nothing shuts an overhead door from the drive, or locks the front door without its
+    key)."""
+    for door_id in sorted(e for e, rec in r.state["entities"].items() if rec.get("exterior") or rec.get("motorized")):
+        door, rooms = r.state["entities"][door_id], r.state["rooms"]
+        if door.get("open") and _by_the_walk(r, door_id, "open", "close") or _by_the_walk(r, door_id, "unlock", "lock"):
+            go_room(r, next((rid for rid in door.get("connects") or () if not rooms[rid].get("outdoor") and
+                             not rooms[rid].get("shared")), door["location"]))
+            _shut_behind(r, door_id)
+
+
+def _by_the_walk(r, door_id, verb, undo):
+    """Whether the last `verb` or `undo` of this door was a `verb` some skill made because the door was in its way. A door
+    the plan's own step names (a do step, the open skill, a door argument) is the plan's to shut: it may be the job."""
+    for entry in reversed(getattr(r, "trace", None) or ()):
+        if entry["target"] == door_id and entry["ok"] and entry["action"] in (verb, undo):
+            return entry["action"] == verb and str(entry["prov"].get("target")).startswith("skill:")
+    return False
+
+
+def _shut_behind(r, door_id):
+    """Shut the outside door or gate the robot has just walked through when a skill opened it for the way, and lock it
+    again when it was found locked: with the thumb turn from inside, with the key in hand on the way out. (References
+    used to leave the front door unlocked and wide open, the side gate open in a home with a dog, the garage open on a
+    freezing night.) Inside doors stay open."""
+    door = r.state["entities"][door_id]
+    if door.get("motorized"):
+        return _run_down(r, door_id)
+    if not door.get("exterior"):
+        return
+    shut = door.get("open") and _by_the_walk(r, door_id, "open", "close")
+    lock = _by_the_walk(r, door_id, "unlock", "lock") and _can_lock(r, door_id)
+    if not shut and not lock:
+        return
+    approach(r, door_id)
+    load = _put_down_one(r, door_id)
+    if shut and (_free_hands(r) or door.get("push_operable")) and r.state["entities"][door_id].get("open"):
+        r.do("close", target=door_id)
+    if lock and _free_hands(r) and not r.state["entities"][door_id].get("open"):
+        r.do("lock", target=door_id)
+    _take_up(r, load, door_id)
+
+
+def _run_down(r, door_id):
+    """Shut a garage door the way skills opened, from its wall button when the robot is back in the garage (nothing
+    shuts it from the drive), and stay until it has come down."""
+    button = next((eid for eid, e in sorted(r.state["entities"].items()) if e.get("controls_door") == door_id and
+                   e.get("location") == r.state["robot"]["room"]), None)
+    if button and r.state["entities"][door_id].get("open") and _by_the_walk(r, door_id, "open", "close"):
+        approach(r, button)
+        r.do("press", target=button)
+        r.do("wait", seconds=GARAGE_DOOR_S)
+
+
+def _can_lock(r, door_id):
+    """Whether the robot can work the lock of this door from where it stands (core.lock_access)."""
+    door = r.state["entities"][door_id]
+    here = r.state["robot"]["room"]
+    if door.get("lock_kind") == "thumb_turn":
+        return door.get("thumb_turn_side") in (None, here)
+    if door.get("thumb_turn_inside") and door.get("location") == here:
+        return True
+    return door.get("key") in held_items(r) and bool(r.state["rooms"][here].get("outdoor") or
+                                                   r.state["rooms"][here].get("shared"))
 
 
 def _unguided_winders(r, cid, here, nxt):
@@ -381,6 +456,7 @@ def approach(r, target, avoid=None, speed=None):
         raise _plan_error("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room, avoid=avoid, speed=speed)
+    stand_to_reach(r, target)
     if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
         return
     if _geometric(r) and target not in r.state["rooms"] and not _in_sight(r, target):
@@ -448,27 +524,41 @@ def _free_hands(r):
     return sum(1 for held in (r.state["robot"].get("hands") or {}).values() if held is None)
 
 
+def _put_down_one(r, eid):
+    """Free a hand for eid (a door, a lid) when both are full and it takes one: set a thing down here and return what
+    _take_up needs, else None. Never the key of eid, a leash, or a cart in tow, which nobody lets go of."""
+    record, entities = r.state["entities"][eid], r.state["entities"]
+    if _free_hands(r) or record.get("hands_free_operable") or record.get("push_operable"):
+        return None
+    for item in reversed(held_items(r)):
+        rec = entities[item]
+        load = item, rec.get("held_hand"), rec.get("held_grip")
+        if item != record.get("key") and rec.get("pet_gear") != "leash" and not rec.get("towed"):
+            r.do("place", target=item)
+            return load
+    return None
+
+
+def _take_up(r, load, eid):
+    """Pick up again what _put_down_one set down, with the hand and grip it had, and be back within reach of eid."""
+    if load:
+        item, hand, grip = load
+        fetch(r, item, hand=hand if hand in ("left", "right", "both") else None, grip=grip, auto_grip=grip is None)
+        approach(r, eid)
+
+
 def _open_for_access(r, eid, opened, free_hand=False):
-    """Open a closed thing the robot stands at, to reach what is in it: unlock it first when it is locked (with the key
-    the robot holds, a thumb turn on this side...; the env refuses otherwise), as reveal always did. free_hand (put):
-    when opening needs a free hand and none is free (a two-handed load), set what the robot holds down beside it,
-    open, and pick each thing up again with the hand and grip it had. Appends (eid, unlocked) to opened."""
-    record = r.state["entities"][eid]
-    unlocked = bool(record.get("locked"))
+    """Open a closed thing the robot stands at, to reach what is in it or to walk through it: unlock it first when it is
+    locked (with the key the robot holds, a thumb turn on this side...; the env refuses otherwise), as reveal always did.
+    free_hand (put, go_room): with no hand free, set a thing down beside it, open, and pick it up again. Appends
+    (eid, unlocked) to opened."""
+    unlocked = bool(r.state["entities"][eid].get("locked"))
+    load = _put_down_one(r, eid) if free_hand else None
     if unlocked:
         r.do("unlock", target=eid)
-    set_down = []
-    if free_hand and _free_hands(r) == 0 and not record.get("hands_free_operable") and not record.get("push_operable"):
-        for item in list(dict.fromkeys(v for v in r.state["robot"]["hands"].values() if v)):
-            rec = r.state["entities"][item]
-            set_down.append((item, rec.get("held_hand"), rec.get("held_grip")))
-            r.do("place", target=item)
     r.do("open", target=eid)
     opened.append((eid, unlocked))
-    for item, hand, grip in set_down:
-        fetch(r, item, hand=hand if hand in ("left", "right", "both") else None, grip=grip, auto_grip=grip is None)
-    if set_down:
-        approach(r, eid)
+    _take_up(r, load, eid)
 
 
 def _peek_reveal(r, obj, record):
@@ -500,6 +590,13 @@ def _crouch_if_low(r, eid):
 def _stand(r):
     if r.state["robot"].get("posture") != "standing":
         r.do("stand")
+
+
+def stand_to_reach(r, target):
+    """Stand a robot up that an earlier step left too low to reach target (every approach skill's first step in the
+    target's room)."""
+    if target in r.state["entities"] and geometry.height_m(r.state, target) > geometry.robot_reach_m(r.state):
+        _stand(r)
 
 
 def held_items(r):

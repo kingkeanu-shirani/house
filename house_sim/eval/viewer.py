@@ -1579,13 +1579,14 @@ def _live_env(episode, warnings, trace=True):
     if episode.get("start_state") is not None:
         env.begin_replay(episode)
     if _harness_judged(episode):
-        # what run.episode_start sets; without its cache, whose key does not hold a replay's own config
+        # what run.episode_start sets; the idle run without its cache, whose key does not hold a replay's own config
         from ..tasks import perceive, verify
-        idle_env = verify.make_env(episode["initial"], episode["task"], episode["seed"],
-                                   perception=episode["perception"], camera=episode.get("camera"))
-        env.idle = verify.idle_rollout(idle_env, episode["task"])[0]
-        if episode.get("start_state") is None:
-            perceive.enable(env)       # a replay says itself whether its observations were recorded
+        from .run import is_hardened
+        if is_hardened(episode["spec"]):
+            idle_env = verify.make_env(episode["initial"], episode["task"], episode["seed"],
+                                       perception=episode["perception"], camera=episode.get("camera"))
+            env.idle = verify.idle_rollout(idle_env, episode["task"])[0]
+        perceive.enable(env)
     if episode.get("actions_hash") and episode["actions_hash"] != actions_fingerprint():
         warnings.append("Action definitions changed since this episode was recorded; the re-run may diverge.")
     current = _physics_version()
@@ -1596,19 +1597,20 @@ def _live_env(episode, warnings, trace=True):
 
 
 def _harness_judged(episode):
-    """Whether the episode ended as the harness and the verifier end a schema-4 one: its finish is judged against the
-    idle counterfactual and by the agent rule (run.episode_verdict), which HouseEnv.finish alone does not do."""
+    """Whether the page ends with the harness's verdict (_verdict): a command log, a schema-4 episode with its declared
+    end, or a replay whose observations were recorded, as the harness and the verifier record them."""
     from .run import is_hardened
-    return is_hardened(episode.get("spec")) and any(r.get("finish") for r in episode["records"])
+    spec, ended = episode.get("spec"), any(r.get("finish") for r in episode["records"])
+    if spec is None or ended != is_hardened(spec):
+        return False
+    return ended or episode["kind"] == "log" or bool(episode.get("record_observations"))
 
 
-def _replay_step(env, episode, record):
-    """HouseEnv.replay_step, a harness-judged end with the harness's verdict."""
-    if not (record.get("finish") and _harness_judged(episode)):
-        return env.replay_step(record)
+def _verdict(env, episode):
+    """run.episode_verdict: what the evaluation of the last state alone does not say (the idle counterfactual and the
+    look-ahead of schema 4, the acts and reports without evidence)."""
     from .run import episode_verdict
-    evaluation, _ = episode_verdict(env, episode["spec"], episode["task"], episode["perception"], episode["seed"])
-    return {"evaluation": evaluation, "ok": True, "message": "finished", "category": "", "observation": env.observe()}
+    return episode_verdict(env, episode["spec"], episode["task"], episode["perception"], episode["seed"])[0]
 
 
 def _physics_version():
@@ -1766,7 +1768,11 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         except Exception:  # noqa: BLE001
             return None
 
-    initial_eval = env.evaluate() if live else recorded_eval(state, 0)
+    judged = live and _harness_judged(episode)
+    if live:
+        initial_eval = _verdict(env, episode) if judged and not records else env.evaluate()
+    else:
+        initial_eval = recorded_eval(state, 0)
     add_frames(state, initial_eval, env.observe() if live and want_perceived else None, live)
 
     for number, record in enumerate(records, 1):
@@ -1777,7 +1783,11 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         evaluation, obs = None, None
         if live:
             try:
-                result = _replay_step(env, episode, record)
+                if judged and record.get("finish"):
+                    result = {"evaluation": _verdict(env, episode), "ok": True, "message": "finished", "category": "",
+                              "observation": env.observe()}
+                else:
+                    result = env.replay_step(record)
             except Exception as exc:  # noqa: BLE001
                 result = None
                 diverged = "the re-run raised {}".format(type(exc).__name__)
@@ -1804,6 +1814,8 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
                 # realistic step results may carry no evaluator verdict (an agent gets none); the viewer is a
                 # privileged tool and scores with env.evaluate() then
                 evaluation = result.get("evaluation") or env.evaluate()
+                if judged and number == len(records) and not record.get("finish"):
+                    evaluation = _verdict(env, episode)
                 obs = result.get("observation")
             if diverged:
                 announce = first_divergence is None      # later mismatches are only flagged on their step rows

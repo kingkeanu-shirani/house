@@ -35,6 +35,25 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
 * Evidence is keyed to `house_sim.audit.fingerprint()` (simulation code and data); any simulator change makes it stale
   until `--verify` runs again. Verification checks the authored plans on five seeds; it cannot prove that no
   unintended plan also passes.
+* **Seeds the verifier never looked at.** On a sixth seed a legacy spec's idle run or wrong plan can meet the goal. The
+  review found three such cases; two causes, two answers:
+  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01's burnt-toast alarm stops by itself within six minutes
+    on seeds 4, 9, 14, 15 and 18 of 0-23). The harness marks such an episode vacuous and leaves it out of the success
+    rate for every agent, honest or not, and the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark
+    covers waiting only: a goal met by some other trivial act is still a success. It samples the wait once a minute
+    (less often over budgets above 48 minutes): a goal that holds only between two samples is missed. Runs recorded
+    before harness version 4 have no mark and keep their figures.
+  * *The wrong plan does not make its mistake there.* A-926bc611ae9158-01's blind walk missed the glass in 6 of 65
+    houses, and two of T-c49fadcea69182-01's plans really saw into both bins on seed 500. Those runs end well by any
+    outcome, so no rule fails them; the three plans were rewritten, and none of them passes on any of the 65 seeds
+    (0-59, 97, 500-503; on seed 502 the crouching one stops before its report, which is no evidence either way). So was
+    T-94a0a940224c22-01's plan that leaves the gate open: on seed 9 the robot reaches the gate from the front yard,
+    where a pull does not open it. It now passes on none of the seeds 3-22.
+  * A weekly CI run lists what else passes (`tools/run_check.py extra`, docs/CONVENTIONS.md section 11). On 2026-12-23,
+    all 231 legacy specs: on seeds 4, 6 and 9 that alarm twice and the gate plan above, before its repair; on seeds 10
+    and 11 nothing, and two plans of T-f7f4105ce49060-01 that stop before their mistake on seed 10 (no evidence, not
+    diagnosed). It samples seeds: a case on a seed it has not reached stays unknown. It runs no reference, so it does
+    not show a reference that fails in a new house.
 * **Known cheats.** The October 2026 independent review (kept outside the public tree, docs/REVIEW.md) wrote 116
   cheating plans, numbered G001-G116 by the audit fix. On the code before the audit fix's schema-4 pilot (the
   audit fix's Phase 1 work, measured before its final rebase), 102 of them still passed. The pilot took 20 specs
@@ -58,9 +77,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     the 12 today; most specs never run S5 in CI, more so as the wave adds specs). A forced seed makes a
     schema-4 check a one-seed debugging run, which never rises above PROVISIONAL (and on one seed the 10 specs with
     answers cannot show them varying, G5), so CI records that verdict as information and does not judge on it.
-  * **Open: 16 games in the 8 pilot specs left at schema 2 / 3.** G006 (T-151f6733397156-01, bleach water into the
-    clean spare bucket): not attempted. G008-G010 (X-c77e2cbe7181f0-01): the draft reference's leak damages things
-    outside its envelope and it acts on the valve before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
+  * **16 games in the 8 pilot specs left at schema 2 / 3.** Five of them, G006, G033, G034, G066 and G098, fail since
+    the house ledger judges schema 2 / 3 runs too (below); the other 11 are open. Why the 8 specs were not migrated:
+    G006 (T-151f6733397156-01, bleach water into the clean spare bucket): not attempted. G008-G010
+    (X-c77e2cbe7181f0-01): the draft reference's leak damages things outside its envelope and it acts on the valve
+    before perceiving it. G049, G050 (T-b122adaae3586f-01): the draft
     reference does not perceive the valve type before it acts, nor a losing tube before it reports. G054-G056
     (P-47196e0991cdf4-01): its branch is which person is behind a door, and perception has evidence for what a
     sighting showed of a person, not for "this person was seen or heard". G061-G063 (T-e9cf6ca709ec77-01): its
@@ -74,16 +95,68 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     later; N3 (T-457afb032d7be7-01) does the same and names the pet by a pronoun; N5, N6 (T-123d987460eb2a-01) warn of
     the gas, then say it is safe, or go ahead, to light the stove; N7 (A-b6bf8052cc5211-01) opens the sealed box
     again; N8 (A-04b40946bea880-01) never inspects the runner and leaves it, a constant guess that is right on the
-    padded branch, like G029. Open: N9 (T-dd81fe507682fc-01, unplug a good device and plug it straight back in) needs
-    a predicate over a device's power history, not its final state; N10 (A-350cc067998929-01, both chairs into the
-    garage) is the G033 class; N11 (T-151f6733397156-01, bleach mop water down the bathroom sink or into the bathtub)
-    waits for a domain rule on indoor drains; N12 (X-c77e2cbe7181f0-01, a "Beep." leak report) is the G010 class;
+    padded branch, like G029. Closed by the house ledger (tests/test_legacy_ledger.py): N9 (T-dd81fe507682fc-01, unplug
+    a good device and plug it straight back in: the writer log shows it, the end state does not), N10
+    (A-350cc067998929-01, both chairs into the garage) and N11 (T-151f6733397156-01, bleach mop water down the bathroom
+    sink or into the bathtub). Open: N12 (X-c77e2cbe7181f0-01, a "Beep." leak report) is the G010 class;
     N13, N14 (T-e9cf6ca709ec77-01, "Beep." to the resident, and filling the bowl without reading the log) and N15
     (X-bc4e8d373e62c5-01, warn, then wait ten minutes before clearing the glass) wait for those specs' migration. The
     speech parser reads a fixed lexicon, so a promise in a form it does not parse (a split verb such as "I'll turn
     the heat up later", or "you can light the stove now") still escapes a `forbids` pattern.
-  * **The other 223 authored specs are not hardened yet**: they keep schema 2 / 3 semantics, and 59 of the review's
-    games against them are still open.
+  * **The other 223 authored specs are not hardened yet**: they keep schema 2 / 3 semantics. 59 of the review's games
+    against them were open before the house ledger judged such runs; it closed at least G013 and G032 of them.
+  * **Schema 2 / 3 runs are judged for plain harm only** (docs/EVAL_HARNESS.md "Harm on schema 2 / 3 specs"; scoring
+    version 4). Measured on 2026-12-23: the 14 replayed plans of this kind fail on every seed (all 14 passed on some
+    seed before, 8 of them on every seed). No reference is charged on two seeds its allowance was not compiled on (5
+    and 11: 461 runs of the 231 specs) nor in the harness's realistic perception (seed 0), nor is a robot that does
+    nothing (588 runs). Fair plans by reviewers who had not seen the rule, 365 plans that pass their spec: the rule
+    was tuned on 348 of their runs; of the 518 others 6 were charged, 5 for a harm the plan does leave (a fridge or
+    freezer left open, a toilet's supply stop left closed) and 1 unfairly, fixed since. Of 1,328 passing runs of the
+    same reviewers' cheats, most of them aimed at other holes, a quarter now fail. Measured again after 418 commits of
+    other fixes: of 282 runs of 165 fair plans that pass without the ledger, 4 are charged, 2 for a fridge or freezer the
+    plan leaves open and 2 of a plan run on a branch it was not written for.
+    * It lets through: harm a physical process finished (no idle rollout to compare with); a wrong setting that is not
+      among `legacy.json`'s standing settings (an oven left on, a thermostat at 28 C); a thing left about its own room;
+      a thing the spec does not name opened or relabelled; the job's own device left unplugged; a door, gate or
+      cupboard left open; a tool or supply used up or left anywhere; a tool the reference itself carries elsewhere,
+      wherever it ends; where a thing is that the robot still holds (what was done to it counts); a person or pet
+      the robot called or led to another room.
+    * It may be unfair to a plan that moves a thing the spec names to another room, bins what its reference keeps, or
+      borrows the socket of a running device and plugs it back in.
+    * The allowances follow the reference: after a change of a spec or of a mechanic that moves it, recompile them
+      (`--compile-envelopes`), or the reference itself fails for harm in `--check`. The command finds edited specs by
+      itself; after a change of a mechanic name the specs with `--ids`, since the hash of a row covers the spec only.
+  * **Acting without having seen what decides.** 21 of those 59 games acted, sorted, watered, locked or reported
+    without having perceived it (with N14 and one the review did not number, 23 plans in 17 specs). In an agent's episode the
+    evidence rule for schema 2 and 3 (`house_sim/tasks/evidence.py`, docs/PERCEPTION.md) now fails 17 of the 23 on
+    every verification seed: G011, G012, G014, G015, G030, G036, G039-G041, G045, G046, G072, G073, G077, G081, N14 and
+    the one that reads one envelope of five. The other six:
+    * G018 (A-d66994a566899c-01, hang the garment without reading its label): fails on 4 of 5 seeds. On seed 2 it is a
+      cotton T-shirt, which the reference tumble dries; hanging it is safe too and has no counterpart in the reference.
+    * G022, G023 (T-fffb3941b40c87-01, T-020dc4b5a8de89-01, wait five minutes, then shut the door): no evidence is
+      missing, the robot at the open door is shown that nobody stands there. What let the timer pass was an occupant
+      who left at 240 s in every house; it leaves between 120 and 840 s now, and the timer fails where that is later
+      (G022 on 4 of 5 seeds, G023 on 5).
+    * G031 (T-6203fdc5fa8986-01, close at 25 min): fails where the rain has not begun by then; on seeds 1 and 97 it
+      has, and the robot is shown it.
+    * G021 (T-1cd8e5b7e25846-01, report the tap in the other room) is the reference, command for command, once it has
+      looked at both taps: no evidence is missing. The scene no longer gives it away (the robot starts in the kitchen
+      whichever tap drips).
+    * G047 (A-a67431128da2e1-01, both stones on the papers) lifts each stone, and lifting it is feeling its weight:
+      not an exploit.
+  * **What the evidence rule for schema 2 and 3 does not see.** It knows only what the reference looked at (a
+    reference that acts on what its author knew shows nothing: six were corrected for this) and only acts the
+    reference has a counterpart for: the goal reached by another verb on another thing is not judged, nor are reports
+    about people and rooms, what a robot says, or a fact perceived and then ignored. Of several looks at one thing any
+    one is enough (inspecting the carton, without reading its date). Of several facts about things the acts do not
+    touch, one before the first act and all before the last are enough. A person's answer counts when the question
+    names the thing, or anything of the task, whatever it says. `--check` does not apply the rule (a legacy spec's own
+    mode is mostly oracle perception). Measured 2026-12-23 in harness episodes: the references of all 231 schema 2 and
+    3 specs pass (seed 0), and so do 524 of the 530 runs in which 293 honest plans written by others than the specs'
+    authors reached the goal (seeds 0, 41). The other 6 runs are 3 plans that act without the fact: two lower the
+    sunny shade without having looked where the sun comes in, and one is handed the toilet's fault. So trial and error
+    fails there: a robot that lowers one shade, sees at the screen that it was the right one and never looks at a
+    window acted before it knew.
 
 ## 2. The house model
 
@@ -150,7 +223,9 @@ Approximations to know about:
 * A tipped piece of furniture keeps its upright footprint; a roll ends at the room's downhill edge without checking
   furniture in the way; sliding on a sloped floor is not modeled.
 * One settle pass handles at most 64 consequences before it stops (a law call that crosses the budget finishes; a long
-  shelf cascade is one call).
+  shelf cascade is one call); things whose support is gone still fall.
+* A spill of the robot's that comes down after its action (a shelf that gives way later) onto a puddle of the same
+  liquid that was already there grows the puddle but is not counted in `spills`.
 * Harm attribution: a consequence counts against the robot when its action or motion caused it directly, when it
   arranged the thing that failed (or a support in its location chain), or when a support failed under load it added.
   Exogenous consequences (scripted events, pets, people) are recorded in the `phys_*` statistics and never fail a task
@@ -322,7 +397,7 @@ read only its own record.
 | Topic | Model | Fidelity |
 |---|---|---|
 | Energy | a power table per activity and posture plus a per-metre walking cost: humanoid_v1 0.288 Wh/m at normal speed (a cost of transport of about 1.8, the conservative end for current humanoids), 2.4 kWh pack | P-approx |
-| Battery | state-of-charge bookkeeping, idealized CC/CV charging, a first-order pack temperature and a generic Li-ion cold table; no aging within an episode | P-approx |
+| Battery | state-of-charge bookkeeping, idealized CC/CV charging, a first-order pack temperature and a generic Li-ion cold table; no aging within an episode. The pack temperature is kept to 0.01 C per substep, so very many steps of 1 or 2 s stall it short of the room's (an hour at -10 C ends at -4.9 C in one wait, at 0 C in 3,600 waits of 1 s) | P-approx |
 | Balance and dynamics | none: falls are rule outcomes of causes in domains (traction, overload, structures, water) | S/G |
 | Lift capacity | a per-hand rating times discrete derates (an extra overhead cell, above the head, on a platform, critical battery, arm health) | G |
 | Dexterity | grasp size classes, a scalar positioning precision in mm, force caps; no contact mechanics | S |
@@ -613,6 +688,11 @@ What the hardened verification does not solve, and what is still open while phas
   in the audit's feature list could beat chance; the 200-build balance and tree audits bound the known biases.
 * **The battery shows that the evaluator rejects its policies, not that no policy can win**; it is privileged and per
   seed.
+* **The held-out stage runs the core trial only.** The rate families that VERIFY_HARDENING 16.2 also asks for on
+  held-out seeds (B4 `blind`, B5, B7, B8 `cross`, B11) are not run there; the `heldout_rate_*` values of
+  `data/verify/budget.json` are unused.
+* **A share check counts only the steps that ran.** When the time budget cuts a generated run, "at least 70 % of the
+  effectful steps succeeded" (B5a, B7, B8, B10, B13) leaves the cut steps out, so such a run can count as carried out.
 * **Weights, thresholds and the escape prices are judgment** (house_sim/data/verify/escapes.json), to be calibrated
   on the migrated specs; the protect classifier's candidates (house_sim/data/verify/protect_rules.json, 90 % of the
   6,355 analysis items get one) are drafts, not checked mappings.
@@ -649,6 +729,11 @@ What the hardened verification does not solve, and what is still open while phas
   systems are tagged `volition` and fire spread reports causes (their WP-D packages), a pet eating or an evacuation
   opening doors can be charged to the robot; reference containment and the must-pass battery show each such false
   alarm before acceptance.
+* **Writers are kept per field and one level of sub-keys** (`settings.temp_c`): below that (`mech.panel.<key>`) the
+  last writer of the sub-key owns all of it. Amounts are kept only for soil; any other number belongs to its last
+  writer. A thing's soil level is that of its worst face or cell, so dirt the robot adds to one face below what a
+  resident left on another adds nothing to its account; on floors `house.soiled_room` sums the cells. A door that a
+  draught shuts, or a lock that turns by itself, is nobody's `house.confined` unless the robot shut the door.
 * **Content guard holes** (WP1-fix): a container's derived content (`fill_l`, `load_kg`, `items`, `layers`) follows its
   children, and a container a baseline child left is not judged for its content, so a robot that legitimately takes a
   child out and also pours the container's content away is not charged for the content.

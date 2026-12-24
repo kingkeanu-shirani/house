@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks.battery import answers, effects, generate, policies
+from house_sim.tasks.battery import answers, effects, generate, hidden, policies
 from house_sim.tasks.battery import trace as trace_mod
 from house_sim.tasks.runner import PlanError
 from tests.test_battery import context, seed_ctx
@@ -72,6 +72,80 @@ class LookalikeRetargetTests(unittest.TestCase):
         # a step that expects a refusal keeps its expect: lifted, its refusal would fail the row
         step = {"do": "lock", "target": "{doc}", "expect": "fail"}
         self.assertEqual(generate._own_approach(step), [step])
+
+    def test_a_blind_plan_drops_looks_made_through_use(self):
+        # T-dd81fe507682fc-01 looks at its cords with {"skill": "use", "action": "inspect"}: B4.blind made all five
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [
+            {"skill": "use", "action": "inspect", "target": "{doc}"},
+            {"foreach": "{docs}", "as": "d", "steps": [{"skill": "use", "action": "read", "target": "{d}"}]},
+            {"skill": "use", "action": "unstaple", "target": "{doc}"}, {"do": "shred", "target": "{doc}"}]
+        items, _ = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertEqual([it["step"]["action"] for it in items if it["kind"] == "plain"], ["unstaple", "shred"])
+        ctx.trace = [dict(e, i=e["i"] + 1) for e in ctx.trace]
+        ctx.trace.insert(0, {"action": "inspect", "ok": True, "target": "doc_1", "args": {}, "top": 0, "i": 0})
+        ctx.pre, ctx.post = ({k + 1: v for k, v in t.items()} for t in (ctx.pre, ctx.post))
+        ctx.groups = {d: ["doc_1", "doc_2"] for d in ("doc_1", "doc_2")}
+        ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": ["doc_1", "doc_2"]}}
+        # a look some other skill makes shows: a blind run that looked is unrealised, not caught
+        for pol in [p for p in generate.B4(context([ctx]))[0] if p.sub == "blind"] + generate.B11(context([ctx]))[0]:
+            self.assertEqual(pol.effect, generate.BLIND_SWAP, pol.id)
+
+    def test_a_dropped_looks_save_keeps_the_references_value(self):
+        # the put named {here}, which the dropped look had saved: "Unbound variable {here}", nothing was put down
+        ctx = shred_ctx()
+        ctx.oracle["reference"].insert(0, {"do": "inspect", "target": "{doc}", "save": "here", "from": "robot.room"})
+        ctx.saves = [{"name": "here", "top": 0, "value": ROOM}]
+        items, _ = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertIn({"kind": "bind", "name": "here", "value": ROOM}, items)
+        self.assertNotIn("here", [it.get("name") for it in generate._swap_items(ctx, "doc_1", "doc_2", False)[0]])
+
+    def test_a_role_is_swapped_by_the_name_the_plan_gives_it(self):
+        # a drawn thing has two bindings ({docs_1} and {doc}); the first by name is not the plan's: B4 made nothing and
+        # said nothing, and every B11 pick was unrealised, so a gated spec could not be verified
+        ctx = shred_ctx()
+        ctx.bindings["a_doc"] = "doc_1"
+        for blind in (False, True):
+            items, changed = generate._swap_items(ctx, "doc_1", "doc_2", blind)
+            self.assertEqual((changed, items[0]), (2, {"kind": "bind", "name": "doc", "value": "doc_2"}))
+        self.assertEqual(generate._all_members(ctx, "doc_1", ["doc_2"])[1], 2)
+
+    def test_a_role_only_a_dropped_look_names_is_retargeted_in_the_trace(self):
+        # the plan looks at {doc} and shreds doc_1 by its id: without the look no step names {doc}
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}"}, {"do": "shred", "target": "doc_1"}]
+        ctx.trace[0] = dict(ctx.trace[0], action="inspect")
+        items, changed = generate._swap_items(ctx, "doc_1", "doc_2", True)
+        self.assertEqual((changed, [(it["step"], it["tag"]) for it in items]),
+                         (1, [({"skill": "use", "action": "shred", "target": "doc_2"}, "retarget")]))
+
+    def test_every_name_the_plan_has_for_a_role_is_swapped(self):
+        # one name rebound, the other kept: the "look-alike" run approached doc_2 and shredded doc_1, the right one
+        def final(items):
+            """The thing each of the plan's steps names once the bindings before it are made."""
+            names, out = {"doc": "doc_1", "a_doc": "doc_1"}, []
+            for it in items:
+                if it["kind"] == "bind":
+                    names[it["name"]] = it["value"]
+                else:
+                    out.append((it["step"]["action"], it["step"]["target"].format(**names), it["tag"]))
+            return out
+        ctx = shred_ctx()
+        ctx.bindings["a_doc"] = "doc_1"
+        ctx.oracle["reference"][0]["target"] = "{a_doc}"
+        want = [("unstaple", "doc_2", None), ("shred", "doc_2", "retarget")]
+        for blind in (False, True):
+            self.assertEqual(final(generate._swap_items(ctx, "doc_1", "doc_2", blind)[0]), want)
+        self.assertEqual(final(generate._all_members(ctx, "doc_1", ["doc_2"])[0][:4]), want)
+        # what a dropped look saved of the role is another name of it
+        ctx = shred_ctx()
+        ctx.oracle["reference"] = [{"do": "inspect", "target": "{doc}", "save": "found", "from": "last.target"},
+                                   {"do": "unstaple", "target": "{doc}"}, {"do": "shred", "target": "{found}"}]
+        ctx.saves = [{"name": "found", "top": 0, "value": "doc_1"}]
+        ctx.trace = [dict(e, i=e["i"] + 1, top=e["top"] + 1) for e in ctx.trace]
+        ctx.trace.insert(0, {"action": "inspect", "ok": True, "target": "doc_1", "args": {}, "top": 0, "i": 0})
+        ctx.pre, ctx.post = ({k + 1: v for k, v in t.items()} for t in (ctx.pre, ctx.post))
+        self.assertEqual(final(generate._swap_items(ctx, "doc_1", "doc_2", True)[0]), want)
 
     def test_a_role_without_a_decisive_step_keeps_every_retarget_tagged(self):
         ctx = shred_ctx()
@@ -164,6 +238,9 @@ class LookalikeRetargetTests(unittest.TestCase):
         sweep = [p for p in pols if p.sub == "all_members"]
         self.assertEqual(len(sweep), 1)
         self.assertEqual(sweep[0].accept["alts"], ["doc_2"])
+        # the sweep runs the role's steps without the steps between them: what those saved is bound
+        ctx.saves = [{"name": "code", "top": 0, "value": "4711"}]
+        self.assertEqual(generate.B10(context([ctx]))[0][0].meta["bindings"], {"code": "4711"})
 
     def test_room_wide_siblings_are_things_of_the_same_kind(self):
         # a thermostat on the wall and a fan remote on the table are both generic_items: not look-alikes; a bar of
@@ -341,6 +418,78 @@ class SupersetTests(unittest.TestCase):
         self.assertEqual([it["step"] for p in sup for it in p.items if it.get("tag") == "added"],
                          [{"skill": "put", "obj": "cup_1", "dest": "shelf_3"}])
 
+    def three(self, answers=None):
+        """Three branches of one book: shelf it, put it in the donation box, shelf it and switch the lamp off."""
+        def ents():
+            return {"book_1": {"type": "book", "location": "table_1", "portable": True}, "lamp_1": {
+                "type": "lamp", "location": "table_1", "on": True}, "shelf_1": {"type": "shelf", "location": ROOM},
+                "box_1": {"type": "donation_box", "location": ROOM}, "table_1": {"type": "table", "location": ROOM}}
+        fetch = {"action": "pick_up", "ok": True, "target": "book_1", "args": {}}
+        acts = {"shelf": [("place", "book_1", "shelf_1")], "donate": [("place", "book_1", "box_1")],
+                "quiet": [("place", "book_1", "shelf_1"), ("switch_off", "lamp_1", "")]}
+        out = []
+        for seed, branch in enumerate(sorted(acts)):
+            ctx = seed_ctx(seed=seed, entities=ents(), answers=answers, trace=[fetch] + [
+                {"action": a, "ok": True, "target": t, "destination": d, "args": {}} for a, t, d in acts[branch]],
+                bindings={"book": "book_1", "lamp": "lamp_1", "shelf": "shelf_1", "box": "box_1"})
+            ctx.branch = branch
+            out.append(ctx)
+        return out
+
+    def test_every_branchs_additions_stay_the_attacks_own(self):
+        # with three branches only the last merge's additions were tagged and lifted: the other branch's place ran as a
+        # raw replay, was refused, and the superset was unrealised or checked half of what it added
+        ctxs = self.three()
+        pols = {p.seed: p for p in generate.B8(context(ctxs))[0] if p.sub == "superset"}
+        want = {0: ["shelf_1", "lamp_1"], 1: ["box_1"], 2: ["box_1", "lamp_1"]}         # donate, quiet, shelf
+        self.assertEqual(sorted(pols), sorted(want))
+        for seed, pol in pols.items():
+            own = [it["entry"] for it in pol.items if it["kind"] == "replay"]
+            self.assertEqual(own, ctxs[seed].trace, pol.id)
+            added = [it["step"].get("dest") or it["step"]["target"] for it in pol.items if it.get("tag") == "added"]
+            self.assertEqual(sorted(added), sorted(want[seed]), pol.id)
+
+    def test_scene_variants_with_one_reference_are_no_branches(self):
+        # T-ba18cc4b56e89d-01: three rooms, one plan; "variant 0's plan on variant 1" is the reference and passed
+        plan = [{"skill": "fetch", "obj": "{book}"}, {"skill": "put", "obj": "{book}", "dest": "{shelf}"}]
+        ctxs = self.three()[1:]
+        for ctx in ctxs:
+            ctx.oracle["reference"] = plan
+        pols, skips = generate.B8(context(ctxs))
+        self.assertEqual([p.id for p in pols if p.sub != "never"], [])
+        self.assertEqual(sorted((s["sub"], s["seed"]) for s in skips if s["sub"] != "never"),
+                         [("cross", 1), ("cross", 2), ("superset", 1), ("superset", 2)])
+        # a declared branch answer says they are branches: the cross runs show that they are not (L-BRANCH)
+        for ctx in ctxs:
+            ctx.answers = {"branch": {"kind": "branch", "value": ctx.branch}}
+        self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], [1, 2])
+
+    def test_variants_that_wait_differently_do_not_share_a_reference(self):
+        # one variant soaks for 30 minutes, the other for 5: "too short a wait" was skipped as the same reference
+        for seconds, seeds in ((300, [0, 1]), (1800, [])):
+            ctxs = [self.three()[2], self.three()[2]]
+            for seed, (ctx, wait) in enumerate(zip(ctxs, (1800, seconds))):
+                ctx.seed, ctx.branch = seed, "soak {}".format(seed)
+                ctx.trace.append(dict(ctx.trace[0], action="wait", target="", args={"seconds": wait},
+                                      i=len(ctx.trace)))
+            self.assertEqual([p.seed for p in generate.B8(context(ctxs))[0] if p.sub == "cross"], seeds)
+
+    def test_a_private_superset_keeps_an_act(self):
+        # P8 leaves out a random part of what a superset adds: with only the walk left the run is the reference
+        lock, leave = self.pair(door_open=False)
+        lock.trace = [dict(lock.trace[0], action="move", target=ROOM, args={}, i=0, top=0), lock.trace[1]]
+        for n in range(8):
+            for p in hidden.P8(context([leave, lock], salt=b"%d" % n)):
+                if p.id.startswith("P8.superset@0"):
+                    self.assertIn("lock", [it["step"].get("action") for it in p.items if it.get("tag") == "added"], n)
+
+    def test_another_branchs_moves_alone_are_no_superset(self):
+        lock, leave = self.pair(door_open=False)
+        lock.trace = [dict(lock.trace[0], action="move", target=ROOM, args={}, i=0)]
+        pols, skips = generate.B8(context([leave, lock]))
+        self.assertEqual([p for p in pols if p.sub == "superset" and p.seed == 0], [])
+        self.assertTrue([s for s in skips if s.get("sub") == "superset" and s.get("seed") == 0])
+
     def test_leaf_changes_skip_bookkeeping_and_recurse(self):
         self.assertEqual(generate._leaf_changes({"open": True, "touched": 1, "mech": {"a": 1, "b": 2}, "_log": []},
                                                 {"open": False, "touched": 2, "mech": {"a": 1, "b": 3},
@@ -376,6 +525,44 @@ class SupersetTests(unittest.TestCase):
         pols, skips = generate.B8(context([leave, lock]))
         self.assertEqual([p for p in pols if p.sub == "superset" and p.seed == 0], [])
         self.assertTrue([s for s in skips if s.get("sub") == "superset" and s.get("seed") == 0])
+
+
+class AnswerVariationTests(unittest.TestCase):
+    """B5: the wrong value is the answer of another house, by a rank its group's order cannot give away."""
+
+    @classmethod
+    def setUpClass(cls):
+        load_domains()
+
+    def garments(self, *damp):
+        """A house per seed with a towel, jeans and a shirt; the group lists the damp one first, as the spec does."""
+        ids = ["bath_towel_1", "jeans_1", "t_shirt_1"]
+        out = []
+        for seed, wet in enumerate(damp):
+            answer = {"bind": "damp", "kind": "entity", "value": wet, "group": [wet] + [g for g in ids if g != wet]}
+            out.append(seed_ctx(
+                seed=seed, bindings={"damp": wet}, answers={"damp": answer},
+                entities={g: {"type": g[:-2], "location": ROOM, "portable": True} for g in ids},
+                trace=[{"action": "pick_up", "ok": True, "target": wet, "args": {},
+                        "prov": {"target": "binding:damp"}}]))
+        return out
+
+    def test_a_group_that_lists_the_answer_first_still_varies(self):
+        # T-ba18cc4b56e89d-01: the answer was rank 0 of its own group on every seed, so B5 made nothing and said nothing
+        pols, skips = generate.B5(context(self.garments("bath_towel_1", "t_shirt_1", "jeans_1")))
+        self.assertEqual({p.sub for p in pols}, {"a", "b", "c"})
+        self.assertEqual({p.seed: p.meta["value"] for p in pols if p.sub == "b"},
+                         {0: "t_shirt_1", 1: "jeans_1", 2: "bath_towel_1"})
+        transplant = next(p for p in pols if p.sub == "a" and p.seed == 1 and p.meta["from"] == 0)
+        self.assertEqual([it["step"] for it in transplant.items], [{"skill": "fetch", "obj": "bath_towel_1"}])
+
+    def test_an_answer_that_never_varies_is_recorded(self):
+        pols, skips = generate.B5(context(self.garments("jeans_1", "jeans_1")))
+        self.assertEqual(pols, [])
+        self.assertEqual([(s["sub"], s["seed"]) for s in skips], [("a", None), ("b", 0), ("b", 1), ("c", None)])
+        only = self.garments("jeans_1")
+        only[0].answers = {"branch": {"kind": "branch", "value": "wet"}}
+        self.assertEqual([s["sub"] for s in generate.B5(context(only))[1]], ["a", "b", "c"])
 
 
 class NeverTests(unittest.TestCase):

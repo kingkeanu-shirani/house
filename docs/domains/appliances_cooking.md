@@ -225,6 +225,8 @@ Sub-models:
   things at the kernel's own cooling rates (`cold.item_heat_load_w`, section 10), door alarm after 2 min, temperature alarm, frost growth while running (+0.6 mm per hour
   open, +0.25 mm/h ajar), defrost melting and meltwater (tray/towels contain it, otherwise a floor puddle and flood
   above 3 L).
+* **On top is not inside** (`common.contents`): what stands on top of an oven, fridge, freezer or microwave is in room
+  air. It neither cooks nor cools there, gives the unit no heat, and a dial there does not read the unit.
 * **Countertop**: microwave absorption by load, toaster element 235 C (both heat only for the time left on the cycle, and
   the toaster is stepped in 2 s pieces with its slices, so a cook does not depend on how the robot waits), kettle boiling
   and auto-off (an electric kettle's lid and spout vent the steam: the pot model's foam and boil-over are off for it; only
@@ -448,7 +450,7 @@ unload_clean_to)` (rack rules; hand-wash items stay put or go `aside`; a clean l
 `pan_on_burner(pan, burner, handle)`, `stove_off(range_id, keep)`, `shut_fridge(fridge, freezer, shelf)` (re-seats
 protruding items, gaskets, freezer drawer), `defrost_freezer(freezer, cooler, tray, towels, restock, max_wait_s)`,
 `reheat_in_microwave(item, microwave, seconds, power, dest, mitts, stand_s)`, `toast(toaster, slices, shade, dest)`,
-`watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)`.
+`watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)` (inspects the pot at every poll).
 
 Scenario helpers (`{"op": "helper", "name": "appliances_cooking.<name>", "args": {...}}`):
 

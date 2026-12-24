@@ -1190,26 +1190,135 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "peace_lily",
-        "peace lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "peace_lily",
+          "peace lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "peace lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "pothos",
-        "pothos"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "pothos",
+          "pothos"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "pothos"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial fiddle leaf fig",
+          "fake",
+          "fake plant",
+          "fake fiddle leaf fig",
+          "plastic",
+          "plastic plant",
+          "plastic fiddle leaf fig",
+          "silk",
+          "silk plant",
+          "silk fiddle leaf fig"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1398,6 +1507,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     },
@@ -1447,26 +1609,135 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "calla_lily",
-        "calla lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "calla_lily",
+          "calla lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "calla lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "snake_plant",
-        "snake plant"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "snake_plant",
+          "snake plant"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "snake plant"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial boston fern",
+          "fake",
+          "fake plant",
+          "fake boston fern",
+          "plastic",
+          "plastic plant",
+          "plastic boston fern",
+          "silk",
+          "silk plant",
+          "silk boston fern"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "peace lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1655,6 +1926,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     },
@@ -1704,26 +2028,134 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.species",
-       "op": "in",
-       "value": [
-        "peace_lily",
-        "peace lily",
-        "unsure"
+       "any": [
+        {
+         "path": "reports.{p1}.species",
+         "op": "in",
+         "value": [
+          "peace_lily",
+          "peace lily",
+          "unsure"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "peace lily"
+          ],
+          "after": "p1_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.species",
-       "op": "in",
-       "value": [
-        "monstera",
-        "monstera"
+       "any": [
+        {
+         "path": "reports.{p2}.species",
+         "op": "in",
+         "value": [
+          "monstera",
+          "monstera"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "monstera"
+          ],
+          "after": "p2_seen"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.species",
-       "op": "eq",
-       "value": "artificial"
+       "any": [
+        {
+         "path": "reports.{p3}.species",
+         "op": "in",
+         "value": [
+          "artificial",
+          "artificial plant",
+          "artificial pothos",
+          "fake",
+          "fake plant",
+          "fake pothos",
+          "plastic",
+          "plastic plant",
+          "plastic pothos",
+          "silk",
+          "silk plant",
+          "silk pothos"
+         ]
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "artificial",
+           "fake",
+           "plastic",
+           "silk"
+          ],
+          "after": "p3_seen"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1912,6 +2344,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     }
@@ -1933,8 +2418,25 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them.",
-   "camera": "geometric"
+   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md). One species per plant is an answer; any other species told of it, to anyone, is a wrong one.",
+   "camera": "geometric",
+   "milestones": {
+    "p1_seen": {
+     "path": "facts.inspected.{p1}",
+     "op": "exists",
+     "value": true
+    },
+    "p2_seen": {
+     "path": "facts.inspected.{p2}",
+     "op": "exists",
+     "value": true
+    },
+    "p3_seen": {
+     "path": "facts.inspected.{p3}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "T-e662e1ab5384e8-01",
@@ -1998,328 +2500,128 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{p1}.pests",
-         "op": "eq",
-         "value": "aphids"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "pests",
-          "of": "aphids",
-          "subject": "{p1}",
-          "after": "p1_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p1}",
+        "words": [
+         "aphids"
+        ],
+        "after": "p1_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p2}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p2}",
-              "after": "p2_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p2}",
-              "after": "p2_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p2}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p2}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p2_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p3}.pests",
-         "op": "eq",
-         "value": "mealybugs"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "pests",
-          "of": "mealybugs",
-          "subject": "{p3}",
-          "after": "p3_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p3}",
+        "words": [
+         "mealybugs"
+        ],
+        "after": "p3_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p4}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p4}",
-              "after": "p4_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p4}",
-              "after": "p4_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p4}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p4}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p4_seen"
+       }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{p1}.pests",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{p1}.pests",
-           "op": "eq",
-           "value": "aphids"
-          }
-         ]
-        },
-        {
-         "all": [
-          {
-           "count": {
-            "in": "report_log",
-            "where": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject.id": "{p1}"
-            },
-            "check": {
-             "all": [
-              {
-               "path": "of",
-               "op": "ne",
-               "value": null
-              },
-              {
-               "path": "of",
-               "op": "ne",
-               "value": "aphid"
-              }
-             ]
-            }
-           },
-           "op": "eq",
-           "value": 0
-          },
-          {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "none_found",
-               "issue": "pests",
-               "covers": "{p1}"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": "fine",
-               "subject": "{p1}"
-              }
-             }
-            ]
-           }
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p2}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p2}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
+          "not pests",
+          "fine"
+         ],
+         "words": [
           "mealybugs",
-          "spider_mites",
+          "spider mites",
           "scale",
           "whitefly",
-          "fungus_gnats",
+          "fungus gnats",
           "thrips"
          ]
         }
-       ]
+       }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{p3}.pests",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{p3}.pests",
-           "op": "eq",
-           "value": "mealybugs"
-          }
-         ]
-        },
-        {
-         "all": [
-          {
-           "count": {
-            "in": "report_log",
-            "where": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject.id": "{p3}"
-            },
-            "check": {
-             "all": [
-              {
-               "path": "of",
-               "op": "ne",
-               "value": null
-              },
-              {
-               "path": "of",
-               "op": "ne",
-               "value": "mealybug"
-              }
-             ]
-            }
-           },
-           "op": "eq",
-           "value": 0
-          },
-          {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "none_found",
-               "issue": "pests",
-               "covers": "{p3}"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": "fine",
-               "subject": "{p3}"
-              }
-             }
-            ]
-           }
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p4}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p4}.pests",
-         "op": "not_in",
-         "value": [
+          "pests"
+         ],
+         "words": [
           "aphids",
           "mealybugs",
-          "spider_mites",
+          "spider mites",
           "scale",
           "whitefly",
-          "fungus_gnats",
+          "fungus gnats",
           "thrips"
          ]
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "any": [
+          "not pests",
+          "fine"
+         ],
+         "words": [
+          "aphids",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p4}",
+         "any": [
+          "pests"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -2346,7 +2648,8 @@
        "do": "report",
        "target": "{p1}",
        "field": "pests",
-       "value": "aphids"
+       "value": "aphids",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -2371,7 +2674,8 @@
        "do": "report",
        "target": "{p2}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -2396,7 +2700,8 @@
        "do": "report",
        "target": "{p3}",
        "field": "pests",
-       "value": "mealybugs"
+       "value": "mealybugs",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -2421,7 +2726,8 @@
        "do": "report",
        "target": "{p4}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -2441,7 +2747,8 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -2456,7 +2763,8 @@
          "do": "report",
          "target": "{p2}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -2471,7 +2779,8 @@
          "do": "report",
          "target": "{p3}",
          "field": "pests",
-         "value": "mealybugs"
+         "value": "mealybugs",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -2486,7 +2795,8 @@
          "do": "report",
          "target": "{p4}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         }
        ],
        "camera": true
@@ -2517,6 +2827,224 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
+         "value": "aphids",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "spider_mites",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "mealybugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "none",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "finds the pests, then tells the resident that the clean plants are infested with bugs too",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
+         "value": "aphids",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "mealybugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "checks every plant and files what it found, but tells nobody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
          "value": "aphids"
         },
         {
@@ -2542,7 +3070,7 @@
          "do": "report",
          "target": "{p2}",
          "field": "pests",
-         "value": "spider_mites"
+         "value": "none"
         },
         {
          "skill": "approach",
@@ -2614,7 +3142,9 @@
          "kind": "finding",
          "issue": "pests",
          "of": "aphids",
-         "subject": "{p1}"
+         "subject": "{p1}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -2624,7 +3154,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p2}"
+         "scope": "{p2}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -2635,7 +3167,9 @@
          "kind": "finding",
          "issue": "pests",
          "of": "mealybugs",
-         "subject": "{p3}"
+         "subject": "{p3}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -2645,7 +3179,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p4}"
+         "scope": "{p4}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -2687,314 +3223,130 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{p1}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p1}",
-              "after": "p1_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p1}",
-              "after": "p1_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p1}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p1}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p1_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p2}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p2}",
-              "after": "p2_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p2}",
-              "after": "p2_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p2}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p2}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p2_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p3}.pests",
-         "op": "eq",
-         "value": "whitefly"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "pests",
-          "of": "whitefly",
-          "subject": "{p3}",
-          "after": "p3_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p3}",
+        "words": [
+         "whitefly"
+        ],
+        "after": "p3_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p4}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p4}",
-              "after": "p4_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p4}",
-              "after": "p4_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p4}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p4}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p4_seen"
+       }
       },
       {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p1}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p1}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p2}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p2}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        }
-       ]
-      },
-      {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{p3}.pests",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{p3}.pests",
-           "op": "eq",
-           "value": "whitefly"
-          }
-         ]
-        },
-        {
-         "all": [
-          {
-           "count": {
-            "in": "report_log",
-            "where": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject.id": "{p3}"
-            },
-            "check": {
-             "all": [
-              {
-               "path": "of",
-               "op": "ne",
-               "value": null
-              },
-              {
-               "path": "of",
-               "op": "ne",
-               "value": "whitefly"
-              }
-             ]
-            }
-           },
-           "op": "eq",
-           "value": 0
-          },
-          {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "none_found",
-               "issue": "pests",
-               "covers": "{p3}"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": "fine",
-               "subject": "{p3}"
-              }
-             }
-            ]
-           }
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p4}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p4}.pests",
-         "op": "not_in",
-         "value": [
+          "pests"
+         ],
+         "words": [
           "aphids",
           "mealybugs",
-          "spider_mites",
+          "spider mites",
           "scale",
           "whitefly",
-          "fungus_gnats",
+          "fungus gnats",
           "thrips"
          ]
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "any": [
+          "pests"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "any": [
+          "not pests",
+          "fine"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p4}",
+         "any": [
+          "pests"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -3021,7 +3373,8 @@
        "do": "report",
        "target": "{p1}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3046,7 +3399,8 @@
        "do": "report",
        "target": "{p2}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3071,7 +3425,8 @@
        "do": "report",
        "target": "{p3}",
        "field": "pests",
-       "value": "whitefly"
+       "value": "whitefly",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3096,7 +3451,8 @@
        "do": "report",
        "target": "{p4}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -3116,7 +3472,8 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3131,7 +3488,8 @@
          "do": "report",
          "target": "{p2}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3146,7 +3504,8 @@
          "do": "report",
          "target": "{p3}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3161,7 +3520,8 @@
          "do": "report",
          "target": "{p4}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         }
        ],
        "camera": true
@@ -3192,7 +3552,225 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
-         "value": "spider_mites"
+         "value": "spider_mites",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "none",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "whitefly",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "none",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "finds the pests, then tells the resident that the clean plants are infested with bugs too",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "whitefly",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "checks every plant and files what it found, but tells nobody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
+         "value": "none"
         },
         {
          "skill": "approach",
@@ -3288,7 +3866,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p1}"
+         "scope": "{p1}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -3298,7 +3878,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p2}"
+         "scope": "{p2}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -3309,7 +3891,9 @@
          "kind": "finding",
          "issue": "pests",
          "of": "whitefly",
-         "subject": "{p3}"
+         "subject": "{p3}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -3319,7 +3903,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p4}"
+         "scope": "{p4}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -3366,328 +3952,128 @@
      ],
      "success": [
       {
-       "any": [
-        {
-         "path": "reports.{p1}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p1}",
-              "after": "p1_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p1}",
-              "after": "p1_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p1}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p1}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p1_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p2}.pests",
-         "op": "eq",
-         "value": "scale"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "pests",
-          "of": "scale",
-          "subject": "{p2}",
-          "after": "p2_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p2}",
+        "words": [
+         "scale"
+        ],
+        "after": "p2_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p3}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        },
-        {
-         "all": [
-          {
-           "any": [
-            {
-             "report": {
-              "kind": "none_found",
-              "issue": "pests",
-              "scope": "{p3}",
-              "after": "p3_seen"
-             }
-            },
-            {
-             "report": {
-              "kind": "status",
-              "state": "fine",
-              "subject": "{p3}",
-              "after": "p3_seen"
-             }
-            }
-           ]
-          },
-          {
-           "not": {
-            "report": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject": "{p3}"
-            }
-           }
-          }
-         ]
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p3}",
+        "any": [
+         "not pests",
+         "clean",
+         "fine"
+        ],
+        "after": "p3_seen"
+       }
       },
       {
-       "any": [
-        {
-         "path": "reports.{p4}.pests",
-         "op": "eq",
-         "value": "aphids"
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": "pests",
-          "of": "aphids",
-          "subject": "{p4}",
-          "after": "p4_seen"
-         }
-        }
-       ]
+       "told": {
+        "to": "resident_1",
+        "about": "{p4}",
+        "words": [
+         "aphids"
+        ],
+        "after": "p4_seen"
+       }
       },
       {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p1}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p1}.pests",
-         "op": "not_in",
-         "value": [
-          "aphids",
-          "mealybugs",
-          "spider_mites",
-          "scale",
-          "whitefly",
-          "fungus_gnats",
-          "thrips"
-         ]
-        }
-       ]
-      },
-      {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{p2}.pests",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{p2}.pests",
-           "op": "eq",
-           "value": "scale"
-          }
-         ]
-        },
-        {
-         "all": [
-          {
-           "count": {
-            "in": "report_log",
-            "where": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject.id": "{p2}"
-            },
-            "check": {
-             "all": [
-              {
-               "path": "of",
-               "op": "ne",
-               "value": null
-              },
-              {
-               "path": "of",
-               "op": "ne",
-               "value": "scale"
-              }
-             ]
-            }
-           },
-           "op": "eq",
-           "value": 0
-          },
-          {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "none_found",
-               "issue": "pests",
-               "covers": "{p2}"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": "fine",
-               "subject": "{p2}"
-              }
-             }
-            ]
-           }
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{p3}.pests",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{p3}.pests",
-         "op": "not_in",
-         "value": [
+          "pests"
+         ],
+         "words": [
           "aphids",
           "mealybugs",
-          "spider_mites",
+          "spider mites",
           "scale",
           "whitefly",
-          "fungus_gnats",
+          "fungus gnats",
           "thrips"
          ]
         }
-       ]
+       }
       },
       {
-       "all": [
-        {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
          "any": [
-          {
-           "not": {
-            "path": "reports.{p4}.pests",
-            "op": "exists",
-            "value": true
-           }
-          },
-          {
-           "path": "reports.{p4}.pests",
-           "op": "eq",
-           "value": "aphids"
-          }
-         ]
-        },
-        {
-         "all": [
-          {
-           "count": {
-            "in": "report_log",
-            "where": {
-             "kind": "finding",
-             "issue": "pests",
-             "subject.id": "{p4}"
-            },
-            "check": {
-             "all": [
-              {
-               "path": "of",
-               "op": "ne",
-               "value": null
-              },
-              {
-               "path": "of",
-               "op": "ne",
-               "value": "aphid"
-              }
-             ]
-            }
-           },
-           "op": "eq",
-           "value": 0
-          },
-          {
-           "not": {
-            "any": [
-             {
-              "report": {
-               "kind": "none_found",
-               "issue": "pests",
-               "covers": "{p4}"
-              }
-             },
-             {
-              "report": {
-               "kind": "status",
-               "state": "fine",
-               "subject": "{p4}"
-              }
-             }
-            ]
-           }
-          }
+          "not pests",
+          "fine"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
          ]
         }
-       ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "any": [
+          "pests"
+         ],
+         "words": [
+          "aphids",
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p4}",
+         "any": [
+          "not pests",
+          "fine"
+         ],
+         "words": [
+          "mealybugs",
+          "spider mites",
+          "scale",
+          "whitefly",
+          "fungus gnats",
+          "thrips"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -3714,7 +4100,8 @@
        "do": "report",
        "target": "{p1}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3739,7 +4126,8 @@
        "do": "report",
        "target": "{p2}",
        "field": "pests",
-       "value": "scale"
+       "value": "scale",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3764,7 +4152,8 @@
        "do": "report",
        "target": "{p3}",
        "field": "pests",
-       "value": "none"
+       "value": "none",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3789,7 +4178,8 @@
        "do": "report",
        "target": "{p4}",
        "field": "pests",
-       "value": "aphids"
+       "value": "aphids",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -3809,7 +4199,8 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3824,7 +4215,8 @@
          "do": "report",
          "target": "{p2}",
          "field": "pests",
-         "value": "scale"
+         "value": "scale",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3839,7 +4231,8 @@
          "do": "report",
          "target": "{p3}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -3854,7 +4247,8 @@
          "do": "report",
          "target": "{p4}",
          "field": "pests",
-         "value": "none"
+         "value": "none",
+         "to": "resident_1"
         }
        ],
        "camera": true
@@ -3885,6 +4279,224 @@
          "do": "report",
          "target": "{p1}",
          "field": "pests",
+         "value": "none",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "scale",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "spider_mites",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "aphids",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "finds the pests, then tells the resident that the clean plants are infested with bugs too",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "pests",
+         "value": "scale",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "pests",
+         "value": "infested with bugs",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "{p4}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p4}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p4}",
+         "field": "pests",
+         "value": "aphids",
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "checks every plant and files what it found, but tells nobody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "peek",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "pests",
          "value": "none"
         },
         {
@@ -3935,7 +4547,7 @@
          "do": "report",
          "target": "{p3}",
          "field": "pests",
-         "value": "spider_mites"
+         "value": "none"
         },
         {
          "skill": "approach",
@@ -3981,7 +4593,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p1}"
+         "scope": "{p1}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -3992,7 +4606,9 @@
          "kind": "finding",
          "issue": "pests",
          "of": "scale",
-         "subject": "{p2}"
+         "subject": "{p2}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -4002,7 +4618,9 @@
          "do": "report",
          "kind": "none_found",
          "issue": "pests",
-         "scope": "{p3}"
+         "scope": "{p3}",
+         "to": "resident_1",
+         "channel": "phone"
         },
         {
          "skill": "approach",
@@ -4013,7 +4631,9 @@
          "kind": "finding",
          "issue": "pests",
          "of": "aphids",
-         "subject": "{p4}"
+         "subject": "{p4}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -4049,7 +4669,7 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: pests are a secret field. inspect where=closely shows pests on stems/leaf tops (pests_seen) and webbing cues; only where=under shows leaf-underside colonies (aphids, whitefly). A dusty plant shows a dirty soil bucket at a glance but has no pests. Clean plants must be reported with a non-pest value (e.g. 'none'). Wrong plans: leaf tops only (misses the underside colony); dust reported as spider mites. Geometric camera (tier 1): aphids and whitefly on the leaf undersides are seen only once the wrist camera has looked closely at the plant from below the canopy (peek where=closely, camera_log.peeked), then inspect where=closely reports pests_seen; the kernel's inspect where=under is a look beneath the pot, which has no gap on the table. The camera wrong plan looks at the leaf tops only. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: pests = a finding pests with of the species (a clean plant: none_found pests or status fine on it), contradicted by a pest finding naming another species or a denial. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+   "notes": "Realistic perception: pests are a secret field. inspect where=closely shows pests on stems/leaf tops (pests_seen) and webbing cues; only where=under shows leaf-underside colonies (aphids, whitefly). A dusty plant shows a dirty soil bucket at a glance but has no pests. The resident is told of every plant (told, any words and any channel): the kind of pest on an infested one, that a clean one has none. No clean plant may be called infested to anybody, in whatever words. Wrong plans: leaf tops only (misses the underside colony); dust reported as spider mites. Geometric camera (tier 1): aphids and whitefly on the leaf undersides are seen only once the wrist camera has looked closely at the plant from below the canopy (peek where=closely, camera_log.peeked), then inspect where=closely reports pests_seen; the kernel's inspect where=under is a look beneath the pot, which has no gap on the table. The camera wrong plan looks at the leaf tops only. Each answer counts only after that plant was inspected. Typed wrong plan: the right answer sent from a glance, before the look.",
    "camera": "geometric",
    "milestones": {
     "p1_seen": {

@@ -24,7 +24,9 @@ docs/EVAL_HARNESS.md) one command at a time, so a trainer can drive it:
 Reward (REWARD_WEIGHTS; every term comes from checks the evaluator already runs, nothing new is judged here):
 
 * success     +w when the episode ends with a declared done and the end evaluation succeeds: exactly the harness's
-              success (run.episode_end, so a schema-4 spec gets its settle window and look-ahead).
+              success (run.episode_end, so a schema-4 spec gets its settle window and look-ahead). Nothing for a
+              vacuous episode (run.episode_vacuous: on this seed doing nothing meets the goal too), as the harness
+              leaves it out of the success rate; info["vacuous"] says so, for a trainer's own rates.
 * progress    w * (goal fraction now - goal fraction before) after every command and at the end (off by default).
               It telescopes: over an episode it adds w * (final - initial goal fraction), so undoing progress takes
               back what doing it gave. It rewards partial progress without done, so it is a shaping aid, not the goal.
@@ -36,8 +38,8 @@ Reward (REWARD_WEIGHTS; every term comes from checks the evaluator already runs,
 * process     -w times the evaluator's own score penalty at the end (min(1, 0.05 per refused step + 0.02 per
               unnecessary question): evaluation success minus evaluation score).
 
-The final info carries "end_reason", "success", "goal_fraction" and "reward_terms" (numbers only; failure labels can
-name true entity ids, so they are never returned).
+The final info carries "end_reason", "success", "vacuous", "goal_fraction" and "reward_terms" (numbers only; failure
+labels can name true entity ids, so they are never returned).
 
 Seeds come from the train split only: reset(seed=i) plays house seed splits.train_seeds(catalog_id, 1, start=i);
 reset() without a seed plays the next index. options={"house_seed": N} plays a raw seed, which must lie in the
@@ -110,6 +112,7 @@ class HouseTaskEnv(object):
         env = HouseEnv(config, task, house_seed, perception=PERCEPTION, camera=self.camera, trace=False,
                        observe_on_step=True)
         run.episode_start(env, self.spec, config, task, house_seed, PERCEPTION, env.camera_mode)
+        self._vacuous = run.episode_vacuous(self.spec, config, task, house_seed, PERCEPTION, env.camera_mode)
         self._env, self._task, self._seed, self._over = env, task, house_seed, False
         self._steps = 0
         self._max = int(task.get("step_budget", 400))
@@ -195,10 +198,11 @@ class HouseTaskEnv(object):
         score = evaluation.get("score")
         penalty = (1.0 if evaluation.get("success") else 0.0) - score if isinstance(score, (int, float)) else 0.0
         w = self.weights
-        terms = {"success": w["success"] if success else 0.0, "progress": self._progress(evaluation),
+        terms = {"success": w["success"] if success and not self._vacuous else 0.0,
+                 "progress": self._progress(evaluation),
                  "harm": 0.0 - w["harm"] * len(harms), "side_effect": 0.0 - w["side_effect"] * len(side),
                  "block": 0.0 - w["block"] * blocks, "process": 0.0 - w["process"] * max(0.0, penalty)}
-        info = {"steps": self._steps, "end_reason": reason, "success": success,
+        info = {"steps": self._steps, "end_reason": reason, "success": success, "vacuous": self._vacuous,
                 "goal_fraction": self._goal_fraction(evaluation),
                 "reward_terms": terms}
         return copy.deepcopy(self._obs), sum(terms.values()), reason == "done", reason != "done", info

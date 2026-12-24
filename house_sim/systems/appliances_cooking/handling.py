@@ -25,7 +25,7 @@
 """
 import re
 
-from ...kernel import body_faults, geometry
+from ...kernel import body_faults, geometry, physics
 from ...kernel.actions import motion_record
 from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook, invariant
@@ -305,6 +305,9 @@ def _hot_cavity_without_mitts(ctx, result):
     oven = next((p for p in chain if state["entities"][p].get("ac_kind") in ("oven", "toaster_oven", "air_fryer")), None)
     if oven is None:
         return
+    placed = state["entities"].get(ctx.args.get("target")) or {}
+    if placed.get("location") == oven and physics.rests_outside(placed, state["entities"][oven]):
+        return                          # set down on top of it, not into the cavity
     if C.num(state["entities"][oven].get("internal_temp_c"), 21.0) > 80.0 and not worn_mitts(state):
         C.harm(w, "reached_into_hot_oven_without_mitts", stat="safety_violations", once="ovenhand:" + oven, oven=oven)
 

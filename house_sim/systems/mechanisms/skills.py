@@ -218,15 +218,19 @@ def _wait_clear(r, target, max_wait_s):
     return False
 
 
+def _enclosure_behind(r, target):
+    """The enclosure room (closet, shed) on the far side of a door, or None."""
+    state = r.state
+    if not state["entities"][target].get("connects"):
+        return None
+    far = C.other_room(state, target, state["robot"]["room"])
+    return far if far is not None and state["rooms"][far].get("type") in C.ENCLOSURE_ROOM_TYPES else None
+
+
 def _occupants_behind(r, target):
     """Pets/people in an enclosure room on the far side of a door (closing would shut them in)."""
-    state = r.state
-    rec = state["entities"][target]
-    if not rec.get("connects"):
-        return []
-    here = state["robot"]["room"]
-    far = C.other_room(state, target, here)
-    if far is None or state["rooms"][far].get("type") not in C.ENCLOSURE_ROOM_TYPES:
+    state, far = r.state, _enclosure_behind(r, target)
+    if far is None:
         return []
     return [aid for group in ("pets", "people") for aid in sorted(state.get(group, {})) if state[group][aid].get("location") == far]
 
@@ -234,6 +238,11 @@ def _occupants_behind(r, target):
 @skill("mechanisms.close_safely")
 def close_safely(r, target, max_wait_s=900, push_latch=False):
     _approach(r, target)
+    far, here = _enclosure_behind(r, target), r.state["robot"]["room"]
+    if far is not None and r.state["entities"][target].get("open"):
+        S.go_room(r, far)               # step in and look: from the door only the cells beside it show
+        S.go_room(r, here)
+        _approach(r, target)
     w = r.env.world
     waited = 0
     while _occupants_behind(r, target):

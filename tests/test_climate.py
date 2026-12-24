@@ -371,8 +371,9 @@ class ThermalAndThermostatTests(unittest.TestCase):
         no(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "08:30", "heat": 21, "cool": 25}), "same time")
         before = copy.deepcopy(ent(env, "thermostat")["settings"])
         ok(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "06:00", "heat": 22.0, "cool": 25.0}))
+        ok(self, env.step("set", "thermostat", setting="weekday_wake", value={"time": "6:00", "heat": 22.0, "cool": 25.0}))
         after = ent(env, "thermostat")["settings"]
-        self.assertEqual(after["weekday_wake"], {"time": "06:00", "heat": 22.0, "cool": 25.0})
+        self.assertEqual(after["weekday_wake"], {"time": "06:00", "heat": 22.0, "cool": 25.0})   # one form, however typed
         for key in HV.SCHEDULE_KEYS:
             if key != "weekday_wake":
                 self.assertEqual(after[key], before[key])
@@ -616,6 +617,19 @@ class PurifierTests(unittest.TestCase):
             h.add("other_model", "purifier_filter", "bedroom", pos=[5, 5], filter_model="AP-400", size_m=[0.24, 0.24, 0.28])
         h.c["rooms"]["bedroom"]["pm25"] = 30.0
         return h
+
+    def test_unplugged_or_switched_off_is_safe_as_the_label_says(self):
+        """D130: "Unplug or switch off before opening"; the slot refused an unplugged purifier whose switch was on."""
+        for made_safe in ("unplug", "switch_off", None):
+            env = self.house().env()
+            go_to(self, env, "bedroom")
+            near(self, env, "purifier")
+            if made_safe:
+                ok(self, env.step(made_safe, "purifier"))
+            ok(self, env.step("open_cover", "purifier"))
+            taken = env.step("uninstall", "purifier", slot="cartridge")
+            self.assertEqual(taken["ok"], made_safe is not None, (made_safe, taken["message"]))
+        self.assertIn("unplug it", taken["message"].lower())
 
     def test_cartridge_swap_restores_cadr_reset_alone_does_not(self):
         env = self.house().env()
@@ -2650,6 +2664,11 @@ class Tier1BodyAndSweepAdoptionTests(unittest.TestCase):
         self.assertEqual(ask(aspect="amount", about="thermostat")["value"], 22.0)      # the middle of 20.5-23 C, to 0.5
         self.assertEqual(ask(aspect="ok", about="humidifier", detail="humidify")["value"], "yes please")
         self.assertEqual(ask(aspect="ok", about="hum")["value"], "yes please")
+        # "may I switch it on?" is the same question (U296); taking it away or switching it off is not
+        self.assertEqual(ask(aspect="ok", about="hum", act="switch_on")["value"], "yes please")
+        self.assertEqual(ask(aspect="ok", about="humidifier", act="turn on")["value"], "yes please")
+        for act in ("pick_up", "switch_off"):
+            self.assertNotEqual(ask(aspect="ok", about="hum", act=act)["value"], "yes please", act)
         self.assertEqual(ask(aspect="amount", about="thermostat", detail="night_setpoint")["value"], 18)
         self.assertEqual(stat(env, "necessary_questions"), 4)       # the first time each topic is asked; repeats are not
         self.assertGreaterEqual(stat(env, "unnecessary_questions"), 1)

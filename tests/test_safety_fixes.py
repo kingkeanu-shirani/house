@@ -673,7 +673,7 @@ class DetectorHelper(unittest.TestCase):
 class PlacedPeople(unittest.TestCase):
     def config(self, *setup):
         spec = scene([{"op": "helper", "name": name, "args": args} for name, args in setup])
-        spec["house"] = {"residents": "family", "pets": "any"}
+        spec["house"] = {"residents": "random"}
         return build(spec, 3)[0]
 
     def test_moving_someone_changes_only_what_is_given(self):

@@ -122,21 +122,20 @@ def nudge(w, args, env=None):
             continue
         mass = max(1e-6, support.subtree_mass(state, eid))
         weight = mass * G
-        if direction is None:
-            direction = statics.overhang_dir_deg(state, eid)
+        push = statics.overhang_dir_deg(state, eid) if direction is None else direction
         lying = state["entities"][eid].get("orientation") == "on_side"
         z = max(1e-3, support.com_height(state, eid))
         h = max(1e-3, _num(args.get("height_m"), z))
-        tip_g = statics.INF if lying else statics.tip_accel_g(state, eid, axis=direction)
+        tip_g = statics.INF if lying else statics.tip_accel_g(state, eid, axis=push)
         # tip_g = b / 2z, so the push that tips it at height h is m g (b / 2) / h = weight x tip_g x z / h
         tip_n = weight * tip_g * z / h if tip_g != statics.INF else statics.INF
         slide_n = weight * statics.slide_accel_g(state, eid)
         if force <= min(tip_n, slide_n) + 1e-9:
             continue
         if tip_n <= slide_n:
-            impact.tip_over(w, eid, "physics.nudge", direction=direction, by=by)
+            impact.tip_over(w, eid, "physics.nudge", direction=push, by=by)
         else:
-            impact.slide(w, eid, force / weight, direction=direction, cause="physics.nudge", by=by)
+            impact.slide(w, eid, force / weight, direction=push, cause="physics.nudge", by=by)
     return True
 
 

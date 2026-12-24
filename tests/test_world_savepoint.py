@@ -85,6 +85,40 @@ class SavepointTests(unittest.TestCase):
         self.assertNotIn("ball", w.s["entities"])
         self.assertEqual(w._layers, [])
 
+    def test_a_rolled_back_destroy_puts_the_entity_back_where_it_was(self):
+        """Systems walk the entities in dict order, which the digest does not show: a refused action that had destroyed
+        something changed what happened next (audit 56, physics-8)."""
+        w = self.w
+        order = list(w.s["entities"])
+        self.assertLess(order.index("cup"), len(order) - 1)
+        entities = w.s["entities"]
+        outer = w.savepoint()
+        w.create("ball", object_record("ball", "room_1"))
+        inner = w.savepoint()
+        w.destroy("cup")
+        w.create("cup", object_record("cup", "room_1"))        # a new thing under the old name is still undone
+        w.rollback_to(inner)
+        self.assertEqual(list(w.s["entities"]), order + ["ball"])
+        inner = w.savepoint()
+        w.destroy("cup")
+        w.destroy("ball")
+        w.release(inner)
+        w.rollback_to(outer)
+        self.assertEqual(list(w.s["entities"]), order)
+        w.destroy("box")
+        w.destroy("cup")
+        w.rollback()
+        self.assertEqual(list(w.s["entities"]), order)
+        self.assertIs(w.s["entities"], entities)
+        w.begin()
+        w.destroy("cup")
+        w.create("late", object_record("late", "room_1"))
+        w.commit()
+        w.mut("box")["note"] = 1                # outside a step
+        w.rollback()                            # undoes that write only: what the step created stays
+        self.assertEqual(list(w.s["entities"]), [e for e in order if e != "cup"] + ["late"])
+        w.begin()
+
     def test_quiet_fields_written_before_and_after_a_savepoint(self):
         w = self.w
         w.set_quiet("table_1", "temperature_c", 30.0)

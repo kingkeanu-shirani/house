@@ -1120,12 +1120,15 @@ def watch(ctx):
         doc="Cancel a standing order by its index.")
 def cancel_watch(ctx):
     orders = ctx.w.sec("orders")
-    require(ctx.args["target"].isdigit() and int(ctx.args["target"]) < len(orders), "No such order", "argument")
-    orders[int(ctx.args["target"])]["fired"] = True
-    orders[int(ctx.args["target"])]["persistent"] = False
-    if orders[int(ctx.args["target"])].get("due"):
-        orders[int(ctx.args["target"])]["due"] = False
-    return "Cancelled order " + ctx.args["target"]
+    target = ctx.args["target"]
+    # int() refuses other digits than decimal ones, and more than 4300 of them
+    index = int(target) if target.isdecimal() and len(target) < 10 else len(orders)
+    require(index < len(orders), "No such order", "argument")
+    order = orders[index]
+    order["fired"], order["persistent"] = True, False
+    if order.get("due"):
+        order["due"] = False
+    return "Cancelled order " + target
 
 
 @action("run_pending", duration=0.5, energy=0.0, category="control",
@@ -1306,12 +1309,18 @@ class WaitRun(object):
     def listening(self):
         return bool(self.kinds)
 
-    def check(self):
-        """At a substep boundary: True when the wait ends here (until holds and is perceivable, or a notice it listens
-        for was perceived)."""
+    def drain(self):
+        """Move the notices perceived since the last look into the wait's list; returns them."""
         w = self.env.world
         fresh, w._heard = list(w._heard), []
         self.heard.extend(fresh)
+        return fresh
+
+    def check(self):
+        """At a substep boundary, and after auto orders ran there: True when the wait ends here (until holds and is
+        perceivable, or a notice it listens for was perceived)."""
+        w = self.env.world
+        fresh = self.drain()
         if self.kinds:
             for record in fresh:
                 if matches(record, self.kinds):

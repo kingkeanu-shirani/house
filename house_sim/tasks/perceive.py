@@ -42,7 +42,8 @@ import os
 import re
 from collections import namedtuple
 
-from ..kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, ObservationLog, drift_slack
+from ..kernel.realism import (DEFAULT_TIERS, GLANCE, INSPECT, MEASURE, MEMORY_ACTIONS, READ, TOUCH,
+                              ObservationLog, drift_slack)
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 DERIVATIONS = os.path.join(DATA, "derivations.json")
@@ -259,10 +260,12 @@ class Index:
 
     fields[(id, field)]  [Obs(t, step, level, shown, truth, source)] in time order (source: "obs" an observation
                          listed it, "grant" a step let the robot learn it, "reading" a structured instrument result,
-                         "inspect" what an inspect answered beyond the record's fields)
+                         "inspect" what an inspect answered beyond the record's fields, "result" what a check or a
+                         test of the thing did)
     views[id]            [View(t, step, identified, label)]: every observation that listed the thing
     agents[id]           [(t, step, shown record)]: people and pets observed
     rooms                [(t, step, room id)]: the room of every observation
+    weather              {field: [(t, step, value)]}: the weather every observation showed
     readings             [{"t", "step", "subject", "quantity", "value", "unit", "value_si"}] from action messages
     notices              [{"t", "step", "kind", "source"}] perceived (obs.notices)
     smells               [{"t", "step", "class", "room"}] what the robot's olfactory sensor smelled (obs.smells)
@@ -276,6 +279,7 @@ class Index:
         self.views = {}
         self.agents = {}
         self.rooms = []
+        self.weather = {}
         self.readings = []
         self.notices = []
         self.smells = []
@@ -394,21 +398,27 @@ def _identified(shown):
     return str(shown.get("label") or "").strip().lower() not in UNIDENTIFIED_LABELS
 
 
-INSPECTION_META = ("object", "label", "type", "contents", "_perceived")
+INSPECTION_META = ("object", "target", "label", "type", "contents", "notes", "_perceived")
+PERCEPTS = ("inspect", "result")        # the sources of what a command answered beyond the record's fields
 
 
-def _index_inspection(out, data, t, step, env):
+def _index_result(out, data, t, step, env, action, target=None):
     """What an inspect answered about a thing beyond its record's fields (an inspector's percept, e.g. a cord's
-    condition) is evidence at the inspect tier. Record fields are left to the step's grants, which carry the truth.
+    condition), what a check or a test of it answered (check_moisture's feel, check_pet's nozzle) and what was printed
+    on it (a care label) is evidence, at the inspect or the read tier. Record fields are left to the step's grants,
+    which carry the truth, but for a hidden one that only this answer shows.
     shortcut: such a percept has no record field, so no truth for the drift rule (_drift_ok accepts it while the thing
     lasts); upgrade when the domains keep the percept as a field."""
-    eid = data.get("object") if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return
+    eid = data.get("object") if action == "inspect" else data.get("object") or target
     record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
     if not isinstance(record, dict):
         return
     for key, value in sorted(data.items()):
-        if key not in INSPECTION_META and key not in record:
-            out.add(eid, key, Obs(t, step, INSPECT, value, None, "inspect"))
+        if key not in INSPECTION_META and (key not in record or env.realism.tier(record, key) == "never"):
+            out.add(eid, key, Obs(t, step, READ if action == "read" else INSPECT, value, None,
+                                  "inspect" if action == "inspect" else "result"))
 
 
 def _walk_readings(value, out, depth=0):
@@ -451,7 +461,7 @@ def index(env):
     log = realism.observed
     stamps = getattr(log, "stamps", None) or []
     evidence = getattr(log, "evidence", None) or []
-    verbs = {a.get("step"): a.get("action") for a in getattr(realism, "acts", None) or () if isinstance(a, dict)}
+    acts = {a.get("step"): a for a in getattr(realism, "acts", None) or () if isinstance(a, dict)}
     last = (0.0, 0)
     for i, item in enumerate(log):
         stamp = stamps[i] if i < len(stamps) else None
@@ -467,7 +477,8 @@ def index(env):
         if "visible_entities" in item:
             _index_observation(out, item, snap, t, step, env)
         elif isinstance(item.get("message"), str):
-            _index_message(out, item["message"], t, step, env, verbs.get(step))
+            act = acts.get(step) or {}
+            _index_message(out, item["message"], t, step, env, act.get("action"), (act.get("args") or {}).get("target"))
     for grant in getattr(realism, "grants_log", None) or ():
         for field, value in sorted((grant.get("values") or {}).items()):
             out.add(grant["id"], field, Obs(float(grant["t"]), int(grant["step"]), int(grant["level"]), None, value,
@@ -484,6 +495,8 @@ def _index_observation(out, item, snap, t, step, env=None):
     rid = item.get("room_id")
     if isinstance(rid, str):
         out.rooms.append((t, step, rid))
+    for field, value in sorted((item.get("weather") or {}).items()):
+        out.weather.setdefault(field, []).append((t, step, value))
     for eid, shown in sorted((item.get("visible_entities") or {}).items()):
         if not isinstance(shown, dict):
             continue
@@ -530,7 +543,7 @@ def _recognised_outside(env, shown):
     return named[0] if len(named) == 1 else None
 
 
-def _index_message(out, text, t, step, env=None, action=None):
+def _index_message(out, text, t, step, env=None, action=None, target=None):
     out.messages.append((t, step, text))
     stripped = text.strip()
     if stripped[:1] not in ("{", "["):
@@ -539,8 +552,8 @@ def _index_message(out, text, t, step, env=None, action=None):
         data = json.loads(stripped)
     except ValueError:
         return
-    if action == "inspect" and env is not None:
-        _index_inspection(out, data, t, step, env)
+    if action and env is not None and command_class(action) != "COMM" and action not in MEMORY_ACTIONS:
+        _index_result(out, data, t, step, env, action, target)
     found = []
     _walk_readings(data, found)
     from ..kernel import reports
@@ -945,20 +958,60 @@ def report_gaps(env, task, answers=None, index=None, bindings=None):
     gaps, rules = [], []
     for rule in _success_rules(task or {}):
         _walk_rules(rule, rules)
+    judged = _undeclared(task or {})
     for rule in rules:
         path = rule.get("path", "")
         if isinstance(path, str) and path.startswith("reports.") and "._to" not in path and not path.endswith("._to"):
-            gap = _legacy_gap(idx, env, state, rule, path, answers, get_path, MISSING)
+            gap = _legacy_gap(idx, env, state, rule, path, answers, get_path, MISSING, judged)
             if gap:
                 gaps.append(gap)
-    for rec in _scored_records(env, rules):
+    # (a typed report of a legacy spec rests on what its reference looked at: tasks/evidence.py)
+    for rec in () if judged else _scored_records(env, rules):
         gap = _typed_gap(idx, env, rec, answers)
         if gap:
             gaps.append(gap)
     return gaps
 
 
-def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
+def _undeclared(task):
+    """A built task (runner.build) of a schema 2 / 3 spec: it has no answers block to declare a report's evidence in."""
+    return "schema_version" in task and task.get("schema", 2) in (2, 3)
+
+
+def _numbers(value, depth=0):
+    """The numbers a percept shows, and how many things a list of it shows."""
+    if _num(value) is not None:
+        return [_num(value)]
+    if isinstance(value, (list, tuple, dict)) and depth < 4:
+        items = list(value.values()) if isinstance(value, dict) else list(value)
+        return [float(len(items))] + [n for item in items for n in _numbers(item, depth + 1)]
+    return []
+
+
+def _judged(idx, env, eid, field, value, step, tol):
+    """What a legacy spec's report rests on when no field of the thing holds it as reported (a verdict, a cause, a
+    weight in grams): a quantity needs an instrument's reading of it or a number the robot was shown on the thing,
+    within half its last digit; a word needs a close look at the thing or a command that tried it (a test, a pull) --
+    and, for a field the robot perceives, that field at its tier. Whose it is, or what it is for, is only ever told."""
+    tol = max(tol, _half_digit(value))
+    if _num(value) is not None and supports(idx, env, eid, field, value, step, tol) is not None:
+        return True
+    name = field.split(".")[0]
+    if name in DEFAULT_TIERS["hidden"]:
+        return False
+    need = _field_tier(env, eid, field) if name in env.world.s["entities"][eid] else 99
+    seen = [(f, o) for (e, f), found in idx.fields.items() if e == eid for o in found
+            if o.step < step and o.level >= INSPECT]
+    if _num(value) is not None and any(_quantity_reads(q, field) for q in tables()["quantity_fields"] if q != "about"):
+        return any(_same(float(value), n, tol) for _f, o in seen for n in _numbers(_seen_value(o)))
+    if need < 99:
+        return any(o.level >= need for f, o in seen if f == field)
+    return bool(seen) or any(a.get("ok") and a.get("step", 0) < step and (a.get("args") or {}).get("target") == eid and
+                             command_class(str(a.get("action"))) in ("PERCEPTION", "EFFECT") and
+                             a.get("action") not in MEMORY_ACTIONS + ("look", "face") for a in idx.acts)
+
+
+def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing, judged=False):
     parts = path.split(".")
     if len(parts) < 3:
         return None
@@ -988,8 +1041,10 @@ def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
     subject = target if target in state.get("entities", {}) else None
     if subject is None:
         return None             # a report about a room, person or the house: recipients and words, not a reading
+    if judged and _judged(idx, env, subject, field, reported, step, tol):
+        return None
     if field.split(".")[0] not in state["entities"][subject]:
-        shown = [o for o in idx.entries(subject, field, step, INSPECT) if o.source == "inspect"]
+        shown = [o for o in idx.entries(subject, field, step, INSPECT) if o.source in PERCEPTS]
         if not shown:
             return {"report": name, "reason": "{} is not a field of {}: declare the answer's evidence or derive".format(
                 field, subject)}
@@ -1021,12 +1076,15 @@ def _item_perceived(idx, env, item, default_entity, step):
 
 
 def _scored_records(env, rules):
-    from ..kernel import reports
+    from ..kernel import goal_forms, reports
     from ..kernel.evaluation import evaluation_view
     from ..kernel.predicates import report_bounds
     view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
     out, keys = [], set()
     for rule in rules:
+        told = goal_forms.telling(view, rule["told"]) if isinstance(rule.get("told"), dict) else ()
+        out.extend(dict(rec, _tol=float(rule["told"].get("tol") or 0.0), _as_of=None, _rule=rule["told"],
+                        _spec=rule["told"]) for how, rec in told if how == "report" and not rec.get("legacy"))
         for key in ("report", "report_set"):
             if not isinstance(rule.get(key), dict):
                 continue

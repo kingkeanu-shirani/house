@@ -11,9 +11,8 @@
     build_seed(spec, seed, ref, mode, extras, snapshots=False, root=None) -> Seed
     entity_ids(value, state)      the entity ids a command argument names
     named_ids(entry, state)       the ids a trace record names (target, destination, arguments)
-    goal_paths(task)              {label: predicate} of the success items; footprints per label
+    goal_items(task)              [(label, predicate)] of the success items; footprints(task) their footprints per label
     deposits(seed)                the DEPOSIT commands of the trace with the object they move
-    conditioned_waits(seed)       the observation-conditioned waits of the trace with their observed durations
 
 The re-run is the verifier's own reference (verify.reference_run's plan, bindings and mode) run once more in the
 battery's process: its trace must equal the trace the verifier recorded (a different one is a harness error: the
@@ -208,6 +207,11 @@ class Seed(object):
 
     def step_budget(self):
         return int((self.task or {}).get("step_budget") or 0)
+
+    def saved(self, before=None):
+        """{name: value} of what the reference's top-level steps (those before step `before`) saved: a plan that runs
+        later steps without them needs it."""
+        return {s["name"]: s["value"] for s in self.saves if before is None or (s.get("top") or 0) < before}
 
     def cleanup(self):
         if self.fork_dir and os.path.isdir(self.fork_dir):

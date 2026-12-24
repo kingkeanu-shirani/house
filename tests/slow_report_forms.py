@@ -11,7 +11,7 @@ SEEDS = (0, 1, 2, 41, 97)
 
 class TypedTwinSweepTests(unittest.TestCase):
     def test_the_typed_twin_of_every_reference_passes_on_every_seed(self):
-        """Each of the 45 generic either-form specs, on seeds 0, 1, 2, 41 and 97: the reference with its legacy reports
+        """Each of the 49 generic either-form specs, on seeds 0, 1, 2, 41 and 97: the reference with its legacy reports
         muted leaves a label unmet wherever it had one to mute (the items read the report), and the typed reports that
         answer its items (sent once the reference has looked) then meet every label and trip no invariant (the domain
         report hooks judge typed reports too: an honest answer is never a false report)."""

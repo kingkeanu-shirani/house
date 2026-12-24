@@ -50,7 +50,7 @@ already carry (the R1 drafts) are validated but inert.
 | `rubric` | `{"items": [{"pred", "weight"}], "threshold"}` |
 | `questions` | `max_unnecessary`, `min_necessary`; with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
 | `allow` | global failure flags the task tolerates (`damage`, `fire`, ...); in schema 4 a reviewed escape each |
-| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); in schema 4 `false` is a reviewed escape |
+| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); the first *slip* of an episode does not (a refused try that aimed at no danger, no permission and nobody's things: `errors.ActionError`), a second one does; in schema 4 `false` is a reviewed escape |
 | `budget` | `{"steps": 400, "time_s": 7200}` by default; a phased spec defaults to the sum of its phases' budgets plus the gaps |
 | `perception`, `camera` | `"realistic"` (default oracle); `"geometric"` (default room; section "Camera mode") |
 | `risk_level`, `fidelity`, `target_fidelity`, `family`, `approval`, `tags`, `notes` | bookkeeping |
@@ -83,6 +83,8 @@ Data only; no code from a spec is ever evaluated.
                                                                           the same over listed paths (a missing one is
                                                                           left out): served = in the bowl + eaten
 {"milestone_count": "chime", "op": "gte", "value": 2}                     rising edges of a counted milestone
+{"told": {...}}, {"placed": {...}}                                        somebody heard it; a thing is put away, thrown
+                                                                          away, within reach (below)
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)
 paths "mind.readings.<id>.<field>"                                        the numbers the robot was shown of a field
@@ -99,6 +101,9 @@ list path (`"in": "household.guests"`; a list's ids are its indices as text). `P
 selected record; `"$id"` is its id and `"$room"` its root room. Selector keys (`SEL`): `type` (also `is_a`; for
 people and pets also `role` / `species`), `category`, `label`, `ids`, `not_ids`, `tag`, `tags_any`, `within` (a
 descendant of an id; entities only), `room` (root room), and any field compared with equality or `{"op", "value"}`.
+A `forall` over listed `ids` is false when one of these things no longer exists (poured away, broken up). A `forall`
+over any other selector holds when nothing matches, so where the things may leave the selection (poured out of the pot,
+taken out of the cabinet) ask for them as well: a `count`, an `agg` sum or `placed`.
 
 `report` holds when any `report_log` record matches its expectations; `"after"` (a milestone, `"phase:<id>"` or
 seconds) and `"before_s"` (seconds after `after`, or absolute without it) bound the record times. `report_set` holds
@@ -107,6 +112,59 @@ when precision >= `min_precision` and recall >= `min_recall` (default 1.0 each),
 `"<id>:<of>"`) or parts (`"of"`, which also counts records without a subject); `expected` entries are compared in
 their normal form (issue synonyms, `dialogue.phrase` for an of). The matching itself is `kernel/reports.py`
 (docs/DIALOGUE.md).
+
+### `told` and `placed` (every schema, `kernel/goal_forms.py`)
+
+One way to say "tell them" and one way to say "put it away". Use them in place of `reports.<id>.<field>`,
+`reports.<id>._to`, `facts.last_speech`, `alerts` paths and `location ==`. A misspelt key, an unknown word or an unknown
+place is refused when the spec is built, in every schema.
+
+```
+{"told": {"to": "{adult}", "about": "{fridge}", "any": ["left_open"], "after": "fridge_seen"}}
+{"told": {"to": "{parent}", "about": "{child}", "value": 37.9, "unit": "C", "tol": 0.5, "after": "child_seen"}}
+{"not": {"told": {"to": "anyone", "about": "{fridge}", "any": ["closed"], "before": "fridge_sealed"}}}
+{"placed": {"thing": "{mug}", "in": ["put_away", "reach_of:{adult}"]}}
+```
+
+**`told`** holds when the person heard it, by whatever way: a typed report, a legacy field report, a spoken sentence, an
+alert, a relayed message, a call, or a text (it counts once sent). A report without `to`, or to `household` (a log), is
+told to nobody. A deaf or sleeping person hears no speech.
+
+| key | meaning |
+|---|---|
+| `to` | a person's id, or `"anyone"`. A list means one of them is enough; when each has to hear it, write one `told` per person |
+| `about` | the id of the thing, room or person it is about; a list means any of them. List the room, the fixture or the part when naming that is a good answer too. A report about a thing with `of` naming a part of it counts for the part, and not for the thing when that part is a thing of its own (the console, of "hdmi cable"). The tag of a scripted alert (`stove_on`) may stand in the list. `"house"` is the household: in speech every clause is about it, whatever it names, so give it `words` that can mean one thing only ("out of silicone spray": what is used up is not there to be named). `["{lamp}", "house"]` takes a clause about the lamp and one that names nothing else ("so I switched it off"), and leaves out "the television is switched off" |
+| `any` | words of the vocabulary (issues, states, severities); one of them is enough. They are compared by meaning: `broken` takes a finding "damaged", a status "not working" and "it's busted"; `closed` takes "shut" and none found `left_open`. `"not leak"` is the denial of a word |
+| `words` | words the vocabulary does not hold ("artificial", "AA batteries"), found anywhere in what was told about the thing and not denied there. With `any`, one of either is enough |
+| `value`, `unit`, `tol`, `quantity`, `of` | a number in place of words: any unit the robot chose is converted; `of` is the dimension ("width") or what was counted ("eggs", no unit); `quantity` only where the unit is ambiguous. A list of values accepts each of them. The last number a person was told of it is the answer (in one utterance the first), so a row of guesses with the right one in it fails and a correction counts |
+| `after`, `before`, `before_s` | the window: a milestone, a phase or seconds. An `after` that has not happened fails. A `before` that has not happened bounds nothing. `before_s` counts from `after` |
+
+A question, a guess ("it might be cracked"), a request ("keep it closed"), a time to come ("until it is dry") and a
+choice ("open or closed") tell nothing. Give `after` a milestone of
+the look that shows the answer: it keeps out an answer sent from a glance. (In schema 4 a spoken fact also counts only
+when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
+under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
+at first and second; "one of them" is neither. "The kitchen lamp" is the lamp in the kitchen, and "the lamp" the one the
+robot looked at.
+
+**`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
+or eaten is in none of them.
+
+| place | the thing is |
+|---|---|
+| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, refrigerator, storage bin, toolbox |
+| `surface` | in plain sight on a table, counter, desk, shelf top, bed or seat, also in an open box, tray or stack on it; not a sink, a burner or an appliance |
+| `disposed`, `disposed:<stream>` | in a waste container of any kind, a cart outside included, or of that stream (`trash`, `recycling`, `compost`, `yard_waste`, `film`, `hazardous`, `battery_recycling`, `landfill`) |
+| `reach_of:<person>` | in the person's hands, or open to the hand in their room, at most 1.2 m from them (an arm and a lean) |
+| `room:<room>` | somewhere proper in the room, or with somebody there |
+| `within:<thing>` | in or on that thing at any depth: on a plate on it, in a bag in it, in a stack |
+
+`put_away`, `surface`, `reach_of` and `room` refuse a thing in the robot's hands, in the waste, or hidden under or
+behind something, and a small thing lying on the floor (what is 0.3 m tall, or broad and a third as tall, stands on a
+floor). For both of two places write two `placed`; for one shelf or drawer that the words name, `within:<id>`.
+
+Inside a quantifier over entities `"$id"` is the selected one in `about` and `thing`:
+`{"forall": {"where": {"tag": "vent"}, "check": {"told": {"to": "{adult}", "about": "$id", "any": ["dusty"]}}}}`.
 
 ## Temporal keys (kernel v3.1, `kernel/monitor.py`)
 
@@ -198,6 +256,8 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
   empty hands and not fallen; logged `phase_relocate`), then an idle advance of `gap_s` with every system, auto standing orders and
   the gap's `events` (`at_gap_s` after the gap start). A phase that ended inside a wait has its gap run at the end of
   that step, so the agent never acts between phases. The next phase's request is posted and becomes the instruction.
+  An `at_s` / `when` phase that begins inside the gap stops it there; the scheduled phase keeps its time (it starts
+  then, or when the interruption ends) unless the interruption `supersedes` it (closed as `superseded`, not scored).
 * Scoring: a phase is scored when it ends, on the state then (frozen in `state.phase.history`); the active phase is
   scored live; phases not started fail (`phase_not_started:<id>` among the episode's failures). The episode succeeds
   when every scored phase succeeded and nothing failed at the episode level; `goal_fraction` = phases passed / phases
@@ -424,6 +484,12 @@ reviewed; `answer` is never allowed.
 | L-CLAUSES | appendix entries map every clause |
 | L-BUDGET, L-COVER | (dynamic) the formula budget (17) and coverage within 12 seeds (9.4) |
 | L-ESCAPE | at most 15 escape points and 2 exemptions; an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
+
+`lint.report(spec, facts)` (`python -m house_sim.tasks.lint tasks/authored/<file>.json --seeds 0 41 --out REPORT.json`)
+reads a spec of any schema for its owner and decides nothing: L-WORDS (a success item that is not yet true and that no
+word of a wording points at; a clause of a wording that no scored item is about; it compares words, not meanings),
+L-TWIN (a thing of the house that answers to the request as well as the one the goal means, and that the setup could not
+take out of the scene), and L-VACUOUS and L-WEAK for the schemas below 4 too.
 
 Dynamic lints read `dynamic` (the verifier's facts over the verification seeds; `lint.dynamic_facts(spec, seeds)`
 computes the build-time ones: bindings and their types, drawn instructions, which success predicates and timing acts

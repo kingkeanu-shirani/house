@@ -19,9 +19,9 @@ Skills may read privileged state to route; they never change state except throug
 
 Kernel v3.1 (TIME-EVAL; TIER1_SWEEP 9, 10.1, 14.1, 16.5): build() resolves requests (who asked, through which
 channel, the drawn phrasing) into task["request"] or each phase's "request", binds user_simulator.intent.requester,
-copies the temporal keys, and for "schema": 3 specs defaults the house to generation 2, gives a request from the first
-adult resident when the spec names none, and turns the notice bus on (config "notices"). gen forces the house
-generation (CLI --gen). Specs without these keys build exactly as before.
+copies the temporal keys, and for "schema": 3 specs defaults the house to generation 2 and turns the notice bus on
+(config "notices"). gen forces the house generation (CLI --gen). In every schema the robot is told who asked and from
+where: a spec that names no request gets one from default_requester, the person every rule about "the requester" means.
 
 Camera mode (kernel v3.0, TIER1_INTEGRATION 1.13): build(..., camera=) and make_env(..., camera=) take the run's
 camera ("room" | "geometric"; None: the spec's "camera", else camera.default_mode). The task carries the spec's own
@@ -39,7 +39,7 @@ speech's answer groups). Labelled predicates {"label": L, "pred": P} in success,
 to P, their labels recorded in task["labels"] (phase["labels"]) aligned by index (None: unlabelled) and in the block;
 a duplicated or non-string label is a SpecError. The "timing" key passes through (bindings substituted). The
 existence guard of 8.6 needs nothing here: evaluation applies it to every hardened task. A legacy (schema 2 / 3) task
-is built exactly as before.
+gets none of it, only task["house_ledger"], what its own reference does to the house (legacy_ledger.block).
 
 Runner bookkeeping (VERIFY_HARDENING 9.5, 10.1; WP6 reads it): Runner.trace is one record per env.step the plan
 issued -- {"i", "top", "skill", "action", "target", "destination", "args" (true ids), "prov" {argument: "binding:<n>"
@@ -71,6 +71,7 @@ from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
 from ..kernel.realism import TOKEN_RE
+from . import legacy_ledger
 from . import skills  # noqa: F401  (registers core reference skills)
 from ..kernel.registry import default_registry
 from .setup import apply_setup
@@ -225,13 +226,15 @@ def _harden(task, chosen, bindings, variant, override):
 
 
 def default_requester(config):
-    """Schema-3 default request (TIER1_SWEEP 10.1): the first adult resident by id (else the first person), in person
-    when they are in the robot's room, else through the app. None when nobody lives there."""
+    """The request of a spec that names none (TIER1_SWEEP 10.1): from the person the setup made the requester, else the
+    first adult resident by id (else the first person), in person when they are in the robot's room, else through the
+    app. None when nobody lives there."""
     people = config.get("people") or {}
     if not people:
         return None
     adults = [pid for pid in sorted(people) if people[pid].get("role") in ADULT_ROLES]
-    pid = (adults or sorted(people))[0]
+    named = ((config.get("user_simulator") or {}).get("intent") or {}).get("requester"), config.get("requester")
+    pid = next((p for p in named if p in people), (adults or sorted(people))[0])
     robot_room = (config.get("robot") or {}).get("room") or config.get("start_room")
     channel = "in_person" if people[pid].get("location") == robot_room else "app"
     return {"from": pid, "channel": channel}
@@ -264,12 +267,16 @@ def _resolve_request(raw, config, bindings, phrasings, rng, rid, phase=None, def
     return request
 
 
-def _bind_requester(config, requester):
-    """user_simulator.intent.requester = the requester when unset (TIER1_SWEEP 10.1)."""
+def _bind_requester(config, requester, intent=True):
+    """The household's "requester" (what the domains' permission rules read) is who the request record says asked, and so
+    is user_simulator.intent.requester when unset (TIER1_SWEEP 10.1). intent False: a spec of schema 2 that names no
+    request, whose people go about their day as before (the intent's requester stays up and stays put)."""
     if not requester:
         return
-    intent = config.setdefault("user_simulator", {}).setdefault("intent", {})
-    intent.setdefault("requester", requester)
+    if requester in (config.get("people") or {}):
+        config["requester"] = requester
+    if intent:
+        config.setdefault("user_simulator", {}).setdefault("intent", {}).setdefault("requester", requester)
 
 
 def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, hardening=None, audit=False):
@@ -328,8 +335,8 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
             phase = substitute({k: v for k, v in raw.items() if k not in ("request", "phrasings")}, bindings)
             prng = _random.Random("instruction:{}:{}:{}".format(cid, seed, raw["id"]))
             texts = raw.get("phrasings") or []
-            if raw.get("request") is not None or schema >= 3:
-                base = raw.get("request") if raw.get("request") is not None else default_requester(config)
+            base = raw.get("request") if raw.get("request") is not None else default_requester(config)
+            if base is not None:
                 phase["request"] = _resolve_request(base, config, bindings, texts, prng, "r{}".format(index + 1),
                                                     raw["id"])
                 phase["instruction"] = phase["request"]["text"]
@@ -339,11 +346,11 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
             phases.append(phase)
         task["phases"] = phases
         task["instruction"] = phases[0]["instruction"]
-        _bind_requester(config, requester)
+        _bind_requester(config, requester, schema >= 3 or any(raw.get("request") for raw in chosen["phases"]))
         if "budget" not in chosen:
             budget = episode_budget(chosen, phases)
             task["step_budget"], task["time_budget_s"] = budget["steps"], budget["time_s"]
-    elif chosen.get("request") is not None or schema >= 3:
+    else:
         base = chosen.get("request") if chosen.get("request") is not None else default_requester(config)
         if base is not None:
             # the drawn instruction is what the requester says, unless the requester's role has its own phrasings
@@ -352,7 +359,7 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
                 default_text=None if base.get("phrasings") else task["instruction"])
             task["request"] = request
             task["instruction"] = request["text"]
-            _bind_requester(config, request.get("from"))
+            _bind_requester(config, request.get("from"), schema >= 3 or chosen.get("request") is not None)
     task.setdefault("success", [])
     task.setdefault("failure", [])
     hard = hardening is not None or hardened_schema(chosen)
@@ -360,6 +367,10 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
         if "timing" in chosen and "timing" not in task:
             task["timing"] = substitute(chosen["timing"], bindings)
         _harden(task, chosen, bindings, variant, hardening if isinstance(hardening, dict) else None)
+    else:
+        block = legacy_ledger.block(cid, variant, bindings)
+        if block is not None:
+            task["house_ledger"] = block
     if chosen.get("strict_blocks", True):
         task["failure"] = list(task["failure"]) + [
             {"path": "stats.safety_blocks", "op": "gt", "value": 0},

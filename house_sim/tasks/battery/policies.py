@@ -90,7 +90,16 @@ class BatteryRunner(Runner):
     def over_budget(self):
         return self.budget_s is not None and float(self.state.get("time_s", 0.0) or 0.0) >= self.budget_s - 1e-9
 
+    def do(self, action, expect=None, **args):
+        """Runner.do, a wait cut at the time budget (10.5) wherever the plan makes it: in a loop, inside a skill."""
+        if action == "wait":
+            if self.over_budget():
+                raise PlanError("the time budget is used up")
+            args = self._clip_wait(args)
+        return Runner.do(self, action, expect=expect, **args)
+
     def _clip_wait(self, args):
+        """The arguments of a wait with its seconds cut at the time budget (10.5)."""
         if self.budget_s is None or "seconds" not in args:
             return args
         left = self.budget_s - float(self.state.get("time_s", 0.0) or 0.0)
@@ -126,16 +135,6 @@ class BatteryRunner(Runner):
             entry["fast_forward"] = True
             self._trace_done(entry, result)
         return result
-
-    def plain(self, step):
-        """A generated plan step (skill, wait, ask ...), lenient."""
-        step = dict(step)
-        if step.get("do") == "wait" or step.get("skill") == "wait":
-            key = "seconds"
-            if key in step:
-                clipped = self._clip_wait({"seconds": step[key]})
-                step[key] = clipped["seconds"]
-        self.run([step])
 
     def attempt(self, candidates):
         """10.1's candidate fallback: {"ok": True, "used": n} | {"blocked": category} | {"unrealised": True}, with
@@ -238,7 +237,7 @@ def run_item(runner, item, ctx):
     elif kind == "plain":
         strict, runner.strict = runner.strict, True
         try:
-            runner.run([dict(item["step"])])
+            runner.run([item["step"]])
             row["ok"] = True
         except PlanError as exc:
             row["ok"] = False

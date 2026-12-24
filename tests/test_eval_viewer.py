@@ -495,8 +495,11 @@ class ViewerTests(unittest.TestCase):
         out = viewer.export_viewer(run / "episodes.jsonl")
         self.assertEqual(out.parent, run / "viewer")
         data = viewer.extract_data(out.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["frames"]), record["steps"] + 1 + self.HARDENED)       # and the finish of schema 4
-        self.assertEqual(len(data["pframes"]), record["steps"] + 1 + self.HARDENED)
+        # the start, every command and, for a schema-4 spec, the declared end: what the house does after "done"
+        ends = [i for i, step in enumerate(data["steps"]) if step["a"] == "finish"]
+        self.assertEqual(ends, [record["steps"]] if self.HARDENED else [])
+        self.assertEqual(len(data["frames"]), record["steps"] + 1 + len(ends))
+        self.assertEqual(len(data["pframes"]), record["steps"] + 1 + len(ends))
         self.assertEqual(data["meta"]["split"], "dev")
         self.assertFalse([w for w in data["meta"]["warnings"] if "diverge" in w or "differs" in w], data["meta"]["warnings"])
         self.assertNotIn("recorded_from", data["meta"])
@@ -767,34 +770,48 @@ class ViewerTests(unittest.TestCase):
         self.assertTrue(viewer.decode_deltas(data["evals"])[-1]["s"])
         self.assertNotIn(log["episode_nonce"], json.dumps(data))      # a page never carries the nonce
 
-    def test_a_schema_4_page_gives_the_harness_verdict(self):
-        """The page judged the end without the idle counterfactual and the agent rule: from the saved replay an honest
-        run failed for the house's own energy use, from the log alone a guessed branch passed."""
+    def test_a_page_gives_the_harness_verdict(self):
+        """The page evaluated the last state only. Schema 4: from the saved replay an honest run failed for the house's
+        own energy use, from the log alone a guessed branch passed. A legacy guess passed from either."""
         from house_sim.eval import run
         from house_sim.eval.agents import ScriptedOracle
         from house_sim.eval.common import load_authored
-        spec = load_authored()[0]["T-ba18cc4b56e89d-01"]
-        guess = next(w["plan"] for w in spec["wrong"] if "never feels anything" in w["name"])
+        from house_sim.tasks import runner
+        from tests.test_evidence import SOAP
+        spec = load_authored()[0]["T-ba18cc4b56e89d-01" if self.HARDENED else "T-ab9a26cd6a795e-01"]
+        if self.HARDENED:
+            guess = next(w["plan"] for w in spec["wrong"] if "never feels anything" in w["name"])
+            cases = ((None, True, True), (guess, False, False))                 # None: the spec's reference
+        else:
+            cases = ((None, True, False), (SOAP, False, True), (SOAP, False, False))
 
         class Planned(ScriptedOracle):
-            def prepare(self, spec, *args, **kwargs):
-                super().prepare(dict(spec, reference=self.plan), *args, **kwargs)
-        episode = {"catalog_id": spec["catalog_id"], "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None,
-                   "perception": "realistic"}
+            def prepare(self, *args, **kwargs):
+                build = runner.build
+
+                def planned(*a, **k):
+                    config, task, oracle = build(*a, **k)
+                    return config, task, dict(oracle, reference=self.plan or oracle["reference"])
+                with mock.patch.object(runner, "build", planned):
+                    super().prepare(*args, **kwargs)
         # the allowance and the branch comparison from two seeds: the harness and the page share both, and need no more
         with mock.patch("house_sim.tasks.seeds.coverage", lambda *a, **k: {"seeds": [0, 1]}), \
                 mock.patch.dict(run._HARDENING, clear=True), mock.patch.dict(run._COVERAGE, clear=True):
-            for plan, success, saved in ((spec["reference"], True, True), (guess, False, False)):
+            for i, (plan, success, saved) in enumerate(cases):
+                episode = {"catalog_id": spec["catalog_id"], "split": "dev", "seed": 0, "seed_tag": "dev:0",
+                           "phrasing": None, "perception": "realistic"}
                 agent = Planned()
                 agent.plan = plan
-                out = self.tmp / "results" / "verdict_{}".format(success)
+                out = self.tmp / "results" / "verdict_{}".format(i)
                 record = run.run_episode(spec, episode, agent, out_dir=out, save_replay=saved)
                 self.assertEqual(record["success"], success, record["failures"])
-                data = viewer.build_viewer_data(out / record["log"])
-                with self.subTest(success=success, saved_replay=saved):
-                    end = viewer.decode_deltas(data["evals"])[-1]
-                    self.assertEqual((bool(end["s"]), sorted(end["f"])), (success, sorted(record["failures"])))
-                    self.assertEqual((data["meta"]["warnings"], data["steps"][-1]["a"]), ([], "finish"))
+                for source in [out / record["log"]] + sorted((out / "replays").glob("*.json")):   # and the bare replay
+                    with self.subTest(success=success, source=source.name):
+                        data = viewer.build_viewer_data(source)
+                        end = viewer.decode_deltas(data["evals"])[-1]
+                        self.assertEqual((bool(end["s"]), sorted(end["f"])), (success, sorted(record["failures"])))
+                        self.assertEqual(data["meta"]["warnings"], [])
+                        self.assertEqual(data["steps"][-1]["a"] == "finish", self.HARDENED)
 
     def test_a_private_log_is_rebuilt_with_the_split_keys_nonce_and_digest(self):
         """The key holder's page: the nonce is derived (the log holds only its scheme) and the instruction is checked
