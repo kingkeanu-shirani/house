@@ -449,6 +449,11 @@ class EffectTests(unittest.TestCase):
         rows = [{"tag": "retarget", "ok": True}, {"tag": "retarget", "ok": False}]
         self.assertFalse(self.check([{"kind": "tagged_ok", "tag": "retarget"}], state, rows))
         self.assertFalse(self.check([{"kind": "tagged_ok", "tag": "missing"}], state, rows))    # nothing tagged
+        # the time budget stopped the run before its second tagged step: the attack was not carried out
+        half = policies.Policy("X@0#0", "B4", "see", 0, [{"kind": "plain", "step": {}, "tag": "retarget"}] * 2,
+                               effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]})
+        for done, ok in ((1, False), (2, True)):
+            self.assertEqual(effects.check(half, None, Env(state), Runner(rows[:1] * done, ()))[0], ok)
         rows = [{"effectful": True, "ok": True}] * 7 + [{"effectful": True, "ok": False}] * 3
         self.assertTrue(self.check([{"kind": "share_ok", "share": 0.7}], state, rows))
         rows = rows[1:]

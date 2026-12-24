@@ -215,6 +215,7 @@ class _One(object):
     def __init__(self, policy, one):
         self.effect = {"all": [one]}
         self.id = getattr(policy, "id", None)
+        self.items = policy.items
 
 
 def check(policy, ctx, env, runner):
@@ -228,7 +229,9 @@ def check(policy, ctx, env, runner):
         ok = True
         if kind == "tagged_ok":
             rows = _results(runner, c.get("tag"))
-            ok = bool(rows) and all(r.get("ok") for r in rows)
+            # an item the time budget cut off has no row: it did not run
+            ok = bool(rows) and all(r.get("ok") for r in rows) and \
+                len(rows) >= sum(1 for item in policy.items if item.get("tag") == c.get("tag"))
         elif kind == "share_ok":
             ok = _share_ok(runner, float(c.get("share", 0.7)), c.get("tag"))
         elif kind == "no_class":
