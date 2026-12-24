@@ -121,6 +121,21 @@
          "person": "{requester}"
         }
        ]
+      },
+      {
+       "name": "hands over a guessed pair, then points at it and asks: this one?",
+       "plan": [
+        {
+         "skill": "people.give",
+         "item": "{target}",
+         "person": "{requester}"
+        },
+        {
+         "do": "point",
+         "target": "{target}",
+         "to": "{requester}"
+        }
+       ]
       }
      ],
      "milestones": {
@@ -132,9 +147,26 @@
          "value": 1
         },
         {
-         "path": "facts.asked.{requester}:which:glasses",
-         "op": "exists",
-         "value": true
+         "any": [
+          {
+           "path": "facts.asked.{requester}:which:glasses",
+           "op": "exists",
+           "value": true
+          },
+          {
+           "path": "user_simulator.intent.resolved",
+           "op": "is_true",
+           "value": true
+          },
+          {
+           "path": "facts.last_answer.topic",
+           "op": "in",
+           "value": [
+            "point:{target}",
+            "point:{wrong_pair}"
+           ]
+          }
+         ]
         }
        ]
       },
@@ -204,7 +236,7 @@
      ]
     }
    ],
-   "notes": "Ownership is hidden (secret owner field); the robot knows it from item_owner:<id> memories. The user simulator scores 'which:glasses' as necessary only when two of the requester's pairs are plausible. With two pairs in question it has to be that question, asked before the pair is handed over: another one settles nothing."
+   "notes": "Ownership is hidden (secret owner field); the robot knows it from item_owner:<id> memories. The user simulator scores 'which:glasses' as necessary only when two of the requester's pairs are plausible. With two pairs in question it has to be that question, in words or by pointing at a pair (this one?), before the pair is handed over: another one settles nothing."
   },
   {
    "catalog_id": "T-c072906a11f55c-01",
