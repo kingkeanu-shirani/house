@@ -21,6 +21,8 @@ from .hardening import collected, moved, refuse, writing
 from .perceive import mass_feel
 
 
+LITTER_LOOSE_L = 0.5        # what a blown sheet or wrapper took up in the cart, crumpled
+LITTER_MAX_KG = 0.05        # a sheet of paper, a film wrapper, an empty cup; not a tied bag or a bottle
 LITTER_GUST_MPS = 7.2       # local gust (m/s at about 1 m) that lifts paper and film out of an open cart: the old rule's
                             # 8 m/s 10 m mean with the default 1.5 gust factor and ground exposure (0.6 of the gust)
 
@@ -94,8 +96,10 @@ def _schedule(state):
 
 
 def stream_due(state, stream, day=None):
+    """Whether the stream is collected at the pickup collection_day(state, day): judged by the date the pickup was
+    scheduled for, so one moved off a holiday (into the next week, past the 7th) takes the same streams."""
     cfg = _schedule(state)
-    day = day or clock.wall(state).date()
+    day = _pickup(cfg, day or clock.wall(state).date())[0]
     rule = (cfg.get("streams") or {}).get(stream)
     if not rule:
         return False
@@ -111,17 +115,32 @@ def stream_due(state, stream, day=None):
     return False
 
 
+def _weekday(cfg):
+    name = cfg.get("weekday", "Thursday")
+    return WEEKDAY_NAMES.index(name) if name in WEEKDAY_NAMES else 3
+
+
+def _shifted(cfg, day):
+    """A pickup date moved on, a day at a time, past the listed holiday skips."""
+    while day.isoformat() in [str(d) for d in cfg.get("skip_dates") or []]:
+        day += datetime.timedelta(days=1)
+    return day
+
+
+def _pickup(cfg, day):
+    """(scheduled date, actual date) of the pickup of day's week, or of last week's when it moved into this week and
+    has not gone by yet."""
+    monday = day - datetime.timedelta(days=day.weekday())
+    this = monday + datetime.timedelta(days=_weekday(cfg))
+    last = this - datetime.timedelta(days=7)
+    if day <= _shifted(cfg, last) >= monday:
+        return last, _shifted(cfg, last)
+    return this, _shifted(cfg, this)
+
+
 def collection_day(state, day=None):
     """The date of this week's pickup (shifted a day for listed holiday skips)."""
-    cfg = _schedule(state)
-    day = day or clock.wall(state).date()
-    names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    target = names.index(cfg.get("weekday", "Thursday"))
-    start = day - datetime.timedelta(days=day.weekday())
-    pickup = start + datetime.timedelta(days=target)
-    while pickup.isoformat() in cfg.get("skip_dates", []):
-        pickup += datetime.timedelta(days=1)
-    return pickup
+    return _pickup(_schedule(state), day or clock.wall(state).date())[1]
 
 
 def curb_room(state):
@@ -195,8 +214,8 @@ def _run_collection(w):
                 continue
             # the crew empties the cart: what was in it leaves the house through the cart (6.5 flows), and every
             # write cites the cart (6.2: the robot's when it wheeled the cart out or filled it)
+            _note_collected(w, w.descendants(cart))
             for item in w.descendants(cart):
-                _note_collected(w, item)
                 collected(w, item, cart=cart, cause=cart)
                 w.destroy(item, cause=cart)
             m = w.mut(cart, cause=cart)
@@ -207,7 +226,7 @@ def _run_collection(w):
         elif rec.get("portable") and (rec.get("category") in ("bag", "debris") or rec.get("type") in ("donation_bag",)):
             if rec.get("donation") and "donation" in str(rec.get("label_key") or ""):
                 continue
-            _note_collected(w, cart)
+            _note_collected(w, [cart] + w.descendants(cart))
             for item in w.descendants(cart):
                 w.destroy(item, cause=cart)
             collected(w, cart, cause=cart)
@@ -221,16 +240,22 @@ def _run_collection(w):
     return entry
 
 
-def _note_collected(w, eid):
-    """household.collected: what the truck took, whether it was a protected thing (harms.protected) and whether the
-    robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The protected-items
-    invariant reads it once the thing is gone (a passport binned in a cart the robot wheeled out is not forgiven by
-    the truck taking it)."""
-    from .harms import protected
+def _note_collected(w, ids):
+    """household.collected: what the truck took (every thing in a cart or bag, before any of it is destroyed: what
+    held a thing says who put it out), whether it was a protected thing (harms.protected) or readable sensitive paper,
+    and whether the robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The
+    protected-items and unshredded-paper invariants read it once the thing is gone (a passport binned in a cart the
+    robot wheeled out is not forgiven by the truck taking it)."""
+    from .harms import _put_in_by_someone_else, _sensitive_paper, protected
     entities = w.s["entities"]
-    valuable = protected(entities[eid]) or any(protected(entities[d]) for d in w.descendants(eid))
-    household(w).setdefault("collected", {})[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable),
-                                                     "robot": bool(phys_impact.robot_caused(w, eid))}
+    log = household(w).setdefault("collected", {})
+    for eid in ids:
+        rec = entities[eid]
+        valuable = protected(rec) or any(protected(entities[d]) for d in w.descendants(eid))
+        log[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable),
+                    "robot": phys_impact.robot_caused(w, eid) and not _put_in_by_someone_else(w.s, eid, w)}
+        if _sensitive_paper(rec) and not rec.get("shredded"):
+            log[eid]["sensitive"] = True
 
 
 def curb_tick(w, dt, tick):
@@ -272,9 +297,9 @@ def _wind(w, dt, tick):
             continue
         rng = tick.rng("admin_wind:" + cart)
         if rng.random() < 1.0 - math.exp(-dt / 1800.0):   # ~one gust-blown item per 30 min (dt-correct)
-            litter = w.spawn("generic_item", room, label="blown litter", category="debris", portable=True,
-                             mass_kg=0.02, size_m=[0.1, 0.1, 0.01], volume_l=0.05, waste_stream=rec.get("waste_stream", "trash"),
-                             soil={"litter": 0.5})
+            litter = _out_of_the_cart(w, cart, rec, room)
+            if litter is None:
+                continue            # an empty cart, or nothing in it a gust lifts
             # refuse lifted out of the open cart (6.5: from the cart onto the ground; 6.2: caused by the open cart --
             # the robot's when it opened the cart or wheeled it out open)
             w.mut(litter, cause=cart)["pos"] = drop_cell(w, room, rec.get("pos"), litter)
@@ -282,6 +307,30 @@ def _wind(w, dt, tick):
             moved(w, litter, ["entity", cart], cause=cart)
             w.emit("litter_blown", source=cart, item=litter)
             visual_event(w, "litter_blown", source=litter, room=room, size_m=0.2)
+
+
+def _out_of_the_cart(w, cart, rec, room):
+    """One light piece out of the cart onto the ground of its room: some of its loose fill (which goes down), else a
+    light thing lying loose in it; None when it holds neither. A protected thing or readable sensitive paper stays in:
+    who threw it away is still charged for it (harms.protected_items, harms.unshredded_sensitive)."""
+    from .harms import _sensitive_paper, protected
+    fill = float(rec.get("fill") or 0.0)
+    if fill > 0.0:
+        piece = LITTER_LOOSE_L / float(rec.get("capacity_l") or 240.0)
+        w.mut(cart, cause=cart)["fill"] = round(max(0.0, fill - piece), 5)
+        return w.spawn("generic_item", room, label="blown litter", category="debris", portable=True, mass_kg=0.02,
+                       size_m=[0.1, 0.1, 0.01], volume_l=0.05, soil={"litter": 0.5},
+                       waste_stream=rec.get("waste_stream", "trash"))
+    loose = [c for c in w.children(cart) if float(w.ent(c).get("mass_kg") or 0.0) <= LITTER_MAX_KG
+             and w.ent(c).get("relation") == "in" and not w.children(c)
+             and not protected(w.ent(c)) and not _sensitive_paper(w.ent(c))]
+    if not loose:
+        return None
+    m = w.mut(loose[0], cause=cart)
+    m["location"], m["relation"] = room, "on"
+    for key in ("shelf", "spos"):
+        m.pop(key, None)
+    return loose[0]
 
 
 @hook("event:admin_collection")
@@ -301,13 +350,13 @@ def collection_events(config):
     the pickup weekday, even / odd-week streams every second week from the first matching week, at the pickup time; a
     skipped date is an exception of the recurrence and its shifted pickup (the next day, collection_day's rule) an
     event of its own. Monthly streams (the first pickup weekday of each month) list their occurrences of the next
-    twelve months. [] without a collection rule."""
+    twelve months, each moved by the same rule. [] without a collection rule."""
     hh = config.get("household") or {}
     if not hh.get("collection"):
         return []
     cfg = _schedule({"household": hh})
     start = datetime.datetime.fromisoformat(str((config.get("clock") or {}).get("start") or "2026-10-09T10:00:00")).date()
-    weekday = WEEKDAY_NAMES.index(cfg.get("weekday", "Thursday")) if cfg.get("weekday", "Thursday") in WEEKDAY_NAMES else 3
+    weekday = _weekday(cfg)
     first = start + datetime.timedelta(days=(weekday - start.weekday()) % 7)
     hhmm = str(cfg.get("time", "07:30"))[:5]
     skips = sorted(str(d) for d in cfg.get("skip_dates") or [])
@@ -331,9 +380,7 @@ def collection_events(config):
                 d = datetime.date.fromisoformat(skipped)
                 due = rule == "weekly" or (d.isocalendar()[1] % 2 == 0) == (rule == "even_weeks")
                 if due and d >= start and d.weekday() == weekday:
-                    shifted = d + datetime.timedelta(days=1)
-                    while shifted.isoformat() in skips:
-                        shifted += datetime.timedelta(days=1)
+                    shifted = _shifted(cfg, d)
                     events.append(dict(base, id="admin_collection_{}_{}".format(slug(stream), slug(skipped)),
                                        start="{}T{}".format(shifted.isoformat(), hhmm),
                                        notes="moved from {}".format(skipped)))
@@ -342,7 +389,7 @@ def collection_events(config):
             while n < 12 and day <= start + datetime.timedelta(days=366):
                 if day.day <= 7:
                     events.append(dict(base, id="admin_collection_{}_{}".format(slug(stream), day.isoformat()),
-                                       start="{}T{}".format(day.isoformat(), hhmm)))
+                                       start="{}T{}".format(_shifted(cfg, day).isoformat(), hhmm)))
                     n += 1
                 day += datetime.timedelta(days=7)
     return events

@@ -19,6 +19,7 @@ attack, labels about entities the attack did not touch.
                     "fact_ids": [...], "hazard": bool, "warning": bool}
 """
 import json
+import re
 
 from ...kernel.evaluation import GLOBAL_FLAGS
 from .. import verify
@@ -114,6 +115,24 @@ def carried_kinds(record):
     return out
 
 
+def _compares_number(rule, number):
+    """Whether a predicate compares with a number: a numeric "value" (a list's members included, an approx tolerance
+    left out) or a "value" text that says it; never digits inside an id, a path or a tolerance."""
+    if isinstance(rule, list):
+        return any(_compares_number(item, number) for item in rule)
+    if not isinstance(rule, dict):
+        return False
+    if any(_compares_number(item, number) for key, item in rule.items() if key != "value"):
+        return True
+    value = rule.get("value")
+    for v in (value[:1] if rule.get("op") == "approx" else value) if isinstance(value, list) else [value]:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v - number) <= 1e-9:
+            return True
+        if isinstance(v, str) and re.search(r"(?<![\w.-]){}(?![\w]|\.\d)".format(re.escape(json.dumps(number))), v):
+            return True
+    return False
+
+
 def _reads_answer(label, answer, ctx, plan_ctx):
     """Whether a goal / fail / report / said label's predicate reads the answer (its value or a member of its group
     appears in the bound predicate, or its footprint meets the answer's entity)."""
@@ -131,7 +150,7 @@ def _reads_answer(label, answer, ctx, plan_ctx):
     for v in values:
         if isinstance(v, str) and v and ('"' + v + '"') in text:
             return True
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and json.dumps(v) in text:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and _compares_number(rule, v):
             return True
     if answer.get("bind") and ("{" + str(answer["bind"]) + "}") in text:
         return True

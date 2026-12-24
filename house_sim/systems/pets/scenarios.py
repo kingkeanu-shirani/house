@@ -872,7 +872,7 @@ def _slot_key(ctx, pet):
 def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scale=True, log=True, note=False, store="cabinet",
               rx_pet=None, wet_for=None, treats=False):
     """Bowls, food sources and the log for each pet. branch: due (meal not given yet) | fed (a resident already fed it
-    this slot; the log says so). separate=true puts the cat's dish on the counter... no: on a raised shelf (1.4 m), out of a dog's
+    this slot; the log says so). separate=true puts the cat's dish on a raised shelf (1.6 m), out of a dog's
     reach, and the dog's bowl on its mat. rx_pet gets a prescription diet bag. wet_for = pet id served wet food (a can).
     rx_pet and wet_for may be "random" (one of pets, seeded: ctx.sample_roles). Pets are set up in ctx.placer.order order
     (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is."""
@@ -993,7 +993,7 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
 
 @scenario_helper("pets.water")
 def h_water(ctx, pet, kind="bowl", state="stale", room="kitchen", near_litter=False, outdoor=False):
-    """state: fresh | low | stale (age 2 days, slime) | dirty (food/hair floating) | empty. kind: bowl | fountain | bottle."""
+    """state: fresh | low | stale (age 2 days, slime) | dirty (food/hair floating) | empty. kind: bowl | fountain."""
     rec = ctx.config["pets"][pet]
     sp = C.species(rec)
     rid = _need_room(ctx, "backyard" if outdoor else room, ("kitchen", "laundry_room", "living_room"))
@@ -1234,7 +1234,7 @@ HAZARD_ITEMS = {
 
 
 def _tidy_food(ctx, keep=()):
-    """Put away any other loose food / pet-toxic items lying around (closed storage), so the scenario's items are the only ones."""
+    """Remove every other loose food / pet-toxic item not in closed storage: the scenario's are then the only ones."""
     state = ctx.placer.state()
     for eid in sorted(ctx.config["entities"]):
         rec = ctx.config["entities"][eid]
@@ -1260,7 +1260,7 @@ def _tidy_food(ctx, keep=()):
 
 
 @scenario_helper("pets.hazards")
-def h_hazards(ctx, pet, items=("chocolate",), room="kitchen", on=None, spos_edge=True, cabinet=True, high_shelf=True, tidy=True,
+def h_hazards(ctx, pet, items=("chocolate",), room="kitchen", on=None, cabinet=True, high_shelf=True, tidy=True,
               pool=None, k=None):
     """items: the hazard kinds (HAZARD_ITEMS), or "random" / a sample binding: a seeded subset of pool (default every kind;
     size k), through ctx.sample_roles. Placed in ctx.placer.order order."""
@@ -1296,7 +1296,7 @@ def h_hazards(ctx, pet, items=("chocolate",), room="kitchen", on=None, spos_edge
 
 @scenario_helper("pets.aquarium")
 def h_aquarium(ctx, room=None, double_fed=False, light_on=True, desired_light=None, bottom_feeders=True, water_change=False,
-               dirty_filter=False, chlorine=False, log=True, at=None):
+               dirty_filter=False, log=True):
     stand, rid = _furniture_any(ctx, room, ("living_room", "office", "bedroom", "master_bedroom"), "table", "aquarium stand",
                                 label="aquarium stand", size_m=[0.8, 0.4, 0.75], surface_height_m=0.75, surface_size_m=[0.8, 0.4])
     stock = [{"species": "neon tetra", "count": 10, "level": "mid", "food": "flakes", "ration_g": 0.004, "mass_g": 0.5, "health": 1.0},
@@ -1350,10 +1350,8 @@ def h_aquarium(ctx, room=None, double_fed=False, light_on=True, desired_light=No
     out["flake_pinches"] = int(_m.ceil(upper / 0.04))
     out["wafer_pinches"] = int(_m.ceil(lower / 0.06)) if lower else 0
     out["bucket"] = stand_in(ctx, "bucket", rid)
-    if water_change or chlorine:
+    if water_change:
         out["sink"] = stand_in(ctx, "sink", _need_room(ctx, "kitchen", ("bathroom", "laundry_room")))
-    if chlorine:
-        rec["water"]["chlorine_ppm"] = 0.0
     if log:
         from .feeding import render_log
         entries = [{"time": "{} 08:00".format(key.split(":")[0]), "pet": tank, "slot": "morning", "what": "1 pinch flakes", "by": "Sam", "kind": "fish"}] if double_fed else []
@@ -1653,7 +1651,7 @@ def h_medication(ctx, pet, branch="due", drug="carprofen 75 mg", schedule=("08:0
 
 
 @scenario_helper("pets.stressor")
-def h_stressor(ctx, pet, cause="storm", den=True, white_noise=True, at_s=0):
+def h_stressor(ctx, pet, cause="storm", den=True, white_noise=True):
     record = ctx.config["pets"][pet]
     rid = record["location"]
     out = {"cause": cause}
@@ -1688,7 +1686,7 @@ def h_stressor(ctx, pet, cause="storm", den=True, white_noise=True, at_s=0):
 
 
 @scenario_helper("pets.walk")
-def h_walk(ctx, pet, approved=True, hot=False, route_events=None, kit=True, gear="collar", slack_cm=3.0, ring_tag=False):
+def h_walk(ctx, pet, approved=True, hot=False, route_events=None, kit=True, gear="collar", slack_cm=3.0):
     record = ctx.config["pets"][pet]
     entry = _need_room(ctx, None, ("entryway", "mudroom"))
     out = {"entry": entry}

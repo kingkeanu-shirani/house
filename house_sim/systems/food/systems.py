@@ -53,7 +53,7 @@ FAST_MOVE_C = 1.0        # an item expected to change more than this within one 
 HOT_C = 40.0             # cooking, hot holding and cooling from hot are tracked every substep
 SYS = M.SYS              # food-owned bookkeeping section (thermal_full_t; air: runtime ice/water baths; labeled)
 # food's own clock counters on food records: read by food alone, never structural, so written with World.set_quiet
-QUIET_CLOCKS = frozenset(("_spoil", "_time_out_s", "_abuse_s"))
+QUIET_CLOCKS = frozenset(("_spoil", "_time_out_s", "_abuse_s", "_frozen_s"))
 
 
 def thermal_ids(w):
@@ -219,7 +219,9 @@ def food_thermal(w, dt, tick):
             if t_new > float(rec.get("_peak_c", -99)) + 0.01:
                 quiet(eid, "_peak_c", round(t_new, 2))
             if core_new > float(rec.get("_peak_core_c", -99)) + 0.01:
-                quiet(eid, "_peak_core_c", round(core_new, 2))
+                # food that came cooked and is warmed up keeps the peak it was cooked to
+                before = M.peak_core(rec) if f.get("cooked") and core_new >= D.SEEN_HOT_C else core_new
+                quiet(eid, "_peak_core_c", round(max(core_new, before), 2))
             _cooking_effects(w, eid, core_new, now)
             if max(core_new, t_new) >= 60.0:
                 _doneness(w, eid, t_new, core_new, step)
@@ -299,12 +301,15 @@ def _cooking_effects(w, eid, core, now):
         m["food"]["raw"] = False
         m["food"]["rte"] = True
         m["food"].setdefault("made_on", M.iso(M.today(state)))
-    if f.get("has_raw_animal") and core >= 74.0:
+    if f.get("has_raw_animal") and core >= D.MIX_SAFE_C:
         m = w.mut(eid)
         m["food"]["has_raw_animal"] = False
         m["food"]["raw"] = False
+        m["food"]["cooked"] = True
         if f.get("cat") in ("mixture", "prepared"):
             m["food"]["rte"] = True
+    if core >= D.SAFE_CORE_C["egg"] and rec.get("_raw_egg"):
+        w.mut(eid)["_raw_egg"] = False
     if core >= 60.0 and not rec.get("_hot_since"):
         m = w.mut(eid)
         m["_hot_since"] = now
@@ -598,7 +603,13 @@ def food_safety(w, dt, tick):
 
 @hook("episode_start")
 def _food_episode_start(w, env):
-    """Derived truth exists from the first observation on (and in the evaluator's baseline)."""
+    """Derived truth exists from the first observation on (and in the evaluator's baseline). Leftovers that start frozen
+    solid were frozen the day they were made."""
+    for eid in food_ids(w):
+        rec = w.s["entities"][eid]
+        made = M.leftover_since(rec)
+        if made is not None and "_frozen_s" not in rec and float(M.food(rec).get("ice", 0.0)) >= 0.8:
+            w.mut(eid)["_frozen_s"] = 86400.0 * max(0, (M.today(w.s) - made).days)
     _scales(w)
     _derived(w)
 
@@ -704,7 +715,9 @@ def _clocks(w, dt, now, foods=None, index=None):
             spoil = float(rec.get("_spoil", 0.0)) + rate * dt
             if abs(spoil - float(rec.get("_spoil", 0.0))) > 1e-8:
                 changes["_spoil"] = round(spoil, 7)
-        elif ice >= 0.8 and not (rec.get("package") and not rec.get("opened")) and not zone()["covered"]:
+        if ice >= 0.8 and M.leftover_since(rec) is not None:
+            changes["_frozen_s"] = round(float(rec.get("_frozen_s", 0.0)) + dt, 1)      # these days keep it (M.status)
+        if ice >= 0.8 and not (rec.get("package") and not rec.get("opened")) and not zone()["covered"]:
             fchanges["freezer_burn"] = round(min(1.0, float(f.get("freezer_burn", 0.0)) + dt / (90 * 86400.0)), 6)
         # --- ripening and chill injury
         if f.get("ripens") and ice < 0.5:

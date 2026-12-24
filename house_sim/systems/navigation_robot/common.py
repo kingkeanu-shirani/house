@@ -822,13 +822,6 @@ def agents_in_room(state, rid):
     return out
 
 
-class _W:
-    """Minimal read-only world facade for helpers that only read state."""
-
-    def __init__(self, state):
-        self.s = state
-
-
 def distance_m(a, b):
     return CELL * math.hypot(a[0] - b[0], a[1] - b[1])
 

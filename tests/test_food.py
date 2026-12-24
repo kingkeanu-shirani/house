@@ -410,8 +410,10 @@ class Batter(unittest.TestCase):
         env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
         r.do("knead", target=b["dough"], minutes=8)
         self.assertTrue(food(env, b["dough"])["windowpane"])
-        env2, b2, r2 = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
-        r2.do("knead", target=b2["dough"], minutes=8, added_flour_g=120)
+        env2, b2, r2 = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"},
+                              {"op": "spawn", "var": "flour", "type": "bread_flour", "on": "{counter}",
+                               "props": {"open": True}}])
+        r2.do("knead", target=b2["dough"], minutes=8, added_flour_g=120, flour=b2["flour"])
         f = food(env2, b2["dough"])
         self.assertFalse(f["windowpane"])
         self.assertEqual(f.get("texture"), "dry and stiff")
@@ -1610,14 +1612,15 @@ class RecipesAndLabels(unittest.TestCase):
 
     def test_recipe_check_order_and_buttermilk_substitute(self):
         from house_sim.systems.food import model as M
-        state = {"entities": {"bowl": {"_mix_log": [{"op": "add", "kind": "all_purpose_flour", "g": 190}, {"op": "add", "kind": "baking_soda", "g": 5},
-                                                    {"op": "add", "kind": "milk", "g": 282}, {"op": "add", "kind": "lemon_juice", "g": 18}]}}}
-        res = M.recipe_check(state, "bowl", self.RECIPE)
+
+        def bowl(*added):
+            ents = {k: {"location": "bowl", "relation": "in", "food": {"kind": k, "qty_g": g}} for k, g in added}
+            return {"entities": dict(ents, bowl={"_mix_log": [{"op": "add", "kind": k, "g": g} for k, g in added]})}
+        flour, soda = ("all_purpose_flour", 190), ("baking_soda", 5)
+        res = M.recipe_check(bowl(flour, soda, ("milk", 282), ("lemon_juice", 18)), "bowl", self.RECIPE)
         self.assertTrue(res["ok"])
         self.assertEqual(res["substituted"], ["buttermilk"])
-        state["entities"]["bowl"]["_mix_log"] = [{"op": "add", "kind": "milk", "g": 300}, {"op": "add", "kind": "all_purpose_flour", "g": 190},
-                                                 {"op": "add", "kind": "baking_soda", "g": 5}]
-        res = M.recipe_check(state, "bowl", self.RECIPE)
+        res = M.recipe_check(bowl(("milk", 300), flour, soda), "bowl", self.RECIPE)
         self.assertFalse(res["ok"])
 
     def test_label_parse_flags_ambiguous_dates_and_wrong_contents(self):
@@ -2463,8 +2466,10 @@ class TierOneBody(unittest.TestCase):
     """The robot body (kernel v3.0): typed faults, soiled grippers, commanded durations, quiet mode."""
 
     def test_kneading_by_hand_soils_both_grippers(self):
-        env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
-        r.do("knead", target=b["dough"], minutes=8, added_flour_g=20)
+        env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"},
+                           {"op": "spawn", "var": "flour", "type": "bread_flour", "on": "{counter}",
+                            "props": {"open": True}}])
+        r.do("knead", target=b["dough"], minutes=8, added_flour_g=20, flour=b["flour"])
         soil = env.world.s["robot"]["hand_soil"]
         for hand in ("left", "right"):
             self.assertGreaterEqual(soil[hand]["food"], 0.3)
@@ -2617,9 +2622,9 @@ class TierOneSweep(unittest.TestCase):
     """Notices, dialogue routes, idle probes and generation-2 houses (kernel v3.1)."""
 
     def test_a_spraying_can_is_heard_as_a_hiss(self):
-        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}",
-                            "props": {"_agitated_until": 600.0}}], notices=True)
+        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}"}], notices=True)
         r.skill("fetch", obj=b["soda"])
+        env.world.mut(b["soda"])["_shaken_s"] = env.world.s["time_s"]
         r.do("open", target=b["soda"])
         kinds = [n["kind"] for n in env.world.s["notices"]]
         self.assertIn("hiss", kinds)

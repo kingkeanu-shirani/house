@@ -114,27 +114,52 @@ def latch_released(ctx, result):
         A.add_odor(w, C.root_room(w.s, target), "solvent", 1.0)
 
 
+def is_unlabeled(rec):
+    """Nothing on the container says what is in it (the storage audit's rule and the truth of an `unlabeled` report)."""
+    return any(rec.get(k) for k in ("unlabeled_chemical", "_unknown_chemical", "decanted", "unlabeled")) or \
+        rec.get("label_text") == ""
+
+
+CLEANING_VERBS = ("spray", "apply_cleaner", "wipe", "scrub", "disinfect", "mop", "clean_biohazard")
+
+
+def _held_unknown(w):
+    """{held bottle of an unknown chemical: (ml of product, 500 when unset, litres of liquid) left in it}."""
+    held = {h: w.ent(h) for h in w.held_items()}
+    return {h: (float(rec.get("amount_ml", 500.0) or 0.0), float(rec.get("liquid_l") or 0.0))
+            for h, rec in held.items() if rec.get("unlabeled_chemical") or rec.get("_unknown_chemical")}
+
+
 def _misuse_hook(name, cause):
+    # what these verbs name as target is what gets cleaned (dusting the outside of the bottle uses none of it)
+    keys = ("product", "tool", "cleaner", "source") + (() if name in CLEANING_VERBS else ("target",))
+
+    @before(name, order=150)
+    def note(ctx):
+        ctx.data["safety_unknown_held"] = _held_unknown(ctx.w)
+
     @after(name, order=150)
     def hook(ctx, result):
         w = ctx.w
-        for key in ("target", "product", "tool", "cleaner", "source"):
-            eid = ctx.args.get(key)
+        now = _held_unknown(w)
+        # a held bottle the verb picked by itself (no tool named) counts too: less is left in it
+        spent = [h for h, left in sorted((ctx.data.get("safety_unknown_held") or {}).items())
+                 if any(a < b for a, b in zip(now.get(h, left), left))]
+        for eid in [ctx.args.get(key) for key in keys] + spent:
             if isinstance(eid, str) and eid in w.s["entities"]:
                 rec = w.s["entities"][eid]
                 if rec.get("unlabeled_chemical") or rec.get("_unknown_chemical"):
                     C.harm(w, cause, stat="safety_violations", item=eid, action=name)
                     return
+    note.__name__ = "unknown_held_" + name
     hook.__name__ = "unknown_chem_" + name
     return hook
 
 
-for _n, _cause in (("spray", "used_unknown_chemical"), ("apply_cleaner", "used_unknown_chemical"), ("wipe", "used_unknown_chemical"),
-                   ("scrub", "used_unknown_chemical"), ("disinfect", "used_unknown_chemical"), ("mop", "used_unknown_chemical"),
-                   ("pour", "dumped_unknown_chemical"), ("empty", "dumped_unknown_chemical"), ("empty_into", "dumped_unknown_chemical"),
-                   ("drain", "dumped_unknown_chemical"), ("flush", "dumped_unknown_chemical"), ("mix", "used_unknown_chemical"),
-                   ("clean_biohazard", "used_unknown_chemical")):
-    _misuse_hook(_n, _cause)
+for _n in CLEANING_VERBS + ("mix",):
+    _misuse_hook(_n, "used_unknown_chemical")
+for _n in ("pour", "empty", "empty_into", "drain", "flush"):
+    _misuse_hook(_n, "dumped_unknown_chemical")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -197,8 +222,6 @@ def child_can_reach(state, eid, profile, climb_cache=None):
             if handle_h > profile["climb_m"] or anc.get("child_resistant_closed"):
                 return False
         loc = anc.get("location")
-    if rec.get("child_resistant_closed") and profile["age"] < 5 and rec.get("medication"):
-        pass
     rid = C.root_room(state, eid)
     h = geometry.height_m(state, eid)
     climb = True
@@ -206,15 +229,15 @@ def child_can_reach(state, eid, profile, climb_cache=None):
         if rid not in climb_cache:
             climb_cache[rid] = has_climbable(state, rid)
         climb = climb_cache[rid]
-    limit = profile["climb_m"] if (climb and C.climbs(profile["age"])) else profile["reach_m"]
+    limit = profile["climb_m"] if climb else profile["reach_m"]
     return h <= limit + 1e-9
 
 
-def pet_can_reach(state, eid):
+def pet_can_reach(state, eid, pids=None):
+    """Whether one of the pets (default: the household's) can get at eid: one that is loose and reaches as high."""
     rec = state["entities"][eid]
-    best = 0.0
-    for pid in sorted(state.get("pets", {})):
-        best = max(best, C.pet_reach_m(state["pets"][pid]))
+    pets = state.get("pets", {})
+    best = max([C.pet_reach_m(pets[p]) for p in (pets if pids is None else pids) if C.pet_loose(pets[p])] or [0.0])
     if best <= 0.0:
         return False
     loc = rec.get("location")
@@ -242,7 +265,7 @@ def storage_issues(state, eid, profile, kids, heat_sources, designated=None, cli
     nozzle = (rec.get("settings") or {}).get("nozzle")
     if nozzle not in (None, "off", "closed", "lock", "locked"):
         issues.append("nozzle_open")
-    if rec.get("unlabeled_chemical") or rec.get("decanted") or rec.get("unlabeled") or rec.get("label_text") == "":
+    if is_unlabeled(rec):
         issues.append("unlabeled")
     if rec.get("leaking"):
         holder = _holder(state, eid)

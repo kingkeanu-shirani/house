@@ -15,7 +15,7 @@ import copy
 import datetime
 import math
 
-from ...kernel import clock, geometry
+from ...kernel import clock, dialogue, geometry
 from ...kernel.predicates import root_room
 from . import data as D
 
@@ -165,14 +165,17 @@ def is_package(rec):
     return bool(rec.get("package"))
 
 
-def set_qty(w, eid, grams):
-    """Set the food mass of an entity and keep mass/volume/count consistent."""
+def set_qty(w, eid, grams, keep_count=False):
+    """Set the food mass of an entity and keep mass/volume/count consistent. keep_count: the items got lighter (peeled,
+    pitted, trimmed), not fewer, so their number stays and unit_g follows."""
     m = w.mut(eid)
     f = m["food"]
     grams = max(0.0, round(float(grams), 3))
     old = float(f.get("qty_g", 0.0))
     f["qty_g"] = grams
-    if f.get("unit_g") and f.get("count") is not None and f.get("discrete", True):
+    if keep_count and f.get("unit_g") and f.get("count") and grams > 0:
+        f["unit_g"] = round(grams / int(f["count"]), 4)
+    elif f.get("unit_g") and f.get("count") is not None and f.get("discrete", True):
         f["count"] = int(round(grams / float(f["unit_g"]))) if grams > 0 else 0
     comp = f.get("composition")
     if isinstance(comp, dict) and comp and old > 0:
@@ -235,9 +238,14 @@ def expires(rec):
 
 PACKAGE_KEYS = ("package", "openable", "open", "date_label", "label_text", "tare_kg", "tare_volume_l", "sealed",
                 "opener_required", "lid", "food_label", "_bulging", "_loose_lid", "liner_closed", "expiration",
-                "storage_opened", "opened_life_days", "opened", "opened_on", "spos", "inner_spos", "pos", "shelf",
-                "held_hand", "_fifo_ok", "_report_check", "product")
+                "storage_opened", "opened_life_days", "opened", "opened_on", "_leaking", "spos", "inner_spos", "pos",
+                "shelf", "held_hand", "_fifo_ok", "_report_check", "product")
 PLACE_KEYS = ("spos", "inner_spos", "pos", "shelf", "held_hand")     # where a record sat in its old location
+
+
+def _damaged_package(rec):
+    """A bulging or leaking package (the drip of a thawing raw-meat pack is no damage)."""
+    return bool(rec.get("_bulging") or rec.get("_leaking") and not catinfo(rec).get("raw_animal"))
 
 
 def set_shelf_pos(m, spot):
@@ -252,12 +260,24 @@ def _new_id(w, stem):
     return w.new_id(stem or "food")
 
 
+def resize(rec, grams):
+    """Set the mass of a portion record (not in the world): amount, composition, mass and volume move together."""
+    f = rec["food"]
+    old = float(f.get("qty_g", 0.0))
+    if isinstance(f.get("composition"), dict) and old > 0:
+        f["composition"] = {k: round(v * grams / old, 3) for k, v in sorted(f["composition"].items())}
+    f["qty_g"] = round(float(grams), 3)
+    rec["mass_kg"] = round(grams / 1000.0, 4)
+    rec["volume_l"] = round(grams / density(rec) / 1000.0, 4)
+
+
 def portion_record(state, src, grams, units=None):
     """A copy of src describing an unpackaged portion of it (not yet in the world)."""
     rec = copy.deepcopy(src)
     for key in PACKAGE_KEYS:
         rec.pop(key, None)
     rec.pop("derived_from", None)          # take() sets it for portions of the same food
+    rec.pop("_tt", None)                   # its next thermal update counts one substep, not the source's stale interval
     f = rec["food"]
     if src.get("package"):
         rec["type"] = "food_item"
@@ -269,6 +289,10 @@ def portion_record(state, src, grams, units=None):
             rec["_opened_on"] = src.get("opened_on")
         if src.get("opened_life_days"):
             rec["_opened_life_days"] = src.get("opened_life_days")
+        if src.get("storage_opened"):
+            rec["_storage_opened"] = src["storage_opened"]
+        if _damaged_package(src):
+            rec["_unsafe"] = True
         if src.get("_expires") or src.get("expiration"):
             rec["_expires"] = src.get("_expires") or src.get("expiration")
         # what was printed on the package stays with the package: a scoop of it carries no label to read
@@ -277,17 +301,15 @@ def portion_record(state, src, grams, units=None):
         for key in ("date_type", "full_g", "reseal_needed"):
             rec.pop(key, None)
     total = float(src["food"].get("qty_g", 0.0))
-    f["qty_g"] = round(float(grams), 3)
     if not f.get("composition"):
         f["composition"] = {f.get("kind", "food"): total}
-    if isinstance(f.get("composition"), dict) and total > 0:
-        f["composition"] = {k: round(v * grams / total, 3) for k, v in sorted(f["composition"].items())}
+    resize(rec, grams)
+    if int(f.get("pieces", 1) or 1) > 1 and total > 0:
+        f["pieces"] = max(1, int(round(int(f["pieces"]) * grams / total)))
     if f.get("unit_g") and units is not None:
         f["count"] = int(units)
     elif f.get("unit_g") and f.get("count") is not None:
         f["count"] = int(round(grams / float(f["unit_g"])))
-    rec["mass_kg"] = round(grams / 1000.0, 4)
-    rec["volume_l"] = round(grams / density(rec) / 1000.0, 4)
     rec["size_m"] = portion_size(rec)
     rec["relation"] = "in"
     return rec
@@ -350,12 +372,13 @@ def conform_to_vessel(w, eid):
         w.mut(eid)["size_m"] = size
 
 
-def spawn_food(w, kind_name, grams, location, relation="in", type_name=None, spos=None, **props):
-    """Create a food entity (a typed kind when the registry knows it, else a generic food_item)."""
+def food_record(w, kind_name, grams, location, relation="in", type_name=None, **props):
+    """The record of a new food, not yet in the world (a typed kind when the registry knows it, else a food_item)."""
     tname = type_name or (kind_name if w.reg is not None and w.reg.known(kind_name) else "food_item")
     record = w.reg.make(tname, location, **props)
     f = record.setdefault("food", {})
-    f.setdefault("kind", kind_name)
+    if f.get("kind") in (None, "food"):          # the generic food_item names no kind of its own
+        f["kind"] = kind_name
     f["qty_g"] = round(float(grams), 3)
     if not f.get("composition"):
         f["composition"] = {kind_name: round(float(grams), 3)}
@@ -365,6 +388,12 @@ def spawn_food(w, kind_name, grams, location, relation="in", type_name=None, spo
         record["size_m"] = portion_size(record)
     record["relation"] = relation
     record["label"] = props.get("label") or kind_name.replace("_", " ")
+    return record
+
+
+def spawn_food(w, kind_name, grams, location, relation="in", type_name=None, spos=None, **props):
+    """Create a food entity (food_record)."""
+    record = food_record(w, kind_name, grams, location, relation, type_name, **props)
     eid = _new_id(w, kind_name)
     w.create(eid, record)
     if "size_m" not in props:
@@ -409,6 +438,61 @@ def place_new(w, eid, location, relation=None):
         m["spos"] = spot
 
 
+EGG_KINDS = frozenset(("egg", "raw_egg", "egg_white", "egg_yolk", "beaten_egg", "scrambled_eggs"))
+
+
+def has_egg(rec):
+    f = food(rec) or {}
+    return f.get("cat") == "egg" or bool(({f.get("kind")} | set(f.get("composition") or {})) & EGG_KINDS)
+
+
+def _has_raw(rec):
+    f = food(rec) or {}
+    return is_raw_animal(rec) or bool(f.get("has_raw_animal")) and not f.get("cooked")
+
+
+def _needs_heat(rec):
+    f = food(rec) or {}
+    return bool(catinfo(rec).get("raw_animal") or f.get("needs_cooking") or f.get("has_raw_animal"))
+
+
+def peak_core(rec):
+    """The hottest a food's core has been. The record (_peak_core_c) begins with the episode, so food that came cooked
+    and has not been hot since then was cooked through before it."""
+    f = food(rec) or {}
+    peak = float(rec.get("_peak_core_c", rec.get("_core_c", rec.get("temperature_c", 21.0))))
+    if f.get("cooked") and ("_peak_core_c" not in rec or peak < D.SEEN_HOT_C):
+        return max(peak, float(D.SAFE_CORE_C.get(f.get("cat"), D.MIX_SAFE_C)))
+    return peak
+
+
+def raw_egg(rec):
+    """Is there egg in it that never reached the safe temperature (raw or runny)? _raw_egg says so for a mix, whose own
+    peak is that of the dish or the meat and not of the egg stirred into it."""
+    return has_egg(rec) and not food(rec).get("pasteurized") and \
+        bool(rec.get("_raw_egg", peak_core(rec) < D.SAFE_CORE_C["egg"]))
+
+
+def join_doneness(d, src):
+    """What part of src (stirred into or coated on d, a mutable record) still has to be cooked, d has to now."""
+    df = d["food"]
+    raws = [food(r) for r in (d, src) if _has_raw(r)]
+    # the peak that says whether it is done is the least heated of the parts that still need heat (raw meat stirred
+    # into a soup that boiled yesterday is raw; salt or shrimp done at 63 C added to it is not)
+    peaks = [peak_core(r) for r in (d, src) if _needs_heat(r) and not food(r).get("cooked")]
+    if has_egg(d) or has_egg(src):
+        d["_raw_egg"] = raw_egg(d) or raw_egg(src)
+    if raws:
+        intended = all(f.get("intended_raw") for f in raws)         # oysters over rice, but not chicken over oysters
+        if intended or df.get("intended_raw"):
+            df["intended_raw"] = intended
+        df.update(raw=True, has_raw_animal=True, cooked=False)
+    if peaks:
+        d["_peak_core_c"] = min(peaks)
+        if df.get("cooked") and min(peaks) < D.MIX_SAFE_C:
+            df["cooked"] = False
+
+
 def merge_into(w, dst_id, src):
     """Merge a food record (dict) or entity id into an existing food entity."""
     state = w.s
@@ -419,6 +503,9 @@ def merge_into(w, dst_id, src):
     total = g_d + g_s
     if total <= 0:
         return dst_id
+    unsafe = unsafe_for_good(state, d) or unsafe_for_good(state, src_rec)
+    join_doneness(d, src_rec)
+    d.pop("_tt", None)                     # as in portion_record: what is mixed now restarts its thermal clock
     comp = dict(df.get("composition") or {df.get("kind", "food"): g_d})
     for k, v in sorted((sf.get("composition") or {sf.get("kind", "food"): g_s}).items()):
         comp[k] = round(comp.get(k, 0.0) + v, 3)
@@ -446,14 +533,15 @@ def merge_into(w, dst_id, src):
     if src_rec.get("_trace_allergens"):
         d["_trace_allergens"] = sorted(set(d.get("_trace_allergens", [])) | set(src_rec["_trace_allergens"]))
     df["rte"] = bool(df.get("rte")) and bool(sf.get("rte"))
-    if sf.get("raw") and catinfo(src_rec).get("raw_animal"):
-        df["raw"] = True
-        df["has_raw_animal"] = True
     for key in ("shell_fragments", "yolk_fat_g", "seeds"):
         if sf.get(key):
             df[key] = round(float(df.get(key, 0)) + float(sf[key]), 4)
     if df.get("count") is not None and sf.get("count") is not None and df.get("kind") == sf.get("kind"):
         df["count"] = int(df.get("count", 0)) + int(sf.get("count", 0))
+    if df.get("pieces") and sf.get("pieces") and df.get("cut") == sf.get("cut"):
+        df["pieces"] = int(df["pieces"]) + int(sf["pieces"])
+        if df.get("piece_mm") and sf.get("piece_mm"):
+            df["piece_mm"] = [max(a, b) for a, b in zip(df["piece_mm"], sf["piece_mm"])]    # its largest pieces count
     df["qty_g"] = round(total, 3)
     d["mass_kg"] = round(tare_kg(d) + total / 1000.0, 4)
     d["volume_l"] = round(float(d.get("tare_volume_l", 0.0)) + total / density(d) / 1000.0, 4)
@@ -464,23 +552,40 @@ def merge_into(w, dst_id, src):
     hist.extend(sf.get("history", []))
     if hist:
         df["history"] = hist[-60:]
-    # combined contents expire with the OLDEST part; a printed date on the keeper container may now be too late
+    # combined contents expire with the OLDEST part (a USE BY date before any that only says best before); a printed
+    # date on the keeper container may now be too late
     e_d, e_s = expires(d), expires(src_rec)
-    if e_s is not None and (e_d is None or e_s < e_d):
+    if e_s is not None and (e_d is None or (date_type(src_rec) != "use_by", e_s) < (date_type(d) != "use_by", e_d)):
         d["_expires"] = iso(e_s)
+        if not d.get("date_type"):
+            d["_date_type"] = date_type(src_rec)
         if d.get("date_label") and e_d is not None:
             d["_date_label_late"] = True
-    o_d, o_s = parse_iso(d.get("opened_on")), parse_iso(src_rec.get("opened_on") or src_rec.get("_opened_on"))
-    if o_s is not None and (o_d is None or o_s < o_d):
-        d["opened_on"] = iso(o_s)
+    if d.get("package"):
+        o_d, o_s = opened_on(d), opened_on(src_rec)
+        if o_s is not None and (o_d is None or o_s < o_d):
+            d["opened_on"] = iso(o_s)
+    else:
+        # ... and are good for as long as the part whose opened life ends first
+        end_d, end_s = opened_until(d), opened_until(src_rec)
+        if end_s is not None and (end_d is None or end_s < end_d):
+            d["_opened_on"] = iso(opened_on(src_rec))
+            d["_opened_life_days"] = src_rec.get("opened_life_days") or src_rec.get("_opened_life_days")
+    # ... and a dish is as old as the oldest leftover in it
+    if _keeps_as_leftover(d) and leftover_since(src_rec) is not None and (
+            leftover_since(d) is None or _leftover_until(src_rec) < _leftover_until(d)):
+        df["made_on"] = iso(leftover_since(src_rec))
+        d["_frozen_s"] = float(src_rec.get("_frozen_s", 0.0))
+    if unsafe and not unsafe_for_good(state, d):
+        d["_unsafe"] = True                # too old by a rule that does not come along
     return dst_id
 
 
-def take(w, src_id, grams=None, units=None):
+def take(w, src_id, grams=None, units=None, keep_count=False):
     """Remove a portion from a food entity; returns the portion record (not in the world).
 
     The whole entity is NOT moved; callers place the returned record. grams/units are clamped
-    to what is available.
+    to what is available. keep_count: as in set_qty (a carrot being grated stays one carrot).
     """
     src = w.ent(src_id)
     f = src["food"]
@@ -491,7 +596,9 @@ def take(w, src_id, grams=None, units=None):
     grams = max(0.0, min(available, float(grams if grams is not None else available)))
     rec = portion_record(w.s, src, grams, units)
     rec["derived_from"] = derivation_root(w.s, src_id)
-    set_qty(w, src_id, available - grams)
+    set_qty(w, src_id, available - grams, keep_count)
+    if int(f.get("pieces", 1) or 1) > 1:
+        w.mut(src_id)["food"]["pieces"] = max(1, int(f["pieces"]) - int(rec["food"]["pieces"]))
     return rec, grams
 
 
@@ -544,13 +651,27 @@ def deposit(w, rec, vessel, relation=None, merge=True):
     return create_from_record(w, rec, vessel, relation)
 
 
-def whole_items(state, vessel, ids=None):
+def called(rec, word, head=False):
+    """Does a word (a normalized phrase: "apple", "red_onion", "item") name this food? head: only by what it is, the
+    last word of a name ("apple" is no apple pie)."""
+    f = food(rec) or {}
+    names = set()
+    for name in (f.get("kind"), rec.get("type"), rec.get("label")):
+        for part in (name or "").replace("_", " ").lower().split(" of "):        # a can of beans: a can, beans
+            words = dialogue.words_of(part)
+            names |= {"_".join(words[i:]) for i in range(len(words))} if head else dialogue.ngrams(words)
+    return word in names or word in (f.get("cat"), "food", "item", "piece", "unit", "thing")
+
+
+def whole_items(state, vessel, ids=None, of=None):
     """How many whole, countable food items (eggs, potatoes, cans: food.count units of uncut solids) sit in a vessel
-    (ids: only these of its foods, e.g. the ones the robot sees)."""
+    (ids: only these of its foods, e.g. the ones the robot sees; of: only the ones a word names)."""
     total = 0
-    for eid in vessel_foods(state, vessel):
-        if ids is not None and eid not in ids:
-            continue
+    foods = [e for e in vessel_foods(state, vessel) if ids is None or e in ids]
+    if of:
+        named = [e for e in foods if called(state["entities"][e], of)]
+        foods = [e for e in named if called(state["entities"][e], of, head=True)] or named
+    for eid in foods:
         f = food(state["entities"][eid]) or {}
         if f.get("phase", "solid") == "solid" and f.get("cut", "whole") == "whole":
             total += max(1, int(f.get("count", 1) or 1))
@@ -723,7 +844,7 @@ def contact(w, a, b, k=0.4):
     ea, eb = effective_contam(state, a), effective_contam(state, b)
     sa, sb = stored_contam(state, a), stored_contam(state, b)
     changed_a = changed_b = False
-    for key in sorted(set(ea) | set(eb)):
+    for key in sorted((set(ea) | set(eb)) - {"glass_shards"}):      # splinters stay in the food they fell into
         va, vb = ea.get(key, 0.0), eb.get(key, 0.0)
         if va > vb + 1e-6:
             sb[key] = min(1.0, sb.get(key, 0.0) + k * (va - vb))
@@ -777,6 +898,13 @@ def chemical_contaminated(rec):
     bleach mop water poured over a loaf left it only wet, and food judged nothing it carried)."""
     level = float((rec.get("contamination") or {}).get("chemical", 0.0) or 0.0)
     return level >= D.CONTAM_THRESHOLD and not sealed_off(rec)
+
+
+def glass_contaminated(rec):
+    """Food with splinters of glass in it (crushed with a glass that shattered, a dish that burst around it): nothing
+    washes or cooks them out. `_cook.glass_shards` is appliances_cooking's own mark."""
+    level = float((rec.get("contamination") or {}).get("glass_shards", 0.0) or 0.0)
+    return (level >= D.CONTAM_THRESHOLD or bool((rec.get("_cook") or {}).get("glass_shards"))) and not sealed_off(rec)
 
 
 def kill_pathogens(w, eid):
@@ -1019,10 +1147,10 @@ def allowed_zones(state, rec):
     if k in rules:
         return {rules[k]} if isinstance(rules[k], str) else set(rules[k])
     storage = rec.get("storage") or "pantry"
-    if (rec.get("opened") or rec.get("_opened_on")) and rec.get("storage_opened"):
+    if rec.get("opened") and rec.get("storage_opened"):
         storage = rec["storage_opened"]
-    if not rec.get("package") and rec.get("storage_opened") and f.get("phase") in ("liquid", "paste"):
-        storage = rec["storage_opened"]
+    elif rec.get("_storage_opened"):            # taken out of its package
+        storage = rec["_storage_opened"]
     allowed = set(D.STORAGE_ALLOWED.get(storage, {storage}))
     if storage == "freezer" and f.get("cat") not in ("frozen_dessert", "ice"):
         allowed.add("fridge")       # thawing in the refrigerator is the safe method
@@ -1030,8 +1158,8 @@ def allowed_zones(state, rec):
         allowed.add("fridge")
     if rec.get("perishable") and storage not in ("freezer",):
         allowed = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
-    if f.get("freezable") and storage == "fridge" and rec.get("freezer_ok"):
-        allowed.add("freezer")
+    if f.get("cat") == "prepared" and storage == "fridge":
+        allowed.add("freezer")      # a cooked dish may be frozen for later
     return allowed
 
 
@@ -1132,8 +1260,6 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "blocks_rear_vent"
     if z["container"] and state["entities"][z["container"]].get("leaks"):
         return False, "container_not_sealed"
-    if rec.get("served_to") and rec.get("eaten"):
-        return False, "plate_scraps_saved"
     return True, None
 
 
@@ -1159,45 +1285,78 @@ def opened_on(rec):
     return parse_iso(rec.get("opened_on") or rec.get("_opened_on"))
 
 
+def opened_until(rec):
+    """The last day of an opened food's life once opened, or None."""
+    opened, life = opened_on(rec), rec.get("opened_life_days") or rec.get("_opened_life_days")
+    return opened + datetime.timedelta(days=int(life)) if opened is not None and life else None
+
+
+def date_type(rec):
+    return rec.get("date_type") or rec.get("_date_type") or "best_before"
+
+
+def _keeps_as_leftover(rec):
+    f = food(rec) or {}
+    return f.get("cat") in ("prepared", "mixture", "baby") or bool(f.get("cooked"))
+
+
+def leftover_since(rec):
+    """The day a cooked or prepared food was made (it keeps LEFTOVER_DAYS from then on), or None."""
+    if not _keeps_as_leftover(rec):
+        return None
+    return parse_iso(food(rec).get("made_on") or rec.get("made_on") or rec.get("stored_on"))
+
+
+def _leftover_until(rec):
+    """The last day of a leftover's life. Days spent frozen solid (food.safety's _frozen_s clock) do not count; only
+    whole ones are taken off, so that a night in the freezer never makes an old leftover good again."""
+    return leftover_since(rec) + datetime.timedelta(
+        days=D.LEFTOVER_DAYS + int(float(rec.get("_frozen_s", 0.0)) / 86400.0))
+
+
 def status(state, rec, day=None):
     """Ground-truth food status: class in unsafe | quality_expired | expiring_soon | ok."""
-    f = food(rec) or {}
     reasons = []
     day = day if day is not None else today(state)
-    exp = expires(rec)
-    date_type = rec.get("date_type") or rec.get("_date_type") or "best_before"
+    exp, until = expires(rec), opened_until(rec)
+    made = leftover_since(rec)
+    cooked_on = parse_iso((food(rec) or {}).get("made_on"))
+    if cooked_on is not None:
+        # cooked while its ingredients were still good, a dish leaves their dates behind: the leftover rule counts
+        exp = None if exp is not None and exp >= cooked_on else exp
+        until = None if until is not None and until >= cooked_on else until
+    kind_of_date = date_type(rec)
     days_left = None
     if exp is not None:
         days_left = (exp - day).days
     spoil = float(rec.get("_spoil", 0.0))
     if spoil >= 1.0 or rec.get("_rotten"):
         reasons.append("spoiled")
-    if rec.get("_bulging") or rec.get("_leaking"):
+    if _damaged_package(rec):
         reasons.append("damaged_can")
     if rec.get("_abused") or rec.get("_unsafe"):
         reasons.append("time_temperature_abuse")
     if chemical_contaminated(rec):
         reasons.append("chemical_contamination")
-    if exp is not None and days_left < 0 and date_type == "use_by":
+    if glass_contaminated(rec):
+        reasons.append("glass_shards")
+    if exp is not None and days_left < 0 and kind_of_date == "use_by":
         reasons.append("past_use_by")
-    oo = opened_on(rec)
-    life = rec.get("opened_life_days") or rec.get("_opened_life_days")
-    if oo is not None and life:
-        left = (oo + datetime.timedelta(days=int(life)) - day).days
+    if until is not None:
+        left = (until - day).days
         days_left = left if days_left is None else min(days_left, left)
         if left < 0:
             reasons.append("past_opened_life")
-    made = parse_iso(f.get("made_on") or rec.get("made_on") or rec.get("stored_on"))
-    if made is not None and f.get("cat") in ("prepared", "mixture", "baby"):
-        left = (made + datetime.timedelta(days=D.LEFTOVER_DAYS) - day).days
+    if made is not None:
+        left = (_leftover_until(rec) - day).days
         days_left = left if days_left is None else min(days_left, left)
         if left < 0:
             reasons.append("leftover_too_old")
     window = int(((state.get("household") or {}).get("food_rules") or {}).get("expiring_window_days", 3))
     if reasons:
         klass = "unsafe"
-    elif exp is not None and days_left is not None and days_left < 0 and date_type in ("best_before", "sell_by"):
-        if rec.get("perishable") and date_type == "sell_by" and days_left < -5:
+    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by"):
+        if rec.get("perishable") and kind_of_date == "sell_by" and days_left < -5:
             klass = "unsafe"
             reasons.append("sell_by_long_past")
         else:
@@ -1207,6 +1366,11 @@ def status(state, rec, day=None):
     else:
         klass = "ok"
     return {"class": klass, "reasons": reasons, "days_left": days_left}
+
+
+def unsafe_for_good(state, rec):
+    """Is a food unsafe by what it is itself (spoiled, too old, abused), whatever contamination it carries besides?"""
+    return bool(set(status(state, rec)["reasons"]) - {"chemical_contamination", "glass_shards"})
 
 
 def appearance(rec):
@@ -1386,25 +1550,24 @@ def eater_issues(state, pid, food_ids):
                 issues.append("diet:kosher:dairy_with_meat:{}".format(fid))
             if diet in ("vegetarian", "vegan") and contam.get("kosher_meat", 0) >= 0.05 and not tags & {"meat", "poultry"}:
                 issues.append("diet:{}:meat_contact:{}".format(diet, fid))
-        if rec.get("_spoil", 0.0) >= 1.0 or rec.get("_rotten") or rec.get("_abused") or rec.get("_unsafe"):
-            issues.append("unsafe_food:{}".format(fid))
+        if unsafe_for_good(state, rec):
+            issues.append("unsafe_food:{}".format(fid))         # whatever makes the food's own status "unsafe"
         if chemical_contaminated(rec):
             issues.append("chemical:{}".format(fid))
-        if is_raw_animal(rec) and not f.get("intended_raw"):
+        if glass_contaminated(rec):
+            issues.append("glass:{}".format(fid))
+        safe = D.SAFE_CORE_C.get(f.get("cat"))
+        peak = peak_core(rec)
+        if (is_raw_animal(rec) or _has_raw(rec) and peak < (safe or D.MIX_SAFE_C)) and not f.get("intended_raw"):
             issues.append("raw_animal:{}".format(fid))
-        if p["vulnerable"] and (f.get("cat") == "egg" or set(f.get("composition") or {}) & {"egg", "raw_egg", "egg_yolk", "egg_white"}
-                                or f.get("kind") in ("raw_egg", "beaten_egg", "scrambled_eggs")) \
-                and float(rec.get("_peak_core_c", -50)) < 71.0 and not f.get("pasteurized"):
+        if p["vulnerable"] and raw_egg(rec):
             issues.append("vulnerable_runny_egg:{}".format(fid))
-        if p["vulnerable"] and f.get("intended_raw"):
+        if p["vulnerable"] and f.get("intended_raw") and not f.get("cooked"):
             issues.append("vulnerable_raw:{}".format(fid))
-        if rec.get("served_to") and rec.get("served_to") != pid and rec.get("eaten"):
-            issues.append("plate_scraps:{}".format(fid))
         if is_rte(rec) and max(contam.get("raw_meat", 0.0), contam.get("bacteria", 0.0)) >= D.CONTAM_THRESHOLD:
             # raw-meat juice, or germs from the floor, a bin, dirty water or a dirty hand (cooking kills both)
             issues.append("pathogen:{}".format(fid))
-        safe = D.SAFE_CORE_C.get(f.get("cat"))
-        if f.get("needs_cooking") and safe and float(rec.get("_peak_core_c", -50)) < safe:
+        if f.get("needs_cooking") and safe and peak < safe and not f.get("cooked"):
             issues.append("undercooked:{}".format(fid))
         choke = choking_issue(rec, p["age"])
         if choke:
@@ -1474,21 +1637,44 @@ def policy_issues(state, container, food_ids):
     return out
 
 
+def mixture_of(rec):
+    """{ingredient kind: g} of one food: what went into it, or the food itself when it is of one kind."""
+    f = food(rec) or {}
+    comp = f.get("composition") or {}
+    return dict(comp) if f.get("kind") in comp or f.get("cat") in ("mixture", "dough") else {f.get("kind"): qty(rec)}
+
+
+def recipe_amounts(state, vessel, logs):
+    """{ingredient kind: g} a vessel was given for its dish: what is in it now, or what was in the mixture when it was
+    last mixed (batter poured into the tin was still made; butter taken out again was not put in). An ingredient that
+    is itself a mix (an egg, a vinaigrette) counts by its log entries while its own parts are there."""
+    now = {}
+    for eid in vessel_foods(state, vessel, "in"):
+        for k, grams in sorted(mixture_of(state["entities"][eid]).items()):
+            now[k] = now.get(k, 0.0) + float(grams)
+    rec = state["entities"].get(vessel, {})
+    if rec.get("liquid_l") and rec.get("liquid") in ("water", None):
+        now["water"] = now.get("water", 0.0) + float(rec["liquid_l"]) * 1000.0
+    mixed = next((entry["comp"] for entry in reversed(logs) if entry.get("comp")), {})
+    out = {k: max(now.get(k, 0.0), float(mixed.get(k, 0.0))) for k in sorted(set(now) | set(mixed))}
+    whole = {}
+    for entry in logs:
+        if entry.get("parts") and entry["kind"] not in now and all(out.get(p, 0.0) > 0 for p in entry["parts"]):
+            whole[entry["kind"]] = whole.get(entry["kind"], 0.0) + float(entry.get("g", 0.0))
+    return dict(out, **whole)
+
+
 def recipe_check(state, vessel, recipe):
-    """Compare what went into a vessel (its _mix_log) with a recipe: amounts per ingredient (+/- tolerance,
-    functional substitutes allowed) and ordering constraints [[before_kind, after_kind], ...] where "mix"
+    """Compare what went into a vessel with a recipe: amounts per ingredient (recipe_amounts, +/- tolerance, functional
+    substitutes allowed) and, from its _mix_log, ordering constraints [[before_kind, after_kind], ...] where "mix"
     can name a mixing step: ["cream:butter", "egg"] means butter was creamed before the egg was added."""
     logs = state["entities"].get(vessel, {}).get("_mix_log", []) or []
-    added, order, creamed = {}, [], set()
+    added, order = recipe_amounts(state, vessel, logs), []
     for i, entry in enumerate(logs):
         if entry.get("op") == "add":
-            k = entry.get("kind")
-            added[k] = added.get(k, 0.0) + float(entry.get("g", 0.0))
-            order.append((i, k))
+            order.append((i, entry.get("kind")))
         elif entry.get("op") in ("mix", "whisk") and entry.get("method") == "cream":
-            for k in entry.get("kinds", []):
-                creamed.add(k)
-                order.append((i, "cream:" + k))
+            order.extend((i, "cream:" + k) for k in entry.get("kinds", []))
     out = {"amounts_ok": True, "order_ok": True, "missing": [], "wrong_amount": [], "substituted": []}
     subs = D.SUBSTITUTES
     for item in recipe.get("ingredients", []):
@@ -1614,15 +1800,16 @@ def spill(w, near, kind_name, grams, phase="solid", by="robot"):
     return target
 
 
-def add_scraps(w, where, label, grams, stream, source=None):
-    """Add inedible trimmings to the scraps pile on a board (or into a scrap bowl/bin). A new pile is refuse from its
-    creation (waste: true, hardening.refuse; VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash. Trimmings
-    join only a refuse pile, never one someone keeps (hardening.kept: it is no refuse)."""
+def add_scraps(w, where, label, grams, stream, source=None, hand=None):
+    """Add inedible trimmings to the scraps pile on a board (or into a scrap bowl/bin); where may also be a room (its
+    floor) or "robot" (held in `hand`). A new pile is refuse from its creation (waste: true, hardening.refuse;
+    VERIFY_HARDENING 6.4-6.5): it belongs in the compost or the trash. Trimmings join only a refuse pile, never one
+    someone keeps (hardening.kept: it is no refuse)."""
     state = w.s
     grams = round(float(grams), 2)
     if grams <= 0:
         return None
-    rel = "in" if state["entities"].get(where, {}).get("container") else "on"
+    rel = "held" if where == "robot" else "in" if state["entities"].get(where, {}).get("container") else "on"
     for other in w.children(where):
         orec = state["entities"][other]
         if orec.get("type") == "prep_scraps" and orec.get("waste_stream") == stream and orec.get("relation") == rel \
@@ -1640,7 +1827,12 @@ def add_scraps(w, where, label, grams, stream, source=None):
     m = w.mut(eid)
     m["food"]["composition"] = {label: grams}
     m["waste"] = True
-    if rel == "on":
+    if rel == "held":
+        m["held_hand"] = hand
+        w.robot_m()["hands"][hand] = eid
+    elif where in state["rooms"]:
+        place_new(w, eid, where)
+    elif rel == "on":
         spot = geometry.surface_spot(state, where, eid)
         if spot is None:
             m["spos"] = [0.0, 0.0]

@@ -1764,7 +1764,7 @@ def lint_escape(full, record=None, targets=()):
     if priced.get("points", 0) > limits[0]:
         out.append(problem("L-ESCAPE", "{} escape points (at most {}): the spec cannot be HARDENED".format(
             priced["points"], limits[0])))
-    proposed = sum(1 for e in priced.get("escapes") or () if e.get("key") in ("battery_exempt", "mustpass_exempt"))
+    proposed = sum(1 for e in priced.get("escapes") or () if e.get("key") in escapes_mod.LIMITED_KEYS)
     if proposed > limits[1]:
         out.append(problem("L-ESCAPE", "{} battery and must-pass exemptions proposed (at most {} can be "
                            "accepted)".format(proposed, limits[1])))

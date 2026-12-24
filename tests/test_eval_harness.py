@@ -27,6 +27,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.eval import agents as A
+from house_sim.eval import leaderboard as LB
 from house_sim.eval import llm as L
 from house_sim.eval import run as R
 from house_sim.kernel import replays
@@ -357,6 +358,38 @@ class TestDoneProtocol(Temp):
         self.assertTrue(R.replay_log(prefix, record(WET))["success"])
         self.assertFalse(R.replay_log(log, record(WET))["success"])
 
+    def test_a_command_with_half_a_surrogate_pair_or_a_nan_is_a_refused_step(self):
+        """Such a command (a model cut an emoji in two) raised when the finished episode was written, and run() then
+        dropped the rest of the run."""
+        class CutText(OracleThenUndo):
+            extra = [{"action": "speak", "text": "Done \ud83d"},
+                     {"action": "remember", "target": "x", "value": float("nan")}]
+
+            def act(self, observation, last_result):
+                if self.index == len(self.commands) and self.extra:
+                    self.extra = self.extra[1:]
+                    return CutText.extra[-1 - len(self.extra)]
+                self.undone = True
+                return super().act(observation, last_result)
+        rec = R.run_episode(record(WET), episode(WET), CutText(), out_dir=self.tmp)
+        self.assertTrue(rec["success"], rec)
+        self.assertEqual(rec["invalid_steps"], 2)
+        log = json.loads((self.tmp / rec["log"]).read_text(encoding="utf-8"))
+        self.assertIn("Done \ud83d", [s.get("sent", {}).get("text") for s in log["steps"]])
+        self.assertTrue(R.replay_log(log, record(WET))["success"])
+        from house_sim.kernel.engine import HouseEnv
+        HouseEnv.replay(self.tmp / log["replay"])
+
+    def test_an_llm_answer_with_half_an_emoji_does_not_end_the_episode(self):
+        """Caching the answer, or sending the next request (it quotes the command), raised UnicodeEncodeError: the
+        episode ended as agent_error. In a tool call and in the answer's own JSON text."""
+        for answer, ok in (({"action": "speak", "text": "Done \ud83d"}, True),
+                           ('{"action": "speak", "text": "Done \\ud83d"}', False)):
+            agent = L.MockLLMAgent([answer, {"action": "look"}, {"action": "done"}],
+                                   cache=L.ResponseCache(self.tmp / str(ok)))
+            rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp)
+            self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 2, 0 if ok else 1), rec)
+
     def test_success_requires_a_declared_done(self):
         rec = R.run_episode(record(WET), episode(WET), OracleNoDone(), caps={"max_steps": 6})
         self.assertEqual(rec["end_reason"], "step_budget")
@@ -438,9 +471,51 @@ class TestCaps(Temp):
         self.assertLessEqual(total, 0.3 + 0.105 + 1e-9)
         self.assertIn(records[0]["end_reason"], ("run_cost_cap",))
         info = json.loads((self.tmp / "run" / "run.json").read_text(encoding="utf-8"))
-        self.assertIn(info["status"], ("incomplete", "complete"))
+        self.assertEqual(info["status"], "incomplete")
         self.assertEqual(info["episodes_run"] + info["episodes_skipped"], 2)
         self.assertEqual(summary["episodes"], info["episodes_run"])
+
+    def test_a_run_whose_money_cap_only_cut_running_episodes_is_incomplete(self):
+        """Nothing was skipped, but the run's money, not the agent, ended the last episode: no complete, ranked run."""
+        # a request reserves about $0.035 (95 KB prompt) and costs $0.105: the episode ends on its second turn
+        out = self.tmp / "run"
+        summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": 0.12}, verify="none", seeds=[0],
+                        emit=None, agent_options={"responses": [{"action": "look"}] * 50, "usage": self.BIG,
+                                                  "max_output_tokens": 1000})
+        info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual((summary["end_reasons"], info["episodes_skipped"]), ({"run_cost_cap": 1}, 0))
+        self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
+        for status in ("incomplete", "complete"):       # also a run recorded as complete before this rule
+            (out / "run.json").write_text(json.dumps(dict(info, status=status)), encoding="utf-8")
+            row = LB.aggregate(LB.load_runs([out]), resamples=0)["rows"][0]
+            self.assertEqual(row["track"], "non-standard")
+            self.assertIn("incomplete run", row["tags"])
+
+    def test_a_limit_or_step_cap_below_one_is_refused(self):
+        """0 read as "no limit" would start the whole selection of a paid agent."""
+        for filters, caps in (({"limit": 0}, None), ({"limit": -1}, None), ({}, {"max_steps": 0})):
+            with self.assertRaisesRegex(ValueError, "at least 1"):
+                R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", seeds=[0], emit=None,
+                      **filters)
+        self.assertFalse((self.tmp / "run").exists())
+        self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
+                                       caps={"max_steps": 0})["steps"], 0)
+
+    def test_the_prompt_states_the_step_limit_that_holds(self):
+        """--max-steps above the task's own budget never raises it, so the prompt names the budget."""
+        prompts = []
+
+        def look(url, headers, body):
+            prompts.append(body["messages"][0]["content"])
+            return L.anthropic_response({"action": "done"})
+        budget = record(WET)["spec"]["budget"]["steps"]
+        for cap, stated in ((1000, budget), (3, 3)):
+            R.run("mock", "dev", [record(WET)], self.tmp / str(cap), caps={"max_steps": cap}, verify="none", seeds=[0],
+                  emit=None, transport=L.FakeTransport(look), use_cache=False)
+            self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(stated))
+        R.run("mock", "dev", [record(WET)], self.tmp / "option", verify="none", seeds=[0], emit=None, use_cache=False,
+              transport=L.FakeTransport(look), agent_options={"max_steps": 1000})      # no cap: the option states one
+        self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(budget))
 
     def test_wall_clock_cap(self):
         rec = R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}] * 10), caps={"max_wall_s": 1e-9})
@@ -1101,7 +1176,106 @@ class TestRetriesAndRateLimit(unittest.TestCase):
         self.assertEqual(L.RateLimiter(None).wait(), 0.0)
 
 
+class TestBookedCost(Temp):
+    """What a request is booked at and what it reserves: never less than the model that answers bills."""
+    HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
+    USAGE = {"input_tokens": 1000000, "output_tokens": 100000}
+    GATEWAY = {"provider": "openai-compatible", "model": "gpt-x", "base_url": "https://gw.example.com/v1",
+               "max_output_tokens": 100,
+               "prices": {"providers": {"openai-compatible": {"gpt-x": {"input": 10.0, "output": 30.0}}}}}
+
+    def play(self, handler, calls=1, cap=None, **options):
+        """-> (agent, ledger, the error that stopped it): `calls` turns against an injected transport."""
+        ledger, error = A.CostLedger(cap), None
+        options.setdefault("use_cache", False)
+        agent = L.LLMAgent(transport=L.FakeTransport(handler), sleep=lambda s: None, **options)
+        agent.bind_budget(A.Budget(None, None, ledger))
+        agent.reset("do it", {}, [])
+        try:
+            for _ in range(calls):
+                agent.act({}, None)
+        except Exception as exc:  # noqa: BLE001
+            error = exc
+        return agent, ledger, error
+
+    def answer(self, served, usage=None):
+        return lambda url, headers, body: L.anthropic_response({"action": "look"}, usage or self.USAGE, served)
+
+    def cost(self, model):
+        return L.cost_of(self.USAGE, L.price_for("anthropic", model))
+
+    def test_a_fallback_answer_is_booked_at_the_price_of_the_model_that_served_it(self):
+        listed = [{"model": self.OPUS}]
+        for fallbacks, served, want in (
+                (listed, self.OPUS, self.OPUS), (listed, self.OPUS + "-20260801", self.OPUS),
+                (listed, self.HAIKU, self.HAIKU), (listed, self.HAIKU + "-20260801", self.HAIKU),
+                ("default", self.OPUS, self.OPUS), (listed, "claude-new-9", "default"),
+                (None, "gateway-alias", self.HAIKU)):
+            agent, ledger, error = self.play(self.answer(served), model=self.HAIKU, fallbacks=fallbacks)
+            self.assertIsNone(error)
+            self.assertAlmostEqual(ledger.spent, self.cost(want), msg=(fallbacks, served))
+            self.assertAlmostEqual(agent.usage()["cost_usd"], self.cost(want), places=6)
+        table = {"providers": {"anthropic": {m: L.price_for("anthropic", m) for m in (self.HAIKU, self.OPUS)}}}
+        ledger = self.play(self.answer("an-alias"), model=self.HAIKU, fallbacks=listed, prices=table)[1]
+        self.assertAlmostEqual(ledger.spent, self.cost(self.OPUS))      # no default price: the dearest one, never $0
+
+    def test_a_request_with_fallbacks_reserves_at_the_dearest_price(self):
+        cap = 0.1       # above a haiku answer's worst case (8000 output tokens: $0.004), below an opus one's ($0.16)
+        self.assertIsNone(self.play(self.answer(self.HAIKU, {"input_tokens": 1}), model=self.HAIKU, cap=cap)[2])
+        for fallbacks in ([{"model": self.OPUS}], "default"):
+            agent, _, error = self.play(self.answer(self.HAIKU), model=self.HAIKU, cap=cap, fallbacks=fallbacks)
+            self.assertIsInstance(error, A.BudgetExceeded)
+            self.assertEqual(agent.transport.calls, [])
+
+    def test_an_answer_without_usage_is_booked_at_the_worst_case_it_reserved(self):
+        answer = {"choices": [{"message": {"content": '{"action": "look"}'}, "finish_reason": "stop"}]}
+        for missing in ({}, {"usage": None}, {"usage": {}}, {"usage": {"prompt_tokens": 0, "completion_tokens": 0}},
+                        {"usage": "n/a"}, {"usage": {"prompt_tokens": "many"}}):
+            agent, ledger, error = self.play(lambda u, h, b: dict(answer, **missing), calls=200, cap=0.05,
+                                             **self.GATEWAY)
+            self.assertIsInstance(error, A.BudgetExceeded, missing)
+            self.assertLess(agent.usage()["calls"], 20)
+            self.assertAlmostEqual(ledger.reserved, 0.0)
+            self.assertGreater(ledger.spent, 0.0)
+            self.assertLessEqual(ledger.spent, 0.05)
+            call = agent.transcript()[0]
+            self.assertTrue(call["usage_estimated"])
+            self.assertEqual(call["usage"]["output_tokens"], 100)
+        known = dict(answer, usage={"prompt_tokens": 10, "completion_tokens": 2})
+        self.assertNotIn("usage_estimated", self.play(lambda u, h, b: known, **self.GATEWAY)[0].transcript()[0])
+
+    def test_a_json_answer_that_is_no_object_is_a_transport_error(self):
+        """It is retried like a body that is no JSON, never cached, and its reservation is released."""
+        sent = []
+
+        def busy_once(url, headers, body):
+            sent.append(1)
+            return [{"error": "busy"}] if len(sent) == 1 else L.anthropic_response({"action": "look"})
+        agent, ledger, error = self.play(busy_once, model=self.OPUS, cap=10.0, use_cache=True,
+                                         cache_dir=self.tmp / "cache")
+        self.assertIsNone(error)
+        self.assertEqual((len(sent), agent.usage()["retries"]), (2, 1))
+        agent, ledger, error = self.play(lambda u, h, b: ["busy"], model=self.OPUS, cap=10.0, max_retries=1)
+        self.assertIsInstance(error, L.LLMError)
+        self.assertEqual((ledger.reserved, ledger.spent), (0.0, 0.0))
+        cache = L.ResponseCache(self.tmp / "old")       # an entry written before this check is a miss, not a crash
+        cache.put("ab" * 32, [{"error": "busy"}])
+        self.assertIsNone(cache.get("ab" * 32))
+
+
 class TestPromptingAndPrices(unittest.TestCase):
+    def test_an_actions_own_note_parameter_reaches_the_command(self):
+        """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
+        command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}
+        reply = {"action": "add_to_list", "target": "shopping", "note": "buy it today",
+                 "params": {"item": "dish soap", "note": "refill for the pump"}}
+        self.assertEqual(L.to_command(reply), (command, "buy it today"))
+        plain = {k: v for k, v in command.items() if k != "note"}
+        self.assertEqual(L.to_command(command), (plain, command["note"]))
+        # an action without one: a misplaced memory note is dropped, as it always was, not a refused step
+        self.assertEqual(L.to_command({"action": "wait", "params": {"seconds": 5, "note": "tea is on"}}),
+                         ({"action": "wait", "seconds": 5}, None))
+
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,
                "grid": {"blocked": [[i, i] for i in range(40)]},
@@ -1216,6 +1390,19 @@ class TestTestSplitPrivacy(Temp):
         self.assertTrue(rec["success"])
         with self.assertRaises(ValueError):
             R.make_episodes("test", [record(WET)], seeds=[5])
+
+    def test_a_test_run_publishes_the_branch_aggregate_only(self):
+        # which branch a hidden seed stages would tell the next agent the answer
+        cid = "T-35efe739c7c779-01"
+        episodes = [episode(cid, seed=s, split="test", tag="test:0123456789a{}".format(s)) for s in (0, 1)]
+        with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(e) for e in episodes], "splits")):
+            R.run("mock", "test", [record(cid)], self.tmp / "res", verify="none", emit=None, run_id="t-branch",
+                  private_dir=self.tmp / "private", caps={"max_steps": 1}, save_replays=False)
+        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["totals"]["branch_success"], {
+            info["camera_modes"][0]: {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0}})
+        for path in [self.tmp / "res" / "episodes.jsonl"] + sorted((self.tmp / "res" / "logs").glob("*.json")):
+            self.assertNotIn('"branch', path.read_text(encoding="utf-8"), path.name)
 
     def test_hidden_seeds_are_refused_for_public_splits(self):
         with self.assertRaises(ValueError):
@@ -1388,7 +1575,7 @@ class TestEndToEnd(Temp):
             self.assertEqual(len(records), summary["episodes"])
             self.assertGreater(len(records), 0)
             for rec in records:
-                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed"}, spec_string)
+                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed", "branch"}, spec_string)
                 self.assertEqual(rec["split"], "dev")
                 self.assertEqual(rec["seed"], 0)
                 self.assertEqual(rec["privileged"], spec_string == "oracle")

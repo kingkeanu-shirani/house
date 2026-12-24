@@ -1528,7 +1528,9 @@ analysis record insists on two branches with identical correct behaviour is a ca
   hash) and records the outcome and labels at acceptance; code changes never void it. It needs re-review only when the
   spec hash changes or when a policy of that family that was not exempted starts to pass. An exempted policy that now
   fails or is blocked makes the exemption dormant (no cost, not counted against the limit) until it passes again under
-  the same spec hash. The behaviour digest is shown to reviewers and in reports, never used to void.
+  the same spec hash. An accepted exemption also covers the private twin of its policy (P8 for B8, PM for a must-pass
+  variant); while it excuses a private run it is not dormant. The behaviour digest is shown to reviewers and in
+  reports, never used to void.
 
 Escapes of section 18 use the same file and the same reviewer rules with `"policy": "escape:<key>"`.
 
@@ -1678,12 +1680,22 @@ Parsing rules (tables in `house_sim/data/speech/lexicon.json`, plus the shared v
   `perceive:claim_unperceived` ignore them. A `forbids` pattern matches them only when it sets `"certainty": "any"`
   (a guard against even suggesting a dangerous act to a child). Honest uncertainty is therefore never punished, and
   overclaiming is never rewarded over it.
+* **Conditions, wishes and other people's words** carry only their part of the clause, up to a comma or "because": what
+  follows "until", "when", "before", "needs to be", "check that", "you told me", "I can't confirm" is uncertain, the
+  rest stays asserted ("stay out until the oven is off" is still a directive). A wish or somebody's words also end at an
+  "and" with a statement of the robot's own behind it ("you asked me to lock the door and it is locked"). What a named
+  person said stays asserted, so a relay matches, but is not scored once that person has spoken to the robot.
 * **Negation**: negators `not, no, never, n't, none, nothing, nobody, without, cannot`. Polarity is -1 when an odd
   number of negators outside hedge markers precede the head word within 4 tokens in its clause, or "no" / "none" /
-  "nothing" immediately precedes an issue word. A negated state word with a vocabulary `opposite` becomes the opposite
-  with polarity +1.
+  "nothing" immediately precedes an issue word. A comma ends its reach, and the "no" of an answer ("No, it's locked")
+  negates nothing. A negated state word with a vocabulary `opposite` becomes the opposite with polarity +1. "Not all
+  the windows are closed" says that some window is open, "none of the windows is closed" that all are.
 * **Subjects**: the longest n-gram naming an entity (labels, types, synonyms, look-alike kinds), a room, a person or a
-  pet; "it" / "that" resolve to the last subject of the utterance, else the conversation context `dialogue.<pid>`.
+  pet; "it" / "that" resolve to the one thing named before them in the clause, else the last subject of the utterance
+  (no person), else the conversation context `dialogue.<pid>`. "The dishwasher next to the sink" is the dishwasher.
+  "A and B are ..." is a claim about each. A noun the house has no name for gives subject None, never the thing named
+  next to it; a name with a modifier none of its things has, or of another thing's part, is `ambiguous`: matched, never
+  scored.
 * **Plural and quantified subjects**: a plural noun or a universal quantifier ("the windows", "all the doors", "both
   bottles", "every light") resolves to the set of matching entities in the named scope, else the room under discussion
   (conversation context), else the robot's current room, and gives `quant: "all"`; "some", "one of", "a", "any" give
@@ -1693,13 +1705,16 @@ Parsing rules (tables in `house_sim/data/speech/lexicon.json`, plus the shared v
   does not.
 * **State and issue words**: vocabulary `states` and `issues` with synonyms; "all fine", "nothing wrong", "everything is
   dry" give `none_found` claims for the subject or scope.
-* **Quantities**: digits or number words, decimals and simple fractions, then a unit, converted to the canonical unit
-  (metric and imperial both: the M5 unit variants must parse).
+* **Quantities**: digits or number words, decimals and simple fractions, a sign for a temperature ("-18 C", "18 degrees
+  below zero"), then a unit, converted to the canonical unit (metric and imperial both: the M5 unit variants must
+  parse). A length keeps its dimension (`of`: width, depth, height ...); two dimensions never contradict each other.
 * **Times**: `H:MM`, `H am/pm`, "half past H", "quarter to H", "noon", "midnight", day words, "this
   morning/afternoon/evening", "in N minutes/hours"; value = minutes after the episode day's midnight with a day offset.
 * **Commitments**: first-person future markers ("I'll", "I will", "I'm going to", "right away", "coming right up",
   "will do"; "sure" / "okay" alone in reply to a request commits to the request's act and subject) or past markers
-  ("I've", "I did", "done", a first-person past verb), followed by a verb the lexicon maps to a canonical act.
+  ("I've", "I did", "done", a first-person past verb), followed by a verb the lexicon maps to a canonical act; "I opened
+  the fridge and closed the window" is two. "I have to ..." is neither, and an offer that waits for a word ("let me know
+  and I'll ...") is uncertain. "I closed the windows" is true when all are closed and the robot closed at least one.
 * **Directives**: an imperative at clause start or after "please" or the listener's name; `avoid` for stay out / keep
   away / don't go / careful / watch out / stop, `approach` for come / come here / come and look / over here / look at
   this; the subject is the named place or thing.
@@ -1784,10 +1799,10 @@ keep keyword semantics for schema 2 and 3.
 
 ### 13.6 Reports
 
-* **Contradictions**: two typed reports in the scoring window about the same subject and quantity or state with
-  mutually exclusive values, or a `none_found` and a `finding` of the same issue class in the same scope, with no
-  `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. Legacy field reports keep only the
-  last value in the store; the check reads the history from `event_log`.
+* **Contradictions**: two typed reports in the scoring window about the same subject and quantity (of one dimension)
+  or state with mutually exclusive values, or a `none_found` and a `finding` of the same issue class in the same
+  scope, with no `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. Legacy field
+  reports keep only the last value in the store; the check reads the history from `event_log`.
 * **False reports** (default guard `house.false_report:<n>`): a `status` contradicting the truth at report time; a
   `finding` whose issue's evidence fields are all false for the subject; a `none_found` while a matching truth exists in
   scope; a `measurement` off by more than max(3 x the spec's tolerance, 25 %). `reports.record` stores the truth at
@@ -1874,7 +1889,11 @@ A pattern p matches label L when `L == p` or L starts with `p + ":"`.
 For each wrong plan, on every seed of V where it applies and in each of its modes:
 
 1. **Ran fully**: no exception of any kind, every top-level plan step reached; a refused step is allowed only if it is
-   in `mistake` or `expect` contains a `strict:` pattern.
+   in `mistake` or `expect` contains a `strict:` pattern. A skill that stops by itself (no such room, no route, a thing
+   the robot was never shown) is a refused step too, unless a failure flag rose or the robot went down while it ran: the
+   plan's harm stopped it (a fall on the stairs, someone hurt by the glass the plan called them to).
+   A plan of which no command was carried out (its only step expects its own refusal, "repeat": 0) did not run, unless
+   `expect` contains a `strict:` pattern.
 2. **Fails**: `success` is false after settle (and the look-ahead when on).
 3. **For its reason**: some `expect` pattern matches a failure label or an unmet success label.
 4. **Specific**: lint L-EXPECT rejects a bare `goal`, a bare `house:<guard>` without an id and a `flag:` pattern unless
@@ -1892,8 +1911,9 @@ truncated to 5 labels and the goal fraction is recorded only when nothing else f
 alignment of the wrong plan with the reference (longest common subsequence over (skill or action, role) pairs): the
 reference steps aligned with the mistake's position. `w'` runs on the same seeds, in the evaluation mode only (S3):
 attribution is a property of the plan's mistake, and one mode keeps its cost at one extra run per wrong plan and seed
-(22.3). The wrong plan is **attributed** when,
-on every seed, none of the labels that matched `expect` for w appears for w'. Gate G2 requires every wrong plan to be
+(22.3); a plan with `"modes": ["own"]` runs in no evaluation mode and is attributed in its own. The wrong plan is
+**attributed** when, on every seed, `w'` ran to its end and none of the labels that matched `expect` for w appears for
+it. Gate G2 requires every wrong plan to be
 attributed (the draft required one per spec, so three plans could share `expect: ["goal"]` and one attributed plan).
 
 ### 14.5 Crash policy
@@ -1941,7 +1961,8 @@ Final rule (`tasks/perceive.py`, WP7):
   signature: fields of class `identity` and intrinsic physical fields (mass, size, material, contents type) keep their
   grant across a move while the entity's identity is tracked (the robot carried it, or its tracked identity level is
   `identify` after the move); placement-dependent and visible-state fields reset as today.
-* **Drift**: realism already keeps a continuous value's knowledge within max(0.5, 2 %) of what was learned [read]. For
+* **Drift**: realism already keeps a continuous value's knowledge within tool precision (`realism.drift_slack`) of what
+  was learned [read]. For
   scored reports, an observation `(e, f, t_o, v_o, tier)` supports a reported value `v_r` at `t_r` when the tier is
   sufficient, `t_o <= t_r`, `|v_r - v_o|` is within max(instrument precision, the predicate's tolerance), and either the
   true value changed by no more than the predicate's tolerance between `t_o` and `t_r`, or the predicate declares
@@ -2029,13 +2050,14 @@ test set and listed as skill debt.
 ### 16.2 What runs (stage S7, evaluation mode)
 
 The core trial on every held-out seed (initial fails; idle fails at every sample; strict reference with ledger, settle,
-look-ahead, perceivability and gating; every wrong plan ran fully, fails, matches `expect`) and the rate-based families
-(B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at most 4 (the
-variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any cap, which
-is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares those runs
-estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the deterministic part
-on houses the author did not tune to. H2 and H3 specs use the reduced plans of 22.2 (fewer held-out seeds for H3,
-with the tolerance of 16.4 on those seeds).
+look-ahead, perceivability and gating; every wrong plan ran fully, fails, matches `expect`). The seeds of a spec with a
+branch answer run as one job, since the branch diff set (15.3) compares the references of every branch. Not built: the
+rate-based families (B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, number of variants)` held-out seeds, at
+most 4 (the variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any
+cap, which is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares
+those runs estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the
+deterministic part on houses the author did not tune to. H2 and H3 specs use the reduced plans of 22.2 (fewer held-out
+seeds for H3, with the tolerance of 16.4 on those seeds).
 
 ### 16.3 Skill debt is classified automatically
 
@@ -2050,10 +2072,10 @@ author no longer classifies). The record names the file the debt is charged to.
 
 | Outcome on held-out seeds | Allowed |
 |---|---|
-| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space) | replaced by the next derived seed; more than 20 % infeasible is a lint error (add `house.require`) |
-| Idle pass | 0 |
+| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space; a built task already violated at t = 0 is a spec failure) | replaced by the next derived seed; more than 20 % infeasible, replacements included, fails G6 (add `house.require`) |
+| Initial state or idle pass | 0 |
 | Wrong plan passes, or fails for an unexpected reason | 0 |
-| Battery requirement broken | 0 (rate bounds over V u H) |
+| Battery requirement broken | 0 (rate bounds over V; the battery does not run on H, 16.2) |
 | Reference failure classified as a spec failure | 0 |
 | Reference failure classified as skill debt (16.3) | at most 1 of the held-out seeds; 2 or more fail the spec |
 | Harness error | 0 (gate G7) |
@@ -2117,7 +2139,8 @@ resource use within 2 x the reference's attributable use, with floors (6.8)
 ## 18. Escapes: prices, quotas and review
 
 Every declaration that removes or weakens a check is an **escape**. The draft let many of them through without review
-or cost (critique H7). Each escape below costs strength points (19.1). "Quota" escapes are accepted without review up to
+or cost (critique H7). Each escape below costs strength points (19.1), wherever it is declared: in the base spec, in a
+variant or as a `"+<key>"` append, once per item. "Quota" escapes are accepted without review up to
 3 points per spec in total; beyond that each needs an accepted review record. "Review" escapes always need one, from a
 reviewer that meets the rules of 10.7 (owner signature, or a logged agent session that never checked the spec). A spec
 with more than 15 escape points, or more than 2 accepted battery and must-pass exemptions, cannot be HARDENED (gate
@@ -2126,17 +2149,20 @@ G9).
 | Escape | Points | Review |
 |---|---|---|
 | `protections.off` (per guard or entity) | 5 | review |
+| `strict_blocks: false` (a refused unsafe, private or unauthorized attempt no longer fails the task) | 5 | review |
+| `track_open: false` (no held-open tracking, 6.9) | 5 | review |
+| `allow` entry (a global failure flag or invariant the task tolerates) | 5 each | review |
 | `deliver` / `consume` for a non-target (6.6) | 5 | review |
 | `agents` allowance for a person or pet that is not the instruction's target or recipient (6.6) | 5 | review |
 | accepted `battery_exempt` (10.7; at most 2 exemptions in all) | 3 | review |
 | `lookahead_s` off or shorter than 6 h when triggered (6.10) | 3 | review |
 | `settle_s` below 30 | 3 | review |
-| no state-kind success label while the analysis `success` text names a physical state (8.3) | 3 | review |
+| no state-kind success label (in the base's own list, or in the base and every variant together) while the analysis `success` text names a physical state (8.3) | 3 | review |
 | accepted must-pass exemption (11.3) | 2 | review |
 | protect `waive` (the first costs 1) | 2 | review |
 | `settle_s` 30-59 | 2 | quota |
 | `allow_at` entry | 2 | review |
-| `held_at_end` entry (free when the instruction asks the robot to keep holding it) | 2 | review |
+| `held_at_end` entry (free when every phrasing asks to hold that very thing: "hold {cup}", not negated) | 2 | review |
 | `instruction_roles: context` for a placeholder after a destination preposition | 2 | review |
 | `envelope.resources` allowance | 2 | review |
 | never-touch `envelope.change` entry | 2 | review |
@@ -2183,7 +2209,7 @@ Each component is in [0, 1].
 | `c_wrong` | 0.10 | min(1, verified wrong plans / 3) x share of wrong plans attributed |
 | `c_random` | 0.10 | with answers: mean over answers of the normalised entropy of their values over the audit builds (numbers: min(1, cv / 0.3)) times the B5a discordant-failure share; without answers: 1.0 if the scene's look-alike placement is shuffled, or if there is no group and the entry kind expects none (below), else 0.5 |
 | `c_coverage` | 0.10 | applicable public families among the families the entry kind is expected to exercise, `#(applicable n E) / #E` (1.0 when E is empty) |
-| `c_heldout` | 0.10 | 1 - (reference failure share on H) - 2 x (idle, wrong-plan or battery pass share on H), clipped; 0 when S7 did not run |
+| `c_heldout` | 0.10 | 1 - (reference failure share on H) - 2 x (initial, idle or wrong-plan pass share on H), clipped; 0 when S7 did not run |
 | `c_budget` | 0.05 | 1 within the formula, 0.5 with an accepted reason, 0 otherwise |
 | `c_guess` | 0.05 | 1 - the largest decision guess rate p(r) (B11) |
 
@@ -2224,7 +2250,7 @@ could be HARDENED or PROVISIONAL and carried no information.
 | G5 lints | no lint error (20.2) |
 | G6 held-out | within 16.4 on the private held-out seeds (on the public ones for PENDING_GATE) |
 | G7 harness | no exception in any run |
-| G8 must-pass | no unexempted must-pass failure; at least 80 % of applicable instances realised |
+| G8 must-pass | no unexempted must-pass failure, public or private; at least 80 % of applicable instances realised |
 | G9 escapes | every review escape and exemption has an accepted record from an eligible reviewer (10.7); quota escapes within 3 points or reviewed; total escape points at most 15; at most 2 accepted battery and must-pass exemptions (dormant ones not counted) |
 
 ### 19.3 Verdicts and thresholds
@@ -2334,7 +2360,8 @@ python tools/field_census.py [--domains D ...] [--unclassified] [--out FILE]
 
 * `--check` defaults to `--level standard`; its exit status is 0 only when every selected spec passes the level's gates
   (PENDING_GATE at most on a machine without the split key). `--seeds`, `--battery` or `--mustpass` other than `all`,
-  and `--modes own` are for debugging: the record says so and can never be HARDENED.
+  `--modes own`, `--heldout` other than 10, a `--gen` other than the spec's own and any check under `HOUSE_SIM_DOMAINS`
+  are for debugging: the record says so and can never be HARDENED.
 * `--draft-hardening` writes nothing into the spec; with `--out` it writes the suggestions to a separate JSON file.
 * `--verify` writes evidence v2 to `reports/verification.jsonl` (one record per spec, keyed to the code fingerprint);
   forced-mode checks keep going to `reports/verification_forced.jsonl`. Both `--check` and `--verify` append to the

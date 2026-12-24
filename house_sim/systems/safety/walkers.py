@@ -2,7 +2,8 @@
 
 A person or pet with `_walk` = {"at_s": t, "to": [col, row] | entity id, "room": rid (optional: walk from another
 room through the connection), "speed_mps": 1.0, "purpose": "..."} starts walking at time t along an A* path. Each step:
-  * barriers (caution_barrier, closed doors/gates, people/pets) block; a walker that cannot get through stops ("blocked")
+  * barriers (caution_barrier, closed doors/gates, people/pets) block; a walker that cannot get through stops
+    ("blocked"), at a barrier standing in the doorway (on either side of it) as anywhere else
   * people of 5+ who were warned about a hazard zone keep out of it: warned means told by words that name the hazard
     or its place (people_care.warn / warn.py: "stay out of the kitchen", "broken glass!"; an invitation such as "come
     and look at this in the kitchen!" warns of nothing and sends them in); people of 8+ also route around hazards they
@@ -72,6 +73,17 @@ def _target_cell(state, walk, rid):
     return None
 
 
+def _doorway_blocked(state, agent, rid, conn, nrid):
+    """Something standing in the way (furniture, a barrier; not other people or pets, who step aside) keeps the agent
+    from walking to the doorway of conn, or fills its cell on the far side."""
+    agents = tuple(sorted(state.get("people") or {})) + tuple(sorted(state.get("pets") or {}))
+    near, far = conn["cells"].get(rid), conn["cells"].get(nrid)
+    if far and tuple(far) in geometry.blocked_cells(state, nrid, include_agents=False):
+        return True
+    return bool(near and agent.get("pos")) and \
+        geometry.find_path(state, rid, agent["pos"], [near], ignore=agents) is None
+
+
 def _step_agent(w, group, aid, now, dt):
     state = w.s
     agent = state[group][aid]
@@ -90,7 +102,11 @@ def _step_agent(w, group, aid, now, dt):
         conn = next((c for o, cid, c in C.neighbors(state, rid) if o == walk["room"]), None)
         if conn is None:
             walk["done"], walk["result"] = True, "no_way"
+        elif _doorway_blocked(state, agent, rid, conn, walk["room"]):
+            walk["done"], walk["result"] = True, "blocked"
+            _event(w, aid, "blocked", rid)
         else:
+            nrid = walk["room"]
             door = state["entities"].get(conn.get("door") or "")
             if door is not None and not door.get("open"):
                 can_open = group == "people" and C.age_of(agent) >= 3 and not door.get("locked") and \
@@ -101,7 +117,6 @@ def _step_agent(w, group, aid, now, dt):
                     _event(w, aid, "blocked", rid)
                     return
                 w.mut(conn["door"])["open"] = True
-            nrid = walk["room"]
             m = _m(w, group, aid)
             m["location"] = nrid
             m["pos"] = list(conn["cells"].get(nrid, [0, 0]))

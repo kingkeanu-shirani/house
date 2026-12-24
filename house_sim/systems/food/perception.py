@@ -165,8 +165,6 @@ def food_inspector(w, eid, rec, details, ctx):
     if rec.get("internal_temp_c") is not None and rec.get("food_air_model") and rec.get("display_temp", True):
         details["thermometer_c"] = round(float(rec["internal_temp_c"]), 1)
         _reading(details, H.reading(eid, "temperature", details["thermometer_c"], "C", "internal_temp_c"))
-    if rec.get("liquid_l") and rec.get("dissolved_salt_g"):
-        details["salted_water"] = True
 
 
 # ----------------------------------------------------------------------

@@ -19,7 +19,7 @@ extent, force, grip/contact point and hold time, and pull/push tests.
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import ACTIONS
+from ...kernel.plugins import ACTIONS, after
 from ..core import add_soil, hands_free_count
 from . import closures as K
 from . import common as C
@@ -89,22 +89,21 @@ def _test(ctx, eid, rec, newtons, pulling):
     if secure:
         return "It holds: the {} stays shut".format(C.ref(ctx, eid, rec.get("label", eid)))
     if kind in C.DOOR_KINDS or kind in C.CABINET_KINDS or kind == "drawer":
-        K.apply_open(ctx, eid, 0.1, "gentle", "test")
+        K.open_shut(ctx, eid, 0.1, "gentle", "test", check=False)
         return "It moves: the {} was not {} (it swung open a little)".format(C.ref(ctx, eid, rec.get("label", eid)), "locked" if (rec.get("lockable") or hasp) else "latched")
     return "It gives: not secured"
 
 
 def _open_to(ctx, eid, rec, extent, force, via, held_back=False):
-    w = ctx.w
-    K.check_open(ctx, eid, force, via)
-    rec = w.ent(eid)
-    require(not rec.get("locked") or C.kind_of(rec) in C.LID_KINDS, "It is locked; unlock it first")
+    if rec.get("open"):
+        K.move_extent(ctx, eid, extent, force, via)
+        return
     machine = rec.get("appliance") or {}
-    if machine.get("state") == "running":
-        require(not machine.get("door_interlock", True), "The door is interlocked while running", "safety")
+    running = machine.get("state") == "running"
+    require(not running or not machine.get("door_interlock", True), "The door is interlocked while running", "safety")
+    K.open_shut(ctx, eid, extent, force, via, held_back=held_back)
+    if running and machine.get("requires_closed", True):         # an oven goes on baking with its door open
         _interrupt_cycle(ctx, eid)
-    K.apply_open(ctx, eid, extent, force, via, held_back=held_back)
-    return w.ent(eid)
 
 
 def _interrupt_cycle(ctx, eid):
@@ -155,6 +154,11 @@ def _front_contact(ctx, eid, newtons=None):
         C.tell(ctx, "The door swung down into {}".format(C.agent_ref(ctx, w.s, group, aid)))
         if C.num(rec.get("temperature_c"), 21.0) > 60.0:
             C.harm(w, "burns", agent=aid, cause="hot oven door")
+
+
+@after("open", order=51)
+def _after_open_front(ctx, result):
+    _front_contact(ctx, ctx.args["target"])
 
 
 def _hold(ctx, eid, hold_s):
@@ -221,6 +225,7 @@ def pull_handle(ctx):
     if part == "tilt_in":
         require(C.kind_of(rec) == "sash_window" and C.mget(rec, "tilt_in", True), "This sash does not tilt in", "precondition")
         require(not rec.get("locked"), "Unlock the sash first", "precondition")
+        require(not C.hidden(rec).get("stuck"), "It will not budge; something is holding it (inspect it closely)")
         require(C.num(C.mget(rec, "open_frac", 0.0)) <= 0.05, "Close the sash before releasing its tilt latches", "precondition")
         rm, mech = C.mut_mech(w, eid)
         mech["tilted_in"] = True
@@ -242,8 +247,7 @@ def pull_handle(ctx):
         return "The cover spins freely on the knob"
     if kind == "closet_bypass" and ctx.args.get("side") in ("left", "right"):
         if not rec.get("open"):
-            K.check_open(ctx, eid, force, "pull")
-            K.apply_open(ctx, eid, 0.5, force, "pull")
+            K.open_shut(ctx, eid, 0.5, force, "pull")
         rm, mech = C.mut_mech(w, eid)
         mech["open_side"] = ctx.args["side"]
         return "Slid the panels: the {} half is open".format(ctx.args["side"])
@@ -262,21 +266,23 @@ def pull_handle(ctx):
             C.mark_damage(w, eid, "hinge strained by prying a push-to-open front")
         raise ActionError("There is no handle to pull: it is push-to-open (push_handle)", "precondition")
     extent = ctx.args["extent"]
-    if rec.get("open") and extent <= 0.0:
+    if rec.get("open") and extent <= C.SHUT_FRAC:
         # pulling shut a door that swings away from the robot
-        obstacles = K.check_close(ctx, eid, force, "pull")
-        K.apply_close(ctx, eid, force, "pull", obstacles=obstacles)
+        K.shut(ctx, eid, force, "pull")
         return "Pulled {} shut".format(eid)
     if not _direction_ok(ctx, eid, rec, pulling=True):
         return _wrong_way(ctx, eid, rec, True, newtons)
-    if extent <= 0.0:
+    if extent <= C.SHUT_FRAC:
         return "Nothing to do: it is already shut"
-    if not rec.get("open") and kind == "drawer" and C.hidden(rec).get("stick") and newtons < C.FORCE_N["firm"]:
+    if not rec.get("open") and kind == "drawer" and newtons < C.FORCE_N["firm"]:
         from . import diagnosis
-        return diagnosis.feel_drawer(ctx, eid)
+        if diagnosis.stick_cause(w, eid):
+            return diagnosis.feel_drawer(ctx, eid)
+    wider = not rec.get("open") or extent > C.num(C.mget(rec, "open_frac", 1.0), 1.0)
     _open_to(ctx, eid, rec, extent, force, "pull", held_back=extent <= 0.25)
-    _door_shelf_topple(ctx, eid, newtons)
-    _front_contact(ctx, eid, newtons)
+    if wider:
+        _door_shelf_topple(ctx, eid, newtons)
+        _front_contact(ctx, eid, newtons)
     _hold(ctx, eid, ctx.args["hold_s"])
     frac = C.num(C.mget(w.ent(eid), "open_frac", 1.0), 1.0)
     return "Pulled {} open to {:.0f}%".format(eid, 100 * frac)
@@ -385,15 +391,14 @@ def push_handle(ctx):
     push_latch = C.mget(rec, "latch") == "push_latch" or kind == "push_open_cabinet"
     if not rec.get("open"):
         if push_latch:
-            K.check_open(ctx, eid, force, "push")
-            K.apply_open(ctx, eid, 0.2 if extent is None else extent, force, "push")
+            K.open_shut(ctx, eid, 0.2 if extent is None else extent, force, "push")
             return "It popped open"
         if kind == "drawer" or kind in C.CABINET_KINDS or kind in C.LID_KINDS:
             if newtons >= C.FORCE_N["firm"]:
                 rm, mech = C.mut_mech(w, eid)
                 mech["pressed_until"] = state["time_s"] + 15.0
             return "It is already shut"
-        if extent is not None and extent <= 0:
+        if extent is not None and extent <= C.SHUT_FRAC:
             rm, mech = C.mut_mech(w, eid)
             if newtons >= C.FORCE_N["firm"]:
                 mech["pressed_until"] = state["time_s"] + 15.0
@@ -407,21 +412,20 @@ def push_handle(ctx):
         return "Pushed {} open to {:.0f}%".format(eid, 100 * C.num(C.mget(w.ent(eid), "open_frac", 1.0), 1.0))
     # already open: push toward shut (or to a smaller opening)
     target_extent = 0.0 if extent is None else extent
-    if target_extent > 0.0:
-        C.set_open(w, eid, target_extent)
+    if target_extent > C.SHUT_FRAC:
+        K.move_extent(ctx, eid, target_extent, force, "push")
         _hold(ctx, eid, ctx.args["hold_s"])
-        return "Moved it to {:.0f}% open".format(100 * target_extent)
+        return "Moved it to {:.0f}% open".format(100 * C.num(C.mget(w.ent(eid), "open_frac", 1.0), 1.0))
     if ctx.args["hold_s"] > 0:
         _hold(ctx, eid, ctx.args["hold_s"])
         return "Holding it open"
-    obstacles = K.check_close(ctx, eid, force, "push")
     if push_latch:
-        K.apply_close(ctx, eid, force, "push", obstacles=obstacles)
+        K.shut(ctx, eid, force, "push")
         rm = w.mut(eid)
         rm["latched"] = True
         return "Pushed it shut until the catch clicked"
-    K.apply_close(ctx, eid, force, "push", lifted=ctx.args["lift"], obstacles=obstacles,
-                  guided=newtons < C.FORCE_N["firm"] and not ctx.args["lift"] or ctx.args["lift"])
+    K.shut(ctx, eid, force, "push", lifted=ctx.args["lift"],
+           guided=newtons < C.FORCE_N["firm"] and not ctx.args["lift"] or ctx.args["lift"])
     if kind == "snap_lid" and newtons < C.FORCE_N["normal"]:
         rm, mech = C.mut_mech(w, eid)
         mech["tabs_latched"] = 0

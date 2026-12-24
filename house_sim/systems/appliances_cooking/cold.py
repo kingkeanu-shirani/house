@@ -259,6 +259,8 @@ def step_cold(w, eid, dt, contents=None):
     if defrost.get("active"):
         frost = _defrost_tick(w, eid, rec, defrost, frost, dt, room_c, rid)
         supplied = powered(state, eid)
+        if frost <= 0.05:
+            hf.pop("frost_ridge", None)
     m = w.mut(eid)
     m["internal_temp_c"] = C.rnd(T_new, 3)
     m["_fridge"] = hf
@@ -283,18 +285,13 @@ def step_cold(w, eid, dt, contents=None):
 def _defrost_tick(w, eid, rec, defrost, frost, dt, room_c, rid):
     state = w.s
     p = rec.get("fridge") or {}
-    if powered(state, eid):
-        defrost["refreezing"] = True
+    if powered(state, eid):         # switched on, or plugged in again: the defrost is over and the compressor runs
+        defrost.update(active=False, restarted_t=C.now(w), frost_at_restart=C.rnd(frost, 2))
+        C.log(w, "freezer_restarted", unit=eid)
         return frost
     method_rates = {"passive": 2.5, "hot_water": 2.5, "fan": 4.5, "scrape": 2.5, "hair_dryer": 2.5, "ice_pick": 2.5, "knife": 2.5}
     rate = method_rates.get(defrost.get("method", "passive"), 2.5) * max(0.2, (room_c - 0.0) / 21.0)
-    hot = [c for c in C.descendants(state, eid) if C.num(state["entities"][c].get("liquid_temp_c"), -99) > 40.0
-           and C.num(state["entities"][c].get("liquid_l")) > 0.2]
-    if hot:
-        rate += 5.0 * min(2, len(hot))
-        for c in hot:
-            hm = w.mut(c)
-            hm["liquid_temp_c"] = C.rnd(C.num(hm["liquid_temp_c"]) - dt / 60.0 * 1.5, 2)
+    rate += 5.0 * min(2, len(_hot_water(state, eid)))       # the kernel cools the bowls
     if not rec.get("open"):
         rate *= 0.35
     melt = min(frost, rate * dt / 3600.0)
@@ -322,8 +319,15 @@ def _defrost_tick(w, eid, rec, defrost, frost, dt, room_c, rid):
     return frost
 
 
+def _hot_water(state, eid):
+    """Vessels of hot water standing in a freezer to melt its frost."""
+    ents = state["entities"]
+    return [c for c in C.descendants(state, eid) if C.num(ents[c].get("liquid_l")) > 0.2 and C.liquid_c(ents[c]) > 40.0]
+
+
 def _contain_meltwater(w, eid, water, rid, defrost):
-    """Meltwater goes to trays/pans inside the freezer (or under a chest freezer's drain), then towels, then the floor."""
+    """Meltwater goes to trays/pans inside the freezer (or under a chest freezer's drain; drip trays first, a bowl of
+    hot water last), then towels, then the floor."""
     state = w.s
     left = water
     catchers = []
@@ -345,7 +349,8 @@ def _contain_meltwater(w, eid, water, rid, defrost):
             elif crec.get("drip_tray") or (crec.get("container") and crec.get("portable") and C.num(crec.get("capacity_l")) > 0.5
                                            and C.num(crec.get("size_m", [0, 0, 1])[2], 1.0) < 0.2):
                 catchers.append(c)
-    for c in sorted(set(catchers)):
+    hot = _hot_water(state, eid)
+    for c in sorted(set(catchers), key=lambda c: (c in hot, not state["entities"][c].get("drip_tray"), c)):
         if left <= 0:
             break
         crec = state["entities"][c]
@@ -353,9 +358,8 @@ def _contain_meltwater(w, eid, water, rid, defrost):
         take = min(left, max(0.0, room_left))
         if take > 0:
             m = w.mut(c)
-            m["liquid_l"] = C.rnd(C.num(m.get("liquid_l")) + take, 4)
+            C.pour_in(m, take, 2.0)
             m["liquid"] = m.get("liquid") or "water"
-            m["liquid_temp_c"] = 2.0
             left -= take
     for c in sorted(set(absorbers)):
         if left <= 0:
@@ -422,7 +426,9 @@ def _cold_closed(ctx, result):
              and w.s["people"][pid].get("location") == C.room_of(w.s, target)]
     m = w.mut(target)
     if users:
-        C.harm(w, "closed_appliance_door_on_person", stat="injury", once="pinch:" + target, unit=target, people=users)
+        if not ctx.data.get("mech_obstacles"):          # shut by force with a handle verb: mechanisms charges the pinch
+            C.harm(w, "closed_appliance_door_on_person", stat="injury", once="pinch:" + target, unit=target,
+                   people=users)
         m["ajar"] = True
         m["sealed"] = False
         return
@@ -563,15 +569,14 @@ def _defrost_body(ctx):
     rid = C.room_of(state, target)
     softened = d.get("active") and C.now(w) - C.num(d.get("start_t"), C.now(w)) >= 1200.0
     if not d.get("active"):
-        d.update(active=True, start_t=C.now(w), method=method, frost_at_start=round(frost, 2),
+        d.update(active=True, done=False, start_t=C.now(w), method=method, frost_at_start=round(frost, 2),
                  needed=bool(frost >= 6.0 and not (rec.get("fridge") or {}).get("frost_free", True)))
         food = [c for c in C.descendants(state, target) if C.is_food(state["entities"][c])]
         d["food_left_inside"] = len(food)
         if not d["needed"]:
             C.log(w, "defrost_not_needed", unit=target, frost_mm=round(frost, 1))
     if method == "hot_water":
-        hot = [c for c in C.descendants(state, target) if C.num(state["entities"][c].get("liquid_temp_c"), -99) > 40.0]
-        require(hot, "Put bowls of hot water inside the freezer first", "precondition")
+        require(_hot_water(state, target), "Put bowls of hot water inside the freezer first", "precondition")
         d["method"] = "hot_water"
     elif method == "fan":
         d["method"] = "fan"
@@ -628,19 +633,6 @@ def _defrost_body(ctx):
     if ctx.realistic:
         frost = P.frost_estimate(ctx, target, frost)      # judged by eye, to the millimetre
     return json.dumps({"defrosting": target, "method": d.get("method"), "frost_mm": frost})
-
-
-@after("switch_on", order=64)
-def _freezer_restart(ctx, result):
-    w = ctx.w
-    target = ctx.args.get("target")
-    rec = w.s["entities"].get(target) or {}
-    if rec.get("ac_kind") == "freezer" and C.hidden(rec, "_defrost").get("active"):
-        m, d = C.mut_hidden(w, target, "_defrost")
-        d["active"] = False
-        d["restarted_t"] = C.now(w)
-        d["frost_at_restart"] = C.rnd(C.num(rec.get("frost_mm")), 2)
-        C.log(w, "freezer_restarted", unit=target)
 
 
 @after("switch_off", order=64)

@@ -390,7 +390,7 @@ def check_vents(r, vents):
         r.do("report", target=v, field="issues", value=issues)
 
 
-def _cells_shaded_until(state, rid, until_s, size, from_s=None):
+def _cells_shaded_until(state, rid, until_s, from_s=None):
     """Free cells whose footprint stays >= 85 % shaded from from_s (default now) until until_s (5-minute samples)."""
     from .scenarios import window_shade_min
     room = state["rooms"][rid]
@@ -419,18 +419,16 @@ def place_in_shade(r, items, until_s, mode="stays", onto=None, from_s=None):
     rid = C.room_of(r.state, items[0])
     used = set()
     for item in items:
-        size = (_ent(r, item).get("size_m") or [0.5, 0.5])[:2]
-        fp = [min(0.5, size[0]), min(0.5, size[1])]
         if onto:
             cells = [list(c) for c in geometry.footprint(_ent(r, onto)) if tuple(c) not in used]
         elif mode == "now_only":
             now = C.num(r.state.get("time_s"))
-            now_cells = [tuple(c) for c in _cells_shaded_until(r.state, rid, now, fp)]
+            now_cells = [tuple(c) for c in _cells_shaded_until(r.state, rid, now)]
             view = {k: r.state[k] for k in ("rooms", "entities", "clock", "weather", "people", "pets", "robot", "connections") if k in r.state}
             mins = window_shade_min(view, rid, now_cells, float(from_s if from_s is not None else now), float(until_s))
             cells = [list(c) for c in now_cells if mins[c] < 0.5 and c not in used]
         else:
-            cells = [c for c in _cells_shaded_until(r.state, rid, float(until_s), fp) if tuple(c) not in used]
+            cells = [c for c in _cells_shaded_until(r.state, rid, float(until_s)) if tuple(c) not in used]
         reach = geometry.reachable_cells(r.state, rid)
         room = r.state["rooms"][rid]
         standable = [c for c in cells if (geometry.near_cells([tuple(c)], room) - {tuple(c)}) & reach]

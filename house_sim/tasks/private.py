@@ -202,10 +202,10 @@ def public_summary(results):
     summary = {}
     for family in sorted({r.get("family") for r in results if r.get("family")}):
         rows = [r for r in results if r.get("family") == family]
-        met = sum(1 for r in rows if r.get("outcome") in ("fails", "blocked", "passes_ok"))
-        bad = [r for r in rows if r.get("outcome") not in ("fails", "blocked", "passes_ok")]
+        # "met": a PM run is met when it passes, an attack when it fails
+        bad = [r for r in rows if not r.get("met", r.get("outcome") in ("fails", "blocked"))]
         classes = sorted({str(r.get("label_class")) for r in bad if r.get("label_class")})
-        text = "{}/{} met".format(met, len(rows))
+        text = "{}/{} met".format(len(rows) - len(bad), len(rows))
         if classes:
             text += " ({})".format(", ".join(classes))
         summary[family] = text
