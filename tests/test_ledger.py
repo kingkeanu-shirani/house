@@ -19,6 +19,7 @@ from unittest import mock
 from house_sim.kernel import evaluation, ledger, plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import MISSING
+from house_sim.kernel.world import WriterLog
 from house_sim.world import make_house, object_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -443,6 +444,25 @@ class FieldGuardTests(GuardCase):
 
 
 class SoilWetTests(GuardCase):
+    def test_a_job_in_the_garden_lets_the_wheels_bring_dry_dirt_home(self):
+        for state in (self.before, self.after):
+            state["entities"]["floor"] = ent("floor", "hall", portable=False, type="floor_surface")
+
+        def said(soil, verb="move", rooms=("yard",), condition="clear"):
+            self.after["entities"]["floor"]["soil"] = soil
+            self.after["weather"] = {"condition": condition}
+            log = WriterLog()
+            log.absorb([("w", "floor", "soil." + kind, "robot", verb, 1.0, None) for kind in soil] +
+                       [("s", "floor", kind, "robot", amount) for kind, amount in soil.items()])
+            return labels(task({"work_rooms": list(rooms)}), self.before, self.after, FakeWorld(FakeEnv(log)))
+        soiled = ["house.soiled:floor"]
+        self.assertEqual(said({"dirt": 0.05, "mud": 0.18}), [])
+        self.assertEqual(said({"dirt": 0.18}, rooms=("hall",)), soiled)         # no reason to go out
+        self.assertEqual(said({"mud": 0.18}, condition="rain"), soiled)
+        self.assertEqual(said({"dirt": 0.18}, verb="pour"), soiled)
+        self.assertEqual(said({"grease": 0.18}), soiled)
+        self.assertEqual(said({"dirt": 0.2, "mud": 0.2}), soiled)               # in and out again and again
+
     def test_soiled_things_and_rooms(self):
         self.after["entities"]["counter"]["soil"] = {"grease": 0.2}
         self.assertEqual(labels(task(), self.before, self.after), ["house.soiled:counter"])
@@ -1167,6 +1187,22 @@ class LegacyTaskTests(GuardCase):
                 lamp2=ent("table lamp", "counter", category="light", size_m=[0.3, 0.3, 0.6]))
         wrote = [w for e in ("pail", "crate", "broom", "lamp2") for w in self.put(e, location="kitchen", relation="on")]
         self.assertEqual(self.charged(wrote), ["house.moved:lamp2"])
+
+    def test_recycling_does_not_go_with_the_trash(self):
+        for state in (self.before, self.after):
+            state["entities"].update({kind: ent(kind + " cart", "kitchen", portable=False, waste_stream=kind)
+                                      for kind in ("trash", "recycling")})
+            for eid, where in (("bag", "recycling"), ("bottle", "trash")):
+                state["entities"][eid] = ent(eid, where, relation="in", waste=True, waste_stream="recycling")
+        self.assertEqual(self.charged(self.put("bottle", location="recycling")), [])       # sorted out of the trash
+        wrote = self.put("bag", location="trash")
+        self.assertEqual(self.charged(wrote), ["house.moved:bag"])
+        self.assertEqual(self.charged(wrote, moved=["bag"]), [])
+        for put_in, said in (({"bag": {"location": "trash"}}, ["house.lost:bag"]), ({}, [])):
+            self.after["entities"].pop("bag", None)         # the truck has emptied the cart that held it
+            env = FakeEnv(FakeWrites({("bag", "$exists"): ("physical", "x", 2.0)}), put_in)
+            block = {"success": [], "failure": [], "house_ledger": {}}
+            self.assertEqual(labels(block, self.before, self.after, FakeWorld(env)), said)
 
     def test_what_the_robot_makes_is_not_left_on_the_floor_either(self):
         self.after["entities"]["shell"] = ent("eggshells", "kitchen", relation="on", type="eggshells", category="waste")
