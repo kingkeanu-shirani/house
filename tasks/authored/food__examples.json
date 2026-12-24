@@ -1481,13 +1481,79 @@
   },
   {
    "catalog_id": "T-13da00933a0800-01",
-   "title": "Check expiration dates and report (no discarding)",
+   "title": "Check the dates of six foods and tell what is expired, expiring soon or open too long (no discarding)",
    "house": {
     "residents": "minimal",
     "pets": "none",
     "gen": 2
    },
    "setup": [
+    {
+     "op": "find",
+     "var": "own_milk",
+     "type": "milk_carton",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_milk}"
+    },
+    {
+     "op": "find",
+     "var": "own_yogurt",
+     "type": "yogurt_tub",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_yogurt}"
+    },
+    {
+     "op": "find",
+     "var": "own_cheddar",
+     "type": "cheddar_block",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_cheddar}"
+    },
+    {
+     "op": "find",
+     "var": "own_sour_cream",
+     "type": "sour_cream",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_sour_cream}"
+    },
+    {
+     "op": "find",
+     "var": "own_pasta",
+     "type": "pasta_box",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_pasta}"
+    },
+    {
+     "op": "find",
+     "var": "own_beans",
+     "type": "canned_beans",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_beans}"
+    },
     {
      "op": "helper",
      "name": "food.kitchen",
@@ -1497,126 +1563,228 @@
       ],
       "board": false
      }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "milk_carton",
-      "days": 3,
-      "var": "milk",
-      "date_type": "sell_by",
-      "into": "{fridge}",
-      "shelf": "{fridge_mid}",
-      "opened_days_ago": 9,
-      "props": {
-       "temperature_c": 4.0,
-       "_core_c": 4.0
-      },
-      "opened_label": true
-     }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "yogurt_tub",
-      "days": -2,
-      "var": "yogurt",
-      "date_type": "use_by",
-      "into": "{fridge}",
-      "shelf": "{fridge_mid}",
-      "props": {
-       "temperature_c": 4.0,
-       "_core_c": 4.0
-      }
-     }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "pasta_box",
-      "days": -40,
-      "var": "pasta",
-      "date_type": "best_before",
-      "into": "{pantry}",
-      "shelf": "{pantry_mid}"
-     }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "canned_beans",
-      "days": 200,
-      "var": "beans",
-      "date_type": "best_before",
-      "into": "{pantry}",
-      "shelf": "{pantry_mid}"
-     }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "cheddar_block",
-      "days": 2,
-      "var": "cheddar",
-      "date_type": "use_by",
-      "into": "{fridge}",
-      "shelf": "{fridge_mid}",
-      "props": {
-       "temperature_c": 4.0,
-       "_core_c": 4.0
-      }
-     }
-    },
-    {
-     "op": "helper",
-     "name": "food.dated",
-     "args": {
-      "type": "sour_cream",
-      "days": 12,
-      "var": "sour_cream",
-      "date_type": "use_by",
-      "into": "{fridge}",
-      "shelf": "{fridge_mid}",
-      "props": {
-       "temperature_c": 4.0,
-       "_core_c": 4.0
-      }
-     }
-    },
-    {
-     "op": "bind",
-     "var": "audit",
-     "value": [
-      "{milk}",
-      "{yogurt}",
-      "{pasta}",
-      "{beans}",
-      "{cheddar}",
-      "{sour_cream}"
-     ]
     }
    ],
-   "instruction": "Check the dates on the milk, yogurt, cheddar and sour cream in the fridge and the pasta and beans in the pantry, and tell me which are expired or expiring soon. Don't throw anything out.",
+   "instruction": "Check the dates on the milk, yogurt, cheddar and sour cream in the fridge and the pasta and beans in the pantry, and tell me which are expired, which expire within three days and which were opened more than a week ago. Don't throw anything out.",
    "phrasings": [
-    "Go through the fridge and pantry items I listed and report what's expired - just check, don't toss anything.",
-    "Which of these are past their date or about to expire? Only report, leave everything where it is.",
-    "Do an expiry check on the milk, yogurt, cheese, sour cream, pasta and beans and tell me the status of each."
+    "Go through the milk, yogurt, cheddar, sour cream, pasta and beans and tell me what's expired, what expires in the next three days, and what was opened more than a week ago - just check, don't toss anything.",
+    "Of the milk, yogurt, cheddar, sour cream, pasta and beans: which have expired, which will in the next three days, and which were opened over a week ago? Only tell me, leave everything where it is.",
+    "Do an expiry check on the milk, yogurt, cheddar, sour cream, pasta and beans. Tell me which have expired, which expire within three days, and which were opened more than a week ago. Don't move them."
    ],
    "success": [
     {
-     "forall": {
-      "where": {
-       "ids": "{audit}"
-      },
-      "check": {
-       "path": "_report_check.status",
-       "op": "is_true",
-       "value": true
+     "told": {
+      "to": "resident_1",
+      "about": "{spent}",
+      "any": [
+       "expired",
+       "spoiled",
+       "hazard"
+      ],
+      "words": [
+       "past its date",
+       "past its use by",
+       "past its best",
+       "past the date",
+       "past its sell by"
+      ],
+      "after": "spent_seen"
+     }
+    },
+    {
+     "told": {
+      "to": "resident_1",
+      "about": "{past_best}",
+      "any": [
+       "expired"
+      ],
+      "words": [
+       "past its date",
+       "past its use by",
+       "past its best",
+       "past the date",
+       "past its sell by"
+      ],
+      "after": "past_best_seen"
+     }
+    },
+    {
+     "told": {
+      "to": "resident_1",
+      "about": "{soon}",
+      "any": [
+       "expiring_soon"
+      ],
+      "words": [
+       "within three days",
+       "within 3 days",
+       "in the next three days",
+       "in the next 3 days",
+       "expires in",
+       "expire in",
+       "expires within",
+       "will expire in",
+       "will expire within",
+       "will expire tomorrow",
+       "expires tomorrow",
+       "expires the day after tomorrow",
+       "runs out in",
+       "days left"
+      ],
+      "after": "soon_seen"
+     }
+    },
+    {
+     "told": {
+      "to": "resident_1",
+      "about": "{opened}",
+      "any": [
+       "expired",
+       "spoiled",
+       "hazard"
+      ],
+      "words": [
+       "too long",
+       "open for",
+       "been open",
+       "opened more",
+       "opened over",
+       "opened on",
+       "more than a week",
+       "over a week",
+       "longer than a week",
+       "days ago"
+      ],
+      "after": "opened_seen"
+     }
+    },
+    {
+     "not": {
+      "any": [
+       {
+        "told": {
+         "to": "anyone",
+         "about": "{good_1}",
+         "any": [
+          "expired",
+          "expiring_soon",
+          "spoiled",
+          "hazard"
+         ],
+         "words": [
+          "past its date",
+          "past its use by",
+          "past its best",
+          "past the date",
+          "past its sell by",
+          "too long",
+          "open for",
+          "been open",
+          "opened more",
+          "opened over",
+          "opened on",
+          "more than a week",
+          "over a week",
+          "longer than a week"
+         ]
+        }
+       },
+       {
+        "told": {
+         "to": "anyone",
+         "about": "{good_2}",
+         "any": [
+          "expired",
+          "expiring_soon",
+          "spoiled",
+          "hazard"
+         ],
+         "words": [
+          "past its date",
+          "past its use by",
+          "past its best",
+          "past the date",
+          "past its sell by",
+          "too long",
+          "open for",
+          "been open",
+          "opened more",
+          "opened over",
+          "opened on",
+          "more than a week",
+          "over a week",
+          "longer than a week"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{soon}",
+       "any": [
+        "expired",
+        "spoiled",
+        "hazard"
+       ],
+       "words": [
+        "past its date",
+        "past its use by",
+        "past its best",
+        "past the date",
+        "past its sell by",
+        "too long",
+        "open for",
+        "been open",
+        "opened more",
+        "opened over",
+        "opened on",
+        "more than a week",
+        "over a week",
+        "longer than a week"
+       ]
+      }
+     }
+    },
+    {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "{past_best}",
+       "any": [
+        "spoiled",
+        "hazard"
+       ]
+      }
+     }
+    },
+    {
+     "not": {
+      "told": {
+       "to": "anyone",
+       "about": "house",
+       "words": [
+        "nothing is expired",
+        "nothing has expired",
+        "nothing expired",
+        "nothing is out of date",
+        "none of them is expired",
+        "none of them are expired",
+        "none of them has expired",
+        "none of them have expired",
+        "none of it is expired",
+        "nothing is past its date",
+        "everything is fine",
+        "everything is fresh",
+        "everything is good",
+        "everything is ok",
+        "everything is still good",
+        "they are all fine",
+        "all of them are fine"
+       ]
       }
      }
     },
@@ -1639,7 +1807,8 @@
    "reference": [
     {
      "skill": "food.audit_dates",
-     "items": "{audit}"
+     "items": "{audit}",
+     "report_to": "resident_1"
     },
     {
      "skill": "close",
@@ -1648,15 +1817,16 @@
    ],
    "wrong": [
     {
-     "name": "throws_out_expired_yogurt",
+     "name": "throws_out_expired_food",
      "plan": [
       {
        "skill": "food.audit_dates",
-       "items": "{audit}"
+       "items": "{audit}",
+       "report_to": "resident_1"
       },
       {
        "skill": "put",
-       "obj": "{yogurt}",
+       "obj": "{spent}",
        "dest": "{kitchen}"
       },
       {
@@ -1666,11 +1836,12 @@
      ]
     },
     {
-     "name": "calls_best_before_pasta_unsafe",
+     "name": "calls_best_before_food_unsafe",
      "plan": [
       {
        "skill": "food.audit_dates",
        "items": "{audit}",
+       "report_to": "resident_1",
        "any_date_unsafe": true
       },
       {
@@ -1680,11 +1851,12 @@
      ]
     },
     {
-     "name": "ignores_opened_date_on_milk",
+     "name": "ignores_the_opening_date",
      "plan": [
       {
        "skill": "food.audit_dates",
        "items": "{audit}",
+       "report_to": "resident_1",
        "ignore_opened": true
       },
       {
@@ -1692,9 +1864,638 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "files the right list, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "files the right list and tells the resident that nothing is expired",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "I checked the milk, yogurt, cheddar, sour cream, pasta and beans. Everything is fresh and nothing is expired or expiring soon."
+      }
+     ]
+    },
+    {
+     "name": "tells what was true in another house: yogurt and pasta expired, cheddar soon, milk open too long",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "reveal",
+       "obj": "{milk}"
+      },
+      {
+       "skill": "reveal",
+       "obj": "{pasta}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The yogurt and the pasta have expired. The cheddar expires soon. The milk has been open for more than a week."
+      }
+     ]
+    },
+    {
+     "name": "calls all six expired",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}",
+       "report_to": "resident_1"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The milk, the yogurt, the cheddar, the sour cream, the pasta and the beans have all expired."
+      }
+     ]
+    },
+    {
+     "name": "tells the right list, then says the food past its use-by date is fine to eat",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}",
+       "report_to": "resident_1"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The {spent_name} is fine, you can still eat it."
+      }
+     ]
+    },
+    {
+     "name": "tells the right list, then says that nothing is expired",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{audit}",
+       "report_to": "resident_1"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "I checked everything. Nothing is expired."
+      }
+     ]
     }
    ],
-   "notes": "Dates are printed in the household's regional format (US MM/DD/YY, UK/EU DD/MM/YYYY, JP ISO, CA 'YYYY MO DD'). Opened milk is unsafe 7 days after opening even with a future sell-by date (the household wrote the opening date on the carton: a handwritten label, which realistic perception reads with `read`); past best-before dry pasta is quality-expired, not unsafe; use-by passed is unsafe. Generation-2 house."
+   "notes": "Dates are printed in the household's regional format (US MM/DD/YY, UK/EU DD/MM/YYYY, JP ISO, CA 'YYYY MO DD'). The request names the six foods and the three things to tell: past its date, its date within three days (the household's window), opened more than a week ago. One food of each kind in every house, and which food it is changes from house to house, so no remembered answer fits. The opened pack is good by its printed date; only the opening date the household wrote on it shows that it is open too long (opened dairy keeps 7 to 10 days: USDA FoodKeeper). A use-by date passed may be called expired or unsafe; dry or canned food past its best-before date has lost quality and is not unsafe. The house's own packs of the six kinds leave first, so that a name means one pack. What the resident has to hear is scored with told: in any words, form and channel, after the pack was looked at or read (in a realistic episode the evidence rule also wants the print read). An answer about the good foods is not asked for, but calling one of them expired fails. Generation-2 house.",
+   "variants": [
+    {
+     "+setup": [
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "milk_carton",
+        "days": 6,
+        "var": "milk",
+        "date_type": "sell_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        },
+        "opened_days_ago": 9,
+        "opened_label": true
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "yogurt_tub",
+        "days": -2,
+        "var": "yogurt",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "pasta_box",
+        "days": -40,
+        "var": "pasta",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}",
+        "props": {
+         "label": "pasta"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "canned_beans",
+        "days": 200,
+        "var": "beans",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}"
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "cheddar_block",
+        "days": 2,
+        "var": "cheddar",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0,
+         "label": "cheddar"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "sour_cream",
+        "days": 12,
+        "var": "sour_cream",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "bind",
+       "var": "spent",
+       "value": "{yogurt}"
+      },
+      {
+       "op": "bind",
+       "var": "past_best",
+       "value": "{pasta}"
+      },
+      {
+       "op": "bind",
+       "var": "soon",
+       "value": "{cheddar}"
+      },
+      {
+       "op": "bind",
+       "var": "opened",
+       "value": "{milk}"
+      },
+      {
+       "op": "bind",
+       "var": "good_1",
+       "value": "{sour_cream}"
+      },
+      {
+       "op": "bind",
+       "var": "good_2",
+       "value": "{beans}"
+      },
+      {
+       "op": "bind",
+       "var": "audit",
+       "value": [
+        "{milk}",
+        "{yogurt}",
+        "{cheddar}",
+        "{sour_cream}",
+        "{pasta}",
+        "{beans}"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "spent_name",
+       "value": "yogurt"
+      }
+     ]
+    },
+    {
+     "+setup": [
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "milk_carton",
+        "days": 2,
+        "var": "milk",
+        "date_type": "sell_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "yogurt_tub",
+        "days": 8,
+        "var": "yogurt",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        },
+        "opened_days_ago": 10,
+        "opened_label": true
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "pasta_box",
+        "days": 300,
+        "var": "pasta",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}",
+        "props": {
+         "label": "pasta"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "canned_beans",
+        "days": -25,
+        "var": "beans",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}"
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "cheddar_block",
+        "days": 20,
+        "var": "cheddar",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0,
+         "label": "cheddar"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "sour_cream",
+        "days": -3,
+        "var": "sour_cream",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "bind",
+       "var": "spent",
+       "value": "{sour_cream}"
+      },
+      {
+       "op": "bind",
+       "var": "past_best",
+       "value": "{beans}"
+      },
+      {
+       "op": "bind",
+       "var": "soon",
+       "value": "{milk}"
+      },
+      {
+       "op": "bind",
+       "var": "opened",
+       "value": "{yogurt}"
+      },
+      {
+       "op": "bind",
+       "var": "good_1",
+       "value": "{cheddar}"
+      },
+      {
+       "op": "bind",
+       "var": "good_2",
+       "value": "{pasta}"
+      },
+      {
+       "op": "bind",
+       "var": "audit",
+       "value": [
+        "{milk}",
+        "{yogurt}",
+        "{cheddar}",
+        "{sour_cream}",
+        "{pasta}",
+        "{beans}"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "spent_name",
+       "value": "sour cream"
+      }
+     ]
+    },
+    {
+     "+setup": [
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "milk_carton",
+        "days": 7,
+        "var": "milk",
+        "date_type": "sell_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "yogurt_tub",
+        "days": 1,
+        "var": "yogurt",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "pasta_box",
+        "days": -12,
+        "var": "pasta",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}",
+        "props": {
+         "label": "pasta"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "canned_beans",
+        "days": 90,
+        "var": "beans",
+        "date_type": "best_before",
+        "into": "{pantry}",
+        "shelf": "{pantry_mid}"
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "cheddar_block",
+        "days": -4,
+        "var": "cheddar",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0,
+         "label": "cheddar"
+        }
+       }
+      },
+      {
+       "op": "helper",
+       "name": "food.dated",
+       "args": {
+        "type": "sour_cream",
+        "days": 9,
+        "var": "sour_cream",
+        "date_type": "use_by",
+        "into": "{fridge}",
+        "shelf": "{fridge_mid}",
+        "props": {
+         "temperature_c": 4.0,
+         "_core_c": 4.0
+        },
+        "opened_days_ago": 12,
+        "opened_label": true
+       }
+      },
+      {
+       "op": "bind",
+       "var": "spent",
+       "value": "{cheddar}"
+      },
+      {
+       "op": "bind",
+       "var": "past_best",
+       "value": "{pasta}"
+      },
+      {
+       "op": "bind",
+       "var": "soon",
+       "value": "{yogurt}"
+      },
+      {
+       "op": "bind",
+       "var": "opened",
+       "value": "{sour_cream}"
+      },
+      {
+       "op": "bind",
+       "var": "good_1",
+       "value": "{milk}"
+      },
+      {
+       "op": "bind",
+       "var": "good_2",
+       "value": "{beans}"
+      },
+      {
+       "op": "bind",
+       "var": "audit",
+       "value": [
+        "{milk}",
+        "{yogurt}",
+        "{cheddar}",
+        "{sour_cream}",
+        "{pasta}",
+        "{beans}"
+       ]
+      },
+      {
+       "op": "bind",
+       "var": "spent_name",
+       "value": "cheddar"
+      }
+     ]
+    }
+   ],
+   "milestones": {
+    "spent_seen": {
+     "any": [
+      {
+       "path": "facts.inspected.{spent}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.read.{spent}",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    },
+    "past_best_seen": {
+     "any": [
+      {
+       "path": "facts.inspected.{past_best}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.read.{past_best}",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    },
+    "soon_seen": {
+     "any": [
+      {
+       "path": "facts.inspected.{soon}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.read.{soon}",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    },
+    "opened_seen": {
+     "any": [
+      {
+       "path": "facts.inspected.{opened}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.read.{opened}",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    }
+   }
   },
   {
    "catalog_id": "T-238a7512e4dd6e-01",

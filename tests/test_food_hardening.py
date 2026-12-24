@@ -399,7 +399,7 @@ class TruthTests(unittest.TestCase):
 
     def test_the_file_loads_with_the_kernel_tables(self):
         tables = speech.truth_tables()
-        for word in ("frozen", "thawed", "cooked", "raw", "ripe", "unripe", "overripe"):
+        for word in ("frozen", "thawed", "cooked", "raw", "fine", "ripe", "unripe", "overripe"):
             self.assertIn(word, tables["states"])
         for word in ("expired", "bruised", "bulging", "freezer_burn"):
             self.assertIn(word, tables["issues"])
@@ -409,7 +409,9 @@ class TruthTests(unittest.TestCase):
         state = {"entities": {
             "peas": {"food": {"ice": 1.0}}, "steak": {"food": {"ice": 0.3}},
             "chicken": {"food": {"raw": True}}, "roast": {"food": {"cooked": True, "raw": False}},
-            "banana": {"food": {"ripeness": 0.97}}, "lamp": {"temperature_c": 30.0}}}
+            "banana": {"food": {"ripeness": 0.97}}, "lamp": {"temperature_c": 30.0},
+            "old_milk": {"food": {}, "_food_status": {"class": "unsafe"}},
+            "old_pasta": {"food": {}, "_food_status": {"class": "quality_expired"}}}}
 
         def st(sid, word):
             return speech.state_truth(state, "entity", sid, word)
@@ -424,6 +426,9 @@ class TruthTests(unittest.TestCase):
         self.assertIs(st("banana", "overripe"), True)
         self.assertIs(st("banana", "unripe"), False)
         self.assertIsNone(st("lamp", "frozen"))                 # not food: unknown
+        self.assertIs(st("old_milk", "fine"), False)            # "it is fine, you can still drink it"
+        self.assertIs(st("old_pasta", "fine"), True)            # past its best-before date only
+        self.assertIsNone(st("lamp", "fine"))
 
     def test_food_issues_read_the_food_record(self):
         state = {"entities": {

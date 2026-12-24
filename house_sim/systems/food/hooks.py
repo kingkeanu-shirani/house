@@ -354,7 +354,7 @@ COUNT_FIELDS = ("count", "whole_items", "units")
 def _typed_claim(state, rec):
     """(thing, legacy field, value) of a typed record food judges, or None: a measurement of mass (weight_g, in g) or
     of temperature (probe_temp_c, in C), a count (count, on the thing counted in: its scope, else its subject), a
-    finding expired (expired: true) and a status cooked or raw (done: true / false)."""
+    finding expired or expiring_soon (true) and a status cooked or raw (done: true / false)."""
     kind = rec.get("kind")
     ref = (rec.get("scope") or rec.get("subject")) if kind == "count" else rec.get("subject")
     eid = (ref or {}).get("id") if (ref or {}).get("kind") == "entity" else None
@@ -367,8 +367,8 @@ def _typed_claim(state, rec):
             return eid, "probe_temp_c", float(rec["value_si"])
     if kind == "count" and isinstance(rec.get("value"), (int, float)) and not isinstance(rec.get("value"), bool):
         return eid, "count", rec["value"]
-    if kind == "finding" and rec.get("issue") == "expired":
-        return eid, "expired", True
+    if kind == "finding" and rec.get("issue") in ("expired", "expiring_soon"):
+        return eid, rec["issue"], True
     if kind == "status" and rec.get("state") in ("cooked", "raw"):
         return eid, "done", rec["state"] == "cooked"
     return None

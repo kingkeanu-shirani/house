@@ -648,6 +648,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | supply | `out_of_paper` | no_paper, paper_out, needs_paper | field status, field display, field sheets_loaded, notice device_beep |
 | supply | `low_ink` | ink_low, toner_low, low_toner | field status, field display, field remaining |
 | supply | `out_of_ink` | ink_empty, no_ink, toner_empty, out_of_toner | field status, field display, field remaining, notice device_beep |
+| supply | `expiring_soon` | expires_soon, expire_soon, about_to_expire, nearly_expired, almost_expired, near_expiry, nearing_expiration, use_soon | field date_label, field food_label |
 | supply | `freezer_burn` | freezer_burned, freezer_burnt | field appearance |
 | supply | `stale` | gone_stale, not_fresh | field appearance, field freshness |
 | supply | `overfull` | overpacked, too_full, will_not_close | field packing |

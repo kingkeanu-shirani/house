@@ -450,7 +450,7 @@
 {"catalog_id": "T-ea2be64edfb17d-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Put groceries away by cold chain and storage zones"}
 {"catalog_id": "T-01bd9731e66b83-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-765fb8642c71a6-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-13da00933a0800-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Check expiration dates and report (no discarding)"}
+{"catalog_id": "T-13da00933a0800-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Check the dates of six foods and tell what is expired, expiring soon or open too long (no discarding)"}
 {"catalog_id": "T-25b6ab22b0cb0c-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-089e5c0207ea14-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-2ddce8a5cee291-01", "family": null, "source_file": null, "status": "TODO", "title": null}

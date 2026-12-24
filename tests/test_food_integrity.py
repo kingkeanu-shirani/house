@@ -458,7 +458,7 @@ class Reports(unittest.TestCase):
             return {"op": "helper", "name": "food.dated", "args": {"type": "yogurt_tub", "days": days,
                                                                    "on": "{counter}", "var": var,
                                                                    "date_type": "use_by", "props": props}}
-        env, b, r = scene([eater(), dated("left_out", 10, _abused=True), dated("old", -2)])
+        env, b, r = scene([eater(), dated("left_out", 10, _abused=True), dated("old", -2), dated("soon", 2)])
         for eid, expired in ((b["left_out"], False), (b["old"], True)):
             r.skill("approach", target=eid)
             r.do("inspect", target=eid)
@@ -466,6 +466,11 @@ class Reports(unittest.TestCase):
             self.assertIs(self.check(env, eid)["expired"], expired)
             r.do("report", target=eid, field="unsafe", value=True)
             self.assertIs(self.check(env, eid)["unsafe"], True)
+        for eid, soon in ((b["soon"], True), (b["old"], False)):
+            r.skill("approach", target=eid)
+            r.do("inspect", target=eid)
+            r.do("report", kind="finding", subject=eid, issue="expires soon", to="guest")
+            self.assertIs(self.check(env, eid)["expiring_soon"], soon)
 
 
 class CountsAndPieces(unittest.TestCase):
