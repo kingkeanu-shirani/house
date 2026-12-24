@@ -29,7 +29,7 @@
     "distressed": [{"field": "stress_signs", "op": "len_gte", "value": 1}]
   },
   "acts": {
-    "walk": {"fields": ["walks_completed", "on_walk"], "agency": "strict", "actions": ["walk_pet"]}
+    "walk": {"subject": "pet", "fields": ["walks_completed", "on_walk"], "agency": "strict", "actions": ["walk_pet"]}
   },
   "dirt": {
     "litter_box": [{"field": "clumps", "op": "gt", "value": 0}, {"field": "feces", "op": "gt", "value": 0}, {"field": "_buried", "op": "gt", "value": 0}],

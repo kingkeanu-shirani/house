@@ -248,6 +248,8 @@
   "settings": ["set", "heat", "heats", "heating", "preheat", "preheated", "preheating", "reach", "reaches", "reached",
                "bake", "warm", "cool", "need", "needs", "requires", "to", "below",
                "above", "under", "over", "least", "most", "than"],
+  "differences": ["over", "under", "above", "below", "more", "less", "too", "heavier", "lighter", "hotter", "colder",
+                  "warmer", "cooler", "longer", "shorter", "wider", "higher", "lower", "off", "short", "from", "away"],
   "meals": ["breakfast", "lunch", "dinner", "supper", "meal", "food", "kibble"],
   "future_copulas": ["will be", "will stay", "will remain", "is going to be", "are going to be", "should stay"],
   "keep_verbs": ["leave", "keep", "make sure", "make sure that", "ensure", "ensure that"],

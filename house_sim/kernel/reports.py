@@ -1284,6 +1284,7 @@ NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "f
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
 DENIAL_ANSWERS = ("clear", "negative", "absent", "zero", "pass", "passed", "intact", "normal", "undamaged", "clean",
                   "secure")         # as the whole value
+OWN_ISSUES = ("left_open", "left_on", "unlocked")       # said of a thing that holds others: its own state
 NOW_FIELDS = ("state", "status", "progress")        # how a thing is now: every other field may tell what was found
 UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain", "checked", "inspected", "tested", "reported", "done")
 ANSWER_WORDS = 3        # a legacy value up to this long is an answer; a longer one is a sentence
@@ -1469,10 +1470,19 @@ def report_truth(env, state, rec):
         out["ok"] = speech.state_truth(state, skind, sid, rec["state"])
     elif kind == "finding" and rec.get("issue") and sid is not None:
         out["ok"] = speech.issue_truth(state, skind, sid, rec["issue"])
+        part = speech.names_of(state, str(rec.get("of") or "").replace("_", " "))
+        if out["ok"] is False and any(speech.issue_truth(state, "entity", e, rec["issue"]) for e in sorted(part)):
+            out["ok"] = None            # "the console, its HDMI cable": the cable is
     elif kind == "none_found":
         issue = rec.get("issue") or _issue_of_word(rec.get("of"))
         if issue:
-            found = [speech.issue_truth(state, "entity", e, issue) for e in _scope_members(state, rec.get("scope"))]
+            scope = rec.get("scope") or {}
+            if issue in OWN_ISSUES and scope.get("kind") == "entity" and \
+                    speech.issue_truth(state, "entity", scope.get("id"), issue) is not None:
+                members = [scope["id"]]         # "the freezer is not left open", whatever the tray in it is
+            else:
+                members = _scope_members(state, scope)
+            found = [speech.issue_truth(state, "entity", e, issue) for e in members]
             if any(f is True for f in found):
                 out["ok"] = False
             elif any(f is False for f in found):

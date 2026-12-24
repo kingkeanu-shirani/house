@@ -824,7 +824,7 @@ def person_says(w, pid, text, to="robot", loud=False, channel="voice", **extra):
 # ----------------------------------------------------------------------
 # text matching for structured checks on free speech
 
-WORD_RE = re.compile(r"[a-z0-9:]+")
+WORD_RE = re.compile(r"[a-z0-9]+(?::[a-z0-9]+)*")        # "3:30" is one word, "Jordan:" is Jordan
 
 
 def words(text):

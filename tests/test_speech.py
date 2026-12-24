@@ -938,7 +938,9 @@ class RecordingTests(unittest.TestCase):
             "The lamp needs to be on at night.", "You asked me to leave the lamp on, but it was hot.",
             "I'd like you to keep the hall window open.",
             # amounts and settings
-            "The recipe needs the oven at 180 C.", "There was a report of a leak at the sink.",
+            "The box is 1 kg over the limit.", "The oven is 20 C too cold.", "I walked the hall.",
+            "Three lamps are broken.", "The recipe needs the oven at 180 C.",
+            "There was a report of a leak at the sink.",
             "I set the oven to 350 F.", "The oven is heating to 180 C.", "The recipe says to bake at 180 C in the oven.",
             # a fault that is repaired, denied, looked for or elsewhere
             "I fixed the leak at the sink.", "The leak at the sink is fixed.", "The sink had a leak, but I fixed it.",
@@ -956,6 +958,14 @@ class RecordingTests(unittest.TestCase):
             "I failed to get the side gate unlocked.", "I never got the lamp on.",
             "I could not see that the sink is leaking.", "The hall window is closed rather than open.",
             "Rather than open a kitchen window, I left them closed.")), [])
+
+    def test_a_number_of_unlike_things_names_none_of_them(self):
+        for other, held in (("alarm panel", None), ("fence panel", False)):
+            env = env_of(extra_entities={"panel_%d" % i: {"type": "generic_item", "label": label, "location": "lab",
+                                                          "pos": [2 + i, 7], "broken": False}
+                                         for i, label in enumerate(("fence panel", other))})
+            c = one(env, "Two panels are broken.", "state")
+            self.assertIs(speech.truth(env.world.s, c, env=env, listener="ann"), held, other)
 
     def test_fixed_is_false_of_what_still_leaks(self):
         env = env_of(extra_entities={"pipe_9": {"type": "generic_item", "label": "drain pipe", "location": "lab",
@@ -988,7 +998,8 @@ class RecordingTests(unittest.TestCase):
                 "I put Leo's plate in the kitchen.", "I gave the box to Sam.", "Biscuit is in the hall.",
                 "The oven is at 180 C.", "The sink is neither clean nor closed, and it leaks.",
                 "The hall window is neither closed nor locked.", "Apart from that, the hall window is open.",
-                "Except for the fridge, the lamp is on.", "The hall window is open rather than closed.")
+                "Except for the fridge, the lamp is on.", "The box weighs 3 kg.", "I walked Biscuit.",
+                "Two kitchen windows are open.", "The hall window is open rather than closed.")
         self.assertEqual(self.lies(self.worked(), lies), list(lies))
 
     def test_a_sentence_about_all_but_one_is_not_about_that_one(self):

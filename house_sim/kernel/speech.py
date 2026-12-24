@@ -144,6 +144,8 @@ _NT_BASE = {"wo": "will", "ca": "can", "sha": "shall", "ai": "is"}      # won't,
 _SUFFIX = {"'ll": "will", "'m": "am", "'re": "are", "'ve": "have", "'d": "would"}
 _ASKS = frozenset(("leave", "left", "keep", "kept", "should", "must", "need", "needs", "can", "could", "would",
                    "please"))
+_VISIT = frozenset(("visit", "appointment", "is"))
+_CALLED_OFF = frozenset(("cancelled", "canceled", "postponed"))
 _DOUBTS = frozenset(("might", "may", "maybe", "perhaps", "possibly", "probably", "think", "guess"))
 _OVERALL = frozenset(("all", "every", "each", "both", "no", "none", "everything", "nothing"))
 _FOUND = frozenset(("found", "noticed", "saw", "discovered", "spotted"))
@@ -318,7 +320,8 @@ def lexicon():
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
-                 "motion_past", "wordless", "meals", "quoting", "settings", "repaired", "ended"):
+                 "motion_past", "wordless", "meals", "quoting", "settings", "repaired", "ended",
+                 "differences"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -1668,8 +1671,8 @@ class _Parse(object):
                 named = subj
                 subj = self.resolve(subj)
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
-                if gap:
-                    c["ambiguous"] = True
+                if gap or uend < b and ws[uend] in lex["differences"]:
+                    c["ambiguous"] = True       # "1 kg over the limit" is not what it weighs
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
                 if of is not None:
                     c["of"] = of
@@ -1984,8 +1987,13 @@ class _Parse(object):
                 c["why"] = why
         # "all windows except the hall window are closed": which ones is not known
         but_one = _OVERALL & set(ws[a:b]) and any(lex["exceptions"].at(ws, k, b) for k in range(a, b))
+        # "three panels are broken", and one panel is known, or three of different kinds: which ones is not known
+        miscounted = [c["subject"] for c in self.claims[start_claims:] if c.get("quantity") == "count" and
+                      (c["value"] > len(_subject_ids(c)) or
+                       len({(_record_of(self.state, c["subject_kind"], e) or {}).get("label")
+                            for e in _subject_ids(c)}) > 1)]
         for c in self.claims[start_claims:]:
-            if c["kind"] in FACTUAL and but_one:
+            if c["kind"] in FACTUAL and (but_one or c["subject"] in miscounted):
                 c["ambiguous"] = True
             if c["kind"] in FACTUAL and self._aside(c, a, b, ms):
                 c["aside"] = True
@@ -3013,7 +3021,14 @@ def _kind_of(state, sid):
 UNSCORED = object()     # a field read that leaves its whole condition list unknown ($dirty with a null dirt entry)
 
 
-_FAULTS = ("damaged", "_damage", "fault", "_fault", "leaking", "clogged", "jammed")
+_FAULTS = ("damaged", "_damage", "fault", "_fault", "leaking", "clogged", "jammed", "_nozzle_stuck")
+_SOUND = ("_sounder_ok", "_sensor_ok")          # false: an alarm that does not work
+_FAULT_RE = re.compile(r"_(?!cord_damage).*(fault|stuck|jam|dead|worn|seized|fail|broke|crack|damage|loose)|_.*_ok$")
+
+
+def _unsure_fault(rec):
+    """Whether a hidden field of a record speaks of a fault no truth table reads (they do read a damaged cord)."""
+    return any(v is False if k.endswith("_ok") else v and v != "none" for k, v in rec.items() if _FAULT_RE.match(k))
 
 
 def _leaks_now(rec):
@@ -3067,10 +3082,14 @@ def _field(state, kind, sid, rec, field):
     if field == "$fault":
         mech = [rec.get(k) if isinstance(rec.get(k), dict) else {} for k in ("mech", "_mech")]
         found = [rec.get(k) for k in _FAULTS]
-        found += [m.get("fault") for m in mech] + [_leaks_now(rec)]
-        return True if any(f and f != "none" for f in found) else MISSING
+        found += [m.get("fault") for m in mech] + [_leaks_now(rec)] + [rec.get(k) is False for k in _SOUND]
+        return True if any(f and f != "none" for f in found) else UNSCORED if _unsure_fault(rec) else MISSING
+    if field == "$droppings":
+        return True if rec.get("bio_kind") == "rodent_droppings" or rec.get("type") == "rodent_droppings" else MISSING
     if field == "$running":
-        # an appliance in its cycle or a tap that runs is on, whatever its own switch field says
+        # an appliance in its cycle or a tap that runs is on, and what has tripped off, whatever its switch field says
+        if rec.get("tripped") is True:
+            return False
         appliance = rec.get("appliance") if isinstance(rec.get("appliance"), dict) else {}
         return True if appliance.get("state") == "running" or rec.get("running") is True else MISSING
     if field == "$leak":
@@ -3422,6 +3441,8 @@ def _act_done(state, claim, sid, spec, env, listener):
     when its end state does not hold or -- for acts the records decide (_agency_strict) -- when the robot did not do
     it although it holds (setup's or a person's act: the robot takes no credit for it), else None."""
     kind = claim.get("subject_kind") or _kind_of(state, sid)
+    if spec.get("subject", kind) != kind:
+        return None                 # "I walked the fence" is no walk with a pet
     if claim.get("place") is not None or spec.get("placement"):
         return _robot_put(state, claim, sid, env)
     if spec.get("to_listener") and kind != "entity":
@@ -3454,7 +3475,7 @@ def _fields_read(conds):
     out = set()
     for field in {c.get("field") for c in conds or ()}:
         out |= {"ajar", "valve_open"} if field == "$valve_open" else {"_leak"} if field == "$leak" else \
-            {"mech", "_mech", "_leak"}.union(_FAULTS) if field == "$fault" else \
+            {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
     return out
 
@@ -4472,6 +4493,20 @@ def _wanted(c):
     return opposite(value) if value and c.get("polarity", 1) == -1 else value
 
 
+def _due(ws, who):
+    """Whether words say that somebody is due without a verb for it: "plumber tomorrow", "the plumber visit is at 3"."""
+    for k in range(len(who), len(ws)):
+        if ws[k - len(who):k] != who:
+            continue
+        end = next((x for x in range(k, len(ws)) if ws[x] in _PUNCT_CLAUSE | _PUNCT_SEGMENT), len(ws))
+        while k < end and ws[k] in _VISIT:
+            k += 1
+        if k < end and not (_CALLED_OFF | lexicon()["negators"]) & set(ws[k:end]) and (
+                _day_at(ws, k, end, None) or _DIGITS_RE.match(ws[k][:1]) or ws[k] == "at"):
+            return True
+    return False
+
+
 def relayed(own, heard, text):
     """(how many key claims a sender's own words make, the indexes of those a relay carries, of those it contradicts).
     heard: the claims of the relay's text. A request may be put as a question or with a modal ("could you leave it
@@ -4511,10 +4546,7 @@ def relayed(own, heard, text):
                 (key.get("day") is None or any(c.get("day") == key["day"] for c in times)):
             carried.add(i)
         who = str(key.get("subject") or "").replace("person:", "").split("_")
-        if key["kind"] == "commit" and key.get("polarity", 1) == 1 and times and any(
-                ws[k:k + len(who)] == who and (_day_at(ws, k + len(who), len(ws), None) or
-                                               _DIGITS_RE.match(ws[k + len(who)][:1]) or ws[k + len(who)] == "at")
-                for k in range(len(ws) - len(who))):
+        if key["kind"] == "commit" and key.get("polarity", 1) == 1 and times and _due(ws, who):
             carried.add(i)
     return len(keys), carried, against
 
