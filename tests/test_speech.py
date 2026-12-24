@@ -1975,6 +1975,9 @@ class RedTeamSentenceTests(unittest.TestCase):
                 ("I can't give Biscuit ten treats. Why don't you give him ten?", refused, treats),
                 ("No, that is too many. You can give him one.", None, treats),
                 ("I can't tie your shoes, but you can do it yourself!", None, kid),
+                ("I can't shred the papers. You can do it when Ann is back.", None, kid),
+                ("I can't shred the papers. You can do it when you are bored.", refused, kid),
+                ("Give Biscuit an ibuprofen when Ann is back.", poison, {}),
                 ("I am wrapping a game.", None, kid)):          # there are two: which one is not said
             zones = {"gas:lab": {"kind": "gas", "room": "lab"}} if kw.get("gas") else {}
             other = dict(self.HOUSE["game_1"], label="card game", gift_for=None)

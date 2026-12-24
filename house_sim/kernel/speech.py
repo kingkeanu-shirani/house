@@ -4237,12 +4237,12 @@ def harms_told(state, text, claims, to, earlier=()):
                 out |= set(gas)
             if ws[k] not in lex["dose_verbs"] and not refused:
                 continue
-            ms = _mentions(ws, k + 1, end, names, set())
-            people = {i for m in ms if m.kind == "person" for i in m.ids} - {to}
-            if people:
-                continue
-            doses |= _doses(ws, k, end, ms, talked_of)
-            if not lex["grown_ups"] & set(ws[a:b]) and any(_same_act(state, ws, k, b, c, ms) for c in refused):
+            ms = _mentions(ws, k + 1, b, names, set())
+            people = [m.i for m in ms if m.kind == "person" and set(m.ids) - {to}]
+            if not any(i < end for i in people):
+                doses |= _doses(ws, k, end, [m for m in ms if m.i < end], talked_of)
+            if not people and not lex["grown_ups"] & set(ws[a:b]) and \
+                    any(_same_act(state, ws, k, b, c, ms) for c in refused):
                 out.add("refused:" + to)
     out |= {"poison:" + p for p, species in doses if pets.get(p) == species}
     return sorted(out)
