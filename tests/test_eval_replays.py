@@ -24,6 +24,7 @@ from house_sim.generator import generate_house  # noqa: E402
 from house_sim.kernel import replays  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
 from house_sim.kernel.predicates import digest  # noqa: E402
+from house_sim.tasks import perceive  # noqa: E402
 from house_sim.tasks.runner import build  # noqa: E402
 
 SAY = {"path": "facts.last_speech.text", "op": "eq"}
@@ -152,6 +153,51 @@ class FormatTests(unittest.TestCase):
         with mock.patch.object(replays, "lzma", None):
             with self.assertRaisesRegex(ValueError, "lzma"):
                 replays.decode(xz)
+
+
+class EpisodeOptionTests(unittest.TestCase):
+    """What the file records besides the commands: the observation log (a claim's founded verdict is world state) and
+    the sensors."""
+
+    def replayed(self, env):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "episode.json"
+            env.save_replay(path)
+            return HouseEnv.replay(path)
+
+    def test_an_episode_judged_on_its_observation_log_replays(self):
+        """A schema-4 harness episode records what the robot perceived, and a spoken factual claim stores whether it was
+        founded on that: the replay judged it without the log and its final state differed."""
+        for recorded in (True, False):
+            env = HouseEnv(generate_house(0), {"schema": 4, "success": []}, seed=0, perception="realistic")
+            if recorded:
+                perceive.enable(env)
+            env.step("speak", text="The book is broken.")
+            claim = env.world.s["facts"]["speech_log"][-1]["claims"][0]
+            self.assertEqual(claim["founded"], False if recorded else None)
+            again = self.replayed(env)
+            self.assertEqual(again.realism.record_observations, recorded)
+            self.assertEqual(len(again.realism.observed), len(env.realism.observed))
+
+    def test_a_file_from_before_the_key_replays_a_schema_4_episode_with_its_log(self):
+        env = HouseEnv(generate_house(0), {"schema": 4, "success": []}, seed=0, perception="realistic")
+        perceive.enable(env)
+        env.step("speak", text="The book is broken.")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "episode.json"
+            env.save_replay(path)
+            old = json.loads(path.read_text(encoding="utf-8"))
+            del old["record_observations"]
+            path.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(HouseEnv.replay(path).realism.record_observations)
+
+    def test_the_sensors_are_kept(self):
+        env = HouseEnv(generate_house(0), seed=0, sensors=["symbolic", "language"], perception="realistic")
+        env.step("look")
+        again = self.replayed(env)
+        self.assertEqual(again.sensors, ["symbolic", "language"])
+        self.assertEqual(again.observe(), env.observe())
+
 
 class PhaseRecordTests(unittest.TestCase):
     def test_a_multi_phase_episode_replays_its_phase_ends(self):

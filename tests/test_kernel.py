@@ -1,12 +1,17 @@
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.plugins import AFTER
 from house_sim.kernel.predicates import check, digest, pred
 from house_sim.world import make_house, object_record
 
@@ -124,6 +129,37 @@ class KernelTests(unittest.TestCase):
         self.assertFalse(e.step("undo")["ok"])
         self.assertEqual(e.room, dest)
         self.assertGreater(e.privileged_state()["time_s"], t)
+
+    def test_change_records_keep_what_a_step_did(self):
+        """A created dict or list was recorded as the live object, so a later step rewrote the recorded history and the
+        undo record: undo then found nothing changed and reverted, where a run forked from a snapshot refused."""
+        def note(ctx, result):
+            ctx.w.mut("box").setdefault("handled", {})["times"] = 1
+        e = HouseEnv(fixture())
+        near(e, "box")
+        with mock.patch.dict(AFTER, {"open": AFTER.get("open", []) + [(99, "test", note)]}):
+            self.assertTrue(e.step("open", "box")["ok"])
+        recorded = digest([e._history, e._undo])
+        history, undo = len(e._history), len(e._undo)
+        e.world.begin()
+        e.world.mut("box")["handled"]["times"] = 2
+        e.world.commit()
+        e.step("wait", seconds=5)
+        self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
+        self.assertIn("State changed since that action", e.step("undo")["message"])
+
+    def test_an_event_about_a_thing_that_is_gone_changes_nothing(self):
+        """The toy was destroyed before its event fired: the write raised out of env.step."""
+        c = fixture()
+        c["events"] = [{"at_s": 60, "changes": {"entities.toy.label": "old toy", "entities.box.label": "old box"}}]
+        e = HouseEnv(c)
+        e.world.begin()
+        e.world.destroy("toy")
+        e.world.commit()
+        self.assertTrue(e.step("wait", seconds=120)["ok"])
+        self.assertEqual(e.world.s["entities"]["box"]["label"], "old box")
+        self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"],
+                         [["entities.toy.label"]])
 
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]
@@ -274,6 +310,58 @@ class KernelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HouseEnv.load(state)
 
+    def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
+        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was
+        accepted (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
+        commands = ('{"action": "remember", "target": "x", "value": NaN}',
+                    '{"action": "remember", "target": "x", "value": {"a": [1, 1e999]}}',
+                    '{"action": "remember", "target": "x", "value": "cut \\ud83d"}',
+                    '{"action": "announce", "text": "Done \\ud83d"}', '{"action": "approach", "target": "\\ud83d"}',
+                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400))
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            for text in commands:
+                result = e.step(**json.loads(text))
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, text))
+            self.assertTrue(e.step("wait", seconds=5)["ok"])
+            self.assertEqual(len(e._history), e.world.s["steps"])
+            with tempfile.TemporaryDirectory() as directory:
+                state, replay = Path(directory) / "state.json", Path(directory) / "replay.json"
+                e.save(state)
+                self.assertEqual(digest(HouseEnv.load(state).world.s), digest(e.world.s))
+                for compact in (True, False):
+                    e.save_replay(replay, compact=compact)
+                    self.assertEqual(digest(HouseEnv.replay(replay).world.s), digest(e.world.s))
+
+    def test_a_command_no_action_can_use_is_refused_and_never_raises(self):
+        """avoid as a list of objects (a model's {"kind": "wet"}) raised TypeError out of step as soon as the room held
+        a hazard, and a vector whose square no float holds raised OverflowError."""
+        for perception in ("oracle", "realistic"):
+            c = fixture()
+            c["entities"]["toy"]["floor_hazard"] = "trip"
+            e = HouseEnv(c, perception=perception)
+            near(e, "box")
+            box = e.realism.handles.handle("box") if e.realism else "box"
+            exits = e.world.s["rooms"][e.room]["exits"]
+            for command in ({"action": "move", "target": exits[0], "avoid": [{"kind": "wet"}]},
+                            {"action": "walk_to", "cell": [1, 1], "avoid": [["wet"]]},
+                            {"action": "push", "target": box, "vector_m": [1e308, 2]}):
+                result = e.step(**command)
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, command, result))
+
+    def test_a_non_string_target_is_a_refused_step_like_any_other(self):
+        """It returned before the step began: no step or second spent, and with realistic perception the evaluator's
+        verdict, reward and termination went back to the agent."""
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            named = e.step("approach", "nothing")
+            for command in (("approach", 5), (None,), ("look", "", ["x"])):
+                steps, time_s = e.world.s["steps"], e.world.s["time_s"]
+                result = e.step(*command)
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"))
+                self.assertEqual(set(result), set(named))
+                self.assertEqual((e.world.s["steps"], e.world.s["time_s"]), (steps + 1, time_s + 1.0))
+
     def test_generated_houses_are_valid_and_connected(self):
         for seed in range(25):
             with self.subTest(seed=seed):
@@ -284,6 +372,20 @@ class KernelTests(unittest.TestCase):
                     for goal in cells[1:]:
                         self.assertIsNotNone(geometry.find_path(state, rid, cells[0], [goal], ignore=tuple(state["people"]) + tuple(state["pets"])),
                                              "{} doorway unreachable in seed {}".format(rid, seed))
+
+    def test_the_prompt_works_on_a_realistic_episode(self):
+        """Realistic results carry no evaluator verdict and realistic affordances no availability: the prompt read both
+        and answered every good command with "Invalid command: 'evaluation'"."""
+        goal = {"success": [{"path": "robot.room", "op": "eq", "value": "room_1"}]}
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), goal, perception=perception)
+            box = e.realism.handles.handle("box") if e.realism else "box"
+            out = io.StringIO()
+            with mock.patch("builtins.input", side_effect=["look", "affordances " + box, "quit"]), redirect_stdout(out):
+                cli.interactive(e)
+            self.assertNotIn("Invalid command", out.getvalue(), perception)
+            self.assertIn("TASK COMPLETE", out.getvalue())
+            self.assertIn('"action": "approach"', out.getvalue())
 
     def test_unavailable_sensors_fail_explicitly(self):
         with self.assertRaises(NotImplementedError):

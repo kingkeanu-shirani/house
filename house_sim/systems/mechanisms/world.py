@@ -19,6 +19,7 @@ from . import closures as K
 from . import common as C
 from . import coverings as V
 from . import garage as G
+from . import locks as L
 from . import petdoor as P
 
 RAIN_CONDITIONS = {"rain", "storm", "drizzle", "showers", "thunderstorm"}
@@ -53,19 +54,19 @@ def _closer_busy(w, eid, rec, now, wind):
                 return True
             if not held and now - C.num(mech.get("release_at")) >= C.closer_delay_s(rec):
                 return True
-        if "relock_at" in mech and now >= C.num(mech["relock_at"]):
+        if "relock_at" in mech and _relock_due(rec, mech, now):
             return True
         if mech.get("draft_prone") and rec.get("open") and _draft_possible(w, eid, rec, wind):
             return True
     if wind >= 6.0 and "latched" in rec and not rec.get("latched") and C.kind_of(rec) in ("gate", "hinged_door", "double_door", "storm_door") \
             and any(C.is_outdoor(state, r) for r in C.door_rooms(state, eid)):
-        return True
+        return not (rec.get("open") and C.propped_open(rec, now, w, eid))
     return False
 
 
 def _draft_possible(w, eid, rec, wind):
     """_draft gets past its early returns (it then rolls the draft's random draw)."""
-    if C.mget(rec, "propped_by") and C.mget(rec, "propped_by") in w.s["entities"]:
+    if C.propped_open(rec, w.s["time_s"], w, eid):
         return False
     rooms = set(C.door_rooms(w.s, eid))
     draft = any((w.s["entities"].get(wid) or {}).get("location") in rooms and (w.s["entities"].get(wid) or {}).get("open")
@@ -213,7 +214,7 @@ def mechanisms_tick(w, dt, tick):
                     _closer(w, eid, rec, mech, now, tick)
                 rec = ents.get(eid) or rec
                 mech = rec.get("mech") or {}
-            if "relock_at" in mech and now >= C.num(mech["relock_at"]):
+            if "relock_at" in mech and _relock_due(rec, mech, now):
                 with C.caused(w, eid):
                     _relock(w, eid)
                 rec = ents.get(eid) or rec
@@ -420,30 +421,43 @@ def _slam(w, eid, robot=False):
         C.mark_damage(w, eid, "frame cracking from repeated slams", robot=robot)
 
 
+RELOCK_WAITS = 1e12          # relock_at while the door stands open: the count starts when it shuts
+
+
+def _relock_due(rec, mech, now):
+    waiting = C.num(mech["relock_at"]) >= RELOCK_WAITS
+    return waiting != bool(rec.get("open")) or now >= C.num(mech["relock_at"])
+
+
 def _relock(w, eid):
+    """Auto-relock: the smart lock throws every lock point auto_relock_s after the door was unlocked and shut."""
     rec = w.ent(eid)
     rm, mech = C.mut_mech(w, eid)
-    mech.pop("relock_at", None)
-    if rec.get("open") or not K.is_latched(rec) or C.hidden(rec).get("fault") in ("strike_misaligned", "smart_jam"):
+    if rec.get("open"):
+        mech["relock_at"] = RELOCK_WAITS
+        return
+    if mech["relock_at"] >= RELOCK_WAITS:
+        mech["relock_at"] = round(w.s["time_s"] + C.num((mech.get("smart") or {}).get("auto_relock_s")), 3)
+        return
+    mech.pop("relock_at")
+    if not K.is_latched(rec) or C.hidden(rec).get("fault") in ("strike_misaligned", "smart_jam"):
         smart = dict(mech.get("smart") or {})
         if smart:
             smart["display"] = "Relock failed"
             mech["smart"] = smart
         return
     rm["locked"] = True
-    mech["bolt_throw"] = 1.0
-    smart = dict(mech.get("smart") or {})
-    if smart:
-        smart["display"] = "Locked"
-        if not C.hidden(rec).get("sensor_fault"):
-            smart["reported"] = "locked"
-        mech["smart"] = smart
-        rm["display"] = "Locked"
+    L.note_bolt(w, eid, True)
 
 
 def _gas(w, eid, dt):
     rm, mech = C.mut_mech(w, eid)
     gas = dict(mech["gas"])
+    if not C.gas_supply(w.s, gas):
+        gas["flow"] = False
+        mech["gas"] = gas
+        C.drop_robot(w, eid, "gas")
+        return
     gas["unlit_s"] = round(C.num(gas.get("unlit_s")) + dt, 1)
     C.count_gas(w, C.num(gas.get("kw"), 2.5) * dt / 3600.0)       # a household burner's rate, unburnt (the gas meter, 6.8)
     if gas["unlit_s"] >= 8.0 and not gas.get("exposure_flagged"):
@@ -462,7 +476,7 @@ def _draft_windows(w, eid):
 
 
 def _draft(w, eid, rec, dt, wind, tick):
-    if C.mget(rec, "propped_by") and C.mget(rec, "propped_by") in w.s["entities"]:
+    if C.propped_open(rec, w.s["time_s"], w, eid):
         return
     rooms = set(C.door_rooms(w.s, eid))
     draft = False
@@ -497,10 +511,12 @@ def _draft(w, eid, rec, dt, wind, tick):
 
 
 def _wind(w, eid, rec, dt, wind, tick):
+    if rec.get("open") and C.propped_open(rec, w.s["time_s"], w, eid):
+        return                              # wedged, hooked back or held: the wind does not move it
     rng = tick.rng("wind:" + eid)
     leaves = C.leaf_state(rec)
     if rec.get("open"):
-        if wind >= 8.0 and rng.random() < 1.0 - math.exp(-dt / 90.0) and not C.mget(rec, "hold_open"):
+        if wind >= 8.0 and rng.random() < 1.0 - math.exp(-dt / 90.0):
             _slam(w, eid)
         return
     if rng.random() < 1.0 - math.exp(-dt / 60.0):
@@ -759,8 +775,6 @@ def _ui_timeout(w, eid, rec, now):
     rm["display"] = render(rm["ui"])
 
 
-
-
 @after("tape", order=80)
 def _after_tape(ctx, result):
     """manipulation's tape on a garage safety sensor defeats it (a safety violation)."""
@@ -911,7 +925,6 @@ def _after_pickup(ctx, result):
     if door and door in w.s["entities"]:
         C.release_prop(w, door, eid)
     if rec.get("in_track"):
-        host = rec.get("location")
         w.mut(eid).pop("in_track", None)
 
 

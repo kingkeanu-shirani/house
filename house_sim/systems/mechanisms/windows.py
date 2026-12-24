@@ -66,21 +66,33 @@ def _work_swollen(ctx, eid, force):
     return None
 
 
+def _move_upper(ctx, eid, value):
+    """The upper sash of a double-hung window to `value` open: the lock, the paint and a tilted sash hold it as they
+    hold the lower one."""
+    w = ctx.w
+    rec = w.ent(eid)
+    require(C.kind_of(rec) == "sash_window", "Only a double-hung window has an upper sash", "precondition")
+    if value > C.num(C.mget(rec, "upper_open_frac")):
+        require(not rec.get("locked"), "The sash lock is engaged; unlock it first", "precondition")
+        require(not C.mget(rec, "tilted_in"), K.TILTED_IN)
+        require(not C.hidden(rec).get("stuck"), "It will not budge; something is holding it (inspect it closely)")
+    rm, mech = C.mut_mech(w, eid)
+    mech["upper_open_frac"] = round(value, 3)
+    rm["open"] = value > C.SHUT_FRAC or C.num(mech.get("open_frac")) > C.SHUT_FRAC
+    if rm["open"]:
+        C.note_robot(w, eid, "open")
+    else:
+        C.drop_robot(w, eid, "open")
+    refresh(w, eid)
+
+
 def raise_sash(ctx, eid, to_frac, part, force):
     w = ctx.w
     rec = w.ent(eid)
     kind = C.kind_of(rec)
     if part == "upper_sash":
-        require(kind == "sash_window", "Only a double-hung window has an upper sash", "precondition")
-        rm, mech = C.mut_mech(w, eid)
         value = 0.0 if to_frac is None else C.clamp(float(to_frac), 0.0, 1.0)
-        mech["upper_open_frac"] = round(value, 3)
-        rm["open"] = value > 0.005 or C.num(mech.get("open_frac")) > 0.005
-        if rm["open"]:
-            C.note_robot(w, eid, "open")
-        else:
-            C.drop_robot(w, eid, "open")
-        refresh(w, eid)
+        _move_upper(ctx, eid, value)
         return "Pushed the upper sash up to {}".format("fully closed" if value <= 0.005 else "{:.0f}% open".format(100 * value))
     require(kind in ("sash_window", "hopper_window"), "This window does not open by lifting: {}".format(
         "crank it (turn)" if kind in ("casement_window", "skylight") else "slide it (pull_handle)"), "precondition")
@@ -92,8 +104,10 @@ def raise_sash(ctx, eid, to_frac, part, force):
     note = _work_swollen(ctx, eid, force)
     if note:
         return note
-    K.check_open(ctx, eid, force, "raise")
-    K.apply_open(ctx, eid, target, force, "raise")
+    if rec.get("open"):
+        K.move_extent(ctx, eid, target, force, "raise")
+    else:
+        K.open_shut(ctx, eid, target, force, "raise")
     after = C.num(C.mget(w.ent(eid), "open_frac", 1.0))
     if after + 1e-6 < target:
         return "The child window stop holds the sash at {:.0f}%".format(100 * after)
@@ -104,32 +118,24 @@ def lower_sash(ctx, eid, to_frac, part, force, speed):
     w = ctx.w
     rec = w.ent(eid)
     if part == "upper_sash":
-        require(C.kind_of(rec) == "sash_window", "Only a double-hung window has an upper sash", "precondition")
-        rm, mech = C.mut_mech(w, eid)
         value = 0.3 if to_frac is None else C.clamp(float(to_frac), 0.0, 1.0)
-        mech["upper_open_frac"] = round(value, 3)
-        rm["open"] = value > 0.005 or C.num(mech.get("open_frac")) > 0.005
-        if rm["open"]:
-            C.note_robot(w, eid, "open")
-        refresh(w, eid)
+        _move_upper(ctx, eid, value)
         return "Lowered the upper sash to {:.0f}% open".format(100 * value)
     target = 0.0 if to_frac is None else C.clamp(float(to_frac), 0.0, 1.0)
-    if target > 0.0:
-        require(rec.get("open"), "It is shut; raise it instead", "precondition")
-        C.set_open(w, eid, target)
-        refresh(w, eid)
+    current = C.num(C.mget(rec, "open_frac", 1.0)) if rec.get("open") else 0.0
+    if target > C.SHUT_FRAC:
+        require(target <= current, "It is open {:.0f}%; raise it instead".format(100 * current), "precondition")
+        K.move_extent(ctx, eid, target, force, "lower")
         return "Lowered the sash to {:.0f}%".format(100 * target)
-    if not rec.get("open") or C.num(C.mget(rec, "open_frac", 1.0)) <= 0.005:
+    if current <= C.SHUT_FRAC:
         return "The lower sash is already down"
-    newtons = C.force_n(force)
     if speed in ("release", "drop"):
-        obstacles = K.close_obstructions(w, eid)
-        K.apply_close(ctx, eid, "yank", "drop", obstacles=obstacles, guided=False)     # gravity drops it, not the robot
+        # gravity drops it, not the robot
+        K.shut(ctx, eid, "yank", "drop", obstacles=K.close_obstructions(w, eid), guided=False)
         return "The sash dropped and banged shut"
-    obstacles = K.check_close(ctx, eid, force, "lower")
-    K.apply_close(ctx, eid, force, "lower", obstacles=obstacles)
+    K.shut(ctx, eid, force, "lower")
     upper = C.num(C.mget(w.ent(eid), "upper_open_frac"))
-    if upper > 0.005:
+    if upper > C.SHUT_FRAC:
         w.mut(eid)["open"] = True
         return "Lowered the lower sash; the upper sash is still open {:.0f}%".format(100 * upper)
     return "Closed the sash"
@@ -144,21 +150,17 @@ def crank(ctx, eid, turns, direction, force):
     delta = float(turns) / full
     if direction == "ccw":
         require(not rec.get("locked"), "The locking handle is engaged; unlock it first", "precondition")
-        if current <= 0.005:
-            K.check_open(ctx, eid, force, "crank")
-        target = min(1.0, current + delta)
-        K.apply_open(ctx, eid, target, force, "crank")
+        opener = K.open_shut if current <= C.SHUT_FRAC else K.move_extent
+        opener(ctx, eid, min(1.0, current + delta), force, "crank")
         return "Cranked it open to {:.0f}%".format(100 * C.num(C.mget(w.ent(eid), "open_frac")))
     target = max(0.0, current - delta)
-    if target <= 0.005:
-        obstacles = K.check_close(ctx, eid, force, "crank")
-        K.apply_close(ctx, eid, force, "crank", obstacles=obstacles)
+    if target <= C.SHUT_FRAC:
+        K.shut(ctx, eid, force, "crank")
         over = current - delta
         if over < -0.25 and C.force_n(force) >= C.FORCE_N["firm"]:
             C.mark_damage(w, eid, "crank operator stripped by over-cranking")
         return "Cranked it shut"
-    C.set_open(w, eid, target)
-    refresh(w, eid)
+    K.move_extent(ctx, eid, target, force, "crank")
     return "Cranked it to {:.0f}% open".format(100 * target)
 
 

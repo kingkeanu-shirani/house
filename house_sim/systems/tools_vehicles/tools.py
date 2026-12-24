@@ -16,7 +16,7 @@ cooking oil: a slippery puddle the cleaning domain mops up).
 import copy
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import ACTIONS, after, before, hook, inspector, run_hooks, system
@@ -396,26 +396,13 @@ def _flashlight_level(w, device_id):
 # ---------------------------------------------------------------------------------------------
 # blade/battery rules on power tools
 
-@before("uninstall", order=90)
-def _blade_change_guard(ctx):
-    _blade_change(ctx, ctx.args["target"], ctx.args.get("slot"))
-
-
-@before("install", order=90)
-def _blade_install_guard(ctx):
-    _blade_change(ctx, ctx.args["destination"], ctx.args.get("slot"))
-
-
-def _blade_change(ctx, tool_id, slot):
+@hook("part_installed")
+@hook("part_removed")
+def _blade_change(ctx, tool_id, slot, part_id):
+    """Judged by the slot core really used: an uninstall that names none takes the battery out first, the safe step."""
     w = ctx.w
-    rec = w.s["entities"].get(tool_id)
-    if not rec or not rec.get("power_tool"):
-        return
-    slots = rec.get("slots") or {}
-    slot = slot or ("blade" if "blade" in slots else ("bit" if "bit" in slots else None))
-    if slot not in ("blade", "bit") or "battery" not in slots:
-        return
-    if slots["battery"].get("item"):
+    rec = w.ent(tool_id)
+    if rec.get("power_tool") and slot in ("blade", "bit") and (rec["slots"].get("battery") or {}).get("item"):
         w.stat("safety_violations")
         C.log(w, "blade_change_energized", tool=tool_id, slot=slot)
         ctx.note("Changing the {} with the battery installed: one trigger pull from injury".format(slot))
@@ -486,7 +473,7 @@ def tool_exposure(w, dt, tick):
             if rec.get("location") in w.s["entities"] and (w.ent(rec["location"]).get("openable") and not w.ent(rec["location"]).get("open")):
                 rate *= 0.1           # enclosed in a closed toolbox: barely dries
             m = w.mut(eid, cause=eid)
-            m["wetness"] = C.rnd(max(0.0, wet - dt * rate))
+            m["wetness"] = C.rnd(max(0.0, wet - dt * rate), C.SUM_DIGITS)
             if str(rec.get("material", "")) in RUSTING and not rec.get("stainless") and float(rec.get("oil_film", 0.0)) < 0.3 and wet > 0.2:
                 _add_rust(w, eid, dt)
         if rec.get("power_tool") and wet > 0.3 and C.battery_item(w, eid) and not rec.get("broken"):
@@ -540,7 +527,6 @@ def inspect_tool(w, eid, record, details, ctx):
 # lubricate
 
 APPROVED_DEFAULT = ("silicone", "lithium_grease", "machine_oil", "graphite")
-NOT_LUBRICANTS = ("penetrant",)
 
 
 def _oily(name):
@@ -559,7 +545,7 @@ def _lube_product(rec):
     if rec.get("product") in ("motor_oil",):
         return "motor_oil"
     food = rec.get("food") if isinstance(rec.get("food"), dict) else {}
-    if "oil" in str(food.get("kind") or "") or _oily(rec.get("liquid")) or _oily(rec.get("product")) or _oily(rec.get("type")):
+    if _oily(food.get("kind")) or _oily(rec.get("liquid")) or _oily(rec.get("product")) or _oily(rec.get("type")):
         return "cooking_oil"
     if "petroleum_jelly" in (str(food.get("kind") or ""), str(rec.get("product") or ""), str(rec.get("type") or "")):
         return "petroleum_jelly"
@@ -786,6 +772,7 @@ def drill(ctx):
         ctx.spend(10.0)
         return "The bit spins backwards and only burnishes the surface (drill set to reverse)"
     C.drain_battery(w, tool, 0.01)
+    from .hanging import check_offset
     purpose = ctx.args.get("purpose") or "hole"
     wall = eid
     if purpose == "anti_tip":
@@ -801,6 +788,15 @@ def drill(ctx):
         if not rec.get("clamped") and rec.get("portable") and not ctx.holding(eid):
             notes.append("the unclamped workpiece spun")
             w.stat("safety_violations")
+        harmed = C.hole_harm(rec)
+        if harmed:
+            if harmed == "shattered":
+                physics.break_entity(w, eid, "drilled", by="robot")
+            else:
+                C.add_damage(m, harmed, 0.5)
+                w.stat("damage")
+            C.log(w, "drilled_through", seen=eid, target=eid)
+            notes.append("the bit went through its {}".format("glass" if harmed == "shattered" else "casing"))
         if ctx.realistic:
             # the bit in the chuck may never have been looked at: its size is not named (it is a look-alike)
             return "Drilled a hole in {}{}".format(eid, ": " + "; ".join(notes) if notes else "")
@@ -820,6 +816,7 @@ def drill(ctx):
         if ctx.realistic:
             return "The bit skates and will not cut this surface{}".format(": " + "; ".join(notes) if notes else "")
         return "The bit will not cut {}{}".format(material, ": " + "; ".join(notes) if notes else "")
+    check_offset(w, wall, ctx.args.get("offset_m"))
     offset = float(ctx.args.get("offset_m") if ctx.args.get("offset_m") is not None else rec.get("anchor_offset_m", 0.5))
     height = float(ctx.args.get("height_m") if ctx.args.get("height_m") is not None else rec.get("anchor_height_m", 1.0))
     approved = drill_permission(w, wall) or (purpose == "anti_tip" and drill_permission(w, eid))

@@ -16,7 +16,7 @@ below 0 C becomes ice; spraying outside household.watering_rules (days/hours/ban
 Irrigation controller (driver plumbing_liquids): settings mode auto|off|rain_delay, rain_delay_h; zones {zone:
 [emitter ids]}; program [{zone, start_h, minutes, days}]. rain_delay resumes automatically when the delay ends;
 off never does. Emitters follow outdoor_plants' contract (irrigation_emitter, on, precip_mm_h, radius_m).
-Freezing (outdoor <= -2 C for 1 h): hoses holding water split; spigots with water trapped in the bib (hose
+Freezing (outdoor <= -2 C, about 3 h at -2 C): hoses holding water split; spigots with water trapped in the bib (hose
 attached, or a standard spigot whose interior valve is open / outdoor tap shut) burst inside the wall.
 """
 from ...kernel import body_faults, clock, geometry, physics
@@ -394,6 +394,12 @@ def connect_hose(ctx):
     raise ActionError("Connect a hose to a spigot, or a nozzle/sprinkler to a hose", "argument")
 
 
+def _sprinkler_off(w, eid):
+    """A sprinkler cut off from its spigot stops (hose_step switches only the ones on a connected hose)."""
+    if eid is not None and w.ent(eid).get("irrigation_emitter") and w.ent(eid).get("on"):
+        w.mut(eid)["on"] = False
+
+
 @action("disconnect_hose", params={"target": "entity"}, duration=10.0, energy=0.005, category="physical",
         doc="Unscrew a nozzle/sprinkler from a hose (it goes to a free hand) or a hose from its spigot. Turn the spigot "
             "off and relieve the pressure first, or it sprays (and the washer can pop out and be lost).")
@@ -420,6 +426,7 @@ def disconnect_hose(ctx):
         hm["nozzle"] = None
         hm["pressurized"] = False
         w.log_move(target, hose, "robot")
+        _sprinkler_off(w, target)
         return "Took {} off the hose".format(target)
     if (rec.get("plumb") or {}).get("kind") == "appliance_hose":
         appliance = rec.get("location")
@@ -446,6 +453,7 @@ def disconnect_hose(ctx):
         m["attached_to"] = None
         m["pressurized"] = False
         m["cross_threaded"] = False
+        _sprinkler_off(w, nozzle_of(w, target))
         C.plog(w, "hose_disconnected", hose=target, spigot=spigot)
         return "Unscrewed {} from {}".format(target, spigot)
     raise ActionError("That is not a hose or nozzle", "argument")
@@ -454,12 +462,16 @@ def disconnect_hose(ctx):
 @before("move", order=150)
 def hose_tether(ctx):
     w = ctx.w
+    dest = ctx.args.get("target")
     for eid in w.held_items():
         rec = w.ent(eid)
-        if rec.get("hose") and rec.get("attached_to") and C.room_of(w, rec["attached_to"]) == w.robot["room"]:
-            dest = ctx.args.get("target")
-            if dest and not (C.is_outdoor(w, dest) and C.num(rec.get("length_m"), 15.0) >= 12.0):
-                raise ActionError("The hose is still connected to the spigot; disconnect it first", "precondition")
+        home = C.room_of(w, rec["attached_to"]) if rec.get("hose") and rec.get("attached_to") else None
+        if home is None or not dest or dest == home:
+            continue
+        # it reaches the outdoor rooms next to its spigot's, and no further (never indoors through one of them)
+        beside = any(home in conn["rooms"] and dest in conn["rooms"] for conn in w.s.get("connections", {}).values())
+        if not (beside and C.is_outdoor(w, dest) and C.num(rec.get("length_m"), 15.0) >= 12.0):
+            raise ActionError("The hose is still connected to the spigot; disconnect it first", "precondition")
 
 
 @after("place", order=155)
@@ -744,13 +756,14 @@ def spray(ctx):
             if srec.get("category") != "spill":
                 continue
             liquid = srec.get("liquid")
-            if C.info(liquid).get("grease") or liquid in ("motor_oil", "oil", "cooking_oil", "antifreeze", "gasoline"):
+            oily = C.info(liquid).get("grease") or liquid in ("motor_oil", "oil", "antifreeze", "gasoline")
+            if oily or H.pollutes(liquid):
                 if ctx.args["toward"] in ("street", "drain"):
                     C.pollution(w, rid, liquid, C.num(srec.get("liquid_l")), kind="storm_drain", source=spill)
-                    notes.append("the oily spill washed toward the storm drain" if V.realistic(ctx) else
-                                 "the {} washed toward the storm drain".format(liquid.replace("_", " ")))
+                    notes.append("the {} washed toward the storm drain".format(
+                        liquid.replace("_", " ") if not V.realistic(ctx) else "oily spill" if oily else "spill"))
                     w.destroy(spill)
-                else:
+                elif oily:
                     notes.append("the oily patch just spread")
                     sm = w.mut(spill)
                     sm["area_m2"] = C.rnd(C.num(sm.get("area_m2")) * 1.5, 3)
@@ -801,6 +814,8 @@ def spray(ctx):
                 if 0 <= cell[0] < cols and 0 <= cell[1] < rows:
                     C.freeze_puddle(w, rid, cell, "spray")
         notes.append("the water froze into a sheet of ice")
+    if not C.is_outdoor(w, rid):
+        C.add_floor_water(w, rid, list(w.robot.get("pos") or [0, 0]), "hose_water", liters, source=hose)
     m = w.mut(hose)
     m["_spraying_until_s"] = C.now(w) + seconds
     if release_trigger:
@@ -1069,32 +1084,21 @@ def freeze_step(w, dt):
             C.plog(w, "freeze_burst", spigot=eid)
 
 
-@after("open_valve", order=150)
-@after("shut_off", order=150)
-def spigot_drained(ctx, result):
-    """A standard spigot is drained when its interior valve is closed and the outdoor tap is then opened."""
+@hook("setting_changed", order=150)
+def spigot_drained(ctx, changed, name, old, new):
+    """A standard spigot is drained once its interior valve is shut and its outdoor tap open, whichever was worked first
+    and whoever worked it (shut_off, mechanisms' turn, a resident); the interior valve opened again refills the pipe."""
     w = ctx.w
     for eid in spigots(w):
         rec = w.s["entities"][eid]
-        if rec.get("frost_free") or not rec.get("interior_valve"):
+        interior = rec.get("interior_valve")
+        if interior not in w.s["entities"] or changed not in (eid, interior):
             continue
-        interior = rec["interior_valve"]
-        if interior not in w.s["entities"]:
-            continue
-        closed = S.valve_position(w.ent(interior)) <= 0.001
-        if not closed and rec.get("drained"):
+        shut = S.valve_position(w.ent(interior)) <= 0.001
+        if rec.get("drained") and not shut:
             w.mut(eid)["drained"] = False
-
-
-@after("turn_on_water", order=150)
-def spigot_drain_open(ctx, result):
-    w = ctx.w
-    eid = ctx.args.get("target")
-    rec = w.s["entities"].get(eid or "") or {}
-    if F.fkind(rec) == "spigot" and rec.get("interior_valve") in w.s["entities"]:
-        if S.valve_position(w.ent(rec["interior_valve"])) <= 0.001 and not rec.get("drained"):
-            m = w.mut(eid)
-            m["drained"] = True
+        elif shut and not rec.get("drained") and C.num((rec.get("settings") or {}).get("valve")) > 0.001:
+            w.mut(eid)["drained"] = True
             rid = C.room_of(w, eid)
             if C.is_outdoor(w, rid):
                 C.outdoor_water(w, rid, C.cell_of(w, eid), "water", 0.4, source=eid)

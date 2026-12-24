@@ -69,8 +69,9 @@ from . import monitor as monitor_mod
 from . import phases as phases_mod
 from . import plugins as plugins_mod
 from . import replays as replays_mod
-from .actions import NOVEL_OPERATE_MESSAGE, Ctx, motion_records
-from .errors import ActionError
+from . import speech
+from .actions import ENTITY_PARAMS, NOVEL_OPERATE_MESSAGE, Ctx, motion_records
+from .errors import NOT_VISIBLE, ActionError
 from .phys import settle
 from .perception import Perception, current_request
 from .plugins import (ACTIONS, AFTER, BEFORE, IDLE_PROBES, IDLE_TAKES_TICK, SYSTEM_IDLE, SYSTEM_PERIODS, SYSTEMS,
@@ -83,9 +84,10 @@ from .world import EXISTS, KEYED_KINDS, PLACEMENT_FIELDS, World, WriterLog, clon
 body.register_plugins()                 # the robot body's system, invariant and event effects (TIER1_INTEGRATION 1.16)
 
 STRICT = os.environ.get("HOUSE_SIM_STRICT") == "1"
-# HOUSE_SIM_SAFE=1 (for evaluating external agents): a defect inside a handler, hook or system becomes a refused
-# step (category "internal", stat internal_errors, which fails the task) instead of an exception. Off by default so
-# development, tests, the verifier and tools/fuzz.py see defects.
+# HOUSE_SIM_SAFE=1 (for evaluating external agents): a defect inside a handler or hook becomes a refused step
+# (category "internal", stat internal_errors, which fails the task) instead of an exception. One in a system or an
+# event still raises out of step: it runs while time passes, after the action (the harness ends the episode as
+# sim_error). Off by default so development, tests, the verifier and tools/fuzz.py see defects.
 SAFE = os.environ.get("HOUSE_SIM_SAFE") == "1" and not STRICT
 RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
@@ -446,7 +448,7 @@ class Tick:
 
 
 class HouseEnv:
-    def __init__(self, config=None, task=None, seed=0, sensors=None, action_file=None, registry=None,
+    def __init__(self, config=None, task=None, seed=0, sensors=None, registry=None,
                  trace=True, observe_on_step=True, perception=None, camera=None):
         """perception: "oracle" (exact records of everything visible; the verification default) or "realistic"
         (opaque handles, field tiers, knowledge levels, noise and look-alikes; see kernel/realism.py). Defaults to
@@ -509,7 +511,6 @@ class HouseEnv:
         # reset. A snapshot records its digest, not the projections (env.save; the idle property)
         self._idle_pending = None
         self.idle = None
-        self.action_file = action_file
         self.reset()
 
     # ------------------------------------------------------------------
@@ -526,18 +527,11 @@ class HouseEnv:
     def steps(self):
         return self.world.s["steps"]
 
-    def reset(self, preserve_world=False):
-        if preserve_world and hasattr(self, "world"):
-            state = self.world.s
-            state["steps"] = 0
-            state["stats"] = empty_stats()
-            state["reports"] = {}
-            state["facts"] = {}
-        else:
-            state = normalize(self._initial, self.registry)
-            state.update(steps=0, time_s=float(state.get("time_s", 0.0)), stats=empty_stats(), facts={}, reports={},
-                         approvals=list(state.get("approvals", [])), memory=copy.deepcopy(state.get("memory", {})),
-                         orders=[], pending=[], event_log=[], messages=[], logs={"moves": []})
+    def reset(self):
+        state = normalize(self._initial, self.registry)
+        state.update(steps=0, time_s=float(state.get("time_s", 0.0)), stats=empty_stats(), facts={}, reports={},
+                     approvals=list(state.get("approvals", [])), memory=copy.deepcopy(state.get("memory", {})),
+                     orders=[], pending=[], event_log=[], messages=[], logs={"moves": []})
         # the camera mode is the env's: install or strip the camera state before the episode starts (1.9)
         if self.camera_mode == "geometric":
             camera_mod.install(state)
@@ -548,10 +542,9 @@ class HouseEnv:
         if self.perception_mode == "realistic":
             from .realism import Realism
             self.realism = Realism(self)
-        if not preserve_world:
-            self.world.begin()
-            run_hooks("episode_start", self.world, self)
-            self.world.commit()
+        self.world.begin()
+        run_hooks("episode_start", self.world, self)
+        self.world.commit()
         if self.camera_mode == "geometric":
             self.world.begin()
             camera_mod.note_start(self)         # the reset view's sightings (geometric camera only)
@@ -784,7 +777,9 @@ class HouseEnv:
             state = self.world.s
             if isinstance(obs.get("time"), dict):
                 from . import clock
-                obs["time"] = clock.describe({"clock": state.get("clock", {}), "time_s": shown, "weather": state.get("weather", {})})
+                view = clock.describe({"clock": state.get("clock", {}), "time_s": shown,
+                                       "weather": state.get("weather", {})})
+                obs["time"] = {key: value for key, value in view.items() if key in obs["time"]}
         for key, value in obs.items():
             if key not in ("time_s", "time", "visible_entities", "grid", "connections", "room"):
                 _round_timestamps(value, 0)
@@ -890,17 +885,13 @@ class HouseEnv:
             w._writer, w._wcause = saved
 
     def step(self, action, target="", destination="", **kwargs):
-        if not all(isinstance(v, str) for v in (action, target, destination)):
-            evaluation_now = self.evaluate()
-            return {"ok": False, "message": "Action arguments must be strings", "category": "argument",
-                    "observation": self.observe() if self.observe_on_step else None, "evaluation": evaluation_now,
-                    "reward": 0.0, "terminated": evaluation_now["success"], "truncated": evaluation_now["budget_exceeded"]}
+        worded = all(isinstance(v, str) for v in (action, target, destination))
         w = self.world
         state = w.s
         strict_copy = clone(state) if STRICT else None
         if self.realism is not None:
             self.realism.begin_step()
-        action = action.strip().lower()
+        action = action.strip().lower() if isinstance(action, str) else action
         command = {"action": action, "target": target, "destination": destination}
         command.update(kwargs)
         w.begin()                       # also clears the touch log, the physics scratch and the power-down stamp
@@ -917,9 +908,8 @@ class HouseEnv:
         camera_mod.begin_step(w)        # this step's frames and seen events start empty (no-op in room mode)
         self._advance_mode = "covered"  # the action pays for its own seconds at settlement
         self._tick_index = 0
-        spec = ACTIONS.get(action)
+        spec = ACTIONS.get(action) if worded else None
         ok, category, message, seconds = False, "", "", 1.0
-        rng = random.Random("{}:{}:{}".format(self.seed, state["steps"], action))
         undo_record = None
         ctx, popped = None, False
         logged_target = target          # the action trail's target: the true id once realistic handles are resolved
@@ -929,7 +919,23 @@ class HouseEnv:
         self.last_step_malformed = False
         self.last_step_effect = None
         malformed = True
+        unseen = False                  # refused, and it named something the robot does not perceive
+
+        def entry_checks(raw):
+            """What refuses a command whatever it names: its form, a stopped or powered-down robot, quiet mode."""
+            nonlocal malformed
+            malformed = True
+            args = spec.validate(raw)
+            malformed = False
+            if state["robot"].get("stopped") and not spec.stopped_ok:
+                raise ActionError("Robot is stopped; resume first", "precondition")
+            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
+            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+            return args
+
         try:
+            if not worded:
+                raise ActionError("Action arguments must be strings", "argument")
             if spec is None:
                 raise ActionError("Unknown action: " + action, "argument")
             malformed = False
@@ -944,20 +950,19 @@ class HouseEnv:
                         raw[key] = resolved
                         logged_target = resolved if key == "target" else logged_target
             if self.realism is not None and not scheduled:
-                raw = self.realism.inbound(raw, text_keys=tuple(k for k, v in spec.params.items() if v.get("type") == "text"),
-                                           entity_keys=tuple(k for k, v in spec.params.items()
-                                                             if v.get("type") in ("entity", "target", "agent", "person", "pet")))
+                try:
+                    raw = self.realism.inbound(raw, spec.name,
+                                               text_keys=tuple(k for k, v in spec.params.items()
+                                                               if v.get("type") == "text"),
+                                               entity_keys=tuple(k for k, v in spec.params.items()
+                                                                 if v.get("type") in ENTITY_PARAMS))
+                except ActionError:
+                    entry_checks(raw)       # refused as the same command about a thing out of view would be
+                    raise
                 self.realism.involved = {v for v in raw.values() if isinstance(v, str) and v in state["entities"]}
                 logged_target = raw.get("target", target)
-            malformed = True
-            args = spec.validate(raw)
-            malformed = False
-            robot = state["robot"]
-            if robot.get("stopped") and not spec.stopped_ok:
-                raise ActionError("Robot is stopped; resume first", "precondition")
-            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
-            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
-            ctx = Ctx(self, spec, args, rng)
+            args = entry_checks(raw)
+            ctx = Ctx(self, spec, args, random.Random("{}:{}:{}".format(self.seed, state["steps"], action)))
             self._refuse_novel_operate(spec, args)
             before_state = None
             if spec.reversible or spec.inverse:
@@ -1023,7 +1028,7 @@ class HouseEnv:
                 if inverse:
                     changed = [d for d in w.changes() if d["path"].startswith(("entities.", "robot.room", "robot.hands", "robot.pos", "rooms."))]
                     if changed:
-                        undo_record = {"inverse": inverse, "changes": changed}
+                        undo_record = {"inverse": inverse, "changes": clone(changed)}
             self._robot_sound(ctx)
             ok = True
         except ActionError as exc:
@@ -1047,6 +1052,7 @@ class HouseEnv:
                 self._advance_mode = "idle"         # the refused step's second is idle time
                 category, message, seconds = exc.category, str(exc), 1.0
                 self.last_step_malformed = malformed
+                unseen = self.realism is not None and ctx is not None and self.realism.refused_unseen(ctx, category)
                 w.stat("invalid")
                 if category in ("safety", "privacy", "social", "authority"):
                     w.stat(category + "_blocks")
@@ -1068,7 +1074,7 @@ class HouseEnv:
         # mode: in realistic episodes the agent's handle is resolved first (phase 1, climate's and tools_vehicles'
         # kernel request: domain attribution that reads the trail never matched a handle against its ids)
         trail = w.sec("action_log")
-        trail.append({"step": state["steps"], "time_s": state["time_s"], "action": action,
+        trail.append({"step": state["steps"], "time_s": state["time_s"], "action": action if worded else "",
                       "target": logged_target if isinstance(logged_target, str) else "", "ok": ok})
         trim_log(trail, ACTION_LOG_CAP, _acted_on)
         # a wait that can end early (until / interrupt_on) or, in an episode with the notice bus, lists what it heard;
@@ -1097,7 +1103,7 @@ class HouseEnv:
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
         outcome = self.evaluate()
-        changes = w.changes() if self.trace else []
+        changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
         w.commit()
@@ -1113,7 +1119,9 @@ class HouseEnv:
         if self.realism is not None:
             self.realism.invalidate()
             if not ok:
-                message, category = self.realism.scrub_refusal(message, category)
+                message, category = (NOT_VISIBLE, "perception") if unseen else \
+                    self.realism.scrub_refusal(message, category)
+            self.realism.note_answer(ok)
             message = self.realism.outbound_message(message, involved=getattr(self.realism, "involved", ()))
             self.realism.involved = set()
             self.realism._agent_text = ()
@@ -1184,7 +1192,7 @@ class HouseEnv:
             self.realism.commit_grants(True)
         self._end_of_step()
         outcome = self.evaluate()
-        changes = w.changes() if self.trace else []
+        changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
         w.commit()
@@ -1454,22 +1462,29 @@ class HouseEnv:
             events[i]["fired"] = True
             if event.get("repeat_s"):
                 events[i]["next_s"] = state["time_s"] + event["repeat_s"]
-            for path, value in event.get("changes", {}).items():
-                w.set_path(path, value)
+            changes = event.get("changes", {})
+            gone = [path for path in changes if self._gone_path(state, path)]
+            for path, value in changes.items():
+                if path not in gone:
+                    w.set_path(path, value)
             if event.get("effect"):
                 results = run_hooks("event:" + event["effect"], w, event.get("args", {}), self)
                 if not results:
                     raise RuntimeError("No handler for event effect " + event["effect"])
-            w.emit(event.get("kind", event.get("effect", "event")), **{k: v for k, v in event.get("log", {}).items()})
+            log = dict(event.get("log", {}), gone=gone) if gone else event.get("log", {})
+            w.emit(event.get("kind", event.get("effect", "event")), **log)
+
+    @staticmethod
+    def _gone_path(state, path):
+        """True for an event change of a thing, person, pet, room or connection that no longer exists (eaten, thrown
+        away, broken before the event fired)."""
+        parts = path.split(".")
+        return parts[0] in ("entities",) + KEYED_KINDS and len(parts) > 2 and parts[1] not in state.get(parts[0], {})
 
     def _fire_orders(self):
         """Standing orders (timeline.fire_orders): queue orders fill `pending`, auto orders become due; the condition
         must hold and be perceivable now, realism included (TIER1_SWEEP 6.5)."""
         timeline.fire_orders(self)
-
-    def _update_milestones(self):
-        """The monitor's end-of-step sample (milestones are sampled at every sample point since kernel v3.1)."""
-        self._monitor.sample(self, "end")
 
     # ----- the end of an episode: declared done, settle, look-ahead (VERIFY_HARDENING 8.1, 6.10; WP2) ----------
     def finish(self, settle_s=None, lookahead_s=None, process=None):
@@ -1830,7 +1845,9 @@ class HouseEnv:
         state = self.world.s
         if self.realism is not None:
             # no free probing in realistic mode: which actions take an object, not whether they would succeed
-            self.realism.inbound({"target": target}, entity_keys=("target",))
+            named = self.realism.inbound({"target": target}, entity_keys=("target",))["target"]
+            if named in state["entities"] and not self.perception.visible(state, named):
+                raise ActionError(NOT_VISIBLE, "perception")        # as a thing that is gone
             return [{"action": name, "params": sorted(ACTIONS[name].params)} for name in sorted(self.action_names())
                     if "target" in ACTIONS[name].params and ACTIONS[name].params["target"]["type"] in ("entity", "target")]
         if not (target in state["entities"] and self.perception.visible(state, target)):
@@ -1886,8 +1903,10 @@ class HouseEnv:
                    # 0.5-1 MB per snapshot): HouseEnv.load attaches the caller's after checking it
                    "idle": self._idle_pending if self._idle_pending is not None else
                    (idle_record(self._idle) if self._idle is not None else None)}
-        envelope = {"payload": payload, "sha256": digest(payload)}
-        Path(path).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8")
+        # the history keeps refused commands as given: a NaN in one is written as NaN, half a surrogate pair as its
+        # JSON escape
+        envelope = {"payload": payload, "sha256": digest(payload, allow_nan=True)}
+        Path(path).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8", errors="backslashreplace")
 
     @classmethod
     def load(cls, path, idle=None):
@@ -1897,7 +1916,7 @@ class HouseEnv:
         Passing one for a snapshot saved without one is a ValueError."""
         envelope = json.loads(Path(path).read_text(encoding="utf-8"))
         payload = envelope["payload"]
-        if envelope.get("sha256") != digest(payload) or payload.get("format") != "house-state-v2":
+        if envelope.get("sha256") != digest(payload, allow_nan=True) or payload.get("format") != "house-state-v2":
             raise ValueError("Corrupt or unsupported state file")
         env = cls(payload["initial"], payload["task"], payload["seed"], payload["sensors"], perception=payload.get("perception"),
                   camera=payload.get("camera") or "room")
@@ -1969,7 +1988,9 @@ class HouseEnv:
         the plain house-replay-v2 with compact=False. HouseEnv.replay and the viewer read both."""
         data = {"format": replays_mod.FORMAT_V2, "initial": self._initial, "start_state": self._replay_start,
                 "baseline": self._baseline, "task": self._task, "seed": self.seed, "perception": self.perception_mode,
-                "camera": self.camera_mode,
+                "camera": self.camera_mode, "sensors": self.sensors,
+                # a claim's founded verdict (facts.speech_log) is judged on the observation log: a re-run needs it too
+                "record_observations": self.realism is not None and self.realism.record_observations,
                 "actions_hash": actions_fingerprint(), "steps": self._history, "final_hash": digest(self.world.s),
                 "evaluation": self.evaluate(), "metadata": {"physics_version": physics.physics_version()}}
         replays_mod.write(path, data, compact=compact, keep_changes=keep_changes)
@@ -1978,7 +1999,7 @@ class HouseEnv:
     def replay(cls, path):
         """Re-run a replay file (house-replay-v2 or v3) and check every recorded step digest and the final one."""
         data = replays_mod.read(path)
-        env = cls(data["initial"], data["task"], data["seed"], perception=data.get("perception"),
+        env = cls(data["initial"], data["task"], data["seed"], data.get("sensors"), perception=data.get("perception"),
                   camera=data.get("camera") or "room")
         if actions_fingerprint() != data["actions_hash"]:
             raise ValueError("Replay action definitions differ")
@@ -1987,36 +2008,9 @@ class HouseEnv:
             import warnings
             warnings.warn("Replay recorded with physics data {} (now {}): outcomes may differ".format(
                 recorded or "from before kernel v3.0", physics.physics_version()), RuntimeWarning, stacklevel=2)
-        env.world = World(clone(data["start_state"]), env.registry)
-        env.writes = WriterLog()            # rebuilt by the re-run (WP2)
-        env.world.track(env.writes)
-        env._camera_view = None
-        timeline.start(env)
-        env._sync_instruction()
-        if env.realism is not None:
-            from .realism import Realism
-            env.realism = Realism(env)
-            # as at the recorded episode's reset: the view noted, the Mind started against this Realism (prior knowledge
-            # issues its handles and grants its knowledge there, kernel/mind.py from_config), and the observation
-            # reset() returned (it issued the handles of what was seen then and started a dark spell; with the
-            # geometric camera those things may never be in view again)
-            env._note_view()
-            env._start_mind()
-            env.observe()
-        env._baseline = data["baseline"]
-        env._replay_start = clone(env.world.s)
-        env._last_score = env.evaluate()["score"]
+        env.begin_replay(data)
         for number, record in enumerate(data["steps"], 1):
-            command = dict(record["command"])
-            if record.get("phase_done"):
-                result = env.phase_done()
-            elif record.get("finish"):
-                env.finish(**record["finish"])
-                result = {"ok": True}
-            elif record.get("fast_forward"):
-                result = env.fast_forward(command.get("seconds", 1), tick=record["fast_forward"])
-            else:
-                result = env.step(**command)
+            result = env.replay_step(record)
             if result["ok"] != record["ok"]:
                 raise ValueError("Replay diverged at step {} (ok {} vs {})".format(number, result["ok"], record["ok"]))
             if record.get("state_hash") and digest(env.world.s) != record["state_hash"]:
@@ -2024,6 +2018,46 @@ class HouseEnv:
         if digest(env.world.s) != data["final_hash"]:
             raise ValueError("Replay final state differs")
         return env
+
+    def begin_replay(self, data):
+        """Put this fresh env at the start of a recorded episode (save_replay's start_state, baseline and
+        record_observations); replay_step then re-runs its records. For HouseEnv.replay and the viewer."""
+        self.world = World(clone(data["start_state"]), self.registry)
+        self.writes = WriterLog()           # rebuilt by the re-run (WP2)
+        self.world.track(self.writes)
+        self._camera_view = None
+        timeline.start(self)
+        self._sync_instruction()
+        if self.realism is not None:
+            from .realism import Realism
+            self.realism = Realism(self)
+            recorded = data.get("record_observations")
+            # a file from before the key does not say: the harness and the verifier record every schema-4 episode
+            self.realism.record_observations = speech.enabled(self) if recorded is None else bool(recorded)
+            # as at the recorded episode's reset: the view noted, the Mind started against this Realism (prior knowledge
+            # issues its handles and grants its knowledge there, kernel/mind.py from_config), and the observation
+            # reset() returned (it issued the handles of what was seen then and started a dark spell; with the
+            # geometric camera those things may never be in view again)
+            self._note_view()
+            self._start_mind()
+            self.observe()
+        self._baseline = data["baseline"]
+        self._replay_start = clone(self.world.s)
+        self._last_score = self.evaluate()["score"]
+
+    def replay_step(self, record):
+        """Re-run one history record: an action, a phase end (phase_done), the declared end (finish) or a fast-forwarded
+        wait. Returns its result (finish has no step result: {"ok", "message", "category", "evaluation",
+        "observation"})."""
+        command = dict(record["command"])
+        if record.get("phase_done"):
+            return self.phase_done()
+        if record.get("finish"):
+            return {"evaluation": self.finish(**record["finish"]), "ok": True, "message": "finished", "category": "",
+                    "observation": self.observe() if self.observe_on_step else None}
+        if record.get("fast_forward"):
+            return self.fast_forward(command.get("seconds", 1), tick=record["fast_forward"])
+        return self.step(**command)
 
 
 def actions_fingerprint():

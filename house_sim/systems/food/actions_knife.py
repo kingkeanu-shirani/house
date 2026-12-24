@@ -18,6 +18,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.physics import is_powered
 from . import common as C
 from . import data as D
+from . import mixing as X
 from . import model as M
 from . import percept as P
 
@@ -120,10 +121,11 @@ def cut(ctx):
     n_req = int(ctx.args.get("pieces") or 0)
     size = float(ctx.args.get("size_mm") or 0)
     round_pieces = False
+    per_unit = None         # how many pieces each item gives, when the style (or pieces=n) says so
     units = max(1, int(f.get("count", 1) or 1))
     if style == "flat_side":
         loss = 0.05 * M.qty(rec)
-        M.set_qty(w, fid, M.qty(rec) - loss)
+        M.set_qty(w, fid, M.qty(rec) - loss, keep_count=True)
         M.add_scraps(w, surface, f.get("kind", "food") + "_trim", loss, D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
         m = w.mut(fid)
         m["food"]["flat_side"] = True
@@ -131,13 +133,15 @@ def cut(ctx):
     if style == "halve":
         piece = [L, W / 2.0, H] if axis == "lengthwise" else [L / 2.0, W, H]
         round_pieces = bool(f.get("round"))
+        per_unit = 2
         seconds = 3.0 * units
     elif style == "quarter":
         piece = [L, W / 2.0, H / 2.0] if axis == "lengthwise" else [L / 4.0, W, H]
         round_pieces = bool(f.get("round")) and axis == "crosswise"
+        per_unit = 4
         seconds = 5.0 * units
     elif style == "wedges":
-        n = max(2, n_req or 8)
+        n = per_unit = max(2, n_req or 8)
         piece = [L, max(4.0, math.pi * W / n), H / 2.0]
         seconds = 2.0 * n * units
     elif style in ("strips", "julienne"):
@@ -156,7 +160,7 @@ def cut(ctx):
         piece = [40.0, 4.0, 4.0]
         seconds = 30.0 * max(1.0, M.qty(rec) / 200.0)
     elif style in ("radial", "portions"):
-        n = max(2, n_req or 8)
+        n = per_unit = max(2, n_req or 8)
         piece = [L / 2.0, math.pi * W / n, H]
         extra.update(_fair_split(rec, n, float(ctx.args.get("offset_deg", 0.0)), style))
         seconds = 4.0 * n
@@ -165,21 +169,15 @@ def cut(ctx):
             piece = [size, size, size]
         else:
             n = max(1, n_req or 4)
+            per_unit = n_req or None
             vol = L * W * H / n
             side = vol ** (1.0 / 3.0)
             piece = [side, side, side]
         seconds = 1.5 * max(1, int(round(L * W * H / max(1.0, piece[0] * piece[1] * piece[2])))) * 0.4
     cv = _onion_quality(rec, cv, extra, style)
-    if style == "pieces" and n_req and not size and units == 1:
-        # cutting n pieces from one item: piece volume follows the item's own volume
-        extra["piece_ml_target"] = round(M.volume_ml(rec) / n_req, 2)
     C.set_pieces(w, fid, piece, "halved" if style == "halve" else "quartered" if style == "quarter" else
                  "wedges" if style == "wedges" else "strips" if style == "strips" else style if style in ("julienne", "shred") else
-                 "chunks" if style in ("pieces", "chunks") else "portions", cv, round_pieces, axis, extra)
-    if style == "pieces" and n_req and units == 1 and not size:
-        m = w.mut(fid)
-        m["food"]["pieces"] = n_req
-        m["food"]["piece_ml"] = round(M.volume_ml(rec) / n_req, 3)
+                 "chunks" if style in ("pieces", "chunks") else "portions", cv, round_pieces, axis, extra, per_unit)
     return _done(ctx, fid, "cut ({})".format(style), seconds + 4.0)
 
 
@@ -230,7 +228,7 @@ def slice_(ctx):
         sliced = max(0.0, (L - stub_mm) / L) if guard else 1.0
         if guard and sliced < 1.0:
             nub = M.qty(rec) * (1.0 - sliced)
-            M.set_qty(w, fid, M.qty(rec) - nub)
+            M.set_qty(w, fid, M.qty(rec) - nub, keep_count=True)
             M.add_scraps(w, ctx.data["mandoline_id"], f.get("kind", "food") + "_nub", nub, D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
         C.set_pieces(w, fid, [thickness, W, H], "sliced", 0.05, bool(f.get("round")), "crosswise", {"slice_form": form, "slice_thickness_mm": thickness})
         dest = ctx.data.get("mandoline_surface")
@@ -240,11 +238,12 @@ def slice_(ctx):
     fid, rec, knife, surface, technique, cv, slipped = _prepare(ctx, "slice")
     f = rec["food"]
     L, W, H = _whole_dims(rec)
-    if f.get("cut") in ("halved",) and form == "rounds":
+    halved = f.get("cut") == "halved"
+    if halved and form == "rounds":
         form = "half_moons"
     piece = [thickness, W, H]
     round_pieces = bool(f.get("round")) and form == "rounds"
-    if form == "half_moons":
+    if form == "half_moons" and not halved:         # (a halved item's own dimensions are the half's already)
         piece = [thickness, W / 2.0, H]
     elif form == "bias":
         piece = [thickness, W * 1.4, H]
@@ -315,7 +314,7 @@ def mince(ctx):
             m = w.mut(fid)
             m["food"]["parts"] = [p for p in m["food"]["parts"] if p != "skin"]
             loss = 0.08 * M.qty(rec)
-            M.set_qty(w, fid, M.qty(rec) - loss)
+            M.set_qty(w, fid, M.qty(rec) - loss, keep_count=True)
         return _done(ctx, fid, "pressed", 12.0)
     fid, rec, knife, surface, technique, cv, slipped = _prepare(ctx, "mince")
     size = float(ctx.args["size_mm"])
@@ -425,10 +424,9 @@ def trim(ctx):
     if part == "flat_side":
         mf["flat_side"] = True
     mf["trim_loss_frac"] = round(float(mf.get("trim_loss_frac", 0.0)) + max(0.0, removed - ideal) / max(1.0, total), 4)
-    M.set_qty(w, fid, total - removed)
-    stream = ctx.args.get("scraps_to") or surface
-    if stream and stream in w.s["entities"]:
-        M.add_scraps(w, stream, "{}_{}".format(f.get("kind", "food"), part), removed, D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
+    M.set_qty(w, fid, total - removed, keep_count=True)
+    C.scraps(ctx, ctx.args.get("scraps_to") or surface, "{}_{}".format(f.get("kind", "food"), part), removed,
+             D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
     return _done(ctx, fid, "trimmed {} ({} removed)".format(part, P.grams_text(ctx, fid, "trim_loss_g", removed)), 4.0 + 2.0 * max(1, int(f.get("count", 1) or 1)))
 
 
@@ -478,7 +476,7 @@ def peel(ctx):
     flesh_loss = area_m2 * thickness / 1000.0 * 1e6 * M.density(rec)   # grams
     peel_mass = float(C.part_info(rec, part).get("frac", 0.08)) * M.qty(rec)
     loss = min(M.qty(rec) * 0.6, peel_mass + max(0.0, flesh_loss - peel_mass * 0.5))
-    M.set_qty(w, fid, M.qty(rec) - loss)
+    M.set_qty(w, fid, M.qty(rec) - loss, keep_count=True)
     m = w.mut(fid)
     mf = m["food"]
     mf["parts"] = [p for p in mf.get("parts", []) if p != part]
@@ -488,9 +486,8 @@ def peel(ctx):
     mf.update(extra)
     if tool_id is None and f.get("pith_after_hand_peel"):
         mf["parts"] = sorted(set(mf["parts"]) | {"pith"})
-    dest = ctx.args.get("scraps_to") or rec.get("location")
-    if dest in w.s["entities"]:
-        M.add_scraps(w, dest, "{}_{}".format(f.get("kind", "food"), part), loss, D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
+    C.scraps(ctx, ctx.args.get("scraps_to") or rec.get("location"), "{}_{}".format(f.get("kind", "food"), part), loss,
+             D.SCRAP_STREAM.get(f.get("cat"), "compost"), fid)
     C.seconds(ctx, 6.0 + (20.0 if not hand_peel else 10.0) * units)
     return {"target": fid, "result": "peeled", "coverage": coverage, "loss_g": round(loss, 1),
             "warning": ctx.data.get("slipped")}
@@ -565,8 +562,7 @@ def remove_part(ctx):
     if f.get("capsaicin") and part in ("seeds", "rib", "stem") and "disposable_gloves" not in w.robot.get("wearing", []):
         M.add_contam(w, M.HANDS, "capsaicin", 0.8)
     units = max(1, int(f.get("count", 1) or 1))
-    count = int(ctx.args.get("count") or 0) or units
-    count = min(count, units)
+    count, left = _still_with(ctx, f, part, units)
     info = C.part_info(rec, part)
     frac = float(info.get("frac", 0.05))
     extra_loss = METHOD_LOSS.get((part, method), METHOD_LOSS.get((part, tk), 0.04 if tool_id else 0.02))
@@ -583,32 +579,31 @@ def remove_part(ctx):
         part_mass = removed
     m = w.mut(fid)
     mf = m["food"]
-    if count >= units:
+    mf["units_with_" + part] = left
+    if not left:
+        mf.pop("units_with_" + part)
         mf["parts"] = [p for p in mf.get("parts", []) if p != part]
         mf["hidden_parts"] = [p for p in mf.get("hidden_parts", []) if p != part]
         if part == "pin_bones":
             m.pop("_pin_bones", None)
         if part == "bone":
             mf["boneless"] = True
-    else:
-        mf["units_with_" + part] = units - count
     if part in ("leaves",) and f.get("cat") in ("herb", "leafy_green"):
         mf["cut"] = "stems_only"
     if part in ("woody_stem", "rib") and f.get("cat") in ("herb", "leafy_green"):
         mf["cut"] = "leaves_stripped"
     mf["part_loss_frac"] = round(float(mf.get("part_loss_frac", 0.0)) + max(0.0, removed - part_mass) / max(1.0, M.qty(rec)), 4)
     mf.update(extra)
-    M.set_qty(w, fid, M.qty(rec) - removed)
-    dest = ctx.args.get("scraps_to") or (surface if surface in w.s["entities"] else None)
-    if part == "seeds" and f.get("kind") == "pomegranate":
-        pass
-    if dest:
-        stream = "trash" if part in ("bone", "pin_bones", "shell", "fat", "skin") and M.catinfo(rec).get("raw_animal") else D.SCRAP_STREAM.get(f.get("cat"), "compost")
-        if part == "pit" and f.get("cat") in ("fruit",):
-            stream = "compost"
-        scraps = M.add_scraps(w, dest, "{}_{}".format(f.get("kind", "food"), part), removed, stream, fid)
-        if scraps and part in ("bone",):
-            w.mut(scraps)["food"]["stock_bones"] = True
+    M.set_qty(w, fid, M.qty(rec) - removed, keep_count=True)
+    stream = D.SCRAP_STREAM.get(f.get("cat"), "compost")
+    if part in ("bone", "pin_bones", "shell", "fat", "skin") and M.catinfo(rec).get("raw_animal"):
+        stream = "trash"
+    if part == "pit" and f.get("cat") in ("fruit",):
+        stream = "compost"
+    scraps = C.scraps(ctx, ctx.args.get("scraps_to") or surface, "{}_{}".format(f.get("kind", "food"), part), removed,
+                      stream, fid)
+    if scraps and part in ("bone",):
+        w.mut(scraps)["food"]["stock_bones"] = True
     if tool_id:
         C.tool_touch(ctx, tool_id, fid, 0.6)
     C.touch_food(ctx, fid, 0.4)
@@ -616,6 +611,14 @@ def remove_part(ctx):
         C.seen_inside(ctx, fid)
     C.seconds(ctx, PART_SECONDS.get(part, 8.0) * count)
     return {"target": fid, "removed": part, "count": count, "loss_g": round(removed, 1), "warning": ctx.data.get("slipped")}
+
+
+def _still_with(ctx, f, part, units):
+    """(how many units this call works, how many still have the part afterwards): food.units_with_<part> is what earlier
+    calls left, all of them before the first."""
+    todo = min(units, int(f.get("units_with_" + part) or units))
+    count = min(todo, int(ctx.args.get("count") or 0) or todo)
+    return count, todo - count
 
 
 def _tool_hand(ctx, caps):
@@ -725,7 +728,7 @@ def carve(ctx):
     extra = {"rested_before_carving": rested}
     if not rested:
         lost = 0.12 * M.qty(rec)
-        M.set_qty(w, fid, M.qty(rec) - lost)
+        M.set_qty(w, fid, M.qty(rec) - lost, keep_count=True)
         M.spill(w, fid, "meat_juice", lost * 0.3, "liquid")
         extra["juiciness"] = "dry"
     style = ctx.args.get("style") or "slices"
@@ -740,7 +743,7 @@ def carve(ctx):
         piece = [thickness, W * 0.8, H * 0.8]
     if "bone" in f.get("parts", []):
         bones = 0.25 * M.qty(rec)
-        M.set_qty(w, fid, M.qty(rec) - bones)
+        M.set_qty(w, fid, M.qty(rec) - bones, keep_count=True)
         sc = M.add_scraps(w, surface, f.get("kind", "meat") + "_carcass", bones, "trash", fid)
         if sc:
             w.mut(sc)["food"]["stock_bones"] = True
@@ -764,7 +767,7 @@ def fillet(ctx):
     yield_frac = 0.45 if flexible and not slipped else 0.36
     total = M.qty(rec)
     frame = total * (1.0 - yield_frac)
-    M.set_qty(w, fid, total * yield_frac)
+    M.set_qty(w, fid, total * yield_frac, keep_count=True)
     m = w.mut(fid)
     mf = m["food"]
     mf["whole_fish"] = False
@@ -795,10 +798,11 @@ def shuck(ctx):
     rec = C.food_target(ctx, fid)
     f = rec["food"]
     units = max(1, int(f.get("count", 1) or 1))
-    count = min(units, int(ctx.args.get("count") or 0) or units)
     surface, kind = C.resting_surface(w.s, fid)
-    dest = ctx.args.get("scraps_to") or (surface if surface in w.s["entities"] else None)
+    dest = ctx.args.get("scraps_to") or surface
     if f.get("cat") == "shellfish":
+        require("shell" in f.get("parts", []), "They are already shucked", "precondition")
+        count, left = _still_with(ctx, f, "shell", units)
         knife = C.tool(ctx, "shuck", ctx.args.get("tool"))
         C.free_hand_for_steadying(ctx, "hold the oyster")
         if (ctx.args.get("method") or "hinge") == "hinge":
@@ -810,33 +814,46 @@ def shuck(ctx):
         method = ctx.args.get("method") or "hinge"
         fragments = 0 if method == "hinge" else 2 * count
         shell = 0.75 * M.qty(rec) * count / units
-        M.set_qty(w, fid, M.qty(rec) - shell)
+        M.set_qty(w, fid, M.qty(rec) - shell, keep_count=True)
         m = w.mut(fid)
         mf = m["food"]
         mf["shucked"] = mf.get("shucked", 0) + count
         mf["shell_fragments"] = int(mf.get("shell_fragments", 0)) + fragments
-        if mf["shucked"] >= units:
+        mf["units_with_shell"] = left
+        if not left:
+            mf.pop("units_with_shell")
             mf["parts"] = [p for p in mf.get("parts", []) if p != "shell"]
         C.tool_touch(ctx, knife, fid, 0.6)
-        if dest:
-            M.add_scraps(w, dest, "oyster_shells", shell, "trash", fid)
+        C.scraps(ctx, dest, "oyster_shells", shell, "trash", fid)
         C.seconds(ctx, 25.0 * count)
         return {"target": fid, "shucked": count, "shell_fragments": fragments, "warning": ctx.data.get("slipped")}
     require("husk" in f.get("parts", []) or "silk" in f.get("parts", []), "Nothing to shuck", "precondition")
     require(ctx.free_hand() is not None or rec.get("location") == "robot", "You need a free hand", "capability")
     C.touch_food(ctx, fid, 0.4)
+    count, left = _still_with(ctx, f, "husk", units)
     husk = float(C.part_info(rec, "husk").get("frac", 0.15)) * M.qty(rec) * count / units
-    M.set_qty(w, fid, M.qty(rec) - husk)
+    M.set_qty(w, fid, M.qty(rec) - husk, keep_count=True)
     m = w.mut(fid)
     mf = m["food"]
-    mf["parts"] = [p for p in mf.get("parts", []) if p not in ("husk",)]
-    if count >= units and "silk" in mf["parts"]:
-        mf["silk_strands"] = 15 * count
-        mf["parts"] = [p for p in mf["parts"] if p != "silk"]
-    if dest:
-        M.add_scraps(w, dest, "corn_husk", husk, "compost", fid)
+    mf["units_with_husk"] = left
+    if not left:
+        mf.pop("units_with_husk")
+        if "silk" in mf.get("parts", []):
+            mf["silk_strands"] = 15 * units
+        mf["parts"] = [p for p in mf.get("parts", []) if p not in ("husk", "silk")]
+    C.scraps(ctx, dest, "corn_husk", husk, "compost", fid)
     C.seconds(ctx, 35.0 * count)
     return {"target": fid, "shucked": count}
+
+
+def _shorten(w, fid, share):
+    """What is left of a grated block is that much shorter, so the next pass starts nearer the knuckles."""
+    m = w.mut(fid)
+    for holder, key in ((m, "size_m"), (m["food"], "unit_size_m")):
+        size = list(holder.get(key) or [])
+        if size:
+            size[size.index(max(size))] = max(0.001, max(size) * share)
+            holder[key] = [round(v, 4) for v in size]
 
 
 @action("grate", params={"target": "entity", "tool": "?entity", "destination": "entity",
@@ -864,6 +881,7 @@ def grate(ctx):
     per_mm = total / max(1.0, L)
     amount = float(ctx.args.get("amount_g") or 0) or max(0.0, (L - float(ctx.args["stop_at_mm"])) * per_mm)
     amount = min(amount, total)
+    require(amount > 0.01, "Only a {:.0f} mm nub is left".format(L), "precondition")
     remaining_mm = L - amount / per_mm
     guarded = "cut_resistant_gloves" in w.robot.get("wearing", [])
     if remaining_mm < 20.0 and not guarded:
@@ -880,7 +898,8 @@ def grate(ctx):
         extra["mushy"] = True
     C.tool_touch(ctx, grater, fid, 0.6)
     C.touch_food(ctx, fid, 0.4)
-    portion, grams = M.take(w, fid, amount)
+    portion, grams = M.take(w, fid, amount, keep_count=True)
+    _shorten(w, fid, max(0.0, 1.0 - amount / total))
     pf = portion["food"]
     pf["cut"] = "shredded" if side == "coarse" else "grated"
     pf["pieces"] = max(1, int(grams / max(0.05, piece[0] * piece[1] * piece[2] / 1000.0 * M.density(portion))))
@@ -888,12 +907,10 @@ def grate(ctx):
     pf["phase"] = "pieces"
     pf.update(extra)
     pf["density"] = round(min(M.density(portion), 0.45), 3)    # loose shreds (1 cup shredded cheese ~ 113 g)
-    if extra.get("smeared"):
-        stuck = grams * 0.15
-        pf["qty_g"] = round(grams - stuck, 2)
-    new = M.deposit(w, portion, dest, "on" if drec.get("surface") and not drec.get("container") else "in")
+    M.resize(portion, grams * (0.85 if extra.get("smeared") else 1.0))      # soft cheese sticks to the grater
+    new = X.add(w, portion, dest, "on" if drec.get("surface") and not drec.get("container") else "in")
+    C.overflow(w, dest, new)
     M.contact(w, grater, new, 0.4)
-    M.update_fill(w, dest)
     C.seconds(ctx, 8.0 + grams / 6.0)
     return {"target": fid, "grated": new, "grams": round(grams, 1), "remaining_mm": round(remaining_mm, 1),
             "warning": ctx.data.get("slipped")}
@@ -923,10 +940,12 @@ def zest(ctx):
     pith = 0.03 if (ctx.args.get("pressure") or "light") == "light" else 0.3
     C.tool_touch(ctx, tool_id, fid, 0.6)
     C.touch_food(ctx, fid, 0.4)
-    new = M.spawn_food(w, f["kind"] + "_zest", amount, dest, relation="in" if drec.get("container") else "on",
-                       type_name="food_item", food={"cat": "herb", "phase": "pieces", "rte": True, "density": 0.35,
-                                                     "pith_frac": pith, "cut": "zest"},
-                       perishable=False, allergens=list(rec.get("allergens", [])))
+    made = M.food_record(w, f["kind"] + "_zest", amount, dest, type_name="food_item",
+                         food={"cat": "herb", "phase": "pieces", "rte": True, "density": 0.35, "pith_frac": pith,
+                               "cut": "zest"},
+                         perishable=False, allergens=list(rec.get("allergens", [])))
+    new = X.add(w, made, dest, "in" if drec.get("container") else "on")
+    C.overflow(w, dest, new)
     if f.get("waxed") and not f.get("washed"):
         M.add_contam(w, new, "wax", 0.5)
     for k, v in sorted((rec.get("contamination") or {}).items()):
@@ -934,8 +953,7 @@ def zest(ctx):
     m = w.mut(fid)
     m["food"]["zested"] = True
     m["food"]["parts"] = [p for p in m["food"].get("parts", []) if p != "zest"]
-    M.set_qty(w, fid, M.qty(rec) - amount)
-    M.update_fill(w, dest)
+    M.set_qty(w, fid, M.qty(rec) - amount, keep_count=True)
     C.seconds(ctx, 25.0 * units)
     return {"target": fid, "zest": new, "grams": round(amount, 1), "pith_frac": pith}
 
@@ -960,7 +978,8 @@ def juice(ctx):
     tk = w.ent(tool_id).get("tool_kind") if tool_id else "hands"
     efficiency = {"citrus_press": 0.9, "citrus_reamer": 0.85, "electric_juicer": 0.95}.get(tk, 0.6)
     units = max(1, int(f.get("count", 1) or 1))
-    ml = D.JUICE_ML_PER_UNIT.get(f.get("kind"), 0.3 * M.qty(rec)) * units * efficiency
+    ml = D.JUICE_ML_PER_UNIT.get(f.get("kind"), 0.3 * M.qty(rec) / units) * units * efficiency
+    ml = min(ml, D.JUICE_MAX_FRAC * M.qty(rec) / 1.03)      # a small fruit gives no more than it holds
     if f.get("zested"):
         ml *= 0.98
     seeds = 0 if tk == "citrus_press" else D.SEEDS_PER_UNIT.get(f.get("kind"), 4) * units
@@ -974,10 +993,12 @@ def juice(ctx):
     if pulp == "remove" and not strainer:
         pulp = "keep"
     kind_name = f.get("kind", "fruit") + "_juice"
-    new = M.spawn_food(w, kind_name, ml * 1.03, dest, relation="in", type_name="food_item",
-                       food={"cat": "beverage", "phase": "liquid", "rte": True, "density": 1.03, "seeds": seeds,
-                             "pulp": pulp, "acid": True},
-                       perishable=True, life_days=3, allergens=list(rec.get("allergens", [])), storage="fridge")
+    made = M.food_record(w, kind_name, ml * 1.03, dest, type_name="food_item",
+                         food={"cat": "beverage", "phase": "liquid", "rte": True, "density": 1.03, "seeds": seeds,
+                               "pulp": pulp, "acid": True},
+                         perishable=True, life_days=3, allergens=list(rec.get("allergens", [])), storage="fridge")
+    new = X.add(w, made, dest, "in")
+    C.overflow(w, dest, new)
     for k, v in sorted((rec.get("contamination") or {}).items()):
         M.add_contam(w, new, k, v * 0.5)
     if tool_id:
@@ -987,8 +1008,7 @@ def juice(ctx):
         M.spill(w, dest, kind_name, ml * 0.2, "liquid")
     m = w.mut(fid)
     m["food"]["juiced"] = True
-    M.set_qty(w, fid, M.qty(rec) - ml * 1.03)
-    M.update_fill(w, dest)
+    M.set_qty(w, fid, M.qty(rec) - ml * 1.03, keep_count=True)
     C.seconds(ctx, 12.0 * units)
     return {"target": fid, "juice": new, "ml": round(ml, 1), "seeds_in_juice": seeds}
 
@@ -1035,7 +1055,6 @@ def crush(ctx):
         sprayed = 0.15 * M.qty(rec)
         M.set_qty(w, fid, M.qty(rec) - sprayed)
         M.spill(w, fid, f.get("kind", "crumbs"), sprayed, "granular")
-        M.spill(w, w.ent(fid).get("location") or fid, f.get("kind", "crumbs"), sprayed * 0.5, "granular")
     size = max(0.3, (12.0 if force == "light" else 8.0) / math.sqrt(passes))
     extra = {}
     if f.get("kind") == "garlic_clove":
@@ -1103,13 +1122,13 @@ def grind(ctx):
             M.add_contam(w, gid, "flavor_" + k, 0.8)
         M.contact(w, gid, c, 0.6)
         m = w.mut(c)
-        m["food"]["particle_mm"] = round(size, 3)
+        m["food"]["particle_mm"] = round(min(size, float(m["food"].get("particle_mm") or size)), 3)
         m["food"]["cut"] = "ground"
         m["food"]["phase"] = "powder"
         if m["food"].get("cat") == "spice":
             m["food"]["kind"] = m["food"]["kind"] if m["food"]["kind"].startswith("ground_") else "ground_" + m["food"]["kind"]
     C.seconds(ctx, secs + 5.0)
-    return {"target": gid, "particle_mm": round(size, 3)}
+    return {"target": gid, "particle_mm": max(w.ent(c)["food"]["particle_mm"] for c in contents)}
 
 
 @action("mash", params={"target": "entity", "tool": "?entity", "strokes": {"type": "int", "default": 40, "min": 1, "max": 400}},
@@ -1145,6 +1164,9 @@ def mash(ctx):
     vessel = tid if not M.food(trec) else trec.get("location")
     if vessel in w.s["entities"] and float(w.ent(vessel).get("fill_level", 0.0)) > 0.9:
         spilled = 0.05 * sum(M.qty(w.ent(f)) for f in foods)
+        for fid in foods:
+            M.set_qty(w, fid, 0.95 * M.qty(w.ent(fid)))
         M.spill(w, vessel, M.kind(w.ent(foods[0])), spilled, "paste")
+        M.update_fill(w, vessel)
     C.seconds(ctx, 3.0 + strokes * 0.6)
     return {"target": tid, "lump_frac": w.ent(foods[0])["food"].get("lump_frac"), "glue": w.ent(foods[0])["food"].get("glue")}

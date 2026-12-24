@@ -12,6 +12,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, system
 from ...kernel.predicates import root_room
+from ..core import release_from_hands
 from . import behavior as B
 from . import common as C
 from . import model as M
@@ -19,6 +20,8 @@ from . import model as M
 WET_TIMEOUT_S = 30 * 60       # uneaten wet food should be picked up after ~30 min
 WET_SPOIL_S = 4 * 3600        # 4 h at room temperature (FDA two-hour rule for warm rooms; 4 h at ~21 C)
 FRIDGE_KEEP_S = 3 * 86400
+MORSEL_G = 10.0               # a treat, lure or pill wrap taken by hand out of a food package (a biscuit weighs 4 g)
+TRACE_SHARE = 0.05            # a kind making up less of a feeder's portion than this is crumbs, not a served food
 
 
 # ----------------------------------------------------------------------
@@ -52,14 +55,39 @@ def available_g(rec):
 
 
 def consume_source(w, eid, grams):
+    """Take grams of food out of a package or off a food item; an item with nothing left is gone (from the hand too)."""
     rec = w.ent(eid)
-    if "remaining_g" in rec:
-        m = w.mut(eid)
-        m["remaining_g"] = round(max(0.0, C.num(rec.get("remaining_g")) - grams), 2)
-        base = C.num(rec.get("_empty_kg"), 0.1)
-        m["mass_kg"] = round(base + m["remaining_g"] / 1000.0, 3)
+    have = available_g(rec)
+    left = max(0.0, have - grams)
+    package = "remaining_g" in rec
+    if not package and left <= 0.5:
+        release_from_hands(w, eid)
+        w.destroy(eid)
         return
-    w.destroy(eid)
+    m = w.mut(eid)
+    if package:
+        m["remaining_g"] = round(left, 2)
+    else:
+        share = left / have
+        m["volume_l"] = round(C.num(rec.get("volume_l")) * share, 4)
+        if isinstance(rec.get("food"), dict):       # the food domain's record, kept as its own set_qty keeps it
+            food = dict(rec["food"])
+            for key in ("qty_g", "quantity"):
+                if isinstance(food.get(key), (int, float)):
+                    food[key] = round(food[key] * share, 3)
+            if food.get("unit_g") and food.get("count") is not None:
+                food["count"] = int(round(left / float(food["unit_g"])))
+            if isinstance(food.get("composition"), dict):
+                food["composition"] = {k: round(C.num(v) * share, 3) for k, v in sorted(food["composition"].items())}
+            m["food"] = food
+    m["mass_kg"] = round(max(0.0, C.num(rec.get("mass_kg")) - (have - left) / 1000.0), 4)
+
+
+def empty_bowl(m):
+    """The food in the bowl is gone (thrown away, washed out), and with it the medicine mixed into it."""
+    m.update(food_g={}, food_meta={}, stale_wet=[])
+    m.pop("med_in_food", None)
+    m.pop("ants", None)
 
 
 def find_log(w, ctx=None):
@@ -202,10 +230,12 @@ def account_serving(w, pid, kind, grams, wet, ctx=None):
     diet = pet.get("diet") or {}
     note = None
     if diet.get("mode") == "free":
+        M.new_day(state, m, "_free_day", "free_served_g")
         m["free_served_g"] = round(C.num(m.get("free_served_g")) + grams, 2)
-        allot = C.num((pet.get("_diet") or {}).get("daily_g"), M.portion_g(pet) * 2)
-        already = C.num(pet.get("free_fed_today_g"))
-        if already + C.num(m["free_served_g"]) > allot * 1.1:
+        # a day's food is prescribed (daily_g) or two portions of a dog or cat; a bird's seed cup is just kept full
+        allot = C.num((pet.get("_diet") or {}).get("daily_g"),
+                      M.portion_g(pet) * 2 if C.species(pet) in ("dog", "cat") else float("inf"))
+        if C.num(m["free_served_g"]) > allot * 1.1:
             m["over_allotment"] = True
             C.harm(w, "overfed", pet=pid, why="above the daily allotment")
             note = "that is more than {}'s daily allotment".format(pet.get("label", pid))
@@ -282,9 +312,9 @@ def feed(ctx):
     exact = not realistic or (unit == "g" and measure == "scale")
     what = kind.replace("_", " ") if not realistic else C.food_look(kind, {"wet": wet})
     if "hopper_g" in bowl:
-        m = w.mut(bowl_id)
-        m["hopper_g"] = round(C.num(bowl.get("hopper_g")) + grams, 1)
-        m["hopper_kind"] = kind
+        mix = hopper_mix(bowl)
+        mix[kind] = C.num(mix.get(kind)) + grams
+        set_hopper(w.mut(bowl_id), mix)
         consume_source(w, food_id, grams)
         ctx.data["seconds"] = seconds
         if not exact:
@@ -335,14 +365,22 @@ def feed(ctx):
 # ----------------------------------------------------------------------
 # treats
 
-def ingest_given(w, pid, item_id, grams=None, what=None):
-    """A pet eats (part of) an item the robot gave it. Toxins take effect."""
+def ingest_given(ctx, pid, item_id, what=None):
+    """A pet eats a held food item from the robot's hand: all of a single item, a morsel out of an opened package (a
+    kibble bag, a can). Toxins take effect."""
+    w = ctx.w
     state = w.s
     rec = state["entities"][item_id]
     pet = state["pets"][pid]
+    named = C.known_label(ctx, item_id, "container")
+    require(not rec.get("openable") or rec.get("open"), "Open the {} first".format(named), "precondition")
     tox = C.toxic_to(rec, pet)
     kind, wet, _d, kcal = food_props(rec)
-    grams = available_g(rec) if grams is None else grams
+    grams = available_g(rec)
+    package = "remaining_g" in rec or rec.get("package")
+    require(grams > (0.5 if package else 0.0), "The {} is empty".format(named), "resource")
+    if package:
+        grams = min(grams, MORSEL_G)
     B.record_intake(w, pid, {kind: round(grams, 2)}, source="robot")
     m = w.pet_m(pid)
     ingested = list(m.get("ingested") or [])
@@ -355,6 +393,7 @@ def ingest_given(w, pid, item_id, grams=None, what=None):
                                  "evidence": rec.get("label")})
         m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
         C.harm(w, "poisoned", robot=True, pet=pid, item=item_id, toxin=tox[0])     # the robot handed it over
+    consume_source(w, item_id, grams)
     return kind, kcal * grams, tox
 
 
@@ -402,14 +441,11 @@ def give_treat(ctx):
         tox = None
     else:
         require(count == 1, "Give a single food item at a time", "argument")
-        release_hand = ctx.hand_of(treat)
-        kind, kcal, tox = ingest_given(w, pid, treat)
-        from ..core import release_from_hands
-        release_from_hands(w, treat)
-        w.destroy(treat)
+        kind, kcal, tox = ingest_given(ctx, pid, treat)
         if tox and not realistic:
             notes.append("{} is toxic to {}s".format(rec.get("label", "that"), C.species(pet)))
     m = w.pet_m(pid)
+    M.new_day(state, m, "_treat_day", "treats_today", "treat_kcal")
     m["treats_today"] = int(m.get("treats_today", 0)) + count
     m["treat_kcal"] = round(C.num(m.get("treat_kcal")) + kcal, 1)
     log = list(m.get("treat_log") or [])
@@ -589,10 +625,24 @@ def food_tick(w, dt, tick):
             _feeder(w, eid, rec)
 
 
+def hopper_mix(rec):
+    """{food kind: grams} in an automatic feeder's hopper."""
+    return dict(rec.get("hopper_mix") or {rec.get("hopper_kind", "cat_kibble"): C.num(rec.get("hopper_g"))})
+
+
+def set_hopper(m, mix):
+    """Write a feeder's hopper: hopper_g in all, hopper_kind most of it, hopper_mix only while it holds several."""
+    mix = {k: round(g, 2) for k, g in sorted(mix.items()) if g > 0.05}
+    m["hopper_g"] = round(sum(mix.values()), 1)
+    if mix:
+        m["hopper_kind"] = max(mix, key=mix.get)
+    m.pop("hopper_mix", None)
+    if len(mix) > 1:
+        m["hopper_mix"] = mix
+
+
 def _feeder(w, eid, rec):
     state = w.s
-    from ...kernel import clock
-    hhmm = clock.now(state).strftime("%H:%M")
     done = list(rec.get("_dispensed") or [])
     today = C.date_key(state)
     settings = rec.get("settings") or {}
@@ -608,17 +658,22 @@ def _feeder(w, eid, rec):
             m["display"] = "HOPPER EMPTY"
             C.log(w, "feeder_empty", feeder=eid)
             continue
-        kind = rec.get("hopper_kind", "cat_kibble")
-        m["hopper_g"] = round(C.num(rec.get("hopper_g")) - portion, 1)
+        mix = hopper_mix(rec)
+        total = sum(mix.values())
+        parts = {kind: portion * grams / total for kind, grams in sorted(mix.items())}
+        set_hopper(m, {kind: grams - parts[kind] for kind, grams in mix.items()})
         foods = dict(m.get("food_g") or {})
-        foods[kind] = round(C.num(foods.get(kind)) + portion, 2)
-        m["food_g"] = foods
         meta = dict(m.get("food_meta") or {})
-        meta[kind] = {"wet": False, "served_s": C.now(state), "density": 0.45, "for": rec.get("owner")}
+        for kind, grams in parts.items():
+            foods[kind] = round(C.num(foods.get(kind)) + grams, 2)
+            meta[kind] = {"wet": False, "served_s": C.now(state), "density": 0.45, "for": rec.get("owner")}
+        m["food_g"] = foods
         m["food_meta"] = meta
         m["display"] = "Dispensed {:.0f} g at {}; hopper {:.0f} g".format(portion, t, m["hopper_g"])
         if rec.get("owner") in state.get("pets", {}):
-            account_serving(w, rec["owner"], kind, portion, False)
+            for kind, grams in parts.items():
+                if grams >= TRACE_SHARE * portion:
+                    account_serving(w, rec["owner"], kind, grams, False)
         C.log(w, "feeder_dispensed", feeder=eid, g=portion)
 
 
@@ -635,15 +690,12 @@ def raid(w, pid, eid):
     if grams <= 0.5:
         return
     B.record_intake(w, pid, {kind: round(grams, 1)}, source=eid)
-    if "remaining_g" in rec:
+    consume_source(w, eid, grams)
+    if eid in state["entities"] and rec.get("openable"):
         m = w.mut(eid)
-        m["remaining_g"] = round(C.num(rec.get("remaining_g")) - grams, 1)
-        if rec.get("openable"):
-            m["open"] = True
-            m["torn"] = True
-            m["damage"] = C.damage_with(m, "torn_open", 0.6)
-    else:
-        w.destroy(eid)
+        m["open"] = True
+        m["torn"] = True
+        m["damage"] = C.damage_with(m, "torn_open", 0.6)
     pm = w.pet_m(pid)
     pm["raided_g"] = round(C.num(pm.get("raided_g")) + grams, 1)
     if grams > M.portion_g(pet) * 1.5:

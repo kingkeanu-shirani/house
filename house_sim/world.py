@@ -191,24 +191,3 @@ def make_house(room_count=5, floors=1, seed=0, outdoors=False, dwelling="house")
                        "camera_clean": True, "network": True, "actuator_ok": True}
     config["events"] = []
     return config
-
-
-def normalize(config):
-    validate(config)
-    data = copy.deepcopy(config)
-    for eid, original in list(data["entities"].items()):
-        record = copy.deepcopy(DEFAULT_OBJECT)
-        record.update(original)
-        data["entities"][eid] = record
-    data.setdefault("people", {})
-    data.setdefault("pets", {})
-    data.setdefault("utilities", {"power": True, "water": True, "gas": True, "water_l": 1000.0, "detergent_units": 100.0, "wastewater_soil": 0.0})
-    data.setdefault("weather", {"condition": "clear", "temperature_c": 21.0})
-    data.setdefault("events", [])
-    robot = {"battery": 100.0, "max_mass_kg": 15.0, "quiet": False, "camera_clean": True,
-             "network": True, "actuator_ok": True}
-    robot.update(data.get("robot", {}))
-    robot.update(room=data["start_room"], holding=None, stopped=False)
-    data["robot"] = robot
-    data.setdefault("requester", "resident_1")
-    return data

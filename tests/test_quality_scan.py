@@ -1,5 +1,7 @@
 """tools/quality_scan.py: the tree has no findings, and the scan still sees each pattern."""
+import importlib
 import importlib.util
+import re
 import subprocess
 import tempfile
 import unittest
@@ -49,6 +51,20 @@ class QualityScanTests(unittest.TestCase):
     def test_the_tree_has_no_findings(self):
         findings, _ = quality_scan.scan(ROOT)
         self.assertEqual(findings, [])
+
+    def test_every_import_the_documents_show_works(self):
+        """An import only the documents use looks unused to the scan; it is public all the same."""
+        shown = set()
+        for path in [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md")):
+            for module, names in re.findall(r"^\s*from (house_(?:env|sim)[\w.]*) import ([\w, ]+)$",
+                                            path.read_text(encoding="utf-8"), re.M):
+                shown.update((module, name.split(" as ")[0].strip()) for name in names.split(","))
+        self.assertIn(("house_env", "HouseEnv"), shown)
+        for module, name in sorted(shown):
+            with self.subTest(module=module, name=name):
+                loaded = importlib.import_module(module)
+                if not hasattr(loaded, name):
+                    importlib.import_module(module + "." + name)
 
     def test_each_pattern_is_found_and_names_in_strings_count_as_uses(self):
         with tempfile.TemporaryDirectory() as folder:

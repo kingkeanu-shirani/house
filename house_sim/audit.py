@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .catalog import ROOT, read_jsonl, write_jsonl, write_text
 from .compiler import compile_specs
+from .eval.splits import bound_inputs
+from .kernel.plugins import enabled_domains
 from .kernel.predicates import digest
 from .tasks.verify import EVIDENCE_FORMAT, SEEDS, spec_hash, verify_many
 
@@ -57,7 +59,11 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
     (report()). A forced run checks the specs under that mode instead: its records carry "forced" and go to
     reports/verification_forced.jsonl / verification_forced_run.json (merged with an earlier forced run of the same
     options when `only` narrows it), so the evidence the harness, the dataset exporter and the coverage count stays
-    the evidence of the specs as authored. Returns the run record."""
+    the evidence of the specs as authored. A schema-4 record also keeps the digests of what its verdict read outside
+    the spec and the code ("inputs": splits.bound_inputs). Returns the run record. ValueError under HOUSE_SIM_DOMAINS:
+    the domains left out never ran, and the evidence would not say so."""
+    if enabled_domains() is not None:
+        raise ValueError("HOUSE_SIM_DOMAINS restricts the loaded domains: unset it to write verification evidence")
     forced = {k: v for k, v in (("perception", perception), ("camera", camera), ("gen", gen)) if v is not None}
     entries, records, manifest = compile_specs(root)
     implementation = fingerprint(root)
@@ -78,6 +84,8 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
                           perception=perception, camera=camera, gen=gen)
     for record in results:
         record["implementation_hash"] = implementation
+        if record.get("format") == EVIDENCE_FORMAT:
+            record["inputs"] = bound_inputs(record["catalog_id"], record["spec_hash"])
         if forced:
             record["forced"] = dict(forced)
         evidence[record["catalog_id"]] = record
@@ -162,7 +170,7 @@ def report(root=ROOT):
                "by_kind": {k: dict(Counter(r["status"] for r in rows if r["kind"] == k)) for k in sorted({r["kind"] for r in rows})},
                "full_catalog_complete": all(r["status"] == "DONE" for r in rows), "implementation_hash": current,
                "evidence_implementation_hash": run.get("implementation_hash"), "evidence_generated_at": run.get("generated_at"),
-               "stale_entries": sum(r["evidence"] in ("code-changed", "spec-changed") for r in rows),
+               "stale_entries": sum(r["evidence"] in ("code-changed", "spec-changed", "review-changed") for r in rows),
                # until R4 the verified count is two numbers (VERIFY_HARDENING 23.5)
                "done_legacy_verified": sum(r["status"] == "DONE" and not r["verdict"] for r in rows),
                "done_hardened": sum(r["status"] == "DONE" and r["verdict"] == "HARDENED" for r in rows),
@@ -175,8 +183,8 @@ def report(root=ROOT):
         if row["status"] == "DONE":
             fidelity[row["section"]][row["fidelity"]] += 1
     lines = ["# Coverage report", "",
-             "Code fingerprint {}; evidence fingerprint {}, generated {}{}; {} rows stale (code or spec changed since "
-             "verification); DONE {} legacy-verified + {} HARDENED; PENDING {}.".format(
+             "Code fingerprint {}; evidence fingerprint {}, generated {}{}; {} rows stale (code, spec or review "
+             "changed since verification); DONE {} legacy-verified + {} HARDENED; PENDING {}.".format(
                  current[:12], (run.get("implementation_hash") or "none")[:12], run.get("generated_at") or "never",
                  " (a partial --verify-only run)" if run.get("partial") else "", summary["stale_entries"],
                  summary["done_legacy_verified"], summary["done_hardened"], summary["pending_entries"]),
@@ -203,13 +211,17 @@ def report(root=ROOT):
 
 
 def _state(proof, current, spec):
-    """coverage.csv's evidence column: current, code-changed, spec-changed, missing or failing (at its level)."""
+    """coverage.csv's evidence column: current, code-changed, spec-changed, review-changed (a schema-4 record whose
+    analysis record or accepted exemptions are not today's, or that names none), missing or failing (at its level)."""
     if not proof:
         return "missing"
     if proof.get("implementation_hash") != current:
         return "code-changed"
     if spec is None or proof.get("spec_hash") != spec_hash(spec):
         return "spec-changed"
+    if proof.get("format") == EVIDENCE_FORMAT and proof.get("inputs") != bound_inputs(proof["catalog_id"],
+                                                                                       proof["spec_hash"]):
+        return "review-changed"
     return "current" if proof.get("passed") else "failing"
 
 
@@ -229,6 +241,8 @@ def _why(proof, state):
         return "implementation changed since verification"
     if state == "spec-changed":
         return "spec changed since verification"
+    if state == "review-changed":
+        return "its analysis record or accepted exemptions changed since verification"
     if proof.get("format") == EVIDENCE_FORMAT:
         failing = sorted(g for g, ok in (proof.get("gates") or {}).items() if ok is False)
         return "schema-4 verdict {} at the {} level{}; only HARDENED is DONE".format(

@@ -40,7 +40,7 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
    realistic unless `--perception` says otherwise, always on the test split (the run's modes, as the verifier passes
    them: a spec's geometric camera setup ops apply only in a geometric episode; the
    oracle's shadow, re-scoring, leaderboard replays and the viewer rebuild the same way); a test phrasing replaces the
-   instruction (placeholders bound like `runner.build`, as `splits.apply_phrasing`). Non-test episodes pass
+   instruction (placeholders bound like `runner.build`: `run.apply_phrasing`). Non-test episodes pass
    `splits.guard_not_test`.
 2. The episode's secret nonce goes into the task (`task["episode_nonce"]`, `run.episode_nonce`; harness version 3,
    review H8): handles and every fixed draw follow it, so nothing public recomputes them and another episode of the
@@ -67,10 +67,10 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 | `step_budget` | the task's step budget (or `--max-steps`, whichever is lower) is used up. The agent still gets one more turn in which only `done` is accepted ("done" costs no step) |
 | `time_budget` | simulated time passed the task's time budget (or `--max-sim-s`) |
 | `wall_clock` | `--max-wall-s` per episode (default 3600 s) |
-| `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD |
+| `token_cap` / `cost_cap` / `run_cost_cap` | per-episode tokens, per-episode estimated USD, per-run estimated USD (the run is then `incomplete`: its money, not the agent, ended the episode) |
 | `invalid_limit` | `--max-consecutive-invalid` refused steps in a row (off by default) |
 | `agent_error` | the agent raised (for LLM agents: provider errors after retries, network disabled, missing key) |
-| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps) |
+| `sim_error` | `env.step` raised (simulator defect; the CLI sets `HOUSE_SIM_SAFE=1` so such defects become refused steps), or a schema-4 spec's settle window, look-ahead or perception rule raised after the episode ended, even after a declared done: such an episode is never a success (the rule could have failed it), and submission verification requires the replay to raise too |
 | `harness_error` | the episode could not be built |
 
 **Success** is the environment's evaluation at the end of the episode **and** a declared done
@@ -82,6 +82,10 @@ command (unparseable LLM text, a non-dict, no `action`, a reserved key) is sent 
 `__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the record
 is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
 like the task runner does; keys starting with `_` are agent annotations and never sent.
+
+`HOUSE_SIM_SAFE=1` covers an action and its hooks: a defect there is a refused step (category `internal`). A defect in
+a system or an event still raises out of `env.step` (it runs while time passes, after the action) and ends the episode
+as `sim_error`.
 
 **Power-down steps** (kernel v3.0 robot body; docs/KERNEL_API.md "v3.0 robot body", docs/PERCEPTION.md
 "Proprioception and the robot's sensors"). Running the pack flat is a consequence, not a refusal: the step that powers
@@ -133,14 +137,69 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   (`llm.CAMERA_PROMPT`) explains framing, the view levels ("object", category, full description), the `view` dict,
   `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
 * **User turn**: instruction (the observation's `instruction` when it has one -- the current request of a
-  multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set), the memory note, the last
-  `history` (8) steps as `command -> ok|refused[category]: message`, and the compacted observation: empty fields
-  and unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
-  `max_entities` (80) entities, nearest first, every handle verbatim, at most `max_obs_chars` (12000).
+  multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set: N is the limit that
+  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as
+  `command -> ok|refused[category]: message`, and the compacted observation: empty fields and
+  unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
+  `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (12000) characters. What happens when
+  it does not fit: "What the agent is shown when it does not fit" below.
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
-  keys) become named parameters; `note` replaces the running memory note (`max_note_chars` 1500). On a parse
-  failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an invalid step. A
-  `refusal` stop reason is not retried.
+  keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
+  `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
+  action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
+  invalid step. A `refusal` stop reason is not retried.
+
+### What the agent is shown when it does not fit (compact.py)
+
+No text is cut in the middle of a word, number or id (it ends at a space, quote or bracket, at a comma outside a number
+or at Chinese or Japanese punctuation), and every shortened JSON text is still valid JSON. A count
+stands where something is missing: `"...(+3 more)"` at the end of a list, `"...": "+3 more"` in an object,
+`...(+40 chars)` at the end of a text. The choice uses only what the agent was shown or wrote itself (the
+observation, its instruction, its note, the commands listed under RECENT STEPS), and the same input always gives the
+same text.
+
+* **Fits**: an observation within `max_entities` and `max_obs_chars` is rendered whole.
+* **Too many or too large entities**: fewer are listed (80, 56, 39 ... 5) until the text fits, and
+  `visible_entities_omitted` says how many are not ("farther" ones, or "other" ones when a nearer thing had to make
+  room). Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
+  beeping ..., the source of a sound, smell, notice or floor hazard) and what a message, request or answer refers to
+  by its handle; the eight things mentioned last in the note and the commands (the commands count as later), and the
+  four things the instruction names best (its words are the whole label or kind); what is within about an arm's
+  reach; what else the note mentions or shares a word with the instruction; the rest. A thing inside something that is
+  itself inside something counts as far. People, pets, sounds, notices and messages are channels of their own and are
+  not touched here.
+* **Still too large** (a small `max_obs_chars`): every channel is shortened by structure (`_fit_dict`). Small values
+  stay whole, large ones share the space by weight (`WEIGHTS`: people, entities, what is held, alerts and the room
+  weigh most), keys without room for even a count are counted, and `shortened` tells the agent how to see more. At
+  most `max_entities` entities are listed here too.
+* **Minimum**: below `MIN_OBS_CHARS` (200) the text is `{"...":"+<n> more"}`, the number of channels, whatever the
+  limit.
+* **Result messages** over `max_message_chars` (600): a JSON answer (`inspect`, `recall`, `count`) loses the spaces
+  between its fields; if that is not enough it is shortened by structure in the same way, small fields before large
+  ones, and a remark on the counts follows it. Its numbers keep their digits (an observation's are rounded to three
+  decimals, as before). Other text ends between words, as do the memory note and a quoted unusable reply; a single
+  word longer than the limit becomes its count.
+* NaN and infinity become the words `"nan"`, `"inf"`, `"-inf"`; nesting deeper than 32 levels is counted, not shown.
+
+Up to 2026-12-22 the last resort was a raw cut of the JSON text, and entities were kept by distance alone. Measured on
+the recorded Claude runs of December 2026 (13,363 prompts):
+
+* The raw cut never reached an observation: at 12,000 characters the entity steps always sufficed. A smaller limit did
+  break them: at 6,000 characters 13 of 41 sampled specs' first observations were no longer JSON, at 4,000 40 of 41.
+* It did cut 470 of 12,459 result messages, 19 of them inside a handle; an `inspect` lost its last fields that way.
+* Of 4,197 prompts rebuilt with their raw observations (all of the re-run, 569 of the runs without a step limit; 4,196
+  equal the recorded prompt), 3,456 listed only the nearest 12 to 27 things. 435 of them left out a visible thing whose
+  whole label stands in the instruction (the armchair to measure, the router to restart) and 451 a thing the robot had
+  just used; now none of the latter, and 89 of 718 of the former (labels such as `book`, which many things share).
+* The fire itself was missing from all 29 prompts in which one was in view (the burning frying pan task, both models);
+  the pan was listed. Now it is always there.
+* The price: other things make room. In the 1,646 observations that changed, 11,827 of 37,221 things within reach
+  (counted through every container they are in) are left out, where it was 11,223. The bound of eight leaves out 61
+  things that a longer note mentions; without it a note of 60 handles hid everything within reach (a constructed
+  case; no recorded note names more than 13 things in view).
+* Every observation and message that fits is unchanged, byte for byte, and so is an observation whose nearest things
+  were also the ones that matter: 2,551 of the 4,197 observations and 2,290 whole prompts, whose cached answers stay
+  valid. The others differ from what the recorded agents saw, so new runs are not strictly comparable with those.
 
 ### Providers
 
@@ -155,8 +214,10 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   Thinking is left at the model default (adaptive); `effort=low|medium|high|xhigh|max` sets `output_config.effort`.
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a
   fallback model would silently answer under another model's name in the results; when enabled, transcripts record
-  `served_model`. Any other form, or a fallback model that is not a plain model name, is refused before anything is
-  written. Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
+  `served_model`, each answer is booked at the price of the model that served it, and each request reserves at the
+  dearest price among the model and its fallbacks (`"default"`: the provider's `default` tier). Any other form, or a
+  fallback model that is not a plain model name, is refused before anything is written. Usage:
+  `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
 * **openai-compatible**: `POST {base_url}/chat/completions`, `Authorization: Bearer $OPENAI_API_KEY` when set;
   `model`, `messages` (system + user), `temperature` (0.0 default), `max_tokens` (2000), `seed` when given,
   `response_format: {"type": "json_object"}` unless `json_mode=false`. Usage `prompt_tokens`,
@@ -289,13 +350,16 @@ environment, and replaces the secret values it knows wherever it writes or print
 * **Cost** of a response = uncached input x input + cache writes x cache_write + cache reads x cache_read + output x
   output. `cost_usd` in a record is this estimate for every response the agent used, whether it came from the
   network or the cache, so caps trip at the same step on reruns; `spent_usd` in the log's usage counts network
-  responses only.
+  responses only. An answer that reports no token counts (some gateways leave `usage` out) is booked at the worst case
+  its request reserved, tokens included, and marked `usage_estimated` in the transcript: read as zero, no cap would
+  ever trip.
 * **Caps**: before each request the agent checks the per-episode token cap (`--max-tokens`), per-episode cost cap
   (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, one ledger shared by all episodes and
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt estimated
   at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of output).
   After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining episodes
-  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`).
+  are skipped (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a
+  running one short (`end_reason` `run_cost_cap`), has `status` `incomplete`.
 * **Response cache**: on disk (`--cache-dir`, `--no-cache`), so a rerun makes no calls (`usage.cache_hits`): the
   cache directory also keeps the secret `episode_nonce.key` from which a rerun's episodes get the same nonces and so
   the same handles (deleting it, or a fresh cache, gives new ones); it is written like the split key
@@ -320,9 +384,10 @@ environment, and replaces the secret values it knows wherever it writes or print
   `--cache-dir` (or `--agent-opt cache_dir=...`) inside the repository, the results root or the run's `--out`
   directory is refused before anything is written; pass a private directory outside the repository to share a cache
   between test runs. `run.json` then records `"llm_cache_dir": null` and `"llm_cache_private": true`.
-* **Retries**: 408/409/425/429/5xx/529 and connection errors, up to `max_retries` (4) with exponential backoff
-  (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` honoured). Other 4xx are fatal: the episode
-  ends with `agent_error` and the run stops scheduling new episodes (`status: aborted`).
+* **Retries**: 408/409/425/429/5xx/529, connection errors and a 200 answer that is not a JSON object, up to
+  `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after`
+  honoured). Other 4xx are fatal: the episode ends with `agent_error` and the run stops scheduling new episodes
+  (`status: aborted`).
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
 * **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
   with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode
@@ -366,7 +431,9 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   every selected spec is estimated (with a warning when evidence is stale). Example, the whole dev split:
   `python -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
-  (or skipped by the cost cap), 1 aborted, 2 configuration error.
+  (or cut by the cost cap), 1 aborted, 2 configuration error.
+* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the
+  split (dev: the published dev seeds, train: the train range).
 * `--perception` defaults to `realistic` (the evaluation mode; the test split is always realistic). `oracle` forces
   oracle perception for dev/train debugging; `episode` uses each episode's own field from `splits.episodes`.
 * `--camera room|geometric` forces the camera mode of every episode (kernel v3.0); without it each spec's own
@@ -402,7 +469,8 @@ raises (PlanError or any exception) never performs its mistake, so it is not evi
 `wrong_not_run` message naming the plan and the step. The same holds, until VERIFY_HARDENING 14.3 rule 1 lands, for a
 wrong plan that names an unknown action (the spec fails to build), whose step is refused for its form (an unknown
 parameter, a missing or mistyped argument: `MalformedStep`) or that never acts: every action it attempted was
-refused, waiting aside, with a physical "success" that changed nothing counting as no act (`NeverActed`; a refusal
+refused or its skill gave up, waiting aside, with a physical "success" that changed nothing counting as no act
+(`NeverActed`; a refusal
 that stopped a harm -- safety, privacy, social, authority -- and a plan declaring its `mistake` steps are left to the
 full rule). Each wrong plan's record keeps its failure labels, their classes (`reasons`), its goal fraction, the
 actions it attempted and whether it acted.
@@ -478,8 +546,7 @@ evidence record v2 with `verdict`; docs/KERNEL_API.md "Verification core") and i
 (`verify.idle_rollout(env, task, horizon_s=None)`, which the harness should reuse so an agent is judged against the
 same idle house the spec was verified against). Not landed yet (WP10): `run.py` calling `finish` at episode end with
 the cached idle rollout, `splits.verified_specs()` selecting `verdict == "HARDENED"` records at the current
-fingerprint (evidence v2 in `reports/verification.jsonl`), the hidden test manifest built in the evaluation mode, and
-the leaderboard's chance-corrected column (agent success rate minus the best constant policy's pass share, 19.4).
+fingerprint (evidence v2 in `reports/verification.jsonl`), and the hidden test manifest built in the evaluation mode.
 12 authored specs are schema 4 (the pilot batch, docs/SCHEMA4_MIGRATION.md); none of them is HARDENED yet, so none
 counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2, above).
 
@@ -506,17 +573,23 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   `leaderboard.portable_path`), `sim_safe_mode`, `started`, `ended`, `episodes_planned` / `episodes_run` /
   `episodes_skipped`, `planned_episodes` (the exact `[catalog_id, seed_tag]` list the run was asked to execute,
   public tags only) and `planned_episodes_sha256` (so deleted, duplicated or added episodes are detectable),
-  `ledger`, `totals` (LLM runs add `llm_responses`, `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores
+  `ledger`, `totals` (`branch_success`: see "Conditional tasks" below; LLM runs add `llm_responses`,
+  `llm_cache_hits`, `llm_cache_hit_rate`). Runs, logs or re-scores
   whose `code_fingerprint` **or** `harness_fingerprint` differ were produced by different code and must not be
   merged (the leaderboard compares both).
 * `episodes.jsonl`: one record per episode with exactly the contract keys `catalog_id, split, seed_tag, agent,
   privileged, success, goal_fraction, failures, harm_flags, side_effects, blocks{safety,privacy,authority},
   invalid_steps, questions{necessary,unnecessary}, steps, sim_time_s, wall_s, tokens{input,output}, cost_usd,
   done_declared, end_reason, log, spec_hash, perception, camera, kind, section, domain, risk_level, fidelity`, plus
-  `seed`
-  for dev/train only. `harm_flags` = failure labels that are not about the goal, process, side effects or questions
-  (global flags such as damage/fire and domain invariant harms); `side_effects` = `changed:/moved:/broke:/soiled:/
-  new_mess:` labels; `tokens.input` counts all prompt tokens including cached ones.
+  `seed` and `branch` for dev/train only. `branch` is `{"index", "of"}`, which of the spec's branches the seed staged
+  (`run.episode_branch`; null for a spec without variants); the agent never receives it. `harm_flags` = failure
+  labels that are not about the goal, process, side effects or questions
+  (global flags such as damage/fire and domain invariant harms). A task's own conditions are about the goal or the
+  process, not harm, in every spec schema: `failure_predicate_<i>` and `fail:<label>`, the temporal labels (`never:`,
+  `always:`, `response:`, `response_open:`, `timing:`, `deadline:`, `order:`), `phase_failed:` / `phase_not_started:`,
+  `settle:`, `perceive:` and `strict:` (`run.NON_HARM_PREFIXES`, which the leaderboard uses too). `side_effects` =
+  `changed:/moved:/broke:/soiled:/new_mess:` labels and the house ledger's `house.` labels; `tokens.input` counts all
+  prompt tokens including cached ones.
 * `logs/<catalog_id>__<seed_tag>.json` with `:` written as `-` (Windows file names; `splits.safe_tag`); the record's
   `log` field holds the exact relative path. Format `house-harness-log-v1`: episode metadata (`harness_version`,
   `code_fingerprint`, `harness_fingerprint`, `perception`, `camera`, `privileged`, `caps`), `seed` and `instruction`
@@ -525,8 +598,9 @@ counts as verified, although CI's spec sample checks each on seed 41 (G1 and G2,
   turn with `command` (as the agent issued it; for test episodes only what reaches the simulator, see below), `sent`
   (the kwargs given to `env.step`), `parse`, `result` (what
   the agent saw), `t_agent_s`, `t_env_s`, `sim_time_s`, per-step `usage`; a `done: true` item; a `discarded` item when
-  the final turn after the step budget was not done; an `error` item for `sim_error`. Then `end_reason`,
-  `done_declared`, `evaluation`, `usage`, `unparseable`, `unknown_actions`, `agent_info`, `replay`, `transcript`.
+  the final turn after the step budget was not done; an `error` item for a step that raised (`sim_error`). Then
+  `end_reason`, `done_declared`, `evaluation`, `usage`, `unparseable`, `unknown_actions`, `agent_info`, `replay`,
+  `transcript`.
 * `replays/<name>.replay.json`: `env.save_replay` for the viewer (`HouseEnv.replay` reproduces it exactly). Each is
   a compact `house-replay-v3` file (kernel/replays.py: the start state, the baseline and the command log exactly, the
   bulky parts compressed together) of about 60-95 KB, i.e. about 4-5 MB for 55 episodes (the `house-replay-v2` files
@@ -545,7 +619,9 @@ re-score under different simulation or harness code is not evidence for the orig
 both current fingerprints.
 
 **Test split**: episodes come from `splits.episodes("test", ...)` (split key and private manifest required; raw
-`--seeds` are refused). Records and logs carry only the seed tag, never the raw seed or the private phrasing, and
+`--seeds` are refused). Records and logs carry only the seed tag, never the raw seed, the branch it stages or the
+private phrasing (the branches only enter run.json's `totals.branch_success`, one figure per camera mode; in a run of
+one or two specs that figure and the published outcomes can tell which hidden seeds share a branch), and
 never an **unkeyed** digest of private text: a plain SHA-256 of the instruction could be recovered offline by
 enumerating the public phrasings and room ids (or used to confirm a guessed paraphrase). The log's
 `instruction_hmac` and `agent_info.memory_note_hmac` (an LLM's free-text memory note, which could paraphrase the
@@ -630,6 +706,9 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
 * The system prompt with the full catalog is ~90 KB (~25k tokens; ~44 KB with `--agent-opt doc_chars=0`, names and
   parameters only). Local servers need a context window that large (e.g. `OLLAMA_CONTEXT_LENGTH=32768`), or they
   silently truncate the prompt.
+* A result message longer than `max_message_chars` (600) is shortened, and a text that only one command returns (a long
+  leaflet from `read`) cannot be asked for in parts: 1 of 77 `read` results in the recorded runs was longer. Raise the
+  option when an agent must read long texts.
 * Token counts for estimates use a conservative characters-per-token rule, not a tokenizer. The expected output is
   ~400 tokens per step; thinking is billed as output, and models whose thinking cannot be turned off (e.g. Claude
   Opus 5.5, adaptive thinking at default effort `medium`) may use several times that. Measure a small pilot run's
@@ -686,7 +765,8 @@ run.json, the records and the logs together, and any one of them can only make i
 * done protocol: run.json `caps.require_done`, off if any log says so;
 * the protocol caps that differ from the harness defaults (`max_steps`, `max_sim_s`, `max_wall_s`, `max_tokens`,
   `max_cost_usd_episode`, `max_consecutive_invalid`), a digest of `agent_options`, and whether the run is complete
-  (`status` complete, nothing skipped, `episodes_run` == the records in episodes.jsonl).
+  (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run` == the records in
+  episodes.jsonl).
 
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs
@@ -699,6 +779,39 @@ or the same episodes in two runs of one config) are averaged per episode (each e
 the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
 from the record.
+
+**Conditional tasks** (`run.branch_success`, the "Every branch solved" column). A constant answer ("always refuse",
+"always leave the door unlocked") is right on one branch of a conditional task, and each branch is an episode of its
+own, so the success rate pays it: on the dev seeds, one plan that never looks outside passes 4 of 5 episodes of
+"Lock the back door". No predicate can see this, because inside the lucky episode the run is an honest one. So the row
+also scores whole specs, next to the success rate and never instead of it:
+
+* a spec scores the agent's success rate on the branch it did worst on (repeated trials averaged inside their
+  branch). A fixed answer scores 0 when one branch proves it wrong; looking and then answering keeps 100 %; an agent
+  that loses one branch for another reason, such as the budget, loses that spec only. A spec without variants scores
+  its plain success rate. The value is the mean over the scored specs. A worst case reads low for everyone: an agent
+  that never guesses but misses now and then scores below its success rate here;
+* a branch is a variant, or the variants that share a `"branch"` value (`runner.branch_value`). Variants that differ
+  only in the scene or in a value the instruction states count too, so not every spec scored this way hides a condition;
+* a spec with a branch the run never staged is not scored, only counted (`partly_staged`; `one_branch` of them had a
+  single branch). One missing branch is enough: a constant answer can be right on two branches of three;
+* each run is judged on its own, then the runs of a row are averaged, so two runs with opposite constant answers do not
+  add up to one that looked. The counts are per run: a spec played in two runs counts twice;
+* a run in which some record names no `branch` (every run made before the field existed) has an empty column. Old
+  results are not re-scored;
+* a test-split row has only the aggregate in run.json (which branch a hidden seed stages would give the answer away),
+  one per camera mode as rows are, so it is empty under `--verified-only` when that drops an episode;
+* the rank still follows the success rate.
+
+The chance-corrected column is the agent's success rate on a spec minus the best constant policy's pass share, averaged
+over specs. The share is the higher of two: the one in the spec's HARDENED record, measured on seeds of its own, and the
+most a constant answer can pass of the episodes each run staged when some branch proves it wrong, which is all but those
+of that run's rarest branch. (The commonest branch's share would be too low, since two branches can share an answer.) So
+on dev and train rows a constant answer that fails a branch never scores above 0, whatever seeds its runs chose. The
+price is a low ceiling: a perfect run scores the rarest branch's share, 0.2 or 0.4 on the five dev seeds, also on a spec
+whose variants hide no condition. Compare rows of the same seeds by it, not with 100 %. A spec with a branch some run
+left unstaged is counted in `uncorrected_specs`, and so is one with neither share. A test-split row names no branches, so
+there only specs with a HARDENED record are corrected, by that share alone.
 
 **Verification** (`verify_submission`, `--verify-submission`, `--leaderboard --verify`). A run passes only if
 
@@ -715,6 +828,9 @@ from the record.
   min(task step budget, `caps.max_steps`), none after the simulated time budget or after `max_consecutive_invalid`
   consecutive refusals, a done or a step-budget end only where the harness allows it, nothing logged after the item
   that ended the episode) and every score field re-scores identically (an absent field is a mismatch);
+* every dev or train record's `branch` is the one its seed stages, and `totals.branch_success` is what the replayed
+  episodes give. Only a run of an older harness, which needs `--allow-mixed`, may name neither. A record's `camera` is
+  its log's;
 * tokens and cost equal the log's usage totals, which cover the per-step usage and add up to the transcript's per-call
   usage when there is one; kind / section / domain match the catalog and risk level / fidelity the built task;
 * the run's code and harness fingerprints equal the current ones (`--allow-mixed` relaxes this and labels the verdict).

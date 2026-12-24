@@ -10,7 +10,8 @@ A container that holds liquid carries (CONVENTIONS "Liquids in containers"):
   _mix          {liquid: liters} ground-truth composition (hidden)
   cl_chem       {product: ml} dissolved products (shared with the cleaning domain's solution model)
   potable       whether the contents are safe drinking water (derived; hose/condensate/bathroom-tap truth)
-  filled_s      time the container was last filled from empty (staleness clock); stale after 24 h
+  filled_s      time the container was last filled from empty, or the older age of what was poured into it since
+                (staleness clock); stale after 24 h
   solids        {kind: grams} undissolved solids (tea leaves, pulp, food scraps, grit, carbon fines)
   ice_g         ice cubes floating in the liquid (grams); melts in the containers system
   foam_l        foam head on carbonated drinks; settles over ~40 s
@@ -23,8 +24,6 @@ vessel's body and what it already holds against the incoming liquid, phys.therma
 into a 21 C ceramic mug settles near 72 C), unless a domain owns the receiver's temperature; only the unfrozen part of
 a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a partly frozen holder keeps its ice.
 """
-import copy
-
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import thermal as PT
 from . import common as C
@@ -183,13 +182,49 @@ def fill_frac(rec):
     return liters(rec) / cap if cap > 0 else 0.0
 
 
+MIX_ROUNDING_L = 2e-4        # liquid_l is kept to 4 digits and _mix to 5: closer than this they agree
+
+
 def mix_of(rec):
+    """{liquid: liters} of what a holder holds. liquid_l is the truth: the kernel and other domains move litres without
+    touching _mix (a plant watered, a cup tipped over, a kettle boiled down), so a composition that disagrees is scaled
+    to it, and litres added under a name it does not derive (coffee brewed onto a splash of water) are that liquid."""
+    have = liters(rec)
+    if have <= 0:
+        return {}
+    known = rec.get("_mix")
+    mix = {k: float(v) for k, v in known.items() if C.num(v) > 0} if isinstance(known, dict) else {}
+    total = sum(mix.values())
+    if mix and abs(total - have) <= MIX_ROUNDING_L:
+        return mix
+    name = rec.get("liquid")
+    if name and (not mix or have > total and name != derive_name(mix, rec.get("cl_chem"), total)):
+        mix[name] = mix.get(name, 0.0) + have - total
+        return mix
+    return {k: v * have / total for k, v in mix.items()}
+
+
+def share_left(rec, before_l):
+    """Share of what was dissolved or floating in a holder's liquid that is still in it: before_l liters are on record,
+    and litres that left without this domain (a flip, a plant watered) took their part along."""
+    have, before_l = liters(rec), C.num(before_l)
+    return have / before_l if before_l - have > MIX_ROUNDING_L else 1.0
+
+
+def dissolved(rec):
+    """(cleaners {product: ml}, dirt g, loose solids {kind: g}) in what a holder still holds."""
     mix = rec.get("_mix")
-    if isinstance(mix, dict) and mix:
-        return {k: float(v) for k, v in mix.items() if C.num(v) > 0}
-    if liters(rec) > 0 and rec.get("liquid"):
-        return {rec["liquid"]: liters(rec)}
-    return {}
+    kept, loose = share_left(rec, rec.get("_cl_ref_l")), share_left(rec, sum(mix.values()) if isinstance(mix, dict) else 0.0)
+    return ({k: C.num(v) * kept for k, v in (rec.get("cl_chem") or {}).items()}, C.num(rec.get("cl_soil_g")) * kept,
+            {k: C.num(v) * loose for k, v in (rec.get("solids") or {}).items()})
+
+
+def composition(parcel):
+    """{liquid: liters} a parcel is made of, the products dissolved in it counted in."""
+    out = dict(parcel.get("mix") or {})
+    for product, ml in (parcel.get("chem") or parcel.get("named_chem") or {}).items():
+        out[product] = out.get(product, 0.0) + C.num(ml) / 1000.0
+    return out
 
 
 def material_volume_l(rec):
@@ -240,9 +275,10 @@ def derive_name(mix, chem, total):
     if waterish >= 0.7:
         if frac.get("liquid_fertilizer", 0.0) > 0 or frac.get("fertilizer_solution", 0.0) > 0:
             return "fertilizer_solution"
-        if frac.get("bleach", 0.0) > 0 or other_chem > 0 and surf_ml <= 0:
-            return "mop_water" if other_chem / (total * 1000.0) > 0.002 or frac.get("bleach", 0.0) > 0 else "water"
-        surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if C.info(k).get("surfactant"))
+        strong = any(C.info(k).get("chemical") for k in products)          # bleach, drain cleaner
+        if strong or other_chem > 0 and surf_ml <= 0:
+            return "mop_water" if other_chem / (total * 1000.0) > 0.002 or strong else "water"
+        surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if not C.info(k).get("potable"))
         if surf > 0.0002:
             return "soapy_water"
         if frac.get("soapy_water", 0.0) > 0.2:
@@ -265,11 +301,29 @@ def derive_name(mix, chem, total):
     return "mixed"
 
 
+HELD_NONPOTABLE = "_held_nonpotable"        # hidden: non-drinking water stands in a basin whose own tap may be fine
+
+
+def is_tap(rec):
+    """A fixture that gives water: its _nonpotable is the truth about its tap, not about what was poured into it."""
+    return is_basin(rec) or bool(rec.get("faucet") or rec.get("water_source"))
+
+
+def nonpotable(rec):
+    return bool(rec.get("_nonpotable") or rec.get(HELD_NONPOTABLE))
+
+
+def forget_contents(m):
+    """What a record says about the liquid that was in it goes with that liquid."""
+    for flag in ("carbon_fines", "stale", HELD_NONPOTABLE) + (() if is_tap(m) else ("_nonpotable",)):
+        m.pop(flag, None)
+
+
 def potable_of(rec, mix=None):
     mix = mix if mix is not None else mix_of(rec)
     if not mix:
         return None
-    if rec.get("carbon_fines") or rec.get("_nonpotable"):
+    if rec.get("carbon_fines") or nonpotable(rec):
         return False
     for name, amount in mix.items():
         if amount <= 1e-6:
@@ -279,6 +333,11 @@ def potable_of(rec, mix=None):
     if any(C.num(v) > 0.5 and k not in ("dish_soap",) for k, v in (rec.get("cl_chem") or {}).items()):
         return False
     return True
+
+
+def caustic(mix):
+    """Whether a composition {liquid: liters} holds a caustic (drain cleaner): plunging it burns."""
+    return any(v > 1e-6 and C.info(k).get("caustic") for k, v in (mix or {}).items())
 
 
 def alcoholic(rec):
@@ -328,8 +387,11 @@ def write_state(w, eid, mix, chem=None, temp=None, extra=None):
     before = w.ent(eid)
     if not holder_candidate(before) and not holder_excluded(before):
         track_holder(w, eid)
+    emptied = liters(before) <= 1e-6
     m = w.mut(eid)
     total = sum(v for v in mix.values() if v > 0)
+    if (emptied or total <= 1e-6) and C.num(m.get("ice_g")) <= 0:
+        forget_contents(m)
     clean = {k: C.rnd(v, 5) for k, v in sorted(mix.items()) if v > 1e-6}
     m["_mix"] = clean
     m["liquid_l"] = C.rnd(total, 4)
@@ -371,26 +433,28 @@ def take(w, eid, amount, carry_chem=True):
     frozen = frozen_frac(rec)
     amount = C.clamp(float(amount), 0.0, have * (1.0 - frozen))
     mix = mix_of(rec)
-    chem = dict(rec.get("cl_chem") or {})
+    chem, soil_g, solids = dissolved(rec)
     frac = amount / have if have > 0 else 0.0
     parcel = {"liquid": rec.get("liquid"), "liters": amount, "temp_c": C.num(rec.get("temperature_c"), 21.0),
               "mix": {k: v * frac for k, v in mix.items()}, "chem": {k: C.num(v) * frac for k, v in chem.items()} if carry_chem else {},
-              "solids": {k: C.num(v) * frac for k, v in (rec.get("solids") or {}).items()},
-              "flags": {k: rec.get(k) for k in ("carbon_fines", "_nonpotable", C.UNIDENTIFIED) if rec.get(k)},
+              "solids": {k: v * frac for k, v in solids.items()},
+              "flags": {k: rec.get(k) for k in ("carbon_fines", C.UNIDENTIFIED) if rec.get(k)},
               "filled_s": rec.get("filled_s"), "source": eid, "origin": origin_of(w, eid),
-              "soil_g": C.num(rec.get("cl_soil_g")) * frac if carry_chem else 0.0,
+              "soil_g": soil_g * frac if carry_chem else 0.0,
               "ice_g": C.num(rec.get("ice_g")) * frac}
+    if nonpotable(rec):
+        parcel["flags"]["_nonpotable"] = True
     if not carry_chem and chem:
         # what the hook will move with it: the parcel is still bleach mop water (its name and the harm it does)
         parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
     rest = {k: v - parcel["mix"].get(k, 0.0) for k, v in mix.items()}
     new_chem = {k: C.num(v) - parcel["chem"].get(k, 0.0) for k, v in chem.items()} if carry_chem else None
     extra = {}
-    if rec.get("solids"):
-        extra["solids"] = {k: C.rnd(C.num(v) - parcel["solids"].get(k, 0.0), 3) for k, v in rec["solids"].items()
-                           if C.num(v) - parcel["solids"].get(k, 0.0) > 0.01}
+    if solids:
+        extra["solids"] = {k: C.rnd(v - parcel["solids"].get(k, 0.0), 3) for k, v in solids.items()
+                           if v - parcel["solids"].get(k, 0.0) > 0.01}
     if rec.get("cl_soil_g") and carry_chem:
-        extra["cl_soil_g"] = C.rnd(C.num(rec.get("cl_soil_g")) - parcel["soil_g"], 3)
+        extra["cl_soil_g"] = C.rnd(soil_g - parcel["soil_g"], 3)
     if rec.get("ice_g"):
         extra["ice_g"] = C.rnd(C.num(rec.get("ice_g")) - parcel["ice_g"], 2)
     if frozen > 0 and have - amount > 1e-6:
@@ -416,14 +480,15 @@ def residue(w, eid, mix):
 
 
 def split_parcel(parcel, frac):
-    """(part, rest): a parcel divided by volume, frac of it in part (composition, dissolved products and the products
-    a pour hook moves scaled alike; solids stay with the rest). Pure: the parcel itself is not changed."""
+    """(part, rest): a parcel divided by volume, frac of it in part (composition, dissolved products, dirt, ice and the
+    products a pour hook moves scaled alike; solids stay with the rest). Pure: the parcel itself is not changed."""
     frac = C.clamp(C.num(frac), 0.0, 1.0)
     out = []
     for share in (frac, 1.0 - frac):
         piece = dict(parcel, liters=C.num(parcel.get("liters")) * share,
                      mix={k: v * share for k, v in (parcel.get("mix") or {}).items()},
-                     chem={k: C.num(v) * share for k, v in (parcel.get("chem") or {}).items()})
+                     chem={k: C.num(v) * share for k, v in (parcel.get("chem") or {}).items()},
+                     soil_g=C.num(parcel.get("soil_g")) * share, ice_g=C.num(parcel.get("ice_g")) * share)
         if parcel.get("named_chem"):
             piece["named_chem"] = {k: C.num(v) * share for k, v in parcel["named_chem"].items()}
         out.append(piece)
@@ -454,7 +519,7 @@ def add(w, eid, parcel, now_s=None, limit=None):
     was_empty = have <= max(0.002, 0.02 * cap_l(rec))
     for k, v in parcel.get("mix", {}).items():
         mix[k] = mix.get(k, 0.0) + v * frac
-    chem = dict(rec.get("cl_chem") or {})
+    chem, soil_g, solids = dissolved(rec)
     for k, v in parcel.get("chem", {}).items():
         chem[k] = C.num(chem.get(k)) + C.num(v) * frac
     t_in = C.num(parcel.get("temp_c"), 21.0)
@@ -465,33 +530,36 @@ def add(w, eid, parcel, now_s=None, limit=None):
     extra = {}
     if into > 0 and frozen_frac(rec) > 0 and have + into > 1e-9:
         extra["ice_frac"] = C.rnd(frozen_frac(rec) * have / (have + into), 4)          # liquid joins the ice
-    if parcel.get("solids"):
-        solids = dict(rec.get("solids") or {})
-        for k, v in parcel["solids"].items():
+    if parcel.get("solids") or solids != (rec.get("solids") or {}):
+        for k, v in (parcel.get("solids") or {}).items():
             solids[k] = C.rnd(C.num(solids.get(k)) + C.num(v) * frac, 3)
-        extra["solids"] = solids
-    if parcel.get("soil_g"):
-        extra["cl_soil_g"] = C.rnd(C.num(rec.get("cl_soil_g")) + parcel["soil_g"] * frac, 3)
+        extra["solids"] = {k: v for k, v in solids.items() if v > 0}
+    if parcel.get("soil_g") or soil_g != C.num(rec.get("cl_soil_g")):
+        extra["cl_soil_g"] = C.rnd(soil_g + C.num(parcel.get("soil_g")) * frac, 3)
+    if share_left(rec, rec.get("_cl_ref_l")) < 1.0:
+        extra["_cl_ref_l"] = C.rnd(have + into, 4)
     if parcel.get("ice_g"):
         extra["ice_g"] = C.rnd(C.num(rec.get("ice_g")) + parcel["ice_g"] * frac, 2)
     for flag, value in (parcel.get("flags") or {}).items():
+        if flag == "_nonpotable" and is_tap(rec):
+            if rec.get("_nonpotable"):
+                continue
+            flag = HELD_NONPOTABLE
         if value:
             extra[flag] = value
     if into > 0 and parcel.get("origin"):
         mark_provenance(w, eid, parcel["origin"])
+    now = C.now(w) if now_s is None else now_s
+    aged = parcel.get("filled_s") if not parcel.get("fresh", False) else None
+    poured, made = parcel_name(parcel), derive_name(mix, chem, sum(mix.values()))
     if was_empty:
-        extra["filled_s"] = C.now(w) if now_s is None else now_s
-        if parcel.get("filled_s") is not None and not parcel.get("fresh", False):
-            extra["filled_s"] = parcel["filled_s"]
+        extra["filled_s"] = now if aged is None else aged
+    elif into > 0 and aged is not None and (poured == made or {poured, made} <= set(C.WATERLIKE)):
+        # a fresh splash does not freshen old water; a splash of milk days old in its jug does not make coffee stale
+        extra["filled_s"] = min(C.num(rec.get("filled_s"), now), aged)
     write_state(w, eid, mix, chem=chem if (chem or rec.get("cl_chem")) else None, temp=temp, extra=extra)
     if amount - into > 1e-6:
-        over = dict(parcel)
-        scale = (amount - into) / amount
-        over.update(liters=amount - into, mix={k: v * scale for k, v in parcel.get("mix", {}).items()},
-                    chem={k: C.num(v) * scale for k, v in parcel.get("chem", {}).items()}, solids={})
-        if parcel.get("named_chem"):
-            over["named_chem"] = {k: C.num(v) * scale for k, v in parcel["named_chem"].items()}
-        return over
+        return dict(split_parcel(parcel, (amount - into) / amount)[0], liters=amount - into)
     return None
 
 
@@ -540,7 +608,3 @@ def is_drinking_water(rec, now_s=None, max_age_s=86400.0):
     if now_s is not None and rec.get("filled_s") is not None and now_s - C.num(rec.get("filled_s")) > max_age_s:
         return False
     return True
-
-
-def snapshot(rec):
-    return {k: copy.deepcopy(rec.get(k)) for k in ("liquid", "liquid_l", "_mix", "cl_chem", "temperature_c", "potable")}

@@ -154,7 +154,8 @@ def hardened(cid, verdict, implementation=NOW, level="full", private=False, pass
     """An evidence record v2; "passed" is strength.level_passes at the full level unless given."""
     passed = verdict in ("HARDENED", "PENDING_GATE", "PENDING_REVIEW") if passed is None else passed
     return dict(legacy(cid, implementation, passed), format="house_ai.verification/2", verdict=verdict, level=level,
-                private={"ran": private}, gates={"G1": True, "G3": passed})
+                private={"ran": private}, gates={"G1": True, "G3": passed},
+                inputs=audit.bound_inputs(cid, audit.spec_hash({"catalog_id": cid})))
 
 
 class ReportTests(unittest.TestCase):

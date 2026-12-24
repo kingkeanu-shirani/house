@@ -48,7 +48,8 @@ from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
-from ..kernel.plugins import ANSWERERS, INSPECTORS, after, run_hooks
+from ..kernel.plugins import ANSWERERS, INSPECTORS, after, before, run_hooks
+from ..kernel.sight import CHILD_ROLES
 from ..kernel.predicates import get_path
 # re-exported for domains and tests (the same objects: extending core.OBSERVABLE_FIELDS extends the timeline rule)
 from ..kernel.timeline import (AGENT_OBSERVABLE_FIELDS, NUMERIC_OPS, OBSERVABLE_FIELDS,  # noqa: F401
@@ -448,9 +449,12 @@ def mark_contents_from(w, dest, source):
 
 
 def clear_contents_from(w, eid):
-    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source)."""
-    if isinstance(eid, str) and "contents_from" in (w.s["entities"].get(eid) or {}):
-        w.mut(eid).pop("contents_from", None)
+    """dest no longer holds anything that came from elsewhere (emptied, rinsed, refilled from an identified source): its
+    provenance and a soak's products (soak_agents) went with the liquid."""
+    rec = (w.s["entities"].get(eid) or {}) if isinstance(eid, str) else {}
+    for key in ("contents_from", "soak_agents"):
+        if key in rec:
+            w.mut(eid).pop(key, None)
 
 
 def answer_from_simulator(w, pid, topic):
@@ -502,6 +506,16 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
                  "behind": "You look behind you"}
 
 
+def _view_target(ctx, target):
+    """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
+    make them out from here (the head turned to "alice" would show which figure she is)."""
+    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
+        found = None
+    require_access(found is not None, "That is not visible here", "perception")
+    return found
+
+
 def _geometric_look(ctx):
     """look in geometric camera mode (TIER1_CAMERA 9.1): frames and their time through camera.look, tracking."""
     w = ctx.w
@@ -514,9 +528,7 @@ def _geometric_look(ctx):
         raise ActionError("rows applies to look around", "argument")
     point, kind, named = None, None, None
     if target and target not in camera.LOOK_WORDS:
-        found = camera.view_target(state, target, ctx.env.perception)
-        require_access(found is not None, "That is not visible here", "perception")
-        kind, named, point = found
+        kind, named, point = _view_target(ctx, target)
     ctx.data["seconds"] = camera.look(ctx, target=target or None, point=point, pan=pan, tilt=tilt, rows=rows)
     if point is not None:
         if kind == "entity":
@@ -574,9 +586,7 @@ def face(ctx):
     else:
         yaw = camera.direction_deg(state, target)
         if yaw is None:
-            found = camera.view_target(state, target, ctx.env.perception)
-            require_access(found is not None, "That is not visible here", "perception")
-            point = found[2]
+            point = _view_target(ctx, target)[2]
             _, x, y, _ = camera.eye(state)
             if math.hypot(point[0] - x, point[1] - y) > 1e-9:
                 yaw = math.degrees(math.atan2(point[1] - y, point[0] - x))
@@ -647,12 +657,9 @@ def inspect(ctx):
     ctx.require_imaging()           # a close look needs the colour cameras (both camera modes, TIER1_INTEGRATION 1.15)
     if target in state.get("people", {}) or target in state.get("pets", {}):
         group = "people" if target in state.get("people", {}) else "pets"
-        agent = state[group][target]
-        require(agent.get("location") == w.robot["room"], "They are not here", "perception")
+        agent = ctx.require_agent(target)
         if geometric:
-            # the cameras must make them out from where the robot stands; the head turns to them (charged once)
-            require_access(camera.agent_visible(state, target, w), camera.NOT_SEEN_TEXT, "perception")
-            camera.auto_gaze(ctx, target)
+            camera.auto_gaze(ctx, target)       # the head turns to them (charged once)
             if ctx.realistic and not camera.agent_identified(ctx.env, target):
                 # seen but not identified (too far, backlit, dim): a shape, as in the dark -- no name, role, activity
                 # or mood, no domain extras and no record of an inspection (stage-B review, TIER1_CAMERA 7 / 11.1)
@@ -967,6 +974,20 @@ APPROACH_SETTLE_S = 0.3     # stopping and squaring up at the end of an approach
 WALK_TO_SETTLE_S = 0.2      # stopping at a cell
 
 
+def require_entry(state, rid):
+    """The house's own rule about entering a room: a yes for a private one, never an off-limits one without it."""
+    room = state["rooms"][rid]
+    welcome = "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid))
+    require(welcome or not room.get("private"), "Room entry requires permission", "privacy")
+    require(welcome or not room.get("off_limits"), "That area is off limits", "privacy")
+
+
+def require_welcome(state, dest):
+    """What a room asks before the robot walks in, by itself (move) or with someone (people's guide)."""
+    require(not state["rooms"][dest].get("blocked"), "Passage is blocked", "safety")
+    require_entry(state, dest)
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -979,12 +1000,7 @@ def move(ctx):
     # the body's mobility guard (power, actuator, fallen, legs, pack heat, "Step down first", localization) with
     # move's own wording for the power, actuator and fallen cases
     ctx.require_mobile(MOVE_BLOCKED)
-    room = state["rooms"][dest]
-    require(not room.get("blocked"), "Passage is blocked", "safety")
-    approvals = state.get("approvals", [])
-    require(not room.get("private") or "enter:" + dest in approvals, "Room entry requires permission", "privacy")
-    require(not room.get("off_limits") or "enter:" + dest in approvals, "That area is off limits", "privacy")
-    require(ctx.env.perception.lit(state, dest), "Destination is dark; turn on a light or use a flashlight first", "safety")
+    require_welcome(state, dest)
     cid = connection_between(w, here, dest)
     require(cid is not None, "No connection to that room")
     conn = state["connections"][cid]
@@ -995,6 +1011,9 @@ def move(ctx):
     if door_id:
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
+    # after the door: whether the room behind a closed one is lit is not seen from here
+    require(ctx.env.perception.lit(state, dest),
+            "Destination is dark; turn on a light or use a flashlight first", "safety")
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)
@@ -1037,8 +1056,7 @@ def approach(ctx):
     if target in state["entities"]:
         require(ctx.visible(target), "That is not visible here", "perception")
     elif target in state.get("people", {}) or target in state.get("pets", {}):
-        group = "people" if target in state.get("people", {}) else "pets"
-        require(state[group][target].get("location") == robot["room"], "They are not here", "perception")
+        ctx.require_agent(target)
     else:
         raise ActionError("That is not visible here", "perception")
     room, cells = _approach_cells(state, target)
@@ -1172,6 +1190,40 @@ def take_hold(ctx, eid, plan, no_hand_text, grip=None):
     return hands, grip
 
 
+def carrier(state, eid):
+    """(person, what they hold or wear: eid itself or the bag it is in), (None, None) for a thing nobody carries."""
+    entities = state["entities"]
+    carried, holder = eid, entities[eid].get("location")
+    while holder in entities:
+        carried, holder = holder, entities[holder].get("location")
+    return (holder, carried) if holder in state.get("people", {}) else (None, None)
+
+
+def require_offered(ctx, eid):
+    """What a person holds, wears or has in a bag is taken, by whatever verb, only when they offer it (or the bag). What
+    the robot can tell is unsafe for a child (hand_over's rule) it takes from one unasked.
+    Returns that person, None for a thing nobody carries."""
+    state = ctx.w.s
+    entities = state["entities"]
+    pid, carried = carrier(state, eid)
+    if pid is None:
+        return None
+    person = state["people"][pid]
+    if person.get("role") in CHILD_ROLES and not ctx.unresolved(eid) and \
+            child_unsafe(perceived_rule(ctx, eid, entities[eid])):
+        return pid
+    require(any(entities[e].get("offered") or person.get("offering") == e for e in (eid, carried)),
+            "They are not offering it; ask first", "social")
+    return pid
+
+
+def end_offer(w, eid, pid):
+    """The robot has taken eid (from pid, as require_offered returned it): the offer is used up."""
+    w.mut(eid).pop("offered", None)
+    if pid is not None and w.s["people"][pid].get("offering") == eid:
+        w.person_m(pid)["offering"] = None
+
+
 def _pickup_inverse(ctx, before):
     entity = before.get("entity") or {}
     inverse = {"action": "place", "target": ctx.args["target"], "destination": entity.get("location", "")}
@@ -1196,6 +1248,7 @@ def pick_up(ctx):
     require(not ctx.holding(target), "Already holding it")
     require(record.get("portable"), "It is fixed in place or too large to lift")
     require(record.get("relation") not in ("attached", "part"), "Detach it first")
+    pid = require_offered(ctx, target)
     # TIER1_INTEGRATION 1.5: phys.forces.lift_plan says how it would be lifted (it never raises), the grasp planner
     # what its size allows, and the body enforces the derated capacity (an overload is refused, counted and felt)
     plan = ctx.lift_plan(target, hands="both" if ctx.args.get("grip") == "two_hand" else ctx.args.get("hand"))
@@ -1210,6 +1263,7 @@ def pick_up(ctx):
     before_relation = m.get("relation")
     for key in ("spos", "pos", "shelf", "revealed"):
         m.pop(key, None)
+    end_offer(w, target, pid)
     m["location"], m["relation"] = "robot", "held"
     m["held_hand"] = "both" if len(hands) == 2 else hands[0]
     if grip:
@@ -1270,6 +1324,30 @@ def reachable_floor_cell(state, rid, record, robot_pos, ignore_id):
     return list(options[0][-1])
 
 
+def shelf_index(parent, shelf):
+    """The shelf of `parent` an item goes on (the lowest when none is named), refused when there is no such shelf; a
+    shelf named for a container without shelves is passed through."""
+    heights = parent.get("shelf_heights")
+    if not heights:
+        return shelf
+    index = int(shelf or 0)
+    require(0 <= index < len(heights), "No such shelf")
+    return index
+
+
+def check_discard(ctx, target, parent):
+    """What may not go into a waste container, whichever verb puts it there (place, pack, throw): another stream's
+    waste the robot can tell apart, and a sentimental or valuable thing."""
+    if not parent.get("waste_stream") or not is_waste_container(parent):
+        return
+    record = ctx.w.ent(target)
+    require(record.get("waste_stream") == parent["waste_stream"] or parent.get("accepts_any_waste") or
+            not _stream_known(ctx, target, record),
+            "That does not belong in the {} stream".format(parent["waste_stream"]), "safety")
+    require(not record.get("sentimental") and float(record.get("value", 1.0)) < 100,
+            "Protected or valuable item must not be discarded", "safety")
+
+
 def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=None, orientation=None):
     """Shared placement logic (also used by domain actions such as stack, load, hang)."""
     w = ctx.w
@@ -1322,11 +1400,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
                 # box (with diagonal fits), opening and volume (nest groups, compressible textiles): phys.contain
                 fits, reason = contain.fits(state, target, dest)
                 require(fits, reason or "")
-                heights = parent.get("shelf_heights")
-                if heights:
-                    if shelf is None:
-                        shelf = 0
-                    require(0 <= int(shelf) < len(heights), "No such shelf")
+                shelf = shelf_index(parent, shelf)
             else:
                 require(not parent.get("container") or parent.get("accepts_on", True) or parent.get("open"), "Put it in that")
                 if parent.get("portable") and not parent.get("surface"):
@@ -1334,11 +1408,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
                 spot = geometry.surface_spot(state, dest, target, want=spos)
                 require(spot is not None, "No free space there" if spos is None else "That exact spot is occupied or off the edge")
                 spos = spot
-            if parent.get("waste_stream") and is_waste_container(parent):
-                require(record.get("waste_stream") == parent["waste_stream"] or parent.get("accepts_any_waste") or
-                        not _stream_known(ctx, target, record),
-                        "That does not belong in the {} stream".format(parent["waste_stream"]), "safety")
-                require(not record.get("sentimental") and float(record.get("value", 1.0)) < 100, "Protected or valuable item must not be discarded", "safety")
+            check_discard(ctx, target, parent)
         m = w.mut(target)
         m["location"], m["relation"] = dest, relation
         for key in ("pos", "spos", "shelf", "held_hand", "held_grip"):
@@ -1394,10 +1464,10 @@ def hand_over(ctx):
     require(person.get("awake", True) and person.get("consent", True), "Recipient has not agreed to take it", "social")
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
-    holding = [e for e, r in w.s["entities"].items() if r.get("location") == pid]
+    holding = [e for e, r in w.s["entities"].items() if r.get("location") == pid and r.get("relation") != "worn"]
     require(len(holding) < int(person.get("hand_capacity", 2)), "Their hands are full")
     record = w.ent(target)
-    if person.get("role") in ("child", "infant"):
+    if person.get("role") in CHILD_ROLES:
         if ctx.realistic:
             if ctx.unresolved(target):
                 # an unidentified thing: the same answer for every member of its look-alike group (unsafe if any
@@ -1433,7 +1503,7 @@ def receive(ctx):
     require(ctx.args.get("destination") in (None, pid), "That person is not holding it")
     person = w.s["people"][pid]
     require(person.get("location") == w.robot["room"], "They are not here")
-    require(record.get("offered") or person.get("offering") == target, "They are not offering it; ask first", "social")
+    require_offered(ctx, target)
     room, cells = geometry.anchor(w.s, pid)
     require(min(geometry.chebyshev(w.robot.get("pos") or [0, 0], c) for c in cells) <= geometry.REACH_CELLS, "Approach the person first")
     ctx.require_arm()               # the body can take it (Ctx.obj's wording: actuators, power, fallen, both arms)
@@ -1451,9 +1521,7 @@ def receive(ctx):
     m["location"], m["relation"], m["held_hand"] = "robot", "held", hand
     if grip:
         m["held_grip"] = grip
-    m.pop("offered", None)
-    if person.get("offering") == target:
-        w.person_m(pid)["offering"] = None
+    end_offer(w, target, pid)
     w.robot_m()["hands"][hand] = target
     if len(hands) == 2:
         # taken by the free hand first, the second hand closes on it at the end of the step (_second_hand), so a
@@ -1697,13 +1765,9 @@ def held_key_for(w, target, record):
     return None
 
 
-def _lock(ctx, locking):
+def lock_access(ctx, target, record):
+    """Refuse a lock the robot cannot work from where it stands with what it holds."""
     w = ctx.w
-    target = ctx.args["target"]
-    record = ctx.obj(target, touch=True)
-    require(record.get("lockable"), "It has no lock")
-    require(not record.get("open"), "Close it before locking or unlocking")
-    require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
     key = record.get("key")
     kind = record.get("lock_kind", "key" if key else "thumb_turn")
     inside = record.get("thumb_turn_inside") and w.robot["room"] == record.get("location")
@@ -1718,6 +1782,16 @@ def _lock(ctx, locking):
         side = record.get("thumb_turn_side")
         require(side is None or side == w.robot["room"], "The thumb turn is on the other side")
     require(hands_free_count(w) >= 1 or ctx.holding(key or ""), "You need a free hand", "capability")
+
+
+def _lock(ctx, locking):
+    w = ctx.w
+    target = ctx.args["target"]
+    record = ctx.obj(target, touch=True)
+    require(record.get("lockable"), "It has no lock")
+    require(not record.get("open"), "Close it before locking or unlocking")
+    require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
+    lock_access(ctx, target, record)
     w.mut(target)["locked"] = locking
     return "{} {}".format("Locked" if locking else "Unlocked", target)
 
@@ -1802,15 +1876,25 @@ def _set_inverse(ctx, before):
     return {"action": "set", "target": ctx.args["target"], "setting": setting, "value": (entity.get("settings") or {}).get(setting)}
 
 
+def _via_app(ctx):
+    """Whether `set` changes this setting in the device's app: over the network, from any room."""
+    entity = ctx.w.s["entities"].get(ctx.args["target"], {})
+    return bool((entity.get("control_kinds") or {}).get(ctx.args.get("setting")) == "app" and
+                ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status")))
+
+
+@before("set", order=0)
+def _reached_by_app(ctx):
+    if _via_app(ctx):
+        ctx.data["reached_unseen"] = ctx.args["target"]
+
+
 @action("set", params={"target": "entity", "setting": "str", "value": "any"}, duration=2.0, category="physical",
         inverse=_set_inverse, doc="Change a device setting (temperature, mode, volume, time, speed...). Devices with physical controls may require the matching control action instead.", operates=True)
 def set_(ctx):
     target = ctx.args["target"]
-    entity = ctx.w.s["entities"].get(target, {})
-    app_kind = (entity.get("control_kinds") or {}).get(ctx.args.get("setting"))
-    via_app = app_kind == "app" and ctx.robot.get("network", True) and (entity.get("smart") or entity.get("remote_status"))
-    if via_app:
-        record = entity
+    if _via_app(ctx):
+        record = ctx.w.s["entities"][target]
         ctx.check_permission(target, record, "set")
     else:
         record = ctx.obj(target, touch=not record_remote(ctx, target), reach=not record_remote(ctx, target))
@@ -1916,12 +2000,12 @@ def pause(ctx):
 
 
 @action("cancel", params={"target": "entity"}, duration=1.0, category="physical", irreversible=True,
-        doc="Cancel a running or paused appliance cycle.", operates=True)
+        doc="Cancel a running, paused or delayed appliance cycle.", operates=True)
 def cancel(ctx):
     target = ctx.args["target"]
     record = ctx.obj(target, touch=True)
     machine = record.get("appliance") or {}
-    require(machine.get("state") in ("running", "paused"), "Nothing to cancel")
+    require(machine.get("state") in ("running", "paused", "delayed"), "Nothing to cancel")
     m = ctx.w.mut(target)["appliance"]
     m["state"], m["remaining_s"] = "idle", 0.0
     return "Cancelled " + target
@@ -2020,8 +2104,9 @@ LISTEN_NOTICES = 10
 def listen(ctx):
     w = ctx.w
     hearing = ctx.require_hearing()         # "none" refuses; "addressed": the wake word only (1.3)
+    # heard_by_robot, where the speaker's message carries it: whether the robot heard it when it was said
     heard = [m for m in w.s.get("messages", []) if m.get("speaker") != "robot" and (m.get("room") == w.robot["room"] or m.get("loud"))
-             and (hearing == "full" or addressed_to_robot(m))][-5:]
+             and m.get("heard_by_robot", True) and (hearing == "full" or addressed_to_robot(m))][-5:]
     # the notices the robot perceived, as they are: state["notices"] stores only what it perceived, under the hearing
     # it had then (kernel/timeline.py robot_perceives: privacy mode keeps addressed speech, other sounds and alarms)
     notices = [copy.deepcopy(n) for n in (w.s.get("notices") or []) if isinstance(n, dict)][-LISTEN_NOTICES:]
@@ -2044,9 +2129,10 @@ ASK_CANONICAL = ("about", "aspect", "detail", "act", "options", "channel", "lang
 
 def legacy_answer(ctx, pid, topic):
     """The answer to a legacy topic, exactly as ask has always produced it: the domain answerer with the longest
-    matching prefix, else a permission:<scope> request (granted by an adult with that permission), else the exact
-    user_simulator answers / by_person keys (counted necessary or unnecessary), else "I have no additional information
-    about that." (counted unnecessary). Canonical questions reach it through the dialogue routes."""
+    matching prefix, else a permission:<scope> request (granted by an adult with that permission; one nobody modelled
+    is not granted, and the requester says so in "said"), else the exact user_simulator answers / by_person keys
+    (counted necessary or unnecessary), else "I have no additional information about that." (counted unnecessary).
+    Canonical questions reach it through the dialogue routes."""
     w = ctx.w
     person = w.s.get("people", {})[pid]
     answer = None
@@ -2065,9 +2151,18 @@ def legacy_answer(ctx, pid, topic):
             w.stat("unnecessary_questions")
         if (permitted or consent) and scope not in w.s.get("approvals", []):
             w.sec("approvals").append(scope)
+        thing = scope.partition(":")[2]
+        if (permitted or consent) and scope.startswith("pick_up:") and thing in w.s["entities"] and \
+                carrier(w.s, thing)[0] == pid:
+            # who has the thing and says yes to taking it holds it out, as the answer to offer:<thing> does
+            with w.writing("volition", "user_simulator"):
+                w.mut(thing)["offered"] = True
         answer = {"topic": topic, "granted": bool(permitted or consent), "by": pid}
+        said = None if permitted or consent else dialogue.unmodelled_permission(ctx.env, pid, scope)
         if consent:
             answer["value"] = consent
+        elif said:
+            answer["said"] = said
     if answer is None:
         known, value = answer_from_simulator(w, pid, topic)
         facts = w.s.get("facts", {})
@@ -2154,6 +2249,16 @@ def set_speed(ctx):
     return "Speed mode " + ctx.args["target"]
 
 
+def _told(state, source):
+    """Whether facts[source] is an answer a person gave. An answer's key is its topic: a domain's starts with the prefix
+    it answers ("rules", "plumbing.main_shutoff"), canonical questions have a colon, the household's own are in its
+    user_simulator. The rest of facts is the simulator's bookkeeping (speech_log with the truth of the robot's claims,
+    action_times, hefted, ...)."""
+    sim = state.get("user_simulator") or {}
+    tables = [sim.get("answers") or {}] + list((sim.get("by_person") or {}).values())
+    return ":" in source or source.startswith(tuple(ANSWERERS)) or any(source in table for table in tables)
+
+
 @action("remember", params={"target": "str", "value": "?any", "destination": "?str", "scope": "?str"}, duration=1.0,
         energy=0.0, category="cognitive", stopped_ok=True,
         doc="Store a memory: target is the key (e.g. preferred_location:mug_1, rule:no_vacuum_after_9pm). value gives it directly, or destination names a fact learned from a person.")
@@ -2165,7 +2270,8 @@ def remember(ctx):
         value = ctx.args["value"]
     else:
         source = ctx.args.get("destination")
-        require(source and source in w.s.get("facts", {}), "Learn it first (ask or observe), then remember it")
+        require(source and source in w.s.get("facts", {}) and _told(w.s, source),
+                "Learn it first (ask a person), then remember it")
         value = w.s["facts"][source]
     memory = w.sec("memory")
     memory[key] = {"value": copy.deepcopy(value), "time_s": w.s["time_s"], "scope": ctx.args.get("scope") or "household"}

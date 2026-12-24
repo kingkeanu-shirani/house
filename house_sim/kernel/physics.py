@@ -42,7 +42,7 @@ def room_temperature(state, rid):
 def is_powered(w, eid):
     state = w.s
     entity = state["entities"].get(eid, {})
-    if entity.get("battery_powered"):
+    if entity.get("battery_powered") or (entity.get("rechargeable") and not entity.get("plug_required")):
         return float(entity.get("battery_level", 1.0)) > 0
     if not state.get("utilities", {}).get("power", True):
         # UPS / medical-device backup keeps a device powered through a grid outage

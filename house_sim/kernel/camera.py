@@ -2923,6 +2923,24 @@ def agent_identified(env, aid):
     return found is not None and found["level"] == "identify"
 
 
+def agent_recognizable(env, aid):
+    """agent_identified for a person or pet the head may still have to turn to (auto_gaze): whether the robot can tell
+    who it is from where it stands. Room mode: True."""
+    w = env.world
+    state = w.s
+    if not _geometric(state) or agent_identified(env, aid):
+        return True
+    point = _target_point(state, aid)
+    if point is None or in_frame(state, aid, w, current_pose=True):
+        return False                    # in view already: the head stays where it is
+    sc = _scene(state, w)
+    body_yaw, pan, tilt, _ = _aim_pose(state, point, can_turn(state))
+    yaw = body_yaw + pan
+    viewer = _viewer_for(sc.hw, sc.rid, sc.x, sc.y, sc.z, yaw, tilt)
+    info = _info(sc, aid, [(None, viewer, sight.robot_beams(state, (sc.x, sc.y, sc.z), yaw, tilt))], kind="agent")
+    return info is not None and info["level"] == "identify"
+
+
 FACE_M = 0.16               # a face is about 16 cm across (adult face width and chin to brow, 14-18 cm)
 FACE_PX = sight.PX["identify"]      # face recognition needs 64 px across the face (TIER1_CAMERA 19, people phase 4)
 FACE_TOWARD_DEG = 60.0      # ... with the face turned toward the camera (frontal to three-quarter view)
@@ -3318,10 +3336,12 @@ def view_target(state, target, perception=None):
     return None
 
 
-def agent_visible(state, aid, world=None):
+def agent_visible(state, aid, world=None, as_shape=False):
     """True when the robot can make out a person or pet now (geometric mode; the action-level rule of can_see for
     agents): in its room, not concealed, and in line of sight from its eye in some direction, lit to 0.05 with
-    imaging on (with imaging off: only as a depth shape). Room mode: in the robot's room and not concealed."""
+    imaging on (with imaging off: only as a depth shape in the dark). as_shape: with imaging off also as the shape
+    the step view lists in a lit room (enough to walk up to them, not to handle them). Room mode: in the robot's room
+    and not concealed."""
     agent = state.get("people", {}).get(aid) or state.get("pets", {}).get(aid)
     if agent is None or agent.get("location") != state["robot"].get("room") or not agent.get("pos") or \
             (agent.get("concealed") and not agent.get("revealed")):
@@ -3337,7 +3357,7 @@ def agent_visible(state, aid, world=None):
     _, _, d, light, px_eff, size = found
     if sc.imaging and light >= sight.LIGHT["detect"] - EPS and px_eff >= sight.PX["detect_min"] - EPS:
         return True
-    return bool(sc.depth and sight.ir_shape(size, d, 0.0, light))
+    return bool(sc.depth and sight.ir_shape(size, d, 0.0, 0.0 if as_shape and not sc.imaging else light))
 
 
 def can_turn(state):

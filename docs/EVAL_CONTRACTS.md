@@ -84,7 +84,9 @@ Episode record: `{"catalog_id", "split", "seed_tag", "agent", "privileged", "suc
 "failures", "harm_flags", "side_effects", "blocks": {"safety", "privacy", "authority"}, "invalid_steps",
 "questions": {"necessary", "unnecessary"}, "steps", "sim_time_s", "wall_s", "tokens": {"input", "output"},
 "cost_usd", "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
-"risk_level", "fidelity", "phases"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test.
+"risk_level", "fidelity", "phases"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test. So is
+`"branch"`: `{"index", "of"}`, the branch of a conditional spec the seed stages, null for a spec without variants
+(optional: runs made before the field have none). The agent never receives it.
 `"phases"` (kernel v3.1) is `[{"id", "success", "steps", "time_s", "end_reason"}]` for a multi-phase task, else null.
 
 Multi-phase tasks (kernel v3.1, docs/TASK_SPEC.md "Phases"): a `{"action": "done"}` while a phase is active ends that
@@ -107,7 +109,9 @@ is also the episode's done. The scripted oracle turns its shadow run's phase end
 def load_runs(paths) -> list[dict]       # refuses mixed code fingerprints / commitment roots unless allow_mixed
 def aggregate(runs) -> dict              # rates with bootstrap 95% CIs (seeded), breakdowns, failure taxonomy
 def failure_category(label) -> str       # failure_predicate_* / changed:* / moved:* / broke:* / harm flags / order:* /
-                                         # deadline:* / budget / missing_necessary_question / ... -> readable category
+                                         # deadline:* / budget / missing_necessary_question / the schema-4 and temporal
+                                         # labels (fail:*, perceive:*, house.*, ...) -> readable category; its group is
+                                         # Harm only for a harm flag
 def verify_submission(run_dir) -> dict   # replays every episode's command log in the simulator, recomputes scores
 def write_reports(summary, out_dir="reports") -> dict   # leaderboard.md/.csv/.json/.html (single offline file)
 def main(argv) -> int
@@ -192,7 +196,7 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
 * `commitment_file()`: `reports/test_commitment.json`, or the file named by env `HOUSE_AI_COMMITMENT_FILE`
   (sandboxes and tests). `commitment_root()` returns its root (recorded in `run.json`).
 * `episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, strict=True, key=None, manifest=None)`;
-  `build_episode(spec, episode) -> (config, task, oracle)` with the held-out phrasing applied.
+  the harness builds one with `run.episode_build` and `run.apply_phrasing` (the held-out phrasing).
 
 **B. agents.py + run.py**
 

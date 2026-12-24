@@ -19,6 +19,7 @@ pet_reachable, net_turn_deg, isolated, bud_drop, ...
 """
 import json
 import math
+import re
 
 from ...kernel import camera, physics
 from ...kernel.plugins import after, answerer, before, hook, inspector, system
@@ -29,7 +30,6 @@ WINDOW_DLI = {"south": 22.0, "west": 16.0, "east": 13.0, "north": 5.0}
 SEASON_LIGHT = {"summer": 1.2, "spring": 0.95, "autumn": 0.85, "winter": 0.55}
 OUTDOOR_DLI = {"summer": 45.0, "spring": 32.0, "autumn": 25.0, "winter": 12.0}
 PET_REACH_M = {"dog": 1.0, "cat": 1.7, "rabbit": 0.4, "bird": 2.5}
-FLOW_LPS = {"trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.01, "can": 0.15}
 
 
 # ---------------------------------------------------------------------------
@@ -564,7 +564,9 @@ def refresh_plants_near(w, eid):
 # ---------------------------------------------------------------------------
 # damage helpers
 
-def harm(w, pid, amount, reason):
+def harm(w, pid, amount, reason, cause=None):
+    """A plant's health falls. `plant_harm` counts it when it is the robot's: its action, or a time system's effect on
+    a plant it set there or through the `cause` it set up; an exogenous one goes to exogenous_harms (common.harm)."""
     record = w.s["entities"].get(pid)
     if record is None:
         return
@@ -572,7 +574,7 @@ def harm(w, pid, amount, reason):
     m["health"] = round(max(0.0, float(m.get("health", 1.0)) - amount), 3)
     harms = m.setdefault("_harm", [])
     harms.append(reason)
-    C.stat(w, "plant_harm")
+    C.harm(w, "plant_harm", robot=C.robot_caused(w, pid) or C.robot_caused(w, cause))
     C.note(w, "plant_harm", plant=pid, reason=reason)
     if m["health"] <= 0.0 and m.get("alive", True):
         m["alive"] = False
@@ -677,8 +679,8 @@ def _ground_water_step(w, pid, record, p, days, outdoor, rain_mm, t_air, sun):
     established = float(w.s.get("time_s", 0)) - float(record.get("planted_s", -1e12)) > 120 * C.DAY
     loss = float(p["et"]) * env * stress * days * (0.25 if established else 1.0)
     new_theta = C.clamp(theta + (gain - loss) / soil_l, params["wilt"] * 0.6, params["sat"])
-    if established:
-        new_theta = max(new_theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"]))
+    if established:         # deep roots keep it from drying below 35 % RWC; they do not wet soil that is drier already
+        new_theta = max(new_theta, min(theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"])))
     if new_theta > params["fc"]:
         new_theta = params["fc"] + (new_theta - params["fc"]) * 0.3
     if abs(new_theta - theta) > 1e-4:
@@ -828,6 +830,8 @@ def _health_step(w, pid, p, days, outdoor, t_air, month):
             keep.append(s)
     if record.get("leaves", {}).get("dead"):
         keep.append("dead brown leaves")
+    if "leaning toward the light" in m.get("symptoms", []):
+        keep.append("leaning toward the light")         # _lean_step drops it once the plant stands straight
     m["symptoms"] = keep
     if new_health <= 0.0 and m.get("alive", True):
         m["alive"] = False
@@ -842,8 +846,8 @@ def _pest_step(w, pid, days):
     if not pests:
         return
     severity = min(1.0, float(pests.get("severity", 0.2)) * (1.0 + 0.05 * days))
-    if abs(severity - float(pests.get("severity", 0.2))) > 1e-4:
-        w.mut(pid)["pests"]["severity"] = round(severity, 4)
+    if severity != float(pests.get("severity", 0.2)):
+        w.mut(pid)["pests"]["severity"] = round(severity, 8)        # 4 decimals would swallow a slow tick's growth
     rid = C.room_of(w, pid)
     here = C.center_m(w, pid)
     for other, there in _room_plant_centers(w, rid):
@@ -976,7 +980,14 @@ for _verb in ("rotate", "turn", "push", "pull", "drag", "slide", "roll", "tilt",
 
 # leaf cleaning (cleaning owns dust/wipe/polish/spray): plant-specific consequences
 
-LEAF_SHINE_WORDS = ("leaf_shine", "leaf shine", "polish", "oil")
+LEAF_SHINE_WORDS = frozenset(("shine", "polish", "oil"))
+
+
+def _shines(record):
+    """A held thing is, or carries, leaf shine, polish or oil, by whole words of its name, tags, liquid or product."""
+    names = [record.get("label"), record.get("type"), record.get("liquid"), C.pinfo(record).get("kind")]
+    names += list(record.get("tags") or ()) + list(record.get("cl_chem") or ())
+    return any(not LEAF_SHINE_WORDS.isdisjoint(re.split("[^a-z]+", str(name).lower())) for name in names)
 
 
 def leaf_contact(w, pid, method, tool=None, careful=False):
@@ -1018,7 +1029,7 @@ def _cleaning_method(ctx):
     w = ctx.w
     text = json.dumps(ctx.args, sort_keys=True, default=str).lower()
     tools = [w.ent(e) for e in w.held_items() if not ctx.unfamiliar(e)]
-    if any(any(word in json.dumps(t, default=str).lower() for word in LEAF_SHINE_WORDS) for t in tools) or "shine" in text:
+    if any(_shines(t) for t in tools) or "shine" in text:
         return "shine"
     for t in tools:
         if float(t.get("wetness", 0.0)) > 0.5 or t.get("liquid_l", 0) or t.get("damp"):
@@ -1204,10 +1215,10 @@ def plants_answer(env, w, pid, topic, ctx):
         return {"topic": topic, "value": text, "keep": want != "pull", "by": pid}
     if sub != "care":
         return None
-    return care_answer(env, w, pid, "care:" + key, ctx)
+    return care_answer(env, w, pid, "care:" + key, ctx, repeat)
 
 
-def care_answer(env, w, pid, topic, ctx):
+def care_answer(env, w, pid, topic, ctx, repeat):
     """'care:<plant_id>' or 'care:<species>': what the resident knows about watering/light."""
     key = topic.split(":", 1)[1]
     record = w.s["entities"].get(key)
@@ -1223,7 +1234,7 @@ def care_answer(env, w, pid, topic, ctx):
         when = "let it dry out almost completely" if lo <= 0.15 else ("water when the top couple of cm feel dry" if lo < 0.4 else "keep it evenly moist")
         light = "bright, even direct sun is fine" if p["direct"] else ("low to medium light, no direct sun" if p["dli"][1] <= 15 else "bright indirect light")
         text = "It's a {}. {}; {}.".format(species.replace("_", " "), when.capitalize(), light)
-    C.stat(w, "necessary_questions")
+    C.stat(w, "unnecessary_questions" if repeat else "necessary_questions")
     w.sec("facts")[topic] = text
     w.sec("facts")["plants:" + topic] = text
     return {"topic": "plants:" + topic, "value": text, "by": pid}
@@ -1304,5 +1315,5 @@ def _derived(w):
 
 @system("outdoor_plants.derive", order=44, max_dt=30.0, idle=_derived)
 def derive_system(w, dt, tick):
-    """Fallback for worlds that skipped episode_start (reset(preserve_world=True)): O(1) once derived."""
+    """Fallback for a world whose episode_start did not derive it: O(1) once derived."""
     _derive_once(w)
