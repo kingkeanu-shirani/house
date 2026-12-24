@@ -101,7 +101,8 @@ TSP_ML = 4.93
 DENSITY = {
     "all_purpose_flour": {"spoon_and_level": 0.528, "dip_and_sweep": 0.634, "packed": 0.68, "sifted": 0.465, "default": 0.55},
     "bread_flour":       {"spoon_and_level": 0.536, "dip_and_sweep": 0.64, "packed": 0.69, "sifted": 0.47, "default": 0.56},
-    "sugar":             {"level": 0.845, "spoon_and_level": 0.845, "dip_and_sweep": 0.85, "packed": 0.88, "default": 0.845},
+    "sugar":             {"level": 0.845, "spoon_and_level": 0.845, "dip_and_sweep": 0.85, "packed": 0.88,
+                          "default": 0.845},
     "brown_sugar":       {"spoon_and_level": 0.75, "dip_and_sweep": 0.78, "packed": 0.93, "default": 0.8},
     "powdered_sugar":    {"spoon_and_level": 0.48, "dip_and_sweep": 0.56, "packed": 0.62, "sifted": 0.42, "default": 0.5},
     "salt":              {"default": 1.22},

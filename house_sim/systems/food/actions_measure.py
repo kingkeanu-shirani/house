@@ -89,7 +89,8 @@ def _by_eye(ctx, places):
     eye and eyeballed portions miss by up to 30 %)."""
     for eid in places:
         scale = _scale_under(ctx.w.s, eid, ctx.env)
-        if (ctx.w.s["entities"].get(eid) or {}).get("measure_kind") or scale and S.scale_reading(ctx.w.s, scale) is not None:
+        marked = (ctx.w.s["entities"].get(eid) or {}).get("measure_kind")
+        if marked or scale and S.scale_reading(ctx.w.s, scale) is not None:
             return 1.0
     return 1.0 + ctx.rng.choice((-1.0, 1.0)) * ctx.rng.uniform(0.1, 0.2)
 
@@ -208,9 +209,10 @@ def scoop(ctx):
     technique = ctx.args.get("technique") or "level"
     f = frec["food"]
     k = f.get("kind")
+    straight_edges = ("spoon", "measuring_spoon", "scoop", "table_knife", "butter_knife")
     spoon = ctx.free_hand() is None and any(
-        h != tool_id and (w.ent(h).get("tool_kind") in ("spoon", "measuring_spoon", "scoop", "table_knife", "butter_knife")
-                          or "scoop" in w.ent(h).get("capabilities", [])) for h in C.held_known(ctx))
+        h != tool_id and (w.ent(h).get("tool_kind") in straight_edges or "scoop" in w.ent(h).get("capabilities", []))
+        for h in C.held_known(ctx))
     if technique == "spoon_and_level":
         require(spoon, "Spoon-and-level needs a spoon (or straight edge) in the other hand", "capability")
     dens_table = D.DENSITY.get(k)
@@ -289,8 +291,8 @@ def scoop(ctx):
         duration=C.duration(15.0), irreversible=True, operates=True, noise=0.05,
         doc="Move food from a source (a food item, package or a vessel's contents; item= picks one food in it) into a "
             "destination vessel, plate, bag, bin or sink: amount_g / amount_ml / fraction / units / all, or pour onto a scale "
-            "until_reading shows a value (display units). An amount poured without a scale or a measuring vessel is only "
-            "judged by eye (10 to 20 % off). Scrape with a spatula to get it all; ladle or funnel liquids; "
+            "until_reading shows a value (display units). An amount poured without a scale or a measuring vessel is "
+            "only judged by eye (10 to 20 % off). Scrape with a spatula to get it all; ladle or funnel liquids; "
             "pouring fast or from a heavy pot spills; boiling liquid cracks cold glass; non-food containers taint food.")
 @P.perceived_result
 def transfer(ctx):
