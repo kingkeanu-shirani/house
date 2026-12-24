@@ -134,13 +134,14 @@ def read_run(idx, start, end, bindings=None, made=(), spoken=()):
                                              tried=_worked(run, look.subject, look.step)) for look in looks])
 
 
-def _worked(run, subject, step):
-    """The robot had worked the thing before the step, or taken away what was at it (the wedge under the gate). Moving
-    the thing itself is not working it."""
+def _worked(run, subject, step, part=None):
+    """The robot had worked the thing (that part of it) before the step, or taken away what was at it (the wedge under
+    the gate). Moving the thing itself is not working it."""
     for act in run.idx.acts:
         target = (act.get("args") or {}).get("target")
         if act.get("ok") and act["step"] < step and perceive.command_class(str(act.get("action"))) == "EFFECT" and (
-                target == subject and subject not in (act.get("placed") or {}) or
+                target == subject and subject not in (act.get("placed") or {}) and
+                part in (None, act["args"].get("part")) or
                 act.get("action") == "pick_up" and (run.things.get(target) or {}).get("at") == subject is not None):
             return True
     return False
@@ -156,6 +157,8 @@ def _reply(idx, step):
             data = json.loads(text)
         except ValueError:
             continue
+        if "pointed_at" in data and data.get("answer"):         # "this one?"
+            return "reply", "" if NO_ANSWER.match(data["answer"]) else data["answer"]
         if isinstance(data.get("by"), str) and not data["by"].startswith("robot"):
             said = " ".join(str(data[k]) for k in perceive.REPLY_KEYS + ("granted",) if data.get(k) is not None)
             return "reply" if data.get("granted") is None else "granted", "" if NO_ANSWER.match(said) else said
@@ -370,8 +373,9 @@ def _reported(run, others, look, field, commit):
 
 def _between_houses(run, others, look, commit, own):
     """([the fields answered otherwise] in each house where the reference does not do it, the words of the thing that
-    differ in every such house)."""
-    out, kind = [], (run.things.get(look.subject) or {}).get("type")
+    differ in every such house). A field of another thing that also differs where the reference does the same (where the
+    piles lie, for where it sets the bags down) decides nothing, unless it is a number: how little soap is left does."""
+    out, chance, kind = [], set(), (run.things.get(look.subject) or {}).get("type")
     words = (run.things.get(look.subject) or {}).get("words") or {}
     tells = set(words)
     glancing = look.verb in ("inspect", "peek")     # a tap turned by what the stream looks like is tuned, not decided
@@ -379,12 +383,15 @@ def _between_houses(run, others, look, commit, own):
     for other, m in _elsewhere(run, others, look):
         if glancing and (other.things.get(m.subject) or {}).get("type") != kind:
             continue                    # another kind of thing looks different, and a glance tells which it is
-        if form not in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
-            unlike = _unlike(run, look, other, m)
+        unlike = _unlike(run, look, other, m)
+        if form in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
+            chance |= set() if own else {k for k in unlike if perceive._num(look.answer[k][1]) is None}
+        else:
             if unlike:
                 there = (other.things.get(m.subject) or {}).get("words") or {}
                 tells = {k for k in tells if k in there and there[k] != words[k]}
                 out.append(frozenset(unlike))
+    out = [keys - chance for keys in out if keys - chance]
     return out, tells if out else set()
 
 
@@ -499,7 +506,7 @@ def _told(run, fact, step, instruction):
         if any(topic & set(perceive._words(text)) for text in _statements(run, step)):
             return True
     for act in run.idx.acts:
-        if act.get("action") != "ask" or not act.get("ok") or act["step"] >= step:
+        if act.get("action") not in ("ask", "point") or not act.get("ok") or act["step"] >= step:
             continue
         field, reply = _reply(run.idx, act["step"])
         if field == "granted" and "granted" not in fact.answer:
@@ -535,8 +542,8 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     if "outcome" in fact.answer and any(a.get("action") == fact.verb and a["step"] < step and
                                         (a.get("args") or {}).get("target") == fact.subject for a in run.idx.acts):
         return True                     # it tried the same
-    if fact.trial and not _worked(run, fact.subject, step):
-        return _told(run, fact, step, instruction)
+    if fact.trial:                      # (what it did when it was worked is in view and to be heard)
+        return _worked(run, fact.subject, step, fact.part) or _told(run, fact, step, instruction)
     if "who" in fact.answer and any(s < step and shown.get("label") == run.things[fact.subject]["label"]
                                     for _t, s, shown in run.idx.agents.get(fact.subject, ())):
         return True                     # it knows the face

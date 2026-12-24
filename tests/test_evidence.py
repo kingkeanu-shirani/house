@@ -375,6 +375,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(blamed(facts, look(True), tell), ["x"])
         self.assertEqual(blamed(facts, look(True), tell, swing), ["x"])
         self.assertEqual(blamed(facts, swing, look(False), tell), [])
+        self.assertEqual(blamed(facts, swing, tell), [])            # it saw and heard what the thing did
         said = ("ask", {"target": "resident_1", "topic": "status:x"}, {"say": "No, it never shuts by itself."})
         self.assertEqual(blamed(facts, said, tell), [])
         # taking away what held it open is working it; and what a look shows by name needs no trial
@@ -433,6 +434,30 @@ class RuleTests(unittest.TestCase):
             run = play(let_in)                              # (the thing x is called envelope here)
             run.idx.agents["x"] = [(0.0, 0, {"label": seen})]
             self.assertEqual(evidence.labels(run, facts), expected)
+
+    def test_a_yes_to_the_thing_pointed_at_is_an_answer(self):
+        def house(which, eid):
+            return play(("ask", {"target": "resident_1", "topic": "which:envelope"}, {"say": which}), put(eid, "a"),
+                        bindings={"wanted": eid})
+        facts = evidence.deciding(house("the blue one", "x"), [play(put("y", "a"), bindings={"wanted": "x"}),
+                                                               play(("ask", {"target": "resident_1", "topic":
+                                                                             "which:envelope"}, {"say": "both"}))])
+        run = play(("point", {"target": "x"}, {}), put("x", "a"))
+        self.assertTrue(evidence.labels(run, facts))
+        for answer, passes in (("Yes, that's the one.", True), ("I don't know.", False)):
+            run.idx.messages[:] = [(10.0, 1, json.dumps({"pointed_at": "x", "answer": answer}))]
+            self.assertEqual(evidence.labels(run, facts) == [], passes, answer)
+
+    def test_where_it_sets_a_thing_down_is_not_decided_by_what_differs_in_every_house(self):
+        def house(piles, dest):
+            return play(("inspect", {"target": "b"}, {"b": {"litter": piles}}), put("x", dest),
+                        bindings={"roll": "x", "yard": "b"})
+        others = [house([2, 5], "a"), house([1, 7], "resident_1")]
+        self.assertEqual(evidence.deciding(house([4, 4], "a"), others), [])
+        others = [house([4, 4], "a"), house([1, 7], "resident_1")]
+        self.assertEqual({f.subject for f in evidence.deciding(house([4, 4], "a"), others)}, {"b"})
+        others = [house(0.1, "a"), house(0.9, "resident_1")]        # a level: little is little
+        self.assertEqual({f.subject for f in evidence.deciding(house(0.2, "a"), others)}, {"b"})
 
     def test_leave_to_do_it_does_not_say_that_it_is_due(self):
         def house(log, *acts):
