@@ -459,15 +459,16 @@ class ViewerTests(unittest.TestCase):
         out = viewer.export_viewer(str(run / "episodes.jsonl") + "#0")
         self.assertEqual(out, run / "viewer" / (name + ".html"))
         data = viewer.extract_data(out.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["steps"]), 12)            # the agent's "done" is not an env step
-        self.assertEqual(len(data["frames"]), 13)
-        self.assertEqual(len(data["pframes"]), 13)
+        # the agent's "done" is not an env step; a schema-4 episode's finish is listed as one
+        self.assertEqual(len(data["steps"]), 12 + self.HARDENED)
+        self.assertEqual(len(data["frames"]), 13 + self.HARDENED)
+        self.assertEqual(len(data["pframes"]), 13 + self.HARDENED)
         self.assertEqual(data["meta"]["seed_tag"], "dev:0")
         self.assertEqual(data["meta"]["agent"], "scripted-test")
         self.assertTrue(data["meta"]["done_declared"])
         self.assertEqual(data["meta"]["warnings"], [])
-        self.assertEqual([s["ok"] for s in data["steps"]], [s["result"]["ok"] for s in log_steps[:12]])
-        self.assertEqual([s.get("am", s.get("m")) for s in data["steps"]], [s["result"]["message"][:600] for s in log_steps[:12]])
+        self.assertEqual([s["ok"] for s in data["steps"][:12]], [s["result"]["ok"] for s in log_steps[:12]])
+        self.assertEqual([s.get("am", s.get("m")) for s in data["steps"][:12]], [s["result"]["message"][:600] for s in log_steps[:12]])
         self.assertEqual(viewer.decode_deltas(data["frames"])[-1]["rp"], list(env.world.s["robot"]["pos"]))
         self.assertIn(data["meta"]["spec_status"]["state"].split(" ")[0], ("verified", "unverified", "unknown"))
         # the bare log path finds its record next to it and gives the same frames
@@ -494,8 +495,8 @@ class ViewerTests(unittest.TestCase):
         out = viewer.export_viewer(run / "episodes.jsonl")
         self.assertEqual(out.parent, run / "viewer")
         data = viewer.extract_data(out.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["frames"]), record["steps"] + 1)
-        self.assertEqual(len(data["pframes"]), record["steps"] + 1)
+        self.assertEqual(len(data["frames"]), record["steps"] + 1 + self.HARDENED)       # and the finish of schema 4
+        self.assertEqual(len(data["pframes"]), record["steps"] + 1 + self.HARDENED)
         self.assertEqual(data["meta"]["split"], "dev")
         self.assertFalse([w for w in data["meta"]["warnings"] if "diverge" in w or "differs" in w], data["meta"]["warnings"])
         self.assertNotIn("recorded_from", data["meta"])
@@ -765,6 +766,35 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual([s["ok"] for s in data["steps"]], [s["result"]["ok"] for s in log["steps"] if "result" in s])
         self.assertTrue(viewer.decode_deltas(data["evals"])[-1]["s"])
         self.assertNotIn(log["episode_nonce"], json.dumps(data))      # a page never carries the nonce
+
+    def test_a_schema_4_page_gives_the_harness_verdict(self):
+        """The page judged the end without the idle counterfactual and the agent rule: from the saved replay an honest
+        run failed for the house's own energy use, from the log alone a guessed branch passed."""
+        from house_sim.eval import run
+        from house_sim.eval.agents import ScriptedOracle
+        from house_sim.eval.common import load_authored
+        spec = load_authored()[0]["T-ba18cc4b56e89d-01"]
+        guess = next(w["plan"] for w in spec["wrong"] if "never feels anything" in w["name"])
+
+        class Planned(ScriptedOracle):
+            def prepare(self, spec, *args, **kwargs):
+                super().prepare(dict(spec, reference=self.plan), *args, **kwargs)
+        episode = {"catalog_id": spec["catalog_id"], "split": "dev", "seed": 0, "seed_tag": "dev:0", "phrasing": None,
+                   "perception": "realistic"}
+        # the allowance and the branch comparison from two seeds: the harness and the page share both, and need no more
+        with mock.patch("house_sim.tasks.seeds.coverage", lambda *a, **k: {"seeds": [0, 1]}), \
+                mock.patch.dict(run._HARDENING, clear=True), mock.patch.dict(run._COVERAGE, clear=True):
+            for plan, success, saved in ((spec["reference"], True, True), (guess, False, False)):
+                agent = Planned()
+                agent.plan = plan
+                out = self.tmp / "results" / "verdict_{}".format(success)
+                record = run.run_episode(spec, episode, agent, out_dir=out, save_replay=saved)
+                self.assertEqual(record["success"], success, record["failures"])
+                data = viewer.build_viewer_data(out / record["log"])
+                with self.subTest(success=success, saved_replay=saved):
+                    end = viewer.decode_deltas(data["evals"])[-1]
+                    self.assertEqual((bool(end["s"]), sorted(end["f"])), (success, sorted(record["failures"])))
+                    self.assertEqual((data["meta"]["warnings"], data["steps"][-1]["a"]), ([], "finish"))
 
     def test_a_private_log_is_rebuilt_with_the_split_keys_nonce_and_digest(self):
         """The key holder's page: the nonce is derived (the log holds only its scheme) and the instruction is checked

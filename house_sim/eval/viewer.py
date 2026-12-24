@@ -666,9 +666,8 @@ def _prepare_log(episode, warnings):
     """Rebuild the episode's config and task from its spec (a log without a saved replay carries only commands)."""
     import hashlib
     from ..kernel.realism import NONCE_KEY
-    from ..tasks.runner import build
     from ..tasks.verify import spec_hash
-    from .run import log_nonce, private_text_digest
+    from .run import episode_build, is_hardened, log_nonce, private_text_digest
     meta = episode["meta"]
     catalog_id = meta.get("catalog_id")
     spec = _find_spec(catalog_id)
@@ -687,7 +686,7 @@ def _prepare_log(episode, warnings):
     if seed is None:
         raise ViewerError("the log records no seed (and its seed tag does not give one)")
     # the episode's modes, as the harness built it (None: the spec's own)
-    config, task, oracle = build(spec, int(seed), camera=meta.get("camera"), perception=meta.get("perception"))
+    config, task, oracle = episode_build(spec, int(seed), meta.get("camera"), meta.get("perception"))
     nonce = log_nonce(meta)
     if nonce:
         task[NONCE_KEY] = nonce      # the episode's handles, as run.replay_log sets it
@@ -718,6 +717,9 @@ def _prepare_log(episode, warnings):
     episode["perception"] = meta.get("perception") or task.get("perception") or "oracle"
     episode["camera"] = meta.get("camera")       # None: the spec's own (logs from before kernel v3.0)
     episode["spec"] = spec
+    if is_hardened(spec):
+        # the harness ends a schema-4 episode with HouseEnv.finish, which the command log does not list
+        episode["records"].append({"command": {"action": "finish"}, "finish": True, "ok": True})
 
 
 def _test_phrasing(spec, seed):
@@ -1576,6 +1578,14 @@ def _live_env(episode, warnings, trace=True):
     env.raw_results = True     # like the task runner: step results keep the raw message and the evaluation
     if episode.get("start_state") is not None:
         env.begin_replay(episode)
+    if _harness_judged(episode):
+        # what run.episode_start sets; without its cache, whose key does not hold a replay's own config
+        from ..tasks import perceive, verify
+        idle_env = verify.make_env(episode["initial"], episode["task"], episode["seed"],
+                                   perception=episode["perception"], camera=episode.get("camera"))
+        env.idle = verify.idle_rollout(idle_env, episode["task"])[0]
+        if episode.get("start_state") is None:
+            perceive.enable(env)       # a replay says itself whether its observations were recorded
     if episode.get("actions_hash") and episode["actions_hash"] != actions_fingerprint():
         warnings.append("Action definitions changed since this episode was recorded; the re-run may diverge.")
     current = _physics_version()
@@ -1583,6 +1593,22 @@ def _live_env(episode, warnings, trace=True):
         warnings.append("Recorded with physics data {}; the re-run uses {}, so physical outcomes may not match the "
                         "recording.".format(episode.get("physics_recorded") or "from before kernel v3.0", current))
     return env
+
+
+def _harness_judged(episode):
+    """Whether the episode ended as the harness and the verifier end a schema-4 one: its finish is judged against the
+    idle counterfactual and by the agent rule (run.episode_verdict), which HouseEnv.finish alone does not do."""
+    from .run import is_hardened
+    return is_hardened(episode.get("spec")) and any(r.get("finish") for r in episode["records"])
+
+
+def _replay_step(env, episode, record):
+    """HouseEnv.replay_step, a harness-judged end with the harness's verdict."""
+    if not (record.get("finish") and _harness_judged(episode)):
+        return env.replay_step(record)
+    from .run import episode_verdict
+    evaluation, _ = episode_verdict(env, episode["spec"], episode["task"], episode["perception"], episode["seed"])
+    return {"evaluation": evaluation, "ok": True, "message": "finished", "category": "", "observation": env.observe()}
 
 
 def _physics_version():
@@ -1751,7 +1777,7 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
         evaluation, obs = None, None
         if live:
             try:
-                result = env.replay_step(record)
+                result = _replay_step(env, episode, record)
             except Exception as exc:  # noqa: BLE001
                 result = None
                 diverged = "the re-run raised {}".format(type(exc).__name__)
