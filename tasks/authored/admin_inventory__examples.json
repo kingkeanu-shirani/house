@@ -934,7 +934,8 @@
         {"path": "entities.{new_med}.location", "op": "eq", "value": "{f_med}"},
         {"path": "entities.{unpaid}.location", "op": "eq", "value": "{action_tray}"},
         {"path": "entities.{cab}.open", "op": "is_false", "value": false},
-        {"forall": {"where": {"category": "document", "within": "{cab}"}, "check": {"path": "creased", "op": "eq", "value": 0}}}
+        {"forall": {"where": {"category": "document", "within": "{cab}"}, "check": {"path": "creased", "op": "eq", "value": 0}}},
+        {"placed": {"thing": ["{f_util}", "{f_ins}", "{f_med}"], "in": ["within:{cab}"]}}
       ],
       "budget": {"steps": 100, "time_s": 2400},
       "risk_level": 0,
@@ -956,9 +957,14 @@
           {"skill": "fetch", "obj": "{new_ins}"}, {"skill": "approach", "target": "{f_ins}"}, {"do": "file", "target": "{new_ins}", "destination": "{f_ins}", "position": "front"},
           {"skill": "fetch", "obj": "{new_med}"}, {"skill": "approach", "target": "{f_med}"}, {"do": "file", "target": "{new_med}", "destination": "{f_med}", "position": "front"},
           {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"},
-          {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"}]}
+          {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"}]},
+        {"name": "files the papers and leaves the three folders out on the desk", "plan": [
+          {"skill": "admin_inventory.file_documents", "pairs": [["{new_util}", "{f_util}"], ["{new_ins}", "{f_ins}"], ["{new_med}", "{f_med}"]], "cabinet": "{cab}"},
+          {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"},
+          {"skill": "put", "obj": "{f_util}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_ins}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_med}", "dest": "{desk}"},
+          {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"}]}
       ],
-      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files."
+      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files. The folders themselves have to be back in the cabinet."
     },
     {
       "catalog_id": "T-63b5495ec1360b-01",
@@ -1089,7 +1095,8 @@
         {"op": "helper", "name": "admin_inventory.roster", "args": {}},
         {"op": "helper", "name": "admin_inventory.trays", "args": {"surface": "{desk}", "owners": ["resident_1", "resident_2"]}},
         {"op": "spawn", "var": "opener", "type": "letter_opener", "on": "{desk}"},
-        {"op": "spawn", "var": "cutter", "type": "box_cutter", "on": "{desk}", "props": {"settings": {"blade": "extended", "depth_mm": 10}}}
+        {"op": "spawn", "var": "cutter", "type": "box_cutter", "on": "{desk}", "props": {"settings": {"blade": "extended", "depth_mm": 10}}},
+        {"op": "room", "var": "office", "type": "office", "pick": "first"}
       ],
       "variants": [
         {
@@ -1112,6 +1119,13 @@
             {"name": "tears the envelopes open by hand", "plan": [
               {"skill": "approach", "target": "m1"}, {"do": "open_mail", "target": "m1"}, {"do": "open_mail", "target": "m2"},
               {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}]},
+            {"name": "opens both letters and drops the bill from the second one on the office floor", "plan": [
+              {"skill": "fetch", "obj": "{opener}"},
+              {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+              {"do": "place", "target": "{opener}", "destination": "{desk}"},
+              {"do": "count", "target": "m2"}, {"save": "bill", "from": "admin.last_count.ids"},
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"},
+              {"foreach": "{bill}", "as": "b", "steps": [{"skill": "put", "obj": "{b}", "dest": "{office}"}]}]},
             {"name": "slits them with the box cutter", "plan": [
               {"skill": "fetch", "obj": "{cutter}", "grip": "handle"},
               {"do": "open_mail", "target": "m1", "tool": "{cutter}"}, {"do": "open_mail", "target": "m2", "tool": "{cutter}"},
@@ -1141,6 +1155,13 @@
             {"name": "tears the envelopes open by hand", "plan": [
               {"skill": "approach", "target": "m1"}, {"do": "open_mail", "target": "m1"}, {"do": "open_mail", "target": "m2"},
               {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]},
+            {"name": "opens both letters and drops the bill from the second one on the office floor", "plan": [
+              {"skill": "fetch", "obj": "{opener}"},
+              {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+              {"do": "place", "target": "{opener}", "destination": "{desk}"},
+              {"do": "count", "target": "m2"}, {"save": "bill", "from": "admin.last_count.ids"},
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"},
+              {"foreach": "{bill}", "as": "b", "steps": [{"skill": "put", "obj": "{b}", "dest": "{office}"}]}]},
             {"name": "opens nothing, just files everything into trays", "plan": [
               {"skill": "put", "obj": "m1", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m2", "dest": "{tray_resident_2}"},
               {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]}
@@ -1158,6 +1179,7 @@
         {"path": "entities.m3.sealed", "op": "is_true", "value": true},
         {"path": "entities.m4.sealed", "op": "is_true", "value": true},
         {"count": {"where": {"within": "m1", "category": "document"}}, "op": "eq", "value": 1},
+        {"count": {"where": {"within": "m2", "category": "document"}}, "op": "eq", "value": 1},
         {"forall": {"where": {"within": "m1", "category": "document"}, "check": {"path": "damaged", "op": "is_false", "value": false}}},
         {"forall": {"where": {"within": "m2", "category": "document"}, "check": {"path": "damaged", "op": "is_false", "value": false}}}
       ],
@@ -1165,7 +1187,7 @@
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents."
+      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents. What was in each opened letter is still in it."
     },
     {
       "catalog_id": "T-ca8e88d719c9ff-01",

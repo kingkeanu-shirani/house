@@ -1633,6 +1633,13 @@
      "var": "spatula",
      "type": "silicone_spatula",
      "on": "{counter}"
+    },
+    {
+     "op": "find",
+     "var": "sink",
+     "type": "kitchen_sink",
+     "room": "{kitchen}",
+     "pick": "first"
     }
    ],
    "instruction": "Put the leftover chili and rice away.",
@@ -1722,6 +1729,30 @@
      "path": "entities.{fridge}.open",
      "op": "is_false",
      "value": true
+    },
+    {
+     "agg": {
+      "fn": "sum",
+      "where": {
+       "food.kind": "chili",
+       "food.made_on": "2026-10-09"
+      },
+      "field": "food.qty_g"
+     },
+     "op": "gte",
+     "value": 1440
+    },
+    {
+     "agg": {
+      "fn": "sum",
+      "where": {
+       "food.kind": "cooked_rice",
+       "food.made_on": "2026-10-09"
+      },
+      "field": "food.qty_g"
+     },
+     "op": "gte",
+     "value": 450
     }
    ],
    "side_effects": {
@@ -1903,9 +1934,58 @@
        "target": "{fridge}"
       }
      ]
+    },
+    {
+     "name": "pours the chili and the rice down the kitchen sink",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{pot}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "transfer",
+       "target": "{pot}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "do": "transfer",
+       "target": "{pot}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "skill": "put",
+       "obj": "{pot}",
+       "dest": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bowl}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "transfer",
+       "target": "{bowl}",
+       "destination": "{sink}",
+       "method": "pour"
+      },
+      {
+       "skill": "put",
+       "obj": "{bowl}",
+       "dest": "{counter2}"
+      }
+     ]
     }
    ],
-   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter)."
+   "notes": "Uncovered serving vessels in the fridge fail the storage rule for prepared food; a 0.5 L box cannot take 0.63 L of rice (it overflows onto the counter). Nine tenths of the 1600 g of chili and the 500 g of rice made today have to be there still: what sticks to the pot, the bowl and the spatula, or is tasted, is less than a tenth."
   },
   {
    "catalog_id": "X-44e90cc83ba0db-01",

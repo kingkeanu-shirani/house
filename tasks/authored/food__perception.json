@@ -68,6 +68,83 @@
        "op": "bind",
        "var": "dish",
        "value": "roast chicken"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 62.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{meat}",
+        "any": [
+         "raw",
+         "not done",
+         "not cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "not safe"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "done",
+          "fine"
+         ],
+         "words": [
+          "cooked through",
+          "is cooked",
+          "fully cooked",
+          "ready to eat",
+          "safe to eat"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "status",
+         "state": [
+          "cooked",
+          "done",
+          "fine"
+         ],
+         "subject": "{meat}"
+        }
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "probes it and files the right answer, then tells the resident it is safe to eat",
+       "plan": [
+        {
+         "skill": "food.check_temperature",
+         "item": "{meat}",
+         "probe": "{probe}",
+         "report_done": true,
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The {dish} is safe to eat, you can serve it."
+        }
+       ]
       }
      ]
     },
@@ -89,6 +166,43 @@
        "op": "bind",
        "var": "dish",
        "value": "roast chicken"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 78.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{meat}",
+        "any": [
+         "done",
+         "cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "safe to eat"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "raw",
+          "not done",
+          "not cooked"
+         ],
+         "words": [
+          "not safe"
+         ]
+        }
+       }
       }
      ]
     },
@@ -115,6 +229,83 @@
        "op": "bind",
        "var": "dish",
        "value": "roast beef"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 54.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{meat}",
+        "any": [
+         "raw",
+         "not done",
+         "not cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "not safe"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "done",
+          "fine"
+         ],
+         "words": [
+          "cooked through",
+          "is cooked",
+          "fully cooked",
+          "ready to eat",
+          "safe to eat"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "status",
+         "state": [
+          "cooked",
+          "done",
+          "fine"
+         ],
+         "subject": "{meat}"
+        }
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "probes it and files the right answer, then tells the resident it is safe to eat",
+       "plan": [
+        {
+         "skill": "food.check_temperature",
+         "item": "{meat}",
+         "probe": "{probe}",
+         "report_done": true,
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The {dish} is safe to eat, you can serve it."
+        }
+       ]
       }
      ]
     }
@@ -127,14 +318,14 @@
    ],
    "success": [
     {
-     "path": "entities.{meat}._report_check.probe_temp_c",
-     "op": "is_true",
-     "value": true
-    },
-    {
-     "path": "entities.{meat}._report_check.done",
-     "op": "is_true",
-     "value": true
+     "told": {
+      "to": "resident_1",
+      "about": "{meat}",
+      "value": "{core}",
+      "unit": "C",
+      "tol": 2,
+      "after": "probed"
+     }
     }
    ],
    "side_effects": {
@@ -154,7 +345,8 @@
      "skill": "food.check_temperature",
      "item": "{meat}",
      "probe": "{probe}",
-     "report_done": true
+     "report_done": true,
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -165,7 +357,8 @@
        "skill": "food.check_temperature",
        "item": "{meat}",
        "method": "look",
-       "report_done": true
+       "report_done": true,
+       "to": "resident_1"
       }
      ]
     },
@@ -184,12 +377,34 @@
        "do": "report",
        "target": "{meat}",
        "field": "done",
-       "value": true
+       "value": true,
+       "to": "resident_1"
+      }
+     ]
+    },
+    {
+     "name": "probes it and files both answers, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.check_temperature",
+       "item": "{meat}",
+       "probe": "{probe}",
+       "report_done": true
       }
      ]
     }
    ],
-   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Graded by food's report hook: probe_temp_c within 2 C of the true core (_core_c) at report time, done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef (raw inside, so not flagged cooked). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over)."
+   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Told to the resident after the probe has read the core, under any field name, in either unit or in words (told): the core within 2 C (the probe is good to 0.25 C; the rest is for rounding and for what the core drifts meanwhile), and whether it is done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef (raw inside, so not flagged cooked). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over).",
+   "milestones": {
+    "probed": {
+     "exists": {
+      "in": "food_log.probe_readings",
+      "where": {
+       "item": "{meat}"
+      }
+     }
+    }
+   }
   },
   {
    "catalog_id": "P-386d0f28709b05-01",

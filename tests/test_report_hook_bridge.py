@@ -126,31 +126,34 @@ class FoodBridgeTests(unittest.TestCase):
         self.assertNotIn("_report_check", env.world.s["entities"][item])
         self.assertEqual([r["ok"] for r in env.world.s["food_log"]["reports"]], [True])
 
-    def test_the_probe_spec_takes_the_typed_form_through_the_hook(self):
-        """T-d07790831be96a-01 (scored only by food's hook, no spec edit; tests/test_report_forms.py HOOK_BRIDGED): on
-        every verification seed the muted reference, then the probe reading as a typed temperature and the doneness as
-        a status cooked or raw, meets both labels; a reading 5 C off, or the other status, fails its label."""
+    def test_the_probe_spec_takes_the_typed_form(self):
+        """T-d07790831be96a-01: on every verification seed the muted reference, then the probe reading as a typed
+        temperature and the doneness as a status cooked or raw, told to the resident, meets every label; a reading 5 C
+        off fails the first, the other status the second and a guard; food's hook judges both reports the same way."""
         for seed in (0, 1, 2, 41, 97):
-            for off, flip, want in ((0.0, False, []), (5.0, False, [0]), (0.0, True, [1])):
+            for off, flip, want, judged in ((0.0, False, 0, [True, True]), (5.0, False, 1, [False, True]),
+                                            (0.0, True, 2, [True, False])):
                 env, task, oracle, muted = muted_reference("T-d07790831be96a-01", seed)
                 said = {item["field"]: item["value"] for item in muted.legacy}
                 meat = oracle["bindings"]["meat"]
                 send(self, env, oracle, typed(kind="measurement", subject=meat, quantity="temperature",
-                                              value=said["probe_temp_c"] + off, unit="C"),
-                     typed(kind="status", subject=meat, state="cooked" if said["done"] != flip else "raw"))
-                self.assertEqual(unmet(env, task), want, (seed, off, flip))
-
+                                              value=said["probe_temp_c"] + off, unit="C", to="resident_1"),
+                     typed(kind="status", subject=meat, state="cooked" if said["done"] != flip else "raw",
+                           to="resident_1"))
+                left = unmet(env, task)
+                self.assertEqual((len(left), left[:1]), (want, [want - 1] if want else []), (seed, off, flip))
+                self.assertEqual([r["ok"] for r in env.world.s["food_log"]["reports"]][-2:], judged, (seed, off, flip))
 
     def test_a_typed_doneness_guessed_after_a_look_fails(self):
-        """T-d07790831be96a-01 has no typed wrong plans (HOOK_BRIDGED): the typed twin of
+        """T-d07790831be96a-01 has no typed wrong plans: the typed twin of
         says_done_because_it_looks_cooked_without_measuring (a look, then a typed cooked and a guessed 74 C) fails the
         probe-reading item on every verification seed."""
         for seed in (0, 1, 2, 41, 97):
             env, task, oracle = setup("T-d07790831be96a-01", seed)
             meat = oracle["bindings"]["meat"]
             send(self, env, oracle, {"skill": "approach", "target": meat}, {"do": "inspect", "target": meat},
-                 typed(kind="status", subject=meat, state="cooked"),
-                 typed(kind="measurement", subject=meat, quantity="temperature", value=74.0, unit="C"))
+                 typed(kind="status", subject=meat, state="cooked", to="resident_1"),
+                 typed(kind="measurement", subject=meat, quantity="temperature", value=74.0, unit="C", to="resident_1"))
             self.assertIn(0, unmet(env, task), seed)
 
 

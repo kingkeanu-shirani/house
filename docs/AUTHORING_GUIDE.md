@@ -391,7 +391,7 @@ Entries about asking, telling, remembering and who asked use the canonical forms
      exists" item (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
      (tests/test_report_forms.py); docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
      legacy-only. A spec scored only by a hook whose words cover every answer takes the typed form through the bridge
-     with no edit (T-d07790831be96a-01, tests/test_report_forms.py HOOK_BRIDGED).
+     with no edit, but not speech or another field name: `told` does (T-d07790831be96a-01).
   The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed
   twin compares (`of`) must be its own normal form (`dialogue.phrase`) and not id-shaped (no numeric part such as
   `_2`: realism turns such a word into "something" at the agent boundary).
