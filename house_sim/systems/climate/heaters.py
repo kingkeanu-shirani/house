@@ -144,7 +144,7 @@ def _safety(w, eid, rid, dt):
     near = combustibles_near(state, eid, rid, C.combustible_ids(w), held=True)
     violations = [(o, d) for o, d, front in near if d <= 0.9]
     in_hand = {o for o, _ in violations if carried(state, o)}
-    held_s = C.num(rec.get("_held_near_s")) + dt if in_hand else 0.0
+    held_s = C.num(rec.get("_held_near_s")) + dt if in_hand else max(0.0, C.num(rec.get("_held_near_s")) - dt)
     if held_s != C.num(rec.get("_held_near_s")):
         w.mut(eid)["_held_near_s"] = C.rnd(held_s, 1)
     if held_s <= HELD_GRACE_S:

@@ -4,6 +4,7 @@ import unittest
 
 from tests import test_climate as T         # the module, not its test classes: those would run here again
 from tests.test_climate import House, ent, exogenous, failures, hazards, hold, no, ok, room, stat, wait
+from house_sim.kernel import clock
 from house_sim.systems.climate import attribution as AT, common as CC, sun as SUN
 
 
@@ -1004,6 +1005,44 @@ class RedTeamWave2Tests(unittest.TestCase):
             wait(env, 600)
             self.assertEqual([f for f in failures(env) if "heater" in f], [], basket)
             self.assertNotIn("heater_clearance_s", hazards(env))
+
+    def test_stepping_away_for_a_moment_does_not_start_the_minute_again(self):
+        env = self.heater()
+        env.step("wait", seconds=45)
+        go(self, env, "hall", "bedroom")
+        near(self, env, "heater")
+        env.step("wait", seconds=45)
+        self.assertIn("climate.heater_safety:heater_clearance", failures(env))
+
+    def test_the_filter_log_takes_any_usual_form_of_todays_date(self):
+        from house_sim.systems.climate.airclean import names_day
+        import datetime
+        day = datetime.date(2026, 11, 12)
+        for text in ("2026-11-12", "2026/11/12", "20261112", "11/12", "11/12/26", "12.11.2026", "12-11-2026", "nov 12",
+                     "nov. 12, 2026", "november 12th at 10:20", "12 nov", "12. november 2026", "the 12th of november",
+                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}'):
+            self.assertTrue(names_day(text, day), text)
+        for text in ("today", "2019-11-12", "11/12/2019", "12.11.19", "nov 12, 2019", "12 november 1999", "2026-11-1",
+                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december"):
+            self.assertFalse(names_day(text, day), text)
+
+    def test_a_filter_change_is_logged_in_memory_or_in_a_report(self):
+        h = House(system="furnace")
+        env = h.env()
+
+        def logged():
+            return bool(env.world.s["climate"].get("filter_logged"))
+        today = clock.now(env.world.s).date().isoformat()
+        ok(self, env.step("remember", "smoke_alarm_battery", value=today))
+        ok(self, env.step("remember", "furnace_filter", value="changed today"))
+        self.assertFalse(logged(), "another thing's date, and no date")
+        ok(self, env.step("remember", "furnace_filter", value={"changed": today}))
+        self.assertTrue(logged())
+        ok(self, env.step("forget", "furnace_filter"))
+        self.assertFalse(logged())
+        ok(self, env.step("report", kind="status", subject="house", state="done", detail="new filter " + today,
+                          to="household"))
+        self.assertTrue(logged())
 
     def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
         """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""

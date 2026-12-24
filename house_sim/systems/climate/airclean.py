@@ -19,7 +19,10 @@ CADR (m3/h, clean): sleep 60, low 120, medium 220, high 340, auto picks by PM2.5
 missing HEPA (0.1 efficiency), wrong layer order (0.85, carbon clogs 5x faster), tab-in orientation
 (0.6, poor seal), plastic wrap (0.05). The filter door interlock stops it while ``cover_open``.
 """
-from ...kernel import physics
+import json
+import re
+
+from ...kernel import clock, physics, reports
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, before, hook
 from ..core import add_soil
@@ -210,6 +213,37 @@ def _check_layers(w, pid):
     ok = layers_in_order(w.s["entities"], rec)
     if rec.get("layer_order_ok") != ok:
         w.mut(pid)["layer_order_ok"] = ok
+
+
+FILTER_JOB = re.compile(r"filter|hvac|furnace|heating|air.?handler|heat.?pump")
+
+
+def names_day(text, day):
+    """Whether a text (lower case) gives this date in a usual form: numbers in any order or the month in words. A year
+    may be left out; one that is given has to be the right one."""
+    y, m, d = day.year, "0?%d" % day.month, "0?%d" % day.day
+    month, nth = clock.MONTHS[day.month - 1][:3].lower() + r"[a-z]*\.?", d + r"(?:st|nd|rd|th|\.)?"
+    other_year = r"(?!,? ?(?!%d)(?:19|20)\d\d)" % y
+    return any(re.search(form, text) for form in (
+        r"(?<!\d)%d[-/.]?%s[-/.]?%s(?!\d)" % (y, m, d),
+        r"(?<![\d/.-])(?:%s[-/.]%s|%s[-/.]%s)(?:[-/.](?:%d|%02d))?(?![-/.]?\d)" % (m, d, d, m, y, y % 100),
+        r"\b%s %s(?!\d)%s" % (month, nth, other_year),
+        r"(?<!\d)%s (?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
+
+
+@after("remember", order=62)
+@after("forget", order=62)
+@after("report", order=62)
+def _filter_log(ctx, result):
+    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives today's date."""
+    w = ctx.w
+    notes = [[key, entry.get("value")] for key, entry in sorted((w.s.get("memory") or {}).items())]
+    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in ("field", "value", "issue", "state", "of", "detail")]
+              for rec in reports.records_of(w.s)]
+    today = clock.now(w.s).date()
+    logged = any(FILTER_JOB.search(text) and names_day(text, today) for text in (json.dumps(n).lower() for n in notes))
+    if logged != bool(C.section(w.s).get("filter_logged")):
+        C.sec(w)["filter_logged"] = logged
 
 
 @after("open", order=62)
