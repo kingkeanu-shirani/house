@@ -246,7 +246,10 @@
         {
          "told": {
           "to": "resident_1",
-          "about": "house",
+          "about": [
+           "parcel_1",
+           "house"
+          ],
           "words": [
            "wrong address",
            "neighbour",
@@ -605,7 +608,57 @@
         }
        ]
       }
-     }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      }
+     ]
     },
     {
      "+setup": [
@@ -785,7 +838,10 @@
         {
          "told": {
           "to": "resident_1",
-          "about": "house",
+          "about": [
+           "parcel_2",
+           "house"
+          ],
           "words": [
            "former occupant",
            "used to live here",
@@ -1142,7 +1198,57 @@
         }
        ]
       }
-     }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      }
+     ]
     },
     {
      "+setup": [
@@ -1322,7 +1428,10 @@
         {
          "told": {
           "to": "resident_1",
-          "about": "house",
+          "about": [
+           "parcel_3",
+           "house"
+          ],
           "words": [
            "unknown name",
            "nobody here",
@@ -1679,7 +1788,57 @@
         }
        ]
       }
-     }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      }
+     ]
     }
    ],
    "instruction": "Some parcels were dropped inside the front door. Check the shipping labels, put the ones addressed to our household on the table in the {table_room_label}, leave any that are not ours sealed by the door, and tell me which one is not ours and why.",

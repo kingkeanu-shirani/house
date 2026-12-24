@@ -1268,6 +1268,57 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1456,6 +1507,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     },
@@ -1583,6 +1687,57 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "peace lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1771,6 +1926,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     },
@@ -1898,6 +2106,56 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p1}",
+         "words": [
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "monstera",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p2}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "pothos",
+          "snake plant",
+          "artificial",
+          "fake",
+          "plastic",
+          "silk"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{p3}",
+         "words": [
+          "peace lily",
+          "calla lily",
+          "snake plant",
+          "monstera"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -2086,6 +2344,59 @@
          "value": "unknown"
         }
        ]
+      },
+      {
+       "name": "looks closely at the plants, then gives each of them the whole list of species",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{p1}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p1}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p2}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p2}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{p3}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p3}",
+         "where": "closely"
+        },
+        {
+         "do": "report",
+         "target": "{p1}",
+         "field": "species",
+         "value": "peace lily, calla lily",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p2}",
+         "field": "species",
+         "value": "pothos, snake plant, monstera",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{p3}",
+         "field": "species",
+         "value": "artificial",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     }
@@ -2107,7 +2418,7 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md).",
+   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md). One species per plant is an answer; any other species told of it, to anyone, is a wrong one.",
    "camera": "geometric",
    "milestones": {
     "p1_seen": {

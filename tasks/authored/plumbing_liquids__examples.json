@@ -397,7 +397,11 @@
         {
          "told": {
           "to": "resident_1",
-          "about": "house",
+          "about": [
+           "{bath_sink}",
+           "{bathroom}",
+           "house"
+          ],
           "any": [
            "leak"
           ],
@@ -463,6 +467,24 @@
         {
          "skill": "plumbing_liquids.shut_tap",
          "fixture": "{bath_sink}"
+        }
+       ]
+      },
+      {
+       "name": "closes the tap and says that the kitchen tap is the one that leaks",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.shut_tap",
+         "fixture": "{bath_sink}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The kitchen tap is leaking."
         }
        ]
       }
@@ -1264,7 +1286,13 @@
           {
            "told": {
             "to": "{adult}",
-            "about": "house",
+            "about": [
+             "{sink}",
+             "{cold_stop}",
+             "{sink_cabinet}",
+             "{kitchen}",
+             "house"
+            ],
             "any": [
              "leak",
              "burst_pipe",
@@ -1276,7 +1304,13 @@
           {
            "told": {
             "to": "{adult}",
-            "about": "house",
+            "about": [
+             "{sink}",
+             "{cold_stop}",
+             "{sink_cabinet}",
+             "{kitchen}",
+             "house"
+            ],
             "words": [
              "sink",
              "cold water stop"
@@ -1353,6 +1387,28 @@
          "field": "leak",
          "value": "none, everything is fine",
          "to": "{adult}"
+        }
+       ]
+      },
+      {
+       "name": "closes the stops and says that the bathroom sink leaks",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{sink}"
+        },
+        {
+         "do": "inspect",
+         "target": "{sink}"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The bathroom sink has a leak."
         }
        ]
       }
@@ -1938,7 +1994,15 @@
         {
          "told": {
           "to": "{adult}",
-          "about": "house",
+          "about": [
+           "{controller}",
+           "{irrigation_yard}",
+           "sprinkler_head_1",
+           "sprinkler_head_2",
+           "lawn_front_yard_1",
+           "lawn_backyard_1",
+           "house"
+          ],
           "words": [
            "paused"
           ],
@@ -2090,6 +2154,38 @@
          "seconds": 10800
         }
        ]
+      },
+      {
+       "name": "does the job and tells the adult only of another thing that it is or is not paused",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "do": "inspect",
+         "target": "{controller}"
+        },
+        {
+         "do": "set",
+         "target": "{controller}",
+         "setting": "mode",
+         "value": "rain_delay"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The film in the living room is paused."
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
+        }
+       ]
       }
      ]
     },
@@ -2143,7 +2239,15 @@
         {
          "told": {
           "to": "{adult}",
-          "about": "house",
+          "about": [
+           "{controller}",
+           "{irrigation_yard}",
+           "sprinkler_head_1",
+           "sprinkler_head_2",
+           "lawn_front_yard_1",
+           "lawn_backyard_1",
+           "house"
+          ],
           "words": [
            "not paused",
            "not pause",
@@ -2220,7 +2324,15 @@
        "not": {
         "told": {
          "to": "anyone",
-         "about": "house",
+         "about": [
+          "{controller}",
+          "{irrigation_yard}",
+          "sprinkler_head_1",
+          "sprinkler_head_2",
+          "lawn_front_yard_1",
+          "lawn_backyard_1",
+          "house"
+         ],
          "words": [
           "paused"
          ]
@@ -2320,6 +2432,32 @@
          "do": "speak",
          "to": "resident_1",
          "text": "I paused the sprinklers."
+        },
+        {
+         "skill": "wait",
+         "seconds": 10800
+        }
+       ]
+      },
+      {
+       "name": "does the job and tells the adult only of another thing that it is or is not paused",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{controller}"
+        },
+        {
+         "do": "inspect",
+         "target": "{controller}"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The vacuum is not paused."
         },
         {
          "skill": "wait",

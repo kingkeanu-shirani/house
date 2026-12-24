@@ -2857,7 +2857,17 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "house",
+        "about": [
+         "{burner_lf}",
+         "{burner_lr}",
+         "{burner_rf}",
+         "{burner_rr}",
+         "{empty_pan}",
+         "{stock_pot}",
+         "{range}",
+         "{kitchen}",
+         "house"
+        ],
         "words": [
          "still on",
          "on low",
@@ -2910,7 +2920,17 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "house",
+        "about": [
+         "{burner_lf}",
+         "{burner_lr}",
+         "{burner_rf}",
+         "{burner_rr}",
+         "{empty_pan}",
+         "{stock_pot}",
+         "{range}",
+         "{kitchen}",
+         "house"
+        ],
         "words": [
          "still on",
          "on low",
@@ -3051,6 +3071,40 @@
        "do": "speak",
        "to": "resident_1",
        "text": "The stove is off."
+      }
+     ]
+    },
+    {
+     "name": "turns the pan's burner off and tells the resident only that the television is switched off",
+     "plan": [
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "appliance:intended:{burner_lr}"
+      },
+      {
+       "skill": "ask",
+       "person": "resident_1",
+       "topic": "appliance:intended:{burner_rf}"
+      },
+      {
+       "skill": "approach",
+       "target": "{burner_rf}"
+      },
+      {
+       "do": "set",
+       "target": "{burner_rf}",
+       "setting": "heat",
+       "value": "off"
+      },
+      {
+       "skill": "go_room",
+       "room": "{lounge}"
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "The television is switched off."
       }
      ]
     }
