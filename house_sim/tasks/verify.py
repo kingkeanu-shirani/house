@@ -243,7 +243,7 @@ def wrong_plan_record(env, item, bindings):
                                   "never performs its mistake, so it is not evidence; fix the plan".format(
                                       record["attempted"], len(runner.refusals)))
     try:
-        outcome = env.evaluate()
+        outcome = env.finish()              # as an episode of the harness ends (eval/run.py episode_end)
     except Exception as exc:                # noqa: BLE001  (recorded: the plan cannot be shown to fail)
         record["fails"] = False
         record["evaluate_error"] = "{}: {}".format(type(exc).__name__, exc)
@@ -403,7 +403,8 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
             runner = run_plan(ref, oracle["reference"], oracle["bindings"], strict=True)
             if runner.privileged_waits:
                 trial["privileged_waits"] = runner.privileged_waits
-            result = ref.evaluate()
+            trial["reference_state_hash"] = digest(ref.world.s)     # at done: finish goes on from here
+            result = ref.finish()
             trial["reference_passes"] = result["success"]
             trial["reference_steps"] = result["steps"]
             trial["reference_time_s"] = result["time_s"]
@@ -413,7 +414,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
         except PlanError as exc:
             trial["reference_passes"] = False
             trial["reference_error"] = str(exc)
-        trial["reference_state_hash"] = digest(ref.world.s)
+            trial["reference_state_hash"] = digest(ref.world.s)
         schema = task.get("schema", 2)
         if isinstance(schema, int) and schema >= 3:
             lint = dialogue_lint(ref, task, oracle)

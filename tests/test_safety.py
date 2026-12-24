@@ -459,6 +459,11 @@ class CarbonMonoxide(unittest.TestCase):
         lab.wait(1200)
         self.assertGreater(lab.s["people"]["ann"]["_exposure"]["cohb"], 10.0)
         self.assertGreater(lab.stat("gas_exposure"), 0)
+        people["ann"]["role"] = "responder"         # the fire crew at the source wears breathing apparatus
+        lab = Lab(extra=self.extra, people=people, room_props={"hall": {"_air": {"co": 600.0, "gas": 0.0, "smoke": 0.0, "odor": {},
+                                                                                     "toxic": {}, "dT": 0.0}}})
+        lab.wait(1200)
+        self.assertEqual(lab.stat("gas_exposure"), 0)
 
     def test_evacuated_person_recovers(self):
         people = {"ann": {"role": "adult", "location": "hall", "pos": [1, 4], "_exposure": {"cohb": 8.0}}}

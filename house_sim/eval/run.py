@@ -43,12 +43,15 @@ from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_c
 from .cli import hide_arguments
 from .llm import RateLimiter
 
-HARNESS_VERSION = "4"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
+HARNESS_VERSION = "5"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8);
 #                           4: the house ledger judges schema 2 / 3 episodes too (tasks/legacy_ledger.py) and
 #                              tasks/evidence.py fails acts whose deciding facts were not seen; records carry
 #                              "vacuous", and such episodes are left out of the success rate. Success rates are not
-#                              comparable with those of versions 1-3
+#                              comparable with those of versions 1-3;
+#                           5: a schema 2 / 3 episode ends with HouseEnv.finish: what the robot started runs out before
+#                              the goal is judged, and an hour more shows the harm it left behind. Success rates are
+#                              not comparable with those of versions 1-4
 PRIVATE_DIGEST_SCHEME = "hmac-sha256/split-key-subkey/house-harness-private-text-v1"
 _PRIVATE_DIGEST_INFO = b"house-harness/private-text-digest/v1"
 NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"
@@ -553,14 +556,15 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
 
 
 def episode_end(env, raw_spec, task, mode, seed=None):
-    """The evaluation an episode ends with: schema 4, HouseEnv.finish (settle, look-ahead) and the agent rule's perception
-    labels in a realistic episode (verify._finish with the seed's branch diff set; the true end state and history decide, 8.1,
-    15.3); a legacy spec, env.evaluate(), and a realistic run that reached the goal fails for the reports and acts it
-    had not perceived the evidence for (tasks/evidence.py, derived from the spec's reference). Harness and replay call
+    """The evaluation an episode ends with: HouseEnv.finish (settle, look-ahead; a legacy spec's run goes on, idle, until what
+    it started meets the goal) and, schema 4, the agent rule's perception labels in a realistic episode (verify._finish with
+    the seed's branch diff set; the true end state and history decide, 8.1, 15.3); a legacy spec's realistic run that
+    reached the goal fails for the reports and acts it had not perceived the evidence for (tasks/evidence.py, derived
+    from the spec's reference). Harness and replay call
     this, so a re-scored log gets the same labels."""
     from ..tasks import evidence, verify
     if not is_hardened(raw_spec):
-        result = env.evaluate()
+        result = env.finish()
         judged = mode == "realistic" and result.get("success")
         labels = evidence.episode_labels(env, raw_spec, task, seed) if judged else []
         if labels:
