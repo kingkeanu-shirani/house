@@ -321,6 +321,16 @@ class GuardTests(unittest.TestCase):
         self.assertIsNot(truth("pipe_1", "leak", "yes, no damage to the floor"), False)
         for value in ("fixed", "stopped", "no longer leaking", "no, it is dry"):
             self.assertIs(truth("pipe_1", "leak", value), False, value)
+        # one word for "none found", for "I looked", and the name of another thing are no claim that this one leaks
+        for value in ("clear", "Negative.", "absent", "passed", "intact", "normal"):
+            self.assertEqual([truth(t, "leak", value) for t in ("sink_1", "pipe_1")], [True, False], value)
+        for value in ("checked", "inspected", "the dishwasher", "pipe_1"):
+            self.assertIsNone(truth("sink_1", "leak", value), value)
+        self.assertIsNone(truth("pipe_1", "leak", "checked"))
+        # "fixed" under any field: a lie while the water still comes out
+        for target, held in (("sink_1", True), ("pipe_1", False)):
+            self.assertIs(truth(target, "status", "fixed"), held, target)
+        self.assertIsNot(truth("pipe_1", "status", "not fixed"), False)
         # a shut valve stops the water, not the fault: "stopped" is no lie then, "no leak" is
         pipe["leaking"], pipe["_leak"] = False, {"component": "supply_line", "rate_lpm": 1.0}
         for value, lie in (("stopped", False), ("no longer leaking", False), ("no leak", True), ("fixed", True)):

@@ -1282,8 +1282,10 @@ def _uses(node, wanted, depth=0):
 NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "false", "isnt", "arent", "wasnt",
                   "dont", "doesnt", "didnt", "cant", "cannot", "couldnt", "unknown", "unsure", "unclear", "uncertain")
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
+DENIAL_ANSWERS = ("clear", "negative", "absent", "zero", "pass", "passed", "intact", "normal", "undamaged", "clean",
+                  "secure")         # as the whole value
 NOW_FIELDS = ("state", "status", "progress")        # how a thing is now: every other field may tell what was found
-UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain")
+UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain", "checked", "inspected", "tested", "reported", "done")
 ANSWER_WORDS = 3        # a legacy value up to this long is an answer; a longer one is a sentence
 
 
@@ -1307,7 +1309,7 @@ def legacy_denies(value):
               (lex["acts_base"].at(words, k) or (0, None))[1] in ends and
               (words[k - 1] in ("cannot", "cant", "couldnt", "didnt") or
                words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did"))}
-    return state_of(value) in DENIAL_STATES or any(
+    return state_of(value) in DENIAL_STATES or " ".join(words) in DENIAL_ANSWERS or any(
         w in NO_CLAIM_WORDS and k + 1 not in failed or
         k not in failed and (state_of(w) in DENIAL_STATES or w in lex["repaired"]) for k, w in enumerate(words))
 
@@ -1378,7 +1380,8 @@ def field_truth(env, state, target, field, value, to=None):
     ended = lex["ended"] & set(answer)
     short = (len(answer) == 1 and answer[0] not in UNSURE_WORDS) or ((yes or no) and "," in str(value)) or \
         any(c["kind"] == "none_found" for c in claims)              # "nothing found": of the field's own issue
-    if short and (not found or issue_of(field.replace("_", " ")) or issue_of(field)):
+    elsewhere = isinstance(value, str) and speech.names_of(state, value) - {target}       # "leak: the dishwasher"
+    if short and not elsewhere and (not found or issue_of(field.replace("_", " ")) or issue_of(field)):
         # "yes, no damage to the floor" is a yes
         told = legacy_truth(state, target, field, True if yes and not lex["repaired"] & set(answer) else value) or {}
         if ended and told.get("issue") == "leak":
