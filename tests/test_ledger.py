@@ -1058,6 +1058,7 @@ class ContentRemovalTests(GuardCase):
 
     def setUp(self):
         GuardCase.setUp(self)
+        self.without_domain_mess_kinds()
         extra = {"milk": ent("milk carton", "fridge", relation="in", type="milk_carton", category="food",
                              liquid_l=1.0),
                  "jar": ent("sugar jar", "counter", relation="on", type="jar", contents=["sugar"], count=12,
