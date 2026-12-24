@@ -978,10 +978,9 @@ class RecordingTests(unittest.TestCase):
             self.assertTrue(env.step("handoff", text=text, to="ann")["ok"])
             self.assertEqual(env.world.s["stats"]["handoffs"], n, text)
         for value, says in (("no", True), ("ok", True), ("3", True), ("drip", True), ("Beep.", False), ("", False),
-                            ("hello", False), ("zxqv", False), ("E24", True), ("pothos", False)):
-            self.assertEqual(speech.says_something(value, env.world.s, claims=(), about="box_1"), says, value)
-        env.world.s["entities"]["box_1"]["_species"] = "pothos"         # a word of the thing's own record is an answer
-        self.assertTrue(speech.says_something("pothos", env.world.s, claims=(), about="box_1"))
+                            ("hello", False), ("zxqv", False), ("E24", True), ("Beep boop!", False),
+                            ("pothos", True), ("failed", True), ("undamaged", True), ("peace lily", True)):
+            self.assertEqual(speech.says_something(value, claims=(), answer=True), says, value)
 
     def test_scored_episodes_store_claims_truth_heard_and_numbers(self):
         for perception in ("oracle", "realistic"):

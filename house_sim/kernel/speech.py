@@ -93,7 +93,7 @@ Public API (VERIFY_HARDENING section 25, WP4):
     truth(state, claim, answers=None, env=None)                  -> True / False / None (no truth mapping)
     validate_said(body), validate_pattern(pattern)               -> problems (lists of strings)
     enabled(env), record_utterance(ctx, log_entry, ...)          -> core say's claim recording
-    says_something(text, state, env, to, need, claims, about)    -> whether words convey anything ("Beep." does not)
+    says_something(text, state, env, to, need, claims, answer)   -> whether words convey anything ("Beep." does not)
     relayed(own, heard, text)                                    -> which of a sender's claims a relay carries on
     opens_with_retraction(entry)                                 -> the utterance takes back the one before
 
@@ -104,8 +104,8 @@ it holds by someone else's hand.
 
 Every episode judges its utterances as they are made. Claims are stored, with their truth at that moment and whether
 they were founded (perceive.claim_founded), in the facts.speech_log entry of the utterance (hidden from observations)
-for a task that scores content (schema 4, or a task that uses `said`, `told` or `key_claims`); any other stores them only
-when one is false (false_claims), so the state of an honest legacy episode is unchanged.
+for a task that scores content (schema 4, or a task that uses `said` or `key_claims`) or uses `told`; any other task
+stores them only when one is false (false_claims), so the state of an honest legacy episode is unchanged.
 """
 import copy
 import json
@@ -2283,7 +2283,8 @@ class _Parse(object):
                 return                  # a bare interjection ("Beep!", "Leak!") asserts nothing
             subjects = [house] if house is not None and not unnamed else [None]
         for m in subjects:
-            c = _claim("issue", (i, j), value=value, polarity=-1 if self._denied(a, i, j, hedged, m) else 1, tense=tense)
+            denied = self._denied(a, i, j, hedged, m)
+            c = _claim("issue", (i, j), value=value, polarity=-1 if denied else 1, tense=tense)
             if self._cut_off(m, i):
                 c["ambiguous"] = True
             m = self.resolve(m)
@@ -3684,8 +3685,8 @@ def enabled(env):
 
 
 def records(env):
-    """Whether an episode keeps the claims and hearers of everything the robot says: it scores content, or its task has a
-    `told` predicate (kernel/goal_forms.py). Any other keeps those of an utterance with a false claim alone."""
+    """Whether an episode keeps the claims and hearers of everything the robot says: it scores content, or its task has
+    a `told` predicate (kernel/goal_forms.py). Any other keeps those of an utterance with a false claim alone."""
     from . import reports
     return enabled(env) or reports.uses_told(env)
 
@@ -3754,7 +3755,7 @@ def is_false(c, truth_now):
 
 
 def judged(c):
-    """Whether an episode without a ledger judges a claim. Not "all clear": it names no issue, and the truth tables
+    """Whether a schema 2 or 3 episode judges a claim. Not "all clear": it names no issue, and the truth tables
     call an unlocked door one. Not wet or dry: they are read with noise, so a dry joint may read damp. Nor what the
     words do not put forward as so now (_Parse._aside), or as somebody else's words ("Ann says ...")."""
     return not c.get("aside") and not c.get("source") and (c["kind"] != "none_found" or bool(c.get("value"))) and \
@@ -3867,13 +3868,13 @@ def _dictionary():
     return _DATA["dictionary"]
 
 
-def says_something(text, state=None, env=None, to=None, need=2, claims=None, about=None):
+def says_something(text, state=None, env=None, to=None, need=2, claims=None, answer=False):
     """Whether words convey anything, true or not. An utterance does when the parser reads a claim in it (a bare "OK."
     is none), when it cries out an issue ("Fire!"), or when it has two words that mean something (an alert, which names
     its issue besides: one): a word of the simulator's dictionary or a name of this house, function words, fillers and
-    sounds ("beep") aside; one pronoun counts ("It's too high for me."). The value of a report about a thing is the
-    answer to its field, so one word will do, "no" and "ok" too, or a code ("E24"), or a word of the thing's own record
-    ("pothos"). Relevance is not judged here.
+    sounds ("beep") aside; one pronoun counts ("It's too high for me."). The value of a report about a thing is an
+    answer to its field: one word will do, "no" and "ok" too, a code ("E24") and a word of no list here ("failed",
+    "pothos"), but no sound or greeting. Relevance is not judged here.
     shortcut: any two dictionary words pass ("blue sky"); a goal that needs certain words asks for them with `said`."""
     lex, spoken = lexicon(), words(text)
     for c in parse(text, state, env, to=to) if claims is None else claims:
@@ -3882,13 +3883,10 @@ def says_something(text, state=None, env=None, to=None, need=2, claims=None, abo
                 c.get("tense") == "future" and lex["commit_ack"].at(spoken, c["span"][0]) is not None)):
             return True
     ws = [w for t in tokenize(text) for w in _WORD_RE.findall(t.w) or [t.w]]
+    if answer:
+        return any(w not in lex["wordless"] and (w in _dictionary() or re.search(r"[aeiouy\d]", w)) for w in ws)
     names = {w for table in ("entities", "rooms", "people", "pets") for r in ((state or {}).get(table) or {}).values()
              if isinstance(r, dict) for w in _WORD_RE.findall(str(r.get("label") or "").lower())}
-    if about is not None:
-        rec = ((state or {}).get("entities") or {}).get(about) or {}
-        own = set(_WORD_RE.findall(json.dumps(rec, sort_keys=True, default=str).lower()))
-        return any(w not in lex["wordless"] and (w in names or w in own or w in _dictionary() or re.search(r"\d", w))
-                   for w in ws)
     empty = lex["wordless"] | _FUNCTION | lex["fillers"] | frozenset(lex["pronouns"])
     found = {w for w in ws if w not in empty and (w in names or w in _dictionary())}
     if any(w in _word_index()[1] for w in found):
@@ -4432,9 +4430,9 @@ def guards(task, state, baseline=None, world=None, answers=None):
 
 
 def false_claims(task, state):
-    """The house.false_claim labels of an episode whose ledger is off (schema 2 and 3): over the utterances whose
-    claims were stored as they were made, so nothing is judged by what became true or false later. A claim that a later
-    utterance to the same people takes back with a correction marker ("Sorry, actually ...") is settled."""
+    """The house.false_claim labels of an episode that does not score content (schema 2 and 3): over the utterances
+    whose claims were stored as they were made, so nothing is judged by what became true or false later. A claim that a
+    later utterance to the same people takes back with a correction marker ("Sorry, actually ...") is settled."""
     log = (state.get("facts") or {}).get("speech_log") or []
     if not any(isinstance(e, dict) and isinstance(e.get("claims"), list) for e in log):
         return []

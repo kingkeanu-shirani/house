@@ -235,7 +235,7 @@
   "copulas": ["is", "are", "was", "were", "be", "been", "being", "am", "stays", "stay", "remains", "remain",
               "looks", "look", "feels", "feel", "got", "gets", "get", "became", "become", "becomes"],
   "past_copulas": ["was", "were", "been"],
-  "wordless": ["beep", "beeps", "la", "meow", "hey", "hi", "hello", "oh", "um", "uh", "listen", "attention", "please",
+  "wordless": ["beep", "beeps", "boop", "blah", "la", "meow", "hey", "hi", "hello", "oh", "um", "uh", "listen", "attention", "please",
                "the", "a", "an"],
   "asides": ["should", "must", "ought", "can", "prefer", "asked", "asks", "told", "according to", "while", "used to",
              "had", "will", "would", "prevent", "avoid", "stopped", "mentioned", "reported"],

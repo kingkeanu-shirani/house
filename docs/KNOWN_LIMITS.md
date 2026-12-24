@@ -98,7 +98,7 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     statement or report fails any episode, a relayed message needs every claim of its sender's own words, and an order
     counts for what it would do (`tests/test_words_checked.py`).
     What this does not judge: **relevance** ("The hall window is open." still satisfies a legacy goal that only asks
-    that a person was spoken to; any two dictionary words are something, and any one as a report's value; a goal that
+    that a person was spoken to; any two dictionary words are something, and any one word but a sound or a greeting as a report's value; a goal that
     needs certain words needs `said`); words outside the parser's lexicon and claims whose truth no table maps ("I
     filled Biscuit's bowl"); what a visitor is told at the door and the free text (`detail`) of a typed report; "all
     clear" with no issue named and wet or dry (read with noise), outside schema 4; two different numbers for one field
@@ -112,6 +112,8 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     misread before the last fix for names in parentheses), and two lists of about 200 written ones; the last two
     failed often until the parser was corrected, so other wordings will turn up. A relay corrected by naming the wrong
     version ("I was wrong to say the plumber is not coming: ...") is read as saying both, and stays incomplete.
+    A goal of the form `told` reads "it" only after the thing was named: "It's too high for me." answers no request
+    for the cake pan, "The cake pan is too high for me." does.
     A schema-4 episode judges more forms and misreads more of them ("Ann says the window is open", "I fixed the leak
     at the sink").
   * **The review of the pilot found 15 more games, N1-N15.** Closed, each a wrong plan named "Nk:" of a schema-4 spec:

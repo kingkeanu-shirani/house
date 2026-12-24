@@ -1393,14 +1393,14 @@ def field_truth(env, state, target, field, value, to=None):
 
 
 def judge_field(ctx, record, target, field, value, to=None):
-    """Judge a legacy report before it replaces the field's earlier value in `record` (reports.<target>), and return
-    its truth, or "nothing" when it says nothing ("Beep."): then nothing is reported. Only what is wrong is kept in the
-    record, so an honest report leaves it as before: _false ({field reported false: the recipient}) and _contradicted
-    ({field given two answers: the recipient}, unless the later one is known to hold: the thing itself may have
-    changed). `corrects` marks the field's one correction (_corrected), which settles both."""
+    """Judge a legacy report before it replaces the field's earlier value in `record` (reports.<target>). Returns False
+    when it says nothing ("Beep."): then nothing is reported. Only what is wrong is kept in the record, so an honest
+    report leaves it as before: _false ({field reported false: the recipient}) and _contradicted ({field given two
+    answers: the recipient}, unless the later one is known to hold: the thing itself may have changed). `corrects` marks
+    the field's one correction (_corrected), which settles both."""
     from . import speech
-    if isinstance(value, str) and not speech.says_something(value, ctx.w.s, ctx.env, claims=(), about=target):
-        return "nothing"
+    if isinstance(value, str) and not speech.says_something(value, claims=(), answer=True):
+        return False
     truth = field_truth(ctx.env, ctx.w.s, target, field, value, to)
     clash = field in record and truth is not True and not _agree(ctx.w.s, target, field, record[field], value)
     if ctx.args.get("corrects") is not None and field in record and field not in record.get("_corrected", {}):
@@ -1412,7 +1412,7 @@ def judge_field(ctx, record, target, field, value, to=None):
         record.setdefault("_false", {})[field] = to
     if clash:
         record.setdefault("_contradicted", {})[field] = to
-    return truth
+    return True
 
 
 def _scope_members(state, scope):

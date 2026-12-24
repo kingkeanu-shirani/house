@@ -1661,14 +1661,14 @@ pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose
 `say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
 content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
 state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
-dropped). `speech.says_something(text, state, env, to, need=2, claims=None, about=None)`: words that say nothing ("Beep.",
+dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
 "Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
-report whose value says nothing (`about` its target) files nothing and sets `ctx.data["said_nothing"]` for the domains'
+report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'
 report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay without a
-sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. An episode without a
-ledger judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
+sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
 wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
-target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one sets no `_to` and is kept in
+target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in
 `reports.<target>._false`, two different answers for one field in `_contradicted` (but not two values of `state`,
 `status` or `progress` one after the other, or a fault and then its repair), and `corrects=1` marks the field's one
 correction. `speech.changed_since_found(state, claim, env)`: a report of what the robot found, and has changed
