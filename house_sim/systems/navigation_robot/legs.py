@@ -19,6 +19,7 @@ def leg(ctx, command):
     w = ctx.w
     incident = C.nav_read(w.s).get("last_incident")
     done = len(ctx.data.get("motions") or ())
+    passed, spent = C.nav_read(w.s).get("last_pass"), ctx.extra_time
     sp = w.savepoint()
     try:
         result = ctx.env.perform(command, ctx)
@@ -26,6 +27,9 @@ def leg(ctx, command):
         w.rollback_to(sp)
         raise
     w.release(sp)
+    last = C.nav_read(w.s).get("last_pass")
+    if spent and last != passed and "pet_due_s" in last:    # the leg began when the legs before it were walked
+        C.nav(w)["last_pass"] = dict(last, pet_due_s=round(last["pet_due_s"] + spent, 3))
     if command["action"] not in ("approach", "walk_to"):    # those count once they moved the robot (its motions)
         ctx.data["under_way"] = True
     motions = (ctx.data.get("motions") or [])[done:]

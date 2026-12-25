@@ -1731,6 +1731,17 @@ class TestDoorsPets(unittest.TestCase):
         ok(self, step(env2, "move", "front", speed="careful"))
         ok(self, step(env2, "wait", seconds=8))         # dawdles behind it
         self.assertEqual(env2.world.s["pets"]["rex"]["location"], "front")
+        # the same walk in one command: the way to the gate and opening it are no time the gate stood open behind it
+        for wait, room in ((0, "yard"), (8, "front")):
+            env3 = self.m.env(room="yard", pos=(6, 5))
+            before = env3.world.s["time_s"]
+            ok(self, step(env3, "go_to", "front", speed="careful"))
+            self.assertGreater(env3.world.s["time_s"] - before, 12.0)
+            if wait:
+                ok(self, step(env3, "wait", seconds=wait))
+            ok(self, step(env3, "close", "gate_side"))
+            ok(self, step(env3, "wait", seconds=60))
+            self.assertEqual(env3.world.s["pets"]["rex"]["location"], room)
 
     def test_a_pet_slipping_out_takes_the_pets_escape_path(self):
         # adoption breakage 12's pattern: a pet that followed the robot out was marked escaped by a direct write (no
