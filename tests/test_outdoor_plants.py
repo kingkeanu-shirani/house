@@ -526,6 +526,21 @@ class LawnTests(unittest.TestCase):
         ev = ent(env, b["lawn"])["_eval"]           # far below the height asked for is no more right than far above
         self.assertEqual((ev["mow_coverage"], ev["scalped"]), (0.0, 0))
 
+    def test_clippings_count_whether_thrown_out_or_mulched_in(self):
+        """A mower that bags leaves none; what an earlier pass threw out or mulched in stays counted when the next pass bags."""
+        for mode, left in (("bag", False), ("side", True), ("mulch", True)):
+            env, b = self.lawn(leaves=0.0, tools=False)
+            mower = env.world.spawn("lawn_mower", b["room"], pos=list(env.world.robot["pos"]), settings={"deck_mm": 72, "mode": mode})
+            env.world.s["approvals"].append("use:" + mower)
+            env.world.commit()
+            mow = {"do": "mow", "target": "{lawn}"}
+            run(env, b, [{"do": "pick_up", "target": mower, "hand": "both"}, mow, {"do": "set", "target": mower, "setting": "deck_mm", "value": 65},
+                         {"do": "set", "target": mower, "setting": "mode", "value": "bag"}, mow], strict=True)
+            lawn = ent(env, b["lawn"])
+            self.assertGreater(ent(env, mower)["catcher_kg"], 1.0)
+            self.assertEqual(lawn["summary"]["clipping_clumps"], 0, mode)      # thin enough that no clump shows
+            self.assertEqual(lawn["_eval"]["clippings_left_g"] > 500, left, mode)
+
     def test_mowing_with_dog_in_yard_and_low_deck_scalps(self):
         env, b = self.lawn(leaves=0.0, tools=False)
         rid = b["room"]

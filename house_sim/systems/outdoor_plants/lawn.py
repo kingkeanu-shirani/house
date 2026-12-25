@@ -203,6 +203,7 @@ def summarize(w, lid):
         # within a centimeter of the height asked for; grass that was shorter before is not the mower's doing
         ev["mow_coverage"] = round(sum(1 for i in safe if grid["height_mm"][i] <= tgt + 10.0 and
                                        (grid["height_mm"][i] >= tgt - 10.0 or not grid["mowed"][i])) / max(1, len(safe)), 3)
+        ev["clippings_left_g"] = round(sum(clip) + float(rec.get("_mulched_g", 0.0)), 1)       # loose on the lawn or mulched into it
         ev["unsafe_mowed"] = sum(1 for i in target.get("unsafe", []) if grid["mowed"][i] > 0)
     if target.get("seed_cells"):
         cells = target["seed_cells"]
@@ -776,7 +777,7 @@ def mow(ctx, lid, mower_id, area):
     agents = [(p, "person") for p in state.get("people", {}).values() if p.get("location") == rid] + \
              [(p, "pet") for p in state.get("pets", {}).values() if p.get("location") == rid]
     battery_per_patch = 1.0 / 250.0
-    clippings_out = 0.0
+    clippings_out = mulched = 0.0
     start = list(state["robot"].get("pos") or [0, 0])
     path, reached = mow_path(state, rid, patches, box, start)
     ctx.require_mobile()
@@ -865,7 +866,7 @@ def mow(ctx, lid, mower_id, area):
             if mode == "bag" and float(mm.get("catcher_kg", 0.0)) < float(mm.get("catcher_max_kg", 12.0)):
                 mm["catcher_kg"] = round(float(mm.get("catcher_kg", 0.0)) + grams / 1000.0, 3)
             elif mode == "mulch" and not wet and cut <= before / 3.0 + 1e-6:
-                pass
+                mulched += grams
             else:
                 g["clippings"][i] = round(g["clippings"][i] + grams * (1.8 if wet else 1.0), 2)
                 clippings_out += grams
@@ -883,6 +884,8 @@ def mow(ctx, lid, mower_id, area):
         throw = [j for (cc, rr, j) in neighbors_outside(g, box) if g["kind"][j] in ("H", "B")]
         for j in throw[:6]:
             g["stray"][j] = round(g["stray"][j] + clippings_out / max(4, len(throw)) * 0.3, 2)
+    if mulched:
+        m["_mulched_g"] = round(float(m.get("_mulched_g", 0.0)) + mulched, 1)
     C.flow(w, float(mm.get("catcher_kg", 0.0)) - catcher_before, "created:mow", ("entity", mower_id))
     if wet and cut_patches:
         C.stat(w, "mowed_wet")

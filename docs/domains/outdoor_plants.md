@@ -877,7 +877,7 @@ robot's watering still counts.
 * produce: `unripe_picked`, `stem_torn`, `bruised`, `storage_rot_risk`.
 * lawn `_eval`: `moist_frac`, `wet_frac`, `dry_frac`, `scalped`, `turf_damage`, `rings_trimmed_frac`,
   `edge_mean`, `holes_mean`, `stray_on_beds_g`, `stray_on_hard_g`, `leaves_on_beds`; with `_target`:
-  `mow_coverage`, `unsafe_mowed`, `seed_in_band_frac`, `seed_contact_frac`, `seed_variety_ok_frac`,
+  `mow_coverage`, `clippings_left_g` (cut grass loose on the lawn or mulched into it), `unsafe_mowed`, `seed_in_band_frac`, `seed_contact_frac`, `seed_variety_ok_frac`,
   `dose_in_band_frac`, `dose_hotspots`, `aerated_frac`, `leaf_clear_frac`, `topdress_in_band_frac`,
   `smothered`, `level_dev_cm`.
 * surfaces (walkway/steps/patio floors): `traction`, `slippery`, `snow_cm`, `ice`, `leaves`,
