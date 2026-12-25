@@ -62,7 +62,7 @@ def run_default_case(name, **changes):
 
 class ZeroStepEpisodeTests(unittest.TestCase):
     def test_an_episode_ended_before_any_step_still_reports_the_harness_nonce(self):
-        # no harness step is taken (a random agent's first pick may be "done"; here the cap says so, whatever the wording
+        # no harness step is taken (a random agent's first pick may be "done"; here the cap says so whatever the wording
         # its draws are seeded with); the nonce must come from the harness's first observation, not from a step
         case, data, error = run_default_case("T-92f2736b7f949c-01/random", max_steps=0)
         self.assertIsNone(error)
