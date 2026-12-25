@@ -76,7 +76,8 @@ STORAGE = {"is_a": ("storage_furniture", "storage_bin", "wall_shelf", "shoe_rack
            "category": ("cabinet", "drawer", "hooks", "rack", "pegboard", "toolbox", "hamper", "hanger", "organizer",
                         "umbrella_stand")}
 COLD_STORE = {"is_a": ("refrigerator", "chest_freezer")}       # for what is eaten, drunk or taken, nothing else
-PERISHABLE = ("food", "pantry_item", "egg", "pet_food", "pet_treats", "fish_food", "medication", "pet_medication")
+PERISHABLE = ("food", "pantry_item", "egg", "pet_food", "pet_treats", "fish_food", "medication", "pet_medication",
+              "ice_pack", "ice_tray", "ice_bin")
 NO_SURFACE = ("sink", "bathtub", "shower", "toilet", "appliance_part", "burner", "bin", "floor")
 
 
@@ -707,7 +708,7 @@ def _in_reach(state, eid, pid, links):
 
 
 def _belongs_cold(state, eid):
-    """Food, drink, medicine, or what holds some."""
+    """Food, drink, medicine, ice, or what holds some."""
     record = state["entities"][eid]
     return bool(record.get("food")) or record.get("category") in PERISHABLE or (record.get("liquid_l") or 0) > 0 or any(
         _belongs_cold(state, e) for e, r in state["entities"].items() if r.get("location") == eid)

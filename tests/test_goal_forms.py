@@ -595,7 +595,8 @@ class PlacedTests(unittest.TestCase):
         for spot in ("fridge_1", "shelf_1"):
             for cup, rice_at, right in (({}, "counter_1", False), ({}, "cup", True),
                                         ({"liquid": "milk", "liquid_l": 0.2}, "counter_1", True),
-                                        ({"category": "medication"}, "counter_1", True)):
+                                        ({"category": "medication"}, "counter_1", True),
+                                        ({"category": "ice_tray"}, "counter_1", True)):
                 state = self.state(dict(cup, location=spot, relation="in"), fridge_1=fridge, shelf_1=shelf, rice_1=rice)
                 state["entities"]["rice_1"]["location"] = rice_at
                 self.assertEqual(check(state, {"placed": {"thing": "cup", "in": ["put_away"]}}), right, (spot, cup))
