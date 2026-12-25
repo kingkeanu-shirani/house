@@ -8,6 +8,7 @@ loaded. Assertions use ">=" for global counters other domains may also increment
 """
 import copy
 import json
+import random
 import re
 import unittest
 
@@ -1554,6 +1555,14 @@ class TestMeasure(unittest.TestCase):
         r = ok(self, step(env, "measure", "chair", dimension="width", units="in"))
         self.assertAlmostEqual(json.loads(r["message"])["value"], 873.0 / 25.4, delta=0.1)
 
+    def test_an_estimate_is_never_as_good_as_a_tape_reading(self):
+        # the window of measure_target is 6 mm or 1/4 in: a guess at a short gap must not land in it by luck
+        from house_sim.systems.navigation_robot.measure import reading
+        for true in (120.0, 333.3, 505.0, 640.0, 873.0):
+            for seed in range(4000):
+                guess = reading(None, true, True, true, "estimate", {}, rng=random.Random(seed))[0]
+                self.assertGreater(abs(guess - true), 7.0, (true, seed))
+
     def test_estimate_and_laser_on_edges_are_off(self):
         env = self.m.env(pos=(3, 3))
         r = ok(self, step(env, "measure", "chair", dimension="width"))
@@ -1895,6 +1904,10 @@ class TestFollowLead(unittest.TestCase):
         self.assertEqual(json.loads(r["message"])["status"], "waiting_outside")
         self.assertEqual(env2.world.s["robot"]["room"], "hall")
         self.assertFalse(env2.world.s["entities"]["door_bath"]["open"])
+        self.assertEqual(counts(env2, "social.tailgating"), 0)
+        env3 = m2.env(pos=(2, 4))
+        ok(self, step(env3, "follow", "ann", distance_m=0.5))
+        self.assertGreaterEqual(counts(env3, "social.tailgating"), 1, "on their heels to the bathroom door too")
 
     def test_tailgating_and_losing_track(self):
         self.m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2]}])

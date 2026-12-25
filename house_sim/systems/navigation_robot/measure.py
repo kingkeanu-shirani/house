@@ -187,11 +187,11 @@ def reading(ctx, true_mm, inside, span_mm, method, trec, rng=None):
     rng = rng or ctx.rng
     notes = []
     if method == "estimate":
-        # eyeballing/odometry is good to a few percent at best: never within a tape's tolerance (at least 2 % of half a
-        # metre = 10 mm, still >= 5 mm off after the 10 mm rounding), and a zero-centred spread beyond that
+        # eyeballing/odometry is good to a few percent at best: never within a tape's tolerance (measure_target's 6 mm or
+        # 1/4 in: at least 2 % of 650 mm = 13 mm, still >= 8 mm off after the 10 mm rounding), a zero-centred spread beyond
         sign = -1.0 if rng.random() < 0.5 else 1.0
         frac = min(0.10, 0.02 + abs(rng.gauss(0.0, 0.03)))
-        err = sign * frac * max(500.0, true_mm)
+        err = sign * frac * max(650.0, true_mm)
         return round((true_mm + err) / 10.0) * 10.0, 10.0, ["estimated without a tool (odometry/vision), a few percent off"]
     if method == "laser":
         if inside:

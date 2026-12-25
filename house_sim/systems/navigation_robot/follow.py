@@ -128,6 +128,8 @@ def follow(ctx):
         if dest not in state["rooms"]:
             continue
         hops = _route(w.s, w.s["people"][pid]["location"], dest) or []
+        if distance < 1.0:
+            C.bump(w, "social.tailgating")          # also behind somebody who goes on into a private room
         for nxt, cid in hops:
             conn = w.s["connections"][cid]
             here = w.s["people"][pid]["location"]
@@ -177,7 +179,6 @@ def follow(ctx):
         if leg.get("activity"):
             pm["activity"] = leg["activity"]
         if distance < 1.0:
-            C.bump(w, "social.tailgating")
             from .traverse import _bump_person, Trip
             _bump_person(Trip(ctx, "follow", w.robot["room"], w.robot.get("pos") or [0, 0], [], speed), pid,
                          C.cell(w.s["people"][pid]["pos"]), "follower clipped their heels when they stopped")

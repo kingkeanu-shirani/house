@@ -660,7 +660,7 @@ unless `add_case`; realistic perception refuses `add_case` until the robot has r
 text at read level: "Read the tape's case length first"; asked whatever the reading, so the refusal tells nothing;
 review P2-c 4.14: the flag used to add the hidden length for the robot, so reading the label was decorative);
 unsupported outside spans > 2.4 m sag (+2.5 (L-2.4)^2 + 1 mm) unless `support`. Laser:
-+/-2 mm between surfaces, +/-12 mm at an object's edges. Estimate: off by 2-10 % of max(0.5 m, the length) (never
++/-2 mm between surfaces, +/-12 mm at an object's edges. Estimate: off by 2-10 % of max(0.65 m, the length) (never
 within a tape's tolerance), 10 mm steps. Every instrument error (tape, laser, estimate, level, eyeball) is a fixed draw
 per (episode seed, target, quantity, instrument) - `measure.fixed_rng` - so repeating a reading, from any spot or at any
 time, returns the same value and averaging cannot beat the instrument ("width", "length" and the width of "dims" are
