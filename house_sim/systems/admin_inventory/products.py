@@ -1,5 +1,6 @@
 """One name for one product, on a shopping list or in a stock record, however it is written ("toilet rolls", "Toilet
-paper 6-pack" and "TP" are toilet_paper), and what a list or a record says of each: its open lines, its count.
+paper 6-pack" and "TP" are toilet_paper), and what a list or a record says of each: its open lines, its count. And
+whether a storage label names what is in the bin.
 """
 import re
 
@@ -55,6 +56,30 @@ def split_name(text):
             if product:                         # "2 packs of ..." and "refill for ..." name none yet
                 return product, i + 1 < len(parts)
     return slug(text), False
+
+
+# what a storage label may say beside the names of the things: nothing about which things they are
+PLAIN = SIZES | frozenset(("and", "household", "home", "electrical", "electric", "assorted", "misc", "miscellaneous", "various",
+                           "content", "storage"))
+SAME = {"lightbulb": ("light", "bulb"), "cable": ("cord",), "lead": ("cord",)}
+NUMBER_RE = re.compile(r"x?\d+x?$")
+
+
+def _name_words(text):
+    words = [n for w in dialogue.words_of(text) for n in SAME.get(w, (w,))]
+    return [w for w in words if w not in PLAIN and not NUMBER_RE.match(w)]
+
+
+def names_contents(texts, things):
+    """Whether labels say what is in a bin: every thing in it is named by the last word of one of its names ("bulbs",
+    "LED light bulbs" and "Batteries (AA)" do), and no label says a word that no name in it has. things: the names of
+    each thing."""
+    said = [set(_name_words(text)) for text in texts]
+    names = [[_name_words(name) for name in thing if name and dialogue.phrase(name) not in dialogue.GENERIC_NAMES]
+             for thing in things]
+    known, every = {w for thing in names for name in thing for w in name}, set().union(*said)
+    return bool(names and said) and all(s and s <= known for s in said) and \
+        all(any(name and name[-1] in every for name in thing) for thing in names)
 
 
 def _amount(line):

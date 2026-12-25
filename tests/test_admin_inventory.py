@@ -2621,6 +2621,54 @@ class Tier1AdoptionTests(unittest.TestCase):
         self.assertEqual((pickup["kind"], pickup["title"], pickup["start"]), ("carrier_pickup", "UPS pickup", "2026-10-09T15:00"))
         self.assertEqual(b["pickup_1_s"], 18000.0)                      # 10:00 -> 15:00: the carrier comes then
 
+    def test_a_storage_label_fits_when_it_names_what_is_inside_and_nothing_else(self):
+        from house_sim.systems.admin_inventory.products import names_contents
+        batteries, bulbs = ("AA battery pack", "battery"), ("LED light bulb", "light_bulb")
+        cord = ("extension cord", "extension_cord")
+        for thing, right, wrong in (
+                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs"),
+                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "")),
+                (bulbs, ("Bulbs", "Lightbulbs", "LED light bulbs", "Light Bulbs - LED"), ("Lights", "Christmas ornaments")),
+                (cord, ("Extension cords", "Cords", "Extension leads"), ("Phone cords", "Power strips"))):
+            for text, fits in [(t, True) for t in right] + [(t, False) for t in wrong]:
+                self.assertEqual(names_contents([text], [thing]), fits, text)
+        self.assertTrue(names_contents(["Bulbs and batteries"], [batteries, bulbs]))
+        self.assertFalse(names_contents(["Bulbs"], [batteries, bulbs]))
+        env, b, r = build(SHELF + [{"op": "spawn", "var": "bin", "type": "storage_bin", "in": "{shelf}", "shelf": 1},
+                                   {"op": "spawn", "type": "generic_item", "in": "{bin}", "count": 2,
+                                    "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02]}},
+                                   {"op": "spawn", "var": "maker", "type": "label_maker", "in": "{shelf}", "shelf": 1}], require=())
+        r.skill("fetch", obj=b["maker"])
+        r.skill("approach", target=b["bin"])
+        fits = lambda: ent(env, b["bin"])["label_fits"]
+        ok(self, env, "label", b["bin"], text="Ornaments", face="front")
+        self.assertFalse(fits())
+        ok(self, env, "label", b["bin"], text="AA batteries", face="front")
+        self.assertFalse(fits())                    # the wrong one is still on it
+        ok(self, env, "label", b["bin"], text="AA batteries", face="front", replace=True)
+        ok(self, env, "label", b["bin"], text="Batteries", face="lid")
+        self.assertTrue(fits())
+        self.assertNotIn("label_fits", msg(ok(self, env, "inspect", b["bin"])))
+
+    def test_whatever_the_house_says_of_the_pickup_agrees_with_the_truck(self):
+        """The schedule set on its own (no carts helper, no calendar op): a resident says which bins go and when, under
+        any name of them, and the day in the waste rules is the truck's."""
+        for weeks, day in (("odd_weeks", "9 October"), ("even_weeks", "16 October")):
+            schedule = {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": weeks}}
+            env, b, r = build([{"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage"}},
+                               {"op": "household", "collection": schedule},
+                               {"op": "person", "id": "resident_1", "room": "garage_1"}],
+                              require=("garage",), start="2026-10-09T08:00:00", gen=2)
+            self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
+            for eid, rec in env.world.s["entities"].items():
+                if rec.get("type") == "recycling_guide":
+                    self.assertIn("Collection: Friday.", rec["text"])
+            for aspect, about in (("which", "bins"), ("when", "recycling"), ("when", "garbage day"), ("when", b["cart_recycling"]),
+                                  ("when", "collection")):
+                said = msg(ok(self, env, "ask", "resident_1", aspect=aspect, about=about))["said"]
+                self.assertEqual(said, "The trash goes on Friday 9 October at 09:00. "
+                                       "The recycling goes on Friday {} at 09:00.".format(day), (aspect, about))
+
     def test_collection_keeps_wall_clock_time(self):
         """A generation-2 clock with daylight saving time: the 09:00 pickup is 09:00 on the wall (08:00 standard)."""
         from house_sim.systems.admin_inventory.curb import curb_room

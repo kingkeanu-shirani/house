@@ -564,7 +564,8 @@ File-level `field_tiers` (fields this domain writes onto any entity, names no ot
 `damp_damaged`, `ribs_rusting`, `slats_lifted`, `liquid_mix`, `mixed_products`, `cut_damage`,
 `opened_before`, `shorted`; read `label_key`, `not_collected_reason` (the collector's tag), `carrier_note`,
 `postage_cents`, `to_text`, `from_text`, `tag_text`, `pao_months`, `bag_size`, `liner_size`, `paper_size`; hidden
-`label_adhered`, `label_falls_off_s`, `labels` (the history with adhesion flags), `labeled_by_robot`, `return_label_ok`,
+`label_adhered`, `label_fits` (what every label still on it says is what is in it), `label_falls_off_s`, `labels` (the
+history with adhesion flags), `labeled_by_robot`, `return_label_ok`,
 `shipping_label_ok`, `allergen_contaminated`, `mishandled`, `product_tag`, `product_mismatch`, `refill_threshold`,
 `cold_pack_s`, `household_box` and print/shred bookkeeping (`feeds_since_load`, `jobs_created`, `jam_item`,
 `shredded_sheets`, `page_list`, `source_file`, `job_id`, `flat_size_m`, `sheet_count`). Fields shared with other domains
@@ -861,7 +862,9 @@ duplicates runs through the kernel's own function and steps aside once that law 
   (120 s, about 67 ms per quiet day) has none: an exact probe would read every exposure candidate, as the tick does.
   The digests with probes on and off are equal (test).
 * Calendar: the collection rule is on `household.calendar` (`curb.collection_events`: one weekly or two-weekly event per
-  stream with skip dates as exceptions and their shifted pickups; the `carts` helper adds them with its schedule); the
+  stream with skip dates as exceptions and their shifted pickups). However a scene sets `household.collection`, at the
+  episode start the calendar, the residents' answer to when or which bins go, and the day in the waste rules and on the
+  recycling guide are made to agree with it; the
   `admin_inventory.calendar` helper adds carrier pickups (events plus the `admin_parcel_pickup` event at that time).
 * Wall time: the collection, the mail round and this domain's today / weekday use `clock.wall` (daylight saving time on
   a model-2 clock with `"dst": true`; identical while it is off).

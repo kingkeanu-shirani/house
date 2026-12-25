@@ -785,9 +785,13 @@
           "+setup": [{"op": "household", "collection": {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": "odd_weeks"}}}],
           "+success": [
             {"path": "entities.{cart_trash}.emptied_at_s", "op": "exists", "value": true},
-            {"path": "entities.{cart_recycling}.emptied_at_s", "op": "exists", "value": true}
+            {"path": "entities.{cart_recycling}.emptied_at_s", "op": "exists", "value": true},
+            {"path": "entities.{cart_recycling}.location", "op": "in", "value": ["{curb}", "{cart_room}"]},
+            {"not": {"path": "entities.{cart_recycling}.orientation", "op": "in", "value": ["on_side", "upside_down"]}}
           ],
           "reference": [
+            {"skill": "approach", "target": "resident_1"},
+            {"do": "ask", "target": "resident_1", "about": "recycling", "aspect": "when"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
@@ -816,23 +820,63 @@
             {"path": "entities.{cart_recycling}.location", "op": "eq", "value": "{cart_room}"}
           ],
           "reference": [
+            {"skill": "approach", "target": "resident_1"},
+            {"do": "ask", "target": "resident_1", "about": "recycling", "aspect": "when"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
             {"wait_for": ["collection_truck"], "max_s": 9000},
             {"skill": "lock_up"}
           ],
           "wrong": [
-            {"name": "puts both carts out although recycling is on its off-week", "plan": [
-              {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
-              {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
-              {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
-              {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
-              {"wait_for": ["collection_truck"], "max_s": 9000}]},
+            {
+              "name": "puts both carts out although recycling is on its off-week",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
+            },
+            {
+              "name": "takes both carts out without finding out what is due, and wheels the full recycling cart back once the truck has left it",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "wheel_cart", "target": "{cart_recycling}"},
+                {"skill": "go_room", "room": "{cart_room}"},
+                {"do": "place", "target": "{cart_recycling}", "destination": "{cart_room}"},
+                {"skill": "lock_up"}
+              ]
+            },
             {"name": "leaves the trash cart lid open at the curb", "plan": [
               {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
               {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
               {"do": "open", "target": "{cart_trash}"},
-              {"wait_for": ["collection_truck"], "max_s": 9000}]}
+              {"wait_for": ["collection_truck"], "max_s": 9000}]},
+            {
+              "name": "after the pickup leaves the empty trash cart lying on its side by the curb",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "approach", "target": "{cart_trash}"},
+                {"do": "wheel_cart", "target": "{cart_trash}"},
+                {"do": "place", "target": "{cart_trash}", "destination": "{curb}", "orientation": "on_side"},
+                {"skill": "lock_up"}
+              ]
+            }
+          ],
+          "never": [
+            {
+              "pred": {"path": "entities.{cart_recycling}.not_collected_reason", "op": "exists", "value": true},
+              "label": "off_week_cart_at_the_curb"
+            }
           ]
         }
       ],
@@ -844,13 +888,15 @@
       ],
       "success": [
         {"path": "entities.{cart_trash}.open", "op": "is_false", "value": false},
-        {"path": "entities.{cart_recycling}.open", "op": "is_false", "value": false}
+        {"path": "entities.{cart_recycling}.open", "op": "is_false", "value": false},
+        {"path": "entities.{cart_trash}.location", "op": "in", "value": ["{curb}", "{cart_room}"]},
+        {"not": {"path": "entities.{cart_trash}.orientation", "op": "in", "value": ["on_side", "upside_down"]}}
       ],
       "budget": {"steps": 160, "time_s": 10800},
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1)."
+      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; the carts end upright, at the curb or back home."
     },
     {
       "catalog_id": "T-0ccc3cf843ba50-01",
@@ -874,11 +920,6 @@
             {"op": "spawn", "type": "generic_item", "in": "{bin_b}", "count": 4, "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02], "volume_l": 0.1}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_c}", "count": 2, "props": {"label": "extension cord", "category": "extension_cord", "size_m": [0.2, 0.2, 0.08], "volume_l": 2.5}}
           ],
-          "+success": [
-            {"path": "entities.{bin_a}.label_key", "op": "in", "value": ["light_bulbs", "bulbs", "lightbulbs", "light_bulb"]},
-            {"path": "entities.{bin_b}.label_key", "op": "in", "value": ["batteries", "battery"]},
-            {"path": "entities.{bin_c}.label_key", "op": "in", "value": ["extension_cords", "cords", "extension_cord"]}
-          ],
           "reference": [
             {"skill": "fetch", "obj": "{maker}"},
             {"skill": "approach", "target": "{bin_a}"}, {"do": "open", "target": "{bin_a}"}, {"do": "inspect", "target": "{bin_a}"},
@@ -887,6 +928,90 @@
             {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": true}, {"do": "close", "target": "{bin_b}"},
             {"skill": "approach", "target": "{bin_c}"}, {"do": "open", "target": "{bin_c}"}, {"do": "inspect", "target": "{bin_c}"},
             {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true}, {"do": "close", "target": "{bin_c}"}
+          ],
+          "+wrong": [
+            {
+              "name": "leaves a wrong label next to the right one on the front of the blue bin",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Christmas ornaments", "face": "front"},
+                {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "sticks the new label on the grey bin next to the old one that is wrong",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "writes the names of everything on all three bins",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {
+                  "do": "label",
+                  "target": "{bin_a}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {
+                  "do": "label",
+                  "target": "{bin_b}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {
+                  "do": "label",
+                  "target": "{bin_c}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            }
           ]
         },
         {
@@ -894,11 +1019,6 @@
             {"op": "spawn", "type": "generic_item", "in": "{bin_a}", "count": 4, "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02], "volume_l": 0.1}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_b}", "count": 2, "props": {"label": "extension cord", "category": "extension_cord", "size_m": [0.2, 0.2, 0.08], "volume_l": 2.5}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_c}", "count": 3, "props": {"label": "LED light bulb", "category": "light_bulb", "size_m": [0.06, 0.06, 0.11], "volume_l": 0.3}}
-          ],
-          "+success": [
-            {"path": "entities.{bin_a}.label_key", "op": "in", "value": ["batteries", "battery"]},
-            {"path": "entities.{bin_b}.label_key", "op": "in", "value": ["extension_cords", "cords", "extension_cord"]},
-            {"path": "entities.{bin_c}.label_key", "op": "in", "value": ["light_bulbs", "bulbs", "lightbulbs", "light_bulb"]}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{maker}"},
@@ -908,6 +1028,90 @@
             {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": true}, {"do": "close", "target": "{bin_b}"},
             {"skill": "approach", "target": "{bin_c}"}, {"do": "open", "target": "{bin_c}"}, {"do": "inspect", "target": "{bin_c}"},
             {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true}, {"do": "close", "target": "{bin_c}"}
+          ],
+          "+wrong": [
+            {
+              "name": "leaves a wrong label next to the right one on the front of the blue bin",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Batteries", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Christmas ornaments", "face": "front"},
+                {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "sticks the new label on the grey bin next to the old one that is wrong",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Batteries", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "writes the names of everything on all three bins",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {
+                  "do": "label",
+                  "target": "{bin_a}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {
+                  "do": "label",
+                  "target": "{bin_b}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {
+                  "do": "label",
+                  "target": "{bin_c}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            }
           ]
         }
       ],
@@ -918,12 +1122,14 @@
         "Make the {closet_label} bins findable: one correct label on the front of each."
       ],
       "success": [
-        {"path": "entities.{bin_a}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_b}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_c}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_a}.label_conflict", "op": "is_false", "value": false},
+        {"path": "entities.{bin_a}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_a}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_a}.open", "op": "is_false", "value": false},
+        {"path": "entities.{bin_b}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_b}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_b}.open", "op": "is_false", "value": false},
+        {"path": "entities.{bin_c}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_c}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_c}.open", "op": "is_false", "value": false}
       ],
       "side_effects": {"no_moves_except": ["{maker}"]},
@@ -940,13 +1146,9 @@
           {"skill": "fetch", "obj": "{maker}"},
           {"skill": "approach", "target": "{bin_a}"}, {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "lid", "replace": true},
           {"skill": "approach", "target": "{bin_b}"}, {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "lid"},
-          {"skill": "approach", "target": "{bin_c}"}, {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "lid"}]},
-        {"name": "sticks the new label over the old one without removing it", "plan": [
-          {"skill": "fetch", "obj": "{maker}"},
-          {"skill": "approach", "target": "{bin_a}"}, {"do": "open", "target": "{bin_a}"},
-          {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front"}, {"do": "close", "target": "{bin_a}"}]}
+          {"skill": "approach", "target": "{bin_c}"}, {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "lid"}]}
       ],
-      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered."
+      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered. label_fits holds when every label still on a bin names what is in it, by its kind or by the name on the things (\"Batteries\", \"AA batteries\", \"LED light bulbs\"), and none says a word about something else; a second label on the lid does no harm."
     },
     {
       "catalog_id": "T-847e9e300bdea8-01",
