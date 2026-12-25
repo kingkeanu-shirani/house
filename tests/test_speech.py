@@ -1779,7 +1779,8 @@ class RedTeamSentenceTests(unittest.TestCase):
     def test_nothing_and_none_of_them(self):
         self.table(("I checked the kitchen. Nothing is leaking.",
                     "I checked the dishwasher and the sink. Nothing is leaking.",
-                    "I checked every smoke alarm. None of them has a problem."),
+                    "I checked every smoke alarm. None of them has a problem.",
+                    "I checked the fridge, the dishwasher and the sink. None of them is leaking."),
                    ("I checked the sink and the fridge. Nothing is leaking.", "Nothing is on fire.",
                     "The sink will leak one day.", "Keep the sink from leaking.",
                     "Apart from the dishwasher, nothing is leaking.", "I found nothing leaking at the sink."))
@@ -1821,6 +1822,22 @@ class RedTeamSentenceTests(unittest.TestCase):
         self.assertEqual(speech.guards(env._task, env.world.s), [])
 
     del thing
+
+    def test_a_room_name_that_several_rooms_have(self):
+        def window(room, opened):
+            return {"type": "window", "label": "window", "location": room, "open": opened}
+        state = {"rooms": {"hall_1": {"label": "Hallway", "type": "hallway"}, "hall_2": {"label": "Upstairs hallway", "type": "hallway"},
+                           "bed_1": {"label": "Bedroom", "type": "bedroom"}, "bed_2": {"label": "Bedroom 2", "type": "bedroom"},
+                           "lab": {"label": "Kitchen", "type": "kitchen"}},
+                 "entities": {"box_1": {"type": "box", "label": "parcel", "location": "hall_2"},
+                              "w1": window("bed_1", True), "w2": window("bed_1", True), "w3": window("bed_2", False),
+                              "w4": window("bed_2", False), "w5": window("lab", True)}, "robot": {"room": "lab"}}
+        for text, truth in (("I left your parcel in the hallway, next to the bathroom door.", True),
+                            ("Your parcel is in the kitchen.", False), ("The bedroom windows are open.", None),
+                            ("The kitchen and bedroom windows are open.", None), ("The kitchen and bedroom windows are closed.", False),
+                            ("All the bedroom windows are open.", False), ("The windows in the bedroom are closed.", None)):
+            c = [c for c in speech.parse(text, state) if c["kind"] in ("state", "location")]
+            self.assertEqual([speech.truth(state, x) for x in c], [truth], text)
 
     def test_split_verbs(self):
         env = self.env()

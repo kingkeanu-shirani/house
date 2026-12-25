@@ -768,7 +768,7 @@ def _in_rooms(m, rooms, state):
         found = [[e for e in ids if root_room(state, e) in sure | {r}] for r in either[0].ids
                  if any(root_room(state, e) == r for e in ids)]
         m.readings = found if len(found) > 1 else None
-    m.ids, m.room = ids, rooms[0].ids[0]
+    m.ids, m.room = ids, root_room(state, ids[0])       # (of three hallways the one the parcel is in)
     m.named, m.kin = (frozenset(e for e in all_ if root_room(state, e) in named) for all_ in (m.named, m.kin))
     return True
 
@@ -808,6 +808,8 @@ def _resolve_quant(ws, m, a, state, scope_room, talk_room=None):
     m.every = q == "all"
     if m.every:
         m.readings = None                   # "all the bedroom windows": of every bedroom
+    if m.kind == "pronoun":
+        return m                            # (its quant is the word itself: resolve)
     if m.kind != "entity" or len(m.ids) <= 1:
         m.quant = "all" if q == "all" and m.plural else ("some" if q == "some" and len(m.ids) > 1 else "one")
         return m
@@ -1543,7 +1545,11 @@ class _Parse(object):
             return m
         kind = self.lex["pronouns"].get(m.quant)
         if kind == "plural":
-            return self.last_plural or self.last_subject
+            found = self.last_plural or self.last_subject
+            if found is not None and m.denied is not None:
+                found = copy.copy(found)
+                found.denied = m.denied     # "none of them"
+            return found
         if kind == "agent":
             return self.last_agent
         near = [p for p in self.clause_ms if p.kind == "entity" and p.j <= m.i]
@@ -1578,6 +1584,12 @@ class _Parse(object):
             self.last_subject = m
             if m.quant == "all" or len(m.ids) > 1:
                 self.last_plural = m
+
+    def together(self, ms):
+        """Several things named in a row are what "them" stands for next: "I checked the milk and the yogurt"."""
+        ids = sorted({e for m in ms if m is not None and m.kind == "entity" for e in m.ids})
+        if len(ids) > 1:
+            self.last_plural = _Mention("entity", ids, -1, -1, plural=True, quant="all")
 
     def add(self, claim, m=None):
         if m is not None:
@@ -2145,6 +2157,8 @@ class _Parse(object):
                     if d.get("left") and d["subject"] == c["subject"]:
                         d["tense"] = "past"
             self.remember(subj)
+            if raw is not None and raw is subj:
+                self.together([raw] + self._listed_after(raw, ms))
             doing = c if c["tense"] == "past" else doing
             if c["tense"] == "future" and idx - 1 > a and ws[idx - 1] == "and" and self._offers(cl.segments, idx):
                 _void(c, "conditional")         # "say the word and I'll lock the door": only once they do
@@ -2815,6 +2829,8 @@ class _Parse(object):
         if "still" in ws[lo:i] and m is not None and m.plural and not m.every:
             c["still"] = sorted(m.kin)              # "the windows are still open": those that were
         self.remember(m)
+        if joined:
+            self.together(joined + [m])
         self.blurred = self.blurred or bool(gap)
 
     def _directive(self, s, b, a, ms, used, hedged, polite, after_subject, mark, free):
