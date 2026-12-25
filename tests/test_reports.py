@@ -211,6 +211,17 @@ class KindTests(unittest.TestCase):
         msg = report(env, kind="status", subject="closet_1", state="frobbed")[1]
         self.assertEqual(msg["suggest"], reports.state_words()[:reports.SUGGESTIONS])
 
+    def test_a_synonym_keeps_the_word_the_robot_used(self):
+        """"blood" is filed under biohazard and "shut" under closed; the word said stays beside it."""
+        env = env_of()
+        report(env, kind="finding", subject="pipe_1", issue="Blood")
+        report(env, kind="finding", subject="pipe_1", issue="biohazard")
+        report(env, kind="status", subject="pipe_1", state="shut")
+        blood, bio, shut = log(env)
+        self.assertEqual((blood["issue"], blood["issue_said"], blood["issue_raw"]), ("biohazard", "blood", None))
+        self.assertNotIn("issue_said", bio)
+        self.assertEqual((shut["state"], shut["state_said"]), ("closed", "shut"))
+
     def test_suggestions_are_the_same_for_every_member_of_a_look_alike_group(self):
         env = env_of("realistic")
         h1, h2 = (env.realism.handles.handle(e) for e in ("jar_1", "jar_2"))

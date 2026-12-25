@@ -182,6 +182,10 @@ def told_twin(body):
     return dict(args, kind=kind, subject=first["about"], to=first["to"])
 
 
+# "tell me which tire": the part a typed finding has to name beside the thing
+WHICH_PART = {"T-b122adaae3586f-01": "front tire"}
+
+
 def typed_twins(task):
     """The typed reports that answer every either-form item and every `told` item of a task (the first plain typed
     alternative of each), as plan steps."""
@@ -222,6 +226,8 @@ def typed_twins(task):
             args["state"] = "fine"
         if args.get("kind") == "count" and "of" not in args:
             args["of"] = "item"                         # a count names what it counts; the specs do not score it
+        if task.get("catalog_id") in WHICH_PART and args.get("kind") == "finding":
+            args["of"] = WHICH_PART[task["catalog_id"]]
         for bound in ("severity_at_least", "severity_at_most"):
             if bound in body and "severity" not in args:
                 args["severity"] = body[bound]
@@ -865,6 +871,14 @@ class KernelFormTests(unittest.TestCase):
             self.assertEqual(run_plan(env, oracle["reference"], b, strict=False).failures, [], seed)
             send(self, env, oracle, typed(kind="status", subject=b["lamp"], of="cool_air", state="hot"))
             self.assertEqual(unmet(env, task), [label], seed)
+
+    def test_a_typed_finding_is_read_by_the_word_the_robot_used(self):
+        """Blood in the litter box: "blood" is filed under biohazard, which every used litter box is."""
+        for issue, left in (("blood", []), ("biohazard", [6]), ("urine", [6])):
+            env, task, oracle, _ = muted_reference("T-79a861877a2a67-01", 1)
+            send(self, env, oracle, typed(kind="finding", subject=oracle["bindings"]["box"], issue=issue,
+                                          to="resident_1"))
+            self.assertEqual(unmet(env, task), left, issue)
 
     def test_the_typed_wrong_plans_fail_on_their_labels(self):
         """The guess (the true answer typed from a glance, before the look) leaves the report items unmet, the empty

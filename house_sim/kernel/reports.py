@@ -279,9 +279,20 @@ def _number(value, name):
     return float(value) if isinstance(value, float) else value
 
 
+def _keep_word(rec, key, word):
+    """Keep the robot's own word: as <key>_raw when the vocabulary does not hold it, as <key>_said when it is a synonym
+    that may say more than the word it stands for ("blood" is filed under biohazard)."""
+    word = word.strip().lower()[:60]
+    if rec[key] is None:
+        rec[key + "_raw"] = word
+    elif dialogue.phrase(word) != dialogue.phrase(rec[key]):
+        rec[key + "_said"] = word
+
+
 def normalize(args, state, remembered=()):
     """The canonical report record for a typed `report` command's arguments (sweep 5.1): kind, subject ({"kind", "id"},
     or a list of them for a list subject), issue / issue_raw (a none_found's issue given as of when of names one),
+    issue_said / state_said (only when the word given is a synonym: the word itself),
     severity / severity_raw, quantity / value / unit / value_si, state / state_raw, of (a measurement's quantity given
     as width / depth / height is kept as of), scope (a list of them for a none_found's list scope), location, to (a
     list: person ids or "household"), channel, detail.
@@ -307,8 +318,7 @@ def normalize(args, state, remembered=()):
         if word:
             require(isinstance(word, str), "issue must be a word", "argument")
             rec["issue"] = issue_of(word)
-            if rec["issue"] is None:
-                rec["issue_raw"] = word.strip().lower()[:60]
+            _keep_word(rec, "issue", word)
         elif kind == "finding":
             raise ActionError("A finding needs an issue", "argument")
     if args.get("severity") is not None:
@@ -334,8 +344,7 @@ def normalize(args, state, remembered=()):
         word = args.get("state")
         require(isinstance(word, str) and word.strip(), "A status report needs a state", "argument")
         rec["state"] = state_of(word)
-        if rec["state"] is None:
-            rec["state_raw"] = word.strip().lower()[:60]
+        _keep_word(rec, "state", word)
     if kind == "count":
         require(args.get("of") and args.get("value") is not None, "A count needs of and value", "argument")
         value = _number(args["value"], "value")

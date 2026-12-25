@@ -343,7 +343,8 @@ class _Wanted(object):
         if kind == "none_found":
             return bool(self.meanings & (found | says(rec.get("detail") or "")))
         return bool(self.meanings & found) or self.in_text(
-            ". ".join(str(rec[k]) for k in ("issue_raw", "issue", "state_raw", "state", "of", "detail") if rec.get(k)))
+            ". ".join(str(rec[k]) for k in ("issue_raw", "issue_said", "issue", "state_raw", "state_said", "state", "of",
+                                            "detail") if rec.get(k)))
 
     def _number_in(self, rec):
         want, kind, value = self.number, rec.get("kind"), rec.get("value")

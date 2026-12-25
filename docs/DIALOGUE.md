@@ -308,7 +308,8 @@ each record of a list subject or list scope has its own number.
 scope):
 `{"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
 "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered": {pid: {"t", "heard", ...}},
-"detail"}` (`location`: the given room, else the subject's room when reported). The legacy store
+"detail"}` (`location`: the given room, else the subject's room when reported; `issue_said` / `state_said` are there
+only when the word given is a synonym, and hold that word: "blood" is filed under `biohazard`). The legacy store
 `reports.<target>.<field>` is untouched by typed reports and legacy reports are not copied into report_log (that
 would change every legacy spec's state); the evaluator helpers read both, the legacy ones as `{"kind": "field",
 "subject", "field", "value", "to"}`. A typed report leaves `target` and `field` None; the domains' report hooks
