@@ -487,11 +487,17 @@ class Measuring(unittest.TestCase):
                 {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}}])
             r.skill("fetch", obj=b["spoon" if action == "plate" else "flour"])
             r.skill("approach", target=b["bowl"])
-            r.do(action, target=b["flour"], destination=b["bowl"], **kw)
+            r.do(action, target=b["flour"], **dict({"into": [b["bowl"]]} if action == "portion" else {"destination": b["bowl"]}, **kw))
             return flour_in(env, b["bowl"]) / 125.0
         whole = 125.0 / 2270.0
-        for kw in ({"amount_g": 125.0}, {"fraction": whole}, {"action": "plate", "amount_g": 125.0}):
+        for kw in ({"amount_g": 125.0}, {"fraction": whole}, {"action": "plate", "amount_g": 125.0},
+                   {"action": "portion", "amount_g": 125.0}):
             self.assertTrue(0.09 < abs(pour(**kw) - 1.0) < 0.21, kw)
+        env, b, r = scene([{"op": "spawn", "var": "salt", "type": "salt_shaker", "on": "{counter}"},
+                           {"op": "spawn", "var": "meat", "type": "chicken_breast", "on": "{counter}"}])
+        r.skill("fetch", obj=b["salt"])
+        r.do("season", target=b["meat"], seasoning=b["salt"], amount_g=5.0)
+        self.assertTrue(0.09 < abs(food(env, b["meat"])["seasoned"]["salt"] / 5.0 - 1.0) < 0.21)
         for action in ("transfer", "plate"):
             self.assertAlmostEqual(pour(measured=True, action=action, amount_g=125.0), 1.0, delta=0.001)
 

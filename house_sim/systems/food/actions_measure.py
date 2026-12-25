@@ -457,7 +457,6 @@ def transfer(ctx):
             M.contact(w, tool_id, fid, 0.5)
         M.contact(w, tool_id, new, 0.5)
     M.contact(w, dest, new, 0.4)
-    M.share_surface(w, new, dest)
     if pf.get("phase") not in ("liquid", "powder", "granular") and not tool_id:
         C.touch_food(ctx, new, 0.4)
     if not ctx.args["careful"] and pf.get("phase") in ("liquid", "paste") and drec.get("lid"):
@@ -518,6 +517,8 @@ def portion(ctx):
             dev = 0.015 * (1 if i % 2 == 0 else -1)
         else:
             dev = 0.3 * (1.0 - 2.0 * i / max(1, n - 1)) if n > 1 else 0.0
+            if ctx.args.get("amount_g") and abs(dev) < 0.1:         # a stated amount is never hit by eye
+                dev = _by_eye(ctx, (src_vessel, into[i])) - 1.0
         shares.append(each * (1.0 + dev))
     if not ctx.args.get("amount_g"):
         if method == "scale":
@@ -626,7 +627,8 @@ def plate(ctx):
     else:
         C.touch_food(ctx, new, 0.4)
     M.contact(w, dest, new, 0.3)
-    M.share_surface(w, new, dest)
+    if top:
+        M.contact(w, top, new, 0.3)
     if not ctx.args["careful"] and M.food(w.ent(new)).get("phase") in ("liquid", "paste"):
         from ..core import add_soil
         add_soil(w, dest, "food", 0.2)

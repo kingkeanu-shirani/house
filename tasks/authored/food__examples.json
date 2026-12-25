@@ -4808,10 +4808,6 @@
      "target": "{new_toms}"
     },
     {
-     "do": "inspect",
-     "target": "{new_toms}"
-    },
-    {
      "skill": "put",
      "obj": "{new_beans}",
      "dest": "{pantry}",

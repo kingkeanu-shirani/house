@@ -632,6 +632,15 @@ class CountsAndPieces(unittest.TestCase):
             return ent(env, rte).get("contamination", {}).get("raw_meat", 0.0)
         self.assertGreaterEqual(beside("board"), 0.05)
         self.assertGreaterEqual(beside("board", "chicken_breast", "cucumber"), 0.05)
+        for action, args in (("portion", {"into": ["{plate}"]}), ("transfer", {"destination": "{plate}"}),
+                             ("plate", {"destination": "{plate}"}), ("plate", {"destination": "{plate}", "on_top_of": "{x}"})):
+            env, b, r = scene([spawn("plate", "dinner_plate", on("counter")), spawn("x", "cucumber", on("plate")),
+                               spawn("y", "chicken_breast", on("counter")), spawn("spoon", "serving_spoon", on("counter"))])
+            r.skill("fetch", obj=b["spoon"])
+            r.skill("approach", target=b["y"])
+            args = {k: [b["plate"]] if k == "into" else b[v.strip("{}")] for k, v in args.items()}
+            r.do(action, target=b["y"], **args)
+            self.assertGreaterEqual(ent(env, b["x"]).get("contamination", {}).get("raw_meat", 0.0), 0.05, (action, args))
         self.assertLess(beside("counter"), 0.05)                                # a counter has room between them
         self.assertLess(beside("board", second="bell_pepper"), 0.05)
 

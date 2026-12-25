@@ -649,6 +649,7 @@ def create_from_record(w, rec, location, relation="in", stem=None, eid=None):
         place_new(w, eid, location, relation)
     else:
         conform_to_vessel(w, eid)
+    share_surface(w, eid, location)
     return eid
 
 

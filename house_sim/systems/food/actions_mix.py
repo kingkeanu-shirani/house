@@ -6,7 +6,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import thermal
 from ..core import add_soil, clear_contents_from, mark_contents_from
-from .actions_measure import _source_food
+from .actions_measure import _by_eye, _source_food
 from . import common as C
 from . import data as D
 from . import mixing as X
@@ -836,6 +836,8 @@ def season(ctx):
         grams = 0.04 * int(ctx.args["turns"])
     elif ctx.args.get("pinches"):
         grams = PINCH_G.get(k, 0.3) * int(ctx.args["pinches"])
+    else:
+        grams *= _by_eye(ctx, (sid, tid))
     require(grams > 0, "Say how much (shakes, turns, pinches, amount_g or a measuring spoon)", "argument")
     if srec.get("_loose_lid") and not spoon:
         dumped = min(M.qty(srec), max(15.0, 0.3 * M.qty(srec)))
