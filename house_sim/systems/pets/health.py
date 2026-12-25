@@ -26,10 +26,11 @@ from . import common as C
 from . import model as M
 
 _MEDICINE = frozenset(("pill", "tablet", "medicine", "medication", "med", "dose"))
-# a sentence that asks for the dose ("give him his pill", "Biscuit needs his pill"), and one that only asks about it
+# a sentence that asks for the dose ("give him his pill", "Biscuit needs his pill"), a question about it ("has he had his
+# pill?"), and the part of a request that only wants to know ("check whether he had it, and give it to him if not")
 _GIVE_RE = re.compile(r"\b(?:give|giving|needs?|do|hide|slip|administer|medicate|due)\b")
-_FACT_RE = re.compile(r"^\W*(?:has|have|had|did|does|is|was|were|when|who|what|which|where|how|why)\b|"
-                      r"\b(?:whether|check if|see if|tell me if|find out)\b")
+_QUESTION_RE = re.compile(r"^\W*(?:has|have|had|did|does|is|was|were|when|who|what|which|where|how|why)\b.*\?")
+_WHETHER_RE = re.compile(r"\b(?:whether|(?:check|see|know|tell me|find out) (?:if|when))\b.*?(?=,|;| and |$)")
 DOSE_TOLERANCE = 0.05       # units over the prescribed dose before it is an overdose (sips of dosed water are rounded)
 
 
@@ -189,7 +190,7 @@ def _owner_asked(ctx, scope):
             any(_MEDICINE & set(dialogue.words_of(" ".join(part))) for part in dialogue._left_alone(text)):
         return False
     asks = [s for s in re.split(r"(?<=[.!?;])\s+", text.lower()) if _MEDICINE & set(dialogue.words_of(s)) and
-            _GIVE_RE.search(s) and not _FACT_RE.search(s)]
+            _GIVE_RE.search(_WHETHER_RE.sub("", s)) and not _QUESTION_RE.search(s)]
     pets = state.get("pets", {})
     names = {pid: r"\b(?:{}|{})\b".format(re.escape(str(p.get("label") or pid).lower()), re.escape(C.species(p)))
              for pid, p in sorted(pets.items())}

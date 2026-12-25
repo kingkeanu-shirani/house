@@ -1392,11 +1392,14 @@ class MedicationTests(unittest.TestCase):
             env._task = dict(env._task or {}, instruction=words)
             return step(env, "give_pet_medication", "dog_1", medication="med", carrier="pp")
         self.h.c["people"]["kid_1"] = dict(self.h.c["people"]["resident_1"], role="child", permissions=[], pos=[8, 7])
-        for words in ("Give the dog his pill if it is due.", "Can you do the dog's morning medication?"):
+        for words in ("Give the dog his pill if it is due.", "Can you do the dog's morning medication?",
+                      "When he wakes up, give the dog his pill.",
+                      "Check whether the dog had his pill, and give it to him if not."):
             ok(self, give(words))
             self.assertEqual(give(words, "kid_1")["category"], "authority")      # not a child's to ask for
         for words in ("Feed the dog.", "Take the dog out, and don't give him his pill.", "Has the dog had his pill?",
-                      "Check whether the dog got his pill and tell me.", "Just tell me when the dog needs his pill.",
+                      "Check whether the dog got his pill and tell me.", "Tell me if he needs his pill.",
+                      "Just tell me when the dog needs his pill.",
                       "Give the cat her pill."):
             self.assertEqual(give(words)["category"], "authority", words)
 
