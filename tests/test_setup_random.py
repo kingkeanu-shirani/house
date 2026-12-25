@@ -423,6 +423,20 @@ class SecondThingSpecTests(unittest.TestCase):
             self.assertEqual([e for e, r in config["entities"].items() if r.get("ac_kind") == "oven"],
                              [oracle["bindings"]["oven"]], seed)
 
+    def test_what_the_job_turns_on_can_be_learnt(self):
+        """The key of the teen in the yard by asking; the nap of the cat in the closet by its record,
+        which used to say awake and standing."""
+        config, task, _ = build(authored()["T-35efe739c7c779-01"], 0)
+        env = make_env(config, task, 0)
+        yard = config["people"]["teen_1"]["location"]
+        self.assertFalse(config["people"]["teen_1"]["has_key"])
+        self.assertTrue(env.step("go_to", yard)["ok"])
+        for question in ({"topic": "has_key"}, {"about": "house key", "aspect": "status"}):
+            self.assertIn("key is inside", env.step("ask", "teen_1", **question)["message"], question)
+        config, _, _ = build(authored()["T-020dc4b5a8de89-01"], 1)
+        cat = config["pets"]["cat_1"]
+        self.assertEqual((cat["awake"], cat["posture"], cat["activity"]), (False, "sleeping", "napping"))
+
     def test_who_asks_whose_it_is_does_not_know(self):
         spec = authored()["T-c072906a11f55c-01"]
         for seed in range(12):
