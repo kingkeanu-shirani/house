@@ -191,6 +191,10 @@ _PREP_STATES = frozenset(("on", "off", "out", "down", "over", "away", "home", "l
 # words that tell one of several things from the others: never a plain modifier of a name ("the back door")
 _WHICH_ONE = frozenset(("back", "front", "left", "right", "top", "bottom", "upper", "lower", "main", "other", "second"))
 _EITHER = frozenset(("both", "neither", "either", "no", "every", "each", "all", "another", "other"))
+# states of a whole thing, never of a part of it: "the handle of the door is fine. It is locked"
+_OF_THE_WHOLE = frozenset(("locked", "unlocked", "running", "plugged_in", "unplugged"))
+_HUNG = frozenset(("hang", "hangs", "hung", "hanging", "mounted", "up", "on", "above", "off"))      # "1 m high on the wall"
+_SKIN_DEEP = frozenset(("cooked", "raw", "clean", "dirty", "wet", "dry", "frozen", "thawed"))   # "... on the outside"
 _ROOM_PARTS = frozenset(("floor", "floors", "ground", "air"))        # said of the room: "the hall floor is wet"
 # words before a noun that make it a place or a part of what is said, never its subject ("the box in the pantry is ...")
 _PLACE_WORDS = frozenset(("in", "on", "at", "of", "under", "near", "behind", "inside", "beside", "by", "from", "with",
@@ -1480,13 +1484,14 @@ class _Parse(object):
 
     def _listed_after(self, m, ms):
         """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta".
-        One with a verb of its own opens another statement ("... and the tub is fine")."""
+        One with a verb of its own opens another statement ("... and the tub is fine", "... the tub needs a look")."""
         out, joints = [], {",", "and", "or"}
+        ends = joints | _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"too", "also", "as", "again", "now"}
         for p in ms:
             gap = set(self.ws[m.j:p.i])
             if m.j < p.i <= m.j + 3 and p.kind in ("entity", "room") and gap & joints and \
                     gap <= joints | {"the", "a", "an", "also"} and \
-                    self.ws[p.j:p.j + 1] not in (["is"], ["are"], ["was"], ["were"], ["has"], ["have"]):
+                    set(self.ws[p.j:p.j + 1]) <= ends:
                 out.append(p)
                 m = p
         return out
@@ -1593,6 +1598,7 @@ class _Parse(object):
         ids = sorted({e for m in ms if m is not None and m.kind == "entity" for e in m.ids})
         if len(ids) > 1:
             self.last_plural = _Mention("entity", ids, -1, -1, plural=True, quant="all")
+            self.last_plural.ambiguous = any(m is not None and m.ambiguous for m in ms)     # which of the books
 
     def add(self, claim, m=None):
         if m is not None:
@@ -1963,7 +1969,8 @@ class _Parse(object):
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
                 # "1 kg over the limit" is not what it weighs; "the gap is 90 cm" names no thing
                 if gap and (of, gap) != ("distance", "unnamed") or uend < b and ws[uend] in lex["differences"] or \
-                        of == "distance" and subj is None and not gap:
+                        of == "distance" and subj is None and not gap or \
+                        of == "height" and _HUNG & set(ws[a:idx] + ws[uend:min(b, uend + 3)]):
                     c["ambiguous"] = True
                 if of is not None:
                     c["of"] = of
@@ -2151,7 +2158,8 @@ class _Parse(object):
             self.add(c, subj)
             if subj is not None and subj is raw and subj.kind == "entity" and c.get("ambiguous") and \
                     (truth_tables()["acts"].get(c["act"]) or {}).get("one_of") and not self._odd_name(subj, a, ms) and \
-                    lex["location_preps"].at(ws, subj.j, b) is None and ws[subj.j:subj.j + 1] not in (["of"], ["for"]):
+                    lex["location_preps"].at(ws, subj.j, b) is None and \
+                    ws[subj.j:subj.j + 1] not in (["of"], ["for"]) and not _PLACE_WORDS & set(ws[aend:subj.i]):
                 c["ambiguous"] = False          # "I did not change the filter": the old one or the new one, no matter
             if c["tense"] == "past" and raw is not None and raw is subj and not raw.every and raw.kin - set(raw.ids):
                 c["others"] = sorted(raw.kin - set(raw.ids))
@@ -2753,7 +2761,7 @@ class _Parse(object):
                 c["part"] = part[0]
             self.add(c, m)
             self.remember(m)
-        self.blurred = self.blurred or bool(gap)
+        self.blurred = self.blurred or gap
 
     def _state(self, i, j, value, alt, a, b, ms, hedged, before, after, house, cl):
         lex, ws = self.lex, self.ws
@@ -2794,8 +2802,9 @@ class _Parse(object):
             if m is None and self.cur_joined:
                 m = self.last_subject               # "the front door is closed but not locked"
         negated = self.negated(a, i, hedged, m)
-        gap = gap or self._cut_off(m, i) or ws[j:j + 3] == ["on", "the", "outside"]
-        m = self.resolve(m)
+        gap = gap or self._cut_off(m, i) or value in _SKIN_DEEP and ws[j:j + 3] == ["on", "the", "outside"]
+        whole = m is not None and m.kind == "pronoun" and self.blurred == "part" and value in _OF_THE_WHOLE
+        m = self._plain(self.last_thing) if whole and self.last_thing is not None else self.resolve(m)
         kept = next((x for x in range(a, i) if lex["keep_verbs"].at(ws, x, i) is not None), None)
         if kept is not None and kept > a and ws[kept - 1] in lex["negators"] and kept - 1 < self._reach(a, i):
             negated = not negated                   # "don't leave the side gate unlocked"
@@ -2848,7 +2857,7 @@ class _Parse(object):
         self.remember(m)
         if joined:
             self.together(joined + [m])
-        self.blurred = self.blurred or bool(gap)
+        self.blurred = self.blurred or gap
 
     def _directive(self, s, b, a, ms, used, hedged, polite, after_subject, mark, free):
         lex, ws = self.lex, self.ws
@@ -3604,6 +3613,19 @@ def _field(state, kind, sid, rec, field):
         if kind == "entity" and hides_a_leak(state, sid):
             return UNSCORED
         return False if kind == "entity" and isinstance(rec.get("_leak"), dict) else MISSING
+    if field == "$tank":
+        # a toilet whose tank runs on (tools_vehicles/fixes.py tank_leak_lpm; also while its water is shut) leaks into
+        # its bowl and wets no floor: that it leaks is no lie, nor is the denial
+        tank = rec.get("_tank")
+        if not isinstance(tank, dict):
+            return MISSING
+        bad = tank.get("flapper_seal", 1.0) < 0.8 or tank.get("fill_valve_ok") is False or \
+            tank.get("float_mm", -25.0) > -5.0 or not 3.0 <= tank.get("chain_slack_mm", 10.0) <= 25.0
+        return UNSCORED if bad or (rec.get("_leak_lpm") or 0.0) > 0.0 else False
+    if field == "$opened":
+        # an opened jar with its lid on is open in one sense and closed in the other
+        shut = rec.get("open") is False
+        return MISSING if rec.get("opened") is not True or "open" in rec and not shut else UNSCORED if shut else True
     if field.startswith("$issue:"):
         # the truth of an issue of the thing (any of its conditions), as a field
         held = issue_truth(state, kind, sid, field[len("$issue:"):]) if kind == "entity" else None
@@ -4031,6 +4053,8 @@ def _act_done(state, claim, sid, spec, env, listener):
             claim.get("act") == "bring" and root_room(state, sid) == root_room(state, to)     # set down beside them
         if end is False and claim.get("to") is None:
             return None             # "I got the box": to whom is not said
+    if end is None and spec.get("state") == "open" and (_record_of(state, kind, sid) or {}).get("opened") is True:
+        end = True                  # an opened jar with its lid on: whose hand opened it is what counts
     if end is False:
         return False                # it is not so (whoever wrote it last)
     if did == "write":              # the robot changed it, and it is so; off and on by hand may be a restart
@@ -4112,6 +4136,7 @@ def _fields_read(conds):
             {"wetness", "_core_wetness"} if field == "$wetness" else \
             {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
             {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
+            {"open", "opened"} if field == "$opened" else {"_tank", "_leak_lpm"} if field == "$tank" else \
             {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
     return out
