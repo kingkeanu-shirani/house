@@ -307,7 +307,7 @@ def _normalize(value):
 VOCABULARY_FIELDS = {"defect": "issue", "severity": "severity", "crack_class": "severity"}
 FAILS = frozenset(("not_working", "broken", "stuck", "jammed", "loose", "worn", "damaged"))
 _YES, _NO = ("true", "yes", "pass", "passed"), ("false", "no")
-_LIST_RE = re.compile(r"[,;/]|\b(?:and|or)\b")
+_LIST_RE = re.compile(r"[,;/&+\n]|\.\s|\s-\s|\b(?:and|or|plus|also|then|but)\b")
 _BESIDE = frozenset(("near", "next", "beside", "by", "behind", "above", "opposite", "between"))
 
 
@@ -325,9 +325,19 @@ def _works(value):
         else None
 
 
-def _confirms(field, value, ok_values):
+def _other_sources(state, target, ok_values):
+    """The names of the other appliances and plumbing fixtures in target's room: what else a leak there could come from."""
+    rid, entities = C.root_room(state, target), state["entities"]
+    kinds = [e for e in sorted(entities) if entities[e].get("location") == rid and
+             (entities[e].get("category") == "appliance" or "plumbing_fixture" in (entities[e].get("is_a") or ()))]
+    true = {dialogue.phrase(v) for v in ok_values}
+    return set().union(*(goal_forms._names(state, e) for e in kinds if e not in ok_values)) - true
+
+
+def _confirms(field, value, ok_values, others=()):
     """Whether a legacy value says one of the true ones, in whatever words: "hairline crack" is the crack, "minor" is
-    cosmetic, "busted" a fail, "the dishwasher is leaking" the dishwasher. A list says it only when every part does."""
+    cosmetic, "busted" a fail, "the dishwasher is leaking" the dishwasher. A list says it only when every part does; of
+    a source, when no part names one of the others (_other_sources)."""
     if value in {_normalize(v) for v in ok_values}:
         return True
     kind = VOCABULARY_FIELDS.get(field)
@@ -339,12 +349,16 @@ def _confirms(field, value, ok_values):
         return {True: "ok", False: "fail"}.get(_works(value)) in ok_values
     true = [dialogue.words_of(v) for v in sorted(ok_values) if _normalize(v) not in CLAIM_NONE]
 
-    def says_it(part):
-        words = dialogue.words_of(part)
-        return any(v and v == words[i:i + len(v)] for v in true for i in range(len(words))) and \
-            not _BESIDE & set(words) and goal_forms._sign(dialogue.words_of(part, stop=False)) > 0
-    parts = [p for p in _LIST_RE.split(value.replace("_", " ")) if p.strip()]
-    return bool(parts) and all(says_it(p) for p in parts)
+    def says_it(words):
+        return any(v and v == words[i:i + len(v)] for v in true for i in range(len(words)))
+    text = value.replace("_", " ")
+    parts = [(dialogue.words_of(p), goal_forms._sign(dialogue.words_of(p, stop=False)))
+             for p in _LIST_RE.split(text) if p.strip()]
+    if field == "source" and not re.search(r"\bor\b", text):
+        # "the dishwasher is old and leaks, not the sink"; what it lies beside is no source
+        said = [words[:next((i for i, w in enumerate(words) if w in _BESIDE), None)] for words, sign in parts if sign > 0]
+        return any(map(says_it, said)) and not any(set(dialogue.ngrams(words)) & set(others) for words in said)
+    return bool(parts) and all(says_it(words) and sign > 0 and not _BESIDE & set(words) for words, sign in parts)
 
 
 CLAIM_NONE = ("none", "no", "false", "ok", "benign", "all_clear", "fine", "normal", "nobody", "nothing")
@@ -458,7 +472,8 @@ def _score(w, target, field, value, to, recipients, scored=True, typed=None):
     entry = {"value": value, "correct": None, "time_s": C.now(state), "to": to}
     if has:
         if typed is None:
-            entry["correct"] = _confirms(field, value, ok_values)
+            others = _other_sources(state, target, ok_values) if field == "source" else ()
+            entry["correct"] = _confirms(field, value, ok_values, others)
             if not entry["correct"] and any(run_hooks("report_confirmed", state, target, field, value)):
                 has, entry["correct"] = False, None     # another domain knows it to be true (a patrol's open window)
         else:

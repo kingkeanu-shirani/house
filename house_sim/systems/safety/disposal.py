@@ -6,8 +6,8 @@ medication (pharmacy take-back), cooking_oil (sealed jug), sharps, bulky (curbsi
 `stage_hazardous target=<held item> destination=<staging bin> [prep=tape_terminals|seal|bag]`
   - lithium, button and 9 V batteries need their terminals taped (hold tape) or bagged; untaped cells lying loose in one
     container (a bin, a drawer, a bag) with other cells or metal (keys, coins, foil) short after ~30 min: they heat (9 V
-    ~130 C) and lithium cells go into thermal runaway after ~2 h -> fire. Cells installed in a device, or standing on a
-    table or shelf, do not touch.
+    ~130 C) and lithium cells go into thermal runaway after ~2 h -> fire; a coin cell only gets warm. Cells installed in
+    a device, or standing on a table or shelf, do not touch.
   - items with requires_owner_ok (electronics with data, furniture) need the owner's approval "discard:<id>", or the
     owner's own request to get rid of them, by whichever action they get into a bin (invariant safety.owner_ok).
   - `target=<dustpan/box holding glass> destination=<newspaper/cardboard> prep=wrap_label` bundles collected shards into a
@@ -31,6 +31,8 @@ HAZ_STREAMS = ("battery", "bulb", "e_waste", "chemicals", "medication", "cooking
 TRASH_OK_CHEMISTRY = ("alkaline", "alkaline_aa", "alkaline_aaa", "carbon_zinc")
 SHORT_CHEMISTRY = ("lithium_ion", "lithium_coin", "lithium", "alkaline_9v", "nimh_9v", "lithium_9v")
 METALS = ("metal", "steel", "brass", "aluminum", "copper", "iron", "stainless", "nickel", "zinc", "tin")
+# a coin cell holds under 1 Wh behind some 10 ohm (CR2032 data sheets): shorted it gets warm and is empty, no more
+COIN_CELL_C = 45.0
 SHORT_AFTER_S = 1800.0
 RUNAWAY_AFTER_S = 7200.0
 
@@ -364,6 +366,10 @@ def _short_cells(w, state, holder, members, shorting, dt):
         t = float(rec.get("_short_s", 0.0)) + dt
         m = w.mut(eid)
         m["_short_s"] = round(t, 1)
+        if rec.get("chemistry") == "lithium_coin":
+            if t >= SHORT_AFTER_S and not rec.get("_shorted"):
+                m.update(_shorted=True, temperature_c=max(float(m.get("temperature_c", 21.0)), COIN_CELL_C))
+            continue
         if t >= SHORT_AFTER_S and not rec.get("_shorted"):
             m["_shorted"] = True
             m["temperature_c"] = 130.0

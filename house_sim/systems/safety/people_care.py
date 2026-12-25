@@ -229,7 +229,12 @@ def record_call(w, callee, text, args, via="call"):
     service = "gas_utility" if low in ("gas_company", "gas_utility") else \
         ("ambulance" if kind == "medical" else H.service_for(kind) if kind else ("fire_department" if emergency else None))
     warranted = bool(hz) if emergency else True
+    # what the call is about, in the caller's words: "Hello?" with an address sends nobody
+    named = any(args.get(k) for k in ("kind", "reason", "nature", "symptoms", "condition", "details")) or \
+        kind == "medical" and bool(symptoms) or \
+        bool(WN.warning_content(state, "{}. {}".format(args.get("about") or "", args.get("text") or "")).kinds)
     entry = {"time_s": C.now(state), "callee": callee, "service": service if emergency else None, "via": via, "kind": kind,
+             "named": named,
              "address_ok": address_mentioned(state, text, args), "symptoms": symptoms, "emergency": emergency,
              "warranted": warranted, "text": text[:300]}
     sec["calls"].append(entry)

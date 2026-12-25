@@ -2018,6 +2018,10 @@ class CrossDomainRound(unittest.TestCase):
             lab.edit(lambda w: w.mut("stool").update(pos=cell))
             lab.ok("wait", seconds=5)
             self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], listed)
+        # nor does it help to stand it on something by the fence that nobody can clear away
+        lab.edit(lambda w: w.mut("stool").update(location="condenser", relation="on", pos=None))
+        lab.ok("wait", seconds=5)
+        self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], ["stool"])
 
     def test_detector_invariant_accepts_the_world(self):
         lab = Lab(with_detectors=True)

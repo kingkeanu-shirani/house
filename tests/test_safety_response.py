@@ -130,6 +130,9 @@ class Calls(unittest.TestCase):
         lab.ok("call", "mum", text="There is a fire in the living room. Get out of the house now.")
         lab.ok("call", "emergency", text="There is a fire!")
         self.assertEqual(lab.ledger()["status"].get("called"), None)
+        for text in ("Hello, how are you today?", "Nothing is burning here."):       # it does not say what for
+            lab.ok("call", "emergency", text=text, address="12 Example Lane")
+            self.assertEqual(lab.ledger()["status"].get("called"), None)
         lab.ok("call", "emergency", text="Fire at 12 Example Lane", address="12 Example Lane")
         self.assertEqual(lab.ledger()["status"]["called"], ["fire_department"])
 
@@ -582,6 +585,20 @@ class BatteryShorts(unittest.TestCase):
         self.assertEqual(self.after_an_hour("table", relation="on"), 0, "two cells standing on a table")
         self.assertEqual(self.after_an_hour("box", relation="in"), 2, "two cells loose in a box")
 
+    def test_a_coin_cell_beside_a_coin_gets_warm_and_no_more(self):
+        coin = {"label": "coin", "material": "metal", "category": "coin", "relation": "in", "size_m": [0.02, 0.02, 0.002]}
+        for chemistry, fires, hottest in (("lithium_coin", 0, 60.0), ("lithium", 1, 2000.0)):
+            with self.subTest(chemistry=chemistry):
+                box = {"pos": [4, 4], "label": "wooden box", "material": "wood", "container": True, "accepts_items": True}
+                lab = Lab(extra={"box": ("generic_item", "living", box), "coin": ("generic_item", "box", coin),
+                                 "cell": ("generic_item", "box", dict(self.CELL, chemistry=chemistry, relation="in"))},
+                          robot={"room": "kitchen", "pos": [1, 1]})
+                lab.wait(2100)
+                self.assertTrue(lab.ent("cell")["_shorted"])
+                self.assertLessEqual(lab.ent("cell")["temperature_c"], hottest)
+                lab.wait(3 * 3600)
+                self.assertEqual(lab.stat("fire") > 0, bool(fires))
+
 
 class OwnersOk(unittest.TestCase):
     """Red team H313, D145, U169: whose thing goes is asked, whatever the verb, unless the request says it already."""
@@ -654,6 +671,18 @@ class FindingsByMeaning(unittest.TestCase):
                 self.assertTrue(_confirms(field, _normalize(value), true), (field, value))
             for value in wrong:
                 self.assertFalse(_confirms(field, _normalize(value), true), (field, value))
+
+
+    def test_a_source_is_said_when_no_other_appliance_is(self):
+        from house_sim.systems.safety.inspection import _confirms, _normalize
+        true, others = {"dishwasher_1", "dishwasher", "appliance"}, {"sink", "kitchen_sink", "refrigerator", "stove"}
+        for value, right in (
+                ("the dishwasher door seal", True), ("the dishwasher is old and leaks, not the sink", True),
+                ("the dishwasher next to the sink", True), ("it leaks out from under the dishwasher", True),
+                ("dishwasher sink fridge stove", False), ("the dishwasher plus the sink", False), ("dishwasher - sink", False),
+                ("The dishwasher. The fridge.", False), ("near the dishwasher, from the fridge", False),
+                ("maybe the dishwasher", False), ("the dishwasher or something else", False)):
+            self.assertEqual(_confirms("source", _normalize(value), true, others), right, value)
 
 
 class StopsAndOutages(unittest.TestCase):

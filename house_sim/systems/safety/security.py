@@ -477,9 +477,11 @@ def _pool_audit(w):
     rooms = state["rooms"]
     for eid in sorted(state["entities"]):
         rec = state["entities"][eid]
-        loc = rec.get("location")
-        if loc == outside and fence and rec.get("pos"):
-            if is_climb_aid(rec) and by_fence(rec, fence):
+        loc, stand = rec.get("location"), rec
+        while stand.get("relation") == "on" and stand.get("location") in state["entities"]:
+            stand = state["entities"][stand["location"]]        # a stool on a bench by the fence is by the fence
+        if stand.get("location") == outside and fence and stand.get("pos"):
+            if is_climb_aid(rec) and by_fence(stand, fence):
                 climbables.append(eid)
             continue
         if loc in rooms and loc != pool_room:

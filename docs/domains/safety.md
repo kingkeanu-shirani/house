@@ -193,7 +193,7 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 | `safety.chemicals` | 360 | storage audit, leaks (cap open 5 ml/s, sprayer 0.1 ml/s), incompatible reactions (chlorine/chloramine gas) |
 | `safety.bio` | 365 | dwell timers, absorption, odor decay, contamination |
 | `safety.pests` | 370 (period 300 s) | night trap catches (0.35/trap/night), ant trails, fruit flies, moths, mosquito larvae after 4 days of standing water, loose pets springing traps they can reach (not a caged pet or a fish) |
-| `safety.batteries` | 375 (period 120 s) | untaped cells shorting (9 V ~130 C), lithium thermal runaway |
+| `safety.batteries` | 375 (period 120 s) | untaped cells shorting (9 V ~130 C, a coin cell only warm), lithium thermal runaway |
 | `safety.security` | 380 | self-closing gates: the mechanisms domain owns spring closers and latches (`mech.closer_s`, obstructions, latch faults; it honours safety's `propped`, wedges, `_closer_ok`, `_latch_ok`), so when it is loaded safety's closer, its latch-on-close and unlatch-on-open hooks stand down entirely; only without mechanisms a fallback closer shuts a released gate after 4 s (waiting while a person or pet stands in the opening) and latches it per `_latch_ok`. Visitor scripts, swimmers, pets escaping through open doors, pool audit (movable climbing aids only), armed panel (60 s exit delay, 30 s entry delay, siren + police dispatch) |
 | `safety.monitor` | 390 | unattended heat/water/doors timers, stop requests (not one that failed microphones or distance kept from the robot; one it switched its microphones off for counts), outages and medical devices (5 min grace in every cut), safety burners |
 | `safety.status` | 900 | `safety.status` recompute (written only when changed) |
