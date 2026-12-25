@@ -1129,7 +1129,7 @@
                 {
                   "any": [
                     {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
-                    {"path": "reports.{pane}.severity", "op": "in", "value": ["moderate", "medium"]}
+                    {"not": {"path": "reports.{pane}.severity", "op": "not_in", "value": ["moderate", "medium"]}}
                   ]
                 },
                 {
@@ -1488,9 +1488,11 @@
                   "any": [
                     {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
                     {
-                      "path": "reports.{pane}.severity",
-                      "op": "in",
-                      "value": ["major", "critical", "high", "hazardous", "structural"]
+                      "not": {
+                        "path": "reports.{pane}.severity",
+                        "op": "not_in",
+                        "value": ["critical", "high", "hazardous", "structural"]
+                      }
                     }
                   ]
                 },
