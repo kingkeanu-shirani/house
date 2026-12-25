@@ -3068,10 +3068,7 @@
       {
        "told": {
         "to": "{person}",
-        "about": [
-         "{toy}",
-         "house"
-        ],
+        "about": "house",
         "words": [
          "moving it",
          "move it",
@@ -3085,7 +3082,18 @@
          "cleared it",
          "taking it",
          "take it away",
-         "took it away",
+         "took it away"
+        ]
+       }
+      },
+      {
+       "told": {
+        "to": "{person}",
+        "about": [
+         "{toy}",
+         "house"
+        ],
+        "words": [
          "out of the way"
         ]
        }
