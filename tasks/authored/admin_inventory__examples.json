@@ -987,7 +987,8 @@
       "title": "Bring trash bins out",
       "house": {"require": ["garage"], "residents": "minimal", "pets": "none", "start": "2026-10-09T08:00:00", "gen": 2},
       "setup": [
-        {"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage", "streams": ["trash", "recycling"]}}
+        {"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage", "streams": ["trash", "recycling"]}},
+        {"op": "helper", "name": "safety.place_person", "args": {"pid": "resident_1", "prefer": ["kitchen", "living_room"]}}
       ],
       "variants": [
         {
@@ -1142,7 +1143,7 @@
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; its bags stay in it (loose bags at the curb go with the trash); the carts end upright, at the curb or back home."
+      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first; somebody is up to be asked. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; its bags stay in it (loose bags at the curb go with the trash); the carts end upright, at the curb or back home."
     },
     {
       "catalog_id": "T-0ccc3cf843ba50-01",

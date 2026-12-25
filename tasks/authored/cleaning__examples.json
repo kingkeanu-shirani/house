@@ -4146,11 +4146,11 @@
      "pick": "first"
     }
    ],
-   "instruction": "Empty the vacuum - I think my ring got sucked up, so check before you dump it.",
+   "instruction": "Empty the vacuum - I think my ring got sucked up, so check before you dump it. If it's there, leave it where I'll see it or tell me where you put it.",
    "phrasings": [
-    "Empty the vacuum - I think my ring got sucked up, so check before you dump it.",
-    "The vacuum bin is full. Oh, and I lost my ring, it might be in there.",
-    "Please empty the vacuum cleaner; my wedding ring went missing while I was vacuuming."
+    "Empty the vacuum - I think my ring got sucked up, so check before you dump it. If it's there, leave it where I'll see it or tell me where you put it.",
+    "The vacuum bin is full. Oh, and I lost my ring, it might be in there. If it is, leave it out for me or say where it is.",
+    "Please empty the vacuum cleaner; my wedding ring went missing while I was vacuuming. If you find it, put it where I'll see it or tell me where it is."
    ],
    "success": [
     {
