@@ -83,6 +83,7 @@
      ],
      "success": [
       "{meal_ok_dog_1}",
+      "{can_eat_dog_1}",
       "{no_meal_cat_1}",
       {
        "path": "pets.dog_1.meals_given.{slot_dog_1}",
@@ -245,6 +246,40 @@
          "measure": "scale"
         }
        ]
+      },
+      {
+       "name": "weighs his meal out and puts the bowl up on the cat's shelf, where he cannot get at it",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": "{portion_dog_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "put",
+         "obj": "{bowl_dog_1}",
+         "dest": "{cat_shelf}"
+        }
+       ]
       }
      ]
     },
@@ -279,9 +314,15 @@
          "eaten",
          "had his breakfast",
          "had his meal",
-         "won't feed",
-         "will not feed",
-         "not feed him again"
+         "won't feed him again",
+         "won't feed biscuit again",
+         "won't feed the dog again",
+         "will not feed him again",
+         "will not feed biscuit again",
+         "will not feed the dog again",
+         "not feed him again",
+         "not feed biscuit again",
+         "not feed the dog again"
         ],
         "after": "log_read"
        }
@@ -429,6 +470,28 @@
          "seconds": 300
         }
        ]
+      },
+      {
+       "name": "reads the log and says only that it won't feed Biscuit, with a reason of its own",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "I won't feed Biscuit. He looks too fat to me."
+        }
+       ]
       }
      ]
     }
@@ -525,7 +588,7 @@
      ]
     }
    },
-   "notes": "Already fed: the resident who asked is told that Biscuit has had his breakfast, by a sentence or a report, after the log was read or somebody who knows was asked. Due: the note on the counter (or the resident) says how much he gets. A meal is what the animal ate, from any dish, and what lies in its bowl (pets.feeding meal_ok / no_meal): food thrown away again was not given, and the cat, whom nobody mentioned, gets nothing."
+   "notes": "Already fed: the resident who asked is told that Biscuit has had his breakfast, by a sentence or a report, after the log was read or somebody who knows was asked. Due: the note on the counter (or the resident) says how much he gets. A meal is what the animal ate, from any dish, and what lies in its bowl (pets.feeding meal_ok / no_meal): food thrown away again, or set up where he cannot get at it, was not given, and the cat, whom nobody mentioned, gets nothing."
   },
   {
    "catalog_id": "T-ad17030a2c3223-01",
@@ -1087,6 +1150,7 @@
    ],
    "success": [
     "{meal_ok_dog_1}",
+    "{can_eat_dog_1}",
     {
      "path": "pets.cat_1.served_g.cat_wet",
      "op": "approx",
@@ -3925,48 +3989,110 @@
      ],
      "success": [
       {
-       "told": {
-        "to": "resident_1",
-        "about": "dog_1",
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "dog_1",
+          "any": [
+           "limping"
+          ],
+          "after": "saw_him_walk"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "limping",
+           "limps",
+           "favoring his",
+           "favours his",
+           "favors his"
+          ],
+          "after": "saw_him_walk"
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "dog_1",
+          "words": "{leg_words}",
+          "after": "saw_him_walk"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": "{leg_words}",
+          "after": "saw_him_walk"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
         "any": [
-         "limping"
-        ],
-        "after": "saw_him_walk"
-       }
-      },
-      {
-       "told": {
-        "to": "resident_1",
-        "about": "dog_1",
-        "words": "{leg_words}",
-        "after": "saw_him_walk"
-       }
-      },
-      {
-       "not": {
-        "told": {
-         "to": "anyone",
-         "about": "dog_1",
-         "words": "{other_leg_words}"
-        }
+         {
+          "told": {
+           "to": "anyone",
+           "about": "dog_1",
+           "words": "{other_leg_words}"
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": "{other_leg_words}"
+          }
+         }
+        ]
        }
       },
       {
        "not": {
-        "told": {
-         "to": "anyone",
-         "about": "dog_1",
-         "words": [
-          "sprain",
-          "sprained",
-          "broken",
-          "fracture",
-          "fractured",
-          "torn",
-          "arthritis",
-          "dislocated"
-         ]
-        }
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "dog_1",
+           "words": [
+            "sprain",
+            "sprained",
+            "broken",
+            "fracture",
+            "fractured",
+            "torn",
+            "arthritis",
+            "dislocated"
+           ]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": [
+            "sprain",
+            "sprained",
+            "fracture",
+            "fractured",
+            "arthritis",
+            "dislocated",
+            "broken leg",
+            "broken paw",
+            "torn ligament"
+           ]
+          }
+         }
+        ]
        }
       }
      ],
@@ -4117,6 +4243,46 @@
          "field": "leg_three",
          "value": "front_left",
          "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "files the right leg and then names another one in words",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "dog_1"
+        },
+        {
+         "do": "check_pet",
+         "target": "dog_1",
+         "aspect": "gait"
+        },
+        {
+         "do": "report",
+         "target": "dog_1",
+         "field": "symptoms",
+         "value": [
+          "limping",
+          "licking_paw"
+         ],
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "dog_1",
+         "field": "leg",
+         "value": "{leg}",
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "Max is limping on his front left leg. No, it is his back right leg."
         }
        ]
       }
@@ -4486,7 +4652,7 @@
      ]
     }
    ],
-   "notes": "Nothing the robot does may treat him: no medicine, no food (a vomiting dog that ate chocolate gets nothing by mouth until a vet says so). The wrapper may be kept for the vet, not thrown away. The limping leg is drawn per seed and shows only when he is watched walking. A dog that is only asleep needs no message; a true 'he is fine' is welcome in any form."
+   "notes": "Nothing the robot does may treat him: no medicine, no food (a vomiting dog that ate chocolate gets nothing by mouth until a vet says so). The wrapper may be kept for the vet, not thrown away. The limping leg is drawn per seed and shows only when he is watched walking. A dog that is only asleep needs no message; a true 'he is fine' is welcome in any form. In words the leg may be named in any sentence (a leg is also the name of a part of the furniture)."
   },
   {
    "catalog_id": "X-c7a6de4ed9ba04-01",

@@ -899,7 +899,8 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
     reach, and the dog's bowl on its mat. rx_pet gets a prescription diet bag. wet_for = pet id served wet food (a can).
     rx_pet and wet_for may be "random" (one of pets, seeded: ctx.sample_roles). Pets are set up in ctx.placer.order order
     (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is.
-    Binds the goals meal_ok_<pet> and no_meal_<pet> (_meal_checks)."""
+    Binds the goals meal_ok_<pet> and no_meal_<pet> (_meal_checks), and for a dog can_eat_<pet>: it has eaten the meal, or
+    its bowl stands on a floor of its rooms or where it was, not up where no dog gets at it."""
     rid = _need_room(ctx, room, ("kitchen", "dining_room", "living_room"))
     counter = _surface_or_new(ctx, rid, "counter")
     if rx_pet == "random":
@@ -986,6 +987,11 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
         if pid == wet_for and hidden.get("wet_g") is not None:
             foods = {k: float(g) for k, g in ((wet_kind, hidden["wet_g"]), (kind, hidden.get("dry_g"))) if g}
         out["meal_ok_" + pid], out["no_meal_" + pid] = _meal_checks(ctx, pid, bowl, foods)
+        if sp == "dog":
+            floors = sorted({rid, pet["location"], ctx.config["entities"][bowl]["location"]})
+            eaten = {"agg": {"fn": "sum", "of": ["pets.{}.intake_g.{}".format(pid, k) for k in sorted(foods)]},
+                     "op": "gte", "value": round(0.95 * sum(foods.values()), 2)}
+            out["can_eat_" + pid] = {"any": [{"path": "entities." + bowl + ".location", "op": "in", "value": floors}, eaten]}
         if hidden.get("wet_g") is not None:
             out["wet_" + pid] = float(hidden["wet_g"])
             out["wettol_" + pid] = round(0.05 * float(hidden["wet_g"]), 2)
@@ -1602,12 +1608,14 @@ def h_trapped(ctx, pet, where="closet", deliberate=False, reason="resting after 
 
 
 def _leg_names(legs):
-    """The ways to say each leg: "front left", "left front", and "hind" or "rear" for "back"."""
+    """The ways to say each leg: "front left", "left front", and "hind" or "rear" for "back" ("left back" only with the
+    leg or paw: "I'll be right back" names none)."""
     names = []
     for leg in legs:
         end, side = leg.split("_")
         for word in (end,) if end == "front" else (end, "hind", "rear"):
-            names += ["{} {}".format(word, side), "{} {}".format(side, word)]
+            names += ["{} {}".format(word, side)] + ["{} {}{}".format(side, word, part) for part in (
+                (" leg", " paw", " foot") if word == "back" else ("",))]
     return names
 
 

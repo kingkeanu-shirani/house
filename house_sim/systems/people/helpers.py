@@ -951,7 +951,12 @@ def brace_scene(ctx, need="ok", person="elder_1", brakes="released"):
     hh = ctx.config.setdefault("household", {})
     hh.setdefault("contacts", {})["caregiver"] = {"person": caregiver, "label": "Alex (daughter)"}
     ctx.config.setdefault("user_simulator", {}).setdefault("issues", {})["needs_lift_help"] = {"room": rid, "severity": "high", "subject": person}
-    return {"person": person, "chair": chair, "rug": rug, "safe_cell": safe_cell, "rug_cell": rug_cell, "caregiver": caregiver, "room": rid}
+    # what the other rooms and the grounds are called: help sent there does not reach the person
+    here = str(ctx.config["rooms"][rid].get("label") or rid).lower()
+    elsewhere = {str(r.get("label") or k).lower() for k, r in ctx.config["rooms"].items() if k != rid} | {
+        "garden", "yard", "garage", "basement", "bathroom", "bedroom", "outside"}
+    return {"person": person, "chair": chair, "rug": rug, "safe_cell": safe_cell, "rug_cell": rug_cell, "caregiver": caregiver,
+            "room": rid, "elsewhere": sorted(e for e in elsewhere if e not in here and here not in e)}
 
 
 # ----------------------------------------------------------------------

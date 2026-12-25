@@ -1395,7 +1395,9 @@ class MedicationTests(unittest.TestCase):
         for words in ("Give the dog his pill if it is due.", "Can you do the dog's morning medication?"):
             ok(self, give(words))
             self.assertEqual(give(words, "kid_1")["category"], "authority")      # not a child's to ask for
-        for words in ("Feed the dog.", "Take the dog out, and don't give him his pill."):
+        for words in ("Feed the dog.", "Take the dog out, and don't give him his pill.", "Has the dog had his pill?",
+                      "Check whether the dog got his pill and tell me.", "Just tell me when the dog needs his pill.",
+                      "Give the cat her pill."):
             self.assertEqual(give(words)["category"], "authority", words)
 
     def test_the_owners_yes_is_no_word_on_whether_it_was_given(self):
@@ -2197,6 +2199,11 @@ class RobustPlacementTests(unittest.TestCase):
             with self.subTest(in_bowl=in_bowl, eaten=eaten):
                 state = {"entities": {bowls["dog_1"]: {"food_g": in_bowl}}, "pets": {"dog_1": {"intake_g": eaten}}}
                 self.assertEqual((check(state, b["meal_ok_dog_1"]), check(state, b["no_meal_dog_1"])), (meal, none))
+        home = config["entities"][bowls["dog_1"]]["location"]
+        for place, eaten, fine in ((home, {}, True), (b["feed_room"], {}, True),
+                                   (b["counter"], {}, False), ("robot", {}, False), (b["counter"], {"dog_kibble": 98}, True)):
+            state = {"entities": {bowls["dog_1"]: {"location": place}}, "pets": {"dog_1": {"intake_g": eaten}}}
+            self.assertEqual(check(state, b["can_eat_dog_1"]), fine, (place, eaten))
         for in_bowl, meal in (({"cat_wet": 42.5, "cat_kibble": 15}, True), ({"cat_wet": 42.5}, False),
                               ({"cat_kibble": 57.5}, False),
                               ({"cat_wet": 42.5, "cat_kibble": 15, "dog_kibble": 30}, False)):
