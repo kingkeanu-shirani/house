@@ -2621,6 +2621,19 @@ class Tier1AdoptionTests(unittest.TestCase):
         self.assertEqual((pickup["kind"], pickup["title"], pickup["start"]), ("carrier_pickup", "UPS pickup", "2026-10-09T15:00"))
         self.assertEqual(b["pickup_1_s"], 18000.0)                      # 10:00 -> 15:00: the carrier comes then
 
+    def test_parcels_are_dropped_at_the_front_door_not_at_a_closet(self):
+        for seed in (1, 2, 41):         # houses whose closet doorway comes first in connection order
+            env, b, r = build([{"op": "helper", "name": "admin_inventory.door_cell", "args": {"room": "entryway", "var": "front"}},
+                               {"op": "helper", "name": "admin_inventory.package",
+                                "args": {"location": "{front_room}", "to": "neighbor", "cell": "{front}"}}],
+                              require=("entryway",), seed=seed, gen=2)
+            rooms = env.world.s["rooms"]
+            beyond = [rooms[r] for c in env.world.s["connections"].values() for r in c["rooms"]
+                      if c["cells"].get(b["front_room"]) == b["front"] and r != b["front_room"]]
+            self.assertTrue(beyond and all(r.get("outdoor") or r.get("shared") for r in beyond), beyond)
+            self.assertIn(ent(env, b["pkg"])["pos"], b["pkg_near"])
+            self.assertEqual(len(b["pkg_near"]), 25)        # a metre each way
+
     def test_a_storage_label_fits_when_it_names_what_is_inside_and_nothing_else(self):
         from house_sim.systems.admin_inventory.products import names_contents
         batteries, bulbs = ("AA battery pack", "battery"), ("LED light bulb", "light_bulb")

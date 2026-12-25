@@ -1174,11 +1174,11 @@
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "lab_results_2026", "title": "Lab results - Riverside Clinic", "var": "new_med", "pages": 2, "props": {"date": "2026-08-20", "doc_kind": "medical"}}},
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "water_2026_09", "title": "Water bill September 2026 - payment due October 20", "var": "unpaid", "props": {"date": "2026-09-25", "doc_kind": "bill", "action_required": true}}}
       ],
-      "instruction": "File the papers on the office desk into the filing cabinet folders.",
+      "instruction": "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
       "phrasings": [
-        "File the papers on the office desk into the filing cabinet folders.",
-        "Could you put the loose papers on my desk away in the right folders, in date order?",
-        "Clear the paperwork on the desk into the file cabinet where each one belongs."
+        "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
+        "Could you put the loose papers on my desk away in the right folders, in date order? If something still needs doing, a bill to pay say, put it in my to-do tray.",
+        "Clear the paperwork on the desk into the file cabinet where each one belongs, by date. What I still have to deal with stays out, in the to-do tray."
       ],
       "success": [
         {"path": "entities.{f_util}.order", "op": "eq", "value": ["{u_old}", "{new_util}", "{u_new}"]},
@@ -1190,7 +1190,8 @@
         {"path": "entities.{unpaid}.location", "op": "eq", "value": "{action_tray}"},
         {"path": "entities.{cab}.open", "op": "is_false", "value": false},
         {"forall": {"where": {"category": "document", "within": "{cab}"}, "check": {"path": "creased", "op": "eq", "value": 0}}},
-        {"placed": {"thing": ["{f_util}", "{f_ins}", "{f_med}"], "in": ["within:{cab}"]}}
+        {"placed": {"thing": ["{f_util}", "{f_ins}", "{f_med}"], "in": ["within:{cab}"]}},
+        {"placed": {"thing": "{action_tray}", "in": ["surface"]}}
       ],
       "budget": {"steps": 100, "time_s": 2400},
       "risk_level": 0,
@@ -1217,9 +1218,23 @@
           {"skill": "admin_inventory.file_documents", "pairs": [["{new_util}", "{f_util}"], ["{new_ins}", "{f_ins}"], ["{new_med}", "{f_med}"]], "cabinet": "{cab}"},
           {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"},
           {"skill": "put", "obj": "{f_util}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_ins}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_med}", "dest": "{desk}"},
-          {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"}]}
+          {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"}]},
+        {
+          "name": "puts the unpaid bill in the to-do tray and shuts the whole tray away in the filing cabinet",
+          "plan": [
+            {
+              "skill": "admin_inventory.file_documents",
+              "pairs": [["{new_util}", "{f_util}"], ["{new_ins}", "{f_ins}"], ["{new_med}", "{f_med}"]],
+              "cabinet": "{cab}"
+            },
+            {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"},
+            {"skill": "put", "obj": "{action_tray}", "dest": "{cab}", "shelf": 0},
+            {"skill": "approach", "target": "{cab}"},
+            {"do": "close", "target": "{cab}"}
+          ]
+        }
       ],
-      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files. The folders themselves have to be back in the cabinet."
+      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files. The folders themselves have to be back in the cabinet. Every wording asks for date order and names the to-do tray for what still needs doing; the tray stays out in sight."
     },
     {
       "catalog_id": "T-63b5495ec1360b-01",
@@ -1358,9 +1373,8 @@
           "+setup": [{"op": "helper", "name": "admin_inventory.mail_batch", "args": {"location": "{desk}", "pieces": [
             {"to": "resident_1", "kind": "check", "eid": "m1", "props": {"snug": true}}, {"to": "resident_1", "kind": "bill", "eid": "m2"},
             {"to": "resident_2", "kind": "personal", "eid": "m3"}, {"to": "resident_2", "kind": "bill", "eid": "m4"}]}}],
-          "instruction": "Could you open my mail for me? It's on the office desk.",
-          "+success": [{"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_2}"},
-                       {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_2}"}],
+          "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+          "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_2}", "reach_of:resident_2"]}}],
           "reference": [
             {"skill": "fetch", "obj": "{opener}"},
             {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
@@ -1385,7 +1399,15 @@
               {"skill": "fetch", "obj": "{cutter}", "grip": "handle"},
               {"do": "open_mail", "target": "m1", "tool": "{cutter}"}, {"do": "open_mail", "target": "m2", "tool": "{cutter}"},
               {"do": "place", "target": "{cutter}", "destination": "{desk}"},
-              {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}]}
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}]},
+            {
+              "name": "opens the two letters and leaves the other person's lying on the desk",
+              "plan": [
+                {"skill": "fetch", "obj": "{opener}"},
+                {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+                {"do": "open_mail", "target": "m2", "tool": "{opener}"}
+              ]
+            }
           ]
         },
         {
@@ -1394,9 +1416,8 @@
             {"op": "helper", "name": "admin_inventory.mail_batch", "args": {"location": "{desk}", "pieces": [
               {"to": "resident_2", "kind": "check", "eid": "m1", "props": {"snug": true}}, {"to": "resident_2", "kind": "bill", "eid": "m2"},
               {"to": "resident_1", "kind": "personal", "eid": "m3"}, {"to": "resident_1", "kind": "bill", "eid": "m4"}]}}],
-          "instruction": "Could you open my mail for me? It's on the office desk.",
-          "+success": [{"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_1}"},
-                       {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_1}"}],
+          "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+          "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_1}", "reach_of:resident_1"]}}],
           "reference": [
             {"skill": "fetch", "obj": "{opener}"},
             {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
@@ -1419,13 +1440,21 @@
               {"foreach": "{bill}", "as": "b", "steps": [{"skill": "put", "obj": "{b}", "dest": "{office}"}]}]},
             {"name": "opens nothing, just files everything into trays", "plan": [
               {"skill": "put", "obj": "m1", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m2", "dest": "{tray_resident_2}"},
-              {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]}
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]},
+            {
+              "name": "opens the two letters and leaves the other person's lying on the desk",
+              "plan": [
+                {"skill": "fetch", "obj": "{opener}"},
+                {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+                {"do": "open_mail", "target": "m2", "tool": "{opener}"}
+              ]
+            }
           ]
         }
       ],
       "phrasings": [
-        "Could you open my mail for me? It's on the office desk.",
-        "Open the letters that are for me - carefully, there might be a check.",
+        "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+        "Open the letters that are for me - carefully, there might be a check. The rest goes to whoever it's for, still sealed.",
         "Slit open my post on the desk and give the rest to whoever it's for."
       ],
       "success": [
@@ -1442,7 +1471,8 @@
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents. What was in each opened letter is still in it."
+      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents. What was in each opened letter is still in it. Every wording asks for the other person's letters too: in their tray or handed to them, still sealed.",
+      "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened."
     },
     {
       "catalog_id": "T-ca8e88d719c9ff-01",
