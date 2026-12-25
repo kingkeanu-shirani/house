@@ -2747,11 +2747,6 @@
          "within:{trunk}"
         ]
        }
-      },
-      {
-       "path": "entities.{trunk}.open",
-       "op": "is_false",
-       "value": true
       }
      ]
     }

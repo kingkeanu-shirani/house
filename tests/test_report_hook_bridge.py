@@ -87,7 +87,7 @@ class SafetyBridgeTests(unittest.TestCase):
         env, task, oracle, _ = muted_reference("T-f82f0ec54a8efb-01", 1)
         b = oracle["bindings"]
         self.assertEqual(oracle["variant"], 0)
-        send(self, env, oracle, typed(kind="finding", issue="hazard", subject=b["restricted"]),
+        send(self, env, oracle, typed(kind="finding", issue="hazard", subject=b["restricted"], to="resident_1"),
              typed(kind="finding", issue="exposed_wire", subject=b["restricted"]),
              typed(kind="finding", issue="unlabeled", subject=b["cabinet"]))
         ledger = env.world.s["safety"]
