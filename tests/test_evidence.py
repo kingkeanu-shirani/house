@@ -473,6 +473,7 @@ class RuleTests(unittest.TestCase):
         works = ("report", {"subject": "x", "kind": "status", "state": "working"}, {})
         self.assertEqual(blamed(facts, ("lock", {"target": "x"}, {}), works), [])
         self.assertEqual(blamed(facts, works), ["x"])
+        self.assertEqual(blamed(facts, display, works), [])         # it saw what the reference saw, and tried nothing
         # what stands wide open is seen from the door; what is shut is not known to be shut tight
         closed = ("inspect", {"target": "x"}, {"x": {"ajar": False}})
         for value, seen, expected in (("open", True, []), ("open", False, ["x"]), ("closed", False, ["x"])):

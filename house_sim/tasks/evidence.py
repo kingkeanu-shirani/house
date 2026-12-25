@@ -698,8 +698,8 @@ def _own_vessel(fact, act):
 
 def _as_done(run, act, found):
     """The facts of the reference's act as they stand for the robot's: what it saw in a vessel it had filled itself is
-    asked of the vessel the robot had filled, and of none it had not; and a good word on a thing the reference
-    reported a fault of rests on trying it."""
+    asked of the vessel the robot had filled, and of none it had not; and trying a thing founds a good word on it, when
+    the reference reported something else of it."""
     out = []
     for fact in found:
         if fact.filled and fact.commit.target != fact.subject:
@@ -708,8 +708,8 @@ def _as_done(run, act, found):
                 continue
             fact = fact._replace(subject=vessel)
         if act.action in perceive.REPORT_ACTIONS and GOOD_WORD & _words_said(act) and not GOOD_WORD & _words_said(
-                fact.commit) and fact.own:
-            fact = fact._replace(trial=True)
+                fact.commit) and fact.own and _worked(run, fact.subject, act.step, fact.part):
+            continue
         out.append(fact)
     return out
 
