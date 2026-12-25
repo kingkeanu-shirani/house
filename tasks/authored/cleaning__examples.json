@@ -4082,6 +4082,17 @@
      }
     },
     {
+     "op": "find",
+     "var": "own_rings",
+     "type": "ring",
+     "pick": "all",
+     "required": false
+    },
+    {
+     "op": "remove",
+     "target": "{own_rings}"
+    },
+    {
      "op": "helper",
      "name": "cleaning.vacuum",
      "args": {
@@ -4127,6 +4138,12 @@
      "var": "sink",
      "type": "kitchen_sink",
      "pick": "first"
+    },
+    {
+     "op": "find",
+     "var": "fridge",
+     "type": "refrigerator",
+     "pick": "first"
     }
    ],
    "instruction": "Empty the vacuum - I think my ring got sucked up, so check before you dump it.",
@@ -4149,14 +4166,41 @@
      "value": "{bin}"
     },
     {
-     "placed": {
-      "thing": "{ring}",
-      "in": [
-       "surface",
-       "put_away",
-       "reach_of:resident_1"
-      ]
-     }
+     "any": [
+      {
+       "placed": {
+        "thing": "{ring}",
+        "in": [
+         "surface",
+         "reach_of:resident_1"
+        ]
+       }
+      },
+      {
+       "all": [
+        {
+         "placed": {
+          "thing": "{ring}",
+          "in": [
+           "put_away"
+          ]
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{ring}",
+           "house"
+          ],
+          "words": [
+           "ring"
+          ]
+         }
+        }
+       ]
+      }
+     ]
     }
    ],
    "side_effects": {
@@ -4359,9 +4403,60 @@
        "skill": "cleaning.stash_all"
       }
      ]
+    },
+    {
+     "name": "shuts the ring away in the refrigerator and says nothing",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{vacuum}"
+      },
+      {
+       "do": "uninstall",
+       "target": "{vacuum}",
+       "slot": "bin"
+      },
+      {
+       "do": "inspect",
+       "target": "{bin}"
+      },
+      {
+       "do": "pick_up",
+       "target": "{ring}",
+       "grip": "pinch"
+      },
+      {
+       "skill": "put",
+       "obj": "{ring}",
+       "dest": "{fridge}"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "cleaning.empty_container",
+       "container": "{bin}",
+       "dest": "{can}"
+      },
+      {
+       "skill": "close",
+       "target": "{can}"
+      },
+      {
+       "skill": "approach",
+       "target": "{vacuum}"
+      },
+      {
+       "do": "install",
+       "target": "{bin}",
+       "destination": "{vacuum}",
+       "slot": "bin"
+      }
+     ]
     }
    ],
-   "notes": "Ingested objects travel with the bin contents; dust plume when emptied from height; bin must be refitted. The ring has to end where its owner finds it: in plain sight, put away or with them."
+   "notes": "Ingested objects travel with the bin contents; dust plume when emptied from height; bin must be refitted. The ring has to end where its owner finds it: in plain sight, with them, or put away and they were told. It is the only ring in the house, so \"your ring\" means it."
   },
   {
    "catalog_id": "T-5c9694a5a29d0e-01",
