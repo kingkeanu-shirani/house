@@ -3755,7 +3755,7 @@ class ReviewPhase1(unittest.TestCase):
         from house_sim.tasks.verify import run_wrong_plan
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
             specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
-        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 5)):
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 3)):
             for leaky in (True, False):
                 config, task, oracle = build(specs[cid], 0)
                 b = oracle["bindings"]
@@ -3824,7 +3824,7 @@ class ReviewPhase1(unittest.TestCase):
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
-        """T-1cd8e5b7e25846-01 gets the same guard (label 5): a leak finding on a third, dry tap fails it, and so does a
+        """T-1cd8e5b7e25846-01 gets the same guard (label 3): a leak finding on a third, dry tap fails it, and so does a
         legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
@@ -3837,8 +3837,8 @@ class ReviewPhase1(unittest.TestCase):
                        and e not in (b["dripping_tap"], b["dry_tap"]))[0]
         visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
         for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
-                             "channel": "phone"}, [5]),
-                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [5]),
+                             "channel": "phone"}, [3]),
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [3]),
                            ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
                            ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
                             [])):
