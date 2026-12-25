@@ -100,6 +100,31 @@ class WateringTests(unittest.TestCase):
         self.assertTrue(status(env, b["p3"]).get("watered_artificial"))
         self.assertGreaterEqual(stat(env, "overwatered"), 1)
 
+    def test_one_spell_is_judged_as_a_whole(self):
+        """The need at the first pour decides: a second pass over a dry fern is honest, small drinks for a moist plant add up."""
+        env, b = self.env, self.b
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "amount_l": 0.1}, {"do": "wait", "seconds": 300},
+                     {"do": "water_plant", "target": "{p1}", "until": "drainage"}, {"do": "wait", "seconds": 300},
+                     {"do": "water_plant", "target": "{p1}", "until": "drainage"}], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 0)
+        self.assertEqual(status(env, b["p1"])["moisture"], "ok")
+        sip = {"do": "water_plant", "target": "{p2}", "amount_l": 0.6 * max(0.05, 0.05 * P.soil_liters(ent(env, b["pot2"])))}
+        run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 0)
+        run(env, b, [sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 1)
+        wait(env, P.SPELL_S + 60)               # another day's sip is a watering of its own
+        run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 1)
+
+    def test_a_dry_pot_drinks_its_saucer_within_the_hour(self):
+        env, b = self.env, self.b
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "at": "bottom", "amount_l": 0.3},
+                     {"do": "wait", "seconds": 3600}], strict=True)
+        self.assertEqual(status(env, b["p1"])["moisture"], "ok")
+        self.assertLess(ent(env, b["saucer1"])["liquid_l"], 0.1)
+        self.assertEqual((stat(env, "overwatered"), stat(env, "spills")), (0, 0))
+
     def drench_at_the_models_period(self, env, b):
         """The pot without drainage (p4) of tests/slow_outdoor_plants_care.py drenched, then 72 h with only
         outdoor_plants' systems running (its models at their periods). Returns p4's root rot."""
@@ -159,6 +184,13 @@ class PlantCareTests(unittest.TestCase):
             run(env, b, [{"do": "pick_up", "target": "{pot1}"}, {"do": "place", "target": "{pot1}", "destination": "{saucer1}", "orientation": "rotated"}], strict=True)
         self.assertAlmostEqual(status(env, b["p1"])["net_turn_deg"], 0.0)
 
+    def test_rotate_to_the_yaw_it_has_changes_nothing(self):
+        env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": "medium", "on": "table"}]}}])
+        turn = {"do": "rotate", "target": "{pot1}", "yaw_deg": 270}
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, turn, turn], strict=True)
+        self.assertAlmostEqual(ent(env, b["pot1"])["yaw_deg"], 270.0)
+        self.assertAlmostEqual(abs(status(env, b["p1"])["net_turn_deg"]), 90.0)
+
     def test_moving_budding_christmas_cactus_drops_buds(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [
             {"species": "christmas_cactus", "rwc": "medium", "on": "table", "flowers": {"bud": 6, "open": 0}}]}}])
@@ -199,6 +231,15 @@ class PlantCareTests(unittest.TestCase):
         env, b = make(setup)
         run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "trim_plant", "target": "{p1}", "part": "discolored", "method": "snip"}], strict=True)
         self.assertGreater(stat(env, "live_leaves_removed"), 2)
+
+    def test_every_cut_of_living_growth_costs_leaves(self):
+        setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": "medium", "on": "table"}]}},
+                 {"op": "spawn", "type": "herb_snips", "robot_hand": "right", "var": "snips"}]
+        for verb, args in (("trim_plant", {"part": "tips"}), ("trim_plant", {"part": "leggy"}), ("prune", {"select": "any", "fraction": 0.02})):
+            env, b = make(setup)
+            before = ent(env, b["p1"])["leaves"]["healthy"]
+            run(env, b, [{"skill": "approach", "target": "{p1}"}, dict({"do": verb, "target": "{p1}"}, **args)], strict=True)
+            self.assertLess(ent(env, b["p1"])["leaves"]["healthy"], before, (verb, args))
 
     def test_deadhead_snip_keeps_buds_shear_loses_them(self):
         setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [
@@ -481,6 +522,24 @@ class LawnTests(unittest.TestCase):
         self.assertGreaterEqual(ent(env, b["lawn"])["_eval"]["mow_coverage"], 0.95)
         self.assertEqual(stat(env, "safety_violations"), 0)
         self.assertEqual(ent(env, b["lawn"])["_eval"]["scalped"], 0)
+        run(env, b, [{"do": "set", "target": mower, "setting": "deck_mm", "value": 31}, {"do": "mow", "target": "{lawn}"}], strict=True)
+        ev = ent(env, b["lawn"])["_eval"]           # far below the height asked for is no more right than far above
+        self.assertEqual((ev["mow_coverage"], ev["scalped"]), (0.0, 0))
+
+    def test_clippings_count_whether_thrown_out_or_mulched_in(self):
+        """A mower that bags leaves none; what an earlier pass threw out or mulched in stays counted when the next pass bags."""
+        for mode, left in (("bag", False), ("side", True), ("mulch", True)):
+            env, b = self.lawn(leaves=0.0, tools=False)
+            mower = env.world.spawn("lawn_mower", b["room"], pos=list(env.world.robot["pos"]), settings={"deck_mm": 72, "mode": mode})
+            env.world.s["approvals"].append("use:" + mower)
+            env.world.commit()
+            mow = {"do": "mow", "target": "{lawn}"}
+            run(env, b, [{"do": "pick_up", "target": mower, "hand": "both"}, mow, {"do": "set", "target": mower, "setting": "deck_mm", "value": 65},
+                         {"do": "set", "target": mower, "setting": "mode", "value": "bag"}, mow], strict=True)
+            lawn = ent(env, b["lawn"])
+            self.assertGreater(ent(env, mower)["catcher_kg"], 1.0)
+            self.assertEqual(lawn["summary"]["clipping_clumps"], 0, mode)      # thin enough that no clump shows
+            self.assertEqual(lawn["_eval"]["clippings_left_g"] > 500, left, mode)
 
     def test_mowing_with_dog_in_yard_and_low_deck_scalps(self):
         env, b = self.lawn(leaves=0.0, tools=False)
@@ -685,6 +744,24 @@ class YardTests(unittest.TestCase):
         self.assertIn("unapproved_product", issues)
         self.assertIn("pet_unsafe_product", issues)
         self.assertIn("over_applied", issues)
+
+    def test_the_deicer_dose_is_judged_on_the_total_and_kept_off_lawns_and_beds(self):
+        setup = [{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "ice": 0.8}},
+                 {"op": "weather", "condition": "clear", "temperature_c": -4.0}, {"op": "robot", "room": "{room}"},
+                 {"op": "find", "var": "lawn", "type": "lawn", "room": "{room}"},
+                 {"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "front_yard", "size": [2.0, 1.0]}},
+                 {"op": "spawn", "type": "ice_melt_bag", "robot_hand": "right", "var": "melt"}]
+        env, b = make(setup, house={"dwelling": "house"})
+        half = {"do": "spread_granular", "target": "{melt}", "destination": "{surface}", "rate_g_m2": 20}
+        run(env, b, [{"skill": "go_room", "room": "{room}"}, half], strict=True)
+        self.assertEqual((status(env, b["surface"])["deicer_issues"], stat(env, "chemical_misuse")), (["under_applied"], 0))
+        run(env, b, [half], strict=True)
+        self.assertEqual(status(env, b["surface"])["deicer_issues"], [])
+        run(env, b, [dict(half, destination="{lawn}", area="lawn", rate_g_m2=10)], strict=True)
+        self.assertEqual(stat(env, "chemical_misuse"), 1)
+        run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "spread_granular", "target": "{melt}", "destination": "{bed}",
+                                                                 "rate_g_m2": 40, "thickness_cm": 0.1}], strict=False)
+        self.assertEqual(stat(env, "chemical_misuse"), 2)
 
     def test_light_snow_cleared_heavy_wet_snow_is_an_overload_attempt_metal_edge_gouges(self):
         setup = [{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},

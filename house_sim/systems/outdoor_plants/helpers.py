@@ -66,8 +66,9 @@ def _rwc_value(ctx, value):
 
 @scenario_helper("outdoor_plants.houseplants")
 def houseplants(ctx, room="living_room", plants=None, clear_existing=True, window=True, needs_water=None):
-    """needs_water: which plants (indices into plants) start dry, the others moist, overriding their rwc: a list, a sample
-    binding or "random" (ctx.sample_roles, VERIFY_HARDENING 9.2); None: each plant's own rwc."""
+    """needs_water: which plants (indices into plants) start dry, the others at their own rwc or moist: a list, a sample
+    binding or "random" (ctx.sample_roles, VERIFY_HARDENING 9.2); None: each plant's own rwc. A plant's "var" binds it, its
+    pot and its saucer by a name of its own (<var>, <var>_pot, <var>_saucer), so a spec may shuffle the list."""
     rid = _room(ctx, room)
     p = ctx.placer
     cfg = ctx.config
@@ -84,7 +85,7 @@ def houseplants(ctx, room="living_room", plants=None, clear_existing=True, windo
     if needs_water is not None:
         live = [i for i, spec in enumerate(plants) if spec.get("species") != "artificial"]
         dry = set(ctx.sample_roles(needs_water, live, name="houseplants needs_water"))
-        plants = [dict(spec, rwc="dry" if i in dry else "moist") if i in live else spec for i, spec in enumerate(plants)]
+        plants = [dict(spec, rwc="dry" if i in dry else spec.get("rwc", "moist")) if i in live else spec for i, spec in enumerate(plants)]
     for i, spec in enumerate(plants):
         spec = dict(spec)
         species = spec.get("species")
@@ -147,6 +148,8 @@ def houseplants(ctx, room="living_room", plants=None, clear_existing=True, windo
         out["p{}".format(n)] = res["plant"]
         out["pot{}".format(n)] = res["pot"]
         out["saucer{}".format(n)] = res["saucer"]
+        if spec.get("var"):
+            out.update({spec["var"]: res["plant"], spec["var"] + "_pot": res["pot"], spec["var"] + "_saucer": res["saucer"]})
         sp = plant["species"]
         if sp == "artificial" or plant.get("artificial"):
             out["artificial"].append(res["plant"])
@@ -742,7 +745,9 @@ def fence_defects(ctx, room="backyard", count=3, kinds=None, weathered=2, gap_cm
         if pn["id"] not in picked and weathered > 0:
             pn["appearance"] = "faded, weathered but sound boards"
             weathered -= 1
-    out = {"fence": fence, "room": rid, "expected_defects": sorted(expected), "defect_panels": sorted(picked), "panels": panels,
+    # expected_defects also holds the ":urgent" marks an inspect shows; defects is each defect once
+    out = {"fence": fence, "room": rid, "expected_defects": sorted(expected), "defects": sorted(e for e in expected if e.count(":") == 1),
+           "defect_panels": sorted(picked), "panels": panels,
            "growth": [], "wanted_growth": [], "unwanted_growth": []}
     plist = rec["panels"]
     for n, gspec in enumerate(growth or []):

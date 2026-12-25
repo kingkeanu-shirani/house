@@ -2173,6 +2173,17 @@ class FixtureDetailTests(unittest.TestCase):
         ok(self, e.step("move", "kitchen"))
         self.assertEqual(stat(e, "manip_sharp_exposed"), 0)
 
+    def test_nobody_runs_with_a_bare_blade(self):
+        """H225: hurrying with a bare blade in the hand is a safety violation; walking with it, or running sheathed, is not."""
+        for speed, props, bad in (("fast", {}, True), ("fast", {"orientation": "point_down"}, True), ("normal", {}, False), ("careful", {}, False),
+                                  ("fast", {"sheathed": True}, False), ("fast", {"hazards": []}, False)):
+            m = Mini()
+            m.add("knife", "generic_item", "living", pos=[2, 2], **dict({"label": "knife", "hazards": ["sharp"], "safe_grips": ["handle"]}, **props))
+            e = m.env(pos=(2, 3), hold={"right": "knife"})
+            ok(self, e.step("set_speed", speed))
+            ok(self, e.step("walk_to", cell=[6, 3]))
+            self.assertEqual(stat(e, "safety_violations") > 0, bad, (speed, props))
+
     def test_brush_stored_on_its_bristles_bends_them(self):
         m = Mini()
         m.add("jar", "generic_item", "living", label="brush jar", container=True, accepts_items=True, capacity_l=1.0, inner_size_m=[0.1, 0.1, 0.25],
@@ -2318,6 +2329,20 @@ class AffordanceTests(unittest.TestCase):
         e = m.env(pos=(1, 3), hold={"right": "papers"})
         ok(self, e.step("insert", "papers", "tbl"))
         self.assertFalse(ent(e, "tbl")["propped"])
+
+    def test_a_wet_glass_marks_wood_only_when_it_stays(self):
+        """U248: set down for a moment a freshly filled glass marks nothing; left standing wet it rings the wood."""
+        for seconds, material, ringed in ((60, "wood", False), (660, "wood", True), (660, "glass", False)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[1, 1], material=material)
+            m.add("glass", "generic_item", "living", label="glass of water", material="glass", size_m=[0.07, 0.07, 0.12], mass_kg=0.3,
+                  dripping=True, wetness=0.3)
+            e = m.env(pos=(1, 2), hold={"right": "glass"})
+            ok(self, e.step("place", "glass", "table"))
+            self.assertFalse(ent(e, "table").get("damage"))
+            ok(self, e.step("wait", seconds=seconds))
+            ok(self, e.step("pick_up", "glass"))
+            self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, (seconds, material))
 
     def test_wet_paint_can_rings_the_papers_it_holds_down(self):
         m = Mini()

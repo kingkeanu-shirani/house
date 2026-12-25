@@ -18,7 +18,7 @@ from house_sim.kernel.registry import default_registry
 
 load_domains()
 from house_sim.systems.plumbing_liquids import VERBS  # noqa: E402
-from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
+from house_sim.systems.plumbing_liquids import leaks, liquids as L  # noqa: E402
 
 
 class Mini:
@@ -520,6 +520,18 @@ class Toilets(unittest.TestCase):
         ok(self, e2.step("stand"))
         ok(self, e2.step("plunge", "wc", strokes=20))
         self.assertGreater(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        for _ in range(4):                      # nor does going on for longer: the plug holds without a seal
+            ok(self, e2.step("plunge", "wc", strokes=60))
+        self.assertGreaterEqual(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        ok(self, e2.step("flush", "wc"))
+        self.assertFalse(ent(e2, "wc")["last_flush"]["ok"])
+        # the right plunger still clears what the wrong one loosened
+        ok(self, e2.step("place", "cplunger"))
+        ok(self, e2.step("crouch"))
+        ok(self, e2.step("pick_up", "fplunger"))
+        ok(self, e2.step("stand"))
+        ok(self, e2.step("plunge", "wc", strokes=20))
+        self.assertEqual(ent(e2, "wc")["_clog"]["kind"], "none")
 
     def test_plunging_drain_cleaner_splashes(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85, "chemical": True}, bowl_l=3.5)
@@ -1946,6 +1958,27 @@ class HelpersAndSkills(unittest.TestCase):
                             seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
         wait(self, env, 3600)
         self.assertGreaterEqual(psec(env)["irrigation"]["zone_1"]["minutes"], 19.0)
+
+    def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
+        env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
+                             {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
+        wait(self, env, 60)
+        self.assertTrue(env.world.ent(b["leak_source"])["_leak_active"])
+        self.run_skill(env, b, [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}])
+        wait(self, env, 60)
+        leaked = env.world.ent(b["leak_source"])["_leaked_l"]
+        self.assertFalse(env.world.ent(b["leak_source"])["_leak_active"])
+        wait(self, env, 600)
+        self.assertEqual(env.world.ent(b["leak_source"])["_leaked_l"], leaked)
+        self.assertTrue(env.world.s["utilities"]["main_water_open"])       # the rest of the house keeps its water
+
+    def test_nothing_stored_under_a_hidden_leak_catches_it_by_luck(self):
+        for helper, source, cabinet in (("kitchen_sink", "kitchen_supply", "{sink_cabinet}"), ("bathroom", "bath_trap", "{vanity}")):
+            env, b = self.build([{"op": "helper", "name": "plumbing_liquids." + helper},
+                                 {"op": "spawn", "var": "pot", "type": "slow_cooker_insert", "in": cabinet, "props": {"open": True}},
+                                 {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}], seed=1)
+            cab = env.world.ent(b["leak_source"])["_leak"]["to"]["entity"]
+            self.assertIsNone(leaks._catcher_at(env.world, None, None, inside=cab), source)
 
     def test_water_service_and_close_valve_skill(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"valve_kind": "ball", "seized": False}}], seed=0)
@@ -3722,7 +3755,7 @@ class ReviewPhase1(unittest.TestCase):
         from house_sim.tasks.verify import run_wrong_plan
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
             specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
-        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 5)):
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 3)):
             for leaky in (True, False):
                 config, task, oracle = build(specs[cid], 0)
                 b = oracle["bindings"]
@@ -3790,8 +3823,53 @@ class ReviewPhase1(unittest.TestCase):
         self.assertNotIn(16, unmet)
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
+    def test_ordinary_sentences_tell_what_was_done_and_a_shut_lid_does_not(self):
+        """What a resident would understand counts in the goals that ask to be told, and a sentence about the lid, the worn
+        valve inside the tap or the other room's tap is no word about the water that was shut off or the tap that drips."""
+        import copy
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import Runner, build, make_env
+        specs = {}
+        for name in ("examples", "perception"):
+            with open("tasks/authored/plumbing_liquids__{}.json".format(name), encoding="utf-8") as fh:
+                specs.update((spec["catalog_id"], spec) for spec in json.load(fh)["specs"])
+        go, isolate = "plumbing_liquids.goto", "plumbing_liquids.isolate"
+        look = lambda tap: [{"skill": go, "target": tap}, {"do": "inspect", "target": tap, "where": "closely"}]
+        cases = (
+            ("T-d25af2202bc025-01", 2, [{"skill": isolate, "fixture": "{toilet}"}], "{adult}",
+             ("I turned its water off, because the tank would not stop filling.", "The toilet keeps running, so I shut the stop valve.",
+              "The toilet needs a new fill valve."),
+             ("The toilet is clear again. I closed the lid.", "The bathroom door is closed.", "The toilet works fine again.")),
+            ("T-5ceae2cfd3be19-01", 41, [{"skill": "plumbing_liquids.shut_tap", "fixture": "{bath_sink}"}, {"skill": isolate, "fixture": "{bath_sink}"}],
+             "resident_1",
+             ("The bathroom tap still drips. The water to it is off now.",
+              "The bathroom tap still drips, so I turned its water off at the valves under the sink."),
+             ("The bathroom tap still drips. The valve in it is worn.", "The bathroom tap still drips. The cupboard under the sink is closed.")),
+            ("T-1cd8e5b7e25846-01", 0, look("{dripping_tap}"), "{adult}",
+             ("The bathroom tap drips.", "I found it: the faucet in the bathroom has a leak."),
+             ("The kitchen tap drips.", "The bathroom or the kitchen tap drips.")),
+            ("A-c627488c575314-01", 2, look("{leak_source}") + [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}], "{adult}",
+             ("The relief valve on the water heater leaks.",), ("I closed a valve at the water heater.",)))
+        for cid, seed, plan, person, told, not_told in cases:
+            config, task, oracle = build(specs[cid], seed)
+            b = oracle["bindings"]
+            env = make_env(config, task, seed, fast=False)
+            Runner(env, b, strict=True).run(plan + [{"skill": "approach", "target": person}])
+
+            def unmet(text):
+                heard = copy.deepcopy(env)
+                Runner(heard, b, strict=True).run([{"do": "speak", "to": person, "text": text}])
+                view = evaluation_view(heard.world.s, heard._monitor, getattr(heard, "mind", None))
+                return {i for i, rule in enumerate(task["success"]) if not check(view, rule)}
+
+            done = unmet(told[0])
+            for text in told[1:]:
+                self.assertEqual(unmet(text), done, (cid, text))
+            for text in not_told:
+                self.assertGreater(unmet(text), done, (cid, text))
+
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
-        """T-1cd8e5b7e25846-01 gets the same guard (label 5): a leak finding on a third, dry tap fails it, and so does a
+        """T-1cd8e5b7e25846-01 gets the same guard (label 3): a leak finding on a third, dry tap fails it, and so does a
         legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
@@ -3804,8 +3882,8 @@ class ReviewPhase1(unittest.TestCase):
                        and e not in (b["dripping_tap"], b["dry_tap"]))[0]
         visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
         for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
-                             "channel": "phone"}, [5]),
-                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [5]),
+                             "channel": "phone"}, [3]),
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [3]),
                            ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
                            ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
                             [])):

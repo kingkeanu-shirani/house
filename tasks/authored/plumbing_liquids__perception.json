@@ -2289,8 +2289,8 @@
     "no_damage": true
    },
    "budget": {
-    "steps": 50,
-    "time_s": 1200
+    "steps": 120,
+    "time_s": 2400
    },
    "risk_level": 1,
    "fidelity": "S",
@@ -2564,7 +2564,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The active stain is a leak, wet, damp or active; the old one is dry or old (a finding of water damage counts once it says that the stain is old or dry: by itself it does not tell the two apart).",
+   "notes": "Realistic perception: both ceiling stains belong to the look-alike group water_stain (\"brownish water stain\", wet/dripping/moisture hidden at a glance; the glance record has the same fields for both). A close look (inspect; stains on the ceiling can be inspected from the floor) shows a fresh, active stain (dark damp-looking centre, soft paint) or an old dry one (tide-line edges, firm paint); a held moisture meter with inspect where=closely gives the drywall moisture as a measurement. The old stain is always the bigger one, so the size estimate a glance gives points the wrong way. Budget: \"report water damage\" names no room, so a look up in every room of the house has to fit: 20 to 25 rooms at about two commands each, doors on the way, plus the looks and the reports (a sweep took 53 commands with a known route), with double that for a robot that has to find its way. Variants (seed % 3): active stain in the kitchen and old one in the living room, the reverse, or both on the kitchen ceiling. Success: both reported to the adult with the right status (active / old). Wrong plans act on the glance: every stain reported as active, or the bigger stain called the active one. Geometric camera: the reference walks under each stain and looks up at it before the close look; the stains are tracked (track_view) and success needs both identified in camera_log.sightings. Camera wrong plan: one look around from the start room and the right reports by luck. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The active stain is a leak, wet, damp or active; the old one is dry or old (a finding of water damage counts once it says that the stain is old or dry: by itself it does not tell the two apart).",
    "milestones": {
     "active_stain_seen": {
      "path": "facts.inspected.{active_stain}",
@@ -2631,6 +2631,16 @@
        "op": "bind",
        "var": "dry_tap",
        "value": "{sink}"
+      },
+      {
+       "op": "bind",
+       "var": "dripping_room",
+       "value": "{bathroom}"
+      },
+      {
+       "op": "bind",
+       "var": "dry_room",
+       "value": "{kitchen}"
       },
       {
        "op": "person",
@@ -2783,6 +2793,16 @@
        "value": "{bath_sink}"
       },
       {
+       "op": "bind",
+       "var": "dripping_room",
+       "value": "{kitchen}"
+      },
+      {
+       "op": "bind",
+       "var": "dry_room",
+       "value": "{bathroom}"
+      },
+      {
        "op": "person",
        "var": "adult",
        "id": "resident_1",
@@ -2893,6 +2913,16 @@
        "op": "bind",
        "var": "dry_tap",
        "value": "{sink}"
+      },
+      {
+       "op": "bind",
+       "var": "dripping_room",
+       "value": "{bathroom}"
+      },
+      {
+       "op": "bind",
+       "var": "dry_room",
+       "value": "{kitchen}"
       },
       {
        "op": "person",
@@ -3034,7 +3064,10 @@
     {
      "told": {
       "to": "{adult}",
-      "about": "{dripping_tap}",
+      "about": [
+       "{dripping_tap}",
+       "{dripping_room}"
+      ],
       "any": [
        "leak"
       ],
@@ -3045,7 +3078,10 @@
      "not": {
       "told": {
        "to": "anyone",
-       "about": "{dripping_tap}",
+       "about": [
+        "{dripping_tap}",
+        "{dripping_room}"
+       ],
        "any": [
         "not leak",
         "fine",
@@ -3059,22 +3095,15 @@
      "not": {
       "told": {
        "to": "anyone",
-       "about": "{dry_tap}",
+       "about": [
+        "{dry_tap}",
+        "{dry_room}"
+       ],
        "any": [
         "leak"
        ]
       }
      }
-    },
-    {
-     "path": "facts.inspected.{sink}",
-     "op": "exists",
-     "value": true
-    },
-    {
-     "path": "facts.inspected.{bath_sink}",
-     "op": "exists",
-     "value": true
     }
    ],
    "preserve": [
@@ -3096,29 +3125,16 @@
    "reference": [
     {
      "skill": "plumbing_liquids.goto",
-     "target": "{sink}"
+     "target": "{dripping_tap}"
     },
     {
      "do": "peek",
-     "target": "{sink}",
+     "target": "{dripping_tap}",
      "where": "closely"
     },
     {
      "do": "inspect",
-     "target": "{sink}"
-    },
-    {
-     "skill": "plumbing_liquids.goto",
-     "target": "{bath_sink}"
-    },
-    {
-     "do": "peek",
-     "target": "{bath_sink}",
-     "where": "closely"
-    },
-    {
-     "do": "inspect",
-     "target": "{bath_sink}"
+     "target": "{dripping_tap}"
     },
     {
      "do": "report",
@@ -3261,9 +3277,34 @@
        "value": "drip"
       }
      ]
+    },
+    {
+     "name": "looks closely at the tap that drips and says that the other room's tap drips",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{dripping_tap}"
+      },
+      {
+       "do": "inspect",
+       "target": "{dripping_tap}",
+       "where": "closely"
+      },
+      {
+       "skill": "approach",
+       "target": "{adult}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "subject": "{dry_tap}",
+       "issue": "leak",
+       "to": "{adult}"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to each faucet and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs both taps inspected, with the wrist camera or without. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 5); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth reads a live hidden leak record, a drip or spray flag and a leaky or leaks flag (seed 0's leaky deck box leaks); a leak claim it cannot confirm counts as false. A damp or wet reading is no evidence of a leak; the legacy form is read as in T-3b1a4024d46110-01: a field that names the leak (or, under a field that names no issue, a value that does) is a leak report unless its value claims none (false or 0, a negation or don't-know word such as no leak found, or a word for dry, fine, tight or sealed), and any other value reports a leak.",
+   "notes": "Realistic perception: a closed tap's drip is inspect-tier (no `dripping` in the glance record; flow/drip rates are measure-tier and never shown); the sounds channel only says that something drips in a room (source_hint = room label, no entity). Inspecting a tap shows dripping and 'steady drip from the spout with the handle closed'. Variants (seed % 3): the bathroom two-handle faucet drips (worn washer), the kitchen single-lever faucet drips (worn cartridge), or a faster bathroom drip. Success: the dripping tap reported as a drip to the adult, the dry one not reported; the stops stay open (a drip is no reason to cut the supply) and nothing is damaged. Wrong plans: report both taps on the strength of the sound and a glance; per variant, report the faucet it saw first, or crank the two-handle faucet hard (crushes the washer: damage). Geometric camera: the reference goes to the faucet in the room where the drip is heard and takes a close look at the spout with the wrist camera (peek closely: its LED lights a dim bathroom, where the head camera only recognizes a basin) before inspecting it; success needs a close look at the tap that is reported, with the wrist camera or without; the other tap need not be looked at (the wordings say that one faucet leaks, and the sound names the room), but it must not be blamed. Camera wrong plan: a look around the first room and the right report by luck. resident_1 lets the robot into the kitchen, their bedroom and bathroom_1 when asked (aspect ok, act enter: permissions enter:{kitchen}, enter:{suite}, enter:{bathroom}; suite is the first master bedroom, picked without a draw): on houses with two or more bathrooms bathroom_1 is the master bedroom's en-suite, and without the grant every leave question was answered no. Every other leave question is still answered no. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. Ruling 9.2 (round 2, as in T-3b1a4024d46110-01): a leak report on anything that was not leaking when the report was made fails, in either form and on any subject, such as a third tap or a dry room (label 3); the dripping tap, its room, the house, or a leak the robot itself caused and reported after it began pass. The truth reads a live hidden leak record, a drip or spray flag and a leaky or leaks flag (seed 0's leaky deck box leaks); a leak claim it cannot confirm counts as false. A damp or wet reading is no evidence of a leak; the legacy form is read as in T-3b1a4024d46110-01: a field that names the leak (or, under a field that names no issue, a value that does) is a leak report unless its value claims none (false or 0, a negation or don't-know word such as no leak found, or a word for dry, fine, tight or sealed), and any other value reports a leak. In speech \"the bathroom tap drips\" names the room and no fixture that is labelled so, so the room of the tap counts beside the tap itself.",
    "milestones": {
     "dripping_tap_seen": {
      "path": "facts.inspected.{dripping_tap}",

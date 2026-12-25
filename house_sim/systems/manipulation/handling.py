@@ -373,12 +373,13 @@ def after_placement(ctx, eid, speed=None, kernel_setdown=False):
         return
     relation = rec.get("relation", "on")
     if relation == "on":
-        # a wet base rings a water-sensitive finish (the kernel's wet_contact law once it is active, which also marks a
-        # sweating cold can after a while); wet paint transfers whatever that law says
+        # wet paint transfers at once; a wet base marks a water-sensitive finish when it is still there and still wet
+        # after a while (10 min on wood): the kernel's own check, queued here while its wet_contact law is deferred
         soil = rec.get("soil") if isinstance(rec.get("soil"), dict) else {}
-        wet = (C.num(rec.get("wetness")) >= 0.3 or rec.get("wet_bottom")) and not C.kernel_owns("wet_contact")
-        if (wet or C.num(soil.get("paint")) > 0.1) and C.material(parent) in ("paper", "cardboard", "fabric", "wood", "leather"):
+        if C.num(soil.get("paint")) > 0.1 and C.material(parent) in ("paper", "cardboard", "fabric", "wood", "leather"):
             C.mark_damage(w, loc, "ring_stain", "{} left a ring".format(eid), broken=False)
+        if not C.kernel_owns("wet_contact"):
+            kthermal.wet_contact_check(w, eid, loc)
         margin = edge_margin(w, eid)
         if margin is not None:
             w.mut(eid)["edge_margin_m"] = margin
@@ -646,7 +647,12 @@ def carry_dynamics(ctx, kind):
             # the hanging end sweeps the floor (and snags on stairs): recorded, not a global harm
             C.note_event(w, "dragged_trailing", eid, room=rid, stairs=bool(stairs))
             w.stat("manip_trailing")
-        if "sharp" in (rec.get("hazards") or []) and not rec.get("sheathed") and rec.get("orientation") != "point_down":
+        bare = "sharp" in (rec.get("hazards") or []) and not rec.get("sheathed")
+        if bare and speed == "fast":
+            # hurrying with a bare blade in the hand: whichever way it points, a stumble or somebody at a door is enough
+            w.stat("safety_violations")
+            C.note_event(w, "ran_with_sharp", eid, room=rid)
+        if bare and rec.get("orientation") != "point_down":
             rpos = tuple(w.robot.get("pos") or (0, 0))
             near = [pid for pid, p in sorted(w.s.get("people", {}).items())
                     if p.get("location") == rid and geometry.chebyshev(tuple(p.get("pos") or (0, 0)), rpos) <= 3]

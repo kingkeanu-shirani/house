@@ -24,6 +24,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ..core import release_from_hands
 from . import common as C
+from .wrapping import is_label
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
     "twist": (0.3, True, True), "overhand": (6.0, False, False), "granny": (6.0, False, True), "bow": (10.0, True, False),
@@ -981,6 +982,10 @@ def tie(ctx):
         drec = ctx.obj(dest, touch=True)
         m = w.mut(eid)
         m["tied_to"] = dest
+        if is_label(rec) and ctx.holding(eid):
+            release_from_hands(w, eid)          # a tag hangs on what it is tied to
+            m["location"], m["relation"] = dest, "attached"
+            m.pop("held_hand", None)
         _tie_to_stake(w, eid, knot, ctx.args.get("tightness"))
         return "Tied {} to {}".format(eid, dest)
     kind = rec.get("tie_kind") or ("bag" if C.is_kind(rec, "bag", "trash_bag", "liner") else "cord")

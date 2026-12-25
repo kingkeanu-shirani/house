@@ -37,7 +37,7 @@ from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
-from ...kernel.plugins import hook
+from ...kernel.plugins import hook, system
 from ..core import check_discard, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
 from .handling import after_placement, edge_margin, require_unoccupied
@@ -1224,12 +1224,45 @@ def transport_test(w, container, drop_m=0.3, cause="transport"):
     return broken
 
 
+def _as_packed(w, container):
+    """[how the container stands, how everything in it is packed]: what its transport test tried."""
+    inside = []
+    for eid in sorted(w.descendants(container)):
+        rec = w.ent(eid)
+        inside.append([eid, rec.get("location"), rec.get("pack_orientation"), round(C.padding_mm(rec), 1)])
+    return [w.ent(container).get("orientation") or "upright", inside]
+
+
+def _note_tested(w, container, drop_m, sealed):
+    w.sec(C.SECTION).setdefault("transport", {})[container] = {
+        "drop_m": drop_m, "sealed": sealed, "packed": _as_packed(w, container)}
+
+
 @hook("event:manipulation.transport_test")
 def _event_transport_test(w, args, env):
     container = args.get("container")
     if container in w.s["entities"]:
-        transport_test(w, container, C.num(args.get("drop_m"), 0.3))
+        drop_m = C.num(args.get("drop_m"), 0.3)
+        transport_test(w, container, drop_m)
+        _note_tested(w, container, drop_m, bool(w.ent(container).get("sealed")))
     return True
+
+
+@system("manipulation.transport", order=905, max_dt=30.0, idle=lambda w: not C.section(w).get("transport"),
+        writer="physical")
+def transport_system(w, dt, tick):
+    """A transport test speaks for the box as it was tested. Opened again (or its tape off) it is untested; shut again
+    with another packing, or stood another way up, it is tested again: what counts is the box that would travel."""
+    for container, tested in sorted((C.section(w).get("transport") or {}).items()):
+        if container not in w.s["entities"]:
+            continue
+        rec = w.ent(container)
+        shut = not rec.get("open") and (rec.get("sealed") or not tested["sealed"])
+        if shut and _as_packed(w, container) != tested["packed"]:
+            transport_test(w, container, tested["drop_m"])
+            _note_tested(w, container, tested["drop_m"], tested["sealed"])
+        elif bool(rec.get("transport_tested")) != bool(shut):
+            w.mut(container)["transport_tested"] = bool(shut)
 
 
 @hook("event:manipulation.braking_test")

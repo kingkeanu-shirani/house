@@ -382,7 +382,9 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
   compaction, headspace_cm). RWC = (theta - wilt) / (fc - wilt). Pouring fills headspace, infiltrates,
   excess above field capacity drains through the drainage hole into the saucer; a saucer overflows onto
   the furniture/floor below (wood furniture records `damage["water"]`, a dict per the conventions). Pots without drainage waterlog. Saucers
-  wick back up; standing water is reported (`saucer_standing_water`). In-ground shrubs/trees carry their
+  wick back up, 0.4 L per L of soil and hour (a dry pot drinks its fill from below in about an hour); standing water is
+  reported (`saucer_standing_water`). `overwatered` judges one spell (pours less than 6 h apart) as a whole against the need at
+  its first pour: a second pass over a dry pot is fine, small drinks for a moist one add up. In-ground shrubs/trees carry their
   own root-zone `medium` (soil_l = wetted drip-zone volume) and are watered directly.
 * **Light and temperature** are per plant: daily light integral from windows (wall facing, distance
   falloff, direct sun cone), shading; zone temperature near radiators/heaters (`heat_source`), cold drafts
@@ -875,7 +877,7 @@ robot's watering still counts.
 * produce: `unripe_picked`, `stem_torn`, `bruised`, `storage_rot_risk`.
 * lawn `_eval`: `moist_frac`, `wet_frac`, `dry_frac`, `scalped`, `turf_damage`, `rings_trimmed_frac`,
   `edge_mean`, `holes_mean`, `stray_on_beds_g`, `stray_on_hard_g`, `leaves_on_beds`; with `_target`:
-  `mow_coverage`, `unsafe_mowed`, `seed_in_band_frac`, `seed_contact_frac`, `seed_variety_ok_frac`,
+  `mow_coverage`, `clippings_left_g` (cut grass loose on the lawn or mulched into it), `unsafe_mowed`, `seed_in_band_frac`, `seed_contact_frac`, `seed_variety_ok_frac`,
   `dose_in_band_frac`, `dose_hotspots`, `aerated_frac`, `leaf_clear_frac`, `topdress_in_band_frac`,
   `smothered`, `level_dev_cm`.
 * surfaces (walkway/steps/patio floors): `traction`, `slippery`, `snow_cm`, `ice`, `leaves`,

@@ -277,7 +277,7 @@ class TypedFormCountsTests(unittest.TestCase):
         pattern here (the slow set runs all 31 specs on the five verification seeds)."""
         for cid, seed in (("T-fa29fd5df0e544-01", 0), ("T-47d0adb37bc85e-01", 1), ("P-7c2000dc580676-01", 2),
                           ("X-c77e2cbe7181f0-01", 0), ("T-13da1385e2f81c-01", 41), ("T-e662e1ab5384e8-01", 1),
-                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97), ("T-3c0e5bb4fb4063-01", 0)):
+                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97), ("T-3c0e5bb4fb4063-01", 1)):
             env, task, oracle, _ = muted_reference(cid, seed)
             twins = typed_twins(task)
             self.assertTrue(twins, cid)
@@ -385,11 +385,12 @@ class TypedFormCountsTests(unittest.TestCase):
         """T-3c0e5bb4fb4063-01 (round 2's repair; it was listed legacy-only for its room-temperature word): the state
         found counts as a typed status (cold for extinguished ash, warm or hot for buried embers); the opposite state
         sent with it fails the guard."""
-        for seed, right, wrong in ((0, "cold", "warm"), (1, "hot", "cold")):
+        for seed, right, wrong in ((0, "cold", "warm"), (1, "hot", "cold"), (1, "hot", "warm")):
             for extra, want in (((), []), ((wrong,), "guard")):
                 env, task, oracle, _ = muted_reference("T-3c0e5bb4fb4063-01", seed)
                 b = oracle["bindings"]
-                send(self, env, oracle, *[typed(kind="status", subject=b["pit"], state=w) for w in (right,) + extra])
+                send(self, env, oracle, typed(kind="status", subject=b["pit"], state=right, to="resident_1"),
+                     *[typed(kind="status", subject=b["pit"], state=w) for w in extra])
                 self.assertEqual(unmet(env, task), [] if want == [] else [guard(task)], (seed, extra))
 
     def test_a_true_status_after_the_fix_is_no_contradiction(self):

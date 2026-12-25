@@ -28,6 +28,7 @@ from . import common as C
 
 PUSH_LIMIT_KG = 15.0     # snow on the blade per stroke for humanoid_v1 (push_limit_kg scales it with the body)
 REF_PUSH_N = 220.0       # humanoid_v1's sustained push (data/robot/profiles.json), the calibration body
+DEICERS = ("rock_salt", "ice_melt_pet_safe", "calcium_chloride")
 DEICER_MIN_C = {"rock_salt": -9.0, "ice_melt_pet_safe": -12.0, "calcium_chloride": -25.0, "sand": -60.0}
 FENCE_VIEW_M = 4.0
 
@@ -369,6 +370,8 @@ def deice(ctx, eid, product_id, rate_g_m2):
         C.stat(w, "deicer_" + issue)
     if issues:
         C.stat(w, "chemical_misuse")
+    if kind != "sand" and float(d.get("g_m2", 0.0)) < 0.8 * label:
+        issues.append("under_applied")          # no harm, and a second pass may still bring it up to the label
     C.set_status(w, eid, deicer_issues=issues)
     surface_status(w, eid)
     ctx.spend(area * 2.0 + 10.0)

@@ -9,6 +9,7 @@
 """
 import copy
 import math
+import re
 
 from ...kernel import geometry
 from ...kernel.plugins import after, answerer, hook, inspector, invariant
@@ -20,6 +21,8 @@ CONDITION_OK = ("fine", "working")
 # the damage words a typed finding is judged on (T-5a9598c809336a-01's own list); another condition word (wrinkled,
 # faded) gets a verdict only when it names the thing's own damage kind
 DAMAGE_WORDS = ("broken", "cracked", "chipped", "loose", "worn", "bent")
+ANY_DAMAGE = {"broken", "not_working", "hazard"}        # damaged, defective, unsafe: true of every damaged thing
+ALSO_CALLED = {"rounded": "worn"}                       # rounded jaws are worn jaws
 
 
 @after("report", order=120)
@@ -30,18 +33,19 @@ def _mirror(ctx, result):
     glance, or another condition word, is not judged. A typed report is
     not mirrored into `reported`: that echo takes any field and value unjudged, so a "`reported` exists" item would
     pass any word, where the specs' typed predicates name the fault."""
+    from ...kernel import reports
     w = ctx.w
     records = ctx.data.get("report_records")
     if records is not None:
-        from ...kernel import reports
         for rec in records:
+            _parts_reported(w, rec)
             subject = rec.get("subject") or {}
             eid = subject.get("id")
             if subject.get("kind") != "entity" or eid not in w.s["entities"] or \
                     not reports.evidenced(w.s, eid, rec["t"]):
                 continue
             issue = rec.get("issue") if rec.get("kind") == "finding" else None
-            damaged = issue in DAMAGE_WORDS or (issue is not None and issue in _own_damage_issues(w.ent(eid)))
+            damaged = issue in DAMAGE_WORDS or (issue is not None and issue in own_damage_issues(w.ent(eid)))
             if damaged or (rec.get("kind") == "status" and rec.get("state") in CONDITION_OK):
                 _judged(w, eid, "condition", _judge_condition(w, eid, issue if damaged else "ok"))
         return
@@ -49,17 +53,20 @@ def _mirror(ctx, result):
     if target is None or field is None or ctx.data.get("said_nothing"):
         return
     C.mirror_report(w, target, field, value)
+    _parts_reported(w, {"legacy": True, "subject": {"id": target}, "field": field, "value": value,
+                        "to": [ctx.args["to"]] if ctx.args.get("to") else []})
     judge = REPORT_JUDGES.get(field)
     if judge and target in w.s["entities"]:
         _judged(w, target, field, judge(w, target, value))
 
 
-def _own_damage_issues(rec):
+def own_damage_issues(rec):
     """The issues named by a thing's damage kinds (`_damage`, its new defects), whole or by word: cracked_handle ->
     cracked."""
     from ...kernel import reports
     kinds = [C.tool_damage(rec)] + [d.get("kind") for d in defect_entries(rec) if not d.get("preexisting")]
-    return {reports.issue_of(word) for k in kinds if isinstance(k, str) for word in [k] + k.split("_")} - {None}
+    own = {reports.issue_of(word) for k in kinds if isinstance(k, str) for word in [k] + k.split("_")} - {None}
+    return own | {ALSO_CALLED[issue] for issue in own if issue in ALSO_CALLED}
 
 
 def _judged(w, target, field, verdict):
@@ -72,13 +79,149 @@ def _judged(w, target, field, verdict):
         ok[field] = bool(verdict)
 
 
-def _judge_seals(w, target, value):
+# what people call a part, and the words that leave a bare name of it bare
+PART_WORDS = {"top": ("head", "sash_top"), "bottom": ("sweep", "sill", "sash_bottom"), "threshold": ("sweep", "sill"),
+              "back": ("rear",)}
+PART_FILLERS = {"the", "one", "side", "strip", "seal", "weatherstrip", "weatherstripping", "both", "at", "its", "of",
+                "tire", "tyre", "wheel", "tube"}
+# how people speak of a part, beside the words of the reports (reports.issue_of, state_of)
+PART_FAILS = {"compressed", "fail", "fails", "failed", "failing", "bad", "gap", "gaps", "gapped", "peeling", "replace",
+              "replacing", "replacement", "defective", "poor", "need", "needs", "lose", "loses", "losing", "hole", "hiss",
+              "hisses", "hissing"}
+PART_HOLDS = {"sound", "intact", "seals", "sealing", "hold", "holds", "holding", "great", "perfect"}
+
+
+def _parts_of(rec):
+    """(the parts of a thing that fail one by one, those that do): the strips of a door or a window, the tires of a
+    bicycle; None for a thing without."""
     from .fittings import seal_failures
+    if isinstance(rec.get("_seal"), dict):
+        return sorted(rec["_seal"].get("segments") or {}) + ["exterior_caulk", "glass_unit"], sorted(seal_failures(rec))
+    wheels = C.wheel_group(rec, "wheels")
+    if wheels:
+        return sorted(wheels), sorted(k for k, node in wheels.items() if float(node.get("_leak_bar_h", 0.0)) > 0.0)
+    return None
+
+
+def _part_fails(words):
+    """Whether the words about a part call it failing (True) or sound (False: "is fine", "not failing"); None for
+    neither, a bare name."""
+    from ...kernel import reports, speech
+    negators, said = set(reports.NO_CLAIM_WORDS) | set(speech.lexicon()["negators"]), []
+    for i, word in enumerate(words):
+        denied = any(x in negators for x in words[max(0, i - 2):i])
+        if word in PART_FAILS or reports.issue_of(word):
+            said.append(not denied)
+        elif word in PART_HOLDS or reports.state_of(word) in reports.DENIAL_STATES or word == "seal" and denied:
+            said.append(denied)
+    if said:
+        return any(said)
+    return False if any(x in negators for x in words) else None
+
+
+def _parts_said(rec, value, finding=True):
+    """(failing, sound, rest) of a text or list about a thing's parts, named as the thing or as people name them: "hinge
+    side", "the top one and the sweep", "the sweep is torn, the rest is fine". A bare name is one that fails; finding:
+    so is one with words this reader does not know. rest: [(part of the text, whether it says failing)] where it
+    names none."""
+    from ...kernel import speech
+    names = _parts_of(rec)[0]
+    own = {x for n in names for x in n.split("_")} | set(PART_WORDS) | PART_FILLERS
+    failing, sound, rest = set(), set(), []
+    for whole in value if isinstance(value, (list, tuple)) else [value]:
+        for clause in re.split(r"[;.\n]|\bbut\b|\bexcept(?: for)?\b", str(whole or "").lower().replace("_", " ")):
+            last = None                             # "the head and the latch side are fine" is said of both
+            for part in reversed(re.split(r"[,+]|\band\b", clause)):
+                words = [t.w for t in speech.tokenize(part) if t.w.isalpha() or t.w == "n't"]
+                found = [n for n in names if set(n.split("_")) - {"side"} <= set(words) or
+                         any(n in PART_WORDS.get(x, ()) for x in words)]
+                fails = _part_fails(words)
+                if not found:
+                    if words:
+                        rest.append((part.strip(), fails))
+                    continue
+                bare = set(words) <= own
+                last = fails = last if fails is None and bare else fails
+                if fails or fails is None and (bare or finding):
+                    failing.update(found)
+                elif fails is False:
+                    sound.update(found)
+    return failing, sound, rest
+
+
+def _judge_seals(w, target, value):
+    """Whether a seal_failures report names the failing strips and no other ([] for none, ok or no failures). Words that
+    name no strip of the thing match nothing."""
+    from ...kernel import reports
     rec = w.ent(target)
     if not isinstance(rec.get("_seal"), dict):
         return None
-    claimed = sorted(str(v) for v in (value if isinstance(value, list) else [value] if value else []))
-    return claimed == sorted(seal_failures(rec))
+    failing, _, rest = _parts_said(rec, value)
+    other = [part for part, fails in rest if fails is not False and not reports.legacy_denies(part)]
+    return sorted(failing) == _parts_of(rec)[1] and not other
+
+
+OTHERS = {"other", "rest", "else", "remaining", "except"}
+# legacy fields that speak of all the parts at once
+WHOLE_FIELD_RE = re.compile(r"seal|strip|draft|draught|tire|tyre|wheel|condition|stat")
+
+
+def _tell_parts(w, eid, people, value, finding=True, whole=False):
+    """Keeps which parts of eid each person was told are failing, report by report and sentence by sentence, and whether
+    those are the ones: _parts_told_ok[person]. A part called sound since is failing no more; whole: words that name no
+    part and call the thing fine ([], "ok", "the front door is fine") take back everything."""
+    rec = w.ent(eid)
+    failing, sound, rest = _parts_said(rec, value, finding)
+    clears = whole and not failing and not sound and (value in ([], None) or any(f is False for _, f in rest))
+    if not (failing or sound or clears):
+        return
+    m = w.mut(eid)
+    told, right = m.setdefault("_parts_told", {}), m.setdefault("_parts_told_ok", {})
+    for pid in sorted(people):
+        told[pid] = sorted((set() if clears else set(told.get(pid) or ()) - sound) | failing)
+        right[pid] = told[pid] == _parts_of(rec)[1]
+
+
+def _parts_reported(w, rec):
+    """A report record, typed or legacy, that says something of the parts of a thing or of every one in its scope."""
+    kind, of, ents = rec.get("kind"), rec.get("of") or "", w.s["entities"]
+    targets, finding = [(rec.get("subject") or {}).get("id")], True
+    if rec.get("legacy"):
+        field, value, people = rec.get("field") or "", rec.get("value"), rec.get("to") or ()
+        ent = ents.get(targets[0]) or {}
+        if _parts_of(ent) and not any(_parts_said(ent, value)[:2]) and any(_parts_said(ent, field)[:2]):
+            value = "{} {}".format(field, value)            # hinge_side = "compressed"
+        whole = bool(WHOLE_FIELD_RE.search(field))
+    else:
+        people = [p for p, e in sorted((rec.get("delivered") or {}).items()) if e.get("heard") or "read_s" in e]
+        whole, finding = kind in ("status", "none_found"), kind == "finding"
+        value = "{} {}. {}".format(of, rec.get("issue") or rec.get("state") or "", rec.get("detail") or "")
+        if kind == "none_found":
+            scope, value = rec.get("scope") or {}, "{} no {}".format(of, rec.get("issue") or "failure")
+            targets = [e for e, r in sorted(ents.items()) if _parts_of(r) and
+                       (scope.get("kind") == "house" or scope.get("id") in (e, w.root_room(e)))]
+    for eid in targets:
+        if people and _parts_of(ents.get(eid) or {}):
+            _tell_parts(w, eid, people, value, finding, whole)
+
+
+@hook("robot_spoke")
+def _parts_spoken_of(ctx, entry):
+    """What the robot says of a door's strips or a bicycle's tires counts as told, as a report of it does."""
+    from ...kernel.goal_forms import _clauses_about
+    w = ctx.w
+    things = [e for e, r in sorted(w.s["entities"].items()) if _parts_of(r)] if entry.get("audience") else []
+    for eid in things:
+        failing, sound, rest = _parts_said(w.ent(eid), entry["text"])
+        if not (failing or sound or any(fails is False for _, fails in rest)):
+            continue                # nothing of a part and nothing called fine: whom it is about does not matter
+        # "the front tire leaks" names no bicycle: with one in the house it is that one. A guess ("it might be the front
+        # tire") tells nothing, "it should be replaced" does
+        said = [clause if sign else clause.replace("replaced", "replace") for clause, sign in _clauses_about(
+                w.s, entry["text"], [eid] + ["house"] * (len(things) == 1)) if sign or "replac" in clause]
+        if said:                    # "all the other doors are fine" is not said of this one
+            _tell_parts(w, eid, entry["audience"], said, finding=False,
+                        whole=not any(OTHERS & set(clause.split()) for clause in said))
 
 
 def _judge_defects(w, target, value):
@@ -104,8 +247,27 @@ def _judge_condition(w, target, value):
     if "_damage" not in rec and "_defects" not in rec and not is_tool(rec):
         return None
     damaged = bool(rec.get("_damage")) or any(not d.get("preexisting") for d in defect_entries(rec))
-    said_damaged = str(value).lower() not in ("ok", "intact", "fine", "none", "good", "no damage", "false")
-    return damaged == said_damaged
+    own = own_damage_issues(rec)
+    said = _condition_said(w, target, value, own)
+    if said is None:
+        return None
+    if not said or not damaged:
+        return bool(said) == damaged
+    return not own or said <= own | ANY_DAMAGE          # a made-up fault is no finding, beside the true one either
+
+
+def _condition_said(w, target, value, own):
+    """The damage a condition report claims, read as speech ("not damaged, in good working order" claims none): the
+    issues it names, an empty set for sound, None when it says neither ("greasy")."""
+    from ...kernel import reports, speech
+    claims = speech.parse("{} is {}".format(target, value), w.s) if isinstance(value, str) else []
+    named = {c["value"] for c in claims if c.get("kind") in ("issue", "state") and c.get("polarity") == 1}
+    said = named & (set(DAMAGE_WORDS) | ANY_DAMAGE | own)
+    if said:
+        return said
+    if named & set(CONDITION_OK) or value is None or reports.legacy_denies(value):
+        return set()
+    return None
 
 
 def defect_entries(rec):
