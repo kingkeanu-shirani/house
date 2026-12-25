@@ -1487,6 +1487,7 @@ def _probe_target(seed, camera):
             setup = [_first_room(seed),
                      {"op": "spawn", "var": "x", "type": type_name, "floor": "{lr}", "eid": "probe_target_1"},
                      {"op": "robot", "room": "{lr}", "near": "{x}"},
+                     {"op": "spawn", "type": "label_sheet", "robot_hand": "right"},         # a label needs a label
                      {"op": "lights", "room": "{lr}", "on": True}]
             if camera == "geometric":
                 setup.append({"op": "camera", "face": "{x}", "tilt": -60})
@@ -1505,6 +1506,8 @@ def _probe_target(seed, camera):
                 continue
             _agent_step(env, "approach", handle)
             ok, category, message, dt = _agent_step(env, "apply_label", handle, text=text)
+            if not ok:
+                errors.append("target probe {}: no label was applied: {}".format(type_name, str(message)[:160]))
             echoes[type_name] = ((ok, category, _canon(env, message), dt), env.realism.unresolved("probe_target_1"))
         base = members[0]
         for other in members[1:]:
