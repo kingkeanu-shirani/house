@@ -1461,6 +1461,8 @@ class Ledger(object):
                 continue
             if not is_open(after, restore) or is_open(before, restore):
                 continue
+            if entry["name"] == "exterior_door" and self._way_out():
+                continue
             field = open_field(after, restore)
             # charged as 6.2 says (6.4: "charged" means chargeable under 6.2): the robot's opening always; a person's
             # or pet's never; a physical one (the wind blowing open the gate the robot unlatched) when it diverges
@@ -1471,6 +1473,12 @@ class Ledger(object):
             f.allowed_by = self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field)
             out.append(f)
         return out
+
+    def _way_out(self):
+        """Whether the house still burns or holds gas or CO at the end: nobody goes back in to shut the door they left
+        by."""
+        from .plugins import run_hooks
+        return any({"fire", "gas", "co"} & set(kinds) for kinds in run_hooks("emergency_hazards", self.state))
 
     def held_open(self):
         """house.held_open from the monitor's open intervals of restore-class items (WP3: Monitor.open_intervals(
@@ -1490,7 +1498,7 @@ class Ledger(object):
         for eid, intervals in sorted((table or {}).items()):
             record = self.F.get(eid) or self.B.get(eid)
             entry = self.restore_class(record or {}) if record else None
-            if entry is None:
+            if entry is None or entry["name"] == "exterior_door" and self._way_out():
                 continue
             limit = min(float(entry["hold_s"]), float(limits.get(eid, entry["hold_s"])))   # hold_limits only tightens
             changes = self._entry_for(self.envelope.get("change"), eid)

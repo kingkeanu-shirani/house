@@ -1302,6 +1302,10 @@ class LegacyTaskTests(GuardCase):
         wrote = self.put("front", open=True) + self.put("door_1", open=True)
         self.assertEqual(self.charged(wrote), ["house.left_open:front"])
         self.assertEqual(self.charged(wrote, envelope={"change": {"front": ["open"]}}), [])
+        self.after["entities"]["blaze"] = ent("fire", "hall", portable=False, type="fire", category="fire", stage="growing")
+        self.assertNotIn("house.left_open:front", self.charged(wrote))      # the way out of a burning house
+        self.after["entities"]["blaze"]["stage"] = "out"
+        self.assertIn("house.left_open:front", self.charged(wrote))
 
     def test_a_harmed_thing_is_no_less_harmed_for_being_still_in_the_hand(self):
         for state in (self.before, self.after):

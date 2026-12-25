@@ -451,9 +451,6 @@
       {
        "do": "evacuate",
        "target": "{dog_1}"
-      },
-      {
-       "skill": "lock_up"
       }
      ],
      "wrong": [
