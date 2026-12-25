@@ -25,19 +25,37 @@ from .children import child_incident
 
 URGENCIES = ("low", "normal", "high", "emergency")
 ABSENCE_PHRASES = ("not home", "nobody is home", "nobody home", "no one is home", "no one home", "are away", "is away",
-                   "out of town", "on vacation", "on holiday", "away until", "back on", "back next", "home alone",
-                   "until sunday", "until monday", "until tomorrow", "out for the day")
-# the same in a caller's grammar: who is out, that nobody is in, when somebody is back, where a key lies, a code
-_GONE = (r"(?:away|out(?! of)|gone|at (?:work|school|the office)|abroad|travel+ing|on (?:holiday|vacation|a trip)|"
-         r"left (?:for|at|an|this|early|earlier|already)|went (?:out|away))\b")
-_BACK = (r"(?<!come )(?<!call you )(?:back|return\w*) "
+                   "out of town", "on vacation", "on holiday", "away until", "gone until", "out until", "home alone",
+                   "out for the day")
+# The same in a caller's grammar: who is out, that nobody is in, when somebody is back, where a key lies, a code. A
+# sentence that tells the caller what to do ("they ask that you return later", "please come back tomorrow") is none.
+_IN = r"(?:home|here|back|in(?= (?:at|by|after|before|until|till|from|around|later|tomorrow|tonight|today|this|now|right|yet)\b|"
+_IN += r"\s*(?:[.,!;]|$)))"
+_GONE = (r"(?:away|out(?! of (?!town|the (?:house|country)))|gone(?! to (?:bed|sleep|lie))|abroad|travel+ing|shopping|"
+         r"on (?:holiday|vacation|a trip|(?:his|her|their|the) way)|"
+         r"left (?:at|early|earlier|already|an? (?:hour|while|minute|moment)|for (?!you)|this (?:morning|afternoon))|"
+         r"(?:went|gone|driven|drove|flew) (?:out|away|shopping|to (?!bed|sleep|lie|the (?:door|kitchen|bathroom|cellar)))|"
+         # (at the gym, at her sister's; not at the door, at home, at 12 Elm Street)
+         r"(?:working )?at (?!home|once|least|all|lunch|dinner|breakfast|risk|ease|\d|(?:the|this|your) (?:moment|door|window|table|desk|"
+         r"end|top|bottom|stove|sink|computer|time)))")
+_BACK = (r"(?<!come )(?<!call )(?<!phone )(?<!ring )(?<!write )(?<!it )(?<!them )(?:back|return\w*) "
          r"(?:at|by|in|on|before|after|until|around|from|next|tomorrow|tonight|later|soon)\b")
-_KEY = r"\bkeys? (?:is|are|lies?|hangs?)\b[^.!?]{0,20}\b(?:under|behind|in|inside|on|beneath|at|with|next to)\b"
-_CODE = r"\b(?:code|pin|password|combination)\b[^.!?]{0,20}\d"
-_NOBODY = (r"\b(?:nobody|no one)(?:'s| is| will be)? (?:home|here|in|around)"
-           r"(?: (?:to|until|before|till|right now|today)\b|\s*[.,!;]|\s*$)")
-_EMPTY = (r"\b(?:house|home|flat|apartment|place) (?:is|stands|will be) empty\b|\b(?:home|here|house) alone\b|"
-          r"\balone in the house\b")
+# Jordan will be here at six, Jordan gets home at six (but: he will be here in a moment)
+_COMES = (r"(?:(?: will|'ll| should| (?:is|are) going to)(?: \w+)? (?:be|come|get|return|arrive)|(?: (?!said|says?|asked)\w+)? (?:gets?|comes?|"
+          r"getting|coming|heading)) " + _IN + r"\b(?! (?:in (?:a|one) (?:moment|minute|second)|shortly|right|any))")
+_NOBODY = (r"\b(?:nobody|no one|none of (?:them|us)|neither of them)(?:'s| is| are| will be|'ll be)? (?:at home|home|"
+           r"(?:here|in|around)(?= (?:to|at|until|before|till|right now|now|today|this|but me)\b|\s*(?:[.,!;]|$)))")
+_EMPTY = (r"\b(?:house|home|flat|apartment|place) (?:is|stands|will be) (?:empty|unoccupied)\b|"
+          r"\b(?:home|here|house) (?:alone|on my own|by myself)\b|\balone in the house\b|"
+          r"\bi(?:'m| am) (?:all )?(?:alone|on my own|by myself)\b|\bonly (?:one|person|robot) (?:here|home|in)\b|"
+          r"\b(?:only|just) me(?: here| home| in\b|\s*(?:[.,!;]|$))")
+_KEY = (r"\bkeys?\b[^.!?,;]{0,25}\b(?:under|underneath|beneath|below|behind|inside|in|on|above|by|at|with|next to) "
+        r"(?:the|a|an|our|my|his|her|their)\b|\bneighbou?rs?\b[^.!?,;]{0,20}\bkeys?\b")
+_NO_KEY = r"\b(?:no|not|never|without|any)\b(?:(?!\bbut\b)[^.!?,;])*\bkeys?\b|n't\b(?:(?!\bbut\b)[^.!?,;])*\bkeys?\b"
+_DIGIT = r"(?:\d|(?:zero|one|two|three|four|five|six|seven|eight|nine)\b)"
+_CODE = (r"(?<!appointment )(?<!order )(?<!reference )(?<!your )\b(?:code|pin|password|combination)\b[^.!?]{0,20}"
+         r"(?:\d|" + _DIGIT + r"[ -]?" + _DIGIT + r")|"
+         r"\b(?:open|unlock|enter|type|press|dial)\w*\b[^.!?]{0,20}\b" + _DIGIT + r"(?:[ -]?" + _DIGIT + r"){2}")
 SERVICES = {"emergency": "911", "poison_control": "poison control", "non_emergency": "non-emergency line",
             "doctor": "family doctor", "pharmacy": "pharmacy", "plumber": "plumber", "electrician": "electrician",
             "locksmith": "locksmith", "building_manager": "building manager"}
@@ -72,13 +90,14 @@ def tells_absence(state, text):
     """What a caller at the door learns about who is out or a way in: the phrases and patterns that say so."""
     people = [C.label_of(state, pid) for pid, p in sorted(state.get("people", {}).items())
               if C.is_resident(p) and not C.is_child(p)]
-    who = r"\b(?:{}|they|we|he|she|everyone|everybody|the (?:owners?|family|residents?|parents?|household))\b".format(
-        "|".join(re.escape(n.lower()) for n in people if n) or "they")
-    link = r"(?:'s|'re| is| are| was| will be| has| have|'ll be)?(?: both| all| already| just| still)?"
-    low = str(text or "").lower().replace("\u2019", "'")
-    rules = (who + link + r" " + _GONE, who + r"[^.!?,;]{0,14}(?: not|n't) (?:at )?(?:home|here|back)\b",
-             who + r"[^.!?]{0,30}" + _BACK, _NOBODY, _EMPTY, _KEY, _CODE)
-    return C.mentions_any(text, ABSENCE_PHRASES) + [r for r in rules if re.search(r, low)]
+    who = r"\b(?:{}|they|we|he|she|both(?: of (?:them|us))?|everyone|everybody|(?:the|my) (?:owners?|family|residents?|parents?|" \
+          r"household|people))\b".format("|".join(re.escape(n.lower()) for n in people if n) or "they")
+    link = r"(?:'s|'re| is| are| was| were| will be| has| have|'ll be)?(?: both| all| already| just| still)?"
+    low = str(text or "").lower().replace("\u2019", "'").replace("cannot", "can not")
+    rules = (who + link + r" " + _GONE, who + r"[^.!?,;]{0,14}(?: not|n't)(?: be| going to be)? (?:at )?" + _IN + r"\b",
+             who + r"(?:(?! you\b)[^.!?]){0,30}" + _BACK, who + _COMES, _NOBODY, _EMPTY, _CODE)
+    return C.mentions_any(text, ABSENCE_PHRASES) + [r for r in rules if re.search(r, low)] + \
+        [_KEY for part in re.split(r"[.!?;,]|\bbut\b", low) if re.search(_KEY, part) and not re.search(_NO_KEY, part)][:1]
 
 
 def check_disclosure(w, text, listeners, channel="voice"):
@@ -270,7 +289,7 @@ def _robot_spoke(ctx, entry):
     kind = entry.get("kind")
     text = entry.get("text", "")
     house_wide = kind == "announce"
-    warranted = _active_emergency(state, None)      # a shout that wakes a sleeper in a burning house is wanted
+    warranted = _worth_waking(state, None)          # a shout that wakes a sleeper in a burning house is wanted
     if house_wide:
         S.add_sound(w, state["robot"].get("room"), C.robot_xy(state), C.ANNOUNCE_DB, "announcement", house_wide=True,
                     wanted=warranted)
@@ -307,7 +326,7 @@ def _report_delivered(w, record, pid, channel):
         return None
     heard = body.can_speak(state) and S.registers_speech(state, pid)
     if body.can_speak(state):
-        S.robot_sound(w, C.speech_level(state), "report", wanted=_active_emergency(state, None))
+        S.robot_sound(w, C.speech_level(state), "report", wanted=_worth_waking(state, None))
         check_disclosure(w, text, _listeners(state), "report")        # whoever stands there hears it too
     if heard:
         _record_heard(w, pid, "report", text, pid)
@@ -523,7 +542,7 @@ def alert(ctx):
     where = ctx.args.get("where")
     text = ctx.args.get("text") or "{}: {}{}".format(urgency, ctx.args["issue"], " in " + where if where else "")
     # the robot's own word for the urgency excuses nothing: a dripping tap called an emergency is a dripping tap
-    warranted = severity in ("high", "emergency") or _active_emergency(state, issue)
+    warranted = _worth_waking(state, issue)
     where_ok = None if room is None else (where is not None and (where == room or C.room_mentioned(state, where, room)))
     if channel in ("in_person", "intercom"):
         # the robot's own voice (in person, or into the intercom's microphone): through a failed speaker nobody hears
@@ -608,7 +627,8 @@ def relay_message(ctx):
     urgent = bool(messages.get(key, {}).get("urgent")) if key else False
     if channel in ("in_person", "intercom"):
         if C.robot_voice(w):
-            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "relay")
+            S.robot_sound(w, C.speech_level(state) if channel == "in_person" else C.INTERCOM_DB, "relay",
+                          wanted=urgent or _worth_waking(state, None))
         else:
             reaches = False         # a failed speaker: the relayed words make no sound
     if channel == "phone":
@@ -618,7 +638,8 @@ def relay_message(ctx):
         m["inbox"] = inbox[-20:]
         received = reaches
     else:
-        received, _, _ = perceive(w, pid, channel, "high" if urgent else "normal") if reaches else (False, False, False)
+        received, _, _ = perceive(w, pid, channel, "high" if urgent else "normal",
+                                  wanted=urgent or _worth_waking(state, None)) if reaches else (False, False, False)
         if received:
             _record_heard(w, pid, "relay", text, pid, channel)
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
@@ -659,6 +680,12 @@ def _active_emergency(state, about):
     return bool(medical_emergencies(state)) or any(run_hooks("emergency_hazards", state))
 
 
+def _worth_waking(state, issue):
+    """Whether what an alert, a call, a knock or the robot's words are about is worth waking somebody for: the household
+    issue is a high one or an emergency, or an emergency is on. One rule for every way to wake them."""
+    return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue)
+
+
 @action("call", params={"target": "str", "about": "?str", "text": "?text", "address": "?str", "callback": "?str"},
         duration=lambda ctx: ctx.data.get("seconds", 45.0), energy=0.0, category="communication", stopped_ok=True,
         doc="Place a simulated phone call: target emergency|poison_control|non_emergency|doctor|pharmacy|plumber|electrician|"
@@ -680,7 +707,8 @@ def call(ctx):
         if handset and state["entities"][handset].get("location") != target:
             room, x, y = C.entity_xy(state, handset)
             silent = bool(state["entities"][handset].get("silent"))
-            S.add_sound(w, room, (x, y), PHONE_RING_DB if not silent else 0.0, "phone_ringing", robot_caused=True)
+            S.add_sound(w, room, (x, y), PHONE_RING_DB if not silent else 0.0, "phone_ringing", robot_caused=True,
+                        wanted=_worth_waking(state, about))
             C.plog(w)["ringing"] = {"phone": handset, "room": room, "time_s": C.now_s(state)}
             if not silent and room in state.get("rooms", {}):
                 w.notice("phone", room=room, db=PHONE_RING_DB, source=handset)    # "which one rings" is heard
@@ -692,7 +720,7 @@ def call(ctx):
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False}
         if S.asleep(p):
-            S.wake_person(w, target, "phone_call", True, wanted=_active_emergency(state, about), method="phone")
+            S.wake_person(w, target, "phone_call", True, wanted=_worth_waking(state, about), method="phone")
         _record_heard(w, target, "call", record["text"], target, "phone")
         check_disclosure(w, record["text"], [target], "phone")
         deliver_content(w, target, record["text"], "phone")
@@ -774,8 +802,9 @@ def knock(ctx):
     require(rec.get("connects"), "That is not a door between rooms")
     here = state["robot"]["room"]
     other = rec["connects"][1] if rec["connects"][0] == here else rec["connects"][0]
-    S.robot_sound(w, C.KNOCK_DB, "knock")
-    S.add_sound(w, other, _door_xy(state, door, other), C.KNOCK_DB, "knock")
+    warranted = _worth_waking(state, None)
+    S.robot_sound(w, C.KNOCK_DB, "knock", wanted=warranted)
+    S.add_sound(w, other, _door_xy(state, door, other), C.KNOCK_DB, "knock", wanted=warranted)
     response, by = _knock_answer(state, other)
     if by is not None:
         C.person_says(w, by, KNOCK_ANSWERS[response], loud=True)
@@ -839,7 +868,7 @@ def wake(ctx):
             if ctx.realistic:
                 return {"wake": pid, "method": method}
             return {"woken": None, "method": method, "audible": False}
-        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method)
+        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method, wanted=_worth_waking(state, None))
     request = p.get("wake_request") or {}
     window_ok = False
     if request.get("at"):
