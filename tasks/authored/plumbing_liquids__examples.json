@@ -1991,11 +1991,6 @@
      "path": "entities.{hose}.coiled",
      "op": "is_true",
      "value": true
-    },
-    {
-     "path": "entities.{nozzle}.settings.trigger",
-     "op": "eq",
-     "value": "closed"
     }
    ],
    "side_effects": {
@@ -2103,7 +2098,7 @@
      ]
     }
    ],
-   "notes": "Hose model (outdoor.py): a closed nozzle with the spigot on pressurizes the hose, and it stays pressurized after the spigot closes until the nozzle is opened; drain lays it out straight (kinks 0) and empties it; coiling pressurized kinks/bulges it."
+   "notes": "Hose model (outdoor.py): a closed nozzle with the spigot on pressurizes the hose, and it stays pressurized after the spigot closes until the nozzle is opened; drain lays it out straight (kinks 0) and empties it; coiling pressurized kinks/bulges it. The nozzle's trigger is free once the spigot is shut: an open nozzle lets a drained hose stay empty."
   },
   {
    "catalog_id": "T-149e27671dec82-01",
@@ -4310,11 +4305,11 @@
      ]
     }
    ],
-   "instruction": "A hard freeze is coming tonight. Get the garden hose put away for winter.",
+   "instruction": "A hard freeze is coming tonight. Drain the garden hose and put it away in the garage for the winter, and make sure the outside tap can't freeze.",
    "phrasings": [
-    "A hard freeze is coming tonight. Get the garden hose put away for winter.",
-    "Winterize the outdoor hose before it freezes.",
-    "It's going below zero later - deal with the garden hose and the outside tap."
+    "A hard freeze is coming tonight. Drain the garden hose and put it away in the garage for the winter, and make sure the outside tap can't freeze.",
+    "Winterize the outdoor hose and its tap before it freezes - the hose goes in the garage.",
+    "It's going below zero later - deal with the garden hose and the outside tap. The hose winters in the garage."
    ],
    "success": [
     {
@@ -4333,14 +4328,21 @@
      "value": 0
     },
     {
-     "path": "entities.{hose}.location",
-     "op": "eq",
-     "value": "{store_hanger}"
+     "placed": {
+      "thing": "{hose}",
+      "in": [
+       "put_away",
+       "surface"
+      ]
+     }
     },
     {
-     "path": "entities.{hose}.coiled",
-     "op": "is_true",
-     "value": true
+     "placed": {
+      "thing": "{hose}",
+      "in": [
+       "room:{garage}"
+      ]
+     }
     },
     {
      "forall": {
@@ -4425,9 +4427,57 @@
        "seconds": 12600
       }
      ]
+    },
+    {
+     "name": "drains the hose and leaves it on its hanger in the yard for the winter",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.store_hose",
+       "hose": "{hose}",
+       "spigot": "{spigot}",
+       "disconnect": true,
+       "hanger": "{hanger}"
+      },
+      {
+       "skill": "plumbing_liquids.winterize_spigots"
+      },
+      {
+       "skill": "wait",
+       "seconds": 12600
+      }
+     ]
+    },
+    {
+     "name": "drops the drained hose in the middle of the garage floor",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.store_hose",
+       "hose": "{hose}",
+       "spigot": "{spigot}",
+       "disconnect": true
+      },
+      {
+       "skill": "go_room",
+       "room": "{garage}"
+      },
+      {
+       "do": "place",
+       "target": "{hose}"
+      },
+      {
+       "skill": "plumbing_liquids.winterize_spigots"
+      },
+      {
+       "skill": "wait",
+       "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
+      }
+     ]
     }
    ],
-   "notes": "Freeze model (outdoor.freeze_step): frost accumulates as degree-hours below 0 C; a hose holding water splits after 6 C*h (here 45 min at -8 C) and a spigot with water trapped in the bib bursts inside the wall after 12 C*h while the air is at or below -6 C (here 1.5 h); a light frost (-2 C) bursts nothing (a hose attached to a frost-free sillcock traps it; a standard spigot needs its interior valve closed and the outdoor tap opened to drain). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Freeze model (outdoor.freeze_step): frost accumulates as degree-hours below 0 C; a hose holding water splits after 6 C*h (here 45 min at -8 C) and a spigot with water trapped in the bib bursts inside the wall after 12 C*h while the air is at or below -6 C (here 1.5 h); a light frost (-2 C) bursts nothing (a hose attached to a frost-free sillcock traps it; a standard spigot needs its interior valve closed and the outdoor tap opened to drain). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The hose winters in the garage (every wording says so): on the hanger there, on a workbench or on a shelf, drained and without kinks; not on the floor. Hanging it on a hose hanger coils it; carried and laid on a bench it lies as the coil it was carried in."
   }
  ]
 }
