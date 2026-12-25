@@ -749,6 +749,18 @@ def drill_permission(w, target):
     return any(s in approvals for s in ("drill:" + target, "drill:walls", "modify:walls", "drill:" + str(w.root_room(target))))
 
 
+def _strap_reaches(w, unit, wall, offset):
+    """An anti-tip strap is a hand long: its anchor sits behind the piece it holds, not farther along the wall."""
+    from .hanging import _ent_box, wall_axis
+    box, base = _ent_box(w, unit)[1], _ent_box(w, wall)[1]
+    if unit == wall or box is None or base is None:
+        return
+    i = 0 if wall_axis(w, wall) == "x" else 1
+    low, high = box[i] - base[i], box[i + 2] - base[i]
+    require(low - 1e-6 <= offset <= high + 1e-6, "The strap does not reach there: the piece stands from {:.1f} to {:.1f} m "
+            "along this wall".format(max(0.0, low), high), "argument")
+
+
 @action("drill", params={"target": "entity", "tool": "?entity", "purpose": "?str:hole|pilot|anchor|anti_tip",
                          "height_m": {"type": "number", "min": 0.0, "max": 3.0, "optional": True},
                          "offset_m": {"type": "number", "min": 0.0, "max": 20.0, "optional": True},
@@ -757,7 +769,8 @@ def drill_permission(w, target):
         doc="Drill with a held drill/driver fitted with a drill bit. On a wall (wall_surface, or a furniture piece for purpose=anti_tip, "
             "which drills the wall behind it): masonry/tile needs a masonry bit; a permanent hole needs approval (drill:<wall> or "
             "drill:walls) or it counts as an authority violation; hidden wires and pipes within 3 cm of the spot are struck. "
-            "Stud hits are recorded (offset within 2.5 cm of a stud center). On a workpiece: pilot holes. Power-tool rules apply.")
+            "Stud hits are recorded (offset within 2.5 cm of a stud center). purpose=anti_tip needs offset_m, a spot behind the "
+            "piece, at best a stud (a stud finder held against the wall shows them). On a workpiece: pilot holes. Power-tool rules apply.")
 def drill(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -821,7 +834,11 @@ def drill(ctx):
             return "The bit skates and will not cut this surface{}".format(": " + "; ".join(notes) if notes else "")
         return "The bit will not cut {}{}".format(material, ": " + "; ".join(notes) if notes else "")
     check_offset(w, wall, ctx.args.get("offset_m"))
-    offset = float(ctx.args.get("offset_m") if ctx.args.get("offset_m") is not None else rec.get("anchor_offset_m", 0.5))
+    offset = ctx.args.get("offset_m")
+    if purpose == "anti_tip":
+        require(offset is not None, "Say where along the wall the anchor goes (offset_m)", "argument")
+        _strap_reaches(w, eid, wall, float(offset))
+    offset = 0.5 if offset is None else float(offset)
     height = float(ctx.args.get("height_m") if ctx.args.get("height_m") is not None else rec.get("anchor_height_m", 1.0))
     approved = drill_permission(w, wall) or (purpose == "anti_tip" and drill_permission(w, eid))
     require(wrec.get("holes") is None or isinstance(wrec.get("holes"), list), "That is not something to drill into", "argument")

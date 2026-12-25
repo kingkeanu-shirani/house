@@ -6,10 +6,13 @@ props this domain's mechanics read. Randomness comes only from the setup rng (ct
 """
 import copy
 
+from ...generator.place import wall_layouts
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from . import common as C
 from . import fasteners as F
+from . import hanging
 from .furnish import car_pose, guarded_furniture
 
 
@@ -283,6 +286,8 @@ def power_drill(ctx, room=None, inside=None, on=None, bit="drill_bit_wood_6mm", 
     b = ctx.placer.make(bit, did)
     _cfg(ctx, b).update(relation="part", slot="bit")
     _cfg(ctx, did)["slots"]["bit"]["item"] = b
+    if _cfg(ctx, did)["location"] in ctx.config["entities"]:
+        _cfg(ctx, did)["home"] = _cfg(ctx, did)["location"]
     return {var: did, var + "_battery": pack, var + "_bit": b}
 
 
@@ -770,7 +775,8 @@ def flatpack(ctx, room=None, kind="side_table", missing=None):
     manual_steps = []
     for slot in spec["manual"]:
         if slot == "anti_tip":
-            manual_steps.append("Fix the anti-tip strap to the wall (requires drilling: ask the owner)")
+            manual_steps.append("Fix the anti-tip strap to the wall behind the unit with one hole into a wall stud, found with a stud finder "
+                                "(requires drilling: ask the owner)")
             continue
         info = spec["slots"][slot]
         face = "finished face toward the inside of the case" if info.get("want") == "finished_in" else "finished face out"
@@ -800,33 +806,37 @@ def flatpack(ctx, room=None, kind="side_table", missing=None):
         for i, pid in enumerate(ids, 1):
             out["{}_{}".format(ptype, i)] = pid
     if spec["tall"]:
-        wall = _wall(ctx, room, near=rec["pos"])
+        wall = _wall(ctx, room, near=rec)
         rec["wall_behind"] = wall
-        studs = _cfg(ctx, wall)["_studs_m"]
-        rec["anchor_offset_m"] = studs[0]
         rec["anchor_height_m"] = 1.75
+        wrec = _cfg(ctx, wall)
+        i = 0 if wrec["wall_axis"] == "x" else 1
+        start = (rec["pos"][i] - wrec["pos"][i]) * geometry.CELL
         out["wall"] = wall
-        out["stud_m"] = studs[0]
+        out["stud_m"] = next(s for s in wrec["_studs_m"] if start <= s <= start + 1.0)     # the first one behind the unit
     return out
 
 
 def _wall(ctx, room, near=None, finish="painted", paint_age_days=400, material="drywall", label=None):
-    p = ctx.placer
-    cols, rows = geometry.grid_size(ctx.config["rooms"][room])
-    cell = None
-    if near is not None:
-        cell = [near[0], 0] if near[1] <= rows // 2 else [near[0], rows - 1]
+    """3 m of wall face along a wall of the room: behind the piece of furniture `near`, else where a mount is reachable."""
+    p, area = ctx.placer, ctx.config["rooms"][room]
     # the paintable wall face above the 10 cm baseboard (kernel v2.5 treats a tall mount starting at the floor as a
     # floor-standing obstacle, so a face mounted at 0 m would wall off the perimeter cells and doorways in front of it)
-    wall = p.mount(room, "repair_wall", cell=cell, label=label or "{} wall".format(ctx.config["rooms"][room].get("label", room).lower()),
-                   size_m=[3.0, 0.1, 2.3], mount_height_m=0.1, blocks_path=False, mount_surface=True, finish=finish,
-                   paint={"color": "swiss_coffee", "sheen": "eggshell"},
-                   paint_age_days=paint_age_days, wall_material=material, holes=[], category="wall")
+    face = dict(size_m=[3.0, 0.1, 2.3], mount_height_m=0.1, blocks_path=False, mount_surface=True, finish=finish,
+                paint={"color": "swiss_coffee", "sheen": "eggshell"}, paint_age_days=paint_age_days, wall_material=material,
+                holes=[], category="wall", label=label or "{} wall".format(area.get("label", room).lower()))
+    wall = None if near else p.mount(room, "repair_wall", along_wall=True, strict=True, **face)
+    if wall is None:
+        cols, rows = geometry.grid_size(area)
+        behind = {c for c in geometry.footprint(near or {}) if c[0] in (0, cols - 1) or c[1] in (0, rows - 1)}
+        strips = [strip for c in sorted(behind) or [p.wall_cell(room)] for strip in wall_layouts(area, face, c)]
+        pos, rot = max(strips, key=lambda strip: len(behind & set(geometry.footprint(dict(face, pos=strip[0], rot=strip[1])))))
+        wall = p.mount(room, "repair_wall", cell=pos, rot=rot, **face)
     offset = round(ctx.rng.uniform(0.05, 0.35), 3)
     rec = _cfg(ctx, wall)
     rec["_studs_m"] = [round(offset + 0.406 * i, 3) for i in range(7)]
     rec["_hidden_services"] = [{"kind": "wire", "offset_m": round(offset + 0.406 * 2 + 0.05, 3), "from_h": 0.25, "to_h": 1.25}]
-    rec["wall_axis"] = "x" if rec["pos"][1] in (0, rows - 1) else "y"
+    rec["wall_axis"] = "y" if rec.get("rot") in (90, 270) else "x"
     return wall
 
 
@@ -879,7 +889,14 @@ def decor(ctx, room=None, item="wreath", mass_kg=1.2, fragile=False, approved=("
                                              "size_m": [0.23, 0.03, 0.05], "mass_kg": 0.15, "accuracy_deg": 0.05})
     out["level"] = _put(ctx, room, lt, on=surface, **lp)
     out["spot_height_m"] = height_m
-    out["spot_offset_m"] = round(ctx.rng.uniform(0.6, 1.8), 2)
+    # a spot where nothing knocks, heats or wets it, as near as can be to one drawn along the wall
+    wanted, view = round(ctx.rng.uniform(0.6, 1.8), 2), C.StateView(ctx.state())
+    hook = _cfg(ctx, out[hooks[-1]])
+    free = [s / 100.0 for s in range(20, 281, 5) if not hanging.spot_hazards(
+        view, wid, hanging.spot_point(view, wid, s / 100.0, height_m)[1], hook, dict(_cfg(ctx, deco), _id=deco))]
+    if not free:
+        raise SpecError("No spot on the wall is clear of doors and heat")
+    out["spot_offset_m"] = min(free, key=lambda s: (abs(s - wanted), s))
     return out
 
 

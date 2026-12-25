@@ -668,9 +668,10 @@ def fix_wobble(r, table, cause, wrench=None, pad=None, leg=None):
 
 @skill("tools_vehicles.assemble_kit")
 def assemble_kit(r, assembly, tool, skip_cams=False, flip=None, order=None, anchor_tool=None, wall=None, ask=None,
-                 stop_before=None, cam_torque=None):
+                 stop_before=None, cam_torque=None, finder=None, stud_m=None):
     """Build a flat-pack kit: for each manual step fetch the matching panel, attach it (finished face as wanted unless flipped),
-    then tighten that slot's cams with the screwdriver (unless skip_cams). anchor_tool (a drill) + ask (a person) do the anti-tip step."""
+    then tighten that slot's cams with the screwdriver (unless skip_cams). anchor_tool (a drill) + ask (a person) do the anti-tip step
+    at stud_m along the wall, after a stud finder held against it (finder) has shown the stud."""
     a = r.state["entities"][assembly]["assembly"]
     steps = order or a["manual"]
     for slot in steps:
@@ -682,9 +683,16 @@ def assemble_kit(r, assembly, tool, skip_cams=False, flip=None, order=None, anch
             if ask:
                 base.ask(r, ask, "permission:drill:" + (wall or ""))
             free_hands(r, 2)
+            if finder:
+                get_tool(r, finder)
+                approach(r, wall)
+                r.do("switch_on", target=finder)
+                r.do("inspect", target=wall, where="closely")
+                r.do("switch_off", target=finder)
+                set_down(r, finder)
             get_tool(r, anchor_tool)
             approach(r, assembly)
-            r.do("drill", target=assembly, tool=anchor_tool, purpose="anti_tip")
+            r.do("drill", target=assembly, tool=anchor_tool, purpose="anti_tip", offset_m=stud_m)
             set_down(r, anchor_tool)
             r.do("assemble", target=assembly, slot="anti_tip")
             continue

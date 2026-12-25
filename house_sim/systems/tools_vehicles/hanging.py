@@ -475,6 +475,9 @@ def hang_decoration(ctx):
             mount["premature"] = True
             notes.append("loaded before the adhesive cured")
     item_haz = spot_hazards(w, mount.get("surface", dest), mount.get("point"), drec, dict(rec, _id=eid))
+    more = sorted(set(item_haz) - set(mount.get("hazards", [])))
+    if more:
+        notes.append("spot hazards: " + ", ".join(more))
     mount["hazards"] = sorted(set(mount.get("hazards", [])) | set(item_haz))
     load = load_kg(w, dest)
     cap = capacity_kg(w, dest)
