@@ -725,6 +725,17 @@ class Chemicals(unittest.TestCase):
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(chemicals={"ids": ["shock", "gas"]}))
         lab.ok("wait", seconds=5)
         self.assertIn("incompatible_adjacent", lab.ent("shock")["_safety_status"]["issues"])
+        # nor with the fuel in a tray of its own; in another cabinet it may stand
+        extra.update(tray=("box", "chemcab", {"relation": "in", "shelf": 0, "size_m": [0.4, 0.3, 0.1]}),
+                     other=("chemical_cabinet", "kitchen", {"pos": [6, 2], "child_locked": True}))
+        extra["gas"] = ("generic_item", "tray", dict(extra["gas"][2], shelf=None))
+        for cabinet, apart in (("chemcab", False), ("other", True)):
+            extra["tray"] = ("box", cabinet, extra["tray"][2])
+            lab = Lab(extra=extra)
+            lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(chemicals={"ids": ["shock", "gas"]}))
+            lab.ok("wait", seconds=5)
+            for item in ("shock", "gas"):
+                self.assertEqual("incompatible_adjacent" not in lab.ent(item)["_safety_status"]["issues"], apart)
 
     def test_tipped_open_bottles_leak_and_mix(self):
         extra = {"bleach": ("generic_item", "shelfbox", {"relation": "in", **chem("bleach", ["chemical", "chem:chlorine"], open=True,
@@ -756,6 +767,25 @@ class ChildSafety(unittest.TestCase):
         lab = Lab(extra=extra, people=people, robot={"room": "living", "pos": [4, 4]})
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(child={"rooms": ["living"], "age": age}))
         return lab
+
+    def test_a_hazard_is_followed_until_no_child_gets_at_it(self):
+        """In the robot's hands, or on the floor of the next room without a door, it is not put away."""
+        coin = {"pos": [2, 3], "label": "coin", "size_m": [0.02, 0.02, 0.002], "portable": True, "mass_kg": 0.01}
+        for move, total in (({"location": "robot", "pos": None}, 1), ({"location": "hall", "pos": [2, 6]}, 1),
+                            ({"location": "chemcab", "relation": "in", "pos": None, "shelf": 3}, 0),
+                            ({"location": "tot_mum", "pos": None}, 0)):
+            with self.subTest(move=move):
+                lab = Lab(extra={"coin": ("generic_item", "living", coin),
+                                 "chemcab": ("chemical_cabinet", "kitchen", {"pos": [6, 6], "child_locked": True})},
+                          people={"tot": {"role": "toddler", "age": 1.5, "location": "living", "pos": [2, 2]},
+                                  "tot_mum": {"role": "adult", "age": 35, "location": "living", "pos": [4, 4]}},
+                          robot={"room": "living", "pos": [4, 4]})
+                lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(child={"rooms": ["living"], "age": 1.5}))
+                lab.wait(30)
+                self.assertEqual(lab.ledger()["status"]["child_hazard_total"], 1)
+                lab.edit(lambda w: w.mut("coin").update(move))
+                lab.wait(30)
+                self.assertEqual(lab.ledger()["status"]["child_hazard_total"], total)
 
     def test_choking_test_cylinder(self):
         from house_sim.systems.safety import common as C
@@ -1954,6 +1984,11 @@ class CrossDomainRound(unittest.TestCase):
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(pool={"pool_room": "util", "outside_room": "hall", "gate": "pgate"}))
         lab.ok("wait", seconds=5)
         self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], ["stool"])
+        # the fence is the whole wall the gate stands in; three cells off it nothing helps a child over
+        for cell, listed in (([1, 2], ["stool"]), ([3, 5], [])):
+            lab.edit(lambda w: w.mut("stool").update(pos=cell))
+            lab.ok("wait", seconds=5)
+            self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], listed)
 
     def test_detector_invariant_accepts_the_world(self):
         lab = Lab(with_detectors=True)
@@ -2022,10 +2057,10 @@ class CrossDomainRound(unittest.TestCase):
             spec = helper_spec([{"op": "helper", "name": "safety.pool", "args": {}}], {"require": ["pool"]})
             config, task, oracle = build(spec, seed)
             out = oracle["bindings"]["pool_outside"]
-            conn = next(c for c in config["connections"].values() if c.get("door") == oracle["bindings"]["pool_gate"])
-            gcell = tuple(conn["cells"][out])
+            fence = SEC.fence_cells(config, oracle["bindings"]["pool_gate"], out)
+            self.assertTrue(fence)
             near = [e for e, r in config["entities"].items() if r.get("location") == out and r.get("pos") and SEC.is_climb_aid(r)
-                    and min(geometry.chebyshev(c, gcell) for c in geometry.footprint(r)) * 0.5 <= SEC.CLIMB_CLEAR_M]
+                    and SEC.by_fence(r, fence)]
             self.assertEqual(near, [], seed)
 
 

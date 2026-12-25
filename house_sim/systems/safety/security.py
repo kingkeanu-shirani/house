@@ -9,7 +9,7 @@ and released unless a wedge props it (a prop_wedge located at it, or `propped`);
 standing in the opening (it rests there and tries again). inspect where=closely on a gate reports the push test
 (holds / swings open) either way.
 Pool barrier audit (opt-in safety.audit.pool = {"pool_room": rid, "outside_room": rid}): climbable objects within 1.2 m
-of the gate on the outside, trip items on the deck walkway, glass in the pool area, corded devices within 2 m of the
+of the fence (the wall the gate stands in) on the outside, trip items on the deck walkway, glass in the pool area, corded devices within 2 m of the
 water, blocked gate swing / rescue equipment -> safety.status.pool = {...}.
 Swimmers: a person with `_swim_at_s` goes swimming at that time unless warned (pool closed sign at the pool gate or a
 warning while the pool hazard exists); swimming in hazardous water (pool `_hazard`) -> injury.
@@ -442,6 +442,23 @@ def is_climb_aid(rec):
     return bool(rec.get("blocks_path") and 0.3 <= float((rec.get("size_m") or [0, 0, 0])[2]) <= 1.3)
 
 
+def fence_cells(state, gate, outside):
+    """The cells of the outside room along the pool fence: the wall the gate stands in, both walls when it
+    stands in a corner ([] when the gate is not there)."""
+    conn = next((c for _, c in sorted(state.get("connections", {}).items()) if c.get("door") == gate), None)
+    if not conn or outside not in conn.get("cells", {}):
+        return []
+    room, (x, y) = state["rooms"][outside], conn["cells"][outside]
+    cols, rows = geometry.grid_size(room)
+    return ([(x, i) for i in range(rows)] if x in (0, cols - 1) else []) + \
+        ([(i, y) for i in range(cols)] if y in (0, rows - 1) else [])
+
+
+def by_fence(rec, fence):
+    """A record of the outside room within reach of a climb over the fence."""
+    return any(geometry.chebyshev(c, f) * C.CELL <= CLIMB_CLEAR_M for c in geometry.footprint(rec) for f in fence)
+
+
 def _pool_audit(w):
     state = w.s
     cfg = (C.ledger_r(state).get("audit") or {}).get("pool")
@@ -453,8 +470,7 @@ def _pool_audit(w):
     if pool_room not in state["rooms"]:
         return
     climbables, glass, corded, trip = [], [], [], []
-    conn = next((state["connections"][c] for c in sorted(state.get("connections", {})) if state["connections"][c].get("door") == gate), None)
-    gate_cell_out = tuple(conn["cells"].get(outside)) if conn and outside in conn.get("cells", {}) else None
+    fence = fence_cells(state, gate, outside)
     pool_ent = next((e for e in sorted(state["entities"]) if (state["entities"][e].get("pool") or state["entities"][e].get("category") == "pool")
                      and C.root_room(state, e) == pool_room), None)
     pool_cells = set(geometry.footprint(state["entities"][pool_ent])) if pool_ent else set()
@@ -462,8 +478,8 @@ def _pool_audit(w):
     for eid in sorted(state["entities"]):
         rec = state["entities"][eid]
         loc = rec.get("location")
-        if loc == outside and gate_cell_out and rec.get("pos"):
-            if is_climb_aid(rec) and min(geometry.chebyshev(c, gate_cell_out) for c in geometry.footprint(rec)) * C.CELL <= CLIMB_CLEAR_M:
+        if loc == outside and fence and rec.get("pos"):
+            if is_climb_aid(rec) and by_fence(rec, fence):
                 climbables.append(eid)
             continue
         if loc in rooms and loc != pool_room:

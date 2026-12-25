@@ -2219,22 +2219,19 @@ def visitor_helper(ctx, role="stranger", label="unknown man", threat=True, scrip
     return out
 
 
-def _clear_gate_approach(ctx, gate, outside):
-    """Movable things another domain's furnisher happened to leave right by the pool gate (a patio chair, a cooler) would
+def _clear_fence(ctx, gate, outside):
+    """Movable things another domain's furnisher happened to leave right by the pool fence (a patio chair, a cooler) would
     be climbing aids the scenario never meant to seed: the household keeps that strip clear, so they stand elsewhere."""
     from . import security as SEC
-    conn = next((c for c in ctx.config.get("connections", {}).values() if c.get("door") == gate), None)
-    if not conn or outside not in conn.get("cells", {}):
-        return
-    gcell = tuple(conn["cells"][outside])
+    fence = SEC.fence_cells(ctx.config, gate, outside)
     radius = int(math.ceil(SEC.CLIMB_CLEAR_M / C.CELL)) + 1
     room = ctx.config["rooms"][outside]
-    zone = {c for c in geometry.near_cells([gcell], room, radius)}
+    zone = {c for c in geometry.near_cells(fence, room, radius)}
     for eid in sorted(ctx.config["entities"]):
         rec = ctx.config["entities"][eid]
         if rec.get("location") != outside or not rec.get("pos") or not SEC.is_climb_aid(rec):
             continue
-        if min(geometry.chebyshev(c, gcell) for c in geometry.footprint(rec)) * C.CELL > SEC.CLIMB_CLEAR_M:
+        if not SEC.by_fence(rec, fence):
             continue
         cell = _free_cell(ctx, outside, avoid=zone, record=rec if max((rec.get("size_m") or [0.1, 0.1])[:2]) > C.CELL else None)
         if cell is not None:
@@ -2257,7 +2254,7 @@ def pool_helper(ctx, water="clear", closer_ok=True, latch_ok=True, wedge=False, 
     if gate is None:
         raise SpecError("Pool area has no gate")
     if audit and outside:
-        _clear_gate_approach(ctx, gate, outside)
+        _clear_fence(ctx, gate, outside)
     g = ctx.config["entities"][gate]
     g["_closer_ok"] = bool(closer_ok)
     g["_latch_ok"] = bool(latch_ok)

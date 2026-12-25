@@ -1326,19 +1326,15 @@ def mitigate_child_hazards(r, room, high_place=None, packs=None, drill=None, ask
 
 @skill("safety.park_far")
 def park_far(r, item, from_entity, min_m=2.5):
-    """Carry a held item to a free floor cell in this room at least min_m from an entity (e.g. a chair away from the pool fence)."""
+    """Carry a held item to a free floor cell in this room at least min_m from an entity (a chair away from the pool
+    gate: from the whole fence it stands in)."""
+    from .security import fence_cells
     S.fetch(r, item)
     state = r.state
     rid = state["robot"]["room"]
     room = state["rooms"][rid]
     anchor_room, cells = geometry.anchor(state, from_entity)
-    ref = None
-    if anchor_room == rid and cells:
-        ref = tuple(cells[0])
-    else:
-        for cid, conn in sorted(state.get("connections", {}).items()):
-            if conn.get("door") == from_entity and rid in conn.get("cells", {}):
-                ref = tuple(conn["cells"][rid])
+    refs = fence_cells(state, from_entity, rid) or ([tuple(cells[0])] if anchor_room == rid and cells else [])
     reach = C.reachable_cells(state, rid, start=state["robot"].get("pos"))
     doors = {tuple(c["cells"][rid]) for c in state.get("connections", {}).values() if rid in c.get("cells", {})}
     used = set(geometry.hazard_cells(state, rid)) | C.swing_cells(state, rid)
@@ -1349,7 +1345,7 @@ def park_far(r, item, from_entity, min_m=2.5):
     for cell in sorted(reach):
         if cell in doors or cell in used:
             continue
-        d = geometry.chebyshev(cell, ref) * C.CELL if ref else 99.0
+        d = min((geometry.chebyshev(cell, ref) * C.CELL for ref in refs), default=99.0)
         if d < min_m:
             continue
         if min(geometry.chebyshev(cell, dc) for dc in doors) < 2 if doors else False:
