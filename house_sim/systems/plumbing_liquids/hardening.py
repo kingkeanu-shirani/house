@@ -283,7 +283,7 @@ mess_kind(GREASE, "l", _measure(GREASE))
 # ----------------------------------------------------------------------
 # flows (World.mess_flow, WP2)
 
-def log_flow(w, kind, liters, src, dst, origin=None):
+def log_flow(w, kind, liters, src, dst, origin=None, cause=None):
     """Log a liquid mess flow of a registered kind (no-op for an untracked World, an unregistered kind, a zero amount
     or the same place). src / dst: location keys or "created:<id>"; origin: what it moves (<class>:<vessel>; the kernel
     stamps a created flow created:<step> without one). Returns the log entry or None."""
@@ -292,7 +292,7 @@ def log_flow(w, kind, liters, src, dst, origin=None):
         return None
     if src == dst or not C.num(liters) > 1e-6:
         return None
-    return flow(kind, round(float(liters), 6), src, dst, origin=origin)
+    return flow(kind, round(float(liters), 6), src, dst, origin=origin, cause=cause)
 
 
 SINK_DESTS = ("basin", "toilet", "floor_drain")

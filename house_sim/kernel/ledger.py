@@ -1921,13 +1921,26 @@ class Ledger(object):
 
     def _wasted(self, eid, before, field, supply):
         """Whether much less is left than the reference leaves (block "left": the least share of the amount found): of
-        a supply only what can be poured away counts, and half the pack may go."""
+        a supply only what can be poured away counts, and half the pack may go. Drinking water that went from a jug
+        into a glass is not poured away."""
         slack = data("legacy")["amount_slack"]["supplies" if supply else "others"]
         was, now = _value(before, field), _value(self.F.get(eid) or {}, field)
         if not _number(was) or was <= 0 or supply and field.split(".")[-1] not in data("legacy")["poured_fields"]:
             return False
         shares = [v[field] for _, v in self._entry_for(self.block.get("left"), eid) if field in v]
-        return (now if _number(now) else 0.0) / was < min(shares, default=1.0) - slack
+        now = (now if _number(now) else 0.0) + (self._poured_to_drink(eid) if field == "liquid_l" else 0.0)
+        return now / was < min(shares, default=1.0) - slack
+
+    def _poured_to_drink(self, eid):
+        """How much more drinking water the household's other cups, jugs and pots hold now, when e is one of them; of
+        somebody's own bottle nothing counts as poured for another."""
+        def vessel(record):
+            return record.get("liquid") in data("legacy")["drinking_water"] and \
+                classes_of(record) & {"food_contact", "pet_bowl"} == {"food_contact"}
+        if not vessel(self.B[eid]) or self.B[eid].get("owner"):
+            return 0.0
+        return sum(max(0.0, (r.get("liquid_l") or 0.0) - ((self.B.get(e) or {}).get("liquid_l") or 0.0))
+                   for e, r in self.F.items() if e != eid and vessel(r))
 
     def _change_excused(self, eid, before, field, named, used, rules):
         head, _, setting = field.partition(".")
@@ -1964,9 +1977,11 @@ class Ledger(object):
 
     def _out_of_place(self, eid):
         """Whether e ended in another room (the garden is one, patio and all) or out of the fridge, freezer or safe it
-        was in."""
+        was in. What the robot came with in its hands has no room of its own; only outdoors it may not stay behind."""
         def place(state):
             return "outdoors" if outdoors(state, eid) else root_room(state, eid)
+        if self.B[eid].get("location") == "robot":
+            return outdoors(self.state, eid) and not outdoors(self.baseline, eid)
         return place(self.baseline) != place(self.state) or self._left_store(eid)
 
     def _left_store(self, eid):
