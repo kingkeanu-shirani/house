@@ -304,7 +304,8 @@ class UnfamiliarTwinWordingTests(unittest.TestCase):
         if not known_types(*self.TWINS):
             self.skipTest("needs the domains' twin types")
         for t in self.TWINS:
-            env = self.twin(t)
+            env = self.twin(t, extra={"sheet_1": {"type": "label_sheet", "location": "table_1", "relation": "on"}})
+            env.step("pick_up", h(env, "sheet_1"))              # a label needs a label
             result = env.step("apply_label", h(env, "thing_1"), text="the padlock and a pencil")
             self.assertIn("the padlock and a pencil", result["message"], t)
 

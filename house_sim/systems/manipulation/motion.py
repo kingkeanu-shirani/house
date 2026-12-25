@@ -1474,7 +1474,8 @@ def turned(ctx, eid, orientation):
 
 def turn_out(ctx, eid, orientation):
     """What eid holds as it is turned to `orientation`: what stands on it comes off, an open container laid over drops
-    its contents, and unpadded glass breaks in a this-side-up box turned upside down."""
+    its contents, unpadded glass breaks in a this-side-up box turned upside down, and a fragile this-side-up thing that
+    is its own contents (a cake in its box) is squashed when it is laid on its side or upside down."""
     w = ctx.w
     rec = w.ent(eid)
     rid = C.room_of(w, eid)
@@ -1484,6 +1485,8 @@ def turn_out(ctx, eid, orientation):
         relation = crec.get("relation", "on")
         if (relation == "on" or relation == "in" and out) and not crec.get("fixed_in_place"):
             C.drop_item(w, child, max(0.05, geometry.height_m(w.s, child)), rid, cause="fell_as_it_was_turned")
+    if rec.get("this_side_up") and C.is_fragile(rec) and orientation not in LEVEL and not rec.get("broken") and not w.children(eid):
+        C.mark_damage(w, eid, "crushed", "turned over against its arrows", broken=True)
     if rec.get("this_side_up") and orientation == "upside_down":
         for child in w.descendants(eid):
             crec = w.ent(child)

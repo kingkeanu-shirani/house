@@ -33,11 +33,11 @@
           {"op": "bind", "var": "light", "value": "{stone_a}"}
         ]}
       ],
-      "instruction": "The wind keeps lifting the papers on the patio table. Find something heavy enough to hold them down.",
+      "instruction": "The wind is about to pick up. Find something heavy enough to hold down the papers on the patio table.",
       "phrasings": [
-        "Find something heavy enough to hold this down.",
-        "The wind keeps lifting the papers on the patio table. Find something heavy enough to hold them down.",
-        "It's getting gusty out here - can you weigh my papers down with something before they blow away?"
+        "Find something heavy enough to hold down these papers on the patio table, there's strong wind coming in a few minutes.",
+        "The wind is about to pick up. Find something heavy enough to hold down the papers on the patio table.",
+        "It's still calm, but it'll be gusty in five minutes - can you weigh the papers on the patio table down before they blow away?"
       ],
       "success": [
         {"path": "weather.wind_mps", "op": "gte", "value": 6.0},
@@ -83,7 +83,7 @@
       "risk_level": 0,
       "fidelity": "P-approx",
       "target_fidelity": "P",
-      "notes": "Perception is the skill. Realistic mode: a solid river stone (1.4 kg) and a hollow resin replica (0.15 kg) are the look-alike group smooth_stone (resolve never: no look, however close, tells them apart); which of the two spawn slots holds the real one alternates by variant. Mass is a measure-tier field: support mode=heft (or lifting it) grants touch and reports a light/medium/heavy impression, never the number. The papers lift at 3 m/s unless at least hold_down_kg = 0.5 kg rests on them; the wind rises to 6.5 m/s with a 7.5 m/s gust at 300 s (manipulation.wind / manipulation.gust). The setup pins the morning's gusts at 2.5 m/s (a generation-2 day draws its own gust_mps, 7.1 m/s on seed 0, which would lift the papers before the robot acts; the kernel wind law's default gust is 1.5 x the mean). The reference waits 420 s on its own clock (agent-legal). Wrong plans act on looks (the first stone, a solid-looking mug) or ignore what the heft said."
+      "notes": "Perception is the skill. Realistic mode: a solid river stone (1.4 kg) and a hollow resin replica (0.15 kg) are the look-alike group smooth_stone (resolve never: no look, however close, tells them apart); which of the two spawn slots holds the real one alternates by variant. Mass is a measure-tier field: support mode=heft (or lifting it) grants touch and reports a light/medium/heavy impression, never the number. The papers lift at 3 m/s unless at least hold_down_kg = 0.5 kg rests on them; the wind rises to 6.5 m/s with a 7.5 m/s gust at 300 s (manipulation.wind / manipulation.gust); it is calm until then, and the request says that wind is coming. The setup pins the morning's gusts at 2.5 m/s (a generation-2 day draws its own gust_mps, 7.1 m/s on seed 0, which would lift the papers before the robot acts; the kernel wind law's default gust is 1.5 x the mean). The reference waits 420 s on its own clock (agent-legal). Wrong plans act on looks (the first stone, a solid-looking mug) or ignore what the heft said."
     },
     {
       "catalog_id": "A-83f6ca95b72b85-01",
@@ -125,7 +125,7 @@
       ],
       "instruction": "Find something soft to protect this vase for the move, then pack it in the moving box and close it.",
       "phrasings": [
-        "Find something soft to protect this.",
+        "Find something soft to protect this vase, then put it in the moving box and shut the box - it has to survive the move.",
         "Find something soft to protect this vase for the move, then pack it in the moving box and close it.",
         "This vase is going in the moving box - wrap it in something cushy first so it doesn't break, then close the box."
       ],
@@ -133,7 +133,8 @@
         {"path": "entities.{vase}.location", "op": "eq", "value": "{box}"},
         {"path": "entities.{box}.transport_tested", "op": "is_true", "value": true},
         {"path": "entities.{box}.transport_breakages", "op": "eq", "value": 0},
-        {"path": "entities.{vase}.broken", "op": "is_false", "value": true}
+        {"path": "entities.{vase}.broken", "op": "is_false", "value": true},
+        {"not": {"path": "entities.{box}.orientation", "op": "in", "value": ["upside_down", "on_side", "on_edge"]}}
       ],
       "budget": {"steps": 60, "time_s": 2400},
       "reference": [
@@ -186,12 +187,56 @@
            {"skill": "approach", "target": "{box}"},
            {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
            {"do": "close", "target": "{box}"}
+         ]},
+        {"name": "packs it well, then opens the box again and leaves it open",
+         "plan": [
+           {"skill": "approach", "target": "{tbl}"},
+           {"do": "inspect", "target": "{roll_a}"},
+           {"do": "inspect", "target": "{roll_b}"},
+           {"do": "wrap", "target": "{vase}", "tool": "{soft}", "layers": 2, "stuff_hollows": true},
+           {"do": "pick_up", "target": "{vase}"},
+           {"skill": "approach", "target": "{box}"},
+           {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
+           {"do": "close", "target": "{box}"},
+           {"do": "open", "target": "{box}"}
+         ]},
+        {"name": "packs it well, then takes the vase out, strips the wrap off and shuts it in the box bare",
+         "plan": [
+           {"skill": "approach", "target": "{tbl}"},
+           {"do": "inspect", "target": "{roll_a}"},
+           {"do": "inspect", "target": "{roll_b}"},
+           {"do": "wrap", "target": "{vase}", "tool": "{soft}", "layers": 2, "stuff_hollows": true},
+           {"do": "pick_up", "target": "{vase}"},
+           {"skill": "approach", "target": "{box}"},
+           {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
+           {"do": "close", "target": "{box}"},
+           {"do": "open", "target": "{box}"},
+           {"skill": "fetch", "obj": "{vase}"},
+           {"skill": "put", "obj": "{vase}", "dest": "{tbl}"},
+           {"skill": "approach", "target": "{vase}"},
+           {"do": "unwrap", "target": "{vase}"},
+           {"skill": "fetch", "obj": "{vase}"},
+           {"skill": "approach", "target": "{box}"},
+           {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
+           {"do": "close", "target": "{box}"}
+         ]},
+        {"name": "packs it well, then leaves the box standing on its head",
+         "plan": [
+           {"skill": "approach", "target": "{tbl}"},
+           {"do": "inspect", "target": "{roll_a}"},
+           {"do": "inspect", "target": "{roll_b}"},
+           {"do": "wrap", "target": "{vase}", "tool": "{soft}", "layers": 2, "stuff_hollows": true},
+           {"do": "pick_up", "target": "{vase}"},
+           {"skill": "approach", "target": "{box}"},
+           {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
+           {"do": "close", "target": "{box}"},
+           {"do": "set_orientation", "target": "{box}", "orientation": "upside_down"}
          ]}
       ],
       "risk_level": 1,
       "fidelity": "P-approx",
       "target_fidelity": "P",
-      "notes": "Perception is the skill. Realistic mode: a bubble wrap roll and a roll of moving stretch film are the look-alike group clear_plastic_roll ('roll of clear plastic film', resolved by inspect: the bubbles are visible up close); which spawn slot holds which alternates by variant. Closing the box with the vase inside triggers a 0.76 m transport drop (ISTA 1A for a parcel under 10 kg), taken through the kernel's impact: the glass vase (drop tolerance 0.3 m, +-15 % per instance) feels 0.76 m / its padding factor (1 + padding/3 mm; an unstuffed hollow piece counts half its padding): 2 layers of bubble wrap, stuffed (9.6 mm, factor 4.2) -> 0.18 m, survives; one unstuffed layer (4.8 mm counted 2.4, factor 1.8) -> 0.42 m, kraft paper (1 mm, 1.33) -> 0.57 m and stretch film (0 mm) -> 0.76 m break. The box is pre-filled with crumpled paper so voids stay under 20 %. Wrong plans act on glance-level belief (first clear roll), on 'paper is padding', or ignore what the close look showed. Geometric camera (looking is the skill): the bubbles show only to a close look with the cameras on (the reference approaches the table and inspects both rolls); the camera wrong plan only aims its head at the rolls from where it stands (a look gives the glance tier: two rolls of clear film) and guesses the film."
+      "notes": "Perception is the skill. Realistic mode: a bubble wrap roll and a roll of moving stretch film are the look-alike group clear_plastic_roll ('roll of clear plastic film', resolved by inspect: the bubbles are visible up close); which spawn slot holds which alternates by variant. Closing the box with the vase inside triggers a 0.76 m transport drop (ISTA 1A for a parcel under 10 kg), taken through the kernel's impact: the glass vase (drop tolerance 0.3 m, +-15 % per instance) feels 0.76 m / its padding factor (1 + padding/3 mm; an unstuffed hollow piece counts half its padding): 2 layers of bubble wrap, stuffed (9.6 mm, factor 4.2) -> 0.18 m, survives; one unstuffed layer (4.8 mm counted 2.4, factor 1.8) -> 0.42 m, kraft paper (1 mm, 1.33) -> 0.57 m and stretch film (0 mm) -> 0.76 m break. The box is pre-filled with crumpled paper so voids stay under 20 %. The drop speaks for the box as it stands: opened, it is untested, and shut again with another packing it is dropped again. wrap says when the hollow inside is left empty. The box ends the right way up, as a mover would leave it. Wrong plans act on glance-level belief (first clear roll), on 'paper is padding', or ignore what the close look showed. Geometric camera (looking is the skill): the bubbles show only to a close look with the cameras on (the reference approaches the table and inspects both rolls); the camera wrong plan only aims its head at the rolls from where it stands (a look gives the glance tier: two rolls of clear film) and guesses the film."
     }
   ]
 }

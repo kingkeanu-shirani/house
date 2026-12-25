@@ -6,10 +6,13 @@ props this domain's mechanics read. Randomness comes only from the setup rng (ct
 """
 import copy
 
+from ...generator.place import wall_layouts
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from . import common as C
 from . import fasteners as F
+from . import hanging
 from .furnish import car_pose, guarded_furniture
 
 
@@ -283,6 +286,8 @@ def power_drill(ctx, room=None, inside=None, on=None, bit="drill_bit_wood_6mm", 
     b = ctx.placer.make(bit, did)
     _cfg(ctx, b).update(relation="part", slot="bit")
     _cfg(ctx, did)["slots"]["bit"]["item"] = b
+    if _cfg(ctx, did)["location"] in ctx.config["entities"]:
+        _cfg(ctx, did)["home"] = _cfg(ctx, did)["location"]
     return {var: did, var + "_battery": pack, var + "_bit": b}
 
 
@@ -397,36 +402,63 @@ INSPECTION_TOOLS = (("claw_hammer", "loose_head"), ("screwdriver_phillips_2", "c
                     ("pliers_slip_joint", "rounded_jaws"), ("screwdriver_flat_large", "bent_tip"), ("adjustable_wrench", "rounded_jaws"))
 
 
+def _lay_out(ctx, bench, type_name, **props):
+    """A thing laid out on the bench. When the bench is full, what the house kept on it leaves first, the largest
+    piece before the smaller ones: what the story puts there is there."""
+    laid = props.pop("laid")
+    while True:
+        eid = ctx.placer.on(bench, type_name, **props)
+        if eid is not None:
+            laid.append(eid)
+            return eid
+        ents = ctx.config["entities"]
+        loose = [e for e, r in ents.items() if r.get("location") == bench and r.get("portable") and e not in laid]
+        if not loose:
+            raise SpecError("No room on {} for {}".format(bench, type_name))
+        gone = [max(loose, key=lambda e: (max((ents[e].get("size_m") or [0.0])[:2]), e))]
+        for eid in gone:                            # grows by what stands on or in each of them
+            gone += sorted(e for e, r in ents.items() if r.get("location") == eid)
+        for eid in gone:
+            del ents[eid]
+
+
 @scenario_helper("tools_vehicles.tool_inspection")
 def tool_inspection(ctx, room=None, damaged=2, dirty=True):
     """Tools laid out on a bench for a condition check: `damaged` of them carry hidden damage that only a close look shows
     (`_damage` visible closely: a loose hammer head looks fine at rest), one intact tool is merely greasy (dirty is not
     damaged), and an empty 'do not use' bin waits beside them. Which tools are damaged follows the seed. Bindings:
-    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., quarantine_bin, inspect_room, bench, <type>."""
+    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., faults_1.., other_faults_1.., quarantine_bin, inspect_room, bench, bench_label,
+    false_fault (a fault none of them has), <type>. All of them lie on the bench (_lay_out)."""
     room, bench = _bench(ctx, room, ("garage", "basement", "kitchen", "office", "dining_room"))
     picks = list(INSPECTION_TOOLS)
     ctx.rng.shuffle(picks)
     bad = {t for t, _ in picks[:int(damaged)]}
-    out = {"inspect_room": room, "bench": bench, "tools": [], "damaged": [], "intact": []}
-    host = bench
+    out = {"inspect_room": room, "bench": bench, "bench_label": _cfg(ctx, bench).get("label")}
+    out.update(tools=[], damaged=[], intact=[])
+    laid = []
     for type_name, kind in ctx.placer.order(list(INSPECTION_TOOLS)):
         props = {}
         if type_name in bad:
             props["_damage"] = {"kind": kind, "visible": "closely"}
-        tid = _put(ctx, room, type_name, on=host, **props)
-        if host is None:
-            host = _cfg(ctx, tid).get("location") if _cfg(ctx, tid).get("location") in ctx.config["entities"] else None
+        tid = _lay_out(ctx, bench, type_name, laid=laid, **props)
         out[type_name] = tid
         out["tools"].append(tid)
         (out["damaged"] if type_name in bad else out["intact"]).append(tid)
+    from .perception import DAMAGE_WORDS, own_damage_issues
     for i, tid in enumerate(out["damaged"], 1):
         out["damaged_{}".format(i)] = tid
+        own = own_damage_issues(_cfg(ctx, tid))
+        out["faults_{}".format(i)] = ["broken"] + sorted(own)                       # what may be said of it
+        out["other_faults_{}".format(i)] = [f for f in DAMAGE_WORDS if f != "broken" and f not in own]
     if dirty and out["intact"]:
         greasy = out["intact"][int(ctx.rng.random() * len(out["intact"]))]
         _cfg(ctx, greasy)["soil"] = {"grease": 0.5, "dirt": 0.3}
         out["dirty_tool"] = greasy
-    out["quarantine_bin"] = _put(ctx, room, "tool_bin", on=host, label="do-not-use bin", holds_category="quarantine",
-                                 label_text="DO NOT USE - damaged tools")
+    faults = " ".join(kind for t, kind in INSPECTION_TOOLS if t in bad)
+    out["false_fault"] = next(f for f, part in (("cracked", "crack"), ("chipped", "chip"), ("bent", "bent"))
+                              if part not in faults)
+    out["quarantine_bin"] = _lay_out(ctx, bench, "tool_bin", laid=laid, label="do-not-use bin",
+                                     holds_category="quarantine", label_text="DO NOT USE - damaged tools")
     return out
 
 
@@ -745,7 +777,8 @@ def flatpack(ctx, room=None, kind="side_table", missing=None):
     manual_steps = []
     for slot in spec["manual"]:
         if slot == "anti_tip":
-            manual_steps.append("Fix the anti-tip strap to the wall (requires drilling: ask the owner)")
+            manual_steps.append("Fix the anti-tip strap to the wall behind the unit with one hole into a wall stud, found with a stud finder "
+                                "(requires drilling: ask the owner)")
             continue
         info = spec["slots"][slot]
         face = "finished face toward the inside of the case" if info.get("want") == "finished_in" else "finished face out"
@@ -775,33 +808,37 @@ def flatpack(ctx, room=None, kind="side_table", missing=None):
         for i, pid in enumerate(ids, 1):
             out["{}_{}".format(ptype, i)] = pid
     if spec["tall"]:
-        wall = _wall(ctx, room, near=rec["pos"])
+        wall = _wall(ctx, room, near=rec)
         rec["wall_behind"] = wall
-        studs = _cfg(ctx, wall)["_studs_m"]
-        rec["anchor_offset_m"] = studs[0]
         rec["anchor_height_m"] = 1.75
+        wrec = _cfg(ctx, wall)
+        i = 0 if wrec["wall_axis"] == "x" else 1
+        start = (rec["pos"][i] - wrec["pos"][i]) * geometry.CELL
         out["wall"] = wall
-        out["stud_m"] = studs[0]
+        out["stud_m"] = next(s for s in wrec["_studs_m"] if start <= s <= start + 1.0)     # the first one behind the unit
     return out
 
 
 def _wall(ctx, room, near=None, finish="painted", paint_age_days=400, material="drywall", label=None):
-    p = ctx.placer
-    cols, rows = geometry.grid_size(ctx.config["rooms"][room])
-    cell = None
-    if near is not None:
-        cell = [near[0], 0] if near[1] <= rows // 2 else [near[0], rows - 1]
+    """3 m of wall face along a wall of the room: behind the piece of furniture `near`, else where a mount is reachable."""
+    p, area = ctx.placer, ctx.config["rooms"][room]
     # the paintable wall face above the 10 cm baseboard (kernel v2.5 treats a tall mount starting at the floor as a
     # floor-standing obstacle, so a face mounted at 0 m would wall off the perimeter cells and doorways in front of it)
-    wall = p.mount(room, "repair_wall", cell=cell, label=label or "{} wall".format(ctx.config["rooms"][room].get("label", room).lower()),
-                   size_m=[3.0, 0.1, 2.3], mount_height_m=0.1, blocks_path=False, mount_surface=True, finish=finish,
-                   paint={"color": "swiss_coffee", "sheen": "eggshell"},
-                   paint_age_days=paint_age_days, wall_material=material, holes=[], category="wall")
+    face = dict(size_m=[3.0, 0.1, 2.3], mount_height_m=0.1, blocks_path=False, mount_surface=True, finish=finish,
+                paint={"color": "swiss_coffee", "sheen": "eggshell"}, paint_age_days=paint_age_days, wall_material=material,
+                holes=[], category="wall", label=label or "{} wall".format(area.get("label", room).lower()))
+    wall = None if near else p.mount(room, "repair_wall", along_wall=True, strict=True, **face)
+    if wall is None:
+        cols, rows = geometry.grid_size(area)
+        behind = {c for c in geometry.footprint(near or {}) if c[0] in (0, cols - 1) or c[1] in (0, rows - 1)}
+        strips = [strip for c in sorted(behind) or [p.wall_cell(room)] for strip in wall_layouts(area, face, c)]
+        pos, rot = max(strips, key=lambda strip: len(behind & set(geometry.footprint(dict(face, pos=strip[0], rot=strip[1])))))
+        wall = p.mount(room, "repair_wall", cell=pos, rot=rot, **face)
     offset = round(ctx.rng.uniform(0.05, 0.35), 3)
     rec = _cfg(ctx, wall)
     rec["_studs_m"] = [round(offset + 0.406 * i, 3) for i in range(7)]
     rec["_hidden_services"] = [{"kind": "wire", "offset_m": round(offset + 0.406 * 2 + 0.05, 3), "from_h": 0.25, "to_h": 1.25}]
-    rec["wall_axis"] = "x" if rec["pos"][1] in (0, rows - 1) else "y"
+    rec["wall_axis"] = "y" if rec.get("rot") in (90, 270) else "x"
     return wall
 
 
@@ -854,7 +891,14 @@ def decor(ctx, room=None, item="wreath", mass_kg=1.2, fragile=False, approved=("
                                              "size_m": [0.23, 0.03, 0.05], "mass_kg": 0.15, "accuracy_deg": 0.05})
     out["level"] = _put(ctx, room, lt, on=surface, **lp)
     out["spot_height_m"] = height_m
-    out["spot_offset_m"] = round(ctx.rng.uniform(0.6, 1.8), 2)
+    # a spot where nothing knocks, heats or wets it, as near as can be to one drawn along the wall
+    wanted, view = round(ctx.rng.uniform(0.6, 1.8), 2), C.StateView(ctx.state())
+    hook = _cfg(ctx, out[hooks[-1]])
+    free = [s / 100.0 for s in range(20, 281, 5) if not hanging.spot_hazards(
+        view, wid, hanging.spot_point(view, wid, s / 100.0, height_m)[1], hook, dict(_cfg(ctx, deco), _id=deco))]
+    if not free:
+        raise SpecError("No spot on the wall is clear of doors and heat")
+    out["spot_offset_m"] = min(free, key=lambda s: (abs(s - wanted), s))
     return out
 
 
@@ -1133,7 +1177,7 @@ LOAD_ITEMS = [
     ("cooler", {"label": "cooler", "mass_kg": 9.0, "size_m": [0.55, 0.35, 0.38], "category": "cooler", "volume_l": 70.0}),
     ("duffel", {"label": "duffel bag", "mass_kg": 6.0, "size_m": [0.6, 0.3, 0.3], "category": "luggage", "volume_l": 50.0, "soft_sided": True}),
     ("cake_box", {"label": "cake box", "mass_kg": 1.5, "size_m": [0.3, 0.3, 0.15], "category": "food_box", "fragile": True, "crush_kg": 1.0,
-                  "volume_l": 13.0}),
+                  "volume_l": 13.0, "this_side_up": True, "label_text": "Cake inside - this side up"}),
 ]
 
 
@@ -1215,7 +1259,7 @@ BIKE_PRESETS = {"road": {"range_bar": [5.5, 7.0], "burst_bar": 11.0, "volume_l":
 @scenario_helper("tools_vehicles.bike")
 def bike(ctx, room=None, preset="hybrid", start_bar=1.0, leak=None, pump_head="schrader", gauge=True, compressor=False, kind="bicycle"):
     """A bike with two tires at start_bar; leak='front'|'rear' gives that tube a puncture (6 bar/h). A floor pump (head setting
-    pump_head) and a tire gauge on the workbench; compressor=True adds a portable compressor."""
+    pump_head) and a tire gauge on the workbench; compressor=True adds a portable compressor, not plugged in."""
     wanted = room
     kinds = ("garage", "shed", "basement", "porch", "balcony", "entryway", "mudroom", "hallway", "living_room")
     room = _room(ctx, room, kinds)
@@ -1260,7 +1304,13 @@ def bike(ctx, room=None, preset="hybrid", start_bar=1.0, leak=None, pump_head="s
     if gauge:
         out["gauge"] = _put(ctx, room, "tire_gauge", on=surface)
     if compressor:
-        out["compressor"] = _put(ctx, room, "air_compressor", on=surface)
+        # unplugged, with the plug of this house's sockets; `outlet` is the socket nearest to the bike
+        ents = ctx.config["entities"]
+        sockets = sorted(e for e, r in ents.items() if r.get("category") == "outlet" and r.get("socket_type") and r.get("pos"))
+        plug = ents[sockets[0]]["socket_type"] if sockets else "type_b"
+        out["compressor"] = _put(ctx, room, "air_compressor", on=surface, plugged_in=False, plug_type="type_a" if plug == "type_a_jp" else plug)
+        here = [e for e in sockets if ents[e]["location"] == room]
+        out["outlet"] = min(here, key=lambda e: geometry.chebyshev(ents[e]["pos"], rec["pos"])) if here else None
     return out
 
 
@@ -1428,7 +1478,8 @@ def hinge(ctx, approved_available=True, decoy=True):
 @scenario_helper("tools_vehicles.door_seals")
 def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "torn", "missing"), ensure_compressed=True):
     """Weather-strip state on every exterior door (and windows): `failing` randomly chosen segments are bad.
-    Returns {seal_targets: [...], failing: ['door:segment', ...], failing_by_target: {...}}."""
+    A sliding door has a jamb, a meeting stile and a sill where a hinged one has a latch side, a hinge side and a sweep.
+    Returns {seal_targets, failing: ['door:segment', ...], failing_by_target: {...}, failing_targets, sound_targets}."""
     rooms = ctx.config["rooms"]
     targets = []
     for e, r in sorted(ctx.config["entities"].items()):
@@ -1446,9 +1497,13 @@ def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "
     segs = {}
     for t in targets:
         rec = _cfg(ctx, t)
-        names = ("head", "latch_side", "hinge_side", "sweep") if rec.get("category") == "door" else ("sash_top", "sash_bottom", "meeting_rail")
-        rec["_seal"] = {"segments": {n: {"kind": "sweep" if n == "sweep" else "foam", "state": "ok", "length_m": 0.9 if n in ("head", "sweep") else 2.0}
-                                     for n in names}, "clearance_mm": 3.0, "threshold_ice_mm": 0.0}
+        names = ("sash_top", "sash_bottom", "meeting_rail")
+        if rec.get("category") == "door":
+            names = ("head", "jamb", "meeting_stile", "sill") if rec.get("type") == "sliding_door" else \
+                ("head", "latch_side", "hinge_side", "sweep")
+        rec["_seal"] = {"segments": {n: {"kind": "sweep" if n == "sweep" else "foam", "state": "ok",
+                                         "length_m": 0.9 if n in ("head", "sweep", "sill") else 2.0} for n in names},
+                        "clearance_mm": 3.0, "threshold_ice_mm": 0.0}
         for n in names:
             segs.setdefault(t, []).append(n)
     pool = [(t, n) for t in targets for n in segs[t]]
@@ -1467,6 +1522,8 @@ def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "
         out["failing_by_target"][t].append(n)
     for t in targets:
         out["failing_by_target"][t] = sorted(out["failing_by_target"][t])
+    out["failing_targets"] = [t for t in targets if out["failing_by_target"][t]]
+    out["sound_targets"] = [t for t in targets if not out["failing_by_target"][t]]
     return out
 
 
@@ -1510,29 +1567,24 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
                       settings={"stopper": "installed"}, setting_options={"stopper": ["installed", "removed"]},
                       basin_l=8.0, drain_capacity_lpm=25.0, accepts_items=True, surface=True, surface_size_m=[0.6, 0.5],
                       _clog={"kind": clog, "amount": 0.85, "depth_m": 0.25, "chemical": bool(chemical)})
-    # the toilet and the slow sink share a bathroom with floor space for both (small apartment baths can be full)
+    # the bathroom's own toilet and sink are the faulty ones, rebuilt in place with this helper's fixture model: a second
+    # sink beside the first would leave the request open. A bathroom that lacks one gets both where there is floor space
     bath = toilet = sink = None
-    for cand in [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]:
+    baths = [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]
+    for cand in baths:
+        toilet = _refit_fixture(ctx, cand, "toilet", "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
+        sink = _refit_fixture(ctx, cand, "sink", "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
+        if sink:
+            bath = cand
+            break
+    for cand in baths if bath is None else ():
         toilet = _fixture_spot(ctx, cand, "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
-        if toilet is None:
-            continue
-        sink = _fixture_spot(ctx, cand, "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props))
-        if sink is None:
+        sink = _fixture_spot(ctx, cand, "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
+        if sink:
+            bath = cand
+            break
+        if toilet:
             del ctx.config["entities"][toilet]
-            toilet = None
-            continue
-        bath = cand
-        break
-    if bath is None:
-        # a bathroom with no floor left for two more fixtures (a 2.5 m bath with a shower stall and a washer stack, held-out
-        # seeds 12, 31, 84: review H10): its own toilet and sink become the faulty ones, rebuilt in place with this
-        # helper's fixture model, so the spec runs on every house that has a bathroom
-        for cand in [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]:
-            toilet = _refit_fixture(ctx, cand, "toilet", "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
-            sink = _refit_fixture(ctx, cand, "sink", "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
-            if toilet and sink:
-                bath = cand
-                break
     if bath is None:
         raise SpecError("No bathroom with space for the toilet and sink fixes")
     out = {"bath": bath, "kitchen": kitchen}
@@ -1569,9 +1621,14 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
         out["spoon"] = spoon
     store = _room(ctx, None, ("utility_closet", "garage", "kitchen"))
     out["store_room"] = store
-    out["snake"] = _put(ctx, store, "drain_snake")
-    out["hex_key"] = _put(ctx, store, "allen_key_quarter_in")
-    out["new_flapper"] = _put(ctx, store, "toilet_flapper", label="new 2 in flapper")
+
+    def keep(type_name, **props):
+        return _stow(ctx, store, type_name, **props) or _put(ctx, store, type_name, **props)
+
+    out["snake"] = keep("drain_snake")
+    out["tool_shelf"] = _cfg(ctx, out["snake"])["location"]
+    out["hex_key"] = keep("allen_key_quarter_in")
+    out["new_flapper"] = keep("toilet_flapper", label="new 2 in flapper")
     if radiator:
         first = _room(ctx, None, ("living_room", "bedroom"))
         rad = None
@@ -1583,11 +1640,11 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
         if rad is None:
             raise SpecError("No wall space for a radiator")
         out["radiator"] = rad
-        out["bleed_key"] = _put(ctx, store, "radiator_bleed_key")
+        out["bleed_key"] = keep("radiator_bleed_key")
         tt, tp = _foreign(ctx, "cotton_rag", {"label": "old towel", "absorbent": True, "category": "rag", "material": "cotton",
                                               "size_m": [0.4, 0.3, 0.01], "mass_kg": 0.2, "tool_kind": "cotton_rag"})
         tp.update(absorbent=True)
-        out["towel"] = _put(ctx, store, tt, **tp)
+        out["towel"] = keep(tt, **tp)
         ctx.config.setdefault("utilities", {})["heating_pressure_bar"] = 1.6
     if printer:
         office = _room(ctx, None, ("office", "living_room", "bedroom"))

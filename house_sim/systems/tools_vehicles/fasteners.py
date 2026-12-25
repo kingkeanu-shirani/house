@@ -906,8 +906,10 @@ def inspect_fasteners(w, eid, record, details, ctx):
     legs = record.get("_legs")
     if not truth and not legs:
         return
+    # what sits behind a shut cover is neither seen nor tested one by one: a push only tells that something moves in there
+    covered = [] if record.get("cover_open") else sorted(fid for fid, f in (truth or {}).items() if f.get("access") == "cover")
     if truth:
-        details["fasteners"] = copy.deepcopy(record.get("fasteners") or {})
+        details["fasteners"] = {fid: copy.deepcopy(f) for fid, f in (record.get("fasteners") or {}).items() if fid not in covered}
     closely = ctx.args.get("where") == "closely"
     if not closely:
         return
@@ -919,6 +921,10 @@ def inspect_fasteners(w, eid, record, details, ctx):
     state = {}
     for fid, f in sorted((record.get("_fasteners") or {}).items()):
         if f.get("hidden_under"):
+            continue
+        if fid in covered:
+            if not f.get("removed") and loose(f):
+                details["behind_cover"] = "something loose moves behind the cover when it is pushed"
             continue
         if f.get("removed"):
             state[fid] = "removed"
