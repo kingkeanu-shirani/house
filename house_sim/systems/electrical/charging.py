@@ -252,7 +252,7 @@ def _charging_step(w, dt, tick):
             loads[src] = loads.get(src, 0.0) + watts / max(0.5, C.num(ents[best[0]].get("efficiency"), 0.87))
         if rec.get("ev"):
             _ev_session(w, eid, new)
-        if charging and C.on_soft_surface(state, eid, flammable=True, w=w):
+        if charging and C.on_soft_surface(state, eid, flammable=True):
             m = w.mut(eid)
             m["_soft_charge_s"] = round(C.num(m.get("_soft_charge_s"), 0.0) + dt, 1)
             amb = room_temperature(state, C.room_of(state, eid) or "")

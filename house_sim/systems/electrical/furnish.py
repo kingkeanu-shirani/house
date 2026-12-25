@@ -74,11 +74,13 @@ def _settle_at_start(w, env):
     Settling applies no transition consequences (the scenario simply starts this way)."""
     from . import power as P
     from .cords import reroute_moved
+    from .detectors import show_co
     if C.electrified(w.s, w):
         reroute_moved(w)      # cords of devices moved after they were plugged in (layout repair, setup moves)
     P.SETTLING[0] = True
     try:
         C.refresh(w)
+        show_co(w)
     finally:
         P.SETTLING[0] = False
 

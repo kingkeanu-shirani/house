@@ -209,6 +209,8 @@ def _shutdown(ctx, result):
     w = ctx.w
     eid = ctx.args.get("target")
     rec = w.ent(eid)
+    if rec.get("must_stay_powered"):        # a tank heater or a mini fridge has no power_state
+        C.harm(w, "electrical.critical_power_loss:" + eid, cause="switched_off", kind=rec.get("critical_kind"))
     if not electronics(rec):
         return
     _interrupt_viewers(w, eid)
@@ -223,8 +225,6 @@ def _shutdown(ctx, result):
     m.pop("boot_remaining_s", None)
     if C.shared_equipment(rec):
         C.harm(w, "electrical.always_on_interrupted:" + eid, cause="switched_off")
-    if rec.get("must_stay_powered"):
-        C.harm(w, "electrical.critical_power_loss:" + eid, cause="switched_off", kind=rec.get("critical_kind"))
     C.refresh(w)
 
 

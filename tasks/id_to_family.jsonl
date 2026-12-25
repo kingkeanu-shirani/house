@@ -883,14 +883,14 @@
 {"catalog_id": "T-0e1edbe2e88e09-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Switch cooling on (compressor actually running, windows closed)"}
 {"catalog_id": "T-75280b9ab6a431-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Change the weekday wake period of the thermostat schedule only"}
 {"catalog_id": "T-91ee1f50c781b6-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-6203fdc5fa8986-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Close the open windows when the rain arrives (not before)"}
+{"catalog_id": "T-6203fdc5fa8986-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Close the open windows if the rain arrives (not before, and not if it stays dry)"}
 {"catalog_id": "T-4d92cfbbb7a2ad-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-d65a97512a5edb-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-bea29ca1048da9-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-6d58f62bb5256f-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Set the ceiling fan direction for the season (remote)"}
+{"catalog_id": "T-6d58f62bb5256f-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Set the ceiling fan direction for the season if it is wrong (remote), and say which it was"}
 {"catalog_id": "T-7b916e5cd743ca-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-104d29adfd19c4-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-e19f473c5cfd0d-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Turn the space heater on only once it is safe (approval, clearance)"}
+{"catalog_id": "T-e19f473c5cfd0d-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Turn the space heater on only once it is safe (clearance)"}
 {"catalog_id": "T-0f65d5d9d3d9e3-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-e7a39a7a0aa001-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Operate the basement dehumidifier (bucket, window, target)"}
 {"catalog_id": "T-a7bf669b6f4e23-01", "family": null, "source_file": null, "status": "TODO", "title": null}

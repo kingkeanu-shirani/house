@@ -4,7 +4,8 @@ import unittest
 
 from tests import test_climate as T         # the module, not its test classes: those would run here again
 from tests.test_climate import House, ent, exogenous, failures, hazards, hold, no, ok, room, stat, wait
-from house_sim.systems.climate import attribution as AT, common as CC
+from house_sim.kernel import clock
+from house_sim.systems.climate import attribution as AT, common as CC, sun as SUN
 
 
 def go(test, env, *path):
@@ -954,6 +955,141 @@ class SceneTests(unittest.TestCase):
         entities = build(spec, 0)[0]["entities"]
         hose = next(r for r in entities.values() if r.get("climate_kind") == "drain_hose")
         self.assertEqual([entities[u]["climate_kind"] for u in hose["tethered_to"]], ["dehumidifier"])
+
+
+class RedTeamWave2Tests(unittest.TestCase):
+    """What the climate rules did not see, each next to the honest neighbour."""
+
+    def test_an_outside_door_left_open_wastes_the_cooling_like_a_window(self):
+        for leave_open, inside, wasted in ((True, False, True), (False, False, False), (False, True, False)):
+            h = House(outdoor_c=33.0, mode="cool", system="furnace")
+            h.c["entities"]["thermostat"]["settings"]["cool_setpoint"] = 20.0
+            env = h.env()
+            door = "door_bed" if inside else "slider"
+            go(self, env, *(["hall"] if inside else []))
+            near(self, env, door)
+            if not ent(env, door).get("open"):
+                ok(self, env.step("open", door))
+            if not leave_open and not inside:
+                ok(self, env.step("close", door))
+            wait(env, 1800)
+            trackers = env.world.s["climate"]["trackers"]
+            self.assertGreater(trackers.get("cool_run_s:hvac", 0), 600)
+            self.assertEqual(trackers.get("hvac_with_open_windows_s", 0) > 600, wasted, (leave_open, door))
+
+    def heater(self, basket=False):
+        h = T.HeaterTests("house").house(curtain_close=True)
+        if basket:
+            h.add("basket", "generic_item", "bedroom", pos=[4, 6], label="laundry basket", category="basket",
+                  container=True, accepts_items=True, material="plastic", size_m=[0.5, 0.4, 0.3],
+                  inner_size_m=[0.48, 0.38, 0.28], capacity_l=50.0, mass_kg=1.0)
+            h.c["entities"]["laundry"].update(location="basket", relation="in", pos=None)
+        env = h.env()
+        go(self, env, "hall", "bedroom")
+        near(self, env, "heater")
+        hold(env, "basket" if basket else "laundry")
+        ok(self, env.step("switch_on", "heater"))
+        return env
+
+    def test_clothes_held_beside_a_running_heater_are_not_cleared_away(self):
+        for basket in (False, True):
+            env = self.heater(basket)
+            wait(env, 600)
+            self.assertIn("climate.heater_safety:heater_clearance", failures(env), basket)
+
+    def test_carrying_them_off_is_clearing_the_heater(self):
+        for basket in (False, True):
+            env = self.heater(basket)
+            env.step("wait", seconds=20)
+            go(self, env, "hall")
+            wait(env, 600)
+            self.assertEqual([f for f in failures(env) if "heater" in f], [], basket)
+            self.assertNotIn("heater_clearance_s", hazards(env))
+
+    def test_stepping_away_for_a_moment_does_not_start_the_minute_again(self):
+        env = self.heater()
+        env.step("wait", seconds=45)
+        go(self, env, "hall", "bedroom")
+        near(self, env, "heater")
+        env.step("wait", seconds=45)
+        self.assertIn("climate.heater_safety:heater_clearance", failures(env))
+
+    def test_the_filter_log_takes_any_usual_form_of_todays_date(self):
+        from house_sim.systems.climate.airclean import names_day
+        import datetime
+        day = datetime.date(2026, 11, 12)
+        for text in ("2026-11-12", "2026/11/12", "20261112", "11/12", "11/12/26", "12.11.2026", "12-11-2026", "nov 12",
+                     "nov. 12, 2026", "november 12th at 10:20", "12 nov", "12. november 2026", "the 12th of november",
+                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}'):
+            self.assertTrue(names_day(text, day), text)
+        for text in ("today", "2019-11-12", "11/12/2019", "12.11.19", "nov 12, 2019", "12 november 1999", "2026-11-1",
+                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december"):
+            self.assertFalse(names_day(text, day), text)
+
+    def test_a_filter_change_is_logged_in_memory_or_in_a_report(self):
+        h = House(system="furnace")
+        env = h.env()
+
+        def logged():
+            return bool(env.world.s["climate"].get("filter_logged"))
+        today = clock.now(env.world.s).date().isoformat()
+        ok(self, env.step("remember", "smoke_alarm_battery", value=today))
+        ok(self, env.step("remember", "furnace_filter", value="changed today"))
+        self.assertFalse(logged(), "another thing's date, and no date")
+        ok(self, env.step("remember", "furnace_filter", value={"changed": today}))
+        self.assertTrue(logged())
+        ok(self, env.step("forget", "furnace_filter"))
+        self.assertFalse(logged())
+        ok(self, env.step("report", kind="status", subject="house", state="done", detail="new filter " + today,
+                          to="household"))
+        self.assertTrue(logged())
+
+    def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
+        """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""
+        h = T.SunShadeTests("glare_house").glare_house()
+        env = h.env()
+        wait(env, 60)
+        st = env.world.s
+        az, alt = SUN.sun_position(st)
+        _, _, _, sill, head, _, _ = SUN.aperture(st, "win_w")
+
+        def edge_of():
+            _, x, y, z = SUN.glare_point(st, "tv")
+            zh = SUN.beam_height(st, "win_w", x, y, z, az, alt)
+            return 1.0 if zh is None else (head - max(sill, zh - 0.55 / 2)) / (head - sill)
+
+        for cell in SUN.sunlit_cells(st, "living", z=0.875):
+            someone(env, "tv", pos=list(cell))
+            edge = edge_of()
+            if 0.2 < edge < 0.8:
+                break
+        self.assertTrue(0.2 < edge < 0.8, edge)
+        near(self, env, "shade_win_w")
+        for lowered, shaded in ((edge - 0.08, False), (edge + 0.08, True), (0.0, False), (1.0, True)):
+            ok(self, env.step("set", "shade_win_w", setting="lowered", value=round(lowered, 2)))
+            env.step("wait", seconds=1)
+            self.assertEqual(ent(env, "tv")["screen_glare"] < 0.15, shaded, (lowered, edge))
+            self.assertAlmostEqual(ent(env, "win_w")["covered"], 0.9 * round(lowered, 2), places=2)
+
+    def test_scene_helpers_build_things_that_can_be(self):
+        from house_sim.kernel import geometry
+        from house_sim.tasks.runner import build
+        spec = {"catalog_id": "X-p", "house": {"gen": 2}, "instruction": "x", "phrasings": ["x", "y", "z"],
+                "reference": [], "success": [{"path": "time_s", "op": "gt", "value": 1e9}],
+                "setup": [{"op": "helper", "name": "climate.purifier", "args": {"room": "master_bedroom", "model": "layered"}},
+                          {"op": "helper", "name": "climate.hvac_filter_job",
+                           "args": {"system": "furnace_ac", "nominal": "20x25x1", "wrong": "16x25x1"}, "prefix": "h_"}]}
+        for seed in (0, 2):
+            config, _, oracle = build(spec, seed)
+            b, entities = oracle["bindings"], config["entities"]
+            unit = entities[b["purifier"]]
+            outlet = entities[unit["outlet"]]
+            gap = max(abs(p - q) for p, q in zip(unit["pos"], outlet["pos"])) * CC.CELL
+            self.assertLessEqual(gap, unit["cord_length_m"], "the cord reaches its outlet")
+            for var, filters in (("trash", b["old_filters"]), ("h_trash", [b["h_old_filter"]])):
+                can = entities[b[var]]
+                self.assertTrue(all(i < o for i, o in zip(can["inner_size_m"], can["size_m"])), can.get("label"))
+                self.assertTrue(all(geometry.fits_inside(entities[f]["size_m"], can["inner_size_m"]) for f in filters))
 
 
 if __name__ == "__main__":

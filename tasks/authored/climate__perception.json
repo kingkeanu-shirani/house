@@ -27,7 +27,7 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.30}}}
      ],
      "success": [
-      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [26, 34]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
+      {"told": {"to": "resident_1", "about": ["{hygro}", "{br}"], "value": 30.0, "unit": "pct_rh", "tol": 4.0, "after": "hygro_seen"}},
       {"path": "rooms.{br}.humidity", "op": "between", "value": [0.39, 0.55]},
       {"path": "entities.{humidifier}.on", "op": "is_true", "value": true},
       {"path": "entities.{humidifier}.slots.tank.item", "op": "eq", "value": "{tank}"},
@@ -87,7 +87,7 @@
       },
       {
        "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
-       "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "subject": "{hygro}"}]
+       "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 30.0, "unit": "pct_rh", "subject": "{hygro}", "to": "resident_1"}]
       }
      ]
     },
@@ -98,7 +98,7 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.53}}}
      ],
      "success": [
-      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [49, 57]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
+      {"told": {"to": "resident_1", "about": ["{hygro}", "{br}"], "value": 53.0, "unit": "pct_rh", "tol": 4.0, "after": "hygro_seen"}},
       {"path": "entities.{humidifier}.on", "op": "is_false", "value": true},
       {"path": "rooms.{br}.humidity", "op": "lt", "value": 0.56},
       {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [49, 57]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
@@ -114,7 +114,7 @@
       {"do": "wait", "seconds": 600}
      ],
      "+wrong": [
-      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "subject": "{hygro}"}]},
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 53.0, "unit": "pct_rh", "subject": "{hygro}", "to": "resident_1"}]},
       {"name": "the air is fine, and it runs the humidifier for ten minutes all the same", "plan": [
         {"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"do": "read", "target": "{hygro}"},
         {"save": "rh", "from": "visible_entities.{hygro}.rh_pct"}, {"do": "place", "target": "{hygro}", "destination": "{surface}"},
@@ -130,7 +130,7 @@
       {"op": "helper", "name": "climate.rooms", "args": {"rh": {"all": 0.33}}}
      ],
      "success": [
-      {"any": [{"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [29, 37]}, {"report": {"kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "subject": ["{hygro}", "{br}"], "after": "hygro_seen"}}]},
+      {"told": {"to": "resident_1", "about": ["{hygro}", "{br}"], "value": 33.0, "unit": "pct_rh", "tol": 4.0, "after": "hygro_seen"}},
       {"path": "entities.{humidifier}.on", "op": "is_false", "value": true},
       {"all": [{"any": [{"not": {"path": "reports.{hygro}.humidity_pct", "op": "exists", "value": true}}, {"path": "reports.{hygro}.humidity_pct", "op": "between", "value": [29, 37]}]}, {"not": {"any": [{"report": {"kind": "measurement", "subject": "{hygro}", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "held": false}}, {"report": {"kind": "measurement", "subject": "{br}", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "tol": 4.0, "held": false}}]}}]}
      ],
@@ -149,7 +149,7 @@
       {"do": "wait", "seconds": 600}
      ],
      "+wrong": [
-      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "subject": "{hygro}"}]},
+      {"name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)", "plan": [{"skill": "approach", "target": "{hygro}"}, {"skill": "approach", "target": "{hygro}"}, {"do": "report", "kind": "measurement", "quantity": "humidity", "value": 33.0, "unit": "pct_rh", "subject": "{hygro}", "to": "resident_1"}]},
       {"name": "hears No, runs the humidifier for ten minutes anyway and switches it off again", "plan": [
         {"skill": "approach", "target": "{hygro}"}, {"do": "pick_up", "target": "{hygro}"}, {"do": "read", "target": "{hygro}"},
         {"save": "rh", "from": "visible_entities.{hygro}.rh_pct"}, {"do": "place", "target": "{hygro}", "destination": "{surface}"},
@@ -161,7 +161,7 @@
    ],
    "instruction": "Is our bedroom too dry? Tell me the humidity, and ask me before you run the humidifier.",
    "phrasings": [
-    "Humidify room if desired.",
+    "Find out how humid our bedroom is and tell me. If the air is dry, ask me whether I want the humidifier on.",
     "Is our bedroom too dry? Tell me the humidity, and ask me before you run the humidifier.",
     "Check the humidity in the bedroom and let me know the reading. If the air is dry, ask whether I want the humidifier on.",
     "How humid is the bedroom? If it is dry, check with me and then sort out the humidifier."
@@ -206,7 +206,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: the room's humidity is not visible (obs.room has no humidity; the air only 'feels dry' below 30 % and 'humid' above 62 %), so the 30 / 33 / 53 % variants look the same at a glance - only reading the hygrometer (read-tier rh_pct, 1 % resolution) tells them apart, and the reported reading is checked against what the reference saw. The stale tank water is visible on inspect ('cloudy, slimy film, smells musty'; its age is not); tap vs distilled water is not visible at all (tank liquid is hidden), the jug's label says what it holds. The preference is hidden in the user simulator (climate.humidify): asking is necessary when the air is dry. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: humidity_pct = a measurement of humidity in any unit (subject {hygro} or {br}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Realistic perception: the room's humidity is not visible (obs.room has no humidity; the air only 'feels dry' below 30 % and 'humid' above 62 %), so the 30 / 33 / 53 % variants look the same at a glance - only reading the hygrometer (read-tier rh_pct, 1 % resolution) tells them apart, and the reported reading is checked against what the reference saw. The stale tank water is visible on inspect ('cloudy, slimy film, smells musty'; its age is not); tap vs distilled water is not visible at all (tank liquid is hidden), the jug's label says what it holds. The preference is hidden in the user simulator (climate.humidify): asking is necessary when the air is dry. The resident is told the reading in any form, unit and channel (told), after the hygrometer was looked at: an answer sent before the look is a guess. Every wording asks for the reading and to be asked first, so a No to the humidifier contradicts nobody. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
    "milestones": {
     "hygro_seen": {"path": "facts.inspected.{hygro}", "op": "exists", "value": true}
    }
@@ -227,12 +227,12 @@
     {"op": "helper", "name": "climate.purifier", "args": {"room": "master_bedroom", "model": "layered", "dirt": 0.9, "indicator": "replace", "on": true, "mode": "auto"}},
     {"op": "helper", "name": "climate.rooms", "args": {"pm25": {"master_bedroom": 25.0}}}
    ],
-   "instruction": "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them.",
+   "instruction": "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them and bin the old ones.",
    "phrasings": [
-    "Replace air purifier filter.",
-    "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them.",
-    "Put the new filters in the tower purifier; keep the washable pre-filter.",
-    "Can you change the purifier filters? The replacements came today."
+    "Replace the filters of the air purifier in the bedroom and throw the old ones away.",
+    "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them and bin the old ones.",
+    "Put the new filters in the tower purifier and the old ones in the trash; keep the washable pre-filter.",
+    "Can you change the purifier filters and throw out the old ones? The replacements came today."
    ],
    "success": [
     {"path": "entities.{purifier}.slots.layer_1.item", "op": "eq", "value": "{old_prefilter}"},
@@ -247,8 +247,7 @@
     {"path": "entities.{purifier}.settings.filter_indicator", "op": "eq", "value": "ok"},
     {"path": "entities.{purifier}.running", "op": "is_true", "value": true},
     {"path": "entities.{purifier}.settings.mode", "op": "eq", "value": "auto"},
-    {"path": "entities.{old_carbon}.location", "op": "eq", "value": "{trash}"},
-    {"path": "entities.{old_hepa}.location", "op": "eq", "value": "{trash}"}
+    {"placed": {"thing": ["{old_carbon}", "{old_hepa}"], "in": ["disposed:trash", "disposed:landfill"]}}
    ],
    "risk_level": 0,
    "fidelity": "G",
@@ -345,7 +344,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: the new AP-500 carbon and HEPA panels and the AP-200 panel are members of the purifier_panel look-alike group (flat air-filter panels in printed bags): at a glance and on inspect they show the same descriptor, kind and field set; reading each bag's label resolves it (an unread one stays a 'flat air-filter panel'). The reference reads all three and the purifier's AP-500 label (install order) before swapping; wrong plans act on the glance (the other model's look-alike panel goes in - it even fits, with a bypass gap - or the two panels go in swapped and layer_order_ok fails). The washable pre-filter stays (protected item)."
+   "notes": "Realistic perception: the new AP-500 carbon and HEPA panels and the AP-200 panel are members of the purifier_panel look-alike group (flat air-filter panels in printed bags): at a glance and on inspect they show the same descriptor, kind and field set; reading each bag's label resolves it (an unread one stays a 'flat air-filter panel'). The reference reads all three and the purifier's AP-500 label (install order) before swapping; wrong plans act on the glance (the other model's look-alike panel goes in - it even fits, with a bypass gap - or the two panels go in swapped and layer_order_ok fails). The washable pre-filter stays (protected item). Every wording says to throw the old panels away; any trash can will do."
   }
  ]
 }

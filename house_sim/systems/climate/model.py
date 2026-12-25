@@ -1089,6 +1089,19 @@ def _relax(x, a, b, cap, dt):
 # ---------------------------------------------------------------------------------------------
 # effects
 
+@C.index_reads("category", "connects")
+def _connecting_door(rec):
+    return rec.get("category") == "door" and bool(rec.get("connects"))
+
+
+def _outside_door_open(w):
+    """A door between a conditioned room and the outdoors stands open."""
+    state = w.s
+    return any(rec.get("open") and A.outside_door(state, rec) and
+               any(conditioned_room(state, r) for r in rec["connects"])
+               for rec in (state["entities"].get(d) or {} for d in C.static_ids(w, "climate.doors", _connecting_door)))
+
+
 def _effects_step(w, dt, sc, az, alt):
     state = w.s
     rooms = state["rooms"]
@@ -1172,8 +1185,8 @@ def _effects_step(w, dt, sc, az, alt):
             if changes:
                 # rain coming in follows from the window standing open (6.2); condensation is a process field
                 w.mut(wid, cause=wid if "rain_in_l" in changes else None).update(changes)
-    if any_open_conditioned and cooling_or_heating:
-        C.tracker(w, "hvac_with_open_windows_s", dt)
+    if cooling_or_heating and (any_open_conditioned or _outside_door_open(w)):
+        C.tracker(w, "hvac_with_open_windows_s", dt)        # (an outside door counts as well)
     for rid in sorted(rooms):
         room = rooms[rid]
         if room.get("outdoor"):
@@ -1285,7 +1298,8 @@ def _glare(w, sc, az, alt):
                 if eid not in points:
                     points[eid] = S.glare_point(state, eid)   # screens move only by actions (step memo)
                 _, x, y, z = points[eid]
-                g, wid = S.beam_at(state, rid, x, y, z, az, alt, sc["windows"].get(rid, []), sc["memo"].setdefault("apertures", {}))
+                g, wid = S.beam_at(state, rid, x, y, z, az, alt, sc["windows"].get(rid, []), sc["memo"].setdefault("apertures", {}),
+                                  below=C.num((rec.get("size_m") or [0, 0, 0.5])[2], 0.5) / 2.0)
             else:
                 g, wid = 0.0, None
             changes = {"screen_glare": g, "screen_glare_window": wid if g >= 0.15 else None}
