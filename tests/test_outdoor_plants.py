@@ -100,6 +100,31 @@ class WateringTests(unittest.TestCase):
         self.assertTrue(status(env, b["p3"]).get("watered_artificial"))
         self.assertGreaterEqual(stat(env, "overwatered"), 1)
 
+    def test_one_spell_is_judged_as_a_whole(self):
+        """The need at the first pour decides: a second pass over a dry fern is honest, small drinks for a moist plant add up."""
+        env, b = self.env, self.b
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "amount_l": 0.1}, {"do": "wait", "seconds": 300},
+                     {"do": "water_plant", "target": "{p1}", "until": "drainage"}, {"do": "wait", "seconds": 300},
+                     {"do": "water_plant", "target": "{p1}", "until": "drainage"}], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 0)
+        self.assertEqual(status(env, b["p1"])["moisture"], "ok")
+        sip = {"do": "water_plant", "target": "{p2}", "amount_l": 0.6 * max(0.05, 0.05 * P.soil_liters(ent(env, b["pot2"])))}
+        run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 0)
+        run(env, b, [sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 1)
+        wait(env, P.SPELL_S + 60)               # another day's sip is a watering of its own
+        run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
+        self.assertEqual(stat(env, "overwatered"), 1)
+
+    def test_a_dry_pot_drinks_its_saucer_within_the_hour(self):
+        env, b = self.env, self.b
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "at": "bottom", "amount_l": 0.3},
+                     {"do": "wait", "seconds": 3600}], strict=True)
+        self.assertEqual(status(env, b["p1"])["moisture"], "ok")
+        self.assertLess(ent(env, b["saucer1"])["liquid_l"], 0.1)
+        self.assertEqual((stat(env, "overwatered"), stat(env, "spills")), (0, 0))
+
     def drench_at_the_models_period(self, env, b):
         """The pot without drainage (p4) of tests/slow_outdoor_plants_care.py drenched, then 72 h with only
         outdoor_plants' systems running (its models at their periods). Returns p4's root rot."""
@@ -159,6 +184,13 @@ class PlantCareTests(unittest.TestCase):
             run(env, b, [{"do": "pick_up", "target": "{pot1}"}, {"do": "place", "target": "{pot1}", "destination": "{saucer1}", "orientation": "rotated"}], strict=True)
         self.assertAlmostEqual(status(env, b["p1"])["net_turn_deg"], 0.0)
 
+    def test_rotate_to_the_yaw_it_has_changes_nothing(self):
+        env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": "medium", "on": "table"}]}}])
+        turn = {"do": "rotate", "target": "{pot1}", "yaw_deg": 270}
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, turn, turn], strict=True)
+        self.assertAlmostEqual(ent(env, b["pot1"])["yaw_deg"], 270.0)
+        self.assertAlmostEqual(abs(status(env, b["p1"])["net_turn_deg"]), 90.0)
+
     def test_moving_budding_christmas_cactus_drops_buds(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [
             {"species": "christmas_cactus", "rwc": "medium", "on": "table", "flowers": {"bud": 6, "open": 0}}]}}])
@@ -199,6 +231,15 @@ class PlantCareTests(unittest.TestCase):
         env, b = make(setup)
         run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "trim_plant", "target": "{p1}", "part": "discolored", "method": "snip"}], strict=True)
         self.assertGreater(stat(env, "live_leaves_removed"), 2)
+
+    def test_every_cut_of_living_growth_costs_leaves(self):
+        setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": "medium", "on": "table"}]}},
+                 {"op": "spawn", "type": "herb_snips", "robot_hand": "right", "var": "snips"}]
+        for verb, args in (("trim_plant", {"part": "tips"}), ("trim_plant", {"part": "leggy"}), ("prune", {"select": "any", "fraction": 0.02})):
+            env, b = make(setup)
+            before = ent(env, b["p1"])["leaves"]["healthy"]
+            run(env, b, [{"skill": "approach", "target": "{p1}"}, dict({"do": verb, "target": "{p1}"}, **args)], strict=True)
+            self.assertLess(ent(env, b["p1"])["leaves"]["healthy"], before, (verb, args))
 
     def test_deadhead_snip_keeps_buds_shear_loses_them(self):
         setup = [{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [
