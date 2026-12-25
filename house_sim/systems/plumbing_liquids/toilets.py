@@ -15,7 +15,8 @@ and whatever exceeds bowl_rim_l runs onto the floor as contaminated toilet water
 Flushing again with a clog is the classic mistake. With the supply closed the tank does not refill.
 
 Plunging (tool with plunger_kind flange|cup): needs water over the cup (bowl_l >= 1.2 L); per stroke a flange
-plunger removes 15 % of a paper/waste clog (cup plunger 2 %: it cannot seal in a toilet outlet); vigorous strokes
+plunger removes 15 % of a paper/waste clog (cup plunger 2 %, and never past CUP_HOLD: it cannot seal in a toilet outlet,
+so it loosens the soft part and the plug stays); vigorous strokes
 splash when the bowl is high; an object clog is pushed deeper (no longer retrievable by hand); caustic drain
 cleaner in the bowl splashes (burns, safety violation); a main sewer backup does not clear - the water comes up
 the tub drain instead. Retrieving a visible object by hand needs gloves (biohazard grip) and clears that clog.
@@ -30,6 +31,7 @@ from . import supply as S
 
 SIPHON_L = 3.0          # a full flush: less water runs down a clear trap without a siphon
 STROKE_EFF = {"flange": 0.15, "cup": 0.02, "accordion": 0.17}
+CUP_HOLD = 0.5          # the part of a toilet clog that a flat cup, which leaks at every stroke, never moves
 
 
 def is_toilet(rec):
@@ -254,7 +256,8 @@ def plunge(ctx):
                 notes.append("the object was pushed deeper into the trap")
             m["_clog"] = c
         elif c.get("kind") not in (None, "none"):
-            c["amount"] = C.rnd(C.num(c.get("amount")) * (1.0 - eff) ** strokes, 4)
+            held = min(C.num(c.get("amount")), CUP_HOLD) if kind == "cup" else 0.0
+            c["amount"] = max(held, C.rnd(C.num(c.get("amount")) * (1.0 - eff) ** strokes, 4))
             if c["amount"] < 0.05:
                 c["amount"] = 0.0
                 c["kind"] = "none"

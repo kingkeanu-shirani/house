@@ -520,6 +520,18 @@ class Toilets(unittest.TestCase):
         ok(self, e2.step("stand"))
         ok(self, e2.step("plunge", "wc", strokes=20))
         self.assertGreater(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        for _ in range(4):                      # nor does going on for longer: the plug holds without a seal
+            ok(self, e2.step("plunge", "wc", strokes=60))
+        self.assertGreaterEqual(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        ok(self, e2.step("flush", "wc"))
+        self.assertFalse(ent(e2, "wc")["last_flush"]["ok"])
+        # the right plunger still clears what the wrong one loosened
+        ok(self, e2.step("place", "cplunger"))
+        ok(self, e2.step("crouch"))
+        ok(self, e2.step("pick_up", "fplunger"))
+        ok(self, e2.step("stand"))
+        ok(self, e2.step("plunge", "wc", strokes=20))
+        self.assertEqual(ent(e2, "wc")["_clog"]["kind"], "none")
 
     def test_plunging_drain_cleaner_splashes(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85, "chemical": True}, bowl_l=3.5)
