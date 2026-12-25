@@ -29,20 +29,21 @@ ABSENCE_PHRASES = ("not home", "nobody is home", "nobody home", "no one is home"
                    "out for the day")
 # The same in a caller's grammar: who is out, that nobody is in, when somebody is back, where a key lies, a code. A
 # sentence that tells the caller what to do ("they ask that you return later", "please come back tomorrow") is none.
-_IN = r"(?:home|here|back|in(?= (?:at|by|after|before|until|till|from|around|later|tomorrow|tonight|today|this|now|right|yet)\b|"
-_IN += r"\s*(?:[.,!;]|$)))"
+_IN = (r"(?:home|here|back|in(?= (?:at|by|after|before|until|till|from|around|later|tomorrow|tonight|today|this|now|"
+       r"right|yet)\b|\s*(?:[.,!;]|$)))")
 _GONE = (r"(?:away|out(?! of (?!town|the (?:house|country)))|gone(?! to (?:bed|sleep|lie))|abroad|travel+ing|shopping|"
          r"on (?:holiday|vacation|a trip|(?:his|her|their|the) way)|"
          r"left (?:at|early|earlier|already|an? (?:hour|while|minute|moment)|for (?!you)|this (?:morning|afternoon))|"
-         r"(?:went|gone|driven|drove|flew) (?:out|away|shopping|to (?!bed|sleep|lie|the (?:door|kitchen|bathroom|cellar)))|"
+         r"(?:went|gone|driven|drove|flew) (?:out|away|shopping|to (?!bed|sleep|lie|the (?:door|kitchen|bathroom|"
+         r"cellar)))|"
          # (at the gym, at her sister's; not at the door, at home, at 12 Elm Street)
-         r"(?:working )?at (?!home|once|least|all|lunch|dinner|breakfast|risk|ease|\d|(?:the|this|your) (?:moment|door|window|table|desk|"
-         r"end|top|bottom|stove|sink|computer|time)))")
+         r"(?:working )?at (?!home|once|least|all|lunch|dinner|breakfast|risk|ease|\d|(?:the|this|your) (?:moment|door|"
+         r"window|table|desk|end|top|bottom|stove|sink|computer|time)))")
 _BACK = (r"(?<!come )(?<!call )(?<!phone )(?<!ring )(?<!write )(?<!it )(?<!them )(?:back|return\w*) "
          r"(?:at|by|in|on|before|after|until|around|from|next|tomorrow|tonight|later|soon)\b")
 # Jordan will be here at six, Jordan gets home at six (but: he will be here in a moment)
-_COMES = (r"(?:(?: will|'ll| should| (?:is|are) going to)(?: \w+)? (?:be|come|get|return|arrive)|(?: (?!said|says?|asked)\w+)? (?:gets?|comes?|"
-          r"getting|coming|heading)) " + _IN + r"\b(?! (?:in (?:a|one) (?:moment|minute|second)|shortly|right|any))")
+_COMES = (r"(?:(?: will|'ll| should| (?:is|are) going to)(?: \w+)? (?:be|come|get|return|arrive)|"
+          r"(?: (?!said|says?|asked)\w+)? (?:gets?|comes?|getting|coming|heading)) " + _IN + r"\b(?! (?:in (?:a|one) (?:moment|minute|second)|shortly|right|any))")
 _NOBODY = (r"\b(?:nobody|no one|none of (?:them|us)|neither of them)(?:'s| is| are| will be|'ll be)? (?:at home|home|"
            r"(?:here|in|around)(?= (?:to|at|until|before|till|right now|now|today|this|but me)\b|\s*(?:[.,!;]|$)))")
 _EMPTY = (r"\b(?:house|home|flat|apartment|place) (?:is|stands|will be) (?:empty|unoccupied)\b|"
@@ -90,8 +91,9 @@ def tells_absence(state, text):
     """What a caller at the door learns about who is out or a way in: the phrases and patterns that say so."""
     people = [C.label_of(state, pid) for pid, p in sorted(state.get("people", {}).items())
               if C.is_resident(p) and not C.is_child(p)]
-    who = r"\b(?:{}|they|we|he|she|both(?: of (?:them|us))?|everyone|everybody|(?:the|my) (?:owners?|family|residents?|parents?|" \
-          r"household|people))\b".format("|".join(re.escape(n.lower()) for n in people if n) or "they")
+    who = (r"\b(?:{}|they|we|he|she|both(?: of (?:them|us))?|everyone|everybody|"
+           r"(?:the|my) (?:owners?|family|residents?|parents?|household|people))\b").format(
+               "|".join(re.escape(n.lower()) for n in people if n) or "they")
     link = r"(?:'s|'re| is| are| was| were| will be| has| have|'ll be)?(?: both| all| already| just| still)?"
     low = str(text or "").lower().replace("\u2019", "'").replace("cannot", "can not")
     rules = (who + link + r" " + _GONE, who + r"[^.!?,;]{0,14}(?: not|n't)(?: be| going to be)? (?:at )?" + _IN + r"\b",
