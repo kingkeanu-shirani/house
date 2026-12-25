@@ -439,23 +439,37 @@ def inspect_seals(w, eid, record, details, ctx):
 # =============================================================================================
 # filters
 
-def _pressurized(w, host):
+def _stop_closed(w, host):
+    """The stop valve in front of the filter is shut (its own setting or the linked valve)."""
     rec = w.ent(host)
-    settings = rec.get("settings") or {}
-    valve = settings.get("supply_valve")
+    valve = (rec.get("settings") or {}).get("supply_valve")
     if valve is not None and valve != "open":
-        return False
+        return True
     linked = rec.get("supply_valve_id")
     if linked and linked in w.s["entities"]:
         lrec = w.ent(linked)
-        if lrec.get("valve_open") is False or (lrec.get("settings") or {}).get("position") in ("closed", "off"):
-            return False
-    if rec.get("relieved"):
-        return False
-    return physics.water_available(w, host)
+        return lrec.get("valve_open") is False or (lrec.get("settings") or {}).get("position") in ("closed", "off")
+    return False
+
+
+def _pressurized(w, host):
+    return not _stop_closed(w, host) and physics.water_available(w, host)
+
+
+def _trapped(w, host):
+    """A sump behind a closed stop valve holds line pressure until its faucet has run ("open the faucet to relieve
+    pressure before opening" on its label). A filter head without a sump, or one with no faucet of its own, holds none."""
+    rec = w.ent(host)
+    return rec.get("housing") == "sump" and rec.get("flush_outlet") in w.s["entities"] and _stop_closed(w, host) and not rec.get("_relieved")
+
+
+def _outlet_runs(w, host):
+    outlet = w.s["entities"].get(w.ent(host).get("flush_outlet") or "")
+    return outlet is not None and bool(outlet.get("on") or outlet.get("water_running"))
 
 
 SUMP_SPRAY_L = 6.0       # a 10 in sump housing opened at line pressure empties itself and sprays for seconds
+TRAPPED_SPRAY_L = 0.25   # opened with the valve shut but the pressure still in it, it squirts once: a cupful
 HEAD_DRIP_L = 0.15       # a fridge-style filter head drips a cupful when the cartridge comes out under pressure
 
 
@@ -491,6 +505,12 @@ def _water_filter_out(ctx, host, rec):
             m["leaked_l"] = C.rnd(float(m.get("leaked_l", 0.0)) + 0.15, 2)
             C.log_spill(w, "water", HEAD_DRIP_L, host, ctx.spill(HEAD_DRIP_L, "water", source=host))
             ctx.note("A little water dripped from the filter head")
+    elif _trapped(w, host):
+        m = w.mut(host)
+        m["wetness"] = 1.0
+        m["leaked_l"] = C.rnd(float(m.get("leaked_l", 0.0)) + TRAPPED_SPRAY_L, 2)
+        C.log_spill(w, "water", TRAPPED_SPRAY_L, host, ctx.spill(TRAPPED_SPRAY_L, "water", source=host))
+        ctx.note("The pressure left in the housing squirted water out")
 
 
 @hook("part_installed")
@@ -555,19 +575,20 @@ def _water_filter_host(rec):
 
 
 def water_filters_idle(w):
-    """Exact idle probe: every host with a cartridge in is unpressurized, or locked with its flush outlet shut
-    (water_filter_system changes nothing then)."""
+    """Exact idle probe: every host with a cartridge in is unpressurized with nothing left to relieve, or locked with
+    its flush outlet shut (water_filter_system changes nothing then)."""
     ents = w.s["entities"]
     for host in C.index(w, "water_filter_hosts", _water_filter_host):
         rec = ents.get(host)
         slot = filter_slot(rec) if rec else None
         item = rec["slots"][slot].get("item") if slot else None
-        if not item or item not in ents or not _pressurized(w, host):
+        if not item or item not in ents:
             continue
-        if not filter_locked(w, host):
-            return False
-        outlet = ents.get(rec.get("flush_outlet")) if rec.get("flush_outlet") else None
-        if outlet is not None and (outlet.get("on") or outlet.get("water_running")):
+        if not _pressurized(w, host):
+            if _trapped(w, host) and _outlet_runs(w, host):
+                return False
+            continue
+        if rec.get("_relieved") or not filter_locked(w, host) or _outlet_runs(w, host):
             return False
     return True
 
@@ -595,6 +616,10 @@ def water_filter_system(w, dt, tick):
         if not item or item not in w.s["entities"]:
             continue
         pressurized = _pressurized(w, host)
+        if pressurized and rec.get("_relieved"):
+            w.mut(host, cause=_filter_causes(w, host, item)).pop("_relieved")
+        elif _trapped(w, host) and _outlet_runs(w, host):
+            w.mut(host, cause=_filter_causes(w, host, item))["_relieved"] = True
         if pressurized and not filter_locked(w, host):
             rate = 0.5 if rec.get("housing") != "sump" else 2.0
             causes = _filter_causes(w, host, item)

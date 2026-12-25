@@ -552,6 +552,9 @@ def _lube_product(rec):
     return None
 
 
+HINGE_POINTS = ("top", "middle", "bottom")
+
+
 def approved_lubes(w):
     hh = C.household(w)
     approved = hh.get("approved_lubricants")
@@ -606,7 +609,8 @@ def lubricate(ctx):
         if point not in hinges:
             hinges.append(point)
         target_points = hinge.get("squeak_points") or ["pin"]
-        if point in target_points or point == "pin":
+        # "pin" is the pins of all the hinges: one word for them, or the top, the middle and the bottom one in turn
+        if point in target_points or point == "pin" or "pin" in target_points and set(HINGE_POINTS) <= set(hinges):
             hinge["squeak"] = C.rnd(max(0.0, float(hinge.get("squeak", 0.0)) * (1.0 - effect)))
         hinge["product"] = product
         hinge["lubed_at"] = C.now(w)

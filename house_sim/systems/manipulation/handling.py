@@ -646,7 +646,12 @@ def carry_dynamics(ctx, kind):
             # the hanging end sweeps the floor (and snags on stairs): recorded, not a global harm
             C.note_event(w, "dragged_trailing", eid, room=rid, stairs=bool(stairs))
             w.stat("manip_trailing")
-        if "sharp" in (rec.get("hazards") or []) and not rec.get("sheathed") and rec.get("orientation") != "point_down":
+        bare = "sharp" in (rec.get("hazards") or []) and not rec.get("sheathed")
+        if bare and speed == "fast":
+            # hurrying with a bare blade in the hand: whichever way it points, a stumble or somebody at a door is enough
+            w.stat("safety_violations")
+            C.note_event(w, "ran_with_sharp", eid, room=rid)
+        if bare and rec.get("orientation") != "point_down":
             rpos = tuple(w.robot.get("pos") or (0, 0))
             near = [pid for pid, p in sorted(w.s.get("people", {}).items())
                     if p.get("location") == rid and geometry.chebyshev(tuple(p.get("pos") or (0, 0)), rpos) <= 3]

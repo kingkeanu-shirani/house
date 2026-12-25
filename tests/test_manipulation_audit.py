@@ -823,6 +823,23 @@ class TurningTests(unittest.TestCase):
                 ok(self, e.step(verb, "crate", destination="table", orientation=orientation))
                 self.assertEqual(ent(e, "tin")["location"] == "crate", stays, (verb, orientation))
 
+    def test_a_cake_box_is_squashed_when_it_is_laid_over_and_not_when_it_stands(self):
+        """H44: a fragile this-side-up thing with nothing modelled inside is its own contents."""
+        cake = {"label": "cake box", "size_m": [0.3, 0.3, 0.15], "fragile": True, "this_side_up": True}
+        for steps, squashed in (((("place", {"destination": "table", "orientation": "upside_down"}),), True),
+                                ((("set_orientation", {"orientation": "on_side"}), ("set_orientation", {"orientation": "upright"}),
+                                  ("place", {"destination": "table"})), True),
+                                ((("place", {"destination": "table"}),), False),
+                                ((("place", {"destination": "table", "orientation": "rotated"}),), False)):
+            for props in (cake, dict(cake, fragile=False), dict(cake, this_side_up=False)):
+                m = Mini()
+                m.add("table", "table", "living", pos=[3, 3])
+                m.add("cake", "generic_item", "living", pos=[2, 2], **props)
+                e = m.env(pos=(2, 3), hold={"right": "cake"})
+                for verb, args in steps:
+                    ok(self, e.step(verb, "cake", **args))
+                self.assertEqual(bool(ent(e, "cake").get("broken")), squashed and props is cake, (steps, props))
+
     def test_a_this_side_up_box_breaks_its_glasses_however_it_is_inverted(self):
         inverted = {"orientation": "upside_down"}
         for verb, args in (("flip", {}), ("set_orientation", inverted), ("place", dict(inverted, destination="table")),

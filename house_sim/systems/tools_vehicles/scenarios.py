@@ -1158,7 +1158,7 @@ LOAD_ITEMS = [
     ("cooler", {"label": "cooler", "mass_kg": 9.0, "size_m": [0.55, 0.35, 0.38], "category": "cooler", "volume_l": 70.0}),
     ("duffel", {"label": "duffel bag", "mass_kg": 6.0, "size_m": [0.6, 0.3, 0.3], "category": "luggage", "volume_l": 50.0, "soft_sided": True}),
     ("cake_box", {"label": "cake box", "mass_kg": 1.5, "size_m": [0.3, 0.3, 0.15], "category": "food_box", "fragile": True, "crush_kg": 1.0,
-                  "volume_l": 13.0}),
+                  "volume_l": 13.0, "this_side_up": True, "label_text": "Cake inside - this side up"}),
 ]
 
 

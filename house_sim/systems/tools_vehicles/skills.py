@@ -807,12 +807,13 @@ def install_mat(r, mat, footwell, loose=False):
 
 
 @skill("tools_vehicles.replace_undersink_filter")
-def replace_undersink_filter(r, housing, cabinet, faucet, old, new, trash, shut_valve=True, lock=True, flush_s=420, date=None):
+def replace_undersink_filter(r, housing, cabinet, faucet, old, new, trash, shut_valve=True, relieve=True, lock=True, flush_s=420, date=None):
     approach(r, cabinet)
     if not r.state["entities"][cabinet].get("open"):
         r.do("open", target=cabinet)
     if shut_valve:
         r.do("set", target=housing, setting="supply_valve", value="closed")
+    if shut_valve and relieve:
         r.do("switch_on", target=faucet)
         r.do("switch_off", target=faucet)
     free_hands(r, 2)

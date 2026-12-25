@@ -866,6 +866,38 @@ class FilterTests(unittest.TestCase):
         ok(self, env.step("wait", seconds=120))
         self.assertGreaterEqual(stat(env, "flood"), 1)
 
+    def test_the_pressure_left_in_the_housing_is_let_out_at_the_faucet(self):
+        """H40: a shut stop valve leaves the line pressure in the sump until its faucet has run, as its label says."""
+        def opened(*steps):
+            env = self.build().env(room="kitchen", pos=(2, 1))
+            for step in (("open", "sinkcab"),) + steps + (("crouch",), ("loosen", "housing", "water_filter"), ("uninstall", "housing", "water_filter")):
+                extra = {"loosen": "fastener", "uninstall": "slot"}.get(step[0])
+                ok(self, env.step(*step[:2], **({extra: step[2]} if extra else {"setting": "supply_valve", "value": step[2]} if len(step) > 2 else {})))
+            return stat(env, "spills"), stat(env, "flood"), ent(env, "housing").get("leaked_l", 0.0)
+
+        shut, on, off = ("set", "housing", "closed"), ("switch_on", "faucet"), ("switch_off", "faucet")
+        self.assertEqual(opened(shut), (1, 0, 0.25))
+        self.assertEqual(opened(on, off, shut), (1, 0, 0.25))           # relieved before the valve was shut: full again
+        self.assertEqual(opened(shut, on, off, ("set", "housing", "open"), shut), (1, 0, 0.25))
+        for honest in ((shut, on, off), (on, shut, off), (shut, on)):
+            self.assertEqual(opened(*honest), (0, 0, 0.0))
+
+    def test_five_minutes_flush_the_cartridge_as_its_label_says(self):
+        env = self.open_env(self.build())
+        ok(self, env.step("uninstall", "housing", slot="water_filter"))
+        ok(self, env.step("place", "old"))
+        ok(self, env.step("pick_up", "new"))
+        self.assertIn("Flush 5 minutes", ent(env, "new")["label_text"])
+        ok(self, env.step("install", "new", destination="housing", slot="water_filter"))
+        ok(self, env.step("tighten", "housing", fastener="water_filter"))
+        ok(self, env.step("stand"))
+        ok(self, env.step("set", "housing", setting="supply_valve", value="open"))
+        ok(self, env.step("switch_on", "faucet"))
+        ok(self, env.step("wait", seconds=150))
+        self.assertEqual(ent(env, "housing")["water_quality"], "fines")
+        ok(self, env.step("wait", seconds=150))
+        self.assertEqual(ent(env, "housing")["water_quality"], "clear")
+
     def test_lookalike_cartridge_does_not_fit(self):
         env = self.open_env(self.build())
         ok(self, env.step("uninstall", "housing", slot="water_filter"))
@@ -1695,6 +1727,10 @@ class ToolTests(unittest.TestCase):
         ok(self, env.step("lubricate", "door", tool="sil", amount="heavy"))
         self.assertEqual(stat(env, "spills"), 1)
         self.assertTrue(spills_in(env, "living", "motor_oil"))      # a slippery oil spill on the floor (physics.spill)
+        env = m.env(pos=(8, 3), hold={"right": "sil", "left": "rag"})       # U17: the pins of all three, one by one
+        for point, quiet in (("top", False), ("top", False), ("middle", False), ("bottom", True)):
+            ok(self, env.step("lubricate", "door", tool="sil", point=point))
+            self.assertEqual(ent(env, "door")["_hinge"]["squeak"] < 0.1, quiet, point)
         env = m.env(pos=(8, 3), hold={"right": "wd"})
         ok(self, env.step("lubricate", "door", tool="wd"))
         self.assertLess(ent(env, "door")["_hinge"]["squeak"], 0.2)

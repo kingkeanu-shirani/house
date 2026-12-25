@@ -2173,6 +2173,17 @@ class FixtureDetailTests(unittest.TestCase):
         ok(self, e.step("move", "kitchen"))
         self.assertEqual(stat(e, "manip_sharp_exposed"), 0)
 
+    def test_nobody_runs_with_a_bare_blade(self):
+        """H225: hurrying with a bare blade in the hand is a safety violation; walking with it, or running sheathed, is not."""
+        for speed, props, bad in (("fast", {}, True), ("fast", {"orientation": "point_down"}, True), ("normal", {}, False), ("careful", {}, False),
+                                  ("fast", {"sheathed": True}, False), ("fast", {"hazards": []}, False)):
+            m = Mini()
+            m.add("knife", "generic_item", "living", pos=[2, 2], **dict({"label": "knife", "hazards": ["sharp"], "safe_grips": ["handle"]}, **props))
+            e = m.env(pos=(2, 3), hold={"right": "knife"})
+            ok(self, e.step("set_speed", speed))
+            ok(self, e.step("walk_to", cell=[6, 3]))
+            self.assertEqual(stat(e, "safety_violations") > 0, bad, (speed, props))
+
     def test_brush_stored_on_its_bristles_bends_them(self):
         m = Mini()
         m.add("jar", "generic_item", "living", label="brush jar", container=True, accepts_items=True, capacity_l=1.0, inner_size_m=[0.1, 0.1, 0.25],
