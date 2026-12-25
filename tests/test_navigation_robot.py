@@ -1535,6 +1535,15 @@ class TestMeasure(unittest.TestCase):
         self.m.add("lvl", "spirit_level", "living")
         self.m.add("pencil", "carpenter_pencil", "living")
 
+    def test_a_taped_gap_is_a_reading_of_both_its_ends(self):
+        self.m.add("tape", "tape_measure", "living", pos=[2, 2])
+        self.m.add("sofa_a", "sofa", "living", pos=[4, 4], _measure={"to:table_a": 640.0})
+        self.m.add("table_a", "coffee_table", "living", pos=[4, 7])
+        env = self.m.env(pos=(3, 5), hold={"right": "tape"})
+        said = json.loads(ok(self, step(env, "measure", "table_a", destination="sofa_a", tool="tape"))["message"])
+        self.assertEqual([(r["subject"], r["to"], r["value"]) for r in said["readings"]],
+                         [("table_a", "sofa_a", said["value"]), ("sofa_a", "table_a", said["value"])])
+
     def test_tape_reads_true_extent_including_arms(self):
         env = self.m.env(pos=(3, 3), hold={"right": "tape"})
         r = ok(self, step(env, "measure", "chair", dimension="width"))

@@ -743,7 +743,9 @@ def measure_target(ctx, kind="armchair", room=None, room_type=None, prefer=("liv
         out["truth_{}_mm".format(key)] = mm
         out["truth_{}_in".format(key)] = round(mm / 25.4, 4)
         out["truth_{}".format(key)] = round(mm / 25.4, 4) if units == "imperial" else mm
-    out["tolerance"] = 0.125 if units == "imperial" else 3.0
+    # an answer rounded to a whole centimetre (or half inch) is off by 5 mm at most, a tape by about 1 mm: every mistake
+    # the scenes hold is larger (legs and arms 28 mm, a tapering alcove 12 mm, the tape's case 76 mm, a guess 2 %)
+    out["tolerance"] = 0.25 if units == "imperial" else 6.0
     return out
 
 

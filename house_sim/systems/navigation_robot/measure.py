@@ -313,7 +313,7 @@ def length_readings(state, target, result):
     """The reading as structured instrument results (VERIFY_HARDENING 15.2: {"subject", "quantity", "value", "unit"},
     the index tasks/perceive.py builds from action results): one per value, the subject the measured thing or doorway,
     the field when the reading is of a length field the thing carries (drape_cm, cord_length_m ...), the dimension
-    named. Only the returned result carries them (the stored facts and nav records are unchanged)."""
+    named; a distance between two things is a reading of each of them. Only the returned result carries them (the stored facts and nav records are unchanged)."""
     values = result["value"] if isinstance(result["value"], list) else [result["value"]]
     dims = result.get("dimension")
     rec = state["entities"].get(target) or {}
@@ -326,6 +326,8 @@ def length_readings(state, target, result):
         elif isinstance(dim, str) and dim in rec and length_field_mm(rec, dim) is not None:
             reading["field"] = dim
         out.append(reading)
+        if reading.get("to") in state["entities"]:
+            out.append(dict(reading, subject=reading["to"], to=target))
     return out
 
 
