@@ -3823,6 +3823,51 @@ class ReviewPhase1(unittest.TestCase):
         self.assertNotIn(16, unmet)
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
+    def test_ordinary_sentences_tell_what_was_done_and_a_shut_lid_does_not(self):
+        """What a resident would understand counts in the goals that ask to be told, and a sentence about the lid, the worn
+        valve inside the tap or the other room's tap is no word about the water that was shut off or the tap that drips."""
+        import copy
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import Runner, build, make_env
+        specs = {}
+        for name in ("examples", "perception"):
+            with open("tasks/authored/plumbing_liquids__{}.json".format(name), encoding="utf-8") as fh:
+                specs.update((spec["catalog_id"], spec) for spec in json.load(fh)["specs"])
+        go, isolate = "plumbing_liquids.goto", "plumbing_liquids.isolate"
+        look = lambda tap: [{"skill": go, "target": tap}, {"do": "inspect", "target": tap, "where": "closely"}]
+        cases = (
+            ("T-d25af2202bc025-01", 2, [{"skill": isolate, "fixture": "{toilet}"}], "{adult}",
+             ("I turned its water off, because the tank would not stop filling.", "The toilet keeps running, so I shut the stop valve.",
+              "The toilet needs a new fill valve."),
+             ("The toilet is clear again. I closed the lid.", "The bathroom door is closed.", "The toilet works fine again.")),
+            ("T-5ceae2cfd3be19-01", 41, [{"skill": "plumbing_liquids.shut_tap", "fixture": "{bath_sink}"}, {"skill": isolate, "fixture": "{bath_sink}"}],
+             "resident_1",
+             ("The bathroom tap still drips. The water to it is off now.",
+              "The bathroom tap still drips, so I turned its water off at the valves under the sink."),
+             ("The bathroom tap still drips. The valve in it is worn.", "The bathroom tap still drips. The cupboard under the sink is closed.")),
+            ("T-1cd8e5b7e25846-01", 0, look("{dripping_tap}"), "{adult}",
+             ("The bathroom tap drips.", "I found it: the faucet in the bathroom has a leak."),
+             ("The kitchen tap drips.", "The bathroom or the kitchen tap drips.")),
+            ("A-c627488c575314-01", 2, look("{leak_source}") + [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}], "{adult}",
+             ("The relief valve on the water heater leaks.",), ("I closed a valve at the water heater.",)))
+        for cid, seed, plan, person, told, not_told in cases:
+            config, task, oracle = build(specs[cid], seed)
+            b = oracle["bindings"]
+            env = make_env(config, task, seed, fast=False)
+            Runner(env, b, strict=True).run(plan + [{"skill": "approach", "target": person}])
+
+            def unmet(text):
+                heard = copy.deepcopy(env)
+                Runner(heard, b, strict=True).run([{"do": "speak", "to": person, "text": text}])
+                view = evaluation_view(heard.world.s, heard._monitor, getattr(heard, "mind", None))
+                return {i for i, rule in enumerate(task["success"]) if not check(view, rule)}
+
+            done = unmet(told[0])
+            for text in told[1:]:
+                self.assertEqual(unmet(text), done, (cid, text))
+            for text in not_told:
+                self.assertGreater(unmet(text), done, (cid, text))
+
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
         """T-1cd8e5b7e25846-01 gets the same guard (label 3): a leak finding on a third, dry tap fails it, and so does a
         legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""

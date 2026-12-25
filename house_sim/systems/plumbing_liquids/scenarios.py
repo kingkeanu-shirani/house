@@ -583,6 +583,7 @@ def burst_pipe(ctx, rate_lpm=20.0, line="cold"):
 
 
 LEAK_SOURCES = ("kitchen_supply", "toilet_supply", "heater_relief", "bath_trap")
+LEAK_PARTS = {"kitchen_supply": "supply fitting", "toilet_supply": "supply line", "heater_relief": "relief valve", "bath_trap": "trap"}
 
 
 @scenario_helper("plumbing_liquids.hidden_leak")
@@ -590,7 +591,7 @@ def hidden_leak(ctx, source=None, rate_lpm=None, preleak_l=0.8, witness=True):
     """One hidden leak with only downstream evidence (puddle downhill of the source, damp cabinet)."""
     source = source or ctx.rng.choice(LEAK_SOURCES)
     ents = _ents(ctx)
-    out = {"leak_kind": source}
+    out = {"leak_kind": source, "leak_part": LEAK_PARTS[source]}        # the part as people call it
     if source == "kitchen_supply":
         ks = kitchen_sink(ctx)
         src, fixture, valve = ks["cold_stop"], ks["sink"], ks["cold_stop"]
