@@ -16,6 +16,9 @@ Device self-heating (any entity with `heat_w`, the power it dissipates as heat w
 Candles (`lit` with `open_flame`/`flame`, the mechanisms convention): direct flame contact (within 5 cm, spanning the
   flame zone) gives ~40 kW/m2, the plume directly above (<= 35 cm) ~15 kW/m2; the target ignites when the accumulated
   excess flux over its critical flux reaches its ignition energy (cotton curtain ~5 s of contact, paper above ~20 s).
+  What the candle stands on or in counts too (_holder_flux): it tips over on a bed or a cushion, lies against the wall,
+  the liner and the rest in a bin, bag or basket, and heats the top of a drawer; a hard table under it stays cold.
+  A soaked flame is out (rinsed, soaked, rained on); the verb `extinguish` snuffs one.
   A curtain whose panels the mechanisms domain tracks (`mech.panels`) hangs only where its fabric is: drawn open, two
   ~20 cm stacks at the rod ends; partly drawn, each panel's width from its side - a candle in the middle of the sill
   under open curtains is not under any fabric.
@@ -104,6 +107,9 @@ def device_system(w, dt, tick):
             with w.writing("physical", cause=_heat_causes(state, eid, rec)):
                 _tick_device(w, eid, rec, dt)
         elif rec.get("lit") and (rec.get("open_flame") or rec.get("flame")):
+            if float(rec.get("wetness") or 0.0) >= DOUSED_WETNESS:
+                snuff(w, eid)
+                continue
             with w.writing("physical", cause=_heat_causes(state, eid, rec)):
                 _candle(w, eid, rec, dt)
         elif rec.get("category") == "fire" and rec.get("fire_class") == "C" and rec.get("stage") != "out":
@@ -194,6 +200,31 @@ def hanging_fabric_gap(state, rec, ox, oy, cx, cy):
     return math.sqrt(du * du + dv * dv)
 
 
+DOUSED_WETNESS = 0.5    # a flame this wet is out (rinse leaves 0.6)
+
+
+def snuff(w, eid):
+    """The small flame eid goes out."""
+    w.mut(eid).update(lit=False, flame=False)
+    C.log(w, "flame_out", target=eid)
+
+
+def _holder_flux(state, rec, other):
+    """kW/m2 the flame rec gives `other` through what it stands on or in, else 0: on a bed or a cushion it tips over,
+    in a bin, bag or basket it lies against the wall, the liner and the rest, and in a drawer its plume heats the top."""
+    entities, holder = state["entities"], rec.get("location")
+    hrec = entities.get(holder)
+    if hrec is None or holder not in (other, entities[other].get("location")):
+        return 0.0
+    if rec.get("relation") != "in":
+        return 40.0 if other == holder and soft_support(state, rec) else 0.0
+    if "carry_container" in (hrec.get("is_a") or ()):
+        return 40.0
+    inside = float((hrec.get("inner_size_m") or hrec.get("size_m") or [1.0, 1.0, 1.0])[2])
+    under = hrec.get("openable") and inside - float((rec.get("size_m") or [0.07, 0.07, 0.1])[2]) <= 0.35
+    return 15.0 if other == holder and under else 0.0
+
+
 def _candle(w, eid, rec, dt):
     state = w.s
     rid = C.root_room(state, eid)
@@ -204,7 +235,10 @@ def _candle(w, eid, rec, dt):
     holder = rec.get("location")
     for other in F._candidates(state, rid, eid):
         orec = state["entities"][other]
-        if other == holder or orec.get("lit") or orec.get("location") == eid:
+        if orec.get("lit") or orec.get("location") == eid:
+            continue
+        q = _holder_flux(state, rec, other)
+        if other == holder and not q:
             continue
         room_o, ox, oy, oz = C.entity_xyz(state, other)
         if room_o != room_c:
@@ -215,11 +249,10 @@ def _candle(w, eid, rec, dt):
             reach = max(float(size[0]), float(size[1])) / 2.0
             gap = math.sqrt((ox - cx) ** 2 + (oy - cy) ** 2) - reach
         bottom, top = oz - float(size[2]) / 2.0, oz + float(size[2]) / 2.0
-        q = 0.0
-        if gap <= 0.05 and bottom <= ctop + 0.05 and top >= ctop:
+        if gap <= 0.05 and bottom <= ctop + 0.05 and top >= ctop and other != holder:
             q = 40.0                                   # the flame touches it
         elif gap <= 0.1 and ctop < bottom <= ctop + 0.35:
-            q = 15.0                                   # hanging in the hot plume right above
+            q = max(q, 15.0)                           # hanging in the hot plume right above
         props = F.fuel_props(orec)
         if q <= props["q_crit"]:
             continue

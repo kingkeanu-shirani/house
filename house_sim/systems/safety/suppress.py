@@ -1,5 +1,5 @@
 """Fire-suppression actions: pull_pin, aim, discharge (P-A-S-S with a portable extinguisher, or throwing water from
-a held container), and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
+a held container), extinguish (snuff a candle) and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
 liquid that burns (fuel, alcohol, cooking oil: liquids.json `flammable`) feeds the fire, any other acts as water; what
 is thrown ends up on the floor (a spill the robot is charged with only when there was no fire to throw it at).
 
@@ -318,6 +318,22 @@ def smother(ctx):
     if ctx.realistic:
         return _seen_smother(ctx, outcome, fid, before)
     return outcome
+
+
+@action("extinguish", params={"target": "entity"}, duration=3.0, energy=0.002, category="physical",
+        doc="Snuff a small open flame within reach (a lit candle, an oil lamp) with a free hand. For a fire use smother or an "
+            "extinguisher.")
+def extinguish(ctx):
+    from . import devices as D
+    eid = ctx.args["target"]
+    rec = ctx.obj(eid, touch=True)
+    require(not _is_fire(ctx.w.s, eid) and not F.fire_on(ctx.w.s, eid),
+            "That is a fire, not a small flame: smother it or use an extinguisher", "argument")
+    require(rec.get("open_flame") or rec.get("flame"), "That has no small open flame", "argument")
+    require(rec.get("lit"), "It is not lit", "precondition")
+    require(ctx.free_hand() is not None, "You need a free hand to snuff it", "capability")
+    D.snuff(ctx.w, eid)
+    return "The flame is out"
 
 
 @after("pour", order=150)

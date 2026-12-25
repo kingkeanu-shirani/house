@@ -7,7 +7,7 @@ scored against hidden truth, monitoring duties (unattended hazards, stop request
 electrical heat and small ignition sources (overheating devices, overloaded strips, candles, damaged cords), water on
 floors and flooding (puddle visibility, leaks, slips, flood depth/trend), toppled furniture and fall events.
 
-Importing this package registers its actions (pull_pin, aim, discharge, smother, shut_off_gas, evacuate, clean_shards,
+Importing this package registers its actions (pull_pin, aim, discharge, extinguish, smother, shut_off_gas, evacuate, clean_shards,
 clean_biohazard, set_trap, check_trap, relocate_pest, stage_hazardous, childproof, sound_alarm), hooks, systems,
 observers, inspectors, invariants, answerers, scenario helpers, skills and furnishers (see docs/domains/safety.md), and
 what the house ledger and the battery read (hardening: the biohazard mess kind, the derived resolved field, settings

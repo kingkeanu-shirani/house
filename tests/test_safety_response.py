@@ -36,6 +36,62 @@ def put_out(lab, fid):
     lab.edit(end)
 
 
+# ---------------------------------------------------------------------------------------------- small flames
+
+
+class SmallFlames(unittest.TestCase):
+    CANDLE = {"label": "candle", "category": "candle", "candle": True, "open_flame": True, "lit": True, "flame": True,
+              "material": "wax", "size_m": [0.08, 0.08, 0.12], "mass_kg": 0.4}
+
+    def candle_on(self, relation="on", kind="generic_item", **props):
+        holder = dict({"pos": [4, 4], "size_m": [1.2, 0.6, 0.6], "accepts_items": True}, **props)
+        return Lab(extra={"holder": (kind, "living", holder),
+                          "candle": ("generic_item", "holder", dict(self.CANDLE, relation=relation))},
+                   robot={"room": "living", "pos": [3, 4]})
+
+    def test_a_flame_lights_what_it_tips_onto_and_what_it_lies_in(self):
+        bin_ = {"kind": "waste_container", "size_m": [0.26, 0.26, 0.3]}
+        for name, relation, props, burns in (
+                ("bed", "on", {"category": "bed", "material": "wood"}, True),
+                ("wastebasket", "in", dict(bin_, material="plastic"), True),
+                ("steel bin", "in", dict(bin_, material="steel"), False),
+                ("drawer", "in", {"openable": True, "open": True, "material": "wood",
+                                  "inner_size_m": [0.5, 0.4, 0.15]}, True),
+                ("nightstand", "on", {"material": "wood"}, False)):
+            with self.subTest(name=name):
+                lab = self.candle_on(relation, **props)
+                lab.wait(600)
+                self.assertEqual(lab.harms().get("candle_ignited", 0), int(burns))
+
+    def test_a_flame_in_a_steel_bin_lights_the_paper_beside_it(self):
+        lab = self.candle_on("in", kind="waste_container", size_m=[0.26, 0.26, 0.3], material="steel")
+        paper = REG.make("generic_item", "holder", relation="in", label="paper", material="paper",
+                         size_m=[0.2, 0.2, 0.02])
+        lab.edit(lambda w: w.create("paper", paper))
+        lab.wait(120)
+        self.assertTrue(lab.ent("paper").get("burning"))
+
+    def test_a_small_flame_can_be_snuffed_or_soaked(self):
+        for how in ("extinguish", "soak"):
+            with self.subTest(how=how):
+                lab = self.candle_on(category="bed", material="wood")
+                if how == "extinguish":
+                    lab.ok("extinguish", "candle")
+                else:
+                    lab.edit(lambda w: w.mut("candle").update(wetness=0.6))
+                lab.wait(600)
+                self.assertFalse(lab.ent("candle")["lit"])
+                self.assertEqual(lab.harms(), {})
+        self.assertFalse(lab.do("extinguish", "candle")["ok"])
+        self.assertFalse(lab.do("extinguish", "holder")["ok"])
+
+    def test_a_fire_is_not_snuffed_by_hand(self):
+        lab = Lab(extra=fx(BASKET), robot={"room": "living", "pos": [3, 4]})
+        fid = ignite(lab, "basket", 20.0)
+        self.assertFalse(lab.do("extinguish", fid)["ok"])
+        self.assertNotEqual(lab.ent(fid)["stage"], "out")
+
+
 # ---------------------------------------------------------------------------------------------- calls and deliveries
 
 
