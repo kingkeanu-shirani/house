@@ -253,7 +253,8 @@ nothing, `HOUSE_SIM_IDLE_PROBES` checks it): `exposure_idle`, `hinges_idle`, `ad
 * Visible: `fasteners` (head type and size, spot, group), tool `settings`, `tip`, `condition` once revealed, `holes`,
   `paint`, `drain_speed` (realistic: only with water in the basin), `running` (toilets), `heat_output_frac`, mounts (`mount`
   incl. hazards), an open trunk's `stack_top_m`, `blocks_rear_view`, `protrudes`, footwell `mat_state`, car `exterior` flags, `glass_ice_mm`.
-* `inspect where=closely` (within reach) runs the hands-on tests: fastener wiggle test (loose / slightly loose / spins /
+* `inspect where=closely` (within reach) runs the hands-on tests (behind a shut cover only `behind_cover`, that something loose moves in there: a
+  fastener with access `cover` is not named until the cover is off): fastener wiggle test (loose / slightly loose / spins /
   head stripped / cracked / removed), handle play and alignment, push test (wobble mm, which leg lifts, joint play),
   level reading when a level is held, tool damage, seal paper-pull test (door/window closed), glass fog location,
   filter loading and flush volume, hidden fasteners under stickers/feet (revealed), assembly squareness/anchor, car-seat

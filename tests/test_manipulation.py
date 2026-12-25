@@ -2330,6 +2330,20 @@ class AffordanceTests(unittest.TestCase):
         ok(self, e.step("insert", "papers", "tbl"))
         self.assertFalse(ent(e, "tbl")["propped"])
 
+    def test_a_wet_glass_marks_wood_only_when_it_stays(self):
+        """U248: set down for a moment a freshly filled glass marks nothing; left standing wet it rings the wood."""
+        for seconds, material, ringed in ((60, "wood", False), (660, "wood", True), (660, "glass", False)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[1, 1], material=material)
+            m.add("glass", "generic_item", "living", label="glass of water", material="glass", size_m=[0.07, 0.07, 0.12], mass_kg=0.3,
+                  dripping=True, wetness=0.3)
+            e = m.env(pos=(1, 2), hold={"right": "glass"})
+            ok(self, e.step("place", "glass", "table"))
+            self.assertFalse(ent(e, "table").get("damage"))
+            ok(self, e.step("wait", seconds=seconds))
+            ok(self, e.step("pick_up", "glass"))
+            self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, (seconds, material))
+
     def test_wet_paint_can_rings_the_papers_it_holds_down(self):
         m = Mini()
         m.add("table", "table", "living", pos=[1, 1])

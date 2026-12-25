@@ -270,6 +270,26 @@ class FastenerTests(unittest.TestCase):
         self.assertGreater(stat(env, "electrical_hazard"), 0)
         self.assertIn("electrical_hazard", env.evaluate()["failures"])
 
+    def test_a_screw_behind_a_shut_cover_is_not_seen(self):
+        """D23: a look at a covered box names no screw inside it; a close one feels that something is loose in there."""
+        for torque, felt in ((0.6, True), (1.4, False)):
+            m = Mini()
+            m.add("outlet", "generic_item", "kitchen", pos=[1, 0], portable=False, category="outlet", cover_open=False, circuit_live=True,
+                  size_m=[0.07, 0.04, 0.12], mount_height_m=0.35)
+            screws(m, "outlet", [{"id": "cover_screw", "kind": "switch_plate_screw", "drive": "slotted", "size": "4.8mm", "role": "cover", "torque_nm": 0.45},
+                                 {"id": "terminal", "kind": "terminal_screw", "drive": "slotted", "size": "4.8mm", "role": "terminal", "access": "cover",
+                                  "torque_nm": torque}])
+            env = m.env(room="kitchen", pos=(1, 1))
+            for where in ({}, {"where": "closely"}):
+                seen = json.loads(ok(self, env.step("inspect", "outlet", **where))["message"])
+                self.assertEqual(sorted(seen["fasteners"]), ["cover_screw"])
+                self.assertNotIn("terminal", str(seen))
+                self.assertEqual("behind_cover" in seen, felt and bool(where), (torque, where))
+            ok(self, env.step("open_cover", "outlet"))
+            seen = json.loads(ok(self, env.step("inspect", "outlet", where="closely"))["message"])
+            self.assertEqual(seen["fastener_test"]["terminal"] == "slightly loose", felt)
+            self.assertNotIn("behind_cover", seen)
+
     def test_wrench_sizes_and_adjustable_jaw(self):
         m = Mini()
         m.add("bed", "bed", "living", pos=[2, 2])
