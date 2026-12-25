@@ -358,9 +358,9 @@ def _track_in(w, came_from, here, path, inside):
                 mats.append((rid, set(geometry.footprint(rec))))
     wiped = any(rid == came_from and set(path) & cells for rid, cells in mats) or \
         any(rid == here and tuple(inside) in cells for rid, cells in mats)
+    wet = state.get("weather", {}).get("condition") in ("rain", "storm", "snow")
     if src.get("outdoor") and src.get("terrain") in ("grass", "soil", "dirt", "gravel", "mud"):
-        weather = state.get("weather", {}).get("condition")
-        _wheel_soil(w, 0.25 if weather in ("rain", "storm", "snow") else 0.12)
+        _wheel_soil(w, 0.25 if wet else 0.12)
     if wiped:
         _wheel_soil(w, -1.0)
         C.log_event(w, "wheels_wiped", room=came_from)
@@ -369,7 +369,8 @@ def _track_in(w, came_from, here, path, inside):
         floor = "floor_" + here
         if floor in state["entities"]:
             from ..core import add_soil
-            add_soil(w, floor, "mud" if soil > 0.2 else "dirt", round(min(0.3, soil * 0.5), 3))
+            # (dry ground gives dirt, however much of it the wheels carry)
+            add_soil(w, floor, "mud" if wet and soil > 0.2 else "dirt", round(min(0.3, soil * 0.5), 3))
         if _rule_ids(state, "shoes_off") or state.get("metadata", {}).get("shoes_off_enforced"):
             C.log_event(w, "rule_violations", rule="shoes_off", room=here)
         _wheel_soil(w, -soil * 0.5)

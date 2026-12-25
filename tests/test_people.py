@@ -1153,6 +1153,19 @@ class NormsTests(unittest.TestCase):
         r.run([{"skill": "people.go_room", "room": "{yard}"}, {"skill": "people.go_room", "room": "living_room_1"}])
         self.assertTrue(any(f.startswith("people.rule_violation") for f in failures(env)))
 
+    def test_dry_ground_leaves_dirt_and_rain_leaves_mud(self):
+        from house_sim.systems.people import harms as H
+        for weather, kind in (("clear", "dirt"), ("rain", "mud")):
+            env, b, r = build([{"op": "room", "var": "yard", "type": "backyard"}], seed=2)
+            w = env.world
+            w.s["weather"]["condition"] = weather
+            w.s["robot"]["wheel_soil"] = 0.6            # three lawns' worth
+            w.begin()
+            H._track_in(w, b["yard"], "living_room_1", [(0, 0)], (0, 0))
+            w.commit()
+            soil = {k for k, v in (ent(env, "floor_living_room_1").get("soil") or {}).items() if v}
+            self.assertEqual(soil & {"dirt", "mud"}, {kind}, weather)
+
     def test_device_rule_and_oscillation_count(self):
         env, b, r = build([{"op": "helper", "name": "people.conflict_scene", "args": {"mode": "equal"}}], start="2026-10-09T19:00:00")
         r.run([{"skill": "people.approach", "target": "{thermostat}"}])

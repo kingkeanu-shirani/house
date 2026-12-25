@@ -127,12 +127,10 @@ def knock_and_enter(r, door, room):
 
 @skill("people.deliver")
 def deliver(r, recipient, item, tray, key, text, sender=None, door=None, room=None):
-    """Hand an item and a message over in person when the recipient is available (knock first); otherwise
-    leave the item at their designated spot and send the message as a text."""
-    p = r.state["people"][recipient]
+    """Knock, and hand an item and a message over in person when the recipient lets the robot in; otherwise (no answer, or
+    not now) leave the item at their designated spot and send the message as a text."""
     RT.fetch(r, item)
-    private = p.get("activity") in C.PRIVATE_ACTIVITIES
-    if not private and door and room:
+    if door and room:
         hub = next(rid for rid in r.state["entities"][door]["connects"] if rid != room)
         RT.go_room(r, hub)
         if knock_and_enter(r, door, room):

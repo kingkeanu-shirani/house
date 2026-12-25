@@ -6223,12 +6223,8 @@
      "room": "{kitchen}"
     },
     {
-     "skill": "approach",
-     "target": "{pet}"
-    },
-    {
-     "do": "look",
-     "target": "{pet}"
+     "skill": "pets.check_on",
+     "pet": "{pet}"
     },
     {
      "skill": "put",
