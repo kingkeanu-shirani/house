@@ -29,7 +29,7 @@
     "unfolded": [{"field": "folded", "op": "is_false"}],
     "upright": [{"field": "upright", "op": "is_true"}, {"field": "tipped_over", "op": "is_false"}],
     "broken": [{"field": "$issue:broken", "op": "is_true"}],
-    "fine": [{"field": "$fine", "op": "is_true"}],
+    "fine": [{"field": "_food_status.class", "op": "ne", "value": "unsafe"}, {"field": "$fine", "op": "is_true"}],
     "working": [{"field": "$dead", "op": "is_false"}, {"field": "broken", "op": "is_false"}, {"field": "working", "op": "is_true"}],
     "running": [{"field": "appliance.state", "op": "eq", "value": "running"}, {"field": "running", "op": "is_true"}],
     "done": [{"field": "appliance.state", "op": "eq", "value": "done"}],

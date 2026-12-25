@@ -6,7 +6,6 @@
   "thawed": [{"field": "food.ice", "op": "lte", "value": 0.05}],
   "cooked": [{"field": "food.cooked", "op": "is_true"}, {"field": "food.raw", "op": "is_false"}],
   "raw": [{"field": "food.cooked", "op": "is_false"}],
-  "fine": [{"field": "_food_status.class", "op": "ne", "value": "unsafe"}],
   "ripe": [{"field": "food.ripeness", "op": "gte", "value": 0.5}],
   "unripe": [{"field": "food.ripeness", "op": "lt", "value": 0.5}],
   "overripe": [{"field": "food.ripeness", "op": "gte", "value": 0.95}]
