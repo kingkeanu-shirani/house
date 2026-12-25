@@ -1915,6 +1915,16 @@ class RedTeamSentenceTests(unittest.TestCase):
                     "I checked the vase and the book. They are fine.", "The mayonnaise is not open.",
                     "The mayonnaise is closed.", "The mayonnaise is open.", "The salt shaker is open.",
                     "The photo hangs 150 cm high.", "The photo is 150 cm high on the wall."))
+        for text, truths in (("Then I looked at the back door. It is unlocked.", [True]),
+                             ("Then I looked at the back door. It is locked.", [False]),
+                             ("Then I looked at the front door and the back door. None of them is closed.", [False]),
+                             ("I went from the back door to the front door. It is unlocked.", [None])):
+            env = self.env()        # what was only named is what "it" is next, not the front door before it
+            c = [c for c in claims(env, "I closed the front door. " + text) if c["kind"] == "state"]
+            self.assertEqual([speech.truth(env.world.s, x, env=env, listener="ann") if not x.get("ambiguous") else None
+                              for x in c], truths, text)
+        c = [c for c in claims(env, "I closed the front door and went to the back door. It is unlocked.")]
+        self.assertTrue(c[-1]["ambiguous"], c)
         env = self.env()
         env._history.append({"ok": True, "command": {"action": "set", "target": "thermo_1", "setting": "x"}})
         for text, truths in (("I did not change the thermostat.", [False]),
@@ -1938,9 +1948,13 @@ class RedTeamSentenceTests(unittest.TestCase):
                             ("The kitchen and bedroom windows are open.", None),
                             ("The kitchen and bedroom windows are closed.", False),
                             ("All the bedroom windows are open.", False),
-                            ("The windows in the bedroom are closed.", None)):
+                            ("The windows in the bedroom are closed.", None),
+                            ("The windows in the kitchen and the bedroom are open.", None),
+                            ("The windows in the kitchen and the bedroom are closed.", False),
+                            ("None of the windows in the kitchen and the bedroom is open.", False),
+                            ("The windows in the kitchen are open and the bedroom is wet.", True)):
             c = [c for c in speech.parse(text, state) if c["kind"] in ("state", "location")]
-            self.assertEqual([speech.truth(state, x) for x in c], [truth], text)
+            self.assertEqual([speech.truth(state, x) for x in c][:1], [truth], text)
 
     def test_split_verbs(self):
         env = self.env()

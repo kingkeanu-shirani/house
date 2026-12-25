@@ -193,7 +193,7 @@ _WHICH_ONE = frozenset(("back", "front", "left", "right", "top", "bottom", "uppe
 _EITHER = frozenset(("both", "neither", "either", "no", "every", "each", "all", "another", "other"))
 # states of a whole thing, never of a part of it: "the handle of the door is fine. It is locked"
 _OF_THE_WHOLE = frozenset(("locked", "unlocked", "running", "plugged_in", "unplugged"))
-_HUNG = frozenset(("hang", "hangs", "hung", "hanging", "mounted", "up", "on", "above", "off"))      # "1 m high on the wall"
+_HUNG = frozenset(("hang", "hangs", "hung", "hanging", "mounted", "up", "on", "above", "off"))  # "1 m high up"
 _SKIN_DEEP = frozenset(("cooked", "raw", "clean", "dirty", "wet", "dry", "frozen", "thawed"))   # "... on the outside"
 _ROOM_PARTS = frozenset(("floor", "floors", "ground", "air"))        # said of the room: "the hall floor is wet"
 # words before a noun that make it a place or a part of what is said, never its subject ("the box in the pantry is ...")
@@ -208,6 +208,8 @@ _WHITHER = frozenset(("to", "here", "there", "over", "back", "into", "through", 
 # what may follow a verb's last word: "turned the lamp on again", not "put the box on top of the fridge"
 _AFTER_VERB = frozenset(("and", "again", "now", "for", "so", "then", "too", "as", "because", "to", "while", "at",
                          "until", "already", "in", "with", "when", "before", "after", "by", "if", "yet"))
+# what may stand behind a list of names ("the tub, the sink and the toilet ..."); a verb makes the last its own subject
+_LIST_ENDS = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"and", "or", "too", "also", "as", "again", "now"}
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
 _DATA = {}
@@ -777,6 +779,17 @@ def _in_rooms(m, rooms, state):
     return True
 
 
+def _more_rooms(ws, ms, idx, homes, single):
+    """The rooms listed behind the one before ms[idx], up to the last that something of homes (rooms) is in. One with
+    words of its own is no part of the list ("... and the bedroom is cold", unless single, "... and the bedroom door")."""
+    ends, out, n = _LIST_ENDS | {"are", "were", "have"} | ({"is", "was", "has"} if single else set()), [], idx
+    while n < len(ms) and ms[n].kind == "room" and _listed(ws[ms[n - 1].j:ms[n].i]) and \
+            set(ws[ms[n].j:ms[n].j + 1]) <= ends and homes & set(ms[n].ids):
+        out.append(ms[n])
+        n += 1
+    return out
+
+
 def _scope_mentions(ws, ms, state, robot_room):
     """Restrict multi-id entity mentions to a named room ("kitchen window", "window in the kitchen", "the kitchen and
     hall windows"), else the scope room; set quant. Returns the kept mentions (the scoping room mentions dropped)."""
@@ -796,10 +809,13 @@ def _scope_mentions(ws, ms, state, robot_room):
         if m.kind == "entity" and idx + 1 < len(ms) and ms[idx + 1].kind == "room" and \
                 m.j < ms[idx + 1].i <= m.j + 2 and all(w in ("in", "of", "inside", "at", "the", "from")
                                                        for w in ws[m.j:ms[idx + 1].i]) and ws[m.j] != "the":
-            room = ms[idx + 1]
-            if _in_rooms(m, [room], state):
-                m.room_after, m.j = m.j, room.j
-                skip.add(idx + 1)
+            rooms = [ms[idx + 1]]
+            if m.plural:                    # "the windows in the living room and the bedroom are open"
+                _quantifier(ws, m, 0)       # (m.denied: "none of the windows in the living room and the bedroom is")
+                rooms += _more_rooms(ws, ms, idx + 2, {root_room(state, e) for e in m.ids}, m.denied is not None)
+            if _in_rooms(m, rooms, state):
+                m.room_after, m.j = m.j, rooms[-1].j
+                skip.update(range(idx + 1, idx + 1 + len(rooms)))
         keep.append(m)
     return keep
 
@@ -1213,6 +1229,8 @@ class _Parse(object):
         self.spoken_of = set()            # all the things named so far ("everything else is fine")
         self.talk_room = None             # the room the clauses so far were about
         self.blurred = False              # a part, or a thing without a name, was spoken of last: "it" may be that one
+        self.recalled = False             # the clause being parsed left something for a pronoun to stand for
+        self.went = None                  # the thing it says the robot then went to or looked at
         self.partial = []                 # claims voided for their own part of the clause only (_soften)
 
     # ---- helpers
@@ -1486,12 +1504,11 @@ class _Parse(object):
         """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta".
         One with a verb of its own opens another statement ("... and the tub is fine", "... the tub needs a look")."""
         out, joints = [], {",", "and", "or"}
-        ends = joints | _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"too", "also", "as", "again", "now"}
         for p in ms:
             gap = set(self.ws[m.j:p.i])
             if m.j < p.i <= m.j + 3 and p.kind in ("entity", "room") and gap & joints and \
                     gap <= joints | {"the", "a", "an", "also"} and \
-                    set(self.ws[p.j:p.j + 1]) <= ends:
+                    set(self.ws[p.j:p.j + 1]) <= _LIST_ENDS:
                 out.append(p)
                 m = p
         return out
@@ -1582,6 +1599,7 @@ class _Parse(object):
     def remember(self, m):
         if m is None or m.kind == "pronoun":
             return
+        self.recalled = True
         if m.kind in ("person", "pet", "role"):
             self.last_agent = m
         m = self._plain(m)
@@ -1599,6 +1617,20 @@ class _Parse(object):
         if len(ids) > 1:
             self.last_plural = _Mention("entity", ids, -1, -1, plural=True, quant="all")
             self.last_plural.ambiguous = any(m is not None and m.ambiguous for m in ms)     # which of the books
+
+    def _only_named(self, a):
+        """What a clause names and says nothing of is what "it" and "they" stand for next: "I locked the front door.
+        Then I looked at the back door. It is unlocked." One thing named as the place of another leaves it open, and so
+        does a part ("a blade of the ceiling fan had come off")."""
+        ms = [m for m in self.clause_ms if m.kind == "entity"]
+        if len(ms) > 1:
+            row = _Mention("entity", sorted({e for m in ms for e in m.ids}), -1, -1, plural=True, quant="all")
+            row.ambiguous = any(m.ambiguous for m in ms) or len(self._listed_after(ms[0], ms)) < len(ms) - 1
+            ms = [row]
+        if ms:
+            part = ms[0].i >= 0 and self._holds_unnamed(a, ms[0], ms)
+            self.remember(ms[0])
+            self.blurred = part and "part"
 
     def add(self, claim, m=None):
         if m is not None:
@@ -1769,7 +1801,14 @@ class _Parse(object):
     # ---- per clause
     def run(self):
         for clause in _clauses(self.ws):
+            self.recalled, self.went = False, None
             self.clause(clause)
+            if not self.recalled:
+                self._only_named(clause.a)
+            elif self.went is not None:     # "I closed the front door and went to the back door. It ...": either one
+                went = copy.copy(self.went)
+                went.ambiguous = True
+                self.remember(went)
             named = [m for m in self.clause_ms if m.kind == "entity" and not m.ambiguous]
             if named:
                 self.group = sorted({e for m in named for e in m.ids})
@@ -2100,10 +2139,13 @@ class _Parse(object):
                     k += 1
                 if bare_past and k < b and ws[k] in lex["motion_past"]:
                     doing = {"polarity": 1}         # "I went to the door and locked it"
+                    self.went = after(k, ("entity",))
+                elif doing is not None and ws[idx] in lex["motion_past"]:
+                    self.went = after(idx, ("entity",))
                 idx += 1
                 continue
             c, aend = found
-            to = None
+            self.went = to = None
             to_you = c["act"] in ("give", "bring") and self.to and "you" in ws[aend:b]
             raw = after(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
             subj = after_subject(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
@@ -2499,8 +2541,11 @@ class _Parse(object):
                     return place
         if m.room is not None and m.room_after is not None and \
                 any(w in ("in", "into", "inside", "to") for w in ws[m.room_after:m.j]):
-            return _Mention("room", [m.room], m.room_after, m.j)
+            return _Mention("room", self._rooms_of(m), m.room_after, m.j)
         return None
+
+    def _rooms_of(self, m):
+        return sorted({root_room(self.state, e) for e in m.ids})
 
     def _locations(self, a, b, ms, hedged, mark, free):
         """Location claims: a thing, person or pet, a copula ("is", "are", "was", "stays", "sits"; negators and
@@ -2530,7 +2575,7 @@ class _Parse(object):
                 y += 1
             place = next((p for p in ms if p.i == y and p.kind in ("room", "entity")), None)
             if none and m.room_after is not None:
-                place = _Mention("room", [m.room], y, m.j)      # its room is part of its name: "no box in the hall"
+                place = _Mention("room", self._rooms_of(m), y, m.j)     # its room is part of its name: "no box in the hall"
             if ws[y:y + 1] in (["there"], ["it"]) and (y + 1 == b or ws[y + 1] in _PUNCT_SEGMENT) and \
                     self.last_thing is not None and self.last_thing.kind in ("entity", "room"):
                 place = _Mention(self.last_thing.kind, self.last_thing.ids, y, y + 1)       # "it was not in there"
