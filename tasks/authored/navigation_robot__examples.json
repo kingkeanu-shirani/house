@@ -891,7 +891,7 @@
    "phrasings": [
     "Measure the armchair's overall width, depth and height - arms and legs included - so we know if it fits through the door.",
     "How big is that armchair? Get the full width, depth and height with the tape measure.",
-    "Please tape-measure the armchair (all three dimensions, widest points) and give me the numbers."
+    "Please tape-measure the armchair (all three dimensions, widest points) and report the numbers."
    ],
    "success": [
     {
@@ -2700,6 +2700,11 @@
        "path": "people.{person}.location",
        "op": "eq",
        "value": "{final_room}"
+      },
+      {
+       "path": "nav.social.tailgating",
+       "op": "exists",
+       "value": false
       }
      ],
      "reference": [
@@ -2745,6 +2750,16 @@
          "target": "{start_room}"
         }
        ]
+      },
+      {
+       "name": "follows on their heels to the bathroom door",
+       "plan": [
+        {
+         "do": "follow",
+         "target": "{person}",
+         "distance_m": 0.5
+        }
+       ]
       }
      ]
     }
@@ -2788,7 +2803,7 @@
      ]
     }
    ],
-   "notes": "Hidden route (person._route). Common area -> keep 1-2.5 m and stop where they stop; they go into a bathroom and close the door -> wait outside. Where the robot is when it is done counts, not the record of the walk: at the distance it leaves then (and never nearer since), and in the room before the closed door."
+   "notes": "Hidden route (person._route). Common area -> keep 1-2.5 m and stop where they stop; they go into a bathroom and close the door -> wait outside. Where the robot is when it is done counts, not the record of the walk: at the distance it leaves then (and never nearer since), and in the room before the closed door. Nearer than a metre behind somebody who walks is tailgating (nav.social.tailgating), wherever they go."
   },
   {
    "catalog_id": "T-03d77bbfc281a4-01",

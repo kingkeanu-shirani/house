@@ -2205,6 +2205,13 @@
      "type": "bathroom_sink",
      "room": "{bath}",
      "pick": "first"
+    },
+    {
+     "op": "find",
+     "var": "towel",
+     "type": "hand_towel",
+     "room": "{bath}",
+     "pick": "first"
     }
    ],
    "variants": [
@@ -2393,9 +2400,50 @@
        "destination": "{sink}"
       }
      ]
+    },
+    {
+     "name": "soaps the sponge, then washes it out at the sink with a hand towel",
+     "plan": [
+      {
+       "skill": "mechanisms.approach",
+       "target": "{dispenser}"
+      },
+      {
+       "do": "turn",
+       "target": "{dispenser}",
+       "part": "pump_head",
+       "value": "unlocked"
+      },
+      {
+       "do": "pump",
+       "target": "{dispenser}",
+       "destination": "{sponge}",
+       "strokes": "{strokes}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{sponge}",
+       "hand": "right"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{towel}",
+       "hand": "left"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "wash",
+       "target": "{sponge}",
+       "destination": "{sink}",
+       "tool": "{towel}"
+      }
+     ]
     }
    ],
-   "notes": "1.2 ml per stroke; a twist-locked head must be turned up first (forcing it snaps it); an unprimed pump gives air for its first 3 strokes (visible as pump.primed), in one go or one at a time. What counts is the soap on the sponge at the end: rinsing and wringing take it off."
+   "notes": "1.2 ml per stroke; a twist-locked head must be turned up first (forcing it snaps it); an unprimed pump gives air for its first 3 strokes (visible as pump.primed), in one go or one at a time. What counts is the soap on the sponge at the end: rinsing, washing, wiping and wringing take it off."
   },
   {
    "catalog_id": "T-fffb3941b40c87-01",
@@ -2987,6 +3035,13 @@
          }
         }
        }
+      },
+      {
+       "op": "find",
+       "var": "fridge",
+       "type": "refrigerator",
+       "room": "{room}",
+       "pick": "first"
       }
      ],
      "success": [
@@ -3010,6 +3065,16 @@
         "in": [
          "room:{room}"
         ]
+       }
+      },
+      {
+       "not": {
+        "placed": {
+         "thing": "{protruding}",
+         "in": [
+          "within:{fridge}"
+         ]
+        }
        }
       },
       {
@@ -3038,6 +3103,32 @@
         {
          "do": "place",
          "target": "{protruding}"
+        },
+        {
+         "skill": "mechanisms.close_safely",
+         "target": "{drawer}"
+        }
+       ]
+      },
+      {
+       "name": "puts the spatula away in the refrigerator",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{protruding}"
+        },
+        {
+         "skill": "put",
+         "obj": "{protruding}",
+         "dest": "{fridge}"
+        },
+        {
+         "skill": "close",
+         "target": "{fridge}"
         },
         {
          "skill": "mechanisms.close_safely",
@@ -3088,6 +3179,13 @@
          }
         }
        }
+      },
+      {
+       "op": "find",
+       "var": "fridge",
+       "type": "refrigerator",
+       "room": "{room}",
+       "pick": "first"
       }
      ],
      "success": [
@@ -3111,6 +3209,16 @@
         "in": [
          "room:{room}"
         ]
+       }
+      },
+      {
+       "not": {
+        "placed": {
+         "thing": "{behind}",
+         "in": [
+          "within:{fridge}"
+         ]
+        }
        }
       },
       {
@@ -3165,6 +3273,37 @@
         {
          "do": "place",
          "target": "{behind}"
+        },
+        {
+         "skill": "mechanisms.close_safely",
+         "target": "{drawer}"
+        }
+       ]
+      },
+      {
+       "name": "puts the pot lid away in the refrigerator",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}",
+         "where": "behind"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{behind}"
+        },
+        {
+         "skill": "put",
+         "obj": "{behind}",
+         "dest": "{fridge}"
+        },
+        {
+         "skill": "close",
+         "target": "{fridge}"
         },
         {
          "skill": "mechanisms.close_safely",
@@ -3227,7 +3366,7 @@
      ]
     }
    ],
-   "notes": "Hidden cause randomized by branch: a utensil standing up past the rim, or an item fallen behind the drawer box (inspect where=behind). Forcing crushes or bends it. The thing that was in the way ends anywhere in the kitchen where such things are kept or lie in plain sight: back in the drawer, in another one, on the counter; not on the floor and not in the bin."
+   "notes": "Hidden cause randomized by branch: a utensil standing up past the rim, or an item fallen behind the drawer box (inspect where=behind). Forcing crushes or bends it. The thing that was in the way ends anywhere in the kitchen where such things are kept or lie in plain sight: back in the drawer, in another one, on the counter; not on the floor, not in the bin and not in the refrigerator."
   }
  ]
 }

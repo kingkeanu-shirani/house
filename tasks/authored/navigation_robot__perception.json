@@ -24,9 +24,9 @@
      "floor": "{room}"
     }
    ],
-   "instruction": "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and tell me the numbers.",
+   "instruction": "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and report the numbers.",
    "phrasings": [
-    "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and tell me the numbers.",
+    "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and report the numbers.",
     "Measure available space in the alcove for the new bookcase (width at the tightest point, depth, height).",
     "Can you tape the alcove? I need the real usable width, the depth and the height before I buy shelves."
    ],
@@ -610,9 +610,9 @@
      "floor": "{room}"
     }
    ],
-   "instruction": "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me.",
+   "instruction": "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and report it.",
    "phrasings": [
-    "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me.",
+    "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and report it.",
     "Measure distance: the gap from the {from_label} to the {to_label}, please.",
     "Grab the tape and check how much room there is between the {from_label} and the {to_label}."
    ],
