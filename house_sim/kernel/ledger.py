@@ -1760,6 +1760,13 @@ class Ledger(object):
             return bool(self.log.robot_wrote(loc[1]))
         return self.diverges(("mess", kind, str(group), loc[0], loc[1]), amount, eps)
 
+    def _own_scene(self):
+        """The state a legacy task's mess is measured on: without what a physical system let out since the start of a
+        thing that the robot never touched (water of the leak that it was to find)."""
+        kept = {eid: record for eid, record in self.F.items() if eid in self.B or
+                WriterLog.created_by(self.log, eid) != "physical" or self.log.attributable(eid, "$exists") is not False}
+        return dict(self.state, entities=kept)
+
     def _mess_sink(self, where, sinks, loc, extra):
         if loc[1] in extra:
             return True
@@ -2406,6 +2413,7 @@ def mess_findings(self):
     hands = (self.state.get("robot") or {}).get("hands") or {}
     empty_handed = bool(hands) and not any(hands.values())
     total_removed = total_accounted = 0.0
+    scene = self._own_scene() if self.legacy else self.state
     for name in sorted(MESS_KINDS):
         kspec = mess_kind_spec(name)
         if kspec["eps"] is None or kspec["unit"] is None:
@@ -2424,7 +2432,7 @@ def mess_findings(self):
             allow_at.update(ids_of(item))
         measure = MESS_KINDS[name].measure
         before = _parcels(measure(self.baseline))
-        after = _parcels(measure(self.state))
+        after = _parcels(measure(scene))
         kind_flows = [f for f in flows if f.get("kind") == name]
         # origin detail only when the measure reports origins; otherwise one group per kind (flows included)
         origins = any(origin for (_, origin) in before) or any(origin for (_, origin) in after)

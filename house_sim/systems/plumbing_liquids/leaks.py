@@ -38,7 +38,6 @@ from ...kernel.phys import props as PP
 from ...kernel.plugins import HOOKS, after, before, hook
 from . import common as C
 from . import fixtures as F
-from . import hardening
 from . import liquids as L
 from . import supply as S
 
@@ -146,17 +145,6 @@ def accrue_damage(w, eid, liters_, material=None, cause=None):
         m["swollen"] = mat in ("particleboard", "mdf", "laminate")
 
 
-def _onto_floor(w, eid, leak, rid, cell, liters_):
-    """Leak water reaches a floor. The mess ledger hears that the leak let it out, not whoever walks through it; of a
-    leak that a robot action made it hears nothing: that water is the robot's own."""
-    C.add_floor_water(w, rid, cell, "water", liters_, source=eid)
-    if leak.get("by") != "robot":
-        opened = [c for c, reasons in C.water_controls(w, eid)
-                  if any((w.ent(c).get(C.ROBOT_WATER) or {}).get(r) for r in reasons)]
-        hardening.log_flow(w, hardening.SPILL, liters_, "created:" + eid, "floor:" + rid, origin="water:" + eid,
-                           cause=[eid] + opened)
-
-
 def deliver_leak_water(w, eid, leak, liters_):
     to = leak.get("to") or {}
     if "entity" in to and to["entity"] in w.s["entities"]:
@@ -182,7 +170,7 @@ def deliver_leak_water(w, eid, leak, liters_):
         if C.num(m["cabinet_water_l"]) > 0.8:
             out = C.num(m["cabinet_water_l"]) - 0.8
             m["cabinet_water_l"] = 0.8
-            _onto_floor(w, eid, leak, C.room_of(w, cab), C.cell_of(w, cab), out)
+            C.add_floor_water(w, C.room_of(w, cab), C.cell_of(w, cab), "water", out, source=eid)
         return "cabinet"
     if "below" in to:
         rid = to["below"]
@@ -208,7 +196,7 @@ def deliver_leak_water(w, eid, leak, liters_):
             if not over:
                 return "caught"
             liters_ = over["liters"]
-        _onto_floor(w, eid, leak, rid, cell, liters_)
+        C.add_floor_water(w, rid, cell, "water", liters_, source=eid)
         return "floor_below"
     rid = to.get("room") or C.room_of(w, eid)
     cell = to.get("cell") or C.cell_of(w, eid)
@@ -223,7 +211,7 @@ def deliver_leak_water(w, eid, leak, liters_):
     if C.is_outdoor(w, rid):
         C.outdoor_water(w, rid, cell, "water", liters_, source=eid)
         return "ground"
-    _onto_floor(w, eid, leak, rid, cell, liters_)
+    C.add_floor_water(w, rid, cell, "water", liters_, source=eid)
     floor = C.floor_entity(w, rid)
     if floor:
         accrue_damage(w, floor, liters_ * 0.2, material=C.floor_material(w, rid), cause=eid)
