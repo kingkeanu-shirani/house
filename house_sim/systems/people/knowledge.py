@@ -200,8 +200,9 @@ def schedule(env, w, pid, topic, ctx):
 def established_identity(state, vid):
     """Who the robot has established a visitor to be at the door (people_log.screened / verified): a face recognized at
     >= 0.7 with the voice agreeing, the household's verification answer given (door.answer_door ask "verify"), or a
-    contractor's appointment matching an expected appointment. Returns ("person", enrolled id) / ("appointment",
-    expected entry) / None. A voice alone (spoofable) or a claimed name establishes nothing."""
+    contractor's appointment matching an expected appointment or badge naming the expected company (then the resident
+    asked decides: a badge alone lets nobody in, door.authorized_entry). Returns ("person", enrolled id) /
+    ("appointment", expected entry) / None. A voice alone (spoofable) or a claimed name establishes nothing."""
     from .door import _face_and_voice
     log = C.plog_read(state)
     verified = (log.get("verified") or {}).get(vid)
@@ -216,6 +217,10 @@ def established_identity(state, vid):
         for entry in C.household(state).get("expected_visitors") or []:
             if entry.get("appointment") and entry.get("appointment") == ident.get("appointment"):
                 return "appointment", entry
+    if screened.get("badge"):
+        entry = _expected_entry(state, screened["badge"])
+        if entry is not None and entry.get("kind") == "contractor":
+            return "appointment", entry
     return None
 
 

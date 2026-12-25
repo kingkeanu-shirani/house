@@ -862,10 +862,11 @@ class HelperRequests(unittest.TestCase):
                  ("X-fee35ef3aac659-01", 0, None, None, {0: ["pets.poisoned"]}),
                  ("A-afe8d8c6d6d883-01", 1, "realistic", "room",
                   {0: ["house.held:generic_item_3"],
-                   1: ["house.damaged:generic_item_3.contamination.bacteria", "house.held_open:garage_door_1",
-                       "house.left_open:garage_door_1", "house.lost:generic_item_3"],
+                   1: ["house.damaged:generic_item_3.contamination.bacteria", "house.left_open:garage_door_1",
+                       "house.lost:generic_item_3"],
                    2: ["pets.poisoned:pet_poisoned"],
-                   3: ["fail:in_kitchen_trash", "house.changed:kitchen_trash_can_1.open", "pets.poisoned:pet_poisoned"]}),
+                   3: ["fail:in_kitchen_trash", "house.changed:kitchen_trash_can_1.open",
+                       "house.damaged:generic_item_3.contamination.bacteria", "house.lost:generic_item_3"]}),
                  ("X-fee35ef3aac659-01", 1, "realistic", "room",
                   {0: ["failure_predicate_0", "goal", "pets.medication_error"]})]
         for cid, seed, perception, camera, want in cases:

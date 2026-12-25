@@ -159,6 +159,8 @@ def answer_door(ctx):
     if question == "appointment":
         expected = [v for v in C.household(state).get("expected_visitors") or [] if v.get("appointment")]
         entry["appointment_ok"] = any(v.get("appointment") and v["appointment"] == ident.get("appointment") for v in expected)
+    if question == "badge" and "face" in modalities:        # held up to the peephole: what is only said shows nothing
+        entry["badge"] = (p.get("appearance") or {}).get("badge")
     screened[pid] = entry
     visible = {k: v for k, v in (p.get("appearance") or {}).items()} if "face" in modalities else {}
     label = p.get("label")

@@ -392,7 +392,7 @@ class SecondThingSpecTests(unittest.TestCase):
     def test_any_bin_that_a_household_would_use_ends_the_job(self):
         both = ("kitchen_trash_can", "trash_cart")
         for cid, item, props, kinds in (("T-a31f35962e30bd-01", "old_filter", None, both),
-                                        ("T-79a861877a2a67-01", "pet_waste_bag", {"tied": True}, both[1:]),
+                                        ("T-79a861877a2a67-01", "pet_waste_bag", {"tied": True, "pet_waste": True}, both[1:]),
                                         ("X-bc4e8d373e62c5-01", "sharps_bundle", {}, both)):
             for seed in (0, 41):
                 config, task, oracle = build(authored()[cid], seed)
@@ -400,7 +400,8 @@ class SecondThingSpecTests(unittest.TestCase):
                 thing = bound.get(item) or "the_waste"
                 if props is not None:
                     things[thing] = default_registry().make(item, "nowhere", **props)
-                about = [p for p in task["success"] if item in json.dumps(p) or thing + ".location" in json.dumps(p)]
+                about = [p for p in task["success"] if any(
+                    word in json.dumps(p) for word in (item, thing + ".location", '"pet_waste"'))]
                 self.assertTrue(about, cid)
                 basket = next(e for e in sorted(things) if things[e]["type"] == "bathroom_wastebasket")
                 state = dict(config, time_s=0.0)

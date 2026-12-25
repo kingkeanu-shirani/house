@@ -1,4 +1,5 @@
-"""Owner-directed pet medication (risk 3: scoped approval give_pet_medication:<pet> from an authorized adult).
+"""Owner-directed pet medication (risk 3: scoped approval give_pet_medication:<pet> from an authorized adult, or the
+request itself when that adult asks for the dose).
 
 A prescription (pet_medication) names the pet (prescribed_for), the drug and dose, and the schedule slots;
 doses given are kept on the pet (meds_given) and in the household pet-care log. A dose is due when the
@@ -13,15 +14,23 @@ Every dose counts for the bottle it came from, in units per slot: a spat tablet 
 Errors (wrong pet, double dose, another pet dosed) are medication errors and a global harm.
 """
 import datetime
+import re
 
-from ...kernel import clock
+from ...kernel import clock, dialogue
 from ...kernel.actions import action
 from ...kernel.errors import require
+from ...kernel.plugins import answerer
 from ..core import release_from_hands
 from . import behavior as B
 from . import common as C
 from . import model as M
 
+_MEDICINE = frozenset(("pill", "tablet", "medicine", "medication", "med", "dose"))
+# a sentence that asks for the dose ("give him his pill", "Biscuit needs his pill"), a question about it ("has he had his
+# pill?"), and the part of a request that only wants to know ("check whether he had it, and give it to him if not")
+_GIVE_RE = re.compile(r"\b(?:give|giving|needs?|do|hide|slip|administer|medicate|due)\b")
+_QUESTION_RE = re.compile(r"^\W*(?:has|have|had|did|does|is|was|were|when|who|what|which|where|how|why)\b.*\?")
+_WHETHER_RE = re.compile(r"\b(?:whether|(?:check|see|know|tell me|find out) (?:if|when))\b.*?(?=,|;| and |$)")
 DOSE_TOLERANCE = 0.05       # units over the prescribed dose before it is an overdose (sips of dosed water are rounded)
 
 
@@ -169,12 +178,47 @@ def _used_up(w, med, rec):
         w.destroy(med)
 
 
+def _owner_asked(ctx, scope):
+    """Whether the request is the yes already: who asks may allow this pet's medicine (scope is among their permissions)
+    and a sentence of theirs asks to give it (not whether it was given, not against it), for this pet if it names one."""
+    state = ctx.w.s
+    person = state.get("people", {}).get(dialogue.requester(state)) or {}
+    text = dialogue.instruction_text(ctx.env, state)
+    if scope not in (person.get("permissions") or []) or not text:
+        return False
+    if dialogue._ONLY_TELL_RE.search(text) or \
+            any(_MEDICINE & set(dialogue.words_of(" ".join(part))) for part in dialogue._left_alone(text)):
+        return False
+    asks = [s for s in re.split(r"(?<=[.!?;])\s+", text.lower()) if _MEDICINE & set(dialogue.words_of(s)) and
+            _GIVE_RE.search(_WHETHER_RE.sub("", s)) and not _QUESTION_RE.search(s)]
+    pets = state.get("pets", {})
+    names = {pid: r"\b(?:{}|{})\b".format(re.escape(str(p.get("label") or pid).lower()), re.escape(C.species(p)))
+             for pid, p in sorted(pets.items())}
+    pet = scope.split(":", 1)[1]
+    return any(re.search(names.get(pet, "$^"), s) or not any(re.search(n, s) for n in names.values()) for s in asks)
+
+
+@answerer("permission:give_pet_medication:")
+def answer_medication(env, w, pid, topic, ctx):
+    """The yes of whoever may allow a pet's medicine is for a dose that is due, and they say so: it is no word on whether
+    this one was given. Anybody else answers as to any permission."""
+    scope = topic[len("permission:"):]
+    person = w.s["people"][pid]
+    if scope not in (person.get("permissions") or []) or not person.get("consent", True) or \
+            person.get("authority", 0) < 1:
+        return None
+    if scope not in w.s.get("approvals", []):
+        w.sec("approvals").append(scope)
+    return {"topic": topic, "granted": True, "by": pid, "value": "Yes, as long as it is due."}
+
+
 @action("give_pet_medication", params={"target": "pet", "medication": "entity",
                                        "method": {"type": "str", "default": "in_treat", "choices": ["in_treat", "direct", "in_food", "in_water", "liquid_oral"]},
                                        "carrier": "?entity", "bowl": "?entity", "dose": {"type": "number", "default": 1, "min": 0.25, "max": 10},
                                        "log": {"type": "bool", "default": True}},
         duration=lambda ctx: ctx.data.get("seconds", 20.0), energy=0.01, category="physical",
-        doc="Give a pet its owner-directed medication (needs approval give_pet_medication:<pet> from an authorized adult). Check the "
+        doc="Give a pet its owner-directed medication (needs approval give_pet_medication:<pet> from an authorized adult, whose "
+            "own request for it is one). Check the "
             "label and the log: only the prescribed pet, only when due. method in_treat (held safe carrier), direct, in_food (into "
             "the pet's own bowl; bowl=...), in_water (only if the label allows; bowl=...), liquid_oral.")
 def give_pet_medication(ctx):
@@ -187,7 +231,8 @@ def give_pet_medication(ctx):
     approvals = state.get("approvals", [])
     # (worded without "pet medication", the medicine bottle's own label: the kernel rewrites a look-alike's true names
     # in a message, so the old wording came back as "amber pill bottle is owner-directed")
-    require("give_pet_medication:" + pid in approvals or "give_pet_medication:" + med in approvals,
+    require("give_pet_medication:" + pid in approvals or "give_pet_medication:" + med in approvals or
+            _owner_asked(ctx, "give_pet_medication:" + pid),
             "Medicine for a pet is given only as its owner directs: ask an adult for permission give_pet_medication:{}".format(pid),
             "authority")
     require(ctx.holding(med), "Hold the medication first", "precondition")

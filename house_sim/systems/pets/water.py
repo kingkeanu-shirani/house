@@ -1,17 +1,17 @@
 """Pet water: bowls, fountains, cage bottles and outdoor bowls.
 
 State per water source (liquid containers with pet_item): liquid_l, liquid_temp_c, _water_age_s (hidden),
-biofilm (slime film on the walls, grows ~0.35/day at 20 C, faster when warm; scrubbing removes it, a rinse or wipe
-only part of it),
+biofilm (slime film on the walls, grows ~0.35/day at 20 C, faster when warm; scrubbing or washing removes it, a wipe
+only part of it, a rinse nothing),
 debris (hair, food and saliva floating in the water; dilutes with fresh water, gone when emptied).
 Fountains add min_l/max_l lines, a pump (switch, power, dry-run damage after 5 min below MIN, warping
 above 35 C), and a filter slot whose cartridge is due after service_life_days.
 
 The liquid itself is moved by the plumbing domain's verbs (fill/empty/pour) or anything else that changes
 liquid_l: reconcile() turns observed level changes into freshness changes (emptying resets age and debris;
-topping up mixes ages and dilutes debris but leaves the biofilm). Cleaning verbs (wash/scrub/rinse/wipe)
-on a bowl reduce the biofilm. Carrying a bowl too full for the walk sloshes water onto the floor (the kernel's carry
-model and spill; see the carry section).
+topping up mixes ages and dilutes debris but leaves the biofilm). Cleaning verbs that rub (wash/scrub/wipe) and
+disinfect reduce the biofilm; a rinse only clears what floats. Carrying a bowl too full for the walk sloshes water
+onto the floor (the kernel's carry model and spill; see the carry section).
 """
 import math
 
@@ -368,7 +368,7 @@ def _scrubbed(ctx, result):
     if not (rec.get("pet_item") and (rec.get("liquid_container") or rec.get("bowl_kind"))):
         return
     verb = ctx.spec.name
-    factor = {"wash": 0.03, "scrub": 0.05, "rinse": 0.6, "wipe": 0.4, "disinfect": 0.1}.get(verb, 1.0)
+    factor = {"wash": 0.03, "scrub": 0.05, "wipe": 0.4, "disinfect": 0.1}.get(verb, 1.0)
     m = w.mut(eid)
     m["biofilm"] = round(C.num(rec.get("biofilm")) * factor, 4)
     if C.num(rec.get("liquid_l")) <= 0.02:

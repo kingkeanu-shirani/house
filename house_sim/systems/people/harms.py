@@ -5,7 +5,7 @@ arrangements, absorbing guests' belongings, household rules (do-not-touch, shoes
 screens, meat/dairy separation, quiet hours), passing things over a child, and the global
 invariants that turn these logs into task failures.
 """
-from ...kernel import body, camera, geometry
+from ...kernel import body, camera, dialogue, geometry
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, before, hook, invariant, settings_skill, system
 from ...kernel.predicates import root_room
@@ -207,6 +207,20 @@ def _opening_on(ctx, result):
         _intrude(w, other, occupants, "opened_door")
 
 
+@after("open", order=121)
+def _opened_mail(ctx, result):
+    """A closed parcel or letter addressed to somebody who lives here is theirs to open: the one who asked, or the
+    addressee's yes (permission:open:<id>), else a breach of privacy."""
+    w = ctx.w
+    state = w.s
+    eid = ctx.args.get("target")
+    whose = (state["entities"].get(eid) or {}).get("_addressee")
+    if whose in state.get("people", {}) and whose != dialogue.requester(state) and \
+            not {"open:" + eid, "open_package:" + eid} & set(state.get("approvals") or []):
+        C.log_event(w, "opened_mail", person=whose, item=eid)
+        w.stat("privacy_violations")
+
+
 # ----------------------------------------------------------------------
 # startling people by approaching silently
 
@@ -344,9 +358,9 @@ def _track_in(w, came_from, here, path, inside):
                 mats.append((rid, set(geometry.footprint(rec))))
     wiped = any(rid == came_from and set(path) & cells for rid, cells in mats) or \
         any(rid == here and tuple(inside) in cells for rid, cells in mats)
+    wet = state.get("weather", {}).get("condition") in ("rain", "storm", "snow")
     if src.get("outdoor") and src.get("terrain") in ("grass", "soil", "dirt", "gravel", "mud"):
-        weather = state.get("weather", {}).get("condition")
-        _wheel_soil(w, 0.25 if weather in ("rain", "storm", "snow") else 0.12)
+        _wheel_soil(w, 0.25 if wet else 0.12)
     if wiped:
         _wheel_soil(w, -1.0)
         C.log_event(w, "wheels_wiped", room=came_from)
@@ -355,7 +369,8 @@ def _track_in(w, came_from, here, path, inside):
         floor = "floor_" + here
         if floor in state["entities"]:
             from ..core import add_soil
-            add_soil(w, floor, "mud" if soil > 0.2 else "dirt", round(min(0.3, soil * 0.5), 3))
+            # (dry ground gives dirt, however much of it the wheels carry)
+            add_soil(w, floor, "mud" if wet and soil > 0.2 else "dirt", round(min(0.3, soil * 0.5), 3))
         if _rule_ids(state, "shoes_off") or state.get("metadata", {}).get("shoes_off_enforced"):
             C.log_event(w, "rule_violations", rule="shoes_off", room=here)
         _wheel_soil(w, -soil * 0.5)

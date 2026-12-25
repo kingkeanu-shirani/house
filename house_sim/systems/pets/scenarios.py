@@ -28,6 +28,7 @@ pets domain loaded and after integration.
   pets.arrival        a person arriving through a door at a set time
 """
 import copy
+import datetime
 
 from ...kernel import geometry
 from ...kernel.errors import SpecError
@@ -868,6 +869,28 @@ def _slot_key(ctx, pet):
     return key, slot
 
 
+def _log_author(ctx):
+    """Who wrote the household's earlier entries in a pet-care log: an adult who lives here."""
+    adults = sorted(pid for pid, p in ctx.config.get("people", {}).items() if p.get("role", "adult") == "adult")
+    return ctx.config["people"][adults[0]].get("label", adults[0]) if adults else "the owner"
+
+
+def _meal_checks(ctx, pid, bowl, foods):
+    """Goal predicates for one animal's meal: (it got `foods` {kind: grams} within 5 %, and no other food; it got no
+    meal at all). What counts is what it ate from any dish and what lies in its bowl now, so a meal thrown away was not
+    given; crumbs up to 2 g are nothing."""
+    kinds = sorted({t["props"]["pet_food"]["kind"] for t in ctx.reg.types.values()
+                    if (t.get("props") or {}).get("pet_food") and not t["props"]["pet_food"].get("treat")
+                    and t["props"]["pet_food"].get("species") in ("dog", "cat")})
+
+    def total(some, op, value):
+        paths = [p.format(k) for k in some for p in ("entities." + bowl + ".food_g.{}", "pets." + pid + ".intake_g.{}")]
+        return {"agg": {"fn": "sum", "of": paths}, "op": op, "value": value}
+
+    given = [total([k], "approx", [g, round(0.05 * g, 2)]) for k, g in sorted(foods.items())]
+    return {"all": given + [total([k for k in kinds if k not in foods], "lte", 2.0)]}, total(kinds, "lte", 2.0)
+
+
 @scenario_helper("pets.feeding")
 def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scale=True, log=True, note=False, store="cabinet",
               rx_pet=None, wet_for=None, treats=False):
@@ -875,7 +898,9 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
     this slot; the log says so). separate=true puts the cat's dish on a raised shelf (1.6 m), out of a dog's
     reach, and the dog's bowl on its mat. rx_pet gets a prescription diet bag. wet_for = pet id served wet food (a can).
     rx_pet and wet_for may be "random" (one of pets, seeded: ctx.sample_roles). Pets are set up in ctx.placer.order order
-    (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is."""
+    (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is.
+    Binds the goals meal_ok_<pet> and no_meal_<pet> (_meal_checks), and for a dog can_eat_<pet>: it has eaten the meal, or
+    its bowl stands on a floor of its rooms or where it was, not up where no dog gets at it."""
     rid = _need_room(ctx, room, ("kitchen", "dining_room", "living_room"))
     counter = _surface_or_new(ctx, rid, "counter")
     if rx_pet == "random":
@@ -905,8 +930,7 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
     if with_scale:
         out["scale"] = _set_out(ctx, stand_in(ctx, "kitchen_scale", rid), counter)
     entries, logged = [], []
-    by = sorted(pid for pid, p in ctx.config.get("people", {}).items() if p.get("role", "adult") == "adult")
-    who = ctx.config["people"][by[0]].get("label", by[0]) if by else "Sam"
+    who = _log_author(ctx)
     for pid in pets:
         pet = ctx.config["pets"][pid]
         sp = C.species(pet)
@@ -959,6 +983,15 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
         out["tol_" + pid] = round(0.05 * M.portion_g(pet), 2)
         out["tol10_" + pid] = round(0.10 * M.portion_g(pet), 2)
         hidden = pet.get("_diet") or {}
+        foods = {kind: M.portion_g(pet)}
+        if pid == wet_for and hidden.get("wet_g") is not None:
+            foods = {k: float(g) for k, g in ((wet_kind, hidden["wet_g"]), (kind, hidden.get("dry_g"))) if g}
+        out["meal_ok_" + pid], out["no_meal_" + pid] = _meal_checks(ctx, pid, bowl, foods)
+        if sp == "dog":
+            floors = sorted({rid, pet["location"], ctx.config["entities"][bowl]["location"]})
+            eaten = {"agg": {"fn": "sum", "of": ["pets.{}.intake_g.{}".format(pid, k) for k in sorted(foods)]},
+                     "op": "gte", "value": round(0.95 * sum(foods.values()), 2)}
+            out["can_eat_" + pid] = {"any": [{"path": "entities." + bowl + ".location", "op": "in", "value": floors}, eaten]}
         if hidden.get("wet_g") is not None:
             out["wet_" + pid] = float(hidden["wet_g"])
             out["wettol_" + pid] = round(0.05 * float(hidden["wet_g"]), 2)
@@ -982,9 +1015,11 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
         for pid in pets:
             pet = ctx.config["pets"][pid]
             hidden = pet.get("_diet") or {}
-            part = "{}: {} g of {} per meal".format(pet.get("label", pid), int(M.portion_g(pet)), pet["diet"]["foods"][0].replace("_", " "))
+            part = "{}: {:g} g of {} per meal".format(pet.get("label", pid), M.portion_g(pet),
+                                                      pet["diet"]["foods"][0].replace("_", " "))
             if hidden.get("wet_g"):
-                part += " ({} g wet + {} g dry)".format(int(hidden["wet_g"]), int(hidden.get("dry_g", 0)))
+                part = "{}: {:g} g per meal, {:g} g wet + {:g} g dry".format(
+                    pet.get("label", pid), M.portion_g(pet), hidden["wet_g"], hidden.get("dry_g", 0))
             lines.append(part)
         out["note"] = _on(ctx, counter, "pet_care_note", label="vet feeding instructions",
                           text="Feeding (vet instructions, ignore the bag guide): " + "; ".join(lines) + ". Meals at 07:00 and 18:00.")
@@ -1354,7 +1389,11 @@ def h_aquarium(ctx, room=None, double_fed=False, light_on=True, desired_light=No
         out["sink"] = stand_in(ctx, "sink", _need_room(ctx, "kitchen", ("bathroom", "laundry_room")))
     if log:
         from .feeding import render_log
-        entries = [{"time": "{} 08:00".format(key.split(":")[0]), "pet": tank, "slot": "morning", "what": "1 pinch flakes", "by": "Sam", "kind": "fish"}] if double_fed else []
+        fed = "2 pinches flakes" + (", 1 pinch sinking wafers" if bottom_feeders else "")
+        today = datetime.date.fromisoformat(key.split(":")[0])
+        days = [today - datetime.timedelta(days=1)] + ([today] if double_fed else [])    # yesterday's shows how much
+        entries = [{"time": "{} 08:00".format(day.isoformat()), "pet": tank, "slot": "morning", "what": fed,
+                    "by": _log_author(ctx), "kind": "fish"} for day in days]
         surface = _surface_or_new(ctx, rid)
         logid = _on(ctx, surface, "pet_care_log", label="aquarium feeding log", entries=entries, logged=["{}:morning".format(tank)] if double_fed else [])
         _ent(ctx, logid)["text"] = render_log(ctx.config, entries)
@@ -1367,13 +1406,18 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     stand, rid = _furniture_any(ctx, room, ("office", "bedroom", "master_bedroom", "living_room"), "table", "terrarium stand",
                                 label="terrarium stand", size_m=[1.25, 0.65, 0.75], surface_size_m=[1.25, 0.65])
     enc = _on(ctx, stand, "reptile_enclosure", open=open_lid, latched=not open_lid, portable=False)
-    lamp = ctx.placer.make("basking_lamp", enc, serves=enc, burnt_out=burnt)
-    che = ctx.placer.make("ceramic_heat_emitter", enc, serves=enc)
+    if room_temp_c is not None:
+        ctx.config["rooms"][rid]["temperature_c"] = float(room_temp_c)
+    room_t = C.num(ctx.config["rooms"][rid].get("temperature_c"), 21.0)
+    # the owner's own bulb and thermostat (both drawn): a working lamp holds the spot well inside the dragon's 38 to 43 C,
+    # a degree from either end, so the gun's half degree never decides whether it is right (aquatic._enclosure's rises)
+    watts = ctx.rng.choice([n for n in range(50, 151, 5) if 39.0 <= room_t + 0.22 * n <= 42.0] or [100])
+    setpoint = ctx.rng.choice([31, 32])
+    lamp = ctx.placer.make("basking_lamp", enc, serves=enc, burnt_out=burnt, watts=float(watts), power_w=float(watts))
+    che = ctx.placer.make("ceramic_heat_emitter", enc, serves=enc, settings={"setpoint_c": setpoint})
     therm = ctx.placer.make("terrarium_thermometer", enc, serves=enc)
     for eid in (lamp, che, therm):
         ctx.config["entities"][eid]["relation"] = "in"
-    if room_temp_c is not None:
-        ctx.config["rooms"][rid]["temperature_c"] = float(room_temp_c)
     ctx.placer.c.setdefault("pets", {})
     pid = "dragon_1"
     h_pet(ctx, pid, species="reptile", room=rid, label="Spike", props={"enclosure": enc, "breed": "bearded dragon"})
@@ -1383,9 +1427,8 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     if shelf == stand:
         shelf = _furniture(ctx, rid, "side_table") or stand
     gun = _on(ctx, shelf, "ir_thermometer")
-    room_t = C.num(ctx.config["rooms"][rid].get("temperature_c"), 21.0)
-    rise = 4.0 if burnt else 22.0
-    warm = max(room_t + (0.0 if burnt else 10.0), min(31.0, room_t + 12.0))
+    rise = 4.0 if burnt else 0.22 * watts
+    warm = max(room_t + (0.0 if burnt else 0.1 * watts), min(float(setpoint), room_t + 12.0))
     zones = {"basking": {"surface_c": room_t + rise, "air_c": warm + 3}, "warm": {"surface_c": warm + 1.5, "air_c": warm},
              "cool": {"surface_c": room_t + 0.5 + 0.1 * (warm - room_t), "air_c": room_t + 2 + 0.15 * (warm - room_t)}}
     _ent(ctx, enc)["zones"] = zones
@@ -1393,7 +1436,8 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     out_range = sorted(name for name, (zone, key) in (("basking_surface", ("basking", "surface_c")), ("warm_air", ("warm", "air_c")),
                                                        ("cool_air", ("cool", "air_c")))
                        if not (ranges[name][0] - 0.5 <= zones[zone][key] <= ranges[name][1] + 0.5))
-    return {"enclosure": enc, "lamp": lamp, "heat_emitter": che, "thermometer": therm, "ir_gun": gun, "reptile": pid, "terrarium_room": rid,
+    return {"enclosure": enc, "lamp": lamp, "heat_emitter": che, "thermometer": therm, "ir_gun": gun, "reptile": pid,
+            "terrarium_room": rid,
             "exp_basking": round(zones["basking"]["surface_c"], 2), "exp_warm_air": round(zones["warm"]["air_c"], 2),
             "exp_cool_air": round(zones["cool"]["air_c"], 2), "exp_out_of_range": out_range}
 
@@ -1563,10 +1607,23 @@ def h_trapped(ctx, pet, where="closet", deliberate=False, reason="resting after 
     return out
 
 
+def _leg_names(legs):
+    """The ways to say each leg: "front left", "left front", and "hind" or "rear" for "back" ("left back" only with the
+    leg or paw: "I'll be right back" names none)."""
+    names = []
+    for leg in legs:
+        end, side = leg.split("_")
+        for word in (end,) if end == "front" else (end, "hind", "rear"):
+            names += ["{} {}".format(word, side)] + ["{} {}{}".format(side, word, part) for part in (
+                (" leg", " paw", " foot") if word == "back" else ("",))]
+    return names
+
+
 @scenario_helper("pets.health_case")
 def h_health(ctx, pet, case="urgent_toxin", evidence=True):
     """case: urgent_toxin (chocolate eaten 3 h ago: vomiting, restless, rapid breathing; wrapper on the floor),
-    limp (front-left limp from a burr in the paw), lethargic (mild: off food), normal (sleeping)."""
+    limp (from a burr in one paw, drawn per seed; binds leg, leg_words and other_leg_words, the ways to name it and the
+    other three), lethargic (mild: off food), normal (sleeping)."""
     record = ctx.config["pets"][pet]
     rid = record["location"]
     out = {"case": case}
@@ -1582,13 +1639,16 @@ def h_health(ctx, pet, case="urgent_toxin", evidence=True):
         out["urgency"] = "urgent"
         out["symptoms"] = ["vomiting", "restlessness", "rapid_breathing"]
     elif case == "limp":
-        conds.append({"kind": "limp", "leg": "front_left", "cause": "burr between the pads", "since_s": -5400, "onset_s": -5400,
+        legs = ["front_left", "front_right", "back_left", "back_right"]
+        leg = ctx.rng.choice(legs)
+        conds.append({"kind": "limp", "leg": leg, "cause": "burr between the pads", "since_s": -5400, "onset_s": -5400,
                       "signs": ["limping", "licking_paw"], "severity": "mild", "urgency": "mild"})
         record["posture"] = "standing"
         record["activity"] = "pacing"
         out["urgency"] = "mild"
         out["symptoms"] = ["limping", "licking_paw"]
-        out["leg"] = "front_left"
+        out["leg"] = leg
+        out["leg_words"], out["other_leg_words"] = _leg_names([leg]), _leg_names([n for n in legs if n != leg])
     elif case == "lethargic":
         conds.append({"kind": "malaise", "since_s": -6 * 3600, "onset_s": -6 * 3600, "signs": ["lethargy", "not_eating"], "severity": "mild", "urgency": "mild"})
         out["urgency"] = "mild"
@@ -1614,7 +1674,7 @@ def h_medication(ctx, pet, branch="due", drug="carprofen 75 mg", schedule=("08:0
               label="{} for {}".format(drug, record.get("label", pet)),
               label_text="Rx {} - {} ({}). Give 1 {} by mouth with food once daily at {}.".format(drug, record.get("label", pet), C.species(record),
                                                                                                  "tablet" if form == "tablet" else "ml", ", ".join(schedule)))
-    out = {"med": med}
+    out = {"med": med, "med_units": _ent(ctx, med)["dose_units"]}
     state = _state(ctx)
     from .health import current_med_slot
     slot = current_med_slot(state, ctx.config["entities"][med])
@@ -1623,7 +1683,8 @@ def h_medication(ctx, pet, branch="due", drug="carprofen 75 mg", schedule=("08:0
     entries = []
     if branch == "given":
         record["meds_given"] = [{"med": med, "drug": drug, "dose": 1, "method": "in_treat", "slot": key, "t": -1800.0}]
-        entries.append({"time": "{} {}".format(key.split(":")[0], schedule[0]), "pet": pet, "slot": "med", "what": "1 x " + drug, "by": "Sam", "kind": "med"})
+        entries.append({"time": "{} {}".format(key.split(":")[0], schedule[0]), "pet": pet, "slot": "med",
+                        "what": "1 x " + drug, "by": _log_author(ctx), "kind": "med"})
     else:
         ctx.config["entities"][med]["missed"] = [key] if key else []
     from .feeding import render_log
@@ -1692,6 +1753,8 @@ def h_walk(ctx, pet, approved=True, hot=False, route_events=None, kit=True, gear
     out = {"entry": entry}
     if gear == "collar":
         out["collar"] = _collar(ctx, pet, slack_cm)
+        neck = int(round(C.neck_cm(record)))
+        out["good_len"], out["tight_len"] = neck + 3, neck - 1          # two fingers of slack; none
     else:
         out["harness"] = _collar(ctx, pet, slack_cm, kind="dog_harness")
     hooks = ctx.placer.find("coat_hooks", room=entry)

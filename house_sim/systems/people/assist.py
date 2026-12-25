@@ -557,8 +557,8 @@ def guide(ctx):
         # stops beside it
         stop_room, stop_cell = walked
         _bring(w, pid, stop_room, M.free_cell_near(state, stop_room, near=stop_cell, pid=pid), pushed)
-        C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, contacts=len(contacts),
-                    cut="battery")
+        C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, unannounced=needed - made,
+                    contacts=len(contacts), cut="battery")
         return body.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
     final_room, final_cell = legs[-1][0], legs[-1][2]
     r = w.robot_m()
@@ -566,7 +566,8 @@ def guide(ctx):
     if fell:
         _bring(w, pid, final_room, None, pushed)
         M.person_falls(w, pid, "fell while being guided", robot_caused=True)
-        C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, contacts=len(contacts))
+        C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, unannounced=needed - made,
+                    contacts=len(contacts))
         return {"guided": pid, "arrived": False, "fell": True}
     target_cells = geometry.footprint(state["entities"][orient]) if orient in state["entities"] and C.room_of(state, orient) == final_room else None
     person_cell = None
@@ -585,7 +586,8 @@ def guide(ctx):
             m["oriented_to"] = orient
             if sit:
                 _sit_down(ctx, orient, "guide")
-    C.log_event(w, "guides", person=pid, ok=True, needed=needed, announced=made, contacts=len(contacts), to=final_room)
+    C.log_event(w, "guides", person=pid, ok=True, needed=needed, announced=made, unannounced=needed - made,
+                contacts=len(contacts), to=final_room)
     result = {"guided": pid, "arrived": final_room, "announced": made, "contacts": len(contacts)}
     if sit:
         result["seated"] = state["people"][pid].get("posture") == "sitting"
