@@ -134,6 +134,7 @@ def stock(record, counts, seen=None):
         said = set(totals) | ({sum(parts)} if parts else set())
         count = said.pop() if len(said) == 1 else None
         found, looked = counted.get(product), sum(_same(product, name) for name in there)
-        out[product] = {"count": count, "counted": count is not None and bool(
-            found and max(found) <= count <= sum(found) or seen is not None and (count <= looked if count else not looked))}
+        known = count is not None and found and max(found) <= count <= sum(found)
+        saw = count is not None and seen is not None and (count <= looked if count else not looked)
+        out[product] = {"count": count, "counted": bool(known or saw)}
     return out

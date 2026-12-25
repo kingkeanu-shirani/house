@@ -356,7 +356,8 @@ def _confirms(field, value, ok_values, others=()):
              for p in _LIST_RE.split(text) if p.strip()]
     if field == "source" and not re.search(r"\bor\b", text):
         # "the dishwasher is old and leaks, not the sink"; what it lies beside is no source
-        said = [words[:next((i for i, w in enumerate(words) if w in _BESIDE), None)] for words, sign in parts if sign > 0]
+        said = [words[:next((i for i, w in enumerate(words) if w in _BESIDE), None)]
+                for words, sign in parts if sign > 0]
         return any(map(says_it, said)) and not any(set(dialogue.ngrams(words)) & set(others) for words in said)
     return bool(parts) and all(says_it(words) and sign > 0 and not _BESIDE & set(words) for words, sign in parts)
 

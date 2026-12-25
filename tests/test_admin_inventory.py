@@ -765,7 +765,8 @@ class InventoryTests(unittest.TestCase):
         from house_sim.systems.admin_inventory.products import stock
         there = ["toilet paper 12-pack"] + ["toilet paper roll"] * 15 + ["tissue box"]
         for item, line, seen, known in (
-                ("toilet paper 12-pack", {"count": 1}, there, True), ("toilet paper 12-pack", {"count": 2}, there, False),
+                ("toilet paper 12-pack", {"count": 1}, there, True),
+                ("toilet paper 12-pack", {"count": 2}, there, False),
                 ("facial tissues", {"count": 1}, there, True), ("facial tissues", {"count": 0}, there, False),
                 ("napkins", {"count": 0}, there, True), ("napkins", {"count": 0}, None, False),
                 ("napkins", {"count": 2}, there, False), ("napkins", {"flags": ["low"]}, there, False)):
@@ -778,7 +779,8 @@ class InventoryTests(unittest.TestCase):
                 r.skill("approach", target=b["shelf"])
                 ok(self, env, "inspect", b["shelf"])
             ok(self, env, "record_inventory", "paper_goods", item="toilet rolls", count=3)
-            self.assertEqual(env.world.s["household"]["stock"]["paper_goods"]["toilet_paper"], {"count": 3, "counted": known})
+            said = env.world.s["household"]["stock"]["paper_goods"]["toilet_paper"]
+            self.assertEqual(said, {"count": 3, "counted": known})
 
     def test_paper_list_needs_a_pen_and_orders_need_approval(self):
         env, b, r = build(SHELF + [{"op": "set_path", "path": "household.lists", "value":
