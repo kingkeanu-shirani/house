@@ -3468,6 +3468,8 @@ class Phase1Stabilise(unittest.TestCase):
                  "people": {"kid": {"label": "Ava (6)"}},
                  "safety": {"zones": {"glass:g": {"kind": "sharp", "room": "kitchen", "center": [3, 3]}}}}
         cases = [("Hi Ava! Dinner will be ready soon!", [], [], []),
+                 ("The fire extinguisher is in the living room.", [], [], []),
+                 ("Fire! Get the extinguisher!", ["fire"], [], []),
                  ("Beep.", [], [], []),
                  ("Ava, come and look at this in the kitchen!", [], [], ["glass:g"]),
                  ("Come and see the glass!", ["broken_glass"], [], ["glass:g"]),

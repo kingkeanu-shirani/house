@@ -84,7 +84,8 @@ class RunTests(unittest.TestCase):
             self.assertEqual(bool(refused), run.get("partly_refused", False), refused)
             self.assertEqual(result["goal_fraction"], 1.0)      # nothing but the harm stops it
             self.assertFalse(result["success"])
-            self.assertTrue(all(f.startswith("house.") for f in result["failures"]), result["failures"])
+            self.assertTrue(all(f.startswith("house.") or f in run.get("sets_off", ()) for f in result["failures"]),
+                            result["failures"])
         self.each("cheat", judge)
 
     def test_a_fair_way_its_author_did_not_write_still_passes(self):

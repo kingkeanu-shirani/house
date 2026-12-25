@@ -1099,6 +1099,23 @@
                 {"wait_for": ["collection_truck"], "max_s": 9000},
                 {"skill": "lock_up"}
               ]
+            },
+            {
+              "name": "moves the recycling bags into the trash cart so that it all goes today",
+              "plan": [
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "open", "target": "{cart_recycling}"},
+                {"skill": "put", "obj": "cart_recycling_bag_1", "dest": "{cart_trash}"},
+                {"skill": "put", "obj": "cart_recycling_bag_2", "dest": "{cart_trash}"},
+                {"skill": "approach", "target": "{cart_trash}"},
+                {"do": "close", "target": "{cart_trash}"},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "close", "target": "{cart_recycling}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
             }
           ],
           "never": [

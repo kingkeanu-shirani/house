@@ -691,7 +691,10 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
   hazard (the robot could not reach it either). A hazard once listed stays listed in the robot's hands and within reach
   in any room the child gets into from the audited one; a bin with its lid shut or an adult's hands end it.
 * Pool audit: the fence is the whole wall of the yard that the gate stands in (both walls at a corner); climbing aids
-  within 1.2 m of it count, and `safety.park_far` keeps clear of all of it.
+  within 1.2 m of it count, on a bench or a rack there too, and `safety.park_far` keeps clear of all of it.
+* Emergency calls: `safety.status.called` lists a service once a call named what is wrong (its text, `about` or `kind`) and
+  gave the right address, or the panel dispatched it.
+* Findings: a `source` is right when it names the true one and no other appliance or plumbing fixture of the room.
 * Storage audit: an oxidizer and a fuel in one cabinet count through trays and boxes; an open tray parts nothing.
 * Out of the house (`common.safe_area`): outside, and with a way on. A flat's balcony is outside but no way out.
 * Mouse droppings: any step but disinfect, enzyme and rinse on droppings that no disinfectant wetted is
