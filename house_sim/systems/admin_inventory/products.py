@@ -14,15 +14,19 @@ PRODUCTS = {
     "trash_bag": ("trash bag", "garbage bag", "refuse bag", "waste bag", "bin liner", "trash liner", "trash can liner",
                   "can liner", "kitchen bag"),
     "hand_soap": ("hand soap", "hand wash", "handwash", "handsoap"),
+    "foam_soap": ("foaming hand soap", "foaming soap", "foaming hand wash", "foam soap", "foam hand soap"),
     "dish_soap": ("dish soap", "dish liquid", "dish detergent", "dishwashing liquid", "dishwashing soap",
                   "dishwashing detergent", "washing up liquid", "dishsoap"),
 }
 PACKS = frozenset(("pack", "package", "packet", "multipack", "case", "carton"))
 # what a name says of the size, the container or the number, not of the product
 SIZES = PACKS | frozenset(("bottle", "box", "jug", "roll", "refill", "spare", "count", "ct", "gal", "gallon", "l", "litre",
-                           "liter", "ml", "oz", "large", "small", "big", "new", "more", "extra", "unit", "supply"))
+                           "liter", "ml", "oz", "ply", "large", "small", "big", "new", "more", "extra", "unit", "supply"))
+# what a list entry says of the need, not of the product ("out of ...", "running low on ...")
+NEEDED = frozenset(("out", "low", "running", "short", "almost", "need", "buy", "get", "restock", "reorder"))
 NOT_WANTED = frozenset(("no", "not", "dont", "don't", "never", "without", "except"))
 SPLIT_RE = re.compile(r"[(),;:/\[\]]| - | for | from | in | of | on ")
+NUMBER_RE = re.compile(r"x?\d+x?$")
 INDEX = {}
 
 
@@ -39,7 +43,7 @@ def _named(words):
         for n in (3, 2, 1):
             if "_".join(words[-n:]) in _index():
                 return _index()["_".join(words[-n:])]
-        if words[-1] not in SIZES and not words[-1].isdigit():
+        if words[-1] not in SIZES and words[-1] not in NEEDED and not NUMBER_RE.match(words[-1]):
             break
         words.pop()
     return "_".join(words)
@@ -62,7 +66,6 @@ def split_name(text):
 PLAIN = SIZES | frozenset(("and", "household", "home", "electrical", "electric", "assorted", "misc", "miscellaneous", "various",
                            "content", "storage"))
 SAME = {"lightbulb": ("light", "bulb"), "cable": ("cord",), "lead": ("cord",)}
-NUMBER_RE = re.compile(r"x?\d+x?$")
 
 
 def _name_words(text):
@@ -99,29 +102,38 @@ def open_lines(items):
     return out
 
 
-def stock(record, counts):
+def _of(name, unit=None):
+    """(product, whether the name says more behind it) of a line or a thing; packs are a product of their own."""
+    product, more = split_name(name)
+    return product + ("_pack" if PACKS & set(dialogue.words_of(unit) or dialogue.words_of(name)) else ""), more
+
+
+def _same(product, other):
+    return product == other or product.endswith("_" + other) or other.endswith("_" + product)
+
+
+def stock(record, counts, seen=None):
     """{product: {"count", "counted"}} of an inventory record. Lines with a place (a location, or a name that says more:
     "toilet paper (garage)") are parts and add up, the others are totals; when these disagree the record says no number
-    (count None). Lines of packs are a product of their own ("toilet_paper_pack"). counted: the robot had counted that
-    many (counts: {"scope:what:unit": number}, the facts of the action count), or it says there are none."""
+    (count None). counted: the robot knows it. It had counted that many (counts: {"scope:what:unit": number}, the facts
+    of the action count), or it had looked and seen so many or more, or none where it says none (seen: the names of the
+    things where it has looked; None before it has looked anywhere). A line without a number is no count."""
     lines = {}
     for key, line in sorted(record.items()):
-        if line.get("count") is None:
-            continue
-        name = line.get("name") or key
-        product, more = split_name(name)
-        unit = set(dialogue.words_of(line.get("unit")))
-        if PACKS & (unit or set(dialogue.words_of(name))):
-            product += "_pack"
-        lines.setdefault(product, ([], []))[bool(more or line.get("location"))].append(line["count"])
-    seen = {}
+        product, more = _of(line.get("name") or key, line.get("unit"))
+        numbers = lines.setdefault(product, ([], []))
+        if line.get("count") is not None:
+            numbers[bool(more or line.get("location"))].append(line["count"])
+    counted = {}
     for key, number in sorted(counts.items()):
         what, unit = key.split(":")[-2:]
-        seen.setdefault(split_name(what)[0] + ("_pack" if unit == "packages" else ""), []).append(number)
+        counted.setdefault(split_name(what)[0] + ("_pack" if unit == "packages" else ""), []).append(number)
+    there = [_of(name)[0] for name in seen or ()]
     out = {}
     for product, (totals, parts) in lines.items():
         said = set(totals) | ({sum(parts)} if parts else set())
         count = said.pop() if len(said) == 1 else None
-        found = seen.get(product, [0])
-        out[product] = {"count": count, "counted": count is not None and max(found) <= count <= sum(found)}
+        found, looked = counted.get(product), sum(_same(product, name) for name in there)
+        out[product] = {"count": count, "counted": count is not None and bool(
+            found and max(found) <= count <= sum(found) or seen is not None and (count <= looked if count else not looked))}
     return out

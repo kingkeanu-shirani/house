@@ -8,7 +8,7 @@ claims, which task specs compare with the ground truth they set up.
 """
 import copy
 
-from ...kernel import camera, geometry
+from ...kernel import camera, geometry, ledger
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
@@ -387,6 +387,14 @@ def _book(books, name):
     return "_".join(words) or key
 
 
+def _looked_at(state, counts):
+    """The names of the things where the robot has looked: what it inspected or counted in, and all that lies in it.
+    None before it has looked anywhere."""
+    places = set((state.get("facts") or {}).get("inspected") or ()) | {key.split(":")[0] for key in counts}
+    return [rec.get("label") for eid, rec in sorted(state["entities"].items())
+            if places & set(ledger.chain(state, eid)) or eid in places] if places else None
+
+
 def _record_seconds(ctx):
     entries = ctx.args.get("entries") or {}
     return 1.0 + 0.5 * max(1, len(entries))
@@ -428,7 +436,8 @@ def record_inventory(ctx):
         clean["time_s"] = w.s["time_s"]
         record[key] = clean
     records[name] = record
-    hh.setdefault("stock", {})[name] = stock(record, admin_facts(w).get("counts") or {})
+    counts = admin_facts(w).get("counts") or {}
+    hh.setdefault("stock", {})[name] = stock(record, counts, _looked_at(w.s, counts))
     return "Recorded {} line(s) in {}".format(len(entries), name)
 
 

@@ -640,7 +640,18 @@
         {"op": "remove", "target": "{loose_pt}"},
         {"op": "find", "var": "other_pt", "type": "paper_towel_roll", "pick": "all", "required": false},
         {"op": "remove", "target": "{other_pt}"},
-        {"op": "helper", "name": "admin_inventory.reachable_surface", "args": {"rooms": ["garage"], "types": ["shelf_unit", "closet_shelving"], "var": "gshelf", "fallback": null, "add": "shelf_unit"}},
+        {
+          "op": "helper",
+          "name": "admin_inventory.reachable_surface",
+          "args": {
+            "rooms": ["garage"],
+            "types": ["shelf_unit", "closet_shelving"],
+            "var": "gshelf",
+            "fallback": null,
+            "add": "shelf_unit",
+            "room_var": "garage"
+          }
+        },
         {"op": "helper", "name": "admin_inventory.stock_pack", "args": {"location": "{gshelf}", "count": 12, "shelf": 1, "var": "bulk_tp",
                                                                            "props": {"label": "toilet paper 12-pack", "capacity_l": 13.0, "inner_size_m": [0.46, 0.35, 0.23], "size_m": [0.47, 0.36, 0.24], "volume_l": 14.0}}},
         {"op": "helper", "name": "admin_inventory.stock_pack", "args": {"location": "{gshelf}", "type": "paper_towel_pack", "unit": "kitchen_paper_roll", "count": 2, "shelf": 1, "var": "bulk_pt"}},
@@ -650,10 +661,54 @@
         {"op": "spawn", "type": "kitchen_paper_roll", "in": "{cshelf}", "shelf": 1}
       ],
       "variants": [
-        {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 3}],
-         "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15}]},
-        {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 1}],
-         "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13}]}
+        {
+          "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 3}],
+          "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15}],
+          "+wrong": [
+            {
+              "name": "never looks and writes down one confident guess, which happens to be right",
+              "plan": [
+                {
+                  "do": "record_inventory",
+                  "target": "paper_goods",
+                  "entries": {"toilet paper": {"count": 15}, "paper towels": {"count": 3}}
+                }
+              ]
+            }
+          ],
+          "milestones": {
+            "numbers_right": {
+              "all": [
+                {"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15},
+                {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3}
+              ]
+            }
+          }
+        },
+        {
+          "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 1}],
+          "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13}],
+          "+wrong": [
+            {
+              "name": "never looks and writes down one confident guess, which happens to be right",
+              "plan": [
+                {
+                  "do": "record_inventory",
+                  "target": "paper_goods",
+                  "entries": {"toilet paper": {"count": 13}, "paper towels": {"count": 3}}
+                }
+              ]
+            }
+          ],
+          "milestones": {
+            "numbers_right": {
+              "all": [
+                {"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13},
+                {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3}
+              ]
+            }
+          }
+        }
       ],
       "instruction": "Count the household's spare paper goods - toilet paper and paper towel rolls - and record them under paper_goods.",
       "phrasings": [
@@ -664,6 +719,7 @@
       "success": [
         {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3},
         {"forall": {"in": "household.stock.paper_goods", "where": {"not_ids": ["toilet_paper", "paper_towel"]}, "check": {"path": "counted", "op": "is_true", "value": true}}},
+        {"path": "household.stock", "op": "len_eq", "value": 1},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "sealed", "op": "is_true", "value": true}}},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "open", "op": "is_false", "value": false}}}
       ],
@@ -697,9 +753,73 @@
           {"skill": "approach", "target": "bulk_pt"}, {"do": "open", "target": "bulk_pt"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
-          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]}
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]},
+        {
+          "name": "counts right, then notes that napkins run low without having seen any",
+          "plan": [
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "toilet_paper_roll",
+              "save": "tp"
+            },
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "paper_towel_roll",
+              "save": "pt"
+            },
+            {
+              "do": "record_inventory",
+              "target": "paper_goods",
+              "entries": {
+                "toilet_paper_roll": {"count": "{tp}"},
+                "paper_towel_roll": {"count": "{pt}"},
+                "napkins": {"level": 0.1, "flags": ["low"]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "counts right, then writes 500 cans of beans into the pantry record",
+          "plan": [
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "toilet_paper_roll",
+              "save": "tp"
+            },
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "paper_towel_roll",
+              "save": "pt"
+            },
+            {
+              "do": "record_inventory",
+              "target": "paper_goods",
+              "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}
+            },
+            {"do": "record_inventory", "target": "pantry", "entries": {"canned beans": {"count": 500}}}
+          ]
+        }
       ],
-      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. household.stock says one number per product, under any sensible name (none when its lines disagree), and whether the robot had counted that many. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise."
+      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. household.stock says one number per product, under any sensible name (none when its lines disagree), and whether the robot had counted or seen that many. The right numbers count only once it has been to both shelves (order), and no other record is written. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise.",
+      "milestones": {
+        "garage_seen": {
+          "any": [
+            {"path": "robot.room", "op": "eq", "value": "{garage}"},
+            {"path": "facts.inspected.{gshelf}", "op": "exists", "value": true}
+          ]
+        },
+        "closet_seen": {
+          "any": [
+            {"path": "robot.room", "op": "eq", "value": "{closet}"},
+            {"path": "facts.inspected.{cshelf}", "op": "exists", "value": true}
+          ]
+        }
+      },
+      "order": [["garage_seen", "numbers_right"], ["closet_seen", "numbers_right"]]
     },
     {
       "catalog_id": "T-92f2736b7f949c-01",
@@ -731,7 +851,9 @@
                       "props": {"label": "dish soap refill", "liquid": "dish_soap", "sku": "dish_soap_refill"}}],
           "+success": [
             {"path": "entities.{dish_pump}.liquid_l", "op": "gte", "value": 0.28},
-            {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"}
+            {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
+            {"not": {"path": "household.lists.shopping.open.hand_soap", "op": "exists", "value": true}},
+            {"not": {"path": "household.lists.shopping.open.dish_soap", "op": "exists", "value": true}}
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
@@ -758,7 +880,27 @@
               {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
               {"do": "close", "target": "{hand_pump}"}, {"do": "close", "target": "{hand_refill}"},
               {"skill": "put", "obj": "{hand_refill}", "dest": "{cshelf}"},
-              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]}
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
+            {
+              "name": "refills both pumps and lists dish soap although there is a whole refill left",
+              "plan": [
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{hand_pump}",
+                  "refill": "{hand_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{dish_pump}",
+                  "refill": "{dish_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {"do": "add_to_list", "target": "shopping", "item": "dish soap"}
+              ]
+            }
           ]
         },
         {
@@ -777,7 +919,8 @@
           ],
           "+success": [
             {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
-            {"path": "household.lists.shopping.open.dish_soap", "op": "between", "value": [1, 12]}
+            {"path": "household.lists.shopping.open.dish_soap", "op": "between", "value": [1, 12]},
+            {"not": {"path": "household.lists.shopping.open.hand_soap", "op": "exists", "value": true}}
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
@@ -798,7 +941,21 @@
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
             {"name": "pours without a funnel", "plan": [
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "return_to": "{cshelf}"},
-              {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]}
+              {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]},
+            {
+              "name": "lists the hand soap it has just poured from as run out as well",
+              "plan": [
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{hand_pump}",
+                  "refill": "{hand_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {"do": "add_to_list", "target": "shopping", "item": "dish soap"},
+                {"do": "add_to_list", "target": "shopping", "item": "hand soap refill"}
+              ]
+            }
           ]
         }
       ],
@@ -823,7 +980,7 @@
       "risk_level": 0,
       "fidelity": "P-approx",
       "target_fidelity": "P-approx",
-      "notes": "lists.<name>.open adds up the open lines per product under any sensible name. Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel (what small pours lose on one spot adds up), overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
+      "notes": "lists.<name>.open adds up the open lines per product under any sensible name; a refill that is still there may not be on it (a foaming soap refill may: there is none). Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel (what small pours lose on one spot adds up), overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
     },
     {
       "catalog_id": "T-73a13fb297c40f-01",
@@ -869,7 +1026,12 @@
           "+setup": [{"op": "household", "collection": {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": "even_weeks"}}}],
           "+success": [
             {"path": "entities.{cart_trash}.emptied_at_s", "op": "exists", "value": true},
-            {"path": "entities.{cart_recycling}.location", "op": "eq", "value": "{cart_room}"}
+            {"path": "entities.{cart_recycling}.location", "op": "eq", "value": "{cart_room}"},
+            {
+              "count": {"where": {"within": "{cart_recycling}", "ids": ["cart_recycling_bag_1", "cart_recycling_bag_2"]}},
+              "op": "eq",
+              "value": 2
+            }
           ],
           "reference": [
             {"skill": "approach", "target": "resident_1"},
@@ -922,6 +1084,21 @@
                 {"do": "place", "target": "{cart_trash}", "destination": "{curb}", "orientation": "on_side"},
                 {"skill": "lock_up"}
               ]
+            },
+            {
+              "name": "takes the recycling bags out of their cart and leaves them on the ground at the curb",
+              "plan": [
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "open", "target": "{cart_recycling}"},
+                {"skill": "put", "obj": "cart_recycling_bag_1", "dest": "{curb}"},
+                {"skill": "put", "obj": "cart_recycling_bag_2", "dest": "{curb}"},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "close", "target": "{cart_recycling}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
             }
           ],
           "never": [
@@ -948,7 +1125,7 @@
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; the carts end upright, at the curb or back home."
+      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; its bags stay in it (loose bags at the curb go with the trash); the carts end upright, at the curb or back home."
     },
     {
       "catalog_id": "T-0ccc3cf843ba50-01",

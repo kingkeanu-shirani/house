@@ -730,10 +730,12 @@ class InventoryTests(unittest.TestCase):
 
     def test_one_name_for_one_product(self):
         for product, names in {
-                "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)"),
+                "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)", "toilet paper 2-ply",
+                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper"),
                 "paper_towel": ("Paper towels", "kitchen rolls", "kitchen paper roll"),
                 "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "kitchen trash bags (50 ct)", "bin liners"),
                 "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash"), "soap": ("soap refill bottle",),
+                "foam_soap": ("foaming hand soap refill",),
                 "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid")}.items():
             for name in names:
                 self.assertEqual(products.split_name(name)[0], product, name)
@@ -755,8 +757,28 @@ class InventoryTests(unittest.TestCase):
         ok(self, env, "record_inventory", "paper_goods", replace=True, entries={
             "toilet paper (garage)": {"count": n - 1}, "toilet paper": {"count": 1, "location": b["shelf"]}, "napkins": {"count": 500},
             "toilet paper pack": {"count": 1}, "tissues": {"count": 0}})
+        # on the shelf it counted stand one pack and a box of tissues, and no napkins
         self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}, "napkin": {"count": 500, "counted": False},
-                                     "toilet_paper_pack": {"count": 1, "counted": False}, "tissue": {"count": 0, "counted": True}})
+                                     "toilet_paper_pack": {"count": 1, "counted": True}, "tissue": {"count": 0, "counted": False}})
+
+    def test_a_stock_line_is_known_when_the_robot_looked(self):
+        from house_sim.systems.admin_inventory.products import stock
+        there = ["toilet paper 12-pack"] + ["toilet paper roll"] * 15 + ["tissue box"]
+        for item, line, seen, known in (
+                ("toilet paper 12-pack", {"count": 1}, there, True), ("toilet paper 12-pack", {"count": 2}, there, False),
+                ("facial tissues", {"count": 1}, there, True), ("facial tissues", {"count": 0}, there, False),
+                ("napkins", {"count": 0}, there, True), ("napkins", {"count": 0}, None, False),
+                ("napkins", {"count": 2}, there, False), ("napkins", {"flags": ["low"]}, there, False)):
+            said = list(stock({"line": dict(line, name=item)}, {}, seen).values())
+            self.assertEqual([s["counted"] for s in said], [known], (item, line, seen is None))
+        env, b, r = build(SHELF + [{"op": "spawn", "type": "toilet_paper_roll", "in": "{shelf}", "shelf": 1, "count": 3}],
+                          require=())
+        for look, known in ((False, False), (True, True)):          # a guess, then the same after a look at the shelf
+            if look:
+                r.skill("approach", target=b["shelf"])
+                ok(self, env, "inspect", b["shelf"])
+            ok(self, env, "record_inventory", "paper_goods", item="toilet rolls", count=3)
+            self.assertEqual(env.world.s["household"]["stock"]["paper_goods"]["toilet_paper"], {"count": 3, "counted": known})
 
     def test_paper_list_needs_a_pen_and_orders_need_approval(self):
         env, b, r = build(SHELF + [{"op": "set_path", "path": "household.lists", "value":
