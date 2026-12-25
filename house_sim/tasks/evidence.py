@@ -59,7 +59,8 @@ Run = namedtuple("Run", "idx looks commits things roles said", defaults=((),))
 # measured: the things on the instrument whose display the reference read; apart: one set of fields for every house
 # where the reference acts otherwise, one field of each must be known; part: the look's; trial: the thing had to be
 # worked, for no look shows what is reported; doubt: enough only for a report that says it does not know; vague: nothing
-# the look showed is what the report says; filled: what the reference saw in a vessel it had put there itself
+# the look showed is what the report says; filled: what the reference saw in a vessel it had put there itself, "since"
+# when it put nothing more in before it acted
 Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt "
                   "vague filled", defaults=((), (), None, False, False, False, False))
 # leaving a thing as it is, at the end of the run
@@ -464,7 +465,8 @@ def deciding(run, others=()):
         rests = [look for look in own if fields.get(id(look))] or [look for look in own if report and "outcome" in
                                                                    look.answer] or own
         for look in own:
-            filled = any(_concerns(run, look.subject, c) and c.step < look.step for c in run.commits)
+            filled = any(_concerns(run, look.subject, c) and c.step < look.step for c in run.commits) and (
+                "since" if (_last_fill(run, look.subject, commit.step) or 0) < look.step else "before")
             here = _between_things(run, look, commit) | set(look.before)
             houses, tells = _between_houses(run, others, look, commit, True)
             keys, apart = here.union(*houses), ([here] if here else []) + houses
@@ -479,7 +481,7 @@ def deciding(run, others=()):
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
                                 look.part, report and look.tried and not fields[id(look)] and look.verb != "ask",
                                 look not in rests and "granted" not in look.answer, vague,
-                                filled and bool(CONTENTS & set(keys))))
+                                bool(CONTENTS & set(keys)) and filled))
         if _form(run, commit, houses=True) not in chosen:
             continue
         own = len(out) > before     # a look at the thing itself decided it: the label of the pill does not, the log may
@@ -686,6 +688,12 @@ def _words_said(commit):
     return {str(commit.args[k]).lower() for k in ("issue", "state", "value") if k in commit.args}
 
 
+def _last_fill(run, vessel, step):
+    """The step before this one at which something was last put into the vessel, else None."""
+    return max((c.step for c in run.commits if c.step < step and c.target != vessel and (
+        c.dest == vessel or vessel in [v for v in c.args.values() if isinstance(v, str)])), default=None)
+
+
 def _own_vessel(fact, act):
     """The vessel the robot used where the reference used the one it looked into: of two cups alike, the other."""
     commit = fact.commit
@@ -694,6 +702,17 @@ def _own_vessel(fact, act):
     if commit.dest == fact.subject:
         return act.dest
     return next((act.args.get(k) for k, v in sorted(commit.args.items()) if v == fact.subject), None)
+
+
+def _unseen_fill(run, vessel, act):
+    """Whether the robot did the act at a time when it had not looked at what it last put into the vessel: the first egg
+    says nothing of the next."""
+    for c in run.commits:
+        if (c.action, c.target, c.dest) == (act.action, act.target, act.dest):
+            fill = _last_fill(run, vessel, c.step)
+            if fill is not None and not any(look.subject == vessel and fill < look.step < c.step for look in run.looks):
+                return True
+    return False
 
 
 def _as_done(run, act, found):
@@ -715,9 +734,9 @@ def _as_done(run, act, found):
 
 
 def _tried_out(run, act, looked):
-    """Try and see: an act that can be undone, and between a look before it and one after it, with nothing else done,
-    a thing it did not touch came to answer otherwise in words (looked: {(thing, field)} the reference looked at). A
-    number, or the time on a clock, may have changed by itself."""
+    """Try and see: an act that can be undone, and between a look before it and one after it, with nothing else done but
+    to undo what it had tried before, a thing it did not touch came to answer otherwise in words (looked: {(thing,
+    field)} the reference looked at). A number, or the time on a clock, may have changed by itself."""
     spec = ACTIONS.get(act.action)
     if spec is None or spec.irreversible or act.action in perceive.REPORT_ACTIONS:
         return False
@@ -726,7 +745,9 @@ def _tried_out(run, act, looked):
             continue
         for later in run.looks:
             if (later.verb, later.subject) != (look.verb, look.subject) or later.step < act.step or any(
-                    look.step < c.step < later.step and c is not act for c in run.commits):
+                    look.step < c.step < later.step and c is not act and not any(
+                        c.target is not None and p.target == c.target and p.step < look.step for p in run.commits)
+                    for c in run.commits):
                 continue
             for field, (_level, value) in sorted(look.answer.items()):
                 now = later.answer.get(field, (None, None))[1]
@@ -756,7 +777,8 @@ def labels(run, facts, instruction="", looks=()):
                 found = [f for f in found if "granted" in f.answer]
         if act is None or not found:
             continue
-        missing = [f for f in found if not perceived(run, f, act.step, instruction)]
+        stale = {f.subject for f in found if f.filled == "since" and _unseen_fill(run, f.subject, act)}
+        missing = [f for f in found if f.subject in stale or not perceived(run, f, act.step, instruction)]
         if not found[0].own:
             free.append((act.step, found, missing))
             continue

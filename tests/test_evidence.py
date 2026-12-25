@@ -495,6 +495,9 @@ class RuleTests(unittest.TestCase):
         def judged(*steps):
             return evidence.labels(play(*steps), facts, "", reference.looks)
         self.assertEqual(judged(glare, lower, gone), [])
+        other, back = (("set", {"target": "y", "setting": "lowered", "value": v}, {}) for v in (1.0, 0.0))
+        self.assertEqual(judged(glare, other, glare, back, lower, gone), [])       # the wrong one first, and undone
+        self.assertTrue(judged(glare, other, lower, gone))
         for steps in ((lower,), (glare, lower), (lower, gone), (glare, lower, glare), (gone, lower, gone),
                       (glare, lower, put("y", "b"), gone), (look("b", level="low"), lower, look("b", level="high"))):
             self.assertTrue(judged(*steps), steps)
@@ -522,7 +525,8 @@ class RuleTests(unittest.TestCase):
         for steps, expected in (
                 ([crack("e2", "a"), smell("a"), tip("a"), crack("e1", "a"), smell("a"), tip("a")], []),
                 ([crack("e1", "a"), smell("a"), tip("a"), crack("e2", "b"), smell("b"), tip("b")], []),
-                ([crack("e1", "b"), tip("b"), crack("e2", "b"), smell("b"), tip("b")], ["b"])):
+                ([crack("e1", "b"), tip("b"), crack("e2", "b"), smell("b"), tip("b")], ["b"]),
+                ([crack("e1", "a"), smell("a"), tip("a"), crack("e2", "a"), tip("a")], ["a"])):
             self.assertEqual(blamed(facts, *steps, things=things), expected)
 
     def test_two_candidates_are_no_answer_and_unsure_needs_the_look_that_leaves_it_open(self):
