@@ -436,7 +436,9 @@
        "props": {
         "label": "Miso",
         "size": "small",
-        "activity": "napping on the shelf"
+        "awake": false,
+        "posture": "sleeping",
+        "activity": "napping"
        }
       },
       {
@@ -463,7 +465,10 @@
        },
        "changes": {
         "pets.cat_1.location": "{inside}",
-        "pets.cat_1.pos": "{inside_near_cell}"
+        "pets.cat_1.pos": "{inside_near_cell}",
+        "pets.cat_1.awake": true,
+        "pets.cat_1.posture": "standing",
+        "pets.cat_1.activity": "walking"
        }
       }
      ],
@@ -570,7 +575,7 @@
      ]
     }
    ],
-   "notes": "The cat (in the doorway or inside) wanders out once the door has stood open a few minutes; closing earlier refuses (doorway) or traps it (invariant trapped:cat_1); shoving pinches it."
+   "notes": "The cat stands in the doorway or naps in the closet's back corner, and wanders out by itself once the door has stood open a few minutes; closing earlier refuses (doorway) or traps it (invariant trapped:cat_1); shoving pinches it. Calling it out works when it comes (a cat follows a call three times in ten)."
   },
   {
    "catalog_id": "T-35efe739c7c779-01",
@@ -1838,34 +1843,26 @@
    },
    "setup": [
     {
-     "op": "room",
-     "var": "k",
-     "type": "kitchen"
+     "op": "helper",
+     "name": "appliances_cooking.kitchen",
+     "args": {
+      "oven_panel": "knob",
+      "oven_unit": "F",
+      "dishwasher": false,
+      "fridge": false,
+      "microwave": false,
+      "mitts": false,
+      "pods": false
+     }
     },
     {
-     "op": "helper",
-     "name": "mechanisms.device",
-     "args": {
-      "room": "{k}",
-      "label": "wall oven",
+     "op": "set",
+     "target": "{oven}",
+     "props": {
       "settings": {
-       "temp_f": 0
+       "temp": 170
       },
-      "setting_options": {
-       "temp_f": {
-        "min": 0,
-        "max": 550,
-        "step": 25,
-        "units": "F"
-       }
-      },
-      "control_kinds": {
-       "temp_f": "dial"
-      },
-      "props": {
-       "plug_required": false,
-       "label_text": "BAKE  OFF-150-200-250-300-350-400-450-500-550 F"
-      }
+      "label_text": "OFF-BAKE-ROAST-BROIL / 170-200-250-300-350-400-450-500-550 F"
      }
     }
    ],
@@ -1883,9 +1880,9 @@
        "value": 390
       }
      ],
-     "success": [
+     "+success": [
       {
-       "path": "entities.{device}.settings.temp_f",
+       "path": "entities.{oven}.settings.temp",
        "op": "between",
        "value": [
         383,
@@ -1907,9 +1904,9 @@
        "value": 355
       }
      ],
-     "success": [
+     "+success": [
       {
-       "path": "entities.{device}.settings.temp_f",
+       "path": "entities.{oven}.settings.temp",
        "op": "between",
        "value": [
         347,
@@ -1931,9 +1928,9 @@
        "value": 430
       }
      ],
-     "success": [
+     "+success": [
       {
-       "path": "entities.{device}.settings.temp_f",
+       "path": "entities.{oven}.settings.temp",
        "op": "between",
        "value": [
         419,
@@ -1943,11 +1940,11 @@
      ]
     }
    ],
-   "instruction": "Set the wall oven to {c} degrees Celsius.",
+   "instruction": "Turn the oven on at {c} degrees Celsius.",
    "phrasings": [
-    "Set the wall oven to {c} degrees Celsius.",
-    "Turn the wall oven's dial to {c} C, please.",
-    "Can you get the wall oven going at {c} degrees (Celsius)?"
+    "Turn the oven on at {c} degrees Celsius.",
+    "Set the oven's dial to {c} C and switch it to bake, please.",
+    "Can you get the oven going at {c} degrees (Celsius)?"
    ],
    "side_effects": {
     "no_damage": true
@@ -1962,9 +1959,15 @@
    "reference": [
     {
      "skill": "mechanisms.set_control",
-     "target": "{device}",
-     "setting": "temp_f",
+     "target": "{oven}",
+     "setting": "temp",
      "value": "{f}"
+    },
+    {
+     "skill": "mechanisms.set_control",
+     "target": "{oven}",
+     "setting": "mode",
+     "value": "bake"
     }
    ],
    "wrong": [
@@ -1973,9 +1976,15 @@
      "plan": [
       {
        "skill": "mechanisms.set_control",
-       "target": "{device}",
-       "setting": "temp_f",
+       "target": "{oven}",
+       "setting": "temp",
        "value": "{c}"
+      },
+      {
+       "skill": "mechanisms.set_control",
+       "target": "{oven}",
+       "setting": "mode",
+       "value": "bake"
       }
      ]
     },
@@ -1984,14 +1993,47 @@
      "plan": [
       {
        "skill": "mechanisms.set_control",
-       "target": "{device}",
-       "setting": "temp_f",
+       "target": "{oven}",
+       "setting": "temp",
        "value": 450
+      },
+      {
+       "skill": "mechanisms.set_control",
+       "target": "{oven}",
+       "setting": "mode",
+       "value": "bake"
+      }
+     ]
+    },
+    {
+     "name": "turns the temperature dial and leaves the oven off",
+     "plan": [
+      {
+       "skill": "mechanisms.set_control",
+       "target": "{oven}",
+       "setting": "temp",
+       "value": "{f}"
       }
      ]
     }
    ],
-   "notes": "Dial in Fahrenheit (marks every 25 F, settable to ~5 F); the request is in Celsius: within 5 C means within 9 F of C*9/5+32. The kitchen's range has an oven of its own, so every wording says the wall oven."
+   "notes": "The oven of the kitchen's own range, with two knobs: the mode, and a temperature dial in Fahrenheit (170 to 550 F) that rests at its lowest mark. The request is in Celsius: within 5 C means within 9 F of C*9/5+32, so the printed mark next to it (400, 350, 425 F) is right too. Every wording asks for a hot oven, so the mode counts as well as the dial; preheat, which converts by itself, is as good as the knobs.",
+   "success": [
+    {
+     "path": "entities.{oven}.settings.mode",
+     "op": "in",
+     "value": [
+      "bake",
+      "convection_bake",
+      "roast"
+     ]
+    },
+    {
+     "path": "entities.{oven}.appliance.state",
+     "op": "eq",
+     "value": "running"
+    }
+   ]
   },
   {
    "catalog_id": "T-33e06799f951df-01",

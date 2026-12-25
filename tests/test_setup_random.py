@@ -419,9 +419,9 @@ class SecondThingSpecTests(unittest.TestCase):
             tables = oracle["bindings"]["tables"]
             self.assertIn(oracle["bindings"]["table"], tables)
             self.assertFalse([e for e in tables if "table" not in config["entities"][e]["label"]], seed)
-            _, task, oracle = build(authored()["T-137adae610695d-01"], seed)
-            self.assertIn("wall oven", task["instruction"])
-            self.assertNotIn("_twins", oracle["bindings"])
+            config, _, oracle = build(authored()["T-137adae610695d-01"], seed)
+            self.assertEqual([e for e, r in config["entities"].items() if r.get("ac_kind") == "oven"],
+                             [oracle["bindings"]["oven"]], seed)
 
     def test_who_asks_whose_it_is_does_not_know(self):
         spec = authored()["T-c072906a11f55c-01"]
