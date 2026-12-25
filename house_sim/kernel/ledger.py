@@ -2395,7 +2395,7 @@ def mess_findings(self):
         for item in allow.get("allow_at") or ():
             allow_at.update(ids_of(item))
         measure = MESS_KINDS[name].measure
-        before = _parcels(measure(self.baseline))
+        before = _parcels_at_start(self, name, measure)
         after = _parcels(measure(self.state))
         kind_flows = [f for f in flows if f.get("kind") == name]
         # origin detail only when the measure reports origins; otherwise one group per kind (flows included)
@@ -2510,6 +2510,20 @@ def mess_findings(self):
         seen.add(f.label)
         merged.append(f)
     return merged
+
+
+def _parcels_at_start(ledger, name, measure):
+    """The parcels of a mess kind at the start, measured once per environment and baseline (it is fixed for its
+    episode, and a verdict may be asked for at every step)."""
+    env = ledger.env
+    if env is None:
+        return _parcels(measure(ledger.baseline))
+    known = getattr(env, "_mess_at_start", None)
+    if known is None or known[0] is not ledger.baseline:
+        known = env._mess_at_start = (ledger.baseline, {})
+    if name not in known[1]:
+        known[1][name] = _parcels(measure(ledger.baseline))
+    return known[1][name]
 
 
 def _parcels(raw):

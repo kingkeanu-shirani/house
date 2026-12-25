@@ -3,9 +3,13 @@
     from house_sim.generator import disk_cache
     config = disk_cache.house(100000, {"gen": 2})   # equal to generate_house(100000, gen=2); built once per fingerprint
 
-The 200 audit builds of every audited spec (seeds 100000 + i) use the same houses, so a house is generated once per
-generator fingerprint and read back afterwards (about 6 ms instead of 0.3-2.6 s). The result is always a fresh object
-the caller may change.
+Task builds (tasks/runner.build: every episode, check and training reset) and the 200 audit builds of every audited spec
+(seeds 100000 + i) read their houses here, so a house is generated once per generator fingerprint and read back
+afterwards (about 6 ms instead of 0.3-2.6 s). The result is always a fresh object the caller may change. generate_house
+itself reads the disk only when asked to (disk=True): the generator's own tests and tools see a fresh build.
+
+Hidden seeds: a house of a seed at or above PRIVATE_BASE is never written to the project's cache or looked up there; it
+is generated each time. Only an explicit root= (the gate's folder next to the split key) holds such houses.
 
 Where: HOUSE_SIM_HOUSE_CACHE names the cache directory ("off": no disk cache, every call generates); otherwise
 reports/cache/houses/ in the project (git-ignored), or root= per call. One subdirectory per fingerprint, one file per
@@ -16,7 +20,7 @@ two processes building the same house write the same bytes.
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
 (HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
 generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A change to any
-of them starts a new directory; prune() removes old ones.
+of them starts a new directory; the first house written to it prunes the old ones (prune()).
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
 house (verify="once", the default; "always" compares every hit, "never" none); a difference raises CacheError, so a
@@ -39,6 +43,7 @@ OFF = ("off", "none", "0")
 PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
 PROJECT = PACKAGE.parent
 DEFAULT_DIR = PROJECT / "reports" / "cache" / "houses"
+PRIVATE_BASE = 900_000_000                                   # eval/splits.PRIVATE_BASE: hidden seeds start here
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
 SKIP_DIRS = ("__pycache__", "eval")                          # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
@@ -192,7 +197,7 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if verify not in VERIFY_MODES:
         raise ValueError("disk_cache.house: verify must be one of " + ", ".join(VERIFY_MODES))
     key = house_key(seed, kwargs)
-    path = entry_path(seed, kwargs, root)
+    path = entry_path(seed, kwargs, root) if root is not None or seed < PRIVATE_BASE else None
     if path is None:
         STATS["misses"] += 1
         return _generate(seed, kwargs)
@@ -215,7 +220,10 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if not _exact(back, config):
         STATS["uncacheable"] += 1
         return config
+    first = not path.parent.is_dir()
     _write(path, key, fp, config)
+    if first:
+        prune(root=root)
     return back
 
 

@@ -409,6 +409,32 @@ def _remember(cache, key, value):
     return value
 
 
+def _kept(cache, kind, key, make, public, whole=lambda: True):
+    """cache[key], worked out once per process and, for a public seed, once per machine: it is kept in the run cache too
+    (tasks/runcache.py; HOUSE_SIM_RUN_CACHE=0 turns it off) under the code fingerprint and the environment, when JSON
+    gives back exactly what make() returned. whole: asked after make(); False keeps a result with an error in it (a full
+    disk is no property of the spec) in this process only. Nothing of a hidden seed leaves the process."""
+    if key in cache:
+        return cache[key]
+    from ..tasks import runcache, verify
+    code = verify._fingerprint()
+    entry = runcache.key(kind, [key, code, _ledger_data_digest(), runcache.environment()]) \
+        if public and code and runcache.enabled() else None
+    value = runcache.get(entry) if entry else None
+    if value is None:
+        value = make()
+        if entry and whole() and _survives_json(value):
+            runcache.put(entry, value)
+    return _remember(cache, key, value)
+
+
+def _survives_json(value):
+    try:
+        return json.loads(json.dumps(value)) == value
+    except (TypeError, ValueError):
+        return False
+
+
 def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
     """The idle rollout an episode is judged against (6.2), cached per (spec, seed, mode, fingerprint): verify.idle_rollout,
     so an agent is judged against the same idle house the spec was verified against. Kept in this process and, for a public
@@ -462,10 +488,9 @@ def episode_vacuous(raw_spec, config, task, seed, mode, camera, private=False):
     if is_hardened(raw_spec):
         return bool(idle_counterfactual(raw_spec, config, task, seed, mode, camera, private).meta["passes_at"])
     key = idle_key(raw_spec, seed, mode, camera)
-    if key not in _VACUOUS:
-        _remember(_VACUOUS, key, verify.idle_meets_goal(
-            verify.make_env(config, task, seed, perception=mode, camera=camera), task))
-    return _VACUOUS[key]
+    return _kept(_VACUOUS, "vacuous", key, lambda: verify.idle_meets_goal(
+        verify.make_env(config, task, seed, perception=mode, camera=camera), task),
+        public=not private and not is_private_seed(seed))
 
 
 _HARDENING = {}
@@ -478,7 +503,7 @@ def episode_hardening(raw_spec, mode):
     spec's verification seeds; hold limits are never the reference's, 6.9), from the verifier's own reference runs in
     the mode the episode is judged in (episode_end: realistic -> eval-geom, else own). build(..., hardening=) takes it.
     None for a legacy spec.
-    Kept in this process (coverage seeds only: nothing of a hidden seed)."""
+    Kept (_kept: its runs are of the coverage seeds only, nothing of a hidden seed)."""
     if not is_hardened(raw_spec):
         return None
     from ..tasks import battery, verify
@@ -488,7 +513,9 @@ def episode_hardening(raw_spec, mode):
     vmode = verify.EVAL_GEOM if mode == "realistic" else verify.OWN
     analysis = verify._analysis_record(raw_spec.get("catalog_id"))
     key = (verify.spec_hash(raw_spec), vmode, verify._fingerprint(), json.dumps(analysis, sort_keys=True, default=str))
-    if key not in _HARDENING:
+    errors = []
+
+    def measure():
         seeds = list(seeds_mod.coverage(raw_spec)["seeds"]) or [0]
         perception, camera = verify.mode_settings(vmode)
 
@@ -501,7 +528,7 @@ def episode_hardening(raw_spec, mode):
                     projections, _ = verify.idle_rollout(verify._hard_env(config, task, s, vmode, record=False), task)
                     out[s] = {"reference": verify.reference_run(config, task, oracle, s, vmode, projections)[0]}
                 except Exception:       # noqa: BLE001  (as mode_trials: a seed that does not build adds no allowance)
-                    continue
+                    errors.append(s)
             return out
         lookahead, triggered = verify._lookahead_s(raw_spec, analysis, seeds[0])
         refs = references(lookahead)
@@ -510,8 +537,9 @@ def episode_hardening(raw_spec, mode):
                 (r["reference"].get("operates_appliances")) for r in refs.values()):
             lookahead = float(verify.budget_table()["lookahead"]["default_s"])
             refs = references(lookahead)
-        _remember(_HARDENING, key, dict(battery.allowances(refs), lookahead_s=float(lookahead)))
-    return copy.deepcopy(_HARDENING[key])
+        return dict(battery.allowances(refs), lookahead_s=float(lookahead))
+    return copy.deepcopy(_kept(_HARDENING, "hardening", key, measure, public=True,
+                               whole=lambda: not errors))
 
 
 def episode_build(raw_spec, seed, camera, perception):
@@ -531,7 +559,7 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
     """The branch diff set of an episode's seed (15.3, 10.3 B8): the commands whose canonical form occurs in some branches'
     references and not in others, from the references on the spec's coverage seeds and on this seed. None for a spec without a
     branch answer. What gates an agent's branch decision: a coin flip on a conditional is a decisive command before its
-    evidence. Kept in this process only (a hidden seed's references are never written anywhere)."""
+    evidence. Kept (_kept: a hidden seed's references are never written anywhere)."""
     from ..tasks import seeds as seeds_mod
     from ..tasks import verify
     from ..tasks.runner import build
@@ -546,12 +574,13 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
     # each seed's reference trace once per process (B-lean-4), shared by every episode of the spec
     for s in sorted(set(_COVERAGE[digest]) | {seed}, key=str):
         key = (idle_key(raw_spec, s, "realistic", camera, code), "branch")
-        if key not in _BRANCH_TRACES:
+
+        def trace(s=s):
             config, t, oracle = build(raw_spec, s, camera=cam, perception=perception)
             _, _, runner = verify.reference_run(config, t, oracle, s, mode, None)
             forms, commands = verify.branch_commands(runner.trace, oracle["bindings"])
-            _remember(_BRANCH_TRACES, key, (s, oracle.get("branch"), forms, commands))
-        traces.append(_BRANCH_TRACES[key])
+            return [s, oracle.get("branch"), forms, commands]
+        traces.append(_kept(_BRANCH_TRACES, "branch", key, trace, public=not is_private_seed(s)))
     return verify.branch_diff_sets(traces).get(seed)
 
 

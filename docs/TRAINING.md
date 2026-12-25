@@ -123,8 +123,9 @@ fraction.
 plays the next index. `options={"house_seed": N}` plays a raw seed, which must lie in the train range (for example a
 record's `meta.seed` from an export). The episode nonce (handles and fixed noise draws) is an HMAC of the episode
 under `nonce_key` (a public default), so the same seed and the same actions give the same observations and rewards in
-every process; pass your own `nonce_key` for other handles. A reset builds a whole house: expect seconds, not
-milliseconds.
+every process; pass your own `nonce_key` for other handles. The first reset of a task and seed builds a whole house and
+runs what the episode is judged against: expect seconds (a schema-4 task: tens of seconds). Every later one, also in
+another process, reads that from `reports/cache/` (a few tenths of a second), until the simulator's code changes.
 
 **Several envs.** `ProcessVectorEnv([catalog_id, ...], **env_kwargs)` runs one env per process (spawned, so the same
 on every platform) and returns lists in the order given; `reset(seed=s)` gives env `i` the index `s + i`, and a `None`

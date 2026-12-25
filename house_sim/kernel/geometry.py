@@ -165,14 +165,9 @@ def chebyshev(a, b):
 
 
 def near_cells(cells, room, radius=REACH_CELLS):
-    result = set()
-    for (x, y) in cells:
-        for dx in range(-radius, radius + 1):
-            for dy in range(-radius, radius + 1):
-                cell = (x + dx, y + dy)
-                if in_grid(room, cell):
-                    result.add(cell)
-    return result
+    cols, rows = grid_size(room)
+    return {(cx, cy) for (x, y) in cells for cx in range(max(0, x - radius), min(cols, x + radius + 1))
+            for cy in range(max(0, y - radius), min(rows, y + radius + 1))}
 
 
 _SOURCES_ARITY = {}
