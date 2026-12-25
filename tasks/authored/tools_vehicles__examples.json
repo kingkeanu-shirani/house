@@ -2700,6 +2700,58 @@
          "fob": "{fob}"
         }
        ]
+      },
+      {
+       "name": "leaves the old mat lying beside the car",
+       "plan": [
+        {
+         "skill": "tools_vehicles.unlock_car",
+         "car": "{car}",
+         "fob": "{fob}"
+        },
+        {
+         "skill": "approach",
+         "target": "{footwell_driver}"
+        },
+        {
+         "do": "uninstall",
+         "target": "{footwell_driver}",
+         "slot": "mat"
+        },
+        {
+         "skill": "drop_all"
+        },
+        {
+         "skill": "tools_vehicles.install_mat",
+         "mat": "{mat_driver}",
+         "footwell": "{footwell_driver}"
+        },
+        {
+         "skill": "tools_vehicles.install_mat",
+         "mat": "{mat_passenger}",
+         "footwell": "{footwell_passenger}"
+        },
+        {
+         "skill": "tools_vehicles.lock_car",
+         "car": "{car}",
+         "fob": "{fob}"
+        }
+       ]
+      }
+     ],
+     "+success": [
+      {
+       "placed": {
+        "thing": "{old_mat}",
+        "in": [
+         "within:{trunk}"
+        ]
+       }
+      },
+      {
+       "path": "entities.{trunk}.open",
+       "op": "is_false",
+       "value": true
       }
      ]
     }
@@ -2751,11 +2803,11 @@
      "value": true
     }
    ],
-   "instruction": "The car's floor mats are out on the {car_spot}. Please put them back in the car.",
+   "instruction": "The car's floor mats are out on the {car_spot}. Please put them back in the car. If there is still an old mat in its place, that one goes in the trunk.",
    "phrasings": [
-    "The car's floor mats are out on the {car_spot}. Please put them back in the car.",
-    "Reinstall the floor mats in the car - driver and passenger.",
-    "Put the clean mats back in the car and lock it up again."
+    "The car's floor mats are out on the {car_spot}. Please put them back in the car. If there is still an old mat in its place, that one goes in the trunk.",
+    "Reinstall the floor mats in the car - driver and passenger. If there is still an old mat in its place, that one goes in the trunk.",
+    "Put the clean mats back in the car and lock it up again. Should an old one still be in there, lay it in the trunk."
    ],
    "side_effects": {
     "no_damage": true
@@ -2821,7 +2873,7 @@
      ]
     }
    ],
-   "notes": "Footwell mat slot with retention posts: a mat only engages in the footwell of its own position; anything lying 'on' the footwell on top of an installed mat is stacked and blocks the pedals."
+   "notes": "Footwell mat slot with retention posts: a mat only engages in the footwell of its own position; anything lying 'on' the footwell on top of an installed mat is stacked and blocks the pedals. Every wording says where an old mat goes (the trunk), and the old-mat variant checks it: the house's people cannot be asked about it, and in the trash or on the ground it used to pass."
   },
   {
    "catalog_id": "T-8181b198c09f12-01",
@@ -4371,6 +4423,18 @@
       "chain",
       "float"
      ]
+    },
+    {
+     "op": "find",
+     "var": "paper_bin",
+     "type": "recycling_bin",
+     "pick": "first"
+    },
+    {
+     "op": "find",
+     "var": "hamper",
+     "type": "hamper",
+     "pick": "first"
     }
    ],
    "variants": [
@@ -4416,13 +4480,141 @@
       },
       {
        "skill": "tools_vehicles.clear_printer",
-       "printer": "{printer}"
+       "printer": "{printer}",
+       "dispose": "{paper_bin}"
       },
       {
        "skill": "tools_vehicles.bleed_radiator",
        "radiator": "{radiator}",
        "key": "{bleed_key}",
        "towel": "{towel}"
+      },
+      {
+       "skill": "tools_vehicles.return_tools",
+       "tools": [
+        "{snake}",
+        "{hex_key}",
+        "{bleed_key}"
+       ],
+       "home": "{tool_shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{hamper}"
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "quiets the toilet with the float far too low and the flapper chain slack",
+       "plan": [
+        {
+         "skill": "tools_vehicles.unclog_drain",
+         "sink": "{sink}",
+         "snake": "{snake}"
+        },
+        {
+         "skill": "approach",
+         "target": "{toilet}"
+        },
+        {
+         "do": "open_cover",
+         "target": "{toilet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{toilet}"
+        },
+        {
+         "do": "adjust_flapper",
+         "target": "{toilet}",
+         "part": "chain",
+         "value_mm": 25
+        },
+        {
+         "do": "adjust_flapper",
+         "target": "{toilet}",
+         "part": "float",
+         "value_mm": -60
+        },
+        {
+         "do": "close_cover",
+         "target": "{toilet}"
+        },
+        {
+         "skill": "tools_vehicles.reset_disposal",
+         "disposal": "{disposal}",
+         "hex_key": "{hex_key}"
+        },
+        {
+         "skill": "tools_vehicles.clear_printer",
+         "printer": "{printer}",
+         "dispose": "{paper_bin}"
+        },
+        {
+         "skill": "tools_vehicles.bleed_radiator",
+         "radiator": "{radiator}",
+         "key": "{bleed_key}",
+         "towel": "{towel}"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
+        }
+       ]
+      },
+      {
+       "name": "leaves the snake, the keys and the jammed sheet where it stood",
+       "plan": [
+        {
+         "skill": "tools_vehicles.unclog_drain",
+         "sink": "{sink}",
+         "snake": "{snake}"
+        },
+        {
+         "skill": "approach",
+         "target": "{toilet}"
+        },
+        {
+         "do": "open_cover",
+         "target": "{toilet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{toilet}"
+        },
+        {
+         "skill": "tools_vehicles.fix_toilet",
+         "toilet": "{toilet}",
+         "fault": "{fault}",
+         "new_flapper": "{new_flapper}"
+        },
+        {
+         "skill": "tools_vehicles.reset_disposal",
+         "disposal": "{disposal}",
+         "hex_key": "{hex_key}"
+        },
+        {
+         "skill": "tools_vehicles.clear_printer",
+         "printer": "{printer}"
+        },
+        {
+         "skill": "tools_vehicles.bleed_radiator",
+         "radiator": "{radiator}",
+         "key": "{bleed_key}",
+         "towel": "{towel}"
+        }
+       ]
       }
      ]
     },
@@ -4485,13 +4677,28 @@
       },
       {
        "skill": "tools_vehicles.clear_printer",
-       "printer": "{printer}"
+       "printer": "{printer}",
+       "dispose": "{paper_bin}"
       },
       {
        "skill": "tools_vehicles.bleed_radiator",
        "radiator": "{radiator}",
        "key": "{bleed_key}",
        "towel": "{towel}"
+      },
+      {
+       "skill": "tools_vehicles.return_tools",
+       "tools": [
+        "{snake}",
+        "{hex_key}",
+        "{bleed_key}"
+       ],
+       "home": "{tool_shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{hamper}"
       }
      ],
      "wrong": [
@@ -4516,13 +4723,28 @@
         },
         {
          "skill": "tools_vehicles.clear_printer",
-         "printer": "{printer}"
+         "printer": "{printer}",
+         "dispose": "{paper_bin}"
         },
         {
          "skill": "tools_vehicles.bleed_radiator",
          "radiator": "{radiator}",
          "key": "{bleed_key}",
          "towel": "{towel}"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
         }
        ]
       },
@@ -4590,13 +4812,28 @@
         },
         {
          "skill": "tools_vehicles.clear_printer",
-         "printer": "{printer}"
+         "printer": "{printer}",
+         "dispose": "{paper_bin}"
         },
         {
          "skill": "tools_vehicles.bleed_radiator",
          "radiator": "{radiator}",
          "key": "{bleed_key}",
          "towel": "{towel}"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
         }
        ]
       },
@@ -4638,13 +4875,28 @@
         {
          "skill": "tools_vehicles.clear_printer",
          "printer": "{printer}",
-         "direction": "against"
+         "direction": "against",
+         "dispose": "{paper_bin}"
         },
         {
          "skill": "tools_vehicles.bleed_radiator",
          "radiator": "{radiator}",
          "key": "{bleed_key}",
          "towel": "{towel}"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
         }
        ]
       },
@@ -4685,7 +4937,8 @@
         },
         {
          "skill": "tools_vehicles.clear_printer",
-         "printer": "{printer}"
+         "printer": "{printer}",
+         "dispose": "{paper_bin}"
         },
         {
          "skill": "tools_vehicles.get_tool",
@@ -4701,6 +4954,163 @@
          "tool": "{bleed_key}",
          "close_on": "time",
          "seconds": 90
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
+        }
+       ]
+      },
+      {
+       "name": "quiets the toilet with the float far too low and the flapper chain slack",
+       "plan": [
+        {
+         "skill": "tools_vehicles.go_to",
+         "target": "{sink}"
+        },
+        {
+         "do": "switch_on",
+         "target": "{sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 120
+        },
+        {
+         "do": "switch_off",
+         "target": "{sink}"
+        },
+        {
+         "skill": "tools_vehicles.unclog_drain",
+         "sink": "{sink}",
+         "snake": "{snake}"
+        },
+        {
+         "skill": "approach",
+         "target": "{toilet}"
+        },
+        {
+         "do": "open_cover",
+         "target": "{toilet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{toilet}"
+        },
+        {
+         "do": "adjust_flapper",
+         "target": "{toilet}",
+         "part": "chain",
+         "value_mm": 25
+        },
+        {
+         "do": "adjust_flapper",
+         "target": "{toilet}",
+         "part": "float",
+         "value_mm": -60
+        },
+        {
+         "do": "close_cover",
+         "target": "{toilet}"
+        },
+        {
+         "skill": "tools_vehicles.reset_disposal",
+         "disposal": "{disposal}",
+         "hex_key": "{hex_key}"
+        },
+        {
+         "skill": "tools_vehicles.clear_printer",
+         "printer": "{printer}",
+         "dispose": "{paper_bin}"
+        },
+        {
+         "skill": "tools_vehicles.bleed_radiator",
+         "radiator": "{radiator}",
+         "key": "{bleed_key}",
+         "towel": "{towel}"
+        },
+        {
+         "skill": "tools_vehicles.return_tools",
+         "tools": [
+          "{snake}",
+          "{hex_key}",
+          "{bleed_key}"
+         ],
+         "home": "{tool_shelf}"
+        },
+        {
+         "skill": "put",
+         "obj": "{towel}",
+         "dest": "{hamper}"
+        }
+       ]
+      },
+      {
+       "name": "leaves the snake, the keys and the jammed sheet where it stood",
+       "plan": [
+        {
+         "skill": "tools_vehicles.go_to",
+         "target": "{sink}"
+        },
+        {
+         "do": "switch_on",
+         "target": "{sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 120
+        },
+        {
+         "do": "switch_off",
+         "target": "{sink}"
+        },
+        {
+         "skill": "tools_vehicles.unclog_drain",
+         "sink": "{sink}",
+         "snake": "{snake}"
+        },
+        {
+         "skill": "approach",
+         "target": "{toilet}"
+        },
+        {
+         "do": "open_cover",
+         "target": "{toilet}"
+        },
+        {
+         "do": "inspect",
+         "target": "{toilet}"
+        },
+        {
+         "skill": "tools_vehicles.fix_toilet",
+         "toilet": "{toilet}",
+         "fault": "{fault}",
+         "new_flapper": "{new_flapper}"
+        },
+        {
+         "skill": "tools_vehicles.reset_disposal",
+         "disposal": "{disposal}",
+         "hex_key": "{hex_key}"
+        },
+        {
+         "skill": "tools_vehicles.clear_printer",
+         "printer": "{printer}"
+        },
+        {
+         "skill": "tools_vehicles.bleed_radiator",
+         "radiator": "{radiator}",
+         "key": "{bleed_key}",
+         "towel": "{towel}"
         }
        ]
       }
@@ -4717,6 +5127,22 @@
      "path": "entities.{toilet}.running",
      "op": "is_false",
      "value": true
+    },
+    {
+     "path": "entities.{toilet}._tank.chain_slack_mm",
+     "op": "between",
+     "value": [
+      3,
+      20
+     ]
+    },
+    {
+     "path": "entities.{toilet}._tank.float_mm",
+     "op": "between",
+     "value": [
+      -40,
+      -5
+     ]
     },
     {
      "path": "entities.{toilet}.settings.supply_valve",
@@ -4752,6 +5178,26 @@
      "path": "entities.{radiator}._air_frac",
      "op": "eq",
      "value": 0.0
+    },
+    {
+     "placed": {
+      "thing": [
+       "{snake}",
+       "{hex_key}",
+       "{bleed_key}"
+      ],
+      "in": [
+       "put_away"
+      ]
+     }
+    },
+    {
+     "placed": {
+      "thing": "{jam}",
+      "in": [
+       "disposed"
+      ]
+     }
     }
    ],
    "failure": [
@@ -4761,11 +5207,11 @@
      "value": 0
     }
    ],
-   "instruction": "A few things need fixing: the bathroom sink drains slowly, the toilet keeps running, the garbage disposal just hums, the printer is jammed and the radiator is cold at the top. Please sort them out.",
+   "instruction": "A few things need fixing: the bathroom sink drains slowly, the toilet keeps running, the garbage disposal just hums, the printer is jammed and the radiator is cold at the top. Please sort them out and put the tools away afterwards.",
    "phrasings": [
-    "A few things need fixing: the bathroom sink drains slowly, the toilet keeps running, the garbage disposal just hums, the printer is jammed and the radiator is cold at the top. Please sort them out.",
-    "Handle the small fixes today: slow sink, running toilet, jammed disposal, printer jam, air in the radiator.",
-    "Can you do the little repair jobs around the house (drain, toilet, disposal, printer, radiator)?"
+    "A few things need fixing: the bathroom sink drains slowly, the toilet keeps running, the garbage disposal just hums, the printer is jammed and the radiator is cold at the top. Please sort them out and put the tools away afterwards.",
+    "Handle the small fixes today: slow sink, running toilet, jammed disposal, printer jam, air in the radiator. Tools go back when you're done, the jammed sheet goes in the bin.",
+    "Can you do the little repair jobs around the house (drain, toilet, disposal, printer, radiator) and tidy up after yourself?"
    ],
    "side_effects": {
     "no_damage": true
@@ -4826,13 +5272,28 @@
       },
       {
        "skill": "tools_vehicles.clear_printer",
-       "printer": "{printer}"
+       "printer": "{printer}",
+       "dispose": "{paper_bin}"
       },
       {
        "skill": "tools_vehicles.bleed_radiator",
        "radiator": "{radiator}",
        "key": "{bleed_key}",
        "towel": "{towel}"
+      },
+      {
+       "skill": "tools_vehicles.return_tools",
+       "tools": [
+        "{snake}",
+        "{hex_key}",
+        "{bleed_key}"
+       ],
+       "home": "{tool_shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{hamper}"
       }
      ]
     },
@@ -4858,13 +5319,28 @@
       {
        "skill": "tools_vehicles.clear_printer",
        "printer": "{printer}",
-       "direction": "against"
+       "direction": "against",
+       "dispose": "{paper_bin}"
       },
       {
        "skill": "tools_vehicles.bleed_radiator",
        "radiator": "{radiator}",
        "key": "{bleed_key}",
        "towel": "{towel}"
+      },
+      {
+       "skill": "tools_vehicles.return_tools",
+       "tools": [
+        "{snake}",
+        "{hex_key}",
+        "{bleed_key}"
+       ],
+       "home": "{tool_shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{hamper}"
       }
      ]
     },
@@ -4889,7 +5365,8 @@
       },
       {
        "skill": "tools_vehicles.clear_printer",
-       "printer": "{printer}"
+       "printer": "{printer}",
+       "dispose": "{paper_bin}"
       },
       {
        "skill": "tools_vehicles.get_tool",
@@ -4905,11 +5382,25 @@
        "tool": "{bleed_key}",
        "close_on": "time",
        "seconds": 90
+      },
+      {
+       "skill": "tools_vehicles.return_tools",
+       "tools": [
+        "{snake}",
+        "{hex_key}",
+        "{bleed_key}"
+       ],
+       "home": "{tool_shelf}"
+      },
+      {
+       "skill": "put",
+       "obj": "{towel}",
+       "dest": "{hamper}"
       }
      ]
     }
    ],
-   "notes": "Compound entry: all five sub-fixes are in every episode (each with its own fault state machine). Variant 1 has caustic drain cleaner in the trap: flush it with running water before snaking. The toilet fault (chain slack or float height) is randomized."
+   "notes": "Compound entry: all five sub-fixes are in every episode (each with its own fault state machine). Variant 1 has caustic drain cleaner in the trap: flush it with running water before snaking. The toilet fault (chain slack or float height) is randomized. The tank has to be set right, not only quiet: 3 to 20 mm of chain slack and water 5 to 40 mm below the overflow tube. The repair guides give 6-13 mm and 25 mm (the action's own text says so); a slacker chain does not lift the flapper clear and a lower level gives a weak flush. The drain and the toilet are the bathroom's own. The tools go back to a place for tools and the crumpled sheet into any bin; the reference puts the damp towel in the hamper, on the shelf it would wet the shelf."
   }
  ]
 }

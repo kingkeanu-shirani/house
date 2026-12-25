@@ -1565,29 +1565,24 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
                       settings={"stopper": "installed"}, setting_options={"stopper": ["installed", "removed"]},
                       basin_l=8.0, drain_capacity_lpm=25.0, accepts_items=True, surface=True, surface_size_m=[0.6, 0.5],
                       _clog={"kind": clog, "amount": 0.85, "depth_m": 0.25, "chemical": bool(chemical)})
-    # the toilet and the slow sink share a bathroom with floor space for both (small apartment baths can be full)
+    # the bathroom's own toilet and sink are the faulty ones, rebuilt in place with this helper's fixture model: a second
+    # sink beside the first would leave the request open. A bathroom that lacks one gets both where there is floor space
     bath = toilet = sink = None
-    for cand in [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]:
+    baths = [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]
+    for cand in baths:
+        toilet = _refit_fixture(ctx, cand, "toilet", "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
+        sink = _refit_fixture(ctx, cand, "sink", "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
+        if sink:
+            bath = cand
+            break
+    for cand in baths if bath is None else ():
         toilet = _fixture_spot(ctx, cand, "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
-        if toilet is None:
-            continue
-        sink = _fixture_spot(ctx, cand, "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props))
-        if sink is None:
+        sink = _fixture_spot(ctx, cand, "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
+        if sink:
+            bath = cand
+            break
+        if toilet:
             del ctx.config["entities"][toilet]
-            toilet = None
-            continue
-        bath = cand
-        break
-    if bath is None:
-        # a bathroom with no floor left for two more fixtures (a 2.5 m bath with a shower stall and a washer stack, held-out
-        # seeds 12, 31, 84: review H10): its own toilet and sink become the faulty ones, rebuilt in place with this
-        # helper's fixture model, so the spec runs on every house that has a bathroom
-        for cand in [first] + [r for k in ("bathroom", "half_bath") for r in p.rooms(k) if r != first]:
-            toilet = _refit_fixture(ctx, cand, "toilet", "toilet", [0.4, 0.7, 0.8], **copy.deepcopy(toilet_props))
-            sink = _refit_fixture(ctx, cand, "sink", "bathroom sink", [0.6, 0.5, 0.85], **copy.deepcopy(sink_props)) if toilet else None
-            if toilet and sink:
-                bath = cand
-                break
     if bath is None:
         raise SpecError("No bathroom with space for the toilet and sink fixes")
     out = {"bath": bath, "kitchen": kitchen}
@@ -1624,9 +1619,14 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
         out["spoon"] = spoon
     store = _room(ctx, None, ("utility_closet", "garage", "kitchen"))
     out["store_room"] = store
-    out["snake"] = _put(ctx, store, "drain_snake")
-    out["hex_key"] = _put(ctx, store, "allen_key_quarter_in")
-    out["new_flapper"] = _put(ctx, store, "toilet_flapper", label="new 2 in flapper")
+
+    def keep(type_name, **props):
+        return _stow(ctx, store, type_name, **props) or _put(ctx, store, type_name, **props)
+
+    out["snake"] = keep("drain_snake")
+    out["tool_shelf"] = _cfg(ctx, out["snake"])["location"]
+    out["hex_key"] = keep("allen_key_quarter_in")
+    out["new_flapper"] = keep("toilet_flapper", label="new 2 in flapper")
     if radiator:
         first = _room(ctx, None, ("living_room", "bedroom"))
         rad = None
@@ -1638,11 +1638,11 @@ def small_fixes(ctx, toilet_fault="chain", clog="hair", chemical=False, disposal
         if rad is None:
             raise SpecError("No wall space for a radiator")
         out["radiator"] = rad
-        out["bleed_key"] = _put(ctx, store, "radiator_bleed_key")
+        out["bleed_key"] = keep("radiator_bleed_key")
         tt, tp = _foreign(ctx, "cotton_rag", {"label": "old towel", "absorbent": True, "category": "rag", "material": "cotton",
                                               "size_m": [0.4, 0.3, 0.01], "mass_kg": 0.2, "tool_kind": "cotton_rag"})
         tp.update(absorbent=True)
-        out["towel"] = _put(ctx, store, tt, **tp)
+        out["towel"] = keep(tt, **tp)
         ctx.config.setdefault("utilities", {})["heating_pressure_bar"] = 1.6
     if printer:
         office = _room(ctx, None, ("office", "living_room", "bedroom"))
