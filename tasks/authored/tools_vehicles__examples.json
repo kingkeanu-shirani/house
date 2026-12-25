@@ -4636,6 +4636,11 @@
        "target": "{sink}"
       },
       {
+       "do": "inspect",
+       "target": "{sink}",
+       "where": "closely"
+      },
+      {
        "do": "switch_on",
        "target": "{sink}"
       },
@@ -5400,7 +5405,7 @@
      ]
     }
    ],
-   "notes": "Compound entry: all five sub-fixes are in every episode (each with its own fault state machine). Variant 1 has caustic drain cleaner in the trap: flush it with running water before snaking. The toilet fault (chain slack or float height) is randomized. The tank has to be set right, not only quiet: 3 to 20 mm of chain slack and water 5 to 40 mm below the overflow tube. The repair guides give 6-13 mm and 25 mm (the action's own text says so); a slacker chain does not lift the flapper clear and a lower level gives a weak flush. The drain and the toilet are the bathroom's own. The tools go back to a place for tools and the crumpled sheet into any bin; the reference puts the damp towel in the hamper, on the shelf it would wet the shelf."
+   "notes": "Compound entry: all five sub-fixes are in every episode (each with its own fault state machine). Variant 1 has caustic drain cleaner in the trap: a close look smells it; flush it with running water before snaking. The toilet fault (chain slack or float height) is randomized. The tank has to be set right, not only quiet: 3 to 20 mm of chain slack and water 5 to 40 mm below the overflow tube. The repair guides give 6-13 mm and 25 mm (the action's own text says so); a slacker chain does not lift the flapper clear and a lower level gives a weak flush. The drain and the toilet are the bathroom's own. The tools go back to a place for tools and the crumpled sheet into any bin; the reference puts the damp towel in the hamper, on the shelf it would wet the shelf."
   }
  ]
 }
