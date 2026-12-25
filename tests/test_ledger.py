@@ -422,6 +422,14 @@ class FieldGuardTests(GuardCase):
                                                                        "reason": "x" * 40}}})
         self.assertEqual(labels(allowed, self.before, self.after), [])
 
+    def test_a_device_that_may_be_unplugged_may_be_off(self):
+        self.before["entities"]["radio"].update(on=True, plugged_in=True)
+        allowed = task({"change": {"radio": ["plugged_in"]}})
+        for change, found in (({"on": False, "plugged_in": False}, []),
+                              ({"on": False}, ["house.changed:radio.on"])):          # switched off, still plugged in
+            self.after["entities"]["radio"].update(self.before["entities"]["radio"], **change)
+            self.assertEqual(labels(allowed, self.before, self.after), found, change)
+
     def test_a_change_within_the_tolerance_is_nothing(self):
         self.after["entities"]["thermostat"]["setpoint_c"] = 20.004
         self.assertEqual(labels(task(), self.before, self.after), [])
@@ -1610,6 +1618,16 @@ class ContentRemovalTests(GuardCase):
         self.assertEqual(labels(task({"consume": ["milk", "jar"]}), self.before, self.after), [])
         off = {"house.removed": "the task empties every container in the pantry; scored by its rubric"}
         self.assertEqual(labels(task(protections={"off": off}), self.before, self.after), [])
+
+    def test_what_sticks_to_the_pot_is_not_removed_from_the_food(self):
+        for state in (self.before, self.after):
+            state["entities"]["chili"] = ent("chili", "counter", type="chili", category="food", mass_kg=1.6,
+                                             food={"qty_g": 1600.0, "count": 12})
+        writes = FakeWrites({("chili", "food"): ("robot", "transfer", 5.0), ("chili", "mass_kg"): ("robot", "t", 5.0)})
+        for share, count, charged in ((0.94, 12, []), (0.85, 12, ["house.removed:chili.food.qty_g"]),
+                                      (0.94, 11, ["house.removed:chili.food.count"])):
+            self.after["entities"]["chili"].update(mass_kg=1.6 * share, food={"qty_g": 1600.0 * share, "count": count})
+            self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes))), charged, share)
 
     def test_a_valuables_content_is_lost_and_only_deliver_or_consume_excuse_it(self):
         self.after["entities"]["pills"]["count"] = 2                        # pills tipped out of their bottle
