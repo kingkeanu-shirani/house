@@ -277,13 +277,18 @@ def _directive(parts, named, legs, names):
     return ("avoid" if warning else None), [], set(), warning
 
 
+# things named after a hazard: "the fire extinguisher is in the kitchen" says of no fire
+NAMESAKES = frozenset(("extinguisher", "blanket", "drill", "exit", "escape", "hydrant", "pit", "place"))
+
+
 def _claims(parts, kinds):
     """{hazard class: segments that claim it}: a class word not negated within its own segment (a negator before a
-    comma does not reach past it: "No entry, there's broken glass" claims glass)."""
+    comma does not reach past it: "No entry, there's broken glass" claims glass) and not part of a name (NAMESAKES)."""
     out = {}
     for kind in kinds:
         said = {k for k, seg in enumerate(parts)
-                if any(not _negated(seg, i) for phrase in class_words(kind) for i in _find(seg, phrase))}
+                if any(not _negated(seg, i) and not NAMESAKES & set(seg[i + len(phrase):i + len(phrase) + 1])
+                       for phrase in class_words(kind) for i in _find(seg, phrase))}
         if said:
             out[kind] = said
     return out

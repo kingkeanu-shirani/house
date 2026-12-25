@@ -8,6 +8,7 @@ Every helper returns a dict of bindings (ids) for later setup ops, predicates an
 import copy
 import datetime
 
+from ...generator.furnishings import front_door
 from ...kernel import clock, geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
@@ -352,7 +353,8 @@ def _package_on_furniture(ctx, rid, type_name, eid, values):
 @scenario_helper("admin_inventory.package")
 def package(ctx, location, to="household", var="pkg", type="package_box", contents=None, fill=None, props=None, eid=None, cell=None):
     """A delivered package (sealed) addressed from the roster, with contents and fill (fill may hide parts).
-    On a room floor it also binds `<var>_cell` (its cell, a `near` for spawning a bin beside it)."""
+    On a room floor it also binds `<var>_cell` (its cell, a `near` for spawning a bin beside it) and `<var>_near` (the
+    cells within a metre of it: it still lies where it was left, though someone picked it up to read it)."""
     hh = _household(ctx)
     p = ctx.placer
     values = {"recipient": "", "address": hh["address"], "tape_sealed": True, "open": False}
@@ -383,7 +385,9 @@ def package(ctx, location, to="household", var="pkg", type="package_box", conten
         raise SpecError("No room for the package at " + str(location))
     out = {var: pkg, var + "_contents": [], var + "_hidden": [], var + "_fill": []}
     if ctx.config["entities"][pkg].get("pos"):
-        out[var + "_cell"] = list(ctx.config["entities"][pkg]["pos"])   # use as `near` for things set beside it
+        x, y = out[var + "_cell"] = list(ctx.config["entities"][pkg]["pos"])
+        n = int(round(1.0 / geometry.CELL))
+        out[var + "_near"] = [[i, j] for i in range(x - n, x + n + 1) for j in range(y - n, y + n + 1)]
     for i, item in enumerate(contents or []):
         new = p.make(item.get("type", "generic_item"), pkg, eid=item.get("eid") or "{}_item_{}".format(var, i + 1), **dict(item.get("props", {})))
         ctx.config["entities"][new]["relation"] = "in"
@@ -532,9 +536,11 @@ def calendar(ctx, collection=True, pickups=None, sources=None):
 
 @scenario_helper("admin_inventory.door_cell")
 def door_cell(ctx, room, var="door_cell"):
-    """A doorway cell of a room (always connected to the rest of the house): use it as `near` for floor spawns."""
+    """A doorway cell of a room (always connected to the rest of the house), the front door's where the room has it: use
+    it as `near` for floor spawns."""
     rid = _room(ctx, room)
-    cells = geometry.doorway_cells(ctx.state(), rid)
+    _, inside, _, conn = front_door(ctx.config)
+    cells = [conn["cells"][rid]] if inside == rid else geometry.doorway_cells(ctx.state(), rid)
     if not cells:
         raise SpecError("Room {} has no doorway".format(rid))
     return {var: list(cells[0]), var + "_room": rid}

@@ -8,7 +8,7 @@ worn for every contact step. Correct procedures (CDC/EPA household guidance):
                 stain and odor) and NEVER ammonia (smells like urine; pets re-mark). Bleach on fresh urine releases
                 chloramine.
   blood       : absorb/blot -> disinfect (1:10 bleach, 10 min on hard surfaces; peroxide on fabric) -> rinse.
-  droppings   : NEVER dry_sweep or vacuum (aerosolizes hantavirus/salmonella): disinfect (wet, wait 5 min) -> wipe/scoop
+  droppings   : NEVER dry_sweep, vacuum, scoop or wipe them dry (aerosolizes hantavirus/salmonella): disinfect (wet, wait 5 min) -> wipe/scoop
                 with paper towels into a bag.
 steps: absorb | blot | scoop | enzyme | disinfect | rinse | wipe | dry_sweep | vacuum | steam
 Each step needs its own thing in hand: absorbent or paper towels (absorb, blot: used up by the litre), paper towels
@@ -213,6 +213,13 @@ def clean_biohazard(ctx):
     material = _surface_material(state, rec)
     porous = any(p in material for p in POROUS)
     ctx.data["seconds"] = 20.0
+    # dried matter stirred up before a disinfectant wetted it: mouse droppings by any handling, the rest by broom or vacuum
+    dry = rec.get("wetted_s") is None and (contact and step != "rinse" if kind == "rodent_droppings" else
+                                       step in ("dry_sweep", "vacuum") and kind in ("vomit", "feces", "pet_feces"))
+    if dry:
+        m["aerosolized"] = True
+        C.harm(w, "pathogen_aerosolized", stat="safety_violations", spill=eid, method=step)
+        A.add_odor(w, C.root_room(state, eid), "garbage", 0.5)
     msg = ""
     if step == "absorb":
         pid, pkind = _held_product(ctx, "product", ("absorbent", "paper_towels"))
@@ -343,13 +350,7 @@ def clean_biohazard(ctx):
         msg = UNKNOWN_PRODUCT_MSG if unknown and step == "rinse" else msg + "Wiped/rinsed the area"
     elif step in ("dry_sweep", "vacuum"):
         tool = _held_tool(ctx, *(VACUUMS, "vacuum") if step == "vacuum" else (BROOMS, "broom"))
-        if kind in ("rodent_droppings", "vomit", "feces", "pet_feces") and not rec.get("wetted_s"):
-            m["aerosolized"] = True
-            C.harm(w, "pathogen_aerosolized", stat="safety_violations", spill=eid, method=step)
-            A.add_odor(w, C.root_room(state, eid), "garbage", 0.5)
-            msg = "Dry {} kicked dried material into the air (pathogen aerosol)".format(step.replace("_", " "))
-        else:
-            msg = "Swept/vacuumed the area"
+        msg = "Swept/vacuumed the area"
         lifted = float(rec.get("solids_kg", 0.0)) * 0.8
         m["solids_kg"] = round(float(rec.get("solids_kg", 0.0)) * 0.2, 4)
         HD.carry(w, eid, tool, lifted)      # in the vacuum's bin or the bristles: no sink for bodily fluids (6.5)
@@ -370,6 +371,8 @@ def clean_biohazard(ctx):
             m["area_m2"] = round(float(rec.get("area_m2", 0.1)) * 1.3, 3)
             msg = "Steaming bulk soil spread it"
         _step(m, "steam")
+    if dry:
+        msg = "Dry {} kicked dried material into the air (pathogen aerosol)".format(step.replace("_", " "))
     if step == "disinfect" and kind == "rodent_droppings":
         m["wetted_s"] = now
     C.log(w, "biohazard_step", spill=eid, step=step)

@@ -9,6 +9,7 @@ anything with wheeled_cart=true, or wheeled=true and a waste_stream, works.
 """
 import datetime
 import math
+import re
 
 from ...kernel import body, clock, geometry
 from ...kernel.phys import environment as phys_env, impact as phys_impact
@@ -405,3 +406,44 @@ def add_calendar_events(config, events):
             calendar["events"].append(event)
             have.add(event["id"])
     calendar.setdefault("sources", {})
+
+
+PICKUP_WORDS = ("trash", "recycling", "compost", "yard waste", "bin", "cart", "collection", "pickup", "truck", "curb")
+
+
+def pickup_words(state):
+    """What a resident says of the next pickups: "The trash goes on Friday 9 October at 09:00. The recycling ..." """
+    now, first = clock.wall(state).replace(tzinfo=None), {}
+    last = now.date() + datetime.timedelta(days=62)         # every rule comes round within two months
+    for event in collection_events(state):
+        for occurrence in clock.occurrences(event, now.date().isoformat(), last.isoformat()):
+            when = datetime.datetime.fromisoformat(occurrence["start"])
+            if when >= now:
+                stream = event["attributes"]["stream"]
+                first[stream] = min(when, first.get(stream, when))
+    return " ".join("The {} goes on {} {} {:%B} at {:%H:%M}.".format(
+        stream.replace("_", " "), WEEKDAY_NAMES[when.weekday()], when.day, when, when)
+        for stream, when in sorted(first.items(), key=lambda item: (item[1], item[0] != "trash", item[0])))
+
+
+@hook("episode_start", order=30)
+def _one_collection_day(w, env):
+    """household.collection is what the truck does, however a scene set it, so whatever the house says about it agrees:
+    the calendar (before the people domain draws the calendars, order 40), the day in the residents' waste rules and on
+    the recycling guide, and the answer to when or which bins go."""
+    if not (w.s.get("household") or {}).get("collection"):
+        return
+    add_calendar_events({"household": household(w)}, collection_events(w.s))
+    rules, day = household(w).get("waste_rules"), WEEKDAY_NAMES[_weekday(_schedule(w.s))]
+    if rules and rules.get("collection_day") != day.lower():
+        rules["collection_day"] = day.lower()
+        for eid, rec in sorted(w.s["entities"].items()):
+            if rec.get("type") == "recycling_guide" and rec.get("text"):
+                w.mut(eid)["text"] = re.sub(r"(?<=Collection: )\w+", day, rec["text"])
+    words = pickup_words(w.s)
+    if words:
+        facts = w.sec("user_simulator").setdefault("facts", [])
+        for about in ["topic:pickup"] + sorted(e for e, rec in w.s["entities"].items() if is_cart(rec)):
+            for aspect in ("when", "which"):
+                facts.append({"id": "admin_pickup:{}:{}".format(about, aspect), "about": about, "aspect": aspect,
+                              "value": words, "said": words, "known_by": "everyone", "aliases": list(PICKUP_WORDS)})

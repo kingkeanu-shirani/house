@@ -178,13 +178,15 @@ def _passes_drain(rec):
 
 
 def lost_place(state, eid):
-    """Where a protected thing is lost for good although its record still exists, or None: "drain" when it lies in a
-    toilet or floor drain, or loose in a sink, tub or shower and small enough to pass the outlet (review G6: an earring
+    """Where a protected thing is lost for good although its record still exists, or None: "drain" when it went down one
+    (relation "drain", cleaning's send_down_drain), lies in a toilet or floor drain, or loose in a sink, tub or shower and small enough to pass the outlet (review G6: an earring
     tipped into the kitchen sink went "down the drain" -- cleaning's empty_into logs item_down_drain -- and nothing
     noticed); "vacuum" when it is inside a vacuum cleaner, its bin or bag."""
     entities = state["entities"]
     rec = entities.get(eid) or {}
     parent = entities.get(rec.get("location"))
+    if rec.get("relation") == "drain":
+        return "drain"
     if parent is not None and rec.get("relation", "in") == "in":
         kind = _drain_fixture(parent)
         if kind == "always" or (kind == "small" and _passes_drain(rec)):

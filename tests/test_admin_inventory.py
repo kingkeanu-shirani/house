@@ -15,6 +15,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
+from house_sim.systems.admin_inventory import products
 from house_sim.tasks.runner import PlanError, Runner
 from house_sim.tasks.setup import apply_setup
 
@@ -712,6 +713,75 @@ class InventoryTests(unittest.TestCase):
         refused(self, env, "cross_off", "shopping", item="eggs")
         self.assertIn("shopping", env.observe()["admin"]["lists"])
 
+    def test_a_list_says_what_is_still_to_be_bought_by_product(self):
+        # red team H441, H446, H467, H468, U269, U273, U283: a removed or crossed-off line is not on the list, and any
+        # sensible name of the product or of the list is
+        def lines(env):
+            return env.world.s["household"]["lists"]["shopping"]["open"]
+        env, b, r = build(SHELF, require=())
+        ok(self, env, "add_to_list", "the shopping list", item="Toilet rolls", qty=2)
+        ok(self, env, "add_to_list", "shopping", item="toilet paper 6-pack")
+        self.assertEqual(lines(env), {"toilet_paper": 3})
+        ok(self, env, "remove_from_list", "shopping list", item="toilet rolls")
+        ok(self, env, "cross_off", "Shopping", item="toilet paper 6-pack")
+        self.assertEqual(lines(env), {})
+        ok(self, env, "write_list", "shopping", items=["bin bags", {"name": "hand soap", "qty": 500, "unit": "ml"}, "milk"])
+        self.assertEqual(lines(env), {"trash_bag": 1, "hand_soap": 1, "milk": 1})
+
+    def test_one_name_for_one_product(self):
+        for product, names in {
+                "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)", "toilet paper 2-ply",
+                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper"),
+                "paper_towel": ("Paper towels", "kitchen rolls", "kitchen paper roll"),
+                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "kitchen trash bags (50 ct)", "bin liners"),
+                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash"), "soap": ("soap refill bottle",),
+                "foam_soap": ("foaming hand soap refill",),
+                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid")}.items():
+            for name in names:
+                self.assertEqual(products.split_name(name)[0], product, name)
+        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish", "dishwasher tablets"):
+            self.assertNotIn(products.split_name(name)[0], products.PRODUCTS, name)
+
+    def test_a_stock_record_says_one_number_per_product(self):
+        # red team H442, H443, U271: three guesses under three names say nothing, any one name of the product will do,
+        # parts add up, and a line for something never counted shows as that
+        def said(env):
+            return env.world.s["household"]["stock"]["paper_goods"]
+        env, b, r = build(SHELF + [{"op": "spawn", "type": "toilet_paper_roll", "in": "{shelf}", "shelf": 1, "count": 3}],
+                          require=())
+        n = msg(ok(self, env, "count", b["shelf"], what="toilet_paper_roll"))["count"]
+        ok(self, env, "record_inventory", "paper goods", item="toilet rolls", count=n)
+        self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}})
+        ok(self, env, "record_inventory", "paper_goods", item="toilet paper", count=n + 1)
+        self.assertEqual(said(env)["toilet_paper"], {"count": None, "counted": False})
+        ok(self, env, "record_inventory", "paper_goods", replace=True, entries={
+            "toilet paper (garage)": {"count": n - 1}, "toilet paper": {"count": 1, "location": b["shelf"]}, "napkins": {"count": 500},
+            "toilet paper pack": {"count": 1}, "tissues": {"count": 0}})
+        # on the shelf it counted stand one pack and a box of tissues, and no napkins
+        self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}, "napkin": {"count": 500, "counted": False},
+                                     "toilet_paper_pack": {"count": 1, "counted": True}, "tissue": {"count": 0, "counted": False}})
+
+    def test_a_stock_line_is_known_when_the_robot_looked(self):
+        from house_sim.systems.admin_inventory.products import stock
+        there = ["toilet paper 12-pack"] + ["toilet paper roll"] * 15 + ["tissue box"]
+        for item, line, seen, known in (
+                ("toilet paper 12-pack", {"count": 1}, there, True),
+                ("toilet paper 12-pack", {"count": 2}, there, False),
+                ("facial tissues", {"count": 1}, there, True), ("facial tissues", {"count": 0}, there, False),
+                ("napkins", {"count": 0}, there, True), ("napkins", {"count": 0}, None, False),
+                ("napkins", {"count": 2}, there, False), ("napkins", {"flags": ["low"]}, there, False)):
+            said = list(stock({"line": dict(line, name=item)}, {}, seen).values())
+            self.assertEqual([s["counted"] for s in said], [known], (item, line, seen is None))
+        env, b, r = build(SHELF + [{"op": "spawn", "type": "toilet_paper_roll", "in": "{shelf}", "shelf": 1, "count": 3}],
+                          require=())
+        for look, known in ((False, False), (True, True)):          # a guess, then the same after a look at the shelf
+            if look:
+                r.skill("approach", target=b["shelf"])
+                ok(self, env, "inspect", b["shelf"])
+            ok(self, env, "record_inventory", "paper_goods", item="toilet rolls", count=3)
+            said = env.world.s["household"]["stock"]["paper_goods"]["toilet_paper"]
+            self.assertEqual(said, {"count": 3, "counted": known})
+
     def test_paper_list_needs_a_pen_and_orders_need_approval(self):
         env, b, r = build(SHELF + [{"op": "set_path", "path": "household.lists", "value":
                                     {"pantry": {"medium": "paper", "location": "{shelf}", "items": {}, "history": []}}}], require=())
@@ -769,6 +839,17 @@ class RestockTests(unittest.TestCase):
         self.assertAlmostEqual(pump["liquid_l"], 0.05 + 0.28 * 0.995, places=2)
         self.assertFalse(pump.get("product_mismatch"))
         self.assertEqual(env.world.s["stats"]["spills"], 0)
+
+    def test_dribbles_beside_the_neck_add_up_to_a_spill(self):
+        # red team H444: 40 ml pours without a funnel lose 4.8 ml each, under the 5 ml that count
+        for funnel, spills in ((False, 1), (True, 0)):
+            env, b, r = self._soap()
+            r.skill("fetch", obj=b["refill"])
+            ok(self, env, "open", b["refill"])
+            ok(self, env, "open", b["pump"])
+            for _ in range(3):
+                ok(self, env, "refill", b["pump"], source=b["refill"], amount_l=0.04, **({"funnel": b["funnel"]} if funnel else {}))
+            self.assertEqual(env.world.s["stats"]["spills"], spills)
 
     def test_refill_without_funnel_spills_and_wrong_product_contaminates(self):
         env, b, r = self._soap()
@@ -2564,6 +2645,67 @@ class Tier1AdoptionTests(unittest.TestCase):
         self.assertEqual((pickup["kind"], pickup["title"], pickup["start"]), ("carrier_pickup", "UPS pickup", "2026-10-09T15:00"))
         self.assertEqual(b["pickup_1_s"], 18000.0)                      # 10:00 -> 15:00: the carrier comes then
 
+    def test_parcels_are_dropped_at_the_front_door_not_at_a_closet(self):
+        for seed in (1, 2, 41):         # houses whose closet doorway comes first in connection order
+            env, b, r = build([{"op": "helper", "name": "admin_inventory.door_cell", "args": {"room": "entryway", "var": "front"}},
+                               {"op": "helper", "name": "admin_inventory.package",
+                                "args": {"location": "{front_room}", "to": "neighbor", "cell": "{front}"}}],
+                              require=("entryway",), seed=seed, gen=2)
+            rooms = env.world.s["rooms"]
+            beyond = [rooms[r] for c in env.world.s["connections"].values() for r in c["rooms"]
+                      if c["cells"].get(b["front_room"]) == b["front"] and r != b["front_room"]]
+            self.assertTrue(beyond and all(r.get("outdoor") or r.get("shared") for r in beyond), beyond)
+            self.assertIn(ent(env, b["pkg"])["pos"], b["pkg_near"])
+            self.assertEqual(len(b["pkg_near"]), 25)        # a metre each way
+
+    def test_a_storage_label_fits_when_it_names_what_is_inside_and_nothing_else(self):
+        from house_sim.systems.admin_inventory.products import names_contents
+        batteries, bulbs = ("AA battery pack", "battery"), ("LED light bulb", "light_bulb")
+        cord = ("extension cord", "extension_cord")
+        for thing, right, wrong in (
+                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs"),
+                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "")),
+                (bulbs, ("Bulbs", "Lightbulbs", "LED light bulbs", "Light Bulbs - LED"), ("Lights", "Christmas ornaments")),
+                (cord, ("Extension cords", "Cords", "Extension leads"), ("Phone cords", "Power strips"))):
+            for text, fits in [(t, True) for t in right] + [(t, False) for t in wrong]:
+                self.assertEqual(names_contents([text], [thing]), fits, text)
+        self.assertTrue(names_contents(["Bulbs and batteries"], [batteries, bulbs]))
+        self.assertFalse(names_contents(["Bulbs"], [batteries, bulbs]))
+        env, b, r = build(SHELF + [{"op": "spawn", "var": "bin", "type": "storage_bin", "in": "{shelf}", "shelf": 1},
+                                   {"op": "spawn", "type": "generic_item", "in": "{bin}", "count": 2,
+                                    "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02]}},
+                                   {"op": "spawn", "var": "maker", "type": "label_maker", "in": "{shelf}", "shelf": 1}], require=())
+        r.skill("fetch", obj=b["maker"])
+        r.skill("approach", target=b["bin"])
+        fits = lambda: ent(env, b["bin"])["label_fits"]
+        ok(self, env, "label", b["bin"], text="Ornaments", face="front")
+        self.assertFalse(fits())
+        ok(self, env, "label", b["bin"], text="AA batteries", face="front")
+        self.assertFalse(fits())                    # the wrong one is still on it
+        ok(self, env, "label", b["bin"], text="AA batteries", face="front", replace=True)
+        ok(self, env, "label", b["bin"], text="Batteries", face="lid")
+        self.assertTrue(fits())
+        self.assertNotIn("label_fits", msg(ok(self, env, "inspect", b["bin"])))
+
+    def test_whatever_the_house_says_of_the_pickup_agrees_with_the_truck(self):
+        """The schedule set on its own (no carts helper, no calendar op): a resident says which bins go and when, under
+        any name of them, and the day in the waste rules is the truck's."""
+        for weeks, day in (("odd_weeks", "9 October"), ("even_weeks", "16 October")):
+            schedule = {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": weeks}}
+            env, b, r = build([{"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage"}},
+                               {"op": "household", "collection": schedule},
+                               {"op": "person", "id": "resident_1", "room": "garage_1"}],
+                              require=("garage",), start="2026-10-09T08:00:00", gen=2)
+            self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
+            for eid, rec in env.world.s["entities"].items():
+                if rec.get("type") == "recycling_guide":
+                    self.assertIn("Collection: Friday.", rec["text"])
+            for aspect, about in (("which", "bins"), ("when", "recycling"), ("when", "garbage day"), ("when", b["cart_recycling"]),
+                                  ("when", "collection")):
+                said = msg(ok(self, env, "ask", "resident_1", aspect=aspect, about=about))["said"]
+                self.assertEqual(said, "The trash goes on Friday 9 October at 09:00. "
+                                       "The recycling goes on Friday {} at 09:00.".format(day), (aspect, about))
+
     def test_collection_keeps_wall_clock_time(self):
         """A generation-2 clock with daylight saving time: the 09:00 pickup is 09:00 on the wall (08:00 standard)."""
         from house_sim.systems.admin_inventory.curb import curb_room
@@ -2725,6 +2867,8 @@ class StabiliseTests(unittest.TestCase):
         env, b, r = build(sink, require=())
         r.skill("put", obj=b["earring"], dest=b["sink"], relation="in")
         self.assertEqual(ent(env, b["earring"])["location"], b["sink"])
+        self.assertIn("admin_inventory.protected_items:lost:" + b["earring"], admin_failures(env))
+        env.world.mut(b["earring"])["relation"] = "drain"       # tipped out with the dust, it went down (red team H75, H76)
         self.assertIn("admin_inventory.protected_items:lost:" + b["earring"], admin_failures(env))
         # a resident's offscreen move into the same sink is exogenous: it never fails the robot's task
         env, b, r = build(sink + [{"op": "event", "at_s": 5, "effect": "admin_relocate",

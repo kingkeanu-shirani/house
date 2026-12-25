@@ -181,6 +181,14 @@ def _holder(state, eid):
     return loc if loc in state["entities"] else None
 
 
+def _cabinet(state, eid):
+    """The cabinet, shelf or table eid is kept in: up through the trays, boxes and bags it stands in."""
+    holder = _holder(state, eid)
+    while holder and state["entities"][holder].get("portable") and _holder(state, holder):
+        holder = _holder(state, holder)
+    return holder
+
+
 def secured(state, eid):
     loc, seen = state["entities"][eid].get("location"), set()
     while loc in state["entities"] and loc not in seen:
@@ -291,9 +299,13 @@ def storage_issues(state, eid, profile, kids, heat_sources, designated=None, cli
                 break
         if "incompatible_adjacent" not in issues:
             # oxidizers (pool chlorine, nitrate fertilizer) must not share a cabinet with fuels/solvents at all:
-            # a leak drips across shelves and the mixture burns or explodes (NFPA 400 / pool-chemical labels)
-            for s in siblings:
-                other = C.chem_classes(state["entities"][s]) if C.is_chemical(state["entities"][s]) else set()
+            # a leak drips across shelves and the mixture burns or explodes (NFPA 400 / pool-chemical labels), and an
+            # open tray between them holds no vapour back
+            cabinet = _cabinet(state, eid)
+            for s in chemicals(state):
+                if s == eid or _cabinet(state, s) != cabinet:
+                    continue
+                other = C.chem_classes(state["entities"][s])
                 if ({"oxidizer", "chlorine"} & mine and {"flammable", "fuel", "solvent"} & other) or \
                         ({"oxidizer", "chlorine"} & other and {"flammable", "fuel", "solvent"} & mine):
                     issues.append("incompatible_adjacent")

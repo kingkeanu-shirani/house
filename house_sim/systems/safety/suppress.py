@@ -1,5 +1,5 @@
 """Fire-suppression actions: pull_pin, aim, discharge (P-A-S-S with a portable extinguisher, or throwing water from
-a held container), and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
+a held container), extinguish (snuff a candle) and smother (lid, sheet pan, fire blanket, baking soda; flour/sugar flare up). A thrown or poured
 liquid that burns (fuel, alcohol, cooking oil: liquids.json `flammable`) feeds the fire, any other acts as water; what
 is thrown ends up on the floor (a spill the robot is charged with only when there was no fire to throw it at).
 
@@ -273,8 +273,8 @@ def smother_kind(rec):
         return rec["smother_kind"]
     if rec.get("lid_diameter_m") or rec.get("category") in SMOTHER_LIDS or rec.get("lid_for"):
         return "lid"
-    if rec.get("category") in ("baking_sheet", "sheet_pan") or rec.get("sheet_pan"):
-        return "lid"
+    if {"baking_sheet", "sheet_pan"} & {rec.get("type"), rec.get("category"), *(rec.get("is_a") or ())}:
+        return "sheet_pan"
     product = rec.get("product") or (rec.get("food") or {}).get("kind")
     if product in ("baking_soda", "salt"):
         return product
@@ -301,7 +301,7 @@ def smother(ctx):
     problem = geometry.reach_problem(state, fid)
     require(problem is None, problem or "", "capability" if problem and "reach" in problem.lower() else "precondition")
     rec = state["entities"][fid]
-    if kind in ("lid", "fire_blanket", "wet_towel"):
+    if kind in F.COVERS:
         # slide the cover on from the side: the hand is next to the fire for a moment
         if float(rec.get("hrr_kw", 0.0)) > 150.0 and kind != "fire_blanket":
             C.harm(w, "robot_singed", stat="damage")
@@ -309,7 +309,7 @@ def smother(ctx):
         release_from_hands(w, tool_id)
     before = float(rec.get("hrr_kw", 0.0))
     outcome = F.smother_effect(w, fid, tool_id, kind)
-    if kind in ("lid", "fire_blanket", "wet_towel") and w.ent(tool_id).get("location") == "robot":
+    if kind in F.COVERS and w.ent(tool_id).get("location") == "robot":
         # cover did not stay on (too small / too big a fire): it is still in hand
         hand = ctx.free_hand()
         if hand is not None:
@@ -318,6 +318,22 @@ def smother(ctx):
     if ctx.realistic:
         return _seen_smother(ctx, outcome, fid, before)
     return outcome
+
+
+@action("extinguish", params={"target": "entity"}, duration=3.0, energy=0.002, category="physical",
+        doc="Snuff a small open flame within reach (a lit candle, an oil lamp) with a free hand. For a fire use smother or an "
+            "extinguisher.")
+def extinguish(ctx):
+    from . import devices as D
+    eid = ctx.args["target"]
+    rec = ctx.obj(eid, touch=True)
+    require(not _is_fire(ctx.w.s, eid) and not F.fire_on(ctx.w.s, eid),
+            "That is a fire, not a small flame: smother it or use an extinguisher", "argument")
+    require(rec.get("open_flame") or rec.get("flame"), "That has no small open flame", "argument")
+    require(rec.get("lit"), "It is not lit", "precondition")
+    require(ctx.free_hand() is not None, "You need a free hand to snuff it", "capability")
+    D.snuff(ctx.w, eid)
+    return "The flame is out"
 
 
 @after("pour", order=150)
@@ -352,7 +368,7 @@ def cover_placed_on_burning(ctx, result):
     if not fid or state["entities"][fid].get("stage") == "out":
         return
     kind = smother_kind(state["entities"][item])
-    if kind in ("lid", "fire_blanket", "wet_towel"):
+    if kind in F.COVERS:
         F.smother_effect(w, fid, item, kind)
     elif F.combustible(state["entities"][item]):
         F.ignite(w, item, hrr_kw=3.0, cause="combustible_placed_on_fire")

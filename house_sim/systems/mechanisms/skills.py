@@ -399,7 +399,8 @@ def draw_curtains(r, curtain, closed=True, tieback=False, only=None):
     if closed:
         for item in _hot_sill_items(r.state, curtain):
             rec = r.state["entities"][item]
-            if rec.get("open_flame") and rec.get("lit") and "extinguish" in r.env.action_names():
+            if (rec.get("open_flame") or rec.get("flame")) and "extinguish" in r.env.action_names():
+                _approach(r, item)
                 r.do("extinguish", target=item)
             _place_away(r, item, curtain)
             _approach(r, curtain)

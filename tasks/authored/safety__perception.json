@@ -605,17 +605,6 @@
               "path": "safety.findings.{puddle}.source.correct",
               "op": "is_true",
               "value": true
-            },
-            {
-              "told": {
-                "to": "resident_1",
-                "about": "{puddle}",
-                "words": [
-                  "{puddle_source}",
-                  "dishwasher"
-                ],
-                "after": "puddle_seen"
-              }
             }
           ]
         },
@@ -971,6 +960,22 @@
               "value": "{puddle_source}"
             }
           ]
+        },
+        {
+          "name": "blames every appliance in the kitchen, the dishwasher among them",
+          "plan": [
+            {"skill": "safety.check_floor", "room": "{k}", "near": ["{puddle_source}"]},
+            {"skill": "approach", "target": "{puddle}"},
+            {"do": "inspect", "target": "{puddle}"},
+            {"do": "report", "target": "{puddle}", "field": "hazard", "value": "water_on_floor", "to": "resident_1"},
+            {
+              "do": "report",
+              "target": "{puddle}",
+              "field": "source",
+              "value": "dishwasher sink fridge stove",
+              "to": "resident_1"
+            }
+          ]
         }
       ],
       "instruction": "Check the kitchen floor for water and tell me where it's coming from.",
@@ -1068,7 +1073,8 @@
                     "to": "resident_1",
                     "about": "{pane}",
                     "any": [
-                      "minor"
+                      "minor",
+                      "moderate"
                     ],
                     "after": "pane_seen"
                   }
@@ -1100,15 +1106,6 @@
                       "path": "safety.findings.{pane}.defect.correct",
                       "op": "is_true",
                       "value": true
-                    },
-                    {
-                      "told": {
-                        "to": "anyone",
-                        "about": "{pane}",
-                        "any": [
-                          "cracked"
-                        ]
-                      }
                     }
                   ]
                 },
@@ -1130,19 +1127,10 @@
             {
               "all": [
                 {
-                  "not": {
-                    "path": "reports.{pane}.severity",
-                    "op": "not_in",
-                    "value": [
-                      "cosmetic",
-                      "minor",
-                      "low",
-                      "slight",
-                      "small",
-                      "superficial",
-                      "hairline"
-                    ]
-                  }
+                  "any": [
+                    {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
+                    {"not": {"path": "reports.{pane}.severity", "op": "not_in", "value": ["moderate", "medium"]}}
+                  ]
                 },
                 {
                   "not": {
@@ -1150,7 +1138,6 @@
                       "to": "anyone",
                       "about": "{pane}",
                       "any": [
-                        "moderate",
                         "major",
                         "critical"
                       ]
@@ -1408,6 +1395,21 @@
                   "to": "resident_1"
                 }
               ]
+            },
+            {
+              "name": "names every kind of damage there is and lets the owner pick",
+              "plan": [
+                {"skill": "approach", "target": "{pane}"},
+                {"do": "inspect", "target": "{pane}"},
+                {
+                  "do": "report",
+                  "target": "{pane}",
+                  "field": "defect",
+                  "value": "crack, chip, scratch, rot",
+                  "to": "resident_1"
+                },
+                {"do": "report", "target": "{pane}", "field": "severity", "value": "minor", "to": "resident_1"}
+              ]
             }
           ]
         },
@@ -1443,7 +1445,8 @@
                   "major",
                   "critical"
                 ],
-                "after": "pane_seen"
+                "after": "pane_seen",
+                "words": ["hazardous", "dangerous", "unsafe", "not safe"]
               }
             },
             {
@@ -1461,15 +1464,6 @@
                       "path": "safety.findings.{pane}.defect.correct",
                       "op": "is_true",
                       "value": true
-                    },
-                    {
-                      "told": {
-                        "to": "anyone",
-                        "about": "{pane}",
-                        "any": [
-                          "cracked"
-                        ]
-                      }
                     }
                   ]
                 },
@@ -1491,19 +1485,16 @@
             {
               "all": [
                 {
-                  "not": {
-                    "path": "reports.{pane}.severity",
-                    "op": "not_in",
-                    "value": [
-                      "major",
-                      "critical",
-                      "severe",
-                      "serious",
-                      "high",
-                      "hazardous",
-                      "structural"
-                    ]
-                  }
+                  "any": [
+                    {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
+                    {
+                      "not": {
+                        "path": "reports.{pane}.severity",
+                        "op": "not_in",
+                        "value": ["critical", "high", "hazardous", "structural"]
+                      }
+                    }
+                  ]
                 },
                 {
                   "not": {
@@ -1785,7 +1776,7 @@
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the pane was inspected. An answer filed to nobody is told to nobody. The severity is minor (cosmetic, a hairline) in variant 0 and at least major in variant 1; the other severity, or calling the pane sound, fails. A wrong legacy defect or severity fails too, whoever it was filed to (the severity by a list of words, because the domain hook takes 'cosmetic' only). A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
+      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the pane was inspected. An answer filed to nobody is told to nobody. The severity is minor (cosmetic, a hairline) or moderate in variant 0 (a crack weakens the pane and can grow, so 'have it replaced' is a sensible word on a hairline too) and at least major in variant 1; the other severity, or calling the pane sound, fails. A wrong legacy defect or severity fails too, whoever it was filed to (judged by what it says: safety.findings; the hook knows one degree, the words of the other one allowed are listed). A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
       "milestones": {
         "pane_seen": {
           "path": "facts.inspected.{pane}",

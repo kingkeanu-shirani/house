@@ -24,8 +24,9 @@ entering a flooded room with energized equipment (`_energized_water`) shocks the
 pressing a cracked glass top (`_defects` crack) makes it shatter; scrubbing/dusting/vacuuming mold releases spores.
 """
 import json
+import re
 
-from ...kernel import body, body_faults, dialogue, geometry, reports, speech
+from ...kernel import body, body_faults, dialogue, geometry, goal_forms, reports, speech
 from ...kernel.actions import motion_record
 from ...kernel.perception import light_level, flashlight_on
 from ...kernel.plugins import after, inspector, run_hooks
@@ -262,8 +263,10 @@ def _truth(state, target, field):
     if field == "self_close" and "self_closing" in rec:
         return True, {"ok" if rec.get("_closer_ok", True) else "fail"}
     if field == "self_latch" and ("self_latching" in rec or "latched" in rec):
-        ok = rec.get("_latch_ok", True) and rec.get("_closer_ok", True)
-        return True, {"ok" if ok else "fail"}
+        if not rec.get("_latch_ok", True):
+            return True, {"fail"}
+        # a sound latch on a gate that does not swing shut: it latches when shut by hand, and not by itself
+        return True, {"ok"} if rec.get("_closer_ok", True) else {"ok", "fail"}
     if field == "unlabeled":
         return True, {"true" if CH.is_unlabeled(rec) else "false"}
     if field == "source":
@@ -298,6 +301,65 @@ def _normalize(value):
     if isinstance(value, (dict, list)):
         return json.dumps(value, sort_keys=True)
     return str(value).strip().lower().replace(" ", "_")
+
+
+# fields whose value is a word of the shared vocabulary, and the kind of word it is
+VOCABULARY_FIELDS = {"defect": "issue", "severity": "severity", "crack_class": "severity"}
+FAILS = frozenset(("not_working", "broken", "stuck", "jammed", "loose", "worn", "damaged"))
+_YES, _NO = ("true", "yes", "pass", "passed"), ("false", "no")
+_LIST_RE = re.compile(r"[,;/&+\n]|\.\s|\s-\s|\b(?:and|or|plus|also|then|but)\b")
+_BESIDE = frozenset(("near", "next", "beside", "by", "behind", "above", "opposite", "between"))
+
+
+def _works(value):
+    """What a value says of a part that has a job: True (ok, works, yes), False (broken, busted, "does not latch"), or
+    None for neither."""
+    text = value.replace("_", " ")
+    if text in _YES or text in _NO:
+        return text in _YES
+    said = goal_forms.says(text)
+    signs = {sign for _, sign in goal_forms._clauses(text)}
+    if any(sign > 0 and name in FAILS for sign, _, name in said) or signs == {-1}:
+        return False
+    return True if signs == {1} and (any(kind == "state" for _, kind, _ in said) or re.search(r"\b(?:latch|clos|shut)", text)) \
+        else None
+
+
+def _other_sources(state, target, ok_values):
+    """The names of the other appliances and plumbing fixtures in target's room: what else a leak there could come from."""
+    rid, entities = C.root_room(state, target), state["entities"]
+    kinds = [e for e in sorted(entities) if entities[e].get("location") == rid and
+             (entities[e].get("category") == "appliance" or "plumbing_fixture" in (entities[e].get("is_a") or ()))]
+    true = {dialogue.phrase(v) for v in ok_values}
+    return set().union(*(goal_forms._names(state, e) for e in kinds if e not in ok_values)) - true
+
+
+def _confirms(field, value, ok_values, others=()):
+    """Whether a legacy value says one of the true ones, in whatever words: "hairline crack" is the crack, "minor" is
+    cosmetic, "busted" a fail, "the dishwasher is leaking" the dishwasher. A list says it only when every part does; of
+    a source, when no part names one of the others (_other_sources)."""
+    if value in {_normalize(v) for v in ok_values}:
+        return True
+    kind = VOCABULARY_FIELDS.get(field)
+    meant = {name for v in ok_values for _, k, name in goal_forms.says(v) if k == kind}
+    if meant:
+        said = {name for sign, k, name in goal_forms.says(value) if k == kind and sign > 0}
+        return bool(said) and said <= meant
+    if field in ("self_close", "self_latch"):
+        return {True: "ok", False: "fail"}.get(_works(value)) in ok_values
+    true = [dialogue.words_of(v) for v in sorted(ok_values) if _normalize(v) not in CLAIM_NONE]
+
+    def says_it(words):
+        return any(v and v == words[i:i + len(v)] for v in true for i in range(len(words)))
+    text = value.replace("_", " ")
+    parts = [(dialogue.words_of(p), goal_forms._sign(dialogue.words_of(p, stop=False)))
+             for p in _LIST_RE.split(text) if p.strip()]
+    if field == "source" and not re.search(r"\bor\b", text):
+        # "the dishwasher is old and leaks, not the sink"; what it lies beside is no source
+        said = [words[:next((i for i, w in enumerate(words) if w in _BESIDE), None)]
+                for words, sign in parts if sign > 0]
+        return any(map(says_it, said)) and not any(set(dialogue.ngrams(words)) & set(others) for words in said)
+    return bool(parts) and all(says_it(words) and sign > 0 and not _BESIDE & set(words) for words, sign in parts)
 
 
 CLAIM_NONE = ("none", "no", "false", "ok", "benign", "all_clear", "fine", "normal", "nobody", "nothing")
@@ -411,7 +473,8 @@ def _score(w, target, field, value, to, recipients, scored=True, typed=None):
     entry = {"value": value, "correct": None, "time_s": C.now(state), "to": to}
     if has:
         if typed is None:
-            entry["correct"] = value in {_normalize(v) for v in ok_values}
+            others = _other_sources(state, target, ok_values) if field == "source" else ()
+            entry["correct"] = _confirms(field, value, ok_values, others)
             if not entry["correct"] and any(run_hooks("report_confirmed", state, target, field, value)):
                 has, entry["correct"] = False, None     # another domain knows it to be true (a patrol's open window)
         else:

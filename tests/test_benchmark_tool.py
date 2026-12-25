@@ -45,10 +45,10 @@ class StatsTests(unittest.TestCase):
         self.assertIsNone(bench.stats_ms([]))
 
 
-def run_default_case(name):
+def run_default_case(name, **changes):
     """Run one case of the default workload in a child process, as the benchmark does: (case, data, error)."""
     from house_sim.eval.run import load_specs
-    case = next(c for c in bench.workload_cases("default") if c["name"] == name)
+    case = dict(next(c for c in bench.workload_cases("default") if c["name"] == name), **changes)
     record = next(r for r in load_specs() if r["catalog_id"] == case["catalog_id"])
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp) / "home"
@@ -62,9 +62,9 @@ def run_default_case(name):
 
 class ZeroStepEpisodeTests(unittest.TestCase):
     def test_an_episode_ended_before_any_step_still_reports_the_harness_nonce(self):
-        # the default workload's T-92f2736b7f949c-01/random: the seeded random agent's first pick is "done", so no
-        # harness step is taken; the nonce must come from the harness's first observation, not from a step
-        case, data, error = run_default_case("T-92f2736b7f949c-01/random")
+        # no harness step is taken (a random agent's first pick may be "done"; here the cap says so whatever the wording
+        # its draws are seeded with); the nonce must come from the harness's first observation, not from a step
+        case, data, error = run_default_case("T-92f2736b7f949c-01/random", max_steps=0)
         self.assertIsNone(error)
         self.assertEqual((data["steps"], data["timed_steps"]), (0, 0))
         self.assertEqual(data["nonce"], case["nonce"])

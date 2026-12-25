@@ -116,6 +116,7 @@
   "empty_robot_vacuum": "EFFECT",
   "evacuate": "EFFECT",
   "explain": "COMM",
+  "extinguish": "EFFECT",
   "extract": "EFFECT",
   "face": "PERCEPTION",
   "face_label": "EFFECT",

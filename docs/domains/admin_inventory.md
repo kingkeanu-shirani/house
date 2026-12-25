@@ -82,8 +82,8 @@ identify-first refusal first (`perceive.unfamiliar_first`, section 20).
 | `label` | target, text, face, kind removable/permanent/freezer/tab, replace, tool?, label_doc?, position? | label maker / pen / marker [capability]; permanent needs a permanent marker (realistic: a marker the robot has not told apart from its washable look-alike writes the label in washable ink, no refusal) | `label_text`, `label_key`, `label_face`, `label_faces`, `labels`; old label without replace = `label_conflict`; permanent on finished wood/rental = `finish_damaged` + damage; wet/frozen surface: falls off after 1 h; printed shipping label: `return_label_ok` iff RMA matches, flat face, old barcode covered | 10 s (+0.2 s/char) |
 | `face_label` | target, side? | reachable, not held | `label_facing` | 2 s |
 | `count` | target room/entity, what, by, unit units/packages, include_in_use | robot in that room | visible matches only (closed bins/occluded items unseen); multipack units through clear wrap or printed `pack_count`; reports partial (+levels, opaque = unknown), empty, in_use (installed parts), untested cells; realistic perception: the close look (look-alikes told apart, levels to 5 %, an open box's units) only for what a close look reaches from where the robot stands (section 18), the rest as the robot already knows it (`unidentified`, `unread`); an unfamiliar (novel) thing is refused as a scope (the kernel's identify-first refusal) and, inside a scope, is one thing matched by its look only (section 20); facts.admin.last_count | 1.5 + 0.4 s/item |
-| `record_inventory` | target record, item/count/location/level/flags/unit/note/expires or entries, replace | valid numbers/flags [argument] | `household.inventory[record][item_key]` | 1 + 0.5 s/entry |
-| `write_list`, `add_to_list`, `cross_off`, `remove_from_list` | target list name, item, qty, unit, brand, size, section, note, merge, bought, substitution, reason | app lists need network [resource]; paper lists need reach + pen [capability] | `household.lists[name].items[key]` {name, qty, done, bought_qty, partial, removed, ...}; merge sums qty; nothing is deleted (history kept) | 2-3 s |
+| `record_inventory` | target record, item/count/location/level/flags/unit/note/expires or entries, replace | valid numbers/flags [argument] | `household.inventory[record][item_key]`; `household.stock[record][product]` {count, counted}: one number per product under any sensible name (`products.py`), None when its lines disagree, and whether the robot had counted or seen that many (a line without a number is no count) | 1 + 0.5 s/entry |
+| `write_list`, `add_to_list`, `cross_off`, `remove_from_list` | target list name, item, qty, unit, brand, size, section, note, merge, bought, substitution, reason | app lists need network [resource]; paper lists need reach + pen [capability] | `household.lists[name].items[key]` {name, qty, done, bought_qty, partial, removed, ...}; merge sums qty; nothing is deleted (history kept); `.open[product]`: what the lines neither removed nor crossed off ask for, under any sensible name (goals read this); "the shopping list" is the list `shopping` | 2-3 s |
 | `place_order` | target item, qty, vendor? | approval `purchase:<item>` [authority], no `household.no_purchases` | simulated order in `household.orders` | 10 s |
 | `take_unit` | target counted stock / paper stack, count, hand? | open, enough units [resource], free hand | spawns the unit (sheets, napkins, liner, strip) into a hand; decrements `units_count` and the pack's `mass_kg` | 2 s |
 | `mount_roll` | target roll held, destination holder, orientation over/under | empty slot (empty core must come off first; usable roll refused) | core `install` + `roll_orientation`; wet roll `ruined` | 8 s |
@@ -564,7 +564,8 @@ File-level `field_tiers` (fields this domain writes onto any entity, names no ot
 `damp_damaged`, `ribs_rusting`, `slats_lifted`, `liquid_mix`, `mixed_products`, `cut_damage`,
 `opened_before`, `shorted`; read `label_key`, `not_collected_reason` (the collector's tag), `carrier_note`,
 `postage_cents`, `to_text`, `from_text`, `tag_text`, `pao_months`, `bag_size`, `liner_size`, `paper_size`; hidden
-`label_adhered`, `label_falls_off_s`, `labels` (the history with adhesion flags), `labeled_by_robot`, `return_label_ok`,
+`label_adhered`, `label_fits` (what every label still on it says is what is in it), `label_falls_off_s`, `labels` (the
+history with adhesion flags), `labeled_by_robot`, `return_label_ok`,
 `shipping_label_ok`, `allergen_contaminated`, `mishandled`, `product_tag`, `product_mismatch`, `refill_threshold`,
 `cold_pack_s`, `household_box` and print/shred bookkeeping (`feeds_since_load`, `jobs_created`, `jam_item`,
 `shredded_sheets`, `page_list`, `source_file`, `job_id`, `flat_size_m`, `sheet_count`). Fields shared with other domains
@@ -861,7 +862,9 @@ duplicates runs through the kernel's own function and steps aside once that law 
   (120 s, about 67 ms per quiet day) has none: an exact probe would read every exposure candidate, as the tick does.
   The digests with probes on and off are equal (test).
 * Calendar: the collection rule is on `household.calendar` (`curb.collection_events`: one weekly or two-weekly event per
-  stream with skip dates as exceptions and their shifted pickups; the `carts` helper adds them with its schedule); the
+  stream with skip dates as exceptions and their shifted pickups). However a scene sets `household.collection`, at the
+  episode start the calendar, the residents' answer to when or which bins go, and the day in the waste rules and on the
+  recycling guide are made to agree with it; the
   `admin_inventory.calendar` helper adds carrier pickups (events plus the `admin_parcel_pickup` event at that time).
 * Wall time: the collection, the mail round and this domain's today / weekday use `clock.wall` (daylight saving time on
   a model-2 clock with `"dst": true`; identical while it is off).

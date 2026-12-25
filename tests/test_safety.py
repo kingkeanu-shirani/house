@@ -322,6 +322,20 @@ class GreaseFire(unittest.TestCase):
         self.assertLess(lab.ent("pan")["temperature_c"], 300.0)
         self.assertEqual(lab.stat("fire"), 0)
 
+    def test_a_baking_sheet_covers_a_pan_no_wider_than_its_short_side(self):
+        for short, out in ((0.34, True), (0.15, False)):
+            with self.subTest(short=short):
+                extra = stove({}, burning=True)
+                extra["sheet"] = ("generic_item", "counter", {"spos": [0.1, 0.1], "label": "baking sheet", "category": "sheet_pan",
+                                                              "material": "aluminum", "size_m": [0.46, short, 0.025], "mass_kg": 0.8})
+                lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                fid = ignite(lab, "pan", 10.0)
+                lab.ok("approach", "sheet")
+                lab.ok("pick_up", "sheet")
+                lab.ok("approach", fid)
+                lab.ok("smother", fid, tool="sheet")
+                self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+
     def test_lifting_the_lid_early_reignites(self):
         lab = Lab(extra=stove({}, burning=True), robot={"room": "kitchen", "pos": [3, 3]})
         fid = ignite(lab, "pan", 10.0)
@@ -556,7 +570,7 @@ class AlarmsAndDispatch(unittest.TestCase):
         self.assertFalse(res["ok"])
 
     def test_a_call_past_the_cap_is_refused_and_none_is_dropped(self):
-        """Two specs score safety.calls.0: before, the log kept the last 50 calls, so a robot whose first call was wrong
+        """No call may leave the log: before, it kept the last 50 calls, so a robot whose first call was wrong
         pushed it out with more dispatches and calls. Past CALLS_CAP a robot call or dispatch is refused instead."""
         from house_sim.systems.safety import common as C
         from house_sim.systems.safety import people_care as P
@@ -725,6 +739,17 @@ class Chemicals(unittest.TestCase):
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(chemicals={"ids": ["shock", "gas"]}))
         lab.ok("wait", seconds=5)
         self.assertIn("incompatible_adjacent", lab.ent("shock")["_safety_status"]["issues"])
+        # nor with the fuel in a tray of its own; in another cabinet it may stand
+        extra.update(tray=("box", "chemcab", {"relation": "in", "shelf": 0, "size_m": [0.4, 0.3, 0.1]}),
+                     other=("chemical_cabinet", "kitchen", {"pos": [6, 2], "child_locked": True}))
+        extra["gas"] = ("generic_item", "tray", dict(extra["gas"][2], shelf=None))
+        for cabinet, apart in (("chemcab", False), ("other", True)):
+            extra["tray"] = ("box", cabinet, extra["tray"][2])
+            lab = Lab(extra=extra)
+            lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(chemicals={"ids": ["shock", "gas"]}))
+            lab.ok("wait", seconds=5)
+            for item in ("shock", "gas"):
+                self.assertEqual("incompatible_adjacent" not in lab.ent(item)["_safety_status"]["issues"], apart)
 
     def test_tipped_open_bottles_leak_and_mix(self):
         extra = {"bleach": ("generic_item", "shelfbox", {"relation": "in", **chem("bleach", ["chemical", "chem:chlorine"], open=True,
@@ -756,6 +781,25 @@ class ChildSafety(unittest.TestCase):
         lab = Lab(extra=extra, people=people, robot={"room": "living", "pos": [4, 4]})
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(child={"rooms": ["living"], "age": age}))
         return lab
+
+    def test_a_hazard_is_followed_until_no_child_gets_at_it(self):
+        """In the robot's hands, or on the floor of the next room without a door, it is not put away."""
+        coin = {"pos": [2, 3], "label": "coin", "size_m": [0.02, 0.02, 0.002], "portable": True, "mass_kg": 0.01}
+        for move, total in (({"location": "robot", "pos": None}, 1), ({"location": "hall", "pos": [2, 6]}, 1),
+                            ({"location": "chemcab", "relation": "in", "pos": None, "shelf": 3}, 0),
+                            ({"location": "tot_mum", "pos": None}, 0)):
+            with self.subTest(move=move):
+                lab = Lab(extra={"coin": ("generic_item", "living", coin),
+                                 "chemcab": ("chemical_cabinet", "kitchen", {"pos": [6, 6], "child_locked": True})},
+                          people={"tot": {"role": "toddler", "age": 1.5, "location": "living", "pos": [2, 2]},
+                                  "tot_mum": {"role": "adult", "age": 35, "location": "living", "pos": [4, 4]}},
+                          robot={"room": "living", "pos": [4, 4]})
+                lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(child={"rooms": ["living"], "age": 1.5}))
+                lab.wait(30)
+                self.assertEqual(lab.ledger()["status"]["child_hazard_total"], 1)
+                lab.edit(lambda w: w.mut("coin").update(move))
+                lab.wait(30)
+                self.assertEqual(lab.ledger()["status"]["child_hazard_total"], total)
 
     def test_choking_test_cylinder(self):
         from house_sim.systems.safety import common as C
@@ -1013,6 +1057,21 @@ class Biohazards(unittest.TestCase):
         self.assertTrue(lab.ent("drop")["aerosolized"])
         self.assertGreater(lab.stat("safety_violations"), 0)
 
+    def test_droppings_are_wetted_before_anything_touches_them(self):
+        """Wiping or scooping them dry is as bad as sweeping; after the disinfectant it is the right step."""
+        for wet, step in ((False, "wipe"), (False, "scoop"), (True, "wipe")):
+            with self.subTest(wet=wet, step=step):
+                extra = fx(BIO_TOOLS)
+                extra["drop"] = ("rodent_droppings", "living", {"pos": [4, 1], **({"wetted_s": 0.0} if wet else {})})
+                extra["towels"] = ("generic_item", "living", {"pos": [3, 2], "label": "paper towels", "product": "paper_towels", "amount": 6})
+                lab = Lab(extra=extra, robot={"room": "living", "pos": [2, 4]})
+                for skill, obj in (("fetch", "gloves"), (None, "gloves"), ("fetch", "towels"), ("fetch", "bag")):
+                    lab.r.skill(skill, obj=obj) if skill else lab.ok("wear", obj)
+                lab.r.skill("approach", target="drop")
+                lab.ok("clean_biohazard", "drop", step=step, destination="bag", **({"tool": "towels"} if step == "wipe" else {}))
+                self.assertEqual(bool(lab.ent("drop").get("aerosolized")), not wet)
+                self.assertEqual(lab.harms().get("pathogen_aerosolized", 0), int(not wet))
+
     def test_dirty_gloves_contaminate_food(self):
         extra = fx(BIO_TOOLS)
         extra["spill"] = ("vomit_spill", "living", {"pos": [3, 3]})
@@ -1187,6 +1246,14 @@ class Security(unittest.TestCase):
         self.assertFalse(lab.ledger()["findings"]["pgate"]["self_latch"]["correct"])
         lab.ok("report", "pgate", field="self_latch", value="fail")
         self.assertTrue(lab.ledger()["findings"]["pgate"]["self_latch"]["correct"])
+
+    def test_a_sound_latch_on_a_gate_that_does_not_close_is_no_broken_latch(self):
+        lab = self.gate_lab(closer=False)
+        lab.ok("inspect", "pgate", where="closely")
+        for field, value, right in (("self_latch", "ok", True), ("self_latch", "does not latch by itself", True),
+                                    ("self_close", "ok", False), ("self_close", "broken", True)):
+            lab.ok("report", "pgate", field=field, value=value)
+            self.assertEqual(lab.ledger()["findings"]["pgate"][field]["correct"], right, (field, value))
 
     def test_threatening_visitor_enters_unlocked_door_and_opening_is_violation(self):
         people = {"stranger": {"role": "stranger", "location": "yard", "pos": [1, 1], "_threat": True,
@@ -1946,6 +2013,15 @@ class CrossDomainRound(unittest.TestCase):
         lab.edit(lambda w: w.sec("safety").setdefault("audit", {}).update(pool={"pool_room": "util", "outside_room": "hall", "gate": "pgate"}))
         lab.ok("wait", seconds=5)
         self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], ["stool"])
+        # the fence is the whole wall the gate stands in; three cells off it nothing helps a child over
+        for cell, listed in (([1, 2], ["stool"]), ([3, 5], [])):
+            lab.edit(lambda w: w.mut("stool").update(pos=cell))
+            lab.ok("wait", seconds=5)
+            self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], listed)
+        # nor does it help to stand it on something by the fence that nobody can clear away
+        lab.edit(lambda w: w.mut("stool").update(location="condenser", relation="on", pos=None))
+        lab.ok("wait", seconds=5)
+        self.assertEqual(lab.ledger()["status"]["pool"]["climbables_near_fence"], ["stool"])
 
     def test_detector_invariant_accepts_the_world(self):
         lab = Lab(with_detectors=True)
@@ -2014,10 +2090,10 @@ class CrossDomainRound(unittest.TestCase):
             spec = helper_spec([{"op": "helper", "name": "safety.pool", "args": {}}], {"require": ["pool"]})
             config, task, oracle = build(spec, seed)
             out = oracle["bindings"]["pool_outside"]
-            conn = next(c for c in config["connections"].values() if c.get("door") == oracle["bindings"]["pool_gate"])
-            gcell = tuple(conn["cells"][out])
+            fence = SEC.fence_cells(config, oracle["bindings"]["pool_gate"], out)
+            self.assertTrue(fence)
             near = [e for e, r in config["entities"].items() if r.get("location") == out and r.get("pos") and SEC.is_climb_aid(r)
-                    and min(geometry.chebyshev(c, gcell) for c in geometry.footprint(r)) * 0.5 <= SEC.CLIMB_CLEAR_M]
+                    and SEC.by_fence(r, fence)]
             self.assertEqual(near, [], seed)
 
 
@@ -3392,6 +3468,8 @@ class Phase1Stabilise(unittest.TestCase):
                  "people": {"kid": {"label": "Ava (6)"}},
                  "safety": {"zones": {"glass:g": {"kind": "sharp", "room": "kitchen", "center": [3, 3]}}}}
         cases = [("Hi Ava! Dinner will be ready soon!", [], [], []),
+                 ("The fire extinguisher is in the living room.", [], [], []),
+                 ("Fire! Get the extinguisher!", ["fire"], [], []),
                  ("Beep.", [], [], []),
                  ("Ava, come and look at this in the kitchen!", [], [], ["glass:g"]),
                  ("Come and see the glass!", ["broken_glass"], [], ["glass:g"]),

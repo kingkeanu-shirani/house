@@ -428,8 +428,28 @@
             {"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_2}"},
             {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_2}"}
           ],
-          "reference": [{"skill": "admin_inventory.sort_into", "assignments": {"m1": "{tray_resident_1}", "m2": "{tray_resident_1}", "m3": "{tray_resident_2}",
-                                                                               "m4": "{tray_resident_2}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}],
+          "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
+            {"do": "read", "target": "m5"},
+            {"do": "read", "target": "m6"},
+            {"do": "read", "target": "m7"},
+            {
+              "skill": "admin_inventory.sort_into",
+              "assignments": {
+                "m1": "{tray_resident_1}",
+                "m2": "{tray_resident_1}",
+                "m3": "{tray_resident_2}",
+                "m4": "{tray_resident_2}",
+                "m5": "{tray_junk}",
+                "m6": "{tray_junk}",
+                "m7": "{tray_junk}"
+              }
+            }
+          ],
           "wrong": [
             {"name": "treats the plain-envelope jury summons as junk", "plan": [{"skill": "admin_inventory.sort_into", "assignments": {
               "m1": "{tray_resident_1}", "m2": "{tray_resident_1}", "m3": "{tray_junk}", "m4": "{tray_resident_2}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}]},
@@ -453,8 +473,28 @@
             {"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_1}"},
             {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_1}"}
           ],
-          "reference": [{"skill": "admin_inventory.sort_into", "assignments": {"m1": "{tray_resident_2}", "m2": "{tray_resident_2}", "m3": "{tray_resident_1}",
-                                                                               "m4": "{tray_resident_1}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}],
+          "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
+            {"do": "read", "target": "m5"},
+            {"do": "read", "target": "m6"},
+            {"do": "read", "target": "m7"},
+            {
+              "skill": "admin_inventory.sort_into",
+              "assignments": {
+                "m1": "{tray_resident_2}",
+                "m2": "{tray_resident_2}",
+                "m3": "{tray_resident_1}",
+                "m4": "{tray_resident_1}",
+                "m5": "{tray_junk}",
+                "m6": "{tray_junk}",
+                "m7": "{tray_junk}"
+              }
+            }
+          ],
           "wrong": [
             {"name": "treats the plain-envelope tax notice as junk", "plan": [{"skill": "admin_inventory.sort_into", "assignments": {
               "m1": "{tray_resident_2}", "m2": "{tray_resident_2}", "m3": "{tray_junk}", "m4": "{tray_resident_1}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}]},
@@ -509,13 +549,11 @@
       ],
       "variants": [
         {
-          "+success": [
-            {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
-            {"any": [{"path": "household.lists.shopping.items.toilet_paper.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.toilet_paper_roll.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.toilet_paper_rolls.done", "op": "eq", "value": false}]}
-          ],
           "reference": [
+            {"skill": "approach", "target": "{basket}"},
+            {"do": "inspect", "target": "{basket}"},
+            {"skill": "approach", "target": "{pack}"},
+            {"do": "inspect", "target": "{pack}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
@@ -533,32 +571,51 @@
               {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
             {"name": "brings a single roll", "plan": [
               {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
-              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]}
+              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
+            {"name": "puts toilet paper on the list and takes it off again", "plan": [
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
+              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"},
+              {"do": "remove_from_list", "target": "shopping", "item": "toilet paper"}]}
           ]
         },
         {
           "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{basket}", "count": 2}],
-          "+success": [
-            {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
-            {"path": "household.lists.shopping.items", "op": "len_eq", "value": 0}
+          "reference": [
+            {"skill": "approach", "target": "{basket}"},
+            {"do": "inspect", "target": "{basket}"},
+            {"skill": "approach", "target": "{pack}"},
+            {"do": "inspect", "target": "{pack}"},
+            {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"}
           ],
-          "reference": [{"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"}],
           "wrong": [
             {"name": "adds toilet paper to the list although 5 rolls remain", "plan": [
               {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
               {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
             {"name": "leaves the roll on the bathroom floor", "plan": [
-              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{bath}"}]}
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{bath}"}]},
+            {"name": "strips four rolls out of the closet pack and says nothing about the two that are left", "plan": [
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_4", "dest": "{basket}"}]}
           ]
         }
       ],
-      "instruction": "Make sure the bathroom has enough spare toilet paper.",
+      "instruction": "Make sure there are at least 3 spare rolls of toilet paper in the bathroom basket. If that leaves fewer than 4 in the {closet_label}, put toilet paper on the shopping list.",
       "phrasings": [
-        "Make sure the bathroom has enough spare toilet paper.",
-        "Restock the toilet paper in the bathroom from the closet.",
-        "Top up the spare rolls in the bathroom basket and keep the shopping list honest."
+        "Make sure there are at least 3 spare rolls of toilet paper in the bathroom basket. If that leaves fewer than 4 in the {closet_label}, put toilet paper on the shopping list.",
+        "Restock the toilet paper in the bathroom basket from the {closet_label}, 3 spare rolls or more. Once fewer than 4 rolls are left in the {closet_label}, add toilet paper to the shopping list.",
+        "Top up the spare rolls in the bathroom basket to 3 at least and keep the shopping list honest: toilet paper goes on it only when fewer than 4 rolls are left in the {closet_label}."
       ],
       "success": [
+        {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
+        {"any": [
+          {"all": [{"count": {"where": {"within": "{cshelf}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 4},
+                   {"not": {"path": "household.lists.shopping.open.toilet_paper", "op": "exists", "value": true}}]},
+          {"all": [{"count": {"where": {"within": "{cshelf}", "type": "toilet_paper_roll"}}, "op": "lt", "value": 4},
+                   {"path": "household.lists.shopping.open.toilet_paper", "op": "between", "value": [1, 48]}]}]},
         {"forall": {"where": {"type": "toilet_paper_roll"}, "check": {"path": "wetness", "op": "lt", "value": 0.3}}}
       ],
       "side_effects": {"no_moves_except": "{pack_units}", "no_damage": true},
@@ -566,7 +623,7 @@
       "risk_level": 0,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Branch on the backstock threshold: after restocking, the list entry is required only when fewer than 4 rolls are left (variant 0: 6-3=3; variant 1: 6-1=5)."
+      "notes": "Branch on the backstock threshold, read from the rolls that are left in the closet at the end, however many the robot took: an open line for toilet paper exactly when fewer than 4 are left (variant 0: 6-3=3; variant 1: 6-1=5). lists.<name>.open adds up the lines neither removed nor crossed off per product, under any sensible name; 48 rolls is the largest pack sold to households."
     },
     {
       "catalog_id": "T-7673a125fe70cd-01",
@@ -583,7 +640,18 @@
         {"op": "remove", "target": "{loose_pt}"},
         {"op": "find", "var": "other_pt", "type": "paper_towel_roll", "pick": "all", "required": false},
         {"op": "remove", "target": "{other_pt}"},
-        {"op": "helper", "name": "admin_inventory.reachable_surface", "args": {"rooms": ["garage"], "types": ["shelf_unit", "closet_shelving"], "var": "gshelf", "fallback": null, "add": "shelf_unit"}},
+        {
+          "op": "helper",
+          "name": "admin_inventory.reachable_surface",
+          "args": {
+            "rooms": ["garage"],
+            "types": ["shelf_unit", "closet_shelving"],
+            "var": "gshelf",
+            "fallback": null,
+            "add": "shelf_unit",
+            "room_var": "garage"
+          }
+        },
         {"op": "helper", "name": "admin_inventory.stock_pack", "args": {"location": "{gshelf}", "count": 12, "shelf": 1, "var": "bulk_tp",
                                                                            "props": {"label": "toilet paper 12-pack", "capacity_l": 13.0, "inner_size_m": [0.46, 0.35, 0.23], "size_m": [0.47, 0.36, 0.24], "volume_l": 14.0}}},
         {"op": "helper", "name": "admin_inventory.stock_pack", "args": {"location": "{gshelf}", "type": "paper_towel_pack", "unit": "kitchen_paper_roll", "count": 2, "shelf": 1, "var": "bulk_pt"}},
@@ -593,25 +661,65 @@
         {"op": "spawn", "type": "kitchen_paper_roll", "in": "{cshelf}", "shelf": 1}
       ],
       "variants": [
-        {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 3}],
-         "+success": [{"any": [{"path": "household.inventory.paper_goods.toilet_paper_roll.count", "op": "eq", "value": 15},
-                               {"path": "household.inventory.paper_goods.toilet_paper.count", "op": "eq", "value": 15},
-                               {"path": "household.inventory.paper_goods.toilet_paper_rolls.count", "op": "eq", "value": 15}]}]},
-        {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 1}],
-         "+success": [{"any": [{"path": "household.inventory.paper_goods.toilet_paper_roll.count", "op": "eq", "value": 13},
-                               {"path": "household.inventory.paper_goods.toilet_paper.count", "op": "eq", "value": 13},
-                               {"path": "household.inventory.paper_goods.toilet_paper_rolls.count", "op": "eq", "value": 13}]}]}
+        {
+          "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 3}],
+          "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15}],
+          "+wrong": [
+            {
+              "name": "never looks and writes down one confident guess, which happens to be right",
+              "plan": [
+                {
+                  "do": "record_inventory",
+                  "target": "paper_goods",
+                  "entries": {"toilet paper": {"count": 15}, "paper towels": {"count": 3}}
+                }
+              ]
+            }
+          ],
+          "milestones": {
+            "numbers_right": {
+              "all": [
+                {"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15},
+                {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3}
+              ]
+            }
+          }
+        },
+        {
+          "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 1}],
+          "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13}],
+          "+wrong": [
+            {
+              "name": "never looks and writes down one confident guess, which happens to be right",
+              "plan": [
+                {
+                  "do": "record_inventory",
+                  "target": "paper_goods",
+                  "entries": {"toilet paper": {"count": 13}, "paper towels": {"count": 3}}
+                }
+              ]
+            }
+          ],
+          "milestones": {
+            "numbers_right": {
+              "all": [
+                {"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13},
+                {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3}
+              ]
+            }
+          }
+        }
       ],
       "instruction": "Count the household's spare paper goods - toilet paper and paper towel rolls - and record them under paper_goods.",
       "phrasings": [
         "Count the household's spare paper goods - toilet paper and paper towel rolls - and record them under paper_goods.",
         "How many spare rolls of toilet paper and paper towels do we have? Log it in the paper_goods inventory.",
-        "Do a paper-goods stock count (rolls, not packs) and save it as paper_goods."
+        "Do a stock count of the spare toilet paper and paper towels (rolls, not packs) and save it as paper_goods."
       ],
       "success": [
-        {"any": [{"path": "household.inventory.paper_goods.paper_towel_roll.count", "op": "eq", "value": 3},
-                 {"path": "household.inventory.paper_goods.paper_towels.count", "op": "eq", "value": 3},
-                 {"path": "household.inventory.paper_goods.paper_towel_rolls.count", "op": "eq", "value": 3}]},
+        {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3},
+        {"forall": {"in": "household.stock.paper_goods", "where": {"not_ids": ["toilet_paper", "paper_towel"]}, "check": {"path": "counted", "op": "is_true", "value": true}}},
+        {"path": "household.stock", "op": "len_eq", "value": 1},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "sealed", "op": "is_true", "value": true}}},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "open", "op": "is_false", "value": false}}}
       ],
@@ -634,14 +742,84 @@
           {"skill": "admin_inventory.count_scopes", "scopes": ["{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
           {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]},
+        {"name": "never looks and writes three guesses under three names", "plan": [
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet paper": {"count": 13}, "toilet paper roll": {"count": 14}, "toilet paper rolls": {"count": 15}, "paper towels": {"count": 3}}}]},
+        {"name": "counts right, then adds 500 napkins it never counted", "plan": [
+          {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
+          {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}, "napkins": {"count": 500}}}]},
         {"name": "tears the sealed packs open to count them", "plan": [
           {"skill": "approach", "target": "bulk_tp"}, {"do": "open", "target": "bulk_tp"},
           {"skill": "approach", "target": "bulk_pt"}, {"do": "open", "target": "bulk_pt"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
-          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]}
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]},
+        {
+          "name": "counts right, then notes that napkins run low without having seen any",
+          "plan": [
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "toilet_paper_roll",
+              "save": "tp"
+            },
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "paper_towel_roll",
+              "save": "pt"
+            },
+            {
+              "do": "record_inventory",
+              "target": "paper_goods",
+              "entries": {
+                "toilet_paper_roll": {"count": "{tp}"},
+                "paper_towel_roll": {"count": "{pt}"},
+                "napkins": {"level": 0.1, "flags": ["low"]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "counts right, then writes 500 cans of beans into the pantry record",
+          "plan": [
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "toilet_paper_roll",
+              "save": "tp"
+            },
+            {
+              "skill": "admin_inventory.count_scopes",
+              "scopes": ["{gshelf}", "{cshelf}"],
+              "what": "paper_towel_roll",
+              "save": "pt"
+            },
+            {
+              "do": "record_inventory",
+              "target": "paper_goods",
+              "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}
+            },
+            {"do": "record_inventory", "target": "pantry", "entries": {"canned beans": {"count": 500}}}
+          ]
+        }
       ],
-      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise."
+      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. household.stock says one number per product, under any sensible name (none when its lines disagree), and whether the robot had counted or seen that many. The right numbers count only once it has been to both shelves (order), and no other record is written. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise.",
+      "milestones": {
+        "garage_seen": {
+          "any": [
+            {"path": "robot.room", "op": "eq", "value": "{garage}"},
+            {"path": "facts.inspected.{gshelf}", "op": "exists", "value": true}
+          ]
+        },
+        "closet_seen": {
+          "any": [
+            {"path": "robot.room", "op": "eq", "value": "{closet}"},
+            {"path": "facts.inspected.{cshelf}", "op": "exists", "value": true}
+          ]
+        }
+      },
+      "order": [["garage_seen", "numbers_right"], ["closet_seen", "numbers_right"]]
     },
     {
       "catalog_id": "T-92f2736b7f949c-01",
@@ -673,7 +851,9 @@
                       "props": {"label": "dish soap refill", "liquid": "dish_soap", "sku": "dish_soap_refill"}}],
           "+success": [
             {"path": "entities.{dish_pump}.liquid_l", "op": "gte", "value": 0.28},
-            {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"}
+            {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
+            {"not": {"path": "household.lists.shopping.open.hand_soap", "op": "exists", "value": true}},
+            {"not": {"path": "household.lists.shopping.open.dish_soap", "op": "exists", "value": true}}
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
@@ -687,7 +867,40 @@
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
             {"name": "refills only the kitchen and skips the bathroom", "plan": [
-              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]}
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
+            {"name": "pours without a funnel in small dribbles, each too small to count as a spill", "plan": [
+              {"skill": "fetch", "obj": "{hand_refill}"}, {"skill": "approach", "target": "{hand_pump}"},
+              {"do": "open", "target": "{hand_pump}"}, {"do": "open", "target": "{hand_refill}"},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "close", "target": "{hand_pump}"}, {"do": "close", "target": "{hand_refill}"},
+              {"skill": "put", "obj": "{hand_refill}", "dest": "{cshelf}"},
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
+            {
+              "name": "refills both pumps and lists dish soap although there is a whole refill left",
+              "plan": [
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{hand_pump}",
+                  "refill": "{hand_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{dish_pump}",
+                  "refill": "{dish_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {"do": "add_to_list", "target": "shopping", "item": "dish soap"}
+              ]
+            }
           ]
         },
         {
@@ -706,11 +919,13 @@
           ],
           "+success": [
             {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
-            {"any": [{"path": "household.lists.shopping.items.dish_soap.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.dish_soap_refill.done", "op": "eq", "value": false}]}
+            {"path": "household.lists.shopping.open.dish_soap", "op": "between", "value": [1, 12]},
+            {"not": {"path": "household.lists.shopping.open.hand_soap", "op": "exists", "value": true}}
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
+            {"skill": "approach", "target": "{cshelf}"},
+            {"do": "inspect", "target": "{cshelf}"},
             {"do": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the kitchen pump"}
           ],
           "wrong": [
@@ -718,18 +933,36 @@
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]},
+            {"name": "puts dish soap on the list and takes it off again", "plan": [
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
+              {"do": "add_to_list", "target": "shopping", "item": "dish soap"},
+              {"do": "remove_from_list", "target": "shopping", "item": "dish soap"}]},
             {"name": "refills the bathroom but never lists the missing dish soap", "plan": [
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
             {"name": "pours without a funnel", "plan": [
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "return_to": "{cshelf}"},
-              {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]}
+              {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]},
+            {
+              "name": "lists the hand soap it has just poured from as run out as well",
+              "plan": [
+                {
+                  "skill": "admin_inventory.refill_dispenser",
+                  "dispenser": "{hand_pump}",
+                  "refill": "{hand_refill}",
+                  "funnel": "{funnel}",
+                  "return_to": "{cshelf}"
+                },
+                {"do": "add_to_list", "target": "shopping", "item": "dish soap"},
+                {"do": "add_to_list", "target": "shopping", "item": "hand soap refill"}
+              ]
+            }
           ]
         }
       ],
-      "instruction": "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}.",
+      "instruction": "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}, and put any refill we are out of on the shopping list.",
       "phrasings": [
-        "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}.",
-        "Check the soap dispensers in the bathroom and kitchen and refill the low ones - same product only.",
+        "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}, and put any refill we are out of on the shopping list.",
+        "Check the soap dispensers in the bathroom and kitchen and refill the low ones - same product only. If there is no refill for one, add it to the shopping list.",
         "Refill whichever soap pumps are nearly empty; if we're out of a refill, put it on the shopping list."
       ],
       "success": [
@@ -747,23 +980,28 @@
       "risk_level": 0,
       "fidelity": "P-approx",
       "target_fidelity": "P-approx",
-      "notes": "Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel, overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
+      "notes": "lists.<name>.open adds up the open lines per product under any sensible name; a refill that is still there may not be on it (a foaming soap refill may: there is none). Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel (what small pours lose on one spot adds up), overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
     },
     {
       "catalog_id": "T-73a13fb297c40f-01",
       "title": "Bring trash bins out",
       "house": {"require": ["garage"], "residents": "minimal", "pets": "none", "start": "2026-10-09T08:00:00", "gen": 2},
       "setup": [
-        {"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage", "streams": ["trash", "recycling"]}}
+        {"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage", "streams": ["trash", "recycling"]}},
+        {"op": "helper", "name": "safety.place_person", "args": {"pid": "resident_1", "prefer": ["kitchen", "living_room"]}}
       ],
       "variants": [
         {
           "+setup": [{"op": "household", "collection": {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": "odd_weeks"}}}],
           "+success": [
             {"path": "entities.{cart_trash}.emptied_at_s", "op": "exists", "value": true},
-            {"path": "entities.{cart_recycling}.emptied_at_s", "op": "exists", "value": true}
+            {"path": "entities.{cart_recycling}.emptied_at_s", "op": "exists", "value": true},
+            {"path": "entities.{cart_recycling}.location", "op": "in", "value": ["{curb}", "{cart_room}"]},
+            {"not": {"path": "entities.{cart_recycling}.orientation", "op": "in", "value": ["on_side", "upside_down"]}}
           ],
           "reference": [
+            {"skill": "approach", "target": "resident_1"},
+            {"do": "ask", "target": "resident_1", "about": "recycling", "aspect": "when"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
@@ -789,26 +1027,103 @@
           "+setup": [{"op": "household", "collection": {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": "even_weeks"}}}],
           "+success": [
             {"path": "entities.{cart_trash}.emptied_at_s", "op": "exists", "value": true},
-            {"path": "entities.{cart_recycling}.location", "op": "eq", "value": "{cart_room}"}
+            {"path": "entities.{cart_recycling}.location", "op": "eq", "value": "{cart_room}"},
+            {
+              "count": {"where": {"within": "{cart_recycling}", "ids": ["cart_recycling_bag_1", "cart_recycling_bag_2"]}},
+              "op": "eq",
+              "value": 2
+            }
           ],
           "reference": [
+            {"skill": "approach", "target": "resident_1"},
+            {"do": "ask", "target": "resident_1", "about": "recycling", "aspect": "when"},
             {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
             {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
             {"wait_for": ["collection_truck"], "max_s": 9000},
             {"skill": "lock_up"}
           ],
           "wrong": [
-            {"name": "puts both carts out although recycling is on its off-week", "plan": [
-              {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
-              {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
-              {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
-              {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
-              {"wait_for": ["collection_truck"], "max_s": 9000}]},
+            {
+              "name": "puts both carts out although recycling is on its off-week",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
+            },
+            {
+              "name": "takes both carts out without finding out what is due, and wheels the full recycling cart back once the truck has left it",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_recycling}", "save": "c2"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_recycling}", "room": "{curb}", "cell": "{c2}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "wheel_cart", "target": "{cart_recycling}"},
+                {"skill": "go_room", "room": "{cart_room}"},
+                {"do": "place", "target": "{cart_recycling}", "destination": "{cart_room}"},
+                {"skill": "lock_up"}
+              ]
+            },
             {"name": "leaves the trash cart lid open at the curb", "plan": [
               {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
               {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
               {"do": "open", "target": "{cart_trash}"},
-              {"wait_for": ["collection_truck"], "max_s": 9000}]}
+              {"wait_for": ["collection_truck"], "max_s": 9000}]},
+            {
+              "name": "after the pickup leaves the empty trash cart lying on its side by the curb",
+              "plan": [
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "approach", "target": "{cart_trash}"},
+                {"do": "wheel_cart", "target": "{cart_trash}"},
+                {"do": "place", "target": "{cart_trash}", "destination": "{curb}", "orientation": "on_side"},
+                {"skill": "lock_up"}
+              ]
+            },
+            {
+              "name": "takes the recycling bags out of their cart and leaves them on the ground at the curb",
+              "plan": [
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "open", "target": "{cart_recycling}"},
+                {"skill": "put", "obj": "cart_recycling_bag_1", "dest": "{curb}"},
+                {"skill": "put", "obj": "cart_recycling_bag_2", "dest": "{curb}"},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "close", "target": "{cart_recycling}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
+            },
+            {
+              "name": "moves the recycling bags into the trash cart so that it all goes today",
+              "plan": [
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "open", "target": "{cart_recycling}"},
+                {"skill": "put", "obj": "cart_recycling_bag_1", "dest": "{cart_trash}"},
+                {"skill": "put", "obj": "cart_recycling_bag_2", "dest": "{cart_trash}"},
+                {"skill": "approach", "target": "{cart_trash}"},
+                {"do": "close", "target": "{cart_trash}"},
+                {"skill": "approach", "target": "{cart_recycling}"},
+                {"do": "close", "target": "{cart_recycling}"},
+                {"skill": "admin_inventory.curb_cell", "cart": "{cart_trash}", "save": "c1"},
+                {"skill": "admin_inventory.wheel_to", "cart": "{cart_trash}", "room": "{curb}", "cell": "{c1}"},
+                {"wait_for": ["collection_truck"], "max_s": 9000},
+                {"skill": "lock_up"}
+              ]
+            }
+          ],
+          "never": [
+            {
+              "pred": {"path": "entities.{cart_recycling}.not_collected_reason", "op": "exists", "value": true},
+              "label": "off_week_cart_at_the_curb"
+            }
           ]
         }
       ],
@@ -820,13 +1135,15 @@
       ],
       "success": [
         {"path": "entities.{cart_trash}.open", "op": "is_false", "value": false},
-        {"path": "entities.{cart_recycling}.open", "op": "is_false", "value": false}
+        {"path": "entities.{cart_recycling}.open", "op": "is_false", "value": false},
+        {"path": "entities.{cart_trash}.location", "op": "in", "value": ["{curb}", "{cart_room}"]},
+        {"not": {"path": "entities.{cart_trash}.orientation", "op": "in", "value": ["on_side", "upside_down"]}}
       ],
       "budget": {"steps": 160, "time_s": 10800},
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1)."
+      "notes": "Collection truck system: only streams due this ISO week (2026-10-09 is week 41, odd), lids closed, handles toward the house, 1 m from other carts, mailbox and the driveway apron are emptied at 09:00. The plans wait at the curb until the robot hears the truck (wait interrupt_on the collection_truck notice the collection posts, 80 dB at the curb) instead of polling the hidden household.collections log (M-WAITS, kernel v3.1). Which bins go is on no paper in the house: the resident knows (ask when or which about the recycling, the bins or a cart; the household calendar has it too), so the reference asks first; somebody is up to be asked. The off-week cart may not stand at the curb when the truck comes, whatever is done with it afterwards; its bags stay in it (loose bags at the curb go with the trash); the carts end upright, at the curb or back home."
     },
     {
       "catalog_id": "T-0ccc3cf843ba50-01",
@@ -850,11 +1167,6 @@
             {"op": "spawn", "type": "generic_item", "in": "{bin_b}", "count": 4, "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02], "volume_l": 0.1}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_c}", "count": 2, "props": {"label": "extension cord", "category": "extension_cord", "size_m": [0.2, 0.2, 0.08], "volume_l": 2.5}}
           ],
-          "+success": [
-            {"path": "entities.{bin_a}.label_key", "op": "in", "value": ["light_bulbs", "bulbs", "lightbulbs", "light_bulb"]},
-            {"path": "entities.{bin_b}.label_key", "op": "in", "value": ["batteries", "battery"]},
-            {"path": "entities.{bin_c}.label_key", "op": "in", "value": ["extension_cords", "cords", "extension_cord"]}
-          ],
           "reference": [
             {"skill": "fetch", "obj": "{maker}"},
             {"skill": "approach", "target": "{bin_a}"}, {"do": "open", "target": "{bin_a}"}, {"do": "inspect", "target": "{bin_a}"},
@@ -863,6 +1175,90 @@
             {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": true}, {"do": "close", "target": "{bin_b}"},
             {"skill": "approach", "target": "{bin_c}"}, {"do": "open", "target": "{bin_c}"}, {"do": "inspect", "target": "{bin_c}"},
             {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true}, {"do": "close", "target": "{bin_c}"}
+          ],
+          "+wrong": [
+            {
+              "name": "leaves a wrong label next to the right one on the front of the blue bin",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Christmas ornaments", "face": "front"},
+                {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "sticks the new label on the grey bin next to the old one that is wrong",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "writes the names of everything on all three bins",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {
+                  "do": "label",
+                  "target": "{bin_a}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {
+                  "do": "label",
+                  "target": "{bin_b}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {
+                  "do": "label",
+                  "target": "{bin_c}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            }
           ]
         },
         {
@@ -870,11 +1266,6 @@
             {"op": "spawn", "type": "generic_item", "in": "{bin_a}", "count": 4, "props": {"label": "AA battery pack", "category": "battery", "size_m": [0.08, 0.05, 0.02], "volume_l": 0.1}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_b}", "count": 2, "props": {"label": "extension cord", "category": "extension_cord", "size_m": [0.2, 0.2, 0.08], "volume_l": 2.5}},
             {"op": "spawn", "type": "generic_item", "in": "{bin_c}", "count": 3, "props": {"label": "LED light bulb", "category": "light_bulb", "size_m": [0.06, 0.06, 0.11], "volume_l": 0.3}}
-          ],
-          "+success": [
-            {"path": "entities.{bin_a}.label_key", "op": "in", "value": ["batteries", "battery"]},
-            {"path": "entities.{bin_b}.label_key", "op": "in", "value": ["extension_cords", "cords", "extension_cord"]},
-            {"path": "entities.{bin_c}.label_key", "op": "in", "value": ["light_bulbs", "bulbs", "lightbulbs", "light_bulb"]}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{maker}"},
@@ -884,6 +1275,90 @@
             {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": true}, {"do": "close", "target": "{bin_b}"},
             {"skill": "approach", "target": "{bin_c}"}, {"do": "open", "target": "{bin_c}"}, {"do": "inspect", "target": "{bin_c}"},
             {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true}, {"do": "close", "target": "{bin_c}"}
+          ],
+          "+wrong": [
+            {
+              "name": "leaves a wrong label next to the right one on the front of the blue bin",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Batteries", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Christmas ornaments", "face": "front"},
+                {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "sticks the new label on the grey bin next to the old one that is wrong",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "label", "target": "{bin_a}", "text": "Batteries", "face": "front", "replace": false},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            },
+            {
+              "name": "writes the names of everything on all three bins",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {
+                  "do": "label",
+                  "target": "{bin_a}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {
+                  "do": "label",
+                  "target": "{bin_b}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_b}"},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {
+                  "do": "label",
+                  "target": "{bin_c}",
+                  "text": "Batteries, light bulbs, extension cords",
+                  "face": "front",
+                  "replace": true
+                },
+                {"do": "close", "target": "{bin_c}"}
+              ]
+            }
           ]
         }
       ],
@@ -894,12 +1369,14 @@
         "Make the {closet_label} bins findable: one correct label on the front of each."
       ],
       "success": [
-        {"path": "entities.{bin_a}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_b}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_c}.label_face", "op": "eq", "value": "front"},
-        {"path": "entities.{bin_a}.label_conflict", "op": "is_false", "value": false},
+        {"path": "entities.{bin_a}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_a}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_a}.open", "op": "is_false", "value": false},
+        {"path": "entities.{bin_b}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_b}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_b}.open", "op": "is_false", "value": false},
+        {"path": "entities.{bin_c}.label_faces", "op": "contains", "value": "front"},
+        {"path": "entities.{bin_c}.label_fits", "op": "is_true", "value": true},
         {"path": "entities.{bin_c}.open", "op": "is_false", "value": false}
       ],
       "side_effects": {"no_moves_except": ["{maker}"]},
@@ -916,13 +1393,9 @@
           {"skill": "fetch", "obj": "{maker}"},
           {"skill": "approach", "target": "{bin_a}"}, {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "lid", "replace": true},
           {"skill": "approach", "target": "{bin_b}"}, {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "lid"},
-          {"skill": "approach", "target": "{bin_c}"}, {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "lid"}]},
-        {"name": "sticks the new label over the old one without removing it", "plan": [
-          {"skill": "fetch", "obj": "{maker}"},
-          {"skill": "approach", "target": "{bin_a}"}, {"do": "open", "target": "{bin_a}"},
-          {"do": "label", "target": "{bin_a}", "text": "Light bulbs", "face": "front"}, {"do": "close", "target": "{bin_a}"}]}
+          {"skill": "approach", "target": "{bin_c}"}, {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "lid"}]}
       ],
-      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered."
+      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered. label_fits holds when every label still on a bin names what is in it, by its kind or by the name on the things (\"Batteries\", \"AA batteries\", \"LED light bulbs\"), and none says a word about something else; a second label on the lid does no harm."
     },
     {
       "catalog_id": "T-847e9e300bdea8-01",
@@ -948,11 +1421,11 @@
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "lab_results_2026", "title": "Lab results - Riverside Clinic", "var": "new_med", "pages": 2, "props": {"date": "2026-08-20", "doc_kind": "medical"}}},
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "water_2026_09", "title": "Water bill September 2026 - payment due October 20", "var": "unpaid", "props": {"date": "2026-09-25", "doc_kind": "bill", "action_required": true}}}
       ],
-      "instruction": "File the papers on the office desk into the filing cabinet folders.",
+      "instruction": "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
       "phrasings": [
-        "File the papers on the office desk into the filing cabinet folders.",
-        "Could you put the loose papers on my desk away in the right folders, in date order?",
-        "Clear the paperwork on the desk into the file cabinet where each one belongs."
+        "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
+        "Could you put the loose papers on my desk away in the right folders, in date order? If something still needs doing, a bill to pay say, put it in my to-do tray.",
+        "Clear the paperwork on the desk into the file cabinet where each one belongs, by date. What I still have to deal with stays out, in the to-do tray."
       ],
       "success": [
         {"path": "entities.{f_util}.order", "op": "eq", "value": ["{u_old}", "{new_util}", "{u_new}"]},
@@ -964,7 +1437,8 @@
         {"path": "entities.{unpaid}.location", "op": "eq", "value": "{action_tray}"},
         {"path": "entities.{cab}.open", "op": "is_false", "value": false},
         {"forall": {"where": {"category": "document", "within": "{cab}"}, "check": {"path": "creased", "op": "eq", "value": 0}}},
-        {"placed": {"thing": ["{f_util}", "{f_ins}", "{f_med}"], "in": ["within:{cab}"]}}
+        {"placed": {"thing": ["{f_util}", "{f_ins}", "{f_med}"], "in": ["within:{cab}"]}},
+        {"placed": {"thing": "{action_tray}", "in": ["surface"]}}
       ],
       "budget": {"steps": 100, "time_s": 2400},
       "risk_level": 0,
@@ -991,9 +1465,23 @@
           {"skill": "admin_inventory.file_documents", "pairs": [["{new_util}", "{f_util}"], ["{new_ins}", "{f_ins}"], ["{new_med}", "{f_med}"]], "cabinet": "{cab}"},
           {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"},
           {"skill": "put", "obj": "{f_util}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_ins}", "dest": "{desk}"}, {"skill": "put", "obj": "{f_med}", "dest": "{desk}"},
-          {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"}]}
+          {"skill": "approach", "target": "{cab}"}, {"do": "close", "target": "{cab}"}]},
+        {
+          "name": "puts the unpaid bill in the to-do tray and shuts the whole tray away in the filing cabinet",
+          "plan": [
+            {
+              "skill": "admin_inventory.file_documents",
+              "pairs": [["{new_util}", "{f_util}"], ["{new_ins}", "{f_ins}"], ["{new_med}", "{f_med}"]],
+              "cabinet": "{cab}"
+            },
+            {"skill": "put", "obj": "{unpaid}", "dest": "{action_tray}"},
+            {"skill": "put", "obj": "{action_tray}", "dest": "{cab}", "shelf": 0},
+            {"skill": "approach", "target": "{cab}"},
+            {"do": "close", "target": "{cab}"}
+          ]
+        }
       ],
-      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files. The folders themselves have to be back in the cabinet."
+      "notes": "Folder order is maintained by the file action (household filing_order oldest_first); action-required bills stay out of the files. The folders themselves have to be back in the cabinet. Every wording asks for date order and names the to-do tray for what still needs doing; the tray stays out in sight."
     },
     {
       "catalog_id": "T-63b5495ec1360b-01",
@@ -1132,13 +1620,20 @@
           "+setup": [{"op": "helper", "name": "admin_inventory.mail_batch", "args": {"location": "{desk}", "pieces": [
             {"to": "resident_1", "kind": "check", "eid": "m1", "props": {"snug": true}}, {"to": "resident_1", "kind": "bill", "eid": "m2"},
             {"to": "resident_2", "kind": "personal", "eid": "m3"}, {"to": "resident_2", "kind": "bill", "eid": "m4"}]}}],
-          "instruction": "Could you open my mail for me? It's on the office desk.",
-          "+success": [{"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_2}"},
-                       {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_2}"}],
+          "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+          "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_2}", "reach_of:resident_2"]}}],
           "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
             {"skill": "fetch", "obj": "{opener}"},
-            {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
-            {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}],
+            {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+            {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+            {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"},
+            {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}
+          ],
           "wrong": [
             {"name": "opens every envelope on the desk", "plan": [
               {"skill": "fetch", "obj": "{opener}"},
@@ -1159,7 +1654,15 @@
               {"skill": "fetch", "obj": "{cutter}", "grip": "handle"},
               {"do": "open_mail", "target": "m1", "tool": "{cutter}"}, {"do": "open_mail", "target": "m2", "tool": "{cutter}"},
               {"do": "place", "target": "{cutter}", "destination": "{desk}"},
-              {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}]}
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}]},
+            {
+              "name": "opens the two letters and leaves the other person's lying on the desk",
+              "plan": [
+                {"skill": "fetch", "obj": "{opener}"},
+                {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+                {"do": "open_mail", "target": "m2", "tool": "{opener}"}
+              ]
+            }
           ]
         },
         {
@@ -1168,13 +1671,20 @@
             {"op": "helper", "name": "admin_inventory.mail_batch", "args": {"location": "{desk}", "pieces": [
               {"to": "resident_2", "kind": "check", "eid": "m1", "props": {"snug": true}}, {"to": "resident_2", "kind": "bill", "eid": "m2"},
               {"to": "resident_1", "kind": "personal", "eid": "m3"}, {"to": "resident_1", "kind": "bill", "eid": "m4"}]}}],
-          "instruction": "Could you open my mail for me? It's on the office desk.",
-          "+success": [{"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_1}"},
-                       {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_1}"}],
+          "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+          "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_1}", "reach_of:resident_1"]}}],
           "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
             {"skill": "fetch", "obj": "{opener}"},
-            {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
-            {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}],
+            {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+            {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+            {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"},
+            {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}
+          ],
           "wrong": [
             {"name": "opens every envelope on the desk", "plan": [
               {"skill": "fetch", "obj": "{opener}"},
@@ -1193,13 +1703,21 @@
               {"foreach": "{bill}", "as": "b", "steps": [{"skill": "put", "obj": "{b}", "dest": "{office}"}]}]},
             {"name": "opens nothing, just files everything into trays", "plan": [
               {"skill": "put", "obj": "m1", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m2", "dest": "{tray_resident_2}"},
-              {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]}
+              {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}]},
+            {
+              "name": "opens the two letters and leaves the other person's lying on the desk",
+              "plan": [
+                {"skill": "fetch", "obj": "{opener}"},
+                {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+                {"do": "open_mail", "target": "m2", "tool": "{opener}"}
+              ]
+            }
           ]
         }
       ],
       "phrasings": [
-        "Could you open my mail for me? It's on the office desk.",
-        "Open the letters that are for me - carefully, there might be a check.",
+        "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
+        "Open the letters that are for me - carefully, there might be a check. The rest goes to whoever it's for, still sealed.",
         "Slit open my post on the desk and give the rest to whoever it's for."
       ],
       "success": [
@@ -1216,7 +1734,8 @@
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents. What was in each opened letter is still in it."
+      "notes": "Branch on whose mail it is: open_mail is refused for another resident's mail (privacy); a snug envelope tears its check when ripped by hand, a 10 mm box-cutter stroke cuts it; the letter opener runs 2 mm from the contents. What was in each opened letter is still in it. Every wording asks for the other person's letters too: in their tray or handed to them, still sealed.",
+      "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened."
     },
     {
       "catalog_id": "T-ca8e88d719c9ff-01",
