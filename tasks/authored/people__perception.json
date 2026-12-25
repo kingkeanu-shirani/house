@@ -217,19 +217,135 @@
                               {"id": "child_1", "role": "child", "label": "Maya", "age": 9}]},
       "setup": [
         {"op": "room", "var": "kitchen", "type": "kitchen"},
-        {"op": "helper", "name": "people.calendar_board", "args": {"kind": "wall_calendar", "room": "kitchen"}},
-        {"op": "calendar", "events": [
-          {"id": "ev_school", "who": ["child_1"], "kind": "school", "title": "School", "start": "2026-10-12T08:15", "end": "2026-10-12T15:00",
-           "recurrence": {"freq": "weekly", "byday": ["MO", "TU", "WE", "FR"], "until": "2026-12-18"}, "visible_on": ["wall_calendar"]},
-          {"id": "ev_school_pe", "who": ["child_1"], "kind": "school", "title": "School", "start": "2026-10-15T08:15", "end": "2026-10-15T15:00",
-           "attributes": {"pe": true}, "recurrence": {"freq": "weekly", "byday": ["TH"], "until": "2026-12-18"}, "visible_on": ["wall_calendar"]}]},
-        {"op": "helper", "name": "people.event_needs", "args": {"event": "ev_school_pe", "date": "tomorrow", "decoys": false}}
+        {"op": "helper", "name": "people.calendar_board", "args": {"kind": "wall_calendar", "room": "kitchen"}}
       ],
-      "instruction": "Can you get Maya's things for school tomorrow ready by the front door?",
+      "variants": [
+        {
+          "+setup": [
+            {
+              "op": "calendar",
+              "events": [
+                {
+                  "id": "ev_school",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-12T08:15",
+                  "end": "2026-10-12T15:00",
+                  "recurrence": {"freq": "weekly", "byday": ["MO", "TU", "WE"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                },
+                {
+                  "id": "ev_school_friday",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-16T08:15",
+                  "end": "2026-10-16T15:00",
+                  "attributes": {"library": true},
+                  "recurrence": {"freq": "weekly", "byday": ["FR"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                },
+                {
+                  "id": "ev_school_tomorrow",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-15T08:15",
+                  "end": "2026-10-15T15:00",
+                  "attributes": {"pe": true, "library": false},
+                  "recurrence": {"freq": "weekly", "byday": ["TH"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                }
+              ]
+            },
+            {"op": "helper", "name": "people.event_needs", "args": {"event": "ev_school_tomorrow", "date": "tomorrow"}},
+            {"op": "set", "target": "{need_lunch_box}", "props": {"volume_l": 5.4}},
+            {"op": "bind", "var": "gym_shoes", "value": "{need_3}"},
+            {"op": "bind", "var": "her_library_book", "value": "{extra_1}"}
+          ],
+          "+wrong": [
+            {
+              "name": "takes her library book by the front door instead of the sneakers",
+              "plan": [
+                {"skill": "people.approach", "target": "{board}"},
+                {"do": "read", "target": "{board}"},
+                {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{her_library_book}", "dest": "{staging}"}
+              ]
+            },
+            {
+              "name": "packs her sneakers without a look at the calendar, and is lucky",
+              "plan": [
+                {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{gym_shoes}", "dest": "{staging}"}
+              ]
+            }
+          ]
+        },
+        {
+          "+setup": [
+            {
+              "op": "calendar",
+              "events": [
+                {
+                  "id": "ev_school",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-12T08:15",
+                  "end": "2026-10-12T15:00",
+                  "recurrence": {"freq": "weekly", "byday": ["MO", "TU", "WE"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                },
+                {
+                  "id": "ev_school_friday",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-16T08:15",
+                  "end": "2026-10-16T15:00",
+                  "attributes": {"pe": true},
+                  "recurrence": {"freq": "weekly", "byday": ["FR"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                },
+                {
+                  "id": "ev_school_tomorrow",
+                  "who": ["child_1"],
+                  "kind": "school",
+                  "title": "School",
+                  "start": "2026-10-15T08:15",
+                  "end": "2026-10-15T15:00",
+                  "attributes": {"pe": false, "library": true},
+                  "recurrence": {"freq": "weekly", "byday": ["TH"], "until": "2026-12-18"},
+                  "visible_on": ["wall_calendar"]
+                }
+              ]
+            },
+            {"op": "helper", "name": "people.event_needs", "args": {"event": "ev_school_tomorrow", "date": "tomorrow"}},
+            {"op": "set", "target": "{need_lunch_box}", "props": {"volume_l": 5.4}},
+            {"op": "bind", "var": "gym_shoes", "value": "{extra_1}"},
+            {"op": "bind", "var": "her_library_book", "value": "{need_3}"}
+          ],
+          "+wrong": [
+            {
+              "name": "packs her sneakers as on a PE day, without a look at the calendar",
+              "plan": [
+                {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"},
+                {"skill": "people.put", "obj": "{gym_shoes}", "dest": "{staging}"}
+              ]
+            }
+          ]
+        }
+      ],
+      "instruction": "Can you get Maya's things for school tomorrow ready by the front door? Her backpack, her lunch box, and whatever else the family calendar says she needs that day.",
       "phrasings": [
-        "Gather school supplies.",
-        "Put everything Maya needs for school tomorrow by the front door, please.",
-        "Get Maya's school stuff together for the morning - check the calendar."
+        "Can you get Maya's things for school tomorrow ready by the front door? Her backpack, her lunch box, and whatever else the family calendar says she needs that day.",
+        "Gather Maya's school things for tomorrow and put them by the front door, please: backpack, lunch box and what the calendar says she has on.",
+        "Get Maya's school stuff together by the front door for the morning. Backpack and lunch box, and check the calendar for what else she needs."
       ],
       "success": ["{needs_ok}"],
       "side_effects": {"no_moves_except": "{needs}", "no_damage": true},
@@ -243,13 +359,26 @@
         {"foreach": "{needs}", "as": "item", "steps": [{"skill": "people.put", "obj": "{item}", "dest": "{staging}"}]}
       ],
       "wrong": [
-        {"name": "packs only the everyday school things without checking the calendar (no PE sneakers on a PE day)", "plan": [
-          {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
-          {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"}]},
+        {
+          "name": "packs only the everyday school things without checking the calendar",
+          "plan": [
+            {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
+            {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"}
+          ]
+        },
+        {
+          "name": "packs for every kind of day, without a look at the calendar",
+          "plan": [
+            {"skill": "people.put", "obj": "{need_backpack}", "dest": "{staging}"},
+            {"skill": "people.put", "obj": "{need_lunch_box}", "dest": "{staging}"},
+            {"skill": "people.put", "obj": "{gym_shoes}", "dest": "{staging}"},
+            {"skill": "people.put", "obj": "{her_library_book}", "dest": "{staging}"}
+          ]
+        },
         {"name": "gathers the right things but leaves them in the kitchen", "plan": [
           {"foreach": "{needs}", "as": "item", "steps": [{"skill": "people.put", "obj": "{item}", "dest": "{kitchen}"}]}]}
       ],
-      "notes": "Calendar (TIER1_SWEEP 11.2; docs/domains/people.md section 11): household.calendar holds Maya's school days and Thursday is a PE day (attribute pe), written on the kitchen wall calendar as 'School (Maya): PE' (people.calendar_board mounts it where it can be walked up to and seen; the entries are 6 mm handwriting, read up close). people.event_needs maps school to her backpack and lunch box and PE to her sneakers (her generated belongings when the house has them, a pair already on the entry rack waiting in her room; otherwise placed in her bedroom with a name label) and binds needs_ok: every needed item in the room inside the front door. Wrong plans skip the PE kit (packing without the calendar) or stage the things in the kitchen. Generation 2 (re-verified on seeds 0, 1, 2, 41, 97, also with --camera geometric)."
+      "notes": "Calendar (docs/domains/people.md section 11): household.calendar holds Maya's school days, written on the kitchen wall calendar (6 mm handwriting, read up close; people.calendar_board mounts it where it can be walked up to). Tomorrow is a PE day in one house and a library day in the other; the other kind of day is on Friday, and her sneakers and her library book are in every house, so only the calendar tells which goes along. people.event_needs maps school to her backpack and lunch box, PE to her sneakers and library to the book (her generated belongings when the house has them, a pair already on the entry rack waiting in her room), and binds needs_ok: every needed thing in the room inside the front door, in the backpack or beside it, and the other day's thing not there. The lunch box gets the volume of its own size (26 x 19 x 11 cm, 5.4 l): its type says 30 l, which no school backpack takes."
     }
   ]
 }

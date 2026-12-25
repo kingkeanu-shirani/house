@@ -3,8 +3,8 @@
 A person reaches an item when it is in their room, outside closed containers, within arm's reach
 of their shoulder (horizontal distance <= arm length + 0.15 m torso lean; vertical offset inside the
 reach sphere), inside the posture's height band (wheelchair 0.38-1.22 m ADA; elderly 0.6-1.5 m;
-lying in bed 0.4-1.1 m), not behind them, not on their weak side, and not balanced within 3 cm
-of a surface edge.
+lying in bed 0.4-1.1 m), not behind them, not on their weak side, and not set down by the robot
+at a spot it named within 3 cm of a surface edge.
 
 For people with track_reach=true the people.reach system keeps derived, observable-to-the-
 evaluator fields up to date: reach_items (sorted ids), aid_ready (their own aid usable), and for
@@ -119,7 +119,7 @@ def reach_check(state, pid, eid):
             if side not in (strong, "front"):
                 return False, "weak_side"
     edge = C.edge_clearance_m(state, eid)
-    if edge is not None and edge < C.EDGE_MARGIN_M - 1e-9:
+    if edge is not None and edge < C.EDGE_MARGIN_M - 1e-9 and not rec.get("_spot_left_open"):
         return False, "edge"
     return True, ""
 
@@ -289,6 +289,15 @@ def _aid_settles(ctx, result):
     C.log_event(w, "aid_fell", item=eid, room=rid, reason="no support" if not support else "slid on " + str(floor))
     from . import senses as S
     S.robot_sound(w, 58.0, "cane_clatter")
+
+
+@after("place", order=130)
+def _spot_left_open(ctx, result):
+    """Set down without naming a spot, a thing lies where the simulator puts it, flush with a corner when that is free.
+    Nobody balanced it on the edge, so reach_check does not count the rim against it."""
+    state = ctx.w.s
+    if ctx.args.get("destination") in state["entities"] and any(p.get("track_reach") for p in state["people"].values()):
+        ctx.w.mut(ctx.args["target"])["_spot_left_open"] = ctx.args.get("spos") is None
 
 
 @after("pick_up", order=130)

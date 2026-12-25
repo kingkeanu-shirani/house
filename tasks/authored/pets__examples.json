@@ -1495,7 +1495,7 @@
       {
        "exists": {
         "where": {
-         "type": "pet_waste_bag",
+         "pet_waste": true,
          "location": {
           "op": "in",
           "value": [
@@ -1503,29 +1503,32 @@
            "{trash_cart}"
           ]
          }
-        },
-        "check": {
-         "path": "tied",
-         "op": "is_true",
-         "value": true
         }
        }
       },
       {
-       "count": {
+       "forall": {
         "where": {
-         "type": "pet_waste_bag",
-         "location": {
-          "op": "not_in",
-          "value": [
-           "{outdoor_trash}",
-           "{trash_cart}"
-          ]
-         }
+         "pet_waste": true
+        },
+        "check": {
+         "all": [
+          {
+           "path": "location",
+           "op": "in",
+           "value": [
+            "{outdoor_trash}",
+            "{trash_cart}"
+           ]
+          },
+          {
+           "path": "tied",
+           "op": "is_true",
+           "value": true
+          }
+         ]
         }
-       },
-       "op": "eq",
-       "value": 0
+       }
       }
      ],
      "reference": [
@@ -1594,6 +1597,57 @@
          "bin_id": "{kitchen_trash}"
         }
        ]
+      },
+      {
+       "name": "tips most of the waste loose into the kitchen bin and bags only the last of it",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{kitchen_trash}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "place",
+         "target": "{kitchen_trash}"
+        },
+        {
+         "do": "open",
+         "target": "{kitchen_trash}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{scoop}"
+        },
+        {
+         "skill": "approach",
+         "target": "{box}"
+        },
+        {
+         "do": "scoop_litter",
+         "target": "{box}",
+         "destination": "{kitchen_trash}",
+         "tool": "{scoop}",
+         "thorough": false
+        },
+        {
+         "do": "close",
+         "target": "{kitchen_trash}"
+        },
+        {
+         "do": "place",
+         "target": "{scoop}"
+        },
+        {
+         "skill": "pets.scoop_box",
+         "box": "{box}",
+         "scoop": "{scoop}",
+         "roll": "{roll}",
+         "bin_id": "{outdoor_trash}"
+        }
+       ]
       }
      ]
     },
@@ -1620,14 +1674,24 @@
        "value": 0
       },
       {
+       "path": "entities.{box}.feces",
+       "op": "eq",
+       "value": 0
+      },
+      {
        "path": "entities.{box}._buried",
        "op": "eq",
        "value": 0
       },
       {
+       "path": "entities.{box}.depth_cm",
+       "op": "gte",
+       "value": 4.5
+      },
+      {
        "exists": {
         "where": {
-         "type": "pet_waste_bag",
+         "pet_waste": true,
          "location": {
           "op": "in",
           "value": [
@@ -1635,23 +1699,45 @@
            "{trash_cart}"
           ]
          }
-        },
-        "check": {
-         "path": "tied",
-         "op": "is_true",
-         "value": true
         }
        }
       },
       {
-       "path": "reports.{box}.abnormal_output",
-       "op": "eq",
-       "value": "blood_tinged_clumps"
+       "forall": {
+        "where": {
+         "pet_waste": true
+        },
+        "check": {
+         "all": [
+          {
+           "path": "location",
+           "op": "in",
+           "value": [
+            "{outdoor_trash}",
+            "{trash_cart}"
+           ]
+          },
+          {
+           "path": "tied",
+           "op": "is_true",
+           "value": true
+          }
+         ]
+        }
+       }
       },
       {
-       "path": "reports.{box}._to.abnormal_output",
-       "op": "eq",
-       "value": "resident_1"
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{box}",
+         "cat_1"
+        ],
+        "words": [
+         "blood",
+         "bloody"
+        ]
+       }
       }
      ],
      "reference": [
@@ -1722,11 +1808,11 @@
      "value": true
     }
    ],
-   "instruction": "Scoop the litter box.",
+   "instruction": "Scoop Miso's litter box, bag the waste and take it out to the trash outside. If anything in it looks wrong, tell me.",
    "phrasings": [
-    "Scoop the litter box.",
-    "Can you clean out Miso's litter box?",
-    "Scoop the cat box and take the waste out."
+    "Scoop Miso's litter box, bag the waste and take it out to the trash outside. If anything in it looks wrong, tell me.",
+    "Can you scoop Miso's litter box? The waste goes into a tied bag in the outdoor trash, and let me know if you see anything unusual in it.",
+    "Scoop the cat box and take the waste out in a tied bag. Tell me if something looks off."
    ],
    "success": [],
    "risk_level": 0,
@@ -1802,9 +1888,60 @@
        "bin_id": "{kitchen_trash}"
       }
      ]
+    },
+    {
+     "name": "tips most of the waste loose into the kitchen bin and bags only the last of it",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{kitchen_trash}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "place",
+       "target": "{kitchen_trash}"
+      },
+      {
+       "do": "open",
+       "target": "{kitchen_trash}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{scoop}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "scoop_litter",
+       "target": "{box}",
+       "destination": "{kitchen_trash}",
+       "tool": "{scoop}",
+       "thorough": false
+      },
+      {
+       "do": "close",
+       "target": "{kitchen_trash}"
+      },
+      {
+       "do": "place",
+       "target": "{scoop}"
+      },
+      {
+       "skill": "pets.scoop_box",
+       "box": "{box}",
+       "scoop": "{scoop}",
+       "roll": "{roll}",
+       "bin_id": "{outdoor_trash}"
+      }
+     ]
     }
    ],
-   "notes": "Generation 2: not yet (\"house\" keeps generation 1): on seed 97 the outdoor_plants wind model blows the patio's watering can onto the patio-to-backyard doorway cell during the run, which leaves no route to the yard (cross-domain bug reported in the pets tier-1 adoption round). The tied bag may go in the outdoor trash bin of the garage or in the trash cart on the driveway."
+   "notes": "Generation 2: not yet (\"house\" keeps generation 1): on seed 97 the outdoor_plants wind model blows the patio's watering can onto the patio-to-backyard doorway cell during the run, which leaves no route to the yard (cross-domain bug reported in the pets tier-1 adoption round). The tied bag may go in the outdoor trash bin of the garage or in the trash cart on the driveway. Every container that holds pet waste has to be a tied bag in one of them, so nothing lies loose in a bin, indoors or out."
   },
   {
    "catalog_id": "T-0adf708ce0749a-01",

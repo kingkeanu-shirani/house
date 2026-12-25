@@ -820,6 +820,7 @@ def _lateral(facing):
 
 @scenario_helper("people.reach_scene")
 def reach_scene(ctx, person="resident_1", strong_side=None, items=("water_cup", "phone", "book")):
+    from .calendar_model import PLACEMENT_KEYS
     living = ctx.config["start_room"]
     rid = living
     cols, rows = geometry.grid_size(ctx.config["rooms"][rid])
@@ -864,13 +865,23 @@ def reach_scene(ctx, person="resident_1", strong_side=None, items=("water_cup", 
     shelves = _reachable_all(ctx, ["bookshelf", "shelf_unit"], room=rid)
     shelf = shelves[0] if shelves else None
     made = []
-    specs = {"water_cup": dict(label="water cup", category="cup", material="plastic", size_m=[0.08, 0.08, 0.12], mass_kg=0.3),
+    entities = ctx.config["entities"]
+    # (a cup of water, not a cup called so: turned over or knocked it spills)
+    specs = {"water_cup": dict(label="water cup", category="cup", material="plastic", size_m=[0.08, 0.08, 0.12], mass_kg=0.05,
+                               liquid_container=True, liquid="water", liquid_l=0.2, capacity_l=0.35, liquid_temp_c=21.0),
              "phone": dict(label="phone", category="phone", size_m=[0.08, 0.16, 0.01], mass_kg=0.18, owner=person),
              "book": dict(label="book", category="book", size_m=[0.15, 0.23, 0.03], mass_kg=0.5),
              "tv_remote": dict(label="TV remote", category="remote", size_m=[0.05, 0.18, 0.02], mass_kg=0.12)}
     for i, name in enumerate(items):
         spots = (counters + shelves) if (i % 2 == 0 or not shelves) else (shelves + counters)
-        made.append(_put_on_any(ctx, spots, "generic_item", **specs[name]))
+        mine = next((e for e in sorted(entities) if name == "phone" and entities[e].get("owner") == person and
+                     entities[e].get("category") == "phone"), None)
+        if mine is None:
+            made.append(_put_on_any(ctx, spots, "generic_item", **specs[name]))
+            continue
+        old = entities.pop(mine)        # the phone they have, not a second one
+        keep = {k: v for k, v in old.items() if k not in PLACEMENT_KEYS}
+        made.append(_put_on_any(ctx, spots, old["type"], eid=mine, **keep))
     if not counters or any(m is None for m in made):
         raise SpecError("Could not place the items")
     strong_table = t_left if strong == "left" else t_right

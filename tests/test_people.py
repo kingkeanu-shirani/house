@@ -552,6 +552,22 @@ class ReachTests(unittest.TestCase):
         ok(self, env, "wait", seconds=30)
         self.assertTrue({b["item_1"], b["item_2"]} <= set(person(env, b["person"])["reach_items"]))
 
+    def test_a_spot_the_robot_leaves_open_is_no_edge(self):
+        env, b, r = self.scene()
+        r.run([{"skill": "people.put", "obj": i, "dest": "{strong_table}"} for i in ("{item_1}", "{item_2}", "{item_3}")])
+        ok(self, env, "wait", seconds=30)
+        self.assertTrue(set(b["items"]) <= set(person(env, b["person"])["reach_items"]))
+
+    def test_the_cup_holds_water_and_the_phone_is_their_own(self):
+        env, b, r = self.scene()
+        phones = [e for e, rec in env.world.s["entities"].items() if rec.get("category") == "phone" and
+                  rec.get("owner") == b["person"]]
+        self.assertEqual(phones, [b["item_2"]])
+        r.run([{"skill": "people.fetch", "obj": "{item_1}"}, {"skill": "people.approach", "target": "{strong_table}"}])
+        self.assertGreater(ent(env, b["item_1"])["liquid_l"], 0.18)      # carried without a splash
+        ok(self, env, "place", target=b["item_1"], destination=b["strong_table"], orientation="upside_down")
+        self.assertLess(ent(env, b["item_1"])["liquid_l"], 0.01)
+
     def test_weak_side_edge_and_high_shelf_are_not(self):
         from house_sim.systems.people import reach as R
         env, b, r = self.scene()
