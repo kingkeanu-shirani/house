@@ -1189,6 +1189,39 @@ def lint_vacuous(scope, index, dynamic):
     return out
 
 
+def _selected(rule, kinds, positive=True):
+    """The bodies of a predicate's quantifiers and sums of these kinds, not looking inside a `not` when positive."""
+    if isinstance(rule, list):
+        return [body for item in rule for body in _selected(item, kinds, positive)]
+    if not isinstance(rule, dict):
+        return []
+    found = [rule[k] for k in kinds if isinstance(rule.get(k), dict)]
+    return found + [body for k, v in rule.items() if not (positive and k == "not") for body in
+                    _selected(v, kinds, positive)]
+
+
+def lint_forall(scope):
+    """8.6 L-VACUOUS: a success forall over a selector holds when nothing matches it any more (docs/TASK_SPEC.md); a
+    warning unless the goal asks for such things in another way: a count, a sum, an exists or `placed`."""
+    def about(where, other):
+        """Whether two selectors name a field with the same value, or with one of the values the first lists."""
+        return any(k in other and (other[k] == v or isinstance(v, dict) and other[k] in _items(v.get("value")))
+                   for k, v in where.items())
+    out = []
+    items = _labelled(scope, "success")
+    asked = [body.get("where") or {} for _, pred in items for body in _selected(pred, ("count", "agg", "exists"))]
+    for label, pred in items:
+        others = [p for name, p in items if name != label]
+        for body in _selected(pred, ("forall",)):
+            where = body.get("where")
+            if not isinstance(where, dict) or "ids" in where or "in" in body or _selected(others, ("placed",)) or \
+                    any(about(where, other) for other in asked):
+                continue
+            out.append(problem("L-VACUOUS", "success {!r}: the forall over {} holds when no such thing is left: ask "
+                               "for them with a count, an agg sum or placed too".format(label, _dumps(where)), "warning"))
+    return out
+
+
 def lint_exists(scope):
     """8.6 L-EXISTS: every absent_ok label names a negated or protective success predicate over an entity path."""
     out = []
@@ -1939,7 +1972,8 @@ def report(spec, dynamic):
     for index, scope in _variant_scopes(spec_mod.expand(spec)):
         free = [p for p in lint_vacuous(scope, index, dynamic) if "(protective)" not in p["message"]]
         found += [(index, dict(row, severity="warning")) for row in
-                  lint_twins(index, dynamic) + lint_words(scope, index, dynamic) + free + lint_weak(scope)]
+                  lint_twins(index, dynamic) + lint_words(scope, index, dynamic) + free + lint_weak(scope) +
+                  lint_forall(scope)]
     return _sorted(_collapse(found))
 
 
@@ -2003,6 +2037,7 @@ def run(spec, analysis_record=None, dynamic=None, entry=None, record=None, as_if
                  ("L-KIND", lambda sc, i, roles_: lint_kind(sc)),
                  ("L-WEAK", lambda sc, i, roles_: lint_weak(sc)),
                  ("L-VACUOUS", lambda sc, i, roles_: lint_vacuous(sc, i, dynamic)),
+                 ("L-VACUOUS", lambda sc, i, roles_: lint_forall(sc)),
                  ("L-EXISTS", lambda sc, i, roles_: lint_exists(sc)),
                  ("L-ANSWERS", lambda sc, i, roles_: lint_answers(sc, analysis, entry, dynamic, i)),
                  ("L-TIMING", lambda sc, i, roles_: lint_timing(sc, i, dynamic)),
