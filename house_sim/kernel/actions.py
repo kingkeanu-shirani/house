@@ -72,7 +72,7 @@ def require_access(condition, message, category="precondition"):
         raise access_error(message, category)
 
 
-UNIDENTIFIED_MESSAGE = "You cannot tell what it is yet: identify it first (inspect it or read its label)"
+UNIDENTIFIED_MESSAGE = "You cannot tell what it is yet: identify it first (read its label if it has one, else inspect it)"
 # an unfamiliar (novel) thing is handled as an object -- looked at, inspected, moved, carried, placed -- but not operated:
 # an action declared operates=True on one is refused with this one message, before any domain hook, whatever it is
 # (review I4: switch_on answered "That does not work on it", "No power" or "It has no supported switch" by its type).
