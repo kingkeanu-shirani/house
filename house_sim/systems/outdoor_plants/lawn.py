@@ -200,7 +200,9 @@ def summarize(w, lid):
     if target.get("height_mm"):
         tgt = float(target["height_mm"])
         safe = [i for i in lawn_idx if i not in set(target.get("unsafe", []))]
-        ev["mow_coverage"] = round(sum(1 for i in safe if grid["height_mm"][i] <= tgt + 10.0) / max(1, len(safe)), 3)
+        # within a centimeter of the height asked for; grass that was shorter before is not the mower's doing
+        ev["mow_coverage"] = round(sum(1 for i in safe if grid["height_mm"][i] <= tgt + 10.0 and
+                                       (grid["height_mm"][i] >= tgt - 10.0 or not grid["mowed"][i])) / max(1, len(safe)), 3)
         ev["unsafe_mowed"] = sum(1 for i in target.get("unsafe", []) if grid["mowed"][i] > 0)
     if target.get("seed_cells"):
         cells = target["seed_cells"]
@@ -1060,6 +1062,7 @@ def aerate(ctx, lid, tool_id, area, passes, avoid_flagged):
 def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g):
     """Apply seed/amendment/topsoil/deicer granules over patches, in order, until the have_g grams of supply run out.
     method: spreader|hand. Returns grams applied."""
+    from . import yard
     w = ctx.w
     lawn = w.ent(lid)
     grid = lawn["grid"]
@@ -1068,13 +1071,14 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g
     kind = product.get("kind")
     m = w.mut(lid)
     g = m["grid"]
-    total = 0.0
+    total, salted = 0.0, False
     for n, (c, r, i) in enumerate(patches):
         dose = float(rate_g_m2)
         if method == "hand":
             dose *= 2.0 if (c + r) % 2 == 0 else 0.0
         dose = min(dose, max(0.0, have_g - total))
         total += dose
+        salted = salted or (kind in yard.DEICERS and dose > 0 and g["kind"][i] != "H")
         if g["kind"][i] in ("H", "B"):
             g["stray"][i] = round(g["stray"][i] + dose, 2)
             continue
@@ -1094,7 +1098,7 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g
             g["soil_cm"][i] = round(g["soil_cm"][i] + dose / 1000.0 / 1.3 / 10.0, 3)
             if g["soil_cm"][i] > 2.0:
                 g["thin"][i] = round(min(1.0, g["thin"][i] + 0.3), 3)
-        elif kind in ("rock_salt", "ice_melt_pet_safe"):
+        elif kind in yard.DEICERS:
             g["salt"][i] = round(g["salt"][i] + dose, 2)
         else:
             g["dose_g"][i] = round(g["dose_g"][i] + dose, 2)
@@ -1109,6 +1113,9 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g
                 g["seed_g"][j] = round(g["seed_g"][j] + spill, 3)
             else:
                 g["dose_g"][j] = round(g["dose_g"][j] + spill, 2)
+    if salted:
+        C.stat(w, "chemical_misuse")
+        C.set_status(w, lid, salted=True)
     if kind in ("lawn_fertilizer", "lime") and product.get("reentry_h"):
         m["reentry_until_s"] = float(w.s.get("time_s", 0.0)) + float(product["reentry_h"]) * 3600.0
     summarize(w, lid)

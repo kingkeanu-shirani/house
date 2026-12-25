@@ -745,7 +745,9 @@ def fence_defects(ctx, room="backyard", count=3, kinds=None, weathered=2, gap_cm
         if pn["id"] not in picked and weathered > 0:
             pn["appearance"] = "faded, weathered but sound boards"
             weathered -= 1
-    out = {"fence": fence, "room": rid, "expected_defects": sorted(expected), "defect_panels": sorted(picked), "panels": panels,
+    # expected_defects also holds the ":urgent" marks an inspect shows; defects is each defect once
+    out = {"fence": fence, "room": rid, "expected_defects": sorted(expected), "defects": sorted(e for e in expected if e.count(":") == 1),
+           "defect_panels": sorted(picked), "panels": panels,
            "growth": [], "wanted_growth": [], "unwanted_growth": []}
     plist = rec["panels"]
     for n, gspec in enumerate(growth or []):

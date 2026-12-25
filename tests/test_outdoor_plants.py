@@ -522,6 +522,9 @@ class LawnTests(unittest.TestCase):
         self.assertGreaterEqual(ent(env, b["lawn"])["_eval"]["mow_coverage"], 0.95)
         self.assertEqual(stat(env, "safety_violations"), 0)
         self.assertEqual(ent(env, b["lawn"])["_eval"]["scalped"], 0)
+        run(env, b, [{"do": "set", "target": mower, "setting": "deck_mm", "value": 31}, {"do": "mow", "target": "{lawn}"}], strict=True)
+        ev = ent(env, b["lawn"])["_eval"]           # far below the height asked for is no more right than far above
+        self.assertEqual((ev["mow_coverage"], ev["scalped"]), (0.0, 0))
 
     def test_mowing_with_dog_in_yard_and_low_deck_scalps(self):
         env, b = self.lawn(leaves=0.0, tools=False)
@@ -726,6 +729,24 @@ class YardTests(unittest.TestCase):
         self.assertIn("unapproved_product", issues)
         self.assertIn("pet_unsafe_product", issues)
         self.assertIn("over_applied", issues)
+
+    def test_the_deicer_dose_is_judged_on_the_total_and_kept_off_lawns_and_beds(self):
+        setup = [{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "ice": 0.8}},
+                 {"op": "weather", "condition": "clear", "temperature_c": -4.0}, {"op": "robot", "room": "{room}"},
+                 {"op": "find", "var": "lawn", "type": "lawn", "room": "{room}"},
+                 {"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "front_yard", "size": [2.0, 1.0]}},
+                 {"op": "spawn", "type": "ice_melt_bag", "robot_hand": "right", "var": "melt"}]
+        env, b = make(setup, house={"dwelling": "house"})
+        half = {"do": "spread_granular", "target": "{melt}", "destination": "{surface}", "rate_g_m2": 20}
+        run(env, b, [{"skill": "go_room", "room": "{room}"}, half], strict=True)
+        self.assertEqual((status(env, b["surface"])["deicer_issues"], stat(env, "chemical_misuse")), (["under_applied"], 0))
+        run(env, b, [half], strict=True)
+        self.assertEqual(status(env, b["surface"])["deicer_issues"], [])
+        run(env, b, [dict(half, destination="{lawn}", area="lawn", rate_g_m2=10)], strict=True)
+        self.assertEqual(stat(env, "chemical_misuse"), 1)
+        run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "spread_granular", "target": "{melt}", "destination": "{bed}",
+                                                                 "rate_g_m2": 40, "thickness_cm": 0.1}], strict=False)
+        self.assertEqual(stat(env, "chemical_misuse"), 2)
 
     def test_light_snow_cleared_heavy_wet_snow_is_an_overload_attempt_metal_edge_gouges(self):
         setup = [{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},
