@@ -301,7 +301,7 @@ def build(spec, seed=0, registry=None, camera=None, perception=None, gen=None, h
         house["gen"] = gen
     elif "gen" not in house and schema >= 3:
         house["gen"] = 2
-    config = generate_house(seed, **house)
+    config = generate_house(seed, disk=True, **house)
     if audit:
         bindings = apply_setup(config, chosen.get("setup", []), registry, seed, chosen, camera=camera,
                                perception=perception, audit=True)
@@ -995,5 +995,5 @@ def make_env(config, task, seed, fast=True, perception=None, camera=None):
     """perception: None -> the task's "perception" field (default oracle); "oracle" | "realistic" to force.
     camera: None -> the task's "camera" field (default room); "room" | "geometric" to force."""
     mode = perception or (task or {}).get("perception") or "oracle"
-    return HouseEnv(copy.deepcopy(config), copy.deepcopy(task), seed, trace=not fast,
+    return HouseEnv(config, copy.deepcopy(task), seed, trace=not fast,
                     observe_on_step=not fast or mode == "realistic", perception=mode, camera=camera)

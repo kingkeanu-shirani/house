@@ -1693,7 +1693,9 @@ answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For sc
 registry, seed, spec, bindings=None, camera=None, perception=None, audit=False)` and `setup.audit_diff(...)` (the
 audit fast path and its correctness audit); `Placer(config, registry, rng, shuffle=False)` with `.permutation`,
 `.order`, `.arrange`, `.look_ring`; `disk_cache.house(seed, kwargs=None, root=None, verify="once")` (a generated-house
-cache under `reports/cache/houses/`, checked against a fresh build on the first hit).
+cache under `reports/cache/houses/`, checked against a fresh build on the first hit of a process). Task builds read
+their houses there (`runner.build` calls `generate_house(seed, disk=True, ...)`); `generate_house` itself builds
+afresh. A hidden seed's house is never written there. `HOUSE_SIM_HOUSE_CACHE` names another folder, or `off`.
 
 **Specs and lints (house_sim/tasks/spec.py, house_sim/tasks/lint.py, WP8).** `spec.SCHEMAS = (2, 3, 4)`,
 `spec.NEW_SPEC_SCHEMA = 4`, `spec.HARDENED_SCHEMA`, `spec.TIER1_SCHEMA = 3`, `spec.HARDENING_KEYS`,
@@ -1775,7 +1777,9 @@ domain=None, level=None, cpu_s=None)`, `checklog.entries(catalog_id=None, root=N
 root=None)`, `runcache.put(k, value, root=None, max_bytes=...)`, `runcache.prune(...)`, `runcache.sim_spec(spec)`,
 `runcache.enabled()`, `runcache.environment()` (the loaded domains, systems, actions, skills, switches and Python
 version: part of every key, so a run made with other domains is never reused); a job with a harness error and a private
-held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
+held-out seed are never stored. What an episode's start works out lies there too (`eval/run._kept`: a schema-4 spec's
+measured allowances and branch traces, a legacy episode's idle verdict), under the same rules. The test suite runs with
+both caches off (`tests/__init__.py`): a test may replace a part of the judge, and its result must reach no real run. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
 `--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10, a `--gen` other than the

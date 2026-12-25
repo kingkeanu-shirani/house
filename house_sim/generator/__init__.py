@@ -21,6 +21,7 @@ import random
 
 from ..kernel.plugins import FURNISHERS, load_domains
 from ..kernel.registry import default_registry
+from ..kernel.world import clone
 from . import furnish_core  # noqa: F401  (registers the core furnisher)
 from . import belongings, furnishings  # noqa: F401  (generation-2 furnishers; they return at once for gen 1)
 from . import climate, profile
@@ -53,13 +54,24 @@ def house_address(rooms, connections):
     return "{} Example Lane".format(100 + int.from_bytes(digest[:8], "big") % 900)
 
 
-def generate_house(seed=0, **opts):
+def generate_house(seed=0, disk=False, **opts):
+    """disk: a house this process has not built yet may come from the disk cache and is kept there (disk_cache.py: a
+    public seed's only)."""
     key = json.dumps({"seed": seed, **{k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in opts.items()}}, sort_keys=True, default=str)
     if key not in _CACHE:
-        _CACHE[key] = _generate(seed, **opts)
+        _CACHE[key] = _from_disk(seed, opts) if disk else _generate(seed, **opts)
         if len(_CACHE) > 64:
             _CACHE.pop(next(iter(_CACHE)))
-    return copy.deepcopy(_CACHE[key])
+    return clone(_CACHE[key])
+
+
+def _from_disk(seed, opts):
+    from . import disk_cache
+    try:
+        disk_cache.house_key(seed, opts)
+    except TypeError:                   # an argument that is no plain value (a registry, a report list)
+        return _generate(seed, **opts)
+    return disk_cache.house(seed, opts)
 
 
 def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", region=None, report=None, trace=None, gen=1, **opts):

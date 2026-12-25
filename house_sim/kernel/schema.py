@@ -3,14 +3,13 @@
 Accepts schema_version 1 (the supplied v2 environment's layouts) and 2.
 normalize() never mutates its input; it returns a complete runtime state.
 """
-import copy
 import math
 import re
 
 from . import geometry
 from .plugins import VALIDATORS
 from .registry import BASE_PROPS
-from .world import RESERVED_IDS
+from .world import RESERVED_IDS, clone
 
 ID_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
 NONNEG = ("mass_kg", "volume_l", "capacity_l", "value", "uses", "soil_load", "liquid_l", "amount", "count")
@@ -171,7 +170,7 @@ def _default_connections(rooms):
 
 def normalize(config, registry=None):
     validate(config)
-    data = copy.deepcopy(config)
+    data = clone(config)
     data["schema_version"] = 2
     data.setdefault("metadata", {})
     data.setdefault("clock", {"start": "2026-10-09T07:00:00", "hemisphere": "north"})
@@ -211,13 +210,13 @@ def normalize(config, registry=None):
                     break
     for eid, original in list(data["entities"].items()):
         if registry is not None and original.get("type") and registry.known(original["type"]):
-            record = copy.deepcopy(registry.resolve(original["type"]))
+            record = clone(registry.resolve(original["type"]))
             record["is_a"] = registry.ancestors(original["type"])
         else:
-            record = copy.deepcopy(BASE_PROPS)
+            record = clone(BASE_PROPS)
             record.setdefault("is_a", [])
             record["type"] = original.get("type", "object")
-        record.update(copy.deepcopy(original))
+        record.update(original)         # data is a copy already
         if isinstance(record.get("soil"), (int, float)):
             record["soil"] = {"dirt": float(record["soil"])} if record["soil"] else {}
         if record.get("accepts_items") and "container" not in record:

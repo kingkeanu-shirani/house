@@ -475,8 +475,7 @@ class HouseEnv:
         if config is None:
             from ..generator import generate_house
             config = generate_house(seed=seed)
-        self._initial = copy.deepcopy(config)
-        normalize(self._initial, self.registry)  # validate before accepting
+        self._initial = clone(config)       # reset() validates it
         self._task = copy.deepcopy(task)
         if task:
             for key in ("success", "failure"):
@@ -1118,7 +1117,8 @@ class HouseEnv:
                 self._end_of_step()
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
-        outcome = self.evaluate()
+        # a realistic agent is told no verdict (below), so none is worked out after its steps
+        outcome = self.evaluate() if self.realism is None or self.raw_results else None
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
@@ -1129,8 +1129,9 @@ class HouseEnv:
             record["state_hash"] = digest(state)
             record["changes"] = changes
         self._history.append(record)
-        reward = round(outcome["score"] - self._last_score, 4)
-        self._last_score = outcome["score"]
+        if outcome is not None:
+            reward = round(outcome["score"] - self._last_score, 4)
+            self._last_score = outcome["score"]
         raw_message, raw_category = message, category
         if self.realism is not None:
             self.realism.invalidate()
