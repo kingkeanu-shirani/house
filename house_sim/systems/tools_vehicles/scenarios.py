@@ -1257,7 +1257,7 @@ BIKE_PRESETS = {"road": {"range_bar": [5.5, 7.0], "burst_bar": 11.0, "volume_l":
 @scenario_helper("tools_vehicles.bike")
 def bike(ctx, room=None, preset="hybrid", start_bar=1.0, leak=None, pump_head="schrader", gauge=True, compressor=False, kind="bicycle"):
     """A bike with two tires at start_bar; leak='front'|'rear' gives that tube a puncture (6 bar/h). A floor pump (head setting
-    pump_head) and a tire gauge on the workbench; compressor=True adds a portable compressor."""
+    pump_head) and a tire gauge on the workbench; compressor=True adds a portable compressor, not plugged in."""
     wanted = room
     kinds = ("garage", "shed", "basement", "porch", "balcony", "entryway", "mudroom", "hallway", "living_room")
     room = _room(ctx, room, kinds)
@@ -1302,7 +1302,13 @@ def bike(ctx, room=None, preset="hybrid", start_bar=1.0, leak=None, pump_head="s
     if gauge:
         out["gauge"] = _put(ctx, room, "tire_gauge", on=surface)
     if compressor:
-        out["compressor"] = _put(ctx, room, "air_compressor", on=surface)
+        # unplugged, with the plug of this house's sockets; `outlet` is the socket nearest to the bike
+        ents = ctx.config["entities"]
+        sockets = sorted(e for e, r in ents.items() if r.get("category") == "outlet" and r.get("socket_type") and r.get("pos"))
+        plug = ents[sockets[0]]["socket_type"] if sockets else "type_b"
+        out["compressor"] = _put(ctx, room, "air_compressor", on=surface, plugged_in=False, plug_type="type_a" if plug == "type_a_jp" else plug)
+        here = [e for e in sockets if ents[e]["location"] == room]
+        out["outlet"] = min(here, key=lambda e: geometry.chebyshev(ents[e]["pos"], rec["pos"])) if here else None
     return out
 
 

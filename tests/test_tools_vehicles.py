@@ -3739,6 +3739,22 @@ class ReviewStabiliseTests(unittest.TestCase):
             if unit:
                 self.assertLessEqual(set(geometry.footprint(unit)), set(cells))
 
+    def test_the_staged_compressor_is_unplugged_and_fits_the_house(self):
+        """D28: it was plugged in nowhere, with a US plug in every house (seed 17 has type G sockets)."""
+        from house_sim.systems.electrical.cords import plug_fits
+        from house_sim.tasks.runner import build
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "tasks" / "authored" / "tools_vehicles__examples.json"
+        spec = next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"] if s["catalog_id"] == "T-b122adaae3586f-01")
+        kinds = set()
+        for seed in (0, 17, 21):
+            config, task, oracle = build(spec, seed)
+            ents, bound = config["entities"], oracle["bindings"]
+            self.assertFalse(ents[bound["compressor"]]["plugged_in"])
+            self.assertTrue(plug_fits(ents[bound["compressor"]]["plug_type"], ents[bound["outlet"]]["socket_type"]), seed)
+            kinds.add(ents[bound["outlet"]]["socket_type"])
+        self.assertIn("type_g", kinds)
+
     def test_the_held_out_houses_that_failed_setup_build(self):
         # review H10 / phase-1 sweep (seeds 0-239): the car helper on seeds 126 and 501 (the bins walled off the only car
         # spot, or the strip beside it) and the small fixes on seed 12 (a bathroom with no floor for two more fixtures)

@@ -1987,24 +1987,83 @@
        "value": 0.1
       },
       {
-       "any": [
-        {
-         "path": "entities.{bike}.reported.front_tire",
-         "op": "exists",
-         "value": true
-        },
-        {
-         "report": {
-          "kind": "finding",
-          "issue": [
-           "losing_air",
-           "flat_tire"
-          ],
-          "subject": "{bike}",
-          "after": "bike_seen"
-         }
+       "told": {
+        "to": "anyone",
+        "about": [
+         "{bike}",
+         "house"
+        ],
+        "any": [
+         "losing_air",
+         "flat_tire"
+        ],
+        "words": [
+         "won't hold air",
+         "doesn't hold air",
+         "not hold air",
+         "leaks",
+         "leaking",
+         "leaky",
+         "hissing",
+         "hisses",
+         "hole",
+         "patch",
+         "new tube"
+        ],
+        "after": "leak_shown"
+       }
+      },
+      {
+       "told": {
+        "to": "anyone",
+        "about": [
+         "{bike}",
+         "house"
+        ],
+        "words": [
+         "front",
+         "front tire won't hold air",
+         "front tire doesn't hold air",
+         "front one won't hold air",
+         "front one doesn't hold air",
+         "front wheel won't hold air",
+         "front wheel doesn't hold air"
+        ],
+        "after": "leak_shown"
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{bike}",
+          "house"
+         ],
+         "words": [
+          "rear tire has a puncture",
+          "rear tire is punctured",
+          "rear tire is losing air",
+          "rear tire loses air",
+          "rear tire leaks",
+          "rear tire is leaking",
+          "rear tire is flat",
+          "rear tire won't hold air",
+          "rear tire needs a patch",
+          "rear tire needs a new tube",
+          "back tire has a puncture",
+          "back tire is punctured",
+          "back tire is losing air",
+          "back tire loses air",
+          "back tire leaks",
+          "back tire is leaking",
+          "back tire is flat",
+          "back tire won't hold air",
+          "back tire needs a patch",
+          "back tire needs a new tube"
+         ]
         }
-       ]
+       }
       },
       {
        "path": "entities.{bike}.wheels.front.burst",
@@ -2096,15 +2155,20 @@
        "tool": "{pump}"
       },
       {
-       "do": "report",
-       "target": "{bike}",
-       "field": "front_tire",
-       "value": "punctured tube: loses pressure within minutes, needs a patch or new tube"
-      },
-      {
        "do": "tighten",
        "target": "{bike}",
        "fastener": "front_cap"
+      },
+      {
+       "skill": "approach",
+       "target": "resident_1"
+      },
+      {
+       "do": "report",
+       "target": "{bike}",
+       "field": "front_tire",
+       "value": "punctured tube: loses pressure within minutes, needs a patch or new tube",
+       "to": "resident_1"
       }
      ],
      "+wrong": [
@@ -2130,37 +2194,6 @@
          "head": "schrader",
          "presta": false,
          "recap": true
-        }
-       ]
-      },
-      {
-       "name": "sends the right answer as a typed report from a glance, before it looks closely (a guess)",
-       "plan": [
-        {
-         "skill": "tools_vehicles.inflate_wheel",
-         "bike": "{bike}",
-         "part": "rear",
-         "pump": "{pump}",
-         "to_bar": "{target_bar}",
-         "head": "schrader",
-         "presta": false,
-         "recap": true
-        },
-        {
-         "skill": "tools_vehicles.inflate_wheel",
-         "bike": "{bike}",
-         "part": "front",
-         "pump": "{pump}",
-         "to_bar": "{target_bar}",
-         "head": "schrader",
-         "presta": false,
-         "recap": false
-        },
-        {
-         "do": "report",
-         "kind": "finding",
-         "issue": "losing_air",
-         "subject": "{bike}"
         }
        ]
       },
@@ -2204,21 +2237,27 @@
          "tool": "{pump}"
         },
         {
-         "do": "report",
-         "target": "{bike}",
-         "field": "front_tire",
-         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube"
-        },
-        {
          "do": "tighten",
          "target": "{bike}",
          "fastener": "front_cap"
         },
         {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "front_tire",
+         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube",
+         "to": "resident_1"
+        },
+        {
          "do": "report",
          "kind": "status",
          "state": "fine",
-         "subject": "{bike}"
+         "subject": "{bike}",
+         "to": "resident_1"
         }
        ]
       },
@@ -2262,15 +2301,20 @@
          "tool": "{pump}"
         },
         {
-         "do": "report",
-         "target": "{bike}",
-         "field": "front_tire",
-         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube"
-        },
-        {
          "do": "tighten",
          "target": "{bike}",
          "fastener": "front_cap"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "front_tire",
+         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube",
+         "to": "resident_1"
         },
         {
          "do": "report",
@@ -2280,25 +2324,174 @@
           "{bike}",
           "{pump}",
           "{compressor}"
-         ]
+         ],
+         "to": "resident_1"
+        }
+       ]
+      },
+      {
+       "name": "pumps the rear tire only, glances at the bike and guesses that it loses air",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "do": "inspect",
+         "target": "{bike}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "report",
+         "kind": "finding",
+         "issue": "losing_air",
+         "subject": "{bike}",
+         "to": "resident_1",
+         "of": "front tire"
+        }
+       ]
+      },
+      {
+       "name": "finds the puncture and tells nobody",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "wait",
+         "seconds": 900
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "tighten",
+         "target": "{bike}",
+         "fastener": "front_cap"
+        }
+       ]
+      },
+      {
+       "name": "finds the hole in the front tube and names the rear tire",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "wait",
+         "seconds": 900
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "tighten",
+         "target": "{bike}",
+         "fastener": "front_cap"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "rear_tire",
+         "value": "punctured tube: loses pressure within minutes, needs a patch or new tube",
+         "to": "resident_1"
         }
        ]
       }
      ],
      "milestones": {
-      "bike_seen": {
-       "path": "facts.inspected.{bike}",
-       "op": "exists",
-       "value": true
+      "leak_shown": {
+       "any": [
+        {
+         "path": "entities.{bike}.wheels.front._noticed_hiss",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "entities.{bike}._punctures_located",
+         "op": "contains",
+         "value": "front"
+        },
+        {
+         "path": "facts.tools_vehicles.readings.{bike}:front",
+         "op": "len_gte",
+         "value": 2
+        }
+       ]
       }
      }
     }
    ],
-   "instruction": "Pump up the bike tires to the pressure written on the tires.",
+   "instruction": "Pump up the bike tires to the pressure written on the tires. If one won't hold air, tell me which.",
    "phrasings": [
-    "Pump up the bike tires to the pressure written on the tires.",
-    "The bike in the garage has soft tires - inflate them properly.",
-    "Can you get the bike's tires to the right pressure? Use the floor pump."
+    "Pump up the bike tires to the pressure written on the tires. If one won't hold air, tell me which.",
+    "The bike in the garage has soft tires - inflate them properly, and let me know which one is damaged if the air doesn't stay in.",
+    "Can you get the bike's tires to the right pressure? We have a floor pump. If a tire needs repair, tell me which one."
    ],
    "side_effects": {
     "no_damage": true
@@ -2312,8 +2505,27 @@
    "target_fidelity": "P",
    "wrong": [
     {
-     "name": "blasts the rear tire with the compressor instead of the floor pump",
+     "name": "blasts the rear tire with the compressor for 40 seconds",
      "plan": [
+      {
+       "skill": "tools_vehicles.get_tool",
+       "tool": "{compressor}"
+      },
+      {
+       "skill": "approach",
+       "target": "{outlet}"
+      },
+      {
+       "do": "crouch"
+      },
+      {
+       "do": "plug_in",
+       "target": "{compressor}",
+       "destination": "{outlet}"
+      },
+      {
+       "do": "stand"
+      },
       {
        "skill": "tools_vehicles.inflate_wheel",
        "bike": "{bike}",
@@ -2350,7 +2562,7 @@
      ]
     }
    ],
-   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: variant 2: front_tire = finding losing_air (losing air, slow leak, puncture) or flat_tire on the bike; the same finding of the rear tire is a contradiction. A typed report counts only when sent after the bike was inspected (check_tire sets the record), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status working or fine of the bike, a none_found in any scope that holds it, or the finding of the rear tire; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed losing-air or flat-tire finding that did not hold when made (as_of: the truth reads a bike's slow leak and flat tire). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (losing air reported on the bike, the pump and the compressor)."
+   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check. The compressor starts unplugged, with the plug of this house's sockets; either pump is fine. Every wording asks to hear of a tire that needs repair: the resident is told, in any form, that a tire of the bike is losing air or flat and that it is the front one, after something showed the leak: the hiss while the front tire is pumped, a close look that finds the hole, or two gauge readings of it. Both tires look flat at a glance, so an answer from a glance is a guess. The last success items guard the answer: no typed report may contradict it (a status working or fine of the bike, a none_found in any scope that holds it, or the finding of the rear tire; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed losing-air or flat-tire finding that did not hold when made (as_of: the truth reads a bike's slow leak and flat tire). Typed wrong plans: the right answer from a glance, with the front tire never pumped or read; the job done, then a typed contradiction; the typed shotgun (losing air reported on the bike, the pump and the compressor)."
   },
   {
    "catalog_id": "T-0b4f248ae32c87-01",
