@@ -1696,11 +1696,11 @@
      ]
     }
    ],
-   "instruction": "Cover the grill.",
+   "instruction": "Cover the gas grill.",
    "phrasings": [
-    "Cover grill.",
-    "Put the cover back on the barbecue.",
-    "Can you cover the grill for the night?"
+    "Cover the gas grill.",
+    "Put the cover back on the gas barbecue.",
+    "Can you cover the gas grill for the night?"
    ],
    "success": [
     {
@@ -1838,7 +1838,7 @@
      ]
     }
    ],
-   "notes": "Grill is a core generic_item stand-in (appliances_cooking owns the real type) with surface temperature cooling by Newton's law (tau ~32 min) and a tank_valve setting. Vinyl covers melt above ~70 C."
+   "notes": "Grill is a core generic_item stand-in (appliances_cooking owns the real type) with surface temperature cooling by Newton's law (tau ~32 min) and a tank_valve setting. Vinyl covers melt above ~70 C. Every wording says the gas grill: some houses keep a charcoal grill of their own beside it."
   },
   {
    "catalog_id": "T-3c0e5bb4fb4063-01",
