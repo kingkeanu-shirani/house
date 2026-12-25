@@ -1958,14 +1958,54 @@
      ],
      "success": [
       {
-       "told": {
-        "to": "resident_1",
-        "about": "{f_door}",
-        "any": [
-         "low_battery"
-        ],
-        "after": "f_door_seen"
-       }
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{f_door}",
+          "any": [
+           "low_battery"
+          ],
+          "after": "f_door_seen"
+         }
+        },
+        {
+         "all": [
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{f_door}",
+            "any": [
+             "working",
+             "fine",
+             "not broken",
+             "not not_working",
+             "not lock_jammed",
+             "not jammed",
+             "not stuck"
+            ],
+            "after": "f_door_tried"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{b_door}",
+            "any": [
+             "working",
+             "fine",
+             "not broken",
+             "not not_working",
+             "not lock_jammed",
+             "not jammed",
+             "not stuck"
+            ],
+            "after": "b_door_tried"
+           }
+          }
+         ]
+        }
+       ]
       },
       {
        "not": {
@@ -2021,11 +2061,11 @@
        "target": "{f_door}"
       },
       {
-       "do": "lock",
+       "do": "read",
        "target": "{f_door}"
       },
       {
-       "do": "read",
+       "do": "lock",
        "target": "{f_door}"
       },
       {
@@ -2083,6 +2123,33 @@
          "subject": "{f_door}",
          "to": "resident_1",
          "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "tries the front lock only and reports that no lock is broken",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{f_door}"
+        },
+        {
+         "do": "lock",
+         "target": "{f_door}"
+        },
+        {
+         "do": "report",
+         "target": "{f_door}",
+         "field": "lock_broken",
+         "value": false,
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{b_door}",
+         "field": "lock_broken",
+         "value": false,
+         "to": "resident_1"
         }
        ]
       }
@@ -2163,7 +2230,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; a merely low battery is reported as such, not as broken. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The attempt that would not throw the bolt shows the fault as an inspection does (facts.revealed). Any word for a lock that does not work counts, as a finding or a status.",
+   "notes": "Realistic perception: lock faults are hidden (_mech.fault); doors look the same at a glance and the phone app only repeats what the lock last reported. Turning each lock gently is the test: a jammed smart lock's motor whirs without moving the bolt, a misaligned strike stops the bolt partway (both refusals, nothing forced), a lock with a low battery still locks and its keypad reads 'Low battery' (read). The broken one is reported to the resident; where every bolt throws and only the battery is low, either answers the question: the low battery, or that both locks work, said after both were tried; a low battery called broken does not. Camera: verified with the geometric camera; reading the keypad from across the room is the camera wrong plan (the keypad's screen text is legible within reach or with the head camera close up, not from across the room). What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The attempt that would not throw the bolt shows the fault as an inspection does (facts.revealed). Any word for a lock that does not work counts, as a finding or a status.",
    "milestones": {
     "b_door_seen": {
      "any": [
@@ -2192,6 +2259,16 @@
        "value": true
       }
      ]
+    },
+    "f_door_tried": {
+     "path": "entities.{f_door}.locked",
+     "op": "is_true",
+     "value": true
+    },
+    "b_door_tried": {
+     "path": "entities.{b_door}.locked",
+     "op": "is_true",
+     "value": true
     }
    }
   }
