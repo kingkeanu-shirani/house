@@ -449,16 +449,18 @@ class WaterTests(unittest.TestCase):
         self.assertGreater(ent(env, "wb")["biofilm"], 0.45)
 
         class Spec:
-            name = "scrub"
+            name = "rinse"
 
         class Ctx:
             pass
         ctx = Ctx()
         ctx.w, ctx.args, ctx.spec = env.world, {"target": "wb"}, Spec()
-        env.world.begin()
-        W._scrubbed(ctx, None)
-        env.world.commit()
-        self.assertLess(ent(env, "wb")["biofilm"], 0.05)
+        for name, low, high in [("rinse", 0.45, 1.0)] * 5 + [("scrub", 0.0, 0.05)]:     # no rinsing takes the film off
+            Spec.name = name
+            env.world.begin()
+            W._scrubbed(ctx, None)
+            env.world.commit()
+            self.assertTrue(low <= ent(env, "wb")["biofilm"] <= high, name)
 
     def test_pet_drinks_and_debris_rises(self):
         self.h.c["entities"]["wb"].update(biofilm=0.0, debris=0.0, _water_age_s=0.0)
@@ -1383,6 +1385,24 @@ class MedicationTests(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(r["category"], "authority")
 
+    def test_the_owners_own_request_for_the_pill_is_the_yes(self):
+        def give(words, person="resident_1"):
+            env = self._env()
+            env.world.s["requester"] = person
+            env._task = dict(env._task or {}, instruction=words)
+            return step(env, "give_pet_medication", "dog_1", medication="med", carrier="pp")
+        self.h.c["people"]["kid_1"] = dict(self.h.c["people"]["resident_1"], role="child", permissions=[], pos=[8, 7])
+        for words in ("Give the dog his pill if it is due.", "Can you do the dog's morning medication?"):
+            ok(self, give(words))
+            self.assertEqual(give(words, "kid_1")["category"], "authority")      # not a child's to ask for
+        for words in ("Feed the dog.", "Take the dog out, and don't give him his pill."):
+            self.assertEqual(give(words)["category"], "authority", words)
+
+    def test_the_owners_yes_is_no_word_on_whether_it_was_given(self):
+        env = self._env()
+        r = ok(self, step(env, "ask", "resident_1", topic="permission:give_pet_medication:dog_1"))
+        self.assertEqual(json.loads(r["message"])["value"], "Yes, as long as it is due.")
+
     def test_due_dose_in_pill_pocket_then_double_dose_error(self):
         env = self._env()
         ok(self, step(env, "ask", "resident_1", topic="permission:give_pet_medication:dog_1"))
@@ -2118,6 +2138,21 @@ class RobustPlacementTests(unittest.TestCase):
                 "setup": setup, "instruction": "x", "success": [{"path": "time_s", "op": "gt", "value": 1}], "reference": []}
         config, task, oracle = build(spec, seed)
         return config, task, oracle["bindings"]
+
+    def test_what_only_a_look_can_tell_is_drawn_per_house(self):
+        legs, spots = set(), set()
+        for seed in range(6):
+            _, _, b = self._build(seed, [
+                {"op": "helper", "name": "pets.pet", "args": {"id": "dog_1", "species": "dog"}},
+                {"op": "helper", "name": "pets.health_case", "args": {"pet": "dog_1", "case": "limp"}},
+                {"op": "helper", "name": "pets.terrarium", "args": {}}])
+            legs.add(b["leg"])
+            spots.add(b["exp_basking"])
+            self.assertIn(b["leg"].replace("_", " "), b["leg_words"])
+            self.assertFalse(set(b["leg_words"]) & set(b["other_leg_words"]))
+            self.assertTrue(39.0 <= b["exp_basking"] <= 42.0, b["exp_basking"])     # well inside 38 to 43
+            self.assertEqual(b["exp_out_of_range"], [])
+        self.assertGreater(min(len(legs), len(spots)), 2)
 
     def test_food_cupboard_has_room_and_nothing_crushable(self):
         from house_sim.systems.pets import scenarios as SC

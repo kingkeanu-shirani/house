@@ -1400,13 +1400,18 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     stand, rid = _furniture_any(ctx, room, ("office", "bedroom", "master_bedroom", "living_room"), "table", "terrarium stand",
                                 label="terrarium stand", size_m=[1.25, 0.65, 0.75], surface_size_m=[1.25, 0.65])
     enc = _on(ctx, stand, "reptile_enclosure", open=open_lid, latched=not open_lid, portable=False)
-    lamp = ctx.placer.make("basking_lamp", enc, serves=enc, burnt_out=burnt)
-    che = ctx.placer.make("ceramic_heat_emitter", enc, serves=enc)
+    if room_temp_c is not None:
+        ctx.config["rooms"][rid]["temperature_c"] = float(room_temp_c)
+    room_t = C.num(ctx.config["rooms"][rid].get("temperature_c"), 21.0)
+    # the owner's own bulb and thermostat (both drawn): a working lamp holds the spot well inside the dragon's 38 to 43 C,
+    # a degree from either end, so the gun's half degree never decides whether it is right (aquatic._enclosure's rises)
+    watts = ctx.rng.choice([n for n in range(50, 151, 5) if 39.0 <= room_t + 0.22 * n <= 42.0] or [100])
+    setpoint = ctx.rng.choice([31, 32])
+    lamp = ctx.placer.make("basking_lamp", enc, serves=enc, burnt_out=burnt, watts=float(watts), power_w=float(watts))
+    che = ctx.placer.make("ceramic_heat_emitter", enc, serves=enc, settings={"setpoint_c": setpoint})
     therm = ctx.placer.make("terrarium_thermometer", enc, serves=enc)
     for eid in (lamp, che, therm):
         ctx.config["entities"][eid]["relation"] = "in"
-    if room_temp_c is not None:
-        ctx.config["rooms"][rid]["temperature_c"] = float(room_temp_c)
     ctx.placer.c.setdefault("pets", {})
     pid = "dragon_1"
     h_pet(ctx, pid, species="reptile", room=rid, label="Spike", props={"enclosure": enc, "breed": "bearded dragon"})
@@ -1416,9 +1421,8 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     if shelf == stand:
         shelf = _furniture(ctx, rid, "side_table") or stand
     gun = _on(ctx, shelf, "ir_thermometer")
-    room_t = C.num(ctx.config["rooms"][rid].get("temperature_c"), 21.0)
-    rise = 4.0 if burnt else 22.0
-    warm = max(room_t + (0.0 if burnt else 10.0), min(31.0, room_t + 12.0))
+    rise = 4.0 if burnt else 0.22 * watts
+    warm = max(room_t + (0.0 if burnt else 0.1 * watts), min(float(setpoint), room_t + 12.0))
     zones = {"basking": {"surface_c": room_t + rise, "air_c": warm + 3}, "warm": {"surface_c": warm + 1.5, "air_c": warm},
              "cool": {"surface_c": room_t + 0.5 + 0.1 * (warm - room_t), "air_c": room_t + 2 + 0.15 * (warm - room_t)}}
     _ent(ctx, enc)["zones"] = zones
@@ -1426,7 +1430,8 @@ def h_terrarium(ctx, room=None, burnt=False, room_temp_c=None, open_lid=False):
     out_range = sorted(name for name, (zone, key) in (("basking_surface", ("basking", "surface_c")), ("warm_air", ("warm", "air_c")),
                                                        ("cool_air", ("cool", "air_c")))
                        if not (ranges[name][0] - 0.5 <= zones[zone][key] <= ranges[name][1] + 0.5))
-    return {"enclosure": enc, "lamp": lamp, "heat_emitter": che, "thermometer": therm, "ir_gun": gun, "reptile": pid, "terrarium_room": rid,
+    return {"enclosure": enc, "lamp": lamp, "heat_emitter": che, "thermometer": therm, "ir_gun": gun, "reptile": pid,
+            "terrarium_room": rid,
             "exp_basking": round(zones["basking"]["surface_c"], 2), "exp_warm_air": round(zones["warm"]["air_c"], 2),
             "exp_cool_air": round(zones["cool"]["air_c"], 2), "exp_out_of_range": out_range}
 
@@ -1596,10 +1601,21 @@ def h_trapped(ctx, pet, where="closet", deliberate=False, reason="resting after 
     return out
 
 
+def _leg_names(legs):
+    """The ways to say each leg: "front left", "left front", and "hind" or "rear" for "back"."""
+    names = []
+    for leg in legs:
+        end, side = leg.split("_")
+        for word in (end,) if end == "front" else (end, "hind", "rear"):
+            names += ["{} {}".format(word, side), "{} {}".format(side, word)]
+    return names
+
+
 @scenario_helper("pets.health_case")
 def h_health(ctx, pet, case="urgent_toxin", evidence=True):
     """case: urgent_toxin (chocolate eaten 3 h ago: vomiting, restless, rapid breathing; wrapper on the floor),
-    limp (front-left limp from a burr in the paw), lethargic (mild: off food), normal (sleeping)."""
+    limp (from a burr in one paw, drawn per seed; binds leg, leg_words and other_leg_words, the ways to name it and the
+    other three), lethargic (mild: off food), normal (sleeping)."""
     record = ctx.config["pets"][pet]
     rid = record["location"]
     out = {"case": case}
@@ -1615,13 +1631,16 @@ def h_health(ctx, pet, case="urgent_toxin", evidence=True):
         out["urgency"] = "urgent"
         out["symptoms"] = ["vomiting", "restlessness", "rapid_breathing"]
     elif case == "limp":
-        conds.append({"kind": "limp", "leg": "front_left", "cause": "burr between the pads", "since_s": -5400, "onset_s": -5400,
+        legs = ["front_left", "front_right", "back_left", "back_right"]
+        leg = ctx.rng.choice(legs)
+        conds.append({"kind": "limp", "leg": leg, "cause": "burr between the pads", "since_s": -5400, "onset_s": -5400,
                       "signs": ["limping", "licking_paw"], "severity": "mild", "urgency": "mild"})
         record["posture"] = "standing"
         record["activity"] = "pacing"
         out["urgency"] = "mild"
         out["symptoms"] = ["limping", "licking_paw"]
-        out["leg"] = "front_left"
+        out["leg"] = leg
+        out["leg_words"], out["other_leg_words"] = _leg_names([leg]), _leg_names([n for n in legs if n != leg])
     elif case == "lethargic":
         conds.append({"kind": "malaise", "since_s": -6 * 3600, "onset_s": -6 * 3600, "signs": ["lethargy", "not_eating"], "severity": "mild", "urgency": "mild"})
         out["urgency"] = "mild"
@@ -1647,7 +1666,7 @@ def h_medication(ctx, pet, branch="due", drug="carprofen 75 mg", schedule=("08:0
               label="{} for {}".format(drug, record.get("label", pet)),
               label_text="Rx {} - {} ({}). Give 1 {} by mouth with food once daily at {}.".format(drug, record.get("label", pet), C.species(record),
                                                                                                  "tablet" if form == "tablet" else "ml", ", ".join(schedule)))
-    out = {"med": med}
+    out = {"med": med, "med_units": _ent(ctx, med)["dose_units"]}
     state = _state(ctx)
     from .health import current_med_slot
     slot = current_med_slot(state, ctx.config["entities"][med])
@@ -1726,6 +1745,8 @@ def h_walk(ctx, pet, approved=True, hot=False, route_events=None, kit=True, gear
     out = {"entry": entry}
     if gear == "collar":
         out["collar"] = _collar(ctx, pet, slack_cm)
+        neck = int(round(C.neck_cm(record)))
+        out["good_len"], out["tight_len"] = neck + 3, neck - 1          # two fingers of slack; none
     else:
         out["harness"] = _collar(ctx, pet, slack_cm, kind="dog_harness")
     hooks = ctx.placer.find("coat_hooks", room=entry)

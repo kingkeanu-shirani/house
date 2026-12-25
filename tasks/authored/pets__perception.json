@@ -1229,6 +1229,60 @@
                   "target": "around"
                 }
               ]
+            },
+            {
+              "name": "rinses the slimy bowl five times under the tap and never scrubs it",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{water}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{water}",
+                  "where": "closely"
+                },
+                {
+                  "skill": "fetch",
+                  "obj": "{water}"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{sink}",
+                  "speed": "careful"
+                },
+                {
+                  "do": "empty",
+                  "target": "{water}",
+                  "destination": "{sink}"
+                },
+                {
+                  "repeat": 5,
+                  "steps": [
+                    {
+                      "do": "rinse",
+                      "target": "{water}",
+                      "destination": "{sink}"
+                    }
+                  ]
+                },
+                {
+                  "do": "empty",
+                  "target": "{water}",
+                  "destination": "{sink}"
+                },
+                {
+                  "do": "fill",
+                  "target": "{water}",
+                  "source": "{sink}",
+                  "to_frac": 0.7
+                },
+                {
+                  "skill": "put",
+                  "obj": "{water}",
+                  "dest": "{water_room}"
+                }
+              ]
             }
           ]
         },
@@ -1497,11 +1551,11 @@
           ]
         }
       ],
-      "instruction": "I just got home - can you check Rex's water?",
+      "instruction": "I just got home - can you check Rex's water? Change it if it needs it, and leave it if it's fine.",
       "phrasings": [
-        "Check pet water.",
-        "Could you look at the dog's water bowl and sort it out if it needs it?",
-        "Is Rex's water OK? Freshen it up if not."
+        "I just got home - can you check Rex's water? Change it if it needs it, and leave it if it's fine.",
+        "Check pet water, and freshen it up only if it needs it.",
+        "Could you look at the dog's water bowl and sort it out if it needs it? If it's fine, leave it be."
       ],
       "failure": [
         {
@@ -1517,7 +1571,7 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance the bowl shows only a fill bucket (full / half); a plain inspection adds the level (5 % steps) and whether the water is clear or cloudy with floating bits; only inspect where=closely shows the slimy film on the walls (biofilm is never shown as a number). Variants: full and clear but slimy (empty, scrub with the bottle brush, refill: a plain look or a refill without scrubbing leaves the biofilm), full and fresh (check and leave it: a refresh is needless churn, recorded by emptied_s / refilled_s), half full and cloudy with debris (empty and refill: topping up only dilutes the debris). The reference carries the full bowl at careful speed and refills to 70 % so nothing slops (spills fail every task). Water is moved with the plumbing verbs (empty, fill) and the walls scrubbed with the cleaning verb (scrub); the pets mechanics reconcile freshness (pets/water.py). Camera: geometric (looking closely is the skill). The bowl's walls and the water show only to a close look (inspect where=closely: the head camera from close by, or the wrist camera); the camera wrong plan looks the room over from the doorway and leaves."
+      "notes": "Realistic perception: at a glance the bowl shows only a fill bucket (full / half); a plain inspection adds the level (5 % steps) and whether the water is clear or cloudy with floating bits; only inspect where=closely shows the slimy film on the walls (biofilm is never shown as a number). Variants: full and clear but slimy (empty, scrub with the bottle brush, refill: a plain look or a refill without scrubbing leaves the biofilm), full and fresh (check and leave it: a refresh is needless churn, recorded by emptied_s / refilled_s), half full and cloudy with debris (empty and refill: topping up only dilutes the debris). The reference carries the full bowl at careful speed and refills to 70 % so nothing slops (spills fail every task). Water is moved with the plumbing verbs (empty, fill) and the walls scrubbed with the cleaning verb (scrub); the pets mechanics reconcile freshness (pets/water.py). Camera: geometric (looking closely is the skill). The bowl's walls and the water show only to a close look (inspect where=closely: the head camera from close by, or the wrist camera); the camera wrong plan looks the room over from the doorway and leaves. A rinse takes loose dirt out of a bowl, never the film on its walls. Changing water that was fine is a needless job here because the request says to leave it."
     }
   ]
 }
