@@ -417,14 +417,15 @@ def _index_result(out, data, t, step, env, action, target=None):
     lasts); upgrade when the domains keep the percept as a field."""
     if not isinstance(data, dict):
         return
-    eid = data.get("object") if action == "inspect" else data.get("object") or target
-    record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
-    if not isinstance(record, dict):
-        return
-    for key, value in sorted(data.items()):
-        if key not in INSPECTION_META and (key not in record or env.realism.tier(record, key) == "never"):
-            out.add(eid, key, Obs(t, step, READ if action == "read" else INSPECT, value, None,
-                                  "inspect" if action == "inspect" else "result"))
+    ends = [data.get("object") if action == "inspect" else data.get("object") or target]
+    if action == "measure":
+        ends.append(data.get("destination"))        # the gap between two things, whichever end it is taped from
+    for eid in ends:
+        record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
+        for key, value in sorted(data.items()) if isinstance(record, dict) else ():
+            if key not in INSPECTION_META and (key not in record or env.realism.tier(record, key) == "never"):
+                out.add(eid, key, Obs(t, step, READ if action == "read" else INSPECT, value, None,
+                                      "inspect" if action == "inspect" else "result"))
 
 
 def _walk_readings(value, out, depth=0):
@@ -1397,9 +1398,10 @@ def _branch_decisive(act, branch_diff, agent):
         return False
     # looking, moving and waiting change nothing and gather the evidence: never a branch decision, even when their
     # arguments differ between the references (a look's pan and tilt differ per house, an approach names its target
-    # by whichever role holds it on that branch); a mode or memory choice of those classes still can
+    # by whichever role holds it on that branch), and so does a question; a mode or memory choice still can
     action = str(act.get("action") or "")
-    if command_class(action) in ("PERCEPTION", "NAVIGATION", "WAIT") and action not in BRANCH_CHOICES:
+    if (action == "ask" or command_class(action) in ("PERCEPTION", "NAVIGATION", "WAIT")) and \
+            action not in BRANCH_CHOICES:
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):

@@ -30,7 +30,9 @@ The robot has perceived a fact by any channel: the same field by whatever comman
 reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
 inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
 compared were all answered and treated differently; or by a close look at the thing that tells the houses apart as the
-fact does (the fabric for the care label). Beside the point are leave to do it, whose the thing is and where it is kept,
+fact does (the fabric for the care label). A door that stands open is seen at a glance; and an act that can be undone is
+no guess when a thing it did not touch, which the reference looked at too, was seen better after it (the glare on the
+screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and where it is kept,
 the display of a scale the thing never lay on, and a reading of another part or zone of it.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
@@ -41,6 +43,7 @@ import json
 import re
 from collections import namedtuple
 
+from ..kernel.plugins import ACTIONS
 from ..kernel.predicates import check
 from ..kernel.realism import GLANCE, INSPECT, MEASURE, MEMORY_ACTIONS, READ, TOUCH, _evidence_value
 from . import perceive
@@ -56,15 +59,18 @@ Run = namedtuple("Run", "idx looks commits things roles said", defaults=((),))
 # measured: the things on the instrument whose display the reference read; apart: one set of fields for every house
 # where the reference acts otherwise, one field of each must be known; part: the look's; trial: the thing had to be
 # worked, for no look shows what is reported; doubt: enough only for a report that says it does not know; vague: nothing
-# the look showed is what the report says
-Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt vague",
-                  defaults=((), (), None, False, False, False))
+# the look showed is what the report says; filled: what the reference saw in a vessel it had put there itself
+Fact = namedtuple("Fact", "subject verb answer before rule others own commit tells measured apart part trial doubt "
+                  "vague filled", defaults=((), (), None, False, False, False, False))
 # leaving a thing as it is, at the end of the run
 LEFT = Commit(float("inf"), "leave", None, None, {}, ())
 
 ACCESS = ("open", "unlock", "open_cover", "uncover")            # what gives access decides nothing by itself
 GEOMETRY = ("cell", "to_cell", "spos", "pan", "tilt", "deg", "yaw_deg", "shelf", "hand", "grip", "avoid", "facing")
 CLOSE_LOOKS = ("inspect", "peek", "read")
+CONTENTS = frozenset(("contents", "food_contents", "liquid", "liquid_l", "packing"))
+STANDS_OPEN = frozenset(("ajar", "left_open", "open"))
+GOOD_WORD = frozenset(("fine", "good", "ok", "okay", "working", "works"))
 NUMBERED = re.compile(r"_\d+$")
 # a person who does not know, or asks back, tells nothing
 NO_ANSWER = re.compile(r"\s*((i|we) (do not|don'?t) know|i'?m not sure|i have no additional)\b|[^.!]*\?\s*$", re.I)
@@ -458,6 +464,7 @@ def deciding(run, others=()):
         rests = [look for look in own if fields.get(id(look))] or [look for look in own if report and "outcome" in
                                                                    look.answer] or own
         for look in own:
+            filled = any(_concerns(run, look.subject, c) and c.step < look.step for c in run.commits)
             here = _between_things(run, look, commit) | set(look.before)
             houses, tells = _between_houses(run, others, look, commit, True)
             keys, apart = here.union(*houses), ([here] if here else []) + houses
@@ -471,7 +478,8 @@ def deciding(run, others=()):
                 out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
                                 look.part, report and look.tried and not fields[id(look)] and look.verb != "ask",
-                                look not in rests and "granted" not in look.answer, vague))
+                                look not in rests and "granted" not in look.answer, vague,
+                                filled and bool(CONTENTS & set(keys))))
         if _form(run, commit, houses=True) not in chosen:
             continue
         own = len(out) > before     # a look at the thing itself decided it: the label of the pill does not, the log may
@@ -604,8 +612,14 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     if "outcome" in fact.answer and any(a.get("action") == fact.verb and a["step"] < step and
                                         (a.get("args") or {}).get("target") == fact.subject for a in run.idx.acts):
         return True                     # it tried the same
+    if STANDS_OPEN & _words_said(fact.commit) and any(
+            perceive._seen_value(o) is True for o in run.idx.entries(fact.subject, "open", step, GLANCE)):
+        return True
     if fact.trial:                      # (what it did when it was worked is in view and to be heard)
-        return _worked(run, fact.subject, step, fact.part) or _told(run, fact, step, instruction)
+        return _worked(run, fact.subject, step, fact.part) or _told(run, fact, step, instruction) or \
+            fact.verb == "read" and _shown(run.idx, fact, step) or any(
+                look.subject == fact.subject and look.step < step and _field_reported(look, fact.commit)
+                for look in run.looks)
     if "who" in fact.answer and any(s < step and shown.get("label") == run.things[fact.subject]["label"]
                                     for _t, s, shown in run.idx.agents.get(fact.subject, ())):
         return True                     # it knows the face
@@ -667,8 +681,64 @@ def _counterpart(run, commit):
     return act
 
 
-def labels(run, facts, instruction=""):
-    """The agent rule's labels of a run: the facts it acted without."""
+def _words_said(commit):
+    """The words a report gives as its finding, state or value."""
+    return {str(commit.args[k]).lower() for k in ("issue", "state", "value") if k in commit.args}
+
+
+def _own_vessel(fact, act):
+    """The vessel the robot used where the reference used the one it looked into: of two cups alike, the other."""
+    commit = fact.commit
+    if fact.subject in (act.target, act.dest) + tuple(v for v in act.args.values() if isinstance(v, str)):
+        return fact.subject
+    if commit.dest == fact.subject:
+        return act.dest
+    return next((act.args.get(k) for k, v in sorted(commit.args.items()) if v == fact.subject), None)
+
+
+def _as_done(run, act, found):
+    """The facts of the reference's act as they stand for the robot's: what it saw in a vessel it had filled itself is
+    asked of the vessel the robot had filled, and of none it had not; and a good word on a thing the reference
+    reported a fault of rests on trying it."""
+    out = []
+    for fact in found:
+        if fact.filled and fact.commit.target != fact.subject:
+            vessel = _own_vessel(fact, act)
+            if not any(_concerns(run, vessel, c) and c.step < act.step for c in run.commits):
+                continue
+            fact = fact._replace(subject=vessel)
+        if act.action in perceive.REPORT_ACTIONS and GOOD_WORD & _words_said(act) and not GOOD_WORD & _words_said(
+                fact.commit) and fact.own:
+            fact = fact._replace(trial=True)
+        out.append(fact)
+    return out
+
+
+def _tried_out(run, act, looked):
+    """Try and see: an act that can be undone, and between a look before it and one after it, with nothing else done,
+    a thing it did not touch came to answer otherwise in words (looked: {(thing, field)} the reference looked at). A
+    number, or the time on a clock, may have changed by itself."""
+    spec = ACTIONS.get(act.action)
+    if spec is None or spec.irreversible or act.action in perceive.REPORT_ACTIONS:
+        return False
+    for look in run.looks:
+        if look.step > act.step or _concerns(run, look.subject, act):
+            continue
+        for later in run.looks:
+            if (later.verb, later.subject) != (look.verb, look.subject) or later.step < act.step or any(
+                    look.step < c.step < later.step and c is not act for c in run.commits):
+                continue
+            for field, (_level, value) in sorted(look.answer.items()):
+                now = later.answer.get(field, (None, None))[1]
+                if (look.subject, field) in looked and not re.search(r"\d", json.dumps([value, now], default=str)) and \
+                        _differ(value, run, now, run):
+                    return True
+    return False
+
+
+def labels(run, facts, instruction="", looks=()):
+    """The agent rule's labels of a run: the facts it acted without. looks: the reference's."""
+    looked = {(look.subject, field) for look in looks for field in look.answer}
     by_commit, out, free = {}, set(), []
     for fact in facts:
         by_commit.setdefault(fact.commit.step, []).append(fact)
@@ -680,6 +750,10 @@ def labels(run, facts, instruction=""):
             found = [f for f in found if not f.doubt]
         if act in run.said:             # (it may be about another of the things)
             found = [f for f in found if not f.vague]
+        if act is not None and act is not LEFT:
+            found = _as_done(run, act, found)
+            if looked and _tried_out(run, act, looked):
+                found = [f for f in found if "granted" in f.answer]
         if act is None or not found:
             continue
         missing = [f for f in found if not perceived(run, f, act.step, instruction)]
@@ -741,5 +815,5 @@ def episode_labels(env, spec, task, seed):
     if reference is not None:
         others = [_reference(spec, s, env.camera_mode) for s in SEEDS if s != seed]
         facts = deciding(reference, [o for o in others if o is not None])
-        found |= set(labels(run_of(env), facts, task.get("instruction") or ""))
+        found |= set(labels(run_of(env), facts, task.get("instruction") or "", reference.looks))
     return sorted(found)

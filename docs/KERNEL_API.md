@@ -1686,7 +1686,7 @@ answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
 answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3
 (house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`,
-`evidence.labels(run, facts, instruction="")`, `evidence.episode_labels(env, spec, task, seed)`.
+`evidence.labels(run, facts, instruction="", looks=())` (looks: the reference's), `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
 `arrange`, `time` and a weighted `choose` (docs/AUTHORING_GUIDE.md "Randomising setup ops"); `apply_setup(config, ops,

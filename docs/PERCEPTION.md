@@ -460,7 +460,12 @@ reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it
   the inside of a thing it opened, for what an inspect of it showed; a person's words about it, or an answer to a
   question about it; the thing asked about seen close up; by elimination, the answers of the others when each was
   answered and treated in a way of its own; or a word of the thing seen on a close look that differs in every house
-  where the reference acts otherwise (the fabric for the care label).
+  where the reference acts otherwise (the fabric for the care label). A door that stands open is seen at a glance.
+* Not asked of the robot: what the reference saw in a cup it had filled itself, when the robot used another cup or had
+  put nothing into it yet; the fault the reference reported, of a robot that says the thing works (that rests on trying
+  it or on a look); and anything but leave, when it tried and saw: the act can be undone, it touched neither the thing
+  that shows the outcome nor anything else in between, and that thing, which the reference looked at as well, answered
+  otherwise in words after the act than before it (the glare on the screen, gone once that blind is down).
 * A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the
   thing or a command that tried it (not a glance, nor what the robot put into its own memory); a quantity on an
   instrument's reading or a number shown on the thing, within half the reported value's last digit; whose a thing is,

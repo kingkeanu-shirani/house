@@ -19,7 +19,7 @@ from unittest import mock
 from house_sim.eval import run as R
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.realism import INSPECT, MEASURE, READ, TOUCH
+from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH
 from house_sim.tasks import evidence, perceive, verify
 
 from tests.test_perceive import box, env_of, synthetic
@@ -452,6 +452,77 @@ class RuleTests(unittest.TestCase):
         plain = evidence.deciding(play(swing, look(True), ("report", {"target": "x", "field": "latched", "value": True},
                                                            {})))
         self.assertEqual([f.trial for f in plain], [False])
+
+    def test_a_robot_that_was_shown_what_it_reports_needs_no_trial(self):
+        """The reference worked the thing before it looked; a look, a reading or an open door shows it as well."""
+        shut = ("close", {"target": "x"}, {})
+
+        def tell(field, value):
+            return "report", {"target": "x", "field": field, "value": value}, {}
+        drip = ("inspect", {"target": "x"}, {"x": {"finish": "white", "leak": "drips"}})
+        facts = evidence.deciding(play(shut, ("inspect", {"target": "x"}, {"x": {"finish": "white"}}), tell("leak", True)))
+        self.assertEqual([f.trial for f in facts], [True])
+        self.assertEqual(blamed(facts, drip, tell("leak", True)), [])
+        self.assertEqual(blamed(facts, drip[:2] + ({"x": {"finish": "white"}},), tell("leak", True)), ["x"])
+        display = ("read", {"target": "x"}, {"x": {"display": (READ, "Low battery")}})
+        facts = evidence.deciding(play(("lock", {"target": "x"}, {}), display, tell("battery_low", True)))
+        self.assertEqual(blamed(facts, display, tell("battery_low", True)), [])
+        self.assertEqual(blamed(facts, tell("battery_low", True)), ["x"])
+        # a good word on it rests on the trial, not on what the reference reported instead
+        facts = evidence.deciding(play(display, tell("battery_low", True)))
+        works = ("report", {"subject": "x", "kind": "status", "state": "working"}, {})
+        self.assertEqual(blamed(facts, ("lock", {"target": "x"}, {}), works), [])
+        self.assertEqual(blamed(facts, works), ["x"])
+        # what stands wide open is seen from the door; what is shut is not known to be shut tight
+        closed = ("inspect", {"target": "x"}, {"x": {"ajar": False}})
+        for value, seen, expected in (("open", True, []), ("open", False, ["x"]), ("closed", False, ["x"])):
+            facts = evidence.deciding(play(shut, closed, tell("door", value)))
+            glance = ("go_to", {"target": "lab"}, {"x": {"open": (GLANCE, seen)}})
+            self.assertEqual(blamed(facts, glance, tell("door", value)), expected, (value, seen))
+
+    def test_try_and_see(self):
+        """An act that can be undone, and the thing it was for seen better after it, is no guess."""
+        load_domains()
+        def look(eid, **shown):
+            return "inspect", {"target": eid}, {eid: shown}
+        glare, gone = look("a", climate="washed out by the sun"), look("a", climate="clear")
+        lower = ("set", {"target": "x", "setting": "lowered", "value": 1.0}, {})
+        reference = play(glare, look("x", sun="direct"), look("y", sun="none"), lower)
+        facts = evidence.deciding(reference)
+        self.assertEqual(blamed(facts, lower), ["x"])
+
+        def judged(*steps):
+            return evidence.labels(play(*steps), facts, "", reference.looks)
+        self.assertEqual(judged(glare, lower, gone), [])
+        for steps in ((lower,), (glare, lower), (lower, gone), (glare, lower, glare), (gone, lower, gone),
+                      (glare, lower, put("y", "b"), gone), (look("b", level="low"), lower, look("b", level="high"))):
+            self.assertTrue(judged(*steps), steps)
+        clock, later = look("a", climate="10:05"), look("a", climate="10:06")
+        self.assertTrue(judged(clock, lower, later))
+
+    def test_the_vessel_of_its_own_act_is_the_one_to_look_into(self):
+        """Two cups alike: what the reference had let run into one is not asked of the robot that used the other."""
+        def crack(egg, cup):
+            return "separate_egg", {"target": egg, "whites_to": cup}, {}
+
+        def smell(cup, how="fresh"):
+            return "inspect", {"target": cup}, {cup: {"food_contents": how}}
+
+        def tip(cup, dest="resident_1"):
+            return "transfer", {"target": cup, "destination": dest}, {}
+        things = dict(play().things, e1={"type": "egg", "label": "egg"}, e2={"type": "egg", "label": "egg"},
+                      bin={"type": "bin", "label": "bin"})
+        names = {"eggs": ["e1", "e2"], "cup": "a", "spare": "b"}
+        facts = evidence.deciding(play(crack("e1", "a"), smell("a"), tip("a"), crack("e2", "a"), smell("a"), tip("a"),
+                                       things=things, bindings=names),
+                                  [play(crack("e1", "a"), smell("a", "foul"), tip("a", "bin"), crack("e2", "b"), smell("b"),
+                                        tip("b"), things=things, bindings=names)])
+        self.assertTrue([f for f in facts if f.commit.action == "separate_egg"])
+        for steps, expected in (
+                ([crack("e2", "a"), smell("a"), tip("a"), crack("e1", "a"), smell("a"), tip("a")], []),
+                ([crack("e1", "a"), smell("a"), tip("a"), crack("e2", "b"), smell("b"), tip("b")], []),
+                ([crack("e1", "b"), tip("b"), crack("e2", "b"), smell("b"), tip("b")], ["b"])):
+            self.assertEqual(blamed(facts, *steps, things=things), expected)
 
     def test_two_candidates_are_no_answer_and_unsure_needs_the_look_that_leaves_it_open(self):
         two = ["calla_lily", "peace_lily"]
