@@ -117,7 +117,7 @@
       ],
       "instruction": "These water bottles were left in the lost-and-found basket. Please sort them out by owner - put each one in its owner's bedroom.",
       "phrasings": [
-        "Sort objects by owner.",
+        "Sort the water bottles in the basket by owner, please: each belongs in its owner's room.",
         "Can you sort the water bottles in the basket by whose they are and put each one in that person's room?",
         "Those bottles all look the same - get each one back to whoever it belongs to."
       ],
@@ -140,7 +140,7 @@
         {"name": "reads the name stickers from the doorway instead of up close (too small to read from there: nothing is sorted)", "plan": [
           {"skill": "people.sort_by_labels", "items": "{bottles}", "homes": "{homes}", "close_look": false}]}
       ],
-      "notes": "Realistic perception: the school water bottles are one look-alike group ('blue plastic water bottle' at a glance and on inspection); whose is whose is only on the name sticker (label_text, read tier) and the true owner is hidden (owner in secret_fields). Which child's bottle is which, and where in the basket, is shuffled per seed; one variant adds the parent's identical bottle. A shared phone charger lies with them and belongs in no bedroom. Asking is not needed (every bottle is labelled), so questions cost. Wrong plans sort on glance-level belief (swapped or lumped look-alikes) or move the shared charger. Camera: the stickers' 8 mm print needs a close look (the geometric camera's 10 px per character; within reach in room mode), so reading them from the doorway sorts nothing."
+      "notes": "Realistic perception: the school water bottles are one look-alike group ('blue plastic water bottle' at a glance and on inspection); whose is whose is only on the name sticker (label_text, read tier) and the true owner is hidden (owner in secret_fields). Which child's bottle is which, and where in the basket, is shuffled per seed; one variant adds the parent's identical bottle. A shared phone charger lies with them and belongs in no bedroom. Asking is not needed (every bottle is labelled), so questions cost. A bottle handed to its owner is sorted as well. Wrong plans sort on glance-level belief (swapped or lumped look-alikes) or move the shared charger. Camera: the stickers' 8 mm print needs a close look (the geometric camera's 10 px per character; within reach in room mode), so reading them from the doorway sorts nothing."
     },
     {
       "catalog_id": "P-7c2000dc580676-01",

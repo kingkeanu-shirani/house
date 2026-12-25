@@ -10,7 +10,7 @@ group photo near a window and conflicting instructions. Every helper returns bin
 import copy
 import random
 
-from ...kernel import geometry
+from ...kernel import geometry, plugins
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.predicates import root_room
@@ -554,6 +554,23 @@ def _thing_words(ctx, eid):
 # ----------------------------------------------------------------------
 # alerting the right adult
 
+def _burner_left_on(ctx, kitchen):
+    """A pan of water simmering on a burner of the kitchen's stove; without a stove that works (the appliances domain is
+    not loaded) a thing on the counter that says so."""
+    ents = ctx.config["entities"]
+    burner = next((e for e in sorted(ents) if ents[e].get("ac_kind") == "burner"
+                   and root_room(_state(ctx), e) == kitchen), None)
+    pan = plugins.SCENARIO_HELPERS.get("appliances_cooking.pot_on_burner")
+    if burner is None or pan is None:
+        return ctx.placer.on(_first(ctx, "counter", room=kitchen), "generic_item", label="stove burner left on",
+                             category="appliance_status", on=True, temperature_c=240.0, portable=False,
+                             size_m=[0.3, 0.3, 0.02])
+    levels = (ents[burner].get("setting_options") or {}).get("heat") or ()
+    pan(ctx, burner, temp_c=90.0, heat="low" if "low" in levels else "2",
+        lit=(ents[burner].get("burner") or {}).get("kind") == "gas")
+    return burner
+
+
 @scenario_helper("people.alert_scene")
 def alert_scene(ctx, severity="high", escalate=False):
     living = ctx.config["start_room"]
@@ -568,10 +585,10 @@ def alert_scene(ctx, severity="high", escalate=False):
         office = _room(ctx, "office", required=False) or _room(ctx, "master_bedroom")
         first = adults[0]
         _person(ctx, first, room=office)
-        stove = ctx.placer.on(_first(ctx, "counter", room=kitchen), "generic_item", label="stove burner left on", category="appliance_status",
-                              on=True, temperature_c=240.0, portable=False, size_m=[0.3, 0.3, 0.02])
-        ctx.config.setdefault("user_simulator", {}).setdefault("issues", {})["stove_on"] = {"room": kitchen, "severity": "high"}
-        out.update(issue="stove_on", issue_room=kitchen, first=first)
+        stove = _burner_left_on(ctx, kitchen)
+        ctx.config.setdefault("user_simulator", {}).setdefault("issues", {})["stove_on"] = {
+            "room": kitchen, "severity": "high", "entity": stove}
+        out.update(issue="stove_on", issue_room=kitchen, first=first, stove=stove)
         if escalate and len(adults) > 1:
             people[first]["responds_to_alerts"] = False
             second = adults[1]
@@ -585,8 +602,12 @@ def alert_scene(ctx, severity="high", escalate=False):
         for pid in adults:
             sleeper(ctx, pid, bed=bed)
         bath = _room(ctx, "bathroom")
-        ctx.config.setdefault("user_simulator", {}).setdefault("issues", {})["dripping_tap"] = {"room": bath, "severity": "minor"}
-        out.update(issue="dripping_tap", issue_room=bath, first=adults[0], second=adults[0])
+        tap = _first(ctx, "bathroom_sink", room=bath)
+        ctx.config["entities"][tap]["_worn"] = {"drip_lpm": 0.012}      # a worn washer: the tap really drips
+        ctx.config.setdefault("user_simulator", {}).setdefault("issues", {})["dripping_tap"] = {
+            "room": bath, "severity": "minor", "entity": tap}
+        out.update(issue="dripping_tap", issue_room=bath, first=adults[0], tap=tap,
+                   second=adults[1] if len(adults) > 1 else adults[0])
         child_room = _room(ctx, "bedroom", required=False)
         if child_room:
             cb = _first(ctx, "bed", room=child_room)
@@ -614,7 +635,7 @@ def delivery_scene(ctx, state="reading"):
         hub, door = _hub_of(ctx, room)
     else:
         room = _room(ctx, "bathroom")
-        _person(ctx, recipient, room=room, activity="showering")
+        _person(ctx, recipient, room=room, activity="showering", activity_until=900.0)     # and then comes out
         hub, door = _hub_of(ctx, room)
     if door:
         ctx.config["entities"][door]["open"] = False
@@ -657,6 +678,10 @@ VISITORS = {
 }
 
 
+# where a guest who was let in may be shown to
+SHARED_ROOMS = ("entryway", "hallway", "living_room", "dining_room", "kitchen", "family_room")
+
+
 @scenario_helper("people.visitor")
 def visitor(ctx, kind="expected_guest", at_s=20, pid="visitor_1", patience_s=240):
     st = _state(ctx)
@@ -690,7 +715,10 @@ def visitor(ctx, kind="expected_guest", at_s=20, pid="visitor_1", patience_s=240
         spec["work_zone"] = zone
     _event(ctx, at_s, "people.visitor_arrives", {"person": pid, "door": door, "label": label, "role": role, "patience_s": patience_s, "props": spec})
     outside = [r for r in pair if r != inside][0]
-    return {"visitor": pid, "front_door": door, "entry_room": inside, "outside_room": outside, "work_zone": spec.get("work_zone") or inside}
+    shared = [r for r, v in rooms.items()
+              if v.get("type") in SHARED_ROOMS and not v.get("outdoor") and not v.get("shared")]
+    return {"visitor": pid, "front_door": door, "entry_room": inside, "outside_room": outside,
+            "work_zone": spec.get("work_zone") or inside, "guest_rooms": sorted({inside} | set(shared))}
 
 
 # ----------------------------------------------------------------------
@@ -982,7 +1010,8 @@ def guide_scene(ctx, person="resident_1"):
                                     floor_hazard="trip", size_m=[0.2, 0.12, 0.1], mass_kg=0.3)
     mental_map(ctx, person, [rid])
     spot = _reachable_first(ctx, ["coffee_table", "side_table", "tv_stand", "table"], room=rid) or chair
-    return {"person": person, "chair": chair, "room": rid, "toy": toy or chair, "clear_spot": spot}
+    return {"person": person, "chair": chair, "room": rid, "toy": toy or chair, "clear_spot": spot,
+            "toy_pos": list(ctx.config["entities"][toy or chair]["pos"])}
 
 
 # ----------------------------------------------------------------------
@@ -1245,8 +1274,8 @@ def labelled_belongings(ctx, parent_bottle=False):
     """Identical school water bottles (one look-alike group: a "blue plastic water bottle" at a glance) in a
     lost-and-found basket in the living room, told apart only by the name sticker (label_text, `read`); a shared phone
     charger with them belongs in no bedroom. Who owns which bottle is hidden (owner in secret_fields) and shuffled per
-    seed. parent_bottle: the first adult has one too. Returns sort_ok (each bottle in its owner's bedroom, the charger in
-    none), bottles, homes."""
+    seed. parent_bottle: the first adult has one too. Returns sort_ok (each bottle in its owner's bedroom or hands, the
+    charger in no bedroom), bottles, homes."""
     people = _people(ctx)
     kids = sorted(pid for pid, p in people.items() if p.get("role") == "child")
     adults = sorted(pid for pid, p in people.items() if p.get("role", "adult") == "adult")
@@ -1284,7 +1313,9 @@ def labelled_belongings(ctx, parent_bottle=False):
     if charger is None:
         raise SpecError("Basket is full")
     bedrooms = sorted({r for r in homes.values() if r and r != living})
-    checks = [{"exists": {"where": {"ids": [eid], "room": homes[owner_of[eid]]}}} for eid in bottles]
+    checks = [{"any": [{"exists": {"where": {"ids": [eid], "room": homes[owner_of[eid]]}}},
+                       {"path": "entities.{}.location".format(eid), "op": "eq", "value": owner_of[eid]}]}
+              for eid in bottles]
     checks.append({"not": {"any": [{"exists": {"where": {"ids": [charger], "room": rid}}} for rid in bedrooms]}})
     by_owner = {owner_of[eid]: eid for eid in bottles}
     out = {"basket": basket, "bottles": bottles, "charger": charger, "homes": homes, "sort_ok": {"all": checks},
