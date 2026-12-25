@@ -208,7 +208,7 @@ def _parts_reported(w, rec):
 @hook("robot_spoke")
 def _parts_spoken_of(ctx, entry):
     """What the robot says of a door's strips or a bicycle's tires counts as told, as a report of it does."""
-    from ...kernel.goal_forms import _clauses_about
+    from ...kernel.goal_forms import clauses_about
     w = ctx.w
     things = [e for e, r in sorted(w.s["entities"].items()) if _parts_of(r)] if entry.get("audience") else []
     for eid in things:
@@ -217,7 +217,7 @@ def _parts_spoken_of(ctx, entry):
             continue                # nothing of a part and nothing called fine: whom it is about does not matter
         # "the front tire leaks" names no bicycle: with one in the house it is that one. A guess ("it might be the front
         # tire") tells nothing, "it should be replaced" does
-        said = [clause if sign else clause.replace("replaced", "replace") for clause, sign in _clauses_about(
+        said = [clause if sign else clause.replace("replaced", "replace") for clause, sign in clauses_about(
                 w.s, entry["text"], [eid] + ["house"] * (len(things) == 1)) if sign or "replac" in clause]
         if said:                    # "all the other doors are fine" is not said of this one
             _tell_parts(w, eid, entry["audience"], said, finding=False,

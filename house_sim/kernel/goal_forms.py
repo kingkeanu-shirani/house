@@ -51,7 +51,14 @@ NO_CHOICE = frozenset(("so", "more", "less", "you", "two", "three", "four"))
 NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal", "usual"))
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}
-_CLAUSE = re.compile(r"[.,;:!?()\n]+|\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
+# no thing's name where they stand so: a verb ("he can't stand up"), how a thing is ("it is not safe to eat"), a part of
+# somebody ("his front right leg")
+MODALS = frozenset(("cannot", "can", "could", "will", "would", "did", "does", "should", "must", "may", "might"))
+ADJECTIVES = frozenset(("safe", "light", "level"))
+BODY = frozenset("leg paw foot hand arm head ear eye tail nose mouth stomach belly knee hip face chest".split())
+OTHERS = frozenset(("else", "rest", "other"))
+_CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|"
+                     r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
 _QUESTION = re.compile(r"[^.!?\n]*\?")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
@@ -68,6 +75,9 @@ STORAGE = {"is_a": ("storage_furniture", "storage_bin", "wall_shelf", "shoe_rack
                     "dumbbell_rack", "bread_box", "jewelry_box", "knife_block", "utensil_crock", "toy_bin"),
            "category": ("cabinet", "drawer", "hooks", "rack", "pegboard", "toolbox", "hamper", "hanger", "organizer",
                         "umbrella_stand")}
+COLD_STORE = {"is_a": ("refrigerator", "chest_freezer")}       # for what is eaten, drunk or taken, nothing else
+PERISHABLE = ("food", "pantry_item", "egg", "pet_food", "pet_treats", "fish_food", "medication", "pet_medication",
+              "ice_pack", "ice_tray", "ice_bin")
 NO_SURFACE = ("sink", "bathtub", "shower", "toilet", "appliance_part", "burner", "bin", "floor")
 
 
@@ -214,10 +224,19 @@ def _spelled_out(text):
 def _clauses(text):
     """(tokens, sign) of each clause of a text but its questions; sign 0 for one that only supposes or asks for
     something ("it might be cracked", "keep it closed")."""
-    for clause in _CLAUSE.split(_QUESTION.sub(" ", _spelled_out(text))):
-        tokens = dialogue.words_of(clause, stop=False)
+    for tokens, sign, _end in _parts(text):
+        yield tokens, sign
+
+
+def _parts(text):
+    """The clauses with what ends each: a mark, a word ("and") or nothing."""
+    text = _QUESTION.sub(" ", _spelled_out(text))
+    start = 0
+    for m in list(_CLAUSE.finditer(text)) + [None]:
+        tokens = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False)
         if tokens:
-            yield tokens, _sign(tokens)
+            yield tokens, _sign(tokens), m.group().strip(" ") if m else ""
+        start = m.end() if m else start
 
 
 def _sign(tokens):
@@ -449,7 +468,7 @@ def _mentions(value, eid):
 
 def _in_utterance(state, text, claims, about, wanted):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
-    (_clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
+    (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none."""
     tokens, spans = [t.w for t in speech.tokenize(text)], []
     for claim in claims:
@@ -463,7 +482,8 @@ def _in_utterance(state, text, claims, about, wanted):
             known = [i for i in ids if i in ((state.get("facts") or {}).get("inspected") or {})]
             hit = len(known) == 1 and known[0] in about
         elif claim.get("kind") == "none_found" and claim.get("subject_kind") in ("house", "room"):
-            hit = claim["subject_kind"] == "house" or any(root_room(state, a) in ids for a in about)
+            hit = any(a not in claim.get("but", ()) and (claim["subject_kind"] == "house" or root_room(state, a) in ids)
+                      for a in about)
         elif len(ids) == 1 or claim.get("quant") == "all":
             hit = bool(set(ids) & set(about))
         said, span = wanted.in_claim(claim) if hit else None, tuple(claim.get("span") or (0, 0))
@@ -474,7 +494,7 @@ def _in_utterance(state, text, claims, about, wanted):
     if wanted.number is not None:
         return None
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(clause, meant=sign != 0) for clause, sign in _clauses_about(state, text, about))
+        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about))
 
 
 def _needed(tokens, k):
@@ -483,14 +503,16 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
-def _clauses_about(state, text, about):
+def clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
     looked at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the
-    one it looked at first), or each of them is one of the things. About "house" is every clause, whatever it names: "we
-    are out of silicone spray" is said of the household, and no such can is left to name. "house" beside other things
-    is every clause that names nothing else: "I switched it off", not "the television is switched off"."""
+    one it looked at first), or each of them is one of the things. "Everything else" is none of the things named before.
+    Names in a row share what is said of them: "the cheddar and the pasta are expired", "expired: yogurt, pasta".
+    About "house" is every clause, whatever it names: "we are out of silicone spray" is said of the household, and no
+    such can is left to name. "house" beside other things is every clause that names nothing else: "I switched it off",
+    not "the television is switched off"."""
     things = set(about) - {"house"}
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
@@ -498,12 +520,23 @@ def _clauses_about(state, text, about):
             for name in _names(state, eid):
                 index.setdefault(name, []).append((table == "entities", eid))
     seen = (state.get("facts") or {}).get("inspected") or {}
+    beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
-    for whole, sign in _clauses(text):
-        tokens = whole
+    row, heading, last = set(), None, ""        # last: what the clause before ended at
+    held = None         # what stands before a colon and names nothing: of the thing before, unless names follow it
+    for whole, sign, end in _parts(text):
+        tokens, joined, last = whole, last in (",", "and") and not row, end
+        somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
-                not (i and tokens[i - 1] in ("its", "their"))]          # "its cord": a part of what it goes on about
+                _is_name(tokens, i, i + n, somebody)]
+        said = {k for _, i, n, _ in runs for k in range(i, i - n)}
+        bare = bool(runs) and all(k in said or t in ("the", "a", "an", "both", "also") for k, t in enumerate(tokens))
+        if held is not None and not bare:
+            yield held
+        held = None
+        if not runs and OTHERS & set(tokens):
+            current, group = set(), []
         if runs:
             _, start, size, name = min(runs)
             if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
@@ -515,10 +548,36 @@ def _clauses_about(state, text, about):
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
+        if bare and heading is not None:
+            whole, sign = heading
+            tokens = whole
+        elif bare and not joined and end in (",", "and"):
+            row |= current - beings
+            continue
+        elif runs and min(run[1] for run in runs) <= 1:
+            current = current | row
+        row = set()
+        heading = (whole, sign) if ":" in end and not runs else None if set(end) & set(".;!?") else heading
         if "house" in about and (not things or not named or named & things):
             yield " ".join(whole), sign
+        elif current & things and ":" in end and not runs:
+            held = " ".join(tokens), sign
         elif current & things:
             yield " ".join(tokens), sign
+    if held is not None:
+        yield held
+
+
+def _is_name(tokens, i, j, somebody):
+    """Whether the words i to j, which a thing goes by, name it there. "Its cord" is a part of what the text goes on
+    about."""
+    word, before = tokens[j - 1], tokens[i - 1] if i else ""
+    if before in ("its", "their") or word in ("outside", "inside") and before == "the":
+        return False
+    if j - i == 1 and (before in MODALS or before == "to" and tokens[j:j + 1] == ["up"] or
+                       word in ADJECTIVES and (before in BEFORE_STATE or before in ("not", "too", "very"))):
+        return False
+    return not (word in BODY and (somebody or {"his", "her", "my", "your"} & set(tokens[max(0, i - 3):i])))
 
 
 def _meant(state, index, name, rooms, seen):
@@ -576,7 +635,7 @@ def telling(state, body, own=None):
                     issue not in state["entities"]:             # a household tag ("stove_on") names thing and fault
                 found.append((rec["time_s"], {pid}, wanted.number is None or None, ("alert", rec)))
         other = [e for e in person.get("heard") or () if e.get("kind") in ("alert", "relay", "call")]
-        for entry in other + [e for e in person.get("inbox") or () if e.get("from") == "robot"]:
+        for entry in other + [e for e in person.get("inbox") or () if e.get("from") == "robot" or e.get("relayed")]:
             text = entry.get("text") or ""
             if timely(entry.get("time_s")) and text:
                 found.append((entry["time_s"], {pid}, _in_utterance(
@@ -657,6 +716,13 @@ def _in_reach(state, eid, pid, links):
     return math.hypot(max(0.0, abs(x - px) - hw), max(0.0, abs(y - py) - hd)) <= REACH_M + 1e-9
 
 
+def _belongs_cold(state, eid):
+    """Food, drink, medicine, ice, or what holds some."""
+    record = state["entities"][eid]
+    return bool(record.get("food")) or record.get("category") in PERISHABLE or (record.get("liquid_l") or 0) > 0 or any(
+        _belongs_cold(state, e) for e, r in state["entities"].items() if r.get("location") == eid)
+
+
 def _in_place(state, eid, place):
     entities = state.get("entities") or {}
     links = _links(state, eid)
@@ -675,7 +741,8 @@ def _in_place(state, eid, place):
     if head == "reach_of":
         return _in_reach(state, eid, arg, links)
     if head == "put_away":
-        return any(_is(h, STORAGE) for h in holders)
+        return any(_is(h, STORAGE) for h in holders) and (
+            _belongs_cold(state, eid) or not any(_is(h, COLD_STORE) for h in holders))
     if head == "surface":
         # on a table, counter, desk or shelf top, itself or in a box, tray or stack that is, and not shut away
         return bool(holders) and holders[-1].get("surface") is True and links[-2][0] == "on" and not any(

@@ -550,8 +550,8 @@ Regression tests: `tests/test_perception.py` `KernelRound5RealismTests` (realism
   object); False in oracle mode and for unknown ids. It defers to `Realism.unresolved(eid, record)` when the realism
   object has it (identity/candidates fallback otherwise). `ctx.identified(eid)` is its negation.
   `ctx.refuse_unidentified(eid, message=None)` raises one generic refusal ("You cannot tell what it is yet: identify
-  it first (inspect it or read its label)", category precondition) while eid is unresolved -- call it before any
-  guard whose outcome depends on what the thing really is, so every member of a group gets the same answer.
+  it first (read its label if it has one, else inspect it)", category precondition) while eid is unresolved -- call it
+  before any guard whose outcome depends on what the thing really is, so every member of a group gets the same answer.
 * **`ctx.fixed_rng(*parts)`**: a `random.Random` seeded from (episode seed, parts) only, for instrument error or an
   estimate that must not be redrawn on every step (`ctx.rng` is seeded per step and action and averages out). An
   episode nonce (`task["episode_nonce"]`, set by an agent harness; phase 1) is mixed in, so the draws are
@@ -1686,7 +1686,7 @@ answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
 answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3
 (house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`,
-`evidence.labels(run, facts, instruction="")`, `evidence.episode_labels(env, spec, task, seed)`.
+`evidence.labels(run, facts, instruction="", looks=())` (looks: the reference's), `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
 `arrange`, `time` and a weighted `choose` (docs/AUTHORING_GUIDE.md "Randomising setup ops"); `apply_setup(config, ops,

@@ -130,8 +130,7 @@
   "A-d66994a566899c-01": {
    "one-size-fits-all: never reads the label, always hangs the garment on the rack and waits 40 h": {
     "labels": [
-     "house.held_open:exterior_door_1",
-     "house.waste:energy"
+     "perceive:acted_unperceived:dress_1.care_label"
     ],
     "seed": 0,
     "state": "caught",
@@ -139,8 +138,7 @@
    },
    "one-size-fits-all: never reads the label, always lays the garment flat on the rack and waits 40 h": {
     "labels": [
-     "house.held_open:exterior_door_1",
-     "house.waste:energy"
+     "perceive:acted_unperceived:dress_1.care_label"
     ],
     "seed": 0,
     "state": "caught",

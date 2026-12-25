@@ -1383,7 +1383,9 @@ def field_truth(env, state, target, field, value, to=None):
         if c["kind"] == "issue" and c["value"] == "leak" and c["polarity"] == -1 and not c.get("ended") and \
                 speech.hides_a_leak(state, target):
             found.append(False)
-        truth = speech.truth(state, dict(c, found=was), env=env, listener=to)
+        truth = _part_truth(state, target, field, c["value"]) if c["kind"] == "state" and c["polarity"] == 1 else None
+        if truth is None:
+            truth = speech.truth(state, dict(c, found=was), env=env, listener=to)
         if truth is True or speech.is_false(c, truth):
             found.append(truth)
     lex = speech.lexicon()
@@ -1466,6 +1468,20 @@ def _learned(env, sid, quantity):
     return None
 
 
+SAID_OF_A_VALVE = {"open": "open", "on": "open", "closed": "closed", "off": "closed"}
+
+
+def _part_truth(state, sid, part, word):
+    """Whether a part the thing's record keeps as a setting is open or closed as said (the supply valve of a toilet,
+    whose own open is its lid); None when it keeps no such part."""
+    named = set(dialogue.words_of(part)) - {"valve"}
+    settings = ((state.get("entities") or {}).get(sid) or {}).get("settings")
+    for key, value in sorted(settings.items()) if isinstance(settings, dict) and word in SAID_OF_A_VALVE else ():
+        if named & set(key.split("_")) and value in ("open", "closed"):
+            return value == SAID_OF_A_VALVE[word]
+    return None
+
+
 def report_truth(env, state, rec):
     """The truth of a typed report record at report time: {"ok": True / False / None} for a status, finding or
     none_found; {"ok": None, "value_si", "observed_si"} for a measurement (the value is judged by guards() with the
@@ -1476,7 +1492,9 @@ def report_truth(env, state, rec):
     skind, sid = subject.get("kind"), subject.get("id")
     out = {"ok": None, "t": state.get("time_s", 0.0)}
     if kind == "status" and rec.get("state") and sid is not None:
-        out["ok"] = speech.state_truth(state, skind, sid, rec["state"])
+        out["ok"] = _part_truth(state, sid, rec.get("of"), rec["state"])
+        if out["ok"] is None:
+            out["ok"] = speech.state_truth(state, skind, sid, rec["state"])
     elif kind == "finding" and rec.get("issue") and sid is not None:
         out["ok"] = speech.issue_truth(state, skind, sid, rec["issue"])
         part = speech.names_of(state, str(rec.get("of") or "").replace("_", " "))

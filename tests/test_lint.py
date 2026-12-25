@@ -657,6 +657,15 @@ class ReportTests(unittest.TestCase):
         found = self.report(success=[{"path": "entities.{book}.label", "op": "contains", "value": "shelved book"}])
         self.assertEqual(ids_of(found), ["L-VACUOUS", "L-WEAK"])
 
+    def test_a_forall_that_holds_once_the_things_are_gone_asks_for_them(self):
+        shelved = {"forall": {"where": {"type": "book"}, "check": {"path": "location", "op": "eq", "value": "{shelf}"}}}
+        listed = {"forall": dict(shelved["forall"], where={"ids": ["{book}"]})}
+        counted = {"count": {"where": {"type": "book", "room": "{living}"}}, "op": "gte", "value": 1}
+        for rules, warned in (([shelved], 1), ([shelved, counted], 0), ([listed], 0), ([{"not": shelved}], 0),
+                              ([shelved, {"placed": {"thing": "{book}", "in": ["put_away"]}}], 0)):
+            found = [p for p in lint.run(book_spec(success=rules)) if "no such thing is left" in p["message"]]
+            self.assertEqual([p["severity"] for p in found], ["warning"] * warned, rules)
+
     def test_a_second_thing_that_cannot_leave_is_named(self):
         found = messages(self.report(lints=["L-TWIN"]), "L-TWIN")      # the house keeps things in its own bookshelf
         self.assertEqual(len(found), 1)

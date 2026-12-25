@@ -152,7 +152,7 @@ or eaten is in none of them.
 
 | place | the thing is |
 |---|---|
-| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, refrigerator, storage bin, toolbox |
+| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, storage bin, toolbox; a refrigerator or freezer for food, drink and medicine only |
 | `surface` | in plain sight on a table, counter, desk, shelf top, bed or seat, also in an open box, tray or stack on it; not a sink, a burner or an appliance |
 | `disposed`, `disposed:<stream>` | in a waste container of any kind, a cart outside included, or of that stream (`trash`, `recycling`, `compost`, `yard_waste`, `film`, `hazardous`, `battery_recycling`, `landfill`) |
 | `reach_of:<person>` | in the person's hands, or open to the hand in their room, at most 1.2 m from them (an arm and a lean) |
@@ -469,7 +469,7 @@ reviewed; `answer` is never allowed.
 | L-WATCH | (domain tests) every written field and every type property classified (`lint.watch_problems`, `tools/field_census.py`) |
 | L-LATCH | a success predicate reading a latched field (`sorted_ok`, `stream_ok`, `in_stream`, the domains' "Latched fields" tables in docs/domains) without a registered `@derived_field` |
 | L-KIND | a `stats.*` counter is no success evidence |
-| L-VACUOUS, L-WEAK | (dynamic) a seed whose not-yet-true predicates are only weak ones, or on which every predicate already holds; a positive predicate true at t=0 on every seed (on some seeds: a warning, `free_ok`); `orders` length without content, `contains` / `startswith` on a label text |
+| L-VACUOUS, L-WEAK | (dynamic) a seed whose not-yet-true predicates are only weak ones, or on which every predicate already holds; a positive predicate true at t=0 on every seed (on some seeds: a warning, `free_ok`); a `forall` over a selector while nothing else asks for such things (a warning: it holds when they are gone); `orders` length without content, `contains` / `startswith` on a label text |
 | L-EXISTS | every `absent_ok` label is a protective success predicate over an entity path |
 | L-ANSWERS | answers are never told; entity / set / branch answers have evidence (entity / set a group); which entries must declare answers (primitives, "Check / Verify / Detect / Find / Report / Identify / Whether" entries, conditional entries a branch answer, `timing` a time answer, a binding varying over V that is a success value) |
 | L-SCENE | (dynamic) a look-alike group for a success role on every seed where B4 is expected, unless `scene_exception` |

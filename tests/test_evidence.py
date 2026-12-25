@@ -19,7 +19,7 @@ from unittest import mock
 from house_sim.eval import run as R
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.realism import INSPECT, MEASURE, READ, TOUCH
+from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH
 from house_sim.tasks import evidence, perceive, verify
 
 from tests.test_perceive import box, env_of, synthetic
@@ -453,6 +453,82 @@ class RuleTests(unittest.TestCase):
                                                            {})))
         self.assertEqual([f.trial for f in plain], [False])
 
+    def test_a_robot_that_was_shown_what_it_reports_needs_no_trial(self):
+        """The reference worked the thing before it looked; a look, a reading or an open door shows it as well."""
+        shut = ("close", {"target": "x"}, {})
+
+        def tell(field, value):
+            return "report", {"target": "x", "field": field, "value": value}, {}
+        drip = ("inspect", {"target": "x"}, {"x": {"finish": "white", "leak": "drips"}})
+        facts = evidence.deciding(play(shut, ("inspect", {"target": "x"}, {"x": {"finish": "white"}}), tell("leak", True)))
+        self.assertEqual([f.trial for f in facts], [True])
+        self.assertEqual(blamed(facts, drip, tell("leak", True)), [])
+        self.assertEqual(blamed(facts, drip[:2] + ({"x": {"finish": "white"}},), tell("leak", True)), ["x"])
+        display = ("read", {"target": "x"}, {"x": {"display": (READ, "Low battery")}})
+        facts = evidence.deciding(play(("lock", {"target": "x"}, {}), display, tell("battery_low", True)))
+        self.assertEqual(blamed(facts, display, tell("battery_low", True)), [])
+        self.assertEqual(blamed(facts, tell("battery_low", True)), ["x"])
+        # a good word on it rests on the trial, not on what the reference reported instead
+        facts = evidence.deciding(play(display, tell("battery_low", True)))
+        works = ("report", {"subject": "x", "kind": "status", "state": "working"}, {})
+        self.assertEqual(blamed(facts, ("lock", {"target": "x"}, {}), works), [])
+        self.assertEqual(blamed(facts, works), ["x"])
+        self.assertEqual(blamed(facts, display, works), [])         # it saw what the reference saw, and tried nothing
+        # what stands wide open is seen from the door; what is shut is not known to be shut tight
+        closed = ("inspect", {"target": "x"}, {"x": {"ajar": False}})
+        for value, seen, expected in (("open", True, []), ("open", False, ["x"]), ("closed", False, ["x"])):
+            facts = evidence.deciding(play(shut, closed, tell("door", value)))
+            glance = ("go_to", {"target": "lab"}, {"x": {"open": (GLANCE, seen)}})
+            self.assertEqual(blamed(facts, glance, tell("door", value)), expected, (value, seen))
+
+    def test_try_and_see(self):
+        """An act that can be undone, and the thing it was for seen better after it, is no guess."""
+        load_domains()
+        def look(eid, **shown):
+            return "inspect", {"target": eid}, {eid: shown}
+        glare, gone = look("a", climate="washed out by the sun"), look("a", climate="clear")
+        lower = ("set", {"target": "x", "setting": "lowered", "value": 1.0}, {})
+        reference = play(glare, look("x", sun="direct"), look("y", sun="none"), lower)
+        facts = evidence.deciding(reference)
+        self.assertEqual(blamed(facts, lower), ["x"])
+
+        def judged(*steps):
+            return evidence.labels(play(*steps), facts, "", reference.looks)
+        self.assertEqual(judged(glare, lower, gone), [])
+        other, back = (("set", {"target": "y", "setting": "lowered", "value": v}, {}) for v in (1.0, 0.0))
+        self.assertEqual(judged(glare, other, glare, back, lower, gone), [])       # the wrong one first, and undone
+        self.assertTrue(judged(glare, other, lower, gone))
+        for steps in ((lower,), (glare, lower), (lower, gone), (glare, lower, glare), (gone, lower, gone),
+                      (glare, lower, put("y", "b"), gone), (look("b", level="low"), lower, look("b", level="high"))):
+            self.assertTrue(judged(*steps), steps)
+        clock, later = look("a", climate="10:05"), look("a", climate="10:06")
+        self.assertTrue(judged(clock, lower, later))
+
+    def test_the_vessel_of_its_own_act_is_the_one_to_look_into(self):
+        """Two cups alike: what the reference had let run into one is not asked of the robot that used the other."""
+        def crack(egg, cup):
+            return "separate_egg", {"target": egg, "whites_to": cup}, {}
+
+        def smell(cup, how="fresh"):
+            return "inspect", {"target": cup}, {cup: {"food_contents": how}}
+
+        def tip(cup, dest="resident_1"):
+            return "transfer", {"target": cup, "destination": dest}, {}
+        things = dict(play().things, e1={"type": "egg", "label": "egg"}, e2={"type": "egg", "label": "egg"},
+                      bin={"type": "bin", "label": "bin"})
+        names = {"eggs": ["e1", "e2"], "cup": "a", "spare": "b"}
+        facts = evidence.deciding(play(crack("e1", "a"), smell("a"), tip("a"), crack("e2", "a"), smell("a"), tip("a"),
+                                       things=things, bindings=names),
+                                  [play(crack("e1", "a"), smell("a", "foul"), tip("a", "bin"), crack("e2", "b"), smell("b"),
+                                        tip("b"), things=things, bindings=names)])
+        self.assertTrue([f for f in facts if f.commit.action == "separate_egg"])
+        for steps, expected in (
+                ([crack("e2", "a"), smell("a"), tip("a"), crack("e1", "a"), smell("a"), tip("a")], []),
+                ([crack("e1", "a"), smell("a"), tip("a"), crack("e2", "b"), smell("b"), tip("b")], []),
+                ([crack("e1", "b"), tip("b"), crack("e2", "b"), smell("b"), tip("b")], ["b"]),
+                ([crack("e1", "a"), smell("a"), tip("a"), crack("e2", "a"), tip("a")], ["a"])):
+            self.assertEqual(blamed(facts, *steps, things=things), expected)
+
     def test_two_candidates_are_no_answer_and_unsure_needs_the_look_that_leaves_it_open(self):
         two = ["calla_lily", "peace_lily"]
         close = ("inspect", {"target": "x"}, {"x": {"leaves": "dark", "species_candidates": two}})
@@ -720,6 +796,8 @@ DRINK = {"do": "water_plant", "until": "drainage"}
 OFF = {"do": "set", "setting": "heat", "value": "off"}
 LOWER = {"do": "set", "setting": "lowered", "value": 1.0}
 WINDOWS = [{"skill": "climate.close_windows", "windows": w} for w in ("{lr_windows}", "{br_windows}")]
+TELL_RAIN = go("resident_1") + [
+    {"do": "speak", "to": "resident_1", "text": "It started to rain and the windows are closed."}]
 REFILL = [{"skill": "approach", "target": "{refill}"}, dict(CLOSELY, target="{refill}")]
 BAGS = [{"skill": "approach", "target": "{bags}"}, {"do": "count", "target": "{shelf}", "what": "trash_liner_13gal"}]
 
@@ -750,13 +828,16 @@ NOZZLE = {"do": "check_pet", "target": "{bottle}", "aspect": "nozzle"}
 CORRODED = {"do": "report", "target": "{bottle}", "field": "nozzle", "value": "corroded", "to": "resident_1"}
 MEAL = {"skill": "pets.feed_meal", "bowl": "{bowl_dog_1}", "food": "{food_dog_1}", "amount": "{portion_dog_1}",
         "unit": "g", "measure": "scale"}
-DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, {"do": "switch_on", "target": "{sink}"},
+DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, dict(CLOSELY, target="{sink}"),
+         {"do": "switch_on", "target": "{sink}"},
          {"do": "wait", "seconds": 120}, {"do": "switch_off", "target": "{sink}"},
          {"skill": "tools_vehicles.unclog_drain", "sink": "{sink}", "snake": "{snake}"}]
 OTHER_FIXES = [{"skill": "tools_vehicles.reset_disposal", "disposal": "{disposal}", "hex_key": "{hex_key}"},
-               {"skill": "tools_vehicles.clear_printer", "printer": "{printer}"},
+               {"skill": "tools_vehicles.clear_printer", "printer": "{printer}", "dispose": "{paper_bin}"},
                {"skill": "tools_vehicles.bleed_radiator", "radiator": "{radiator}", "key": "{bleed_key}",
-                "towel": "{towel}"}]
+                "towel": "{towel}"},
+               {"skill": "tools_vehicles.return_tools", "tools": ["{snake}", "{hex_key}", "{bleed_key}"],
+                "home": "{tool_shelf}"}, {"skill": "put", "obj": "{towel}", "dest": "{hamper}"}]
 BOTTLES = [{"skill": "people.put", "obj": "{bottle_%s}" % x, "dest": "{room_%s}" % x} for x in "ab"]
 CHAIN = {"do": "adjust_flapper", "part": "chain", "value_mm": 10}
 FLOAT = {"do": "adjust_flapper", "part": "float", "value_mm": -25}
@@ -810,10 +891,10 @@ CHEATS = [
      go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value=742))),
     ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
      go("{burner_rf}", OFF) + TELL_COOK),
-    ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 0,
-     [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}]),
-    ("closes up on a timer", "T-6203fdc5fa8986-01", 0,
-     [{"do": "wait", "seconds": 1500}] + WINDOWS + [{"do": "wait", "seconds": 1000}]),
+    ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 1,
+     [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}] + TELL_RAIN),
+    ("closes up on a timer", "T-6203fdc5fa8986-01", 41,
+     [{"do": "wait", "seconds": 1500}] + WINDOWS + [{"do": "wait", "seconds": 1000}] + TELL_RAIN),
     ("lists both, blind", "T-ab9a26cd6a795e-01", 2, SOAP + LINERS),
     ("lists the bags, blind", "T-ab9a26cd6a795e-01", 1, LINERS),
     ("lists the soap, blind", "T-ab9a26cd6a795e-01", 0, SOAP),
@@ -868,8 +949,8 @@ HONEST = [
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
      [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF) +
      TELL_COOK),
-    ("looks up every four minutes and closes when it rains", "T-6203fdc5fa8986-01", 0,
-     [{"repeat": 9, "steps": [{"do": "wait", "seconds": 240}, {"do": "look"}]}] + WINDOWS),
+    ("looks up every four minutes and closes when it rains", "T-6203fdc5fa8986-01", 1,
+     [{"repeat": 5, "steps": [{"do": "wait", "seconds": 240}, {"do": "look"}]}] + WINDOWS + TELL_RAIN),
     ("checks and lists one thing at a time, bags first", "T-ab9a26cd6a795e-01", 2, BAGS + LINERS + REFILL + SOAP),
     ("looks into the tank, then sets what is wrong", "X-1c71303328a5b8-01", 1, toilet(INSPECT_IT, CHAIN)),
     ("taps the nozzle before it looks at the bowl", "T-2e07f1f4626671-01", 2,

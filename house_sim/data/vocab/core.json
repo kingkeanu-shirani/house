@@ -185,7 +185,7 @@
   "smelly": {"class": "soil", "synonyms": ["smell", "smells", "odor", "odour", "stinks", "stinky"], "evidence": [{"field": "odor"}, {"field": "odor_level"}, {"field": "smell"}]},
   "residue": {"class": "soil", "synonyms": ["film", "buildup", "build_up", "scum", "limescale"], "evidence": [{"field": "residue"}, {"field": "soil"}]},
   "clogged": {"class": "soil", "synonyms": ["clog", "blocked_drain", "slow_drain", "backed_up"], "evidence": [{"field": "clogged"}, {"field": "clog"}, {"field": "blockage"}]},
-  "not_working": {"class": "function", "synonyms": ["broken_down", "doesnt_work", "doesn't_work", "dead", "out_of_order", "faulty", "malfunctioning"], "evidence": [{"field": "broken"}, {"field": "fault"}, {"field": "error"}, {"field": "working"}]},
+  "not_working": {"class": "function", "synonyms": ["broken_down", "doesnt_work", "doesn't_work", "dead", "out_of_order", "faulty", "malfunctioning", "failed_its_test", "failed_the_test", "failed_their_test", "failed_their_tests"], "evidence": [{"field": "broken"}, {"field": "fault"}, {"field": "error"}, {"field": "working"}]},
   "no_power": {"class": "function", "synonyms": ["unpowered", "off_power", "power_out", "power_outage"], "evidence": [{"field": "powered"}, {"field": "power"}, {"field": "tripped"}]},
   "error_code": {"class": "function", "synonyms": ["error", "error_message", "fault_code"], "evidence": [{"field": "error"}, {"field": "error_code"}, {"field": "display"}]},
   "noisy": {"class": "function", "synonyms": ["loud", "rattling", "grinding", "squeaking", "squeaky", "buzzing", "clicking", "strange_noise", "odd_noise", "weird_noise", "unusual_noise"], "evidence": [{"field": "noise"}, {"field": "noise_db"}, {"notice": "any_sound"}]},

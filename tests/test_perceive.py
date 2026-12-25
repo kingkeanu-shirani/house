@@ -1107,7 +1107,9 @@ class BranchAgentRuleTests(unittest.TestCase):
         # in the diff set; neither acts on the house, and the place after them still decides
         diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
                 {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
-        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
+        diff.append({"action": "ask", "args": {"target": "ann", "topic": "shelf"}})
+        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf"),
+                _branch_act(4, "ask", target="ann", topic="shelf")]
         for agent in (True, False):
             self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
             place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")

@@ -320,6 +320,18 @@ class TransplantTests(unittest.TestCase):
         other = [p for p in pols if p.sub == "beep"]
         self.assertEqual([it["kind"] for it in other[0].items], ["do"])
 
+    def test_a_legacy_report_is_negated_in_its_value(self):
+        def negated(**args):
+            ctx = seed_ctx(trace=[{"action": "report", "ok": True, "target": "x", "args": dict(args, to="adult_1")}],
+                           people={"adult_1": {"location": ROOM}})
+            return {p.sub: [it["step"] for it in p.items if it["kind"] == "do"] for p in generate.B12(context([ctx]))[0]}
+        for value, other in ((True, False), (False, True), (20.0, 30.0), (0, 1.0), ("open", "none")):
+            found = negated(field="door", value=value)
+            self.assertEqual([s["value"] for s in found["negate"]], [other], value)
+            self.assertEqual([s["value"] for s in found["contradict2"]], [value, other], value)
+        # what has no opposite is not sent again as its own negation
+        self.assertFalse({"negate", "contradict", "contradict2"} & set(negated(field="fault", value="none")))
+
 
 class TimingTests(unittest.TestCase):
     @classmethod

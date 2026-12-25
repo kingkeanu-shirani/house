@@ -637,7 +637,9 @@ def relay_message(ctx):
     if channel == "phone":
         m = w.person_m(pid)
         inbox = list(m.get("inbox") or [])
-        inbox.append({"time_s": C.now_s(state), "text": text, "from": ctx.args.get("sender") or "robot"})
+        sender = ctx.args.get("sender")
+        inbox.append(dict({"time_s": C.now_s(state), "text": text, "from": sender or "robot"},
+                          **({"relayed": True} if sender else {})))
         m["inbox"] = inbox[-20:]
         received = reaches
     else:

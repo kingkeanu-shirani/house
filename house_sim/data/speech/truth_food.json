@@ -11,7 +11,7 @@
   "overripe": [{"field": "food.ripeness", "op": "gte", "value": 0.95}]
  },
  "issues": {
-  "expired": [{"field": "_food_status.days_left", "op": "lt", "value": 0}],
+  "expired": [{"field": "$expired", "op": "is_true"}],
   "bruised": [{"field": "food.bruise", "op": "gt", "value": 0.3}, {"field": "damage.bruised", "op": "gt", "value": 0.3}],
   "bulging": [{"field": "_bulging", "op": "is_true"}],
   "freezer_burn": [{"field": "food.freezer_burn", "op": "gt", "value": 0.3}]

@@ -83,6 +83,16 @@ class ToldTests(unittest.TestCase):
         do(env, "report", kind="finding", subject="pipe_1", issue="leak", to="dee", channel="text")
         self.assertTrue(told(env, to="dee", any=["leak"]))
 
+    def test_a_text_relayed_for_somebody_is_told(self):
+        dee = {"dee": {"label": "Dee", "role": "adult", "location": "lab", "pos": [4, 4], "has_phone": True}}
+        for sender in ({}, {"sender": "ann"}):
+            env = env_for(people=dee)
+            do(env, "relay_message", target="dee", text="The pipe is leaking.", channel="phone", **sender)
+            self.assertEqual([told(env, to="dee", any=[w]) for w in ("leak", "cracked")], [True, False], sender)
+        env = env_for(people=dee)           # a text that somebody else sent is not the robot's telling
+        env.world.s["people"]["dee"]["inbox"] = [{"time_s": 0.0, "text": "The pipe is leaking.", "from": "ann"}]
+        self.assertFalse(told(env, to="dee", any=["leak"]))
+
     def test_a_status_and_a_finding_of_one_meaning(self):
         for kind, word in (("status", "damaged"), ("finding", "broken"), ("status", "broken"), ("finding", "dead"),
                            ("status", "not working")):
@@ -484,6 +494,39 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="The kitchen fire extinguisher needs to be recharged.", to="ann")
         self.assertEqual([told(env, about=t, words=["recharged"]) for t in ("tank_1", "tank_2")], [False, True])
 
+    def test_ordinary_sentences_about_several_things(self):
+        """Names in a row and under a heading share what is said of them, "everything else" is none of them, and a verb,
+        a part of somebody or an adjective is no thing of that name."""
+        size = {"type": "generic_item", "location": "shelf_1", "relation": "on", "size_m": [0.1, 0.1, 0.1]}
+        more = {"{}_1".format(name.split()[-1]): dict(size, label=name)
+                for name in ("milk", "pasta", "stand", "safe", "table leg")}
+        past = {"words": ["past its date", "past their dates"]}
+        for text, body, right in (
+                ("The milk and the pasta are past their dates.", past, ["milk_1", "pasta_1"]),
+                ("The milk, the pasta and the jar on the shelf are past their dates.", past, ["milk_1", "pasta_1"]),
+                ("I moved the milk, the pasta is past its date.", past, ["pasta_1"]),
+                ("Expired: milk, pasta.", {"any": ["expired"]}, ["milk_1", "pasta_1"]),
+                ("Expired: milk. The pasta is fine.", {"any": ["expired"]}, ["milk_1"]),
+                ("Past their dates: milk. Open for too long: pasta.", {"words": ["open for"]}, ["pasta_1"]),
+                ("Past their dates: milk. It has been open for too long: ten days.", {"words": ["open for"]}, ["milk_1"]),
+                ("The milk is expired. Everything else is fine.", {"any": ["fine"]}, ["pasta_1"]),
+                ("The milk is expired. The others are fine.", {"any": ["fine"]}, []),
+                ("The milk is warm, so it is not safe to drink.", {"any": ["not fine"]}, ["milk_1"]),
+                ("The pasta - do not eat it - is expired.", {"any": ["expired"]}, ["pasta_1"])):
+            env = env_for(entities=more)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([t for t in ("milk_1", "pasta_1") if told(env, about=t, **body)], right, text)
+        for text, about, no, body in (("Sam can't stand up.", "sam", "stand_1", {"words": ["cannot stand up"]}),
+                                      ("Sam is limping on his front right leg.", "sam", "leg_1", {"any": ["limping"]})):
+            env = env_for(entities=more)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about=t, **body) for t in (about, no)], [True, False], text)
+        for value in ("damaged - tagged do not use", "damaged: do not use"):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field="condition", value=value, to="ann")
+            self.assertTrue(told(env, any=["broken"]), value)
+
     def test_everyday_names_for_a_range_a_tap_and_the_dog(self):
         for thing, text in (({"type": "generic_item", "category": "range", "label": "gas range"}, "The stove is on."),
                             ({"type": "generic_item", "category": "faucet", "label": "faucet"}, "The tap is on.")):
@@ -544,6 +587,21 @@ class PlacedTests(unittest.TestCase):
         for place, right in holds.items():
             got = {name for name, spot in spots.items() if self.where(place, **spot)}
             self.assertEqual(got, right, place)
+
+    def test_a_refrigerator_is_for_food_and_drink(self):
+        fridge = {"type": "refrigerator", "category": "appliance", "location": "lab", "pos": [1, 1], "container": True,
+                  "accepts_items": True, "openable": True, "open": False, "portable": False}
+        shelf = {"type": "drawer", "category": "drawer", "location": "fridge_1", "relation": "in", "container": True,
+                 "accepts_items": True, "portable": False}
+        rice = {"type": "cooked_rice", "category": "food", "location": "counter_1", "relation": "on"}
+        for spot in ("fridge_1", "shelf_1"):
+            for cup, rice_at, right in (({}, "counter_1", False), ({}, "cup", True),
+                                        ({"liquid": "milk", "liquid_l": 0.2}, "counter_1", True),
+                                        ({"category": "medication"}, "counter_1", True),
+                                        ({"category": "ice_tray"}, "counter_1", True)):
+                state = self.state(dict(cup, location=spot, relation="in"), fridge_1=fridge, shelf_1=shelf, rice_1=rice)
+                state["entities"]["rice_1"]["location"] = rice_at
+                self.assertEqual(check(state, {"placed": {"thing": "cup", "in": ["put_away"]}}), right, (spot, cup))
 
     def test_within_reach_of_a_person(self):
         # Ann stands at cell [4, 4]: (2.25, 2.25) m
