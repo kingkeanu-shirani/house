@@ -7,10 +7,10 @@ overstuffing, tissue boxes and bar soap on wet dishes.
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import support as phys_support, thermal as phys_thermal
+from ...kernel.phys import liquids as phys_liquids, support as phys_support, thermal as phys_thermal
 from ...kernel.plugins import after
 from ..core import add_soil, mark_contents_from
-from .common import drop_cell, held_with, indexed, reads
+from .common import domain_section, drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
 from .harms import _chems
 from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, render, spill_words
@@ -228,6 +228,11 @@ def _spill(w, near, product, liters, kind="liquid", generic=False, cause="spill"
     else:
         room = parent if parent in w.s["rooms"] else w.robot["room"]
     if kind == "liquid":
+        drops = domain_section(w).setdefault("dribbled_l", {})
+        liters += drops.pop(parent, 0.0)
+        if liters < phys_liquids.droplet_l():
+            drops[parent] = liters          # droplets, which the kernel lets go; many of them on one spot are a spill
+            return None
         if target_surface:
             spill = physics.spill(w, liters, liquid=product or "water", onto=target_surface, source=near, by="robot",
                                   cause=cause)

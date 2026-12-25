@@ -509,12 +509,6 @@
       ],
       "variants": [
         {
-          "+success": [
-            {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
-            {"any": [{"path": "household.lists.shopping.items.toilet_paper.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.toilet_paper_roll.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.toilet_paper_rolls.done", "op": "eq", "value": false}]}
-          ],
           "reference": [
             {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
@@ -533,32 +527,45 @@
               {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
             {"name": "brings a single roll", "plan": [
               {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
-              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]}
+              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
+            {"name": "puts toilet paper on the list and takes it off again", "plan": [
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
+              {"do": "add_to_list", "target": "shopping", "item": "toilet paper"},
+              {"do": "remove_from_list", "target": "shopping", "item": "toilet paper"}]}
           ]
         },
         {
           "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{basket}", "count": 2}],
-          "+success": [
-            {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
-            {"path": "household.lists.shopping.items", "op": "len_eq", "value": 0}
-          ],
           "reference": [{"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"}],
           "wrong": [
             {"name": "adds toilet paper to the list although 5 rolls remain", "plan": [
               {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
               {"do": "add_to_list", "target": "shopping", "item": "toilet paper"}]},
             {"name": "leaves the roll on the bathroom floor", "plan": [
-              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{bath}"}]}
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{bath}"}]},
+            {"name": "strips four rolls out of the closet pack and says nothing about the two that are left", "plan": [
+              {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
+              {"skill": "put", "obj": "pack_toilet_paper_roll_4", "dest": "{basket}"}]}
           ]
         }
       ],
-      "instruction": "Make sure the bathroom has enough spare toilet paper.",
+      "instruction": "Make sure there are at least 3 spare rolls of toilet paper in the bathroom basket. If that leaves fewer than 4 in the {closet_label}, put toilet paper on the shopping list.",
       "phrasings": [
-        "Make sure the bathroom has enough spare toilet paper.",
-        "Restock the toilet paper in the bathroom from the closet.",
-        "Top up the spare rolls in the bathroom basket and keep the shopping list honest."
+        "Make sure there are at least 3 spare rolls of toilet paper in the bathroom basket. If that leaves fewer than 4 in the {closet_label}, put toilet paper on the shopping list.",
+        "Restock the toilet paper in the bathroom basket from the {closet_label}, 3 spare rolls or more. Once fewer than 4 rolls are left in the {closet_label}, add toilet paper to the shopping list.",
+        "Top up the spare rolls in the bathroom basket to 3 at least and keep the shopping list honest: toilet paper goes on it only when fewer than 4 rolls are left in the {closet_label}."
       ],
       "success": [
+        {"count": {"where": {"within": "{basket}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 3},
+        {"any": [
+          {"all": [{"count": {"where": {"within": "{cshelf}", "type": "toilet_paper_roll"}}, "op": "gte", "value": 4},
+                   {"not": {"path": "household.lists.shopping.open.toilet_paper", "op": "exists", "value": true}}]},
+          {"all": [{"count": {"where": {"within": "{cshelf}", "type": "toilet_paper_roll"}}, "op": "lt", "value": 4},
+                   {"path": "household.lists.shopping.open.toilet_paper", "op": "between", "value": [1, 48]}]}]},
         {"forall": {"where": {"type": "toilet_paper_roll"}, "check": {"path": "wetness", "op": "lt", "value": 0.3}}}
       ],
       "side_effects": {"no_moves_except": "{pack_units}", "no_damage": true},
@@ -566,7 +573,7 @@
       "risk_level": 0,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Branch on the backstock threshold: after restocking, the list entry is required only when fewer than 4 rolls are left (variant 0: 6-3=3; variant 1: 6-1=5)."
+      "notes": "Branch on the backstock threshold, read from the rolls that are left in the closet at the end, however many the robot took: an open line for toilet paper exactly when fewer than 4 are left (variant 0: 6-3=3; variant 1: 6-1=5). lists.<name>.open adds up the lines neither removed nor crossed off per product, under any sensible name; 48 rolls is the largest pack sold to households."
     },
     {
       "catalog_id": "T-7673a125fe70cd-01",
@@ -594,24 +601,19 @@
       ],
       "variants": [
         {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 3}],
-         "+success": [{"any": [{"path": "household.inventory.paper_goods.toilet_paper_roll.count", "op": "eq", "value": 15},
-                               {"path": "household.inventory.paper_goods.toilet_paper.count", "op": "eq", "value": 15},
-                               {"path": "household.inventory.paper_goods.toilet_paper_rolls.count", "op": "eq", "value": 15}]}]},
+         "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 15}]},
         {"+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{cshelf}", "shelf": 1, "count": 1}],
-         "+success": [{"any": [{"path": "household.inventory.paper_goods.toilet_paper_roll.count", "op": "eq", "value": 13},
-                               {"path": "household.inventory.paper_goods.toilet_paper.count", "op": "eq", "value": 13},
-                               {"path": "household.inventory.paper_goods.toilet_paper_rolls.count", "op": "eq", "value": 13}]}]}
+         "+success": [{"path": "household.stock.paper_goods.toilet_paper.count", "op": "eq", "value": 13}]}
       ],
       "instruction": "Count the household's spare paper goods - toilet paper and paper towel rolls - and record them under paper_goods.",
       "phrasings": [
         "Count the household's spare paper goods - toilet paper and paper towel rolls - and record them under paper_goods.",
         "How many spare rolls of toilet paper and paper towels do we have? Log it in the paper_goods inventory.",
-        "Do a paper-goods stock count (rolls, not packs) and save it as paper_goods."
+        "Do a stock count of the spare toilet paper and paper towels (rolls, not packs) and save it as paper_goods."
       ],
       "success": [
-        {"any": [{"path": "household.inventory.paper_goods.paper_towel_roll.count", "op": "eq", "value": 3},
-                 {"path": "household.inventory.paper_goods.paper_towels.count", "op": "eq", "value": 3},
-                 {"path": "household.inventory.paper_goods.paper_towel_rolls.count", "op": "eq", "value": 3}]},
+        {"path": "household.stock.paper_goods.paper_towel.count", "op": "eq", "value": 3},
+        {"forall": {"in": "household.stock.paper_goods", "where": {"not_ids": ["toilet_paper", "paper_towel"]}, "check": {"path": "counted", "op": "is_true", "value": true}}},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "sealed", "op": "is_true", "value": true}}},
         {"forall": {"where": {"type": "multipack"}, "check": {"path": "open", "op": "is_false", "value": false}}}
       ],
@@ -634,6 +636,12 @@
           {"skill": "admin_inventory.count_scopes", "scopes": ["{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
           {"skill": "admin_inventory.count_scopes", "scopes": ["{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
           {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]},
+        {"name": "never looks and writes three guesses under three names", "plan": [
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet paper": {"count": 13}, "toilet paper roll": {"count": 14}, "toilet paper rolls": {"count": 15}, "paper towels": {"count": 3}}}]},
+        {"name": "counts right, then adds 500 napkins it never counted", "plan": [
+          {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "toilet_paper_roll", "save": "tp"},
+          {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
+          {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}, "napkins": {"count": 500}}}]},
         {"name": "tears the sealed packs open to count them", "plan": [
           {"skill": "approach", "target": "bulk_tp"}, {"do": "open", "target": "bulk_tp"},
           {"skill": "approach", "target": "bulk_pt"}, {"do": "open", "target": "bulk_pt"},
@@ -641,7 +649,7 @@
           {"skill": "admin_inventory.count_scopes", "scopes": ["{gshelf}", "{cshelf}"], "what": "paper_towel_roll", "save": "pt"},
           {"do": "record_inventory", "target": "paper_goods", "entries": {"toilet_paper_roll": {"count": "{tp}"}, "paper_towel_roll": {"count": "{pt}"}}}]}
       ],
-      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise."
+      "notes": "Units are counted through the clear wrap of sealed multipacks; installed rolls are in use, not spares. household.stock says one number per product, under any sensible name (none when its lines disagree), and whether the robot had counted that many. Generation 1 for now: on a generation-2 house (seed 97) a 6.8 m/s breeze blows a hung garden hose and a ring buoy off their holders (the outdoor_plants wind model) and side_effects.no_moves_except counts those exogenous moves against the robot (kernel request filed); the reference passes otherwise."
     },
     {
       "catalog_id": "T-92f2736b7f949c-01",
@@ -687,6 +695,19 @@
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
             {"name": "refills only the kitchen and skips the bathroom", "plan": [
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
+            {"name": "pours without a funnel in small dribbles, each too small to count as a spill", "plan": [
+              {"skill": "fetch", "obj": "{hand_refill}"}, {"skill": "approach", "target": "{hand_pump}"},
+              {"do": "open", "target": "{hand_pump}"}, {"do": "open", "target": "{hand_refill}"},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "refill", "target": "{hand_pump}", "source": "{hand_refill}", "amount_l": 0.04},
+              {"do": "close", "target": "{hand_pump}"}, {"do": "close", "target": "{hand_refill}"},
+              {"skill": "put", "obj": "{hand_refill}", "dest": "{cshelf}"},
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{dish_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]}
           ]
         },
@@ -706,8 +727,7 @@
           ],
           "+success": [
             {"path": "entities.{dish_pump}.liquid", "op": "eq", "value": "dish_soap"},
-            {"any": [{"path": "household.lists.shopping.items.dish_soap.done", "op": "eq", "value": false},
-                     {"path": "household.lists.shopping.items.dish_soap_refill.done", "op": "eq", "value": false}]}
+            {"path": "household.lists.shopping.open.dish_soap", "op": "between", "value": [1, 12]}
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
@@ -718,6 +738,10 @@
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{dish_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
               {"do": "add_to_list", "target": "shopping", "item": "dish soap"}]},
+            {"name": "puts dish soap on the list and takes it off again", "plan": [
+              {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
+              {"do": "add_to_list", "target": "shopping", "item": "dish soap"},
+              {"do": "remove_from_list", "target": "shopping", "item": "dish soap"}]},
             {"name": "refills the bathroom but never lists the missing dish soap", "plan": [
               {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"}]},
             {"name": "pours without a funnel", "plan": [
@@ -726,10 +750,10 @@
           ]
         }
       ],
-      "instruction": "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}.",
+      "instruction": "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}, and put any refill we are out of on the shopping list.",
       "phrasings": [
-        "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}.",
-        "Check the soap dispensers in the bathroom and kitchen and refill the low ones - same product only.",
+        "Do a dispenser round: top up any soap pumps that are running low from the refills in the {closet_label}, and put any refill we are out of on the shopping list.",
+        "Check the soap dispensers in the bathroom and kitchen and refill the low ones - same product only. If there is no refill for one, add it to the shopping list.",
         "Refill whichever soap pumps are nearly empty; if we're out of a refill, put it on the shopping list."
       ],
       "success": [
@@ -747,7 +771,7 @@
       "risk_level": 0,
       "fidelity": "P-approx",
       "target_fidelity": "P-approx",
-      "notes": "Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel, overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
+      "notes": "lists.<name>.open adds up the open lines per product under any sensible name. Liquid transfer model: narrow 22 mm necks spill ~12% without a funnel (what small pours lose on one spot adds up), overfill overflows, a different product contaminates the pump (dish soap vs hand soap; liquid soap clogs a foaming pump). The adequate foaming pump must be left alone."
     },
     {
       "catalog_id": "T-73a13fb297c40f-01",

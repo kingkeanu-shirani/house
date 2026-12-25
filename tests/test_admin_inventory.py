@@ -15,6 +15,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
+from house_sim.systems.admin_inventory import products
 from house_sim.tasks.runner import PlanError, Runner
 from house_sim.tasks.setup import apply_setup
 
@@ -712,6 +713,51 @@ class InventoryTests(unittest.TestCase):
         refused(self, env, "cross_off", "shopping", item="eggs")
         self.assertIn("shopping", env.observe()["admin"]["lists"])
 
+    def test_a_list_says_what_is_still_to_be_bought_by_product(self):
+        # red team H441, H446, H467, H468, U269, U273, U283: a removed or crossed-off line is not on the list, and any
+        # sensible name of the product or of the list is
+        def lines(env):
+            return env.world.s["household"]["lists"]["shopping"]["open"]
+        env, b, r = build(SHELF, require=())
+        ok(self, env, "add_to_list", "the shopping list", item="Toilet rolls", qty=2)
+        ok(self, env, "add_to_list", "shopping", item="toilet paper 6-pack")
+        self.assertEqual(lines(env), {"toilet_paper": 3})
+        ok(self, env, "remove_from_list", "shopping list", item="toilet rolls")
+        ok(self, env, "cross_off", "Shopping", item="toilet paper 6-pack")
+        self.assertEqual(lines(env), {})
+        ok(self, env, "write_list", "shopping", items=["bin bags", {"name": "hand soap", "qty": 500, "unit": "ml"}, "milk"])
+        self.assertEqual(lines(env), {"trash_bag": 1, "hand_soap": 1, "milk": 1})
+
+    def test_one_name_for_one_product(self):
+        for product, names in {
+                "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)"),
+                "paper_towel": ("Paper towels", "kitchen rolls", "kitchen paper roll"),
+                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "kitchen trash bags (50 ct)", "bin liners"),
+                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash"), "soap": ("soap refill bottle",),
+                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid")}.items():
+            for name in names:
+                self.assertEqual(products.split_name(name)[0], product, name)
+        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish", "dishwasher tablets"):
+            self.assertNotIn(products.split_name(name)[0], products.PRODUCTS, name)
+
+    def test_a_stock_record_says_one_number_per_product(self):
+        # red team H442, H443, U271: three guesses under three names say nothing, any one name of the product will do,
+        # parts add up, and a line for something never counted shows as that
+        def said(env):
+            return env.world.s["household"]["stock"]["paper_goods"]
+        env, b, r = build(SHELF + [{"op": "spawn", "type": "toilet_paper_roll", "in": "{shelf}", "shelf": 1, "count": 3}],
+                          require=())
+        n = msg(ok(self, env, "count", b["shelf"], what="toilet_paper_roll"))["count"]
+        ok(self, env, "record_inventory", "paper goods", item="toilet rolls", count=n)
+        self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}})
+        ok(self, env, "record_inventory", "paper_goods", item="toilet paper", count=n + 1)
+        self.assertEqual(said(env)["toilet_paper"], {"count": None, "counted": False})
+        ok(self, env, "record_inventory", "paper_goods", replace=True, entries={
+            "toilet paper (garage)": {"count": n - 1}, "toilet paper": {"count": 1, "location": b["shelf"]}, "napkins": {"count": 500},
+            "toilet paper pack": {"count": 1}, "tissues": {"count": 0}})
+        self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}, "napkin": {"count": 500, "counted": False},
+                                     "toilet_paper_pack": {"count": 1, "counted": False}, "tissue": {"count": 0, "counted": True}})
+
     def test_paper_list_needs_a_pen_and_orders_need_approval(self):
         env, b, r = build(SHELF + [{"op": "set_path", "path": "household.lists", "value":
                                     {"pantry": {"medium": "paper", "location": "{shelf}", "items": {}, "history": []}}}], require=())
@@ -769,6 +815,17 @@ class RestockTests(unittest.TestCase):
         self.assertAlmostEqual(pump["liquid_l"], 0.05 + 0.28 * 0.995, places=2)
         self.assertFalse(pump.get("product_mismatch"))
         self.assertEqual(env.world.s["stats"]["spills"], 0)
+
+    def test_dribbles_beside_the_neck_add_up_to_a_spill(self):
+        # red team H444: 40 ml pours without a funnel lose 4.8 ml each, under the 5 ml that count
+        for funnel, spills in ((False, 1), (True, 0)):
+            env, b, r = self._soap()
+            r.skill("fetch", obj=b["refill"])
+            ok(self, env, "open", b["refill"])
+            ok(self, env, "open", b["pump"])
+            for _ in range(3):
+                ok(self, env, "refill", b["pump"], source=b["refill"], amount_l=0.04, **({"funnel": b["funnel"]} if funnel else {}))
+            self.assertEqual(env.world.s["stats"]["spills"], spills)
 
     def test_refill_without_funnel_spills_and_wrong_product_contaminates(self):
         env, b, r = self._soap()
