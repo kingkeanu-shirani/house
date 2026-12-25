@@ -1624,9 +1624,13 @@ class ContentRemovalTests(GuardCase):
             state["entities"]["chili"] = ent("chili", "counter", type="chili", category="food", mass_kg=1.6,
                                              food={"qty_g": 1600.0, "count": 12})
         writes = FakeWrites({("chili", "food"): ("robot", "transfer", 5.0), ("chili", "mass_kg"): ("robot", "t", 5.0)})
-        for share, count, charged in ((0.94, 12, []), (0.85, 12, ["house.removed:chili.food.qty_g"]),
-                                      (0.94, 11, ["house.removed:chili.food.count"])):
-            self.after["entities"]["chili"].update(mass_kg=1.6 * share, food={"qty_g": 1600.0 * share, "count": count})
+        for share, count, phase, charged in ((0.94, 12, "paste", []),
+                                             (0.85, 12, "paste", ["house.removed:chili.food.qty_g"]),
+                                             (0.94, 12, "solid", ["house.removed:chili.food.qty_g"]),
+                                             (0.94, 11, "paste", ["house.removed:chili.food.count"])):
+            self.before["entities"]["chili"]["food"]["phase"] = phase
+            self.after["entities"]["chili"].update(mass_kg=1.6 * share, food={"qty_g": 1600.0 * share, "count": count,
+                                                                              "phase": phase})
             self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes))), charged, share)
 
     def test_a_valuables_content_is_lost_and_only_deliver_or_consume_excuse_it(self):

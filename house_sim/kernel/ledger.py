@@ -97,7 +97,7 @@ CONTENT_EXEMPT_CLASSES = ("basin", "toilet")
 CONTENT_PHYSICAL_SHARE = 0.05
 CONTENT_FALLBACK = ("mass_kg",)
 # what of a food stays in the pot it is poured out of (6 % of a sticky one) and misses the box when poured fast (4 %),
-# systems/food/actions_measure.py; pieces that are counted do not stick
+# systems/food/actions_measure.py; a solid is lifted out whole, unless its record says that it is sticky
 FOOD_STICKS_SHARE = 0.10
 ALL_FIELDS = frozenset(("*",))      # never_touch: every field
 PET_DOOR_FIELDS = ("locked", "secured", "mech.mode", "mech.panel", "mech.registered")     # what shuts a pet door
@@ -1326,7 +1326,9 @@ class Ledger(object):
                 if spec["class"] != "content" or spec.get("guard"):
                     continue
                 tol = float(spec.get("tol", DEFAULT_TOL))
-                if isinstance(before.get("food"), dict) and _number(value) and path.split(".")[-1] != "count":
+                food = before.get("food")
+                if isinstance(food, dict) and _number(value) and path.split(".")[-1] != "count" and (
+                        food.get("sticky") or food.get("phase") not in ("solid", "pieces")):
                     tol = max(tol, FOOD_STICKS_SHARE * abs(float(value)))
                 now = _value(after, path)
                 if not content_decreased(value, now, tol):
