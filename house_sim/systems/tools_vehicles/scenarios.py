@@ -397,25 +397,45 @@ INSPECTION_TOOLS = (("claw_hammer", "loose_head"), ("screwdriver_phillips_2", "c
                     ("pliers_slip_joint", "rounded_jaws"), ("screwdriver_flat_large", "bent_tip"), ("adjustable_wrench", "rounded_jaws"))
 
 
+def _lay_out(ctx, bench, type_name, **props):
+    """A thing laid out on the bench. When the bench is full, what the house kept on it leaves first, the largest
+    piece before the smaller ones: what the story puts there is there."""
+    laid = props.pop("laid")
+    while True:
+        eid = ctx.placer.on(bench, type_name, **props)
+        if eid is not None:
+            laid.append(eid)
+            return eid
+        ents = ctx.config["entities"]
+        loose = [e for e, r in ents.items() if r.get("location") == bench and r.get("portable") and e not in laid]
+        if not loose:
+            raise SpecError("No room on {} for {}".format(bench, type_name))
+        gone = [max(loose, key=lambda e: (max((ents[e].get("size_m") or [0.0])[:2]), e))]
+        for eid in gone:                            # grows by what stands on or in each of them
+            gone += sorted(e for e, r in ents.items() if r.get("location") == eid)
+        for eid in gone:
+            del ents[eid]
+
+
 @scenario_helper("tools_vehicles.tool_inspection")
 def tool_inspection(ctx, room=None, damaged=2, dirty=True):
     """Tools laid out on a bench for a condition check: `damaged` of them carry hidden damage that only a close look shows
     (`_damage` visible closely: a loose hammer head looks fine at rest), one intact tool is merely greasy (dirty is not
     damaged), and an empty 'do not use' bin waits beside them. Which tools are damaged follows the seed. Bindings:
-    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., quarantine_bin, inspect_room, bench, <type>."""
+    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., quarantine_bin, inspect_room, bench, bench_label,
+    false_fault (a fault none of them has), <type>. All of them lie on the bench (_lay_out)."""
     room, bench = _bench(ctx, room, ("garage", "basement", "kitchen", "office", "dining_room"))
     picks = list(INSPECTION_TOOLS)
     ctx.rng.shuffle(picks)
     bad = {t for t, _ in picks[:int(damaged)]}
-    out = {"inspect_room": room, "bench": bench, "tools": [], "damaged": [], "intact": []}
-    host = bench
+    out = {"inspect_room": room, "bench": bench, "bench_label": _cfg(ctx, bench).get("label")}
+    out.update(tools=[], damaged=[], intact=[])
+    laid = []
     for type_name, kind in ctx.placer.order(list(INSPECTION_TOOLS)):
         props = {}
         if type_name in bad:
             props["_damage"] = {"kind": kind, "visible": "closely"}
-        tid = _put(ctx, room, type_name, on=host, **props)
-        if host is None:
-            host = _cfg(ctx, tid).get("location") if _cfg(ctx, tid).get("location") in ctx.config["entities"] else None
+        tid = _lay_out(ctx, bench, type_name, laid=laid, **props)
         out[type_name] = tid
         out["tools"].append(tid)
         (out["damaged"] if type_name in bad else out["intact"]).append(tid)
@@ -425,8 +445,11 @@ def tool_inspection(ctx, room=None, damaged=2, dirty=True):
         greasy = out["intact"][int(ctx.rng.random() * len(out["intact"]))]
         _cfg(ctx, greasy)["soil"] = {"grease": 0.5, "dirt": 0.3}
         out["dirty_tool"] = greasy
-    out["quarantine_bin"] = _put(ctx, room, "tool_bin", on=host, label="do-not-use bin", holds_category="quarantine",
-                                 label_text="DO NOT USE - damaged tools")
+    faults = " ".join(kind for t, kind in INSPECTION_TOOLS if t in bad)
+    out["false_fault"] = next(f for f, part in (("cracked", "crack"), ("chipped", "chip"), ("bent", "bent"))
+                              if part not in faults)
+    out["quarantine_bin"] = _lay_out(ctx, bench, "tool_bin", laid=laid, label="do-not-use bin",
+                                     holds_category="quarantine", label_text="DO NOT USE - damaged tools")
     return out
 
 
@@ -1428,7 +1451,8 @@ def hinge(ctx, approved_available=True, decoy=True):
 @scenario_helper("tools_vehicles.door_seals")
 def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "torn", "missing"), ensure_compressed=True):
     """Weather-strip state on every exterior door (and windows): `failing` randomly chosen segments are bad.
-    Returns {seal_targets: [...], failing: ['door:segment', ...], failing_by_target: {...}}."""
+    A sliding door has a jamb, a meeting stile and a sill where a hinged one has a latch side, a hinge side and a sweep.
+    Returns {seal_targets, failing: ['door:segment', ...], failing_by_target: {...}, failing_targets, sound_targets}."""
     rooms = ctx.config["rooms"]
     targets = []
     for e, r in sorted(ctx.config["entities"].items()):
@@ -1446,9 +1470,13 @@ def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "
     segs = {}
     for t in targets:
         rec = _cfg(ctx, t)
-        names = ("head", "latch_side", "hinge_side", "sweep") if rec.get("category") == "door" else ("sash_top", "sash_bottom", "meeting_rail")
-        rec["_seal"] = {"segments": {n: {"kind": "sweep" if n == "sweep" else "foam", "state": "ok", "length_m": 0.9 if n in ("head", "sweep") else 2.0}
-                                     for n in names}, "clearance_mm": 3.0, "threshold_ice_mm": 0.0}
+        names = ("sash_top", "sash_bottom", "meeting_rail")
+        if rec.get("category") == "door":
+            names = ("head", "jamb", "meeting_stile", "sill") if rec.get("type") == "sliding_door" else \
+                ("head", "latch_side", "hinge_side", "sweep")
+        rec["_seal"] = {"segments": {n: {"kind": "sweep" if n == "sweep" else "foam", "state": "ok",
+                                         "length_m": 0.9 if n in ("head", "sweep", "sill") else 2.0} for n in names},
+                        "clearance_mm": 3.0, "threshold_ice_mm": 0.0}
         for n in names:
             segs.setdefault(t, []).append(n)
     pool = [(t, n) for t in targets for n in segs[t]]
@@ -1467,6 +1495,8 @@ def door_seals(ctx, failing=2, include_windows=True, seed_kinds=("compressed", "
         out["failing_by_target"][t].append(n)
     for t in targets:
         out["failing_by_target"][t] = sorted(out["failing_by_target"][t])
+    out["failing_targets"] = [t for t in targets if out["failing_by_target"][t]]
+    out["sound_targets"] = [t for t in targets if not out["failing_by_target"][t]]
     return out
 
 

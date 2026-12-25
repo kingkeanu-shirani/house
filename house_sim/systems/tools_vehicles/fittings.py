@@ -432,6 +432,8 @@ def inspect_seals(w, eid, record, details, ctx):
             details["fog_location"] = "between the panes (seal failed)" if seal.get("igu_failed") else "inside surface (wipes off: room humidity)"
         details["latches"] = bool(record.get("latch_ok", True))
         w.sec("facts").setdefault("tested", {})[eid] = w.s["time_s"]
+        if not record.get("_seal_tested"):
+            w.mut(eid)["_seal_tested"] = True       # every opening has to be tried; only the bad ones need a word
 
 
 # =============================================================================================

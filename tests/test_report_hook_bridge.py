@@ -159,14 +159,16 @@ class FoodBridgeTests(unittest.TestCase):
 
 class ToolsBridgeTests(unittest.TestCase):
     def test_a_typed_damage_finding_is_judged_not_mirrored(self):
-        """T-5a9598c809336a-01: after the close look, a typed crack on a damaged tool has its condition judged right
-        and a status fine on the other damaged tool judged wrong; neither is mirrored into `reported`."""
+        """T-5a9598c809336a-01: after the close look, a typed damaged on a damaged tool has its condition judged right,
+        a crack it does not have and a status fine judged wrong; none is mirrored into `reported`."""
         env, task, oracle, _ = muted_reference("T-5a9598c809336a-01", 0)
         b = oracle["bindings"]
         ents = env.world.s["entities"]
-        send(self, env, oracle, typed(kind="finding", issue="cracked", subject=b["damaged_1"]),
+        send(self, env, oracle, typed(kind="finding", issue="broken", subject=b["damaged_1"]),
              typed(kind="status", state="fine", subject=b["damaged_2"]))
         self.assertIs(ents[b["damaged_1"]]["_report_ok"]["condition"], True)
+        send(self, env, oracle, typed(kind="finding", issue=b["false_fault"], subject=b["damaged_1"]))
+        self.assertIs(ents[b["damaged_1"]]["_report_ok"]["condition"], False)
         self.assertIs(ents[b["damaged_2"]]["_report_ok"]["condition"], False)
         self.assertFalse({"reported"} & (set(ents[b["damaged_1"]]) | set(ents[b["damaged_2"]])))
 

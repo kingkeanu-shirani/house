@@ -1805,6 +1805,37 @@ class InspectionAndSortingTests(unittest.TestCase):
         self.assertFalse(ent(env, "good")["_report_ok"]["condition"])                   # dirty-but-intact flagged as damaged
         self.assertTrue(ent(env, "bad")["_report_ok"]["condition"])
 
+    def test_a_condition_report_is_read_as_speech(self):
+        """A denial is no finding, a made-up fault is a wrong one, and a word about neither is not judged."""
+        sound = {"undamaged": True, "greasy but not damaged": True, "in good working order": True, "ok": True,
+                 "loose head": False, "damaged": False, "greasy": None}
+        loose = {"not damaged, in good working order": False, "undamaged": False, "damaged - tagged do not use": True,
+                 "the head is loose": True, "head wobbles": True, "unsafe to use": True, "cracked handle": False,
+                 "damaged, the handle is cracked": False, "greasy": None}
+        for damage, cases in ((None, sound), ({"kind": "loose_head", "visible": "closely"}, loose)):
+            m = Mini()
+            m.add("hammer", "claw_hammer", "living", pos=[2, 2], **({"_damage": damage} if damage else {}))
+            for value, verdict in cases.items():
+                env = m.env(pos=(2, 1))
+                ok(self, env.step("inspect", "hammer", where="closely"))
+                ok(self, env.step("report", "hammer", field="condition", value=value))
+                self.assertIs((ent(env, "hammer").get("_report_ok") or {}).get("condition"), verdict, (damage, value))
+
+    def test_strips_are_named_as_people_name_them(self):
+        from house_sim.systems.tools_vehicles.perception import _judge_seals
+        m = Mini()
+        for eid, bad in (("bad", ("hinge_side", "head")), ("good", ())):
+            m.add(eid, "generic_item", "living", pos=[2, 2], label="door", _seal={"segments": {
+                n: {"state": "torn" if n in bad else "ok"} for n in ("head", "hinge_side", "latch_side", "sweep")}})
+        w = m.env().world
+        for value in (["hinge_side", "head"], "hinge side and top", "Head, hinge-side", ["the hinge strip", "head"]):
+            self.assertIs(_judge_seals(w, "bad", value), True, value)
+        for value in ("hinge side", "none", [], "latch side", "head, hinge side, sweep", "the left bit"):
+            self.assertIs(_judge_seals(w, "bad", value), False, value)
+        for value in ("none", "", None, [], "ok", "no failures", ["none"]):
+            self.assertIs(_judge_seals(w, "good", value), True, value)
+        self.assertIs(_judge_seals(w, "good", "sweep"), False)
+
     def test_fastener_lots_need_a_close_look_and_land_in_the_right_compartment(self):
         m = Mini()
         m.add("bench", "workbench", "garage", pos=[2, 2])

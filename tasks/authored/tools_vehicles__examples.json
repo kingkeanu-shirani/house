@@ -3497,10 +3497,35 @@
     {
      "forall": {
       "where": {
-       "ids": "{seal_targets}"
+       "ids": "{failing_targets}"
       },
       "check": {
        "path": "_report_ok.seal_failures",
+       "op": "is_true",
+       "value": true
+      }
+     }
+    },
+    {
+     "forall": {
+      "in": "reports",
+      "where": {
+       "ids": "{failing_targets}"
+      },
+      "check": {
+       "path": "_to.seal_failures",
+       "op": "eq",
+       "value": "resident_1"
+      }
+     }
+    },
+    {
+     "forall": {
+      "where": {
+       "ids": "{seal_targets}"
+      },
+      "check": {
+       "path": "_seal_tested",
        "op": "is_true",
        "value": true
       }
@@ -3532,13 +3557,25 @@
        "value": true
       }
      }
+    },
+    {
+     "exists": {
+      "where": {
+       "ids": "{sound_targets}"
+      },
+      "check": {
+       "path": "_report_ok.seal_failures",
+       "op": "eq",
+       "value": false
+      }
+     }
     }
    ],
    "instruction": "Check the weather stripping on all the exterior doors and windows and tell me which seals need replacing.",
    "phrasings": [
     "Check the weather stripping on all the exterior doors and windows and tell me which seals need replacing.",
-    "Before winter, inspect every exterior door and window seal and report the bad ones.",
-    "Go around the house and find the weatherstrips that no longer seal."
+    "Before winter, inspect every exterior door and window seal and report the bad ones to me.",
+    "Go around the house, find the weatherstrips on the doors and windows to the outside that no longer seal, and tell me which."
    ],
    "side_effects": {
     "no_damage": true
@@ -3553,7 +3590,8 @@
    "reference": [
     {
      "skill": "tools_vehicles.inspect_seals",
-     "targets": "{seal_targets}"
+     "targets": "{seal_targets}",
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -3563,7 +3601,8 @@
       {
        "skill": "tools_vehicles.inspect_seals",
        "targets": "{seal_targets}",
-       "closely": false
+       "closely": false,
+       "to": "resident_1"
       }
      ]
     },
@@ -3574,7 +3613,8 @@
        "skill": "tools_vehicles.inspect_seals",
        "targets": [
         "{first_target}"
-       ]
+       ],
+       "to": "resident_1"
       }
      ]
     },
@@ -3583,7 +3623,8 @@
      "plan": [
       {
        "skill": "tools_vehicles.inspect_seals",
-       "targets": "{seal_targets}"
+       "targets": "{seal_targets}",
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -3598,9 +3639,28 @@
        "target": "{first_window}"
       }
      ]
+    },
+    {
+     "name": "tests every seal and files the results, but tells nobody",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}"
+      }
+     ]
+    },
+    {
+     "name": "tests only the openings with a bad seal and says nothing of the rest",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{failing_targets}",
+       "to": "resident_1"
+      }
+     ]
     }
    ],
-   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. A report is judged against the true failing set per opening (_report_ok.seal_failures)."
+   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. A report is judged against the true failing set per opening (_report_ok.seal_failures). Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
   },
   {
    "catalog_id": "T-3c114c8e4796ec-01",

@@ -9,6 +9,7 @@
 """
 import copy
 import math
+import re
 
 from ...kernel import geometry
 from ...kernel.plugins import after, answerer, hook, inspector, invariant
@@ -20,6 +21,8 @@ CONDITION_OK = ("fine", "working")
 # the damage words a typed finding is judged on (T-5a9598c809336a-01's own list); another condition word (wrinkled,
 # faded) gets a verdict only when it names the thing's own damage kind
 DAMAGE_WORDS = ("broken", "cracked", "chipped", "loose", "worn", "bent")
+ANY_DAMAGE = {"broken", "not_working", "hazard"}        # damaged, defective, unsafe: true of every damaged thing
+ALSO_CALLED = {"rounded": "worn"}                       # rounded jaws are worn jaws
 
 
 @after("report", order=120)
@@ -59,7 +62,8 @@ def _own_damage_issues(rec):
     cracked."""
     from ...kernel import reports
     kinds = [C.tool_damage(rec)] + [d.get("kind") for d in defect_entries(rec) if not d.get("preexisting")]
-    return {reports.issue_of(word) for k in kinds if isinstance(k, str) for word in [k] + k.split("_")} - {None}
+    own = {reports.issue_of(word) for k in kinds if isinstance(k, str) for word in [k] + k.split("_")} - {None}
+    return own | {ALSO_CALLED[issue] for issue in own if issue in ALSO_CALLED}
 
 
 def _judged(w, target, field, verdict):
@@ -77,8 +81,28 @@ def _judge_seals(w, target, value):
     rec = w.ent(target)
     if not isinstance(rec.get("_seal"), dict):
         return None
-    claimed = sorted(str(v) for v in (value if isinstance(value, list) else [value] if value else []))
-    return claimed == sorted(seal_failures(rec))
+    return _strips_named(rec, value) == sorted(seal_failures(rec))
+
+
+STRIP_WORDS = {"top": "head", "bottom": "sweep", "threshold": "sweep"}         # what people call a door's strips
+
+
+def _strips_named(rec, value):
+    """The failing strips a report names, by the thing's own names for them: "hinge side", "the top one and the sweep"
+    or a list; [] for none, ok or no failures. Words that name no strip of it are kept, so they match nothing."""
+    from ...kernel import reports
+    names = sorted((rec["_seal"].get("segments") or {})) + ["exterior_caulk", "glass_unit"]
+    parts = value if isinstance(value, (list, tuple)) else [value]
+    out = set()
+    for part in (p for v in parts if v for p in re.split(r",|;|\band\b|\+", str(v).lower())):
+        words = set(re.findall(r"[a-z]+", part))
+        words |= {STRIP_WORDS[x] for x in words if STRIP_WORDS.get(x) in names}
+        found = [n for n in names if set(n.split("_")) - {"side"} <= words]
+        if found:
+            out.update(found)
+        elif words and not reports.legacy_denies(part):
+            out.add(part.strip())
+    return sorted(out)
 
 
 def _judge_defects(w, target, value):
@@ -104,8 +128,27 @@ def _judge_condition(w, target, value):
     if "_damage" not in rec and "_defects" not in rec and not is_tool(rec):
         return None
     damaged = bool(rec.get("_damage")) or any(not d.get("preexisting") for d in defect_entries(rec))
-    said_damaged = str(value).lower() not in ("ok", "intact", "fine", "none", "good", "no damage", "false")
-    return damaged == said_damaged
+    own = _own_damage_issues(rec)
+    said = _condition_said(w, target, value, own)
+    if said is None:
+        return None
+    if not said or not damaged:
+        return bool(said) == damaged
+    return not own or bool(said & own) or not said - ANY_DAMAGE         # a made-up fault is no finding
+
+
+def _condition_said(w, target, value, own):
+    """The damage a condition report claims, read as speech ("not damaged, in good working order" claims none): the
+    issues it names, an empty set for sound, None when it says neither ("greasy")."""
+    from ...kernel import reports, speech
+    claims = speech.parse("{} is {}".format(target, value), w.s) if isinstance(value, str) else []
+    named = {c["value"] for c in claims if c.get("kind") in ("issue", "state") and c.get("polarity") == 1}
+    said = named & (set(DAMAGE_WORDS) | ANY_DAMAGE | own)
+    if said:
+        return said
+    if named & set(CONDITION_OK) or value is None or reports.legacy_denies(value):
+        return set()
+    return None
 
 
 def defect_entries(rec):
