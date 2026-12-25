@@ -422,7 +422,7 @@ def tool_inspection(ctx, room=None, damaged=2, dirty=True):
     """Tools laid out on a bench for a condition check: `damaged` of them carry hidden damage that only a close look shows
     (`_damage` visible closely: a loose hammer head looks fine at rest), one intact tool is merely greasy (dirty is not
     damaged), and an empty 'do not use' bin waits beside them. Which tools are damaged follows the seed. Bindings:
-    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., quarantine_bin, inspect_room, bench, bench_label,
+    tools, damaged (ids), intact (ids), dirty_tool, damaged_1.., faults_1.., quarantine_bin, inspect_room, bench, bench_label,
     false_fault (a fault none of them has), <type>. All of them lie on the bench (_lay_out)."""
     room, bench = _bench(ctx, room, ("garage", "basement", "kitchen", "office", "dining_room"))
     picks = list(INSPECTION_TOOLS)
@@ -439,8 +439,10 @@ def tool_inspection(ctx, room=None, damaged=2, dirty=True):
         out[type_name] = tid
         out["tools"].append(tid)
         (out["damaged"] if type_name in bad else out["intact"]).append(tid)
+    from .perception import own_damage_issues
     for i, tid in enumerate(out["damaged"], 1):
         out["damaged_{}".format(i)] = tid
+        out["faults_{}".format(i)] = ["broken"] + sorted(own_damage_issues(_cfg(ctx, tid)))     # what may be said of it
     if dirty and out["intact"]:
         greasy = out["intact"][int(ctx.rng.random() * len(out["intact"]))]
         _cfg(ctx, greasy)["soil"] = {"grease": 0.5, "dirt": 0.3}

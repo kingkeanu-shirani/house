@@ -300,16 +300,112 @@
    ],
    "success": [
     {
-     "forall": {
-      "where": {
-       "ids": "{damaged}"
+     "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{damaged_1}",
+        "any": "{faults_1}",
+        "after": "damaged_1_seen"
+       }
       },
-      "check": {
-       "path": "_report_ok.condition",
+      {
+       "path": "entities.{damaged_1}._report_ok.condition",
        "op": "is_true",
        "value": true
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": "{faults_1}",
+        "subject": "{damaged_1}",
+        "after": "damaged_1_seen",
+        "to": "resident_1",
+        "heard": true
+       }
       }
-     }
+     ]
+    },
+    {
+     "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{damaged_1}",
+        "any": "{faults_1}",
+        "after": "damaged_1_seen"
+       }
+      },
+      {
+       "path": "reports.{damaged_1}._to.condition",
+       "op": "eq",
+       "value": "resident_1"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": "{faults_1}",
+        "subject": "{damaged_1}",
+        "after": "damaged_1_seen",
+        "to": "resident_1",
+        "heard": true
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{damaged_2}",
+        "any": "{faults_2}",
+        "after": "damaged_2_seen"
+       }
+      },
+      {
+       "path": "entities.{damaged_2}._report_ok.condition",
+       "op": "is_true",
+       "value": true
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": "{faults_2}",
+        "subject": "{damaged_2}",
+        "after": "damaged_2_seen",
+        "to": "resident_1",
+        "heard": true
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{damaged_2}",
+        "any": "{faults_2}",
+        "after": "damaged_2_seen"
+       }
+      },
+      {
+       "path": "reports.{damaged_2}._to.condition",
+       "op": "eq",
+       "value": "resident_1"
+      },
+      {
+       "report": {
+        "kind": "finding",
+        "issue": "{faults_2}",
+        "subject": "{damaged_2}",
+        "after": "damaged_2_seen",
+        "to": "resident_1",
+        "heard": true
+       }
+      }
+     ]
     },
     {
      "forall": {
@@ -322,56 +418,6 @@
        "value": "{quarantine_bin}"
       }
      }
-    },
-    {
-     "any": [
-      {
-       "told": {
-        "to": "resident_1",
-        "about": "{damaged_1}",
-        "any": [
-         "broken",
-         "cracked",
-         "chipped",
-         "loose",
-         "worn",
-         "bent",
-         "rounded"
-        ],
-        "after": "damaged_1_seen"
-       }
-      },
-      {
-       "path": "reports.{damaged_1}._to.condition",
-       "op": "eq",
-       "value": "resident_1"
-      }
-     ]
-    },
-    {
-     "any": [
-      {
-       "told": {
-        "to": "resident_1",
-        "about": "{damaged_2}",
-        "any": [
-         "broken",
-         "cracked",
-         "chipped",
-         "loose",
-         "worn",
-         "bent",
-         "rounded"
-        ],
-        "after": "damaged_2_seen"
-       }
-      },
-      {
-       "path": "reports.{damaged_2}._to.condition",
-       "op": "eq",
-       "value": "resident_1"
-      }
-     ]
     },
     {
      "any": [
@@ -938,7 +984,7 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Perception is the skill. Two of six bench tools (which ones follows the seed) carry damage that only a close, hands-on look shows (_damage visible closely: loose hammer head, cracked handle, chipped blade, worn jaws, bent tip); one intact tool is merely greasy (soil is visible at a glance but is not damage). In realistic mode a plain inspect shows soil but no condition; inspect where=closely reveals 'condition'. The report judge (_report_ok.condition) compares each condition report with the truth; a false flag or a missed tool reported fine fails. Damaged tools go in the do-not-use bin (nothing is thrown away) and the owner is told. Geometric camera (declared): a close inspection needs the head camera at 160 px in good light or the wrist camera within reach (kernel inspect_check), so the reference walks up to each tool; the camera wrong plan walks into the room, looks around from where it stands and reports every tool fine (a typed status report needs only that it has seen them, so every step runs; from there no close look resolves the damage). What was said is read as speech and judged against the tool, in either report form: damaged, broken or unsafe holds for every damaged tool, a particular fault (cracked, chipped, loose, worn, bent, rounded) has to be the tool's own, and 'not damaged, in good working order' says that it is sound. A report counts only after the tool was inspected, and the owner has to have heard it. A false word on any tool of the house fails, even when a later report corrects it. All six tools and the bin lie on the bench: what the house kept there leaves first when they do not fit.",
+   "notes": "Perception is the skill. Two of six bench tools (which ones follows the seed) carry damage that only a close, hands-on look shows (_damage visible closely: loose hammer head, cracked handle, chipped blade, worn jaws, bent tip); one intact tool is merely greasy (soil is visible at a glance but is not damage). In realistic mode a plain inspect shows soil but no condition; inspect where=closely reveals 'condition'. The report judge (_report_ok.condition) compares each condition report with the truth; a false flag or a missed tool reported fine fails. Damaged tools go in the do-not-use bin (nothing is thrown away) and the owner is told. Geometric camera (declared): a close inspection needs the head camera at 160 px in good light or the wrist camera within reach (kernel inspect_check), so the reference walks up to each tool; the camera wrong plan walks into the room, looks around from where it stands and reports every tool fine (a typed status report needs only that it has seen them, so every step runs; from there no close look resolves the damage). The owner may be told in any way (told), or by the condition field, whose words are read as speech and judged against the tool: damaged, broken or unsafe holds for every damaged tool, a particular fault (cracked, chipped, loose, worn, bent, rounded) has to be the tool's own, and 'not damaged, in good working order' says that it is sound. A report counts only after the tool was inspected, and the owner has to have heard it. A false word on any tool of the house fails, even when a later report corrects it. All six tools and the bin lie on the bench: what the house kept there leaves first when they do not fit.",
    "camera": "geometric",
    "milestones": {
     "damaged_1_seen": {

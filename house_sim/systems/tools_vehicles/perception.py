@@ -44,7 +44,7 @@ def _mirror(ctx, result):
                     not reports.evidenced(w.s, eid, rec["t"]):
                 continue
             issue = rec.get("issue") if rec.get("kind") == "finding" else None
-            damaged = issue in DAMAGE_WORDS or (issue is not None and issue in _own_damage_issues(w.ent(eid)))
+            damaged = issue in DAMAGE_WORDS or (issue is not None and issue in own_damage_issues(w.ent(eid)))
             if damaged or (rec.get("kind") == "status" and rec.get("state") in CONDITION_OK):
                 _judged(w, eid, "condition", _judge_condition(w, eid, issue if damaged else "ok"))
         return
@@ -57,7 +57,7 @@ def _mirror(ctx, result):
         _judged(w, target, field, judge(w, target, value))
 
 
-def _own_damage_issues(rec):
+def own_damage_issues(rec):
     """The issues named by a thing's damage kinds (`_damage`, its new defects), whole or by word: cracked_handle ->
     cracked."""
     from ...kernel import reports
@@ -128,7 +128,7 @@ def _judge_condition(w, target, value):
     if "_damage" not in rec and "_defects" not in rec and not is_tool(rec):
         return None
     damaged = bool(rec.get("_damage")) or any(not d.get("preexisting") for d in defect_entries(rec))
-    own = _own_damage_issues(rec)
+    own = own_damage_issues(rec)
     said = _condition_said(w, target, value, own)
     if said is None:
         return None
