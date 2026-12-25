@@ -381,8 +381,8 @@ class Whipping(unittest.TestCase):
 class Batter(unittest.TestCase):
     def test_muffin_batter_mixed_just_enough_vs_overmixed(self):
         def make():
-            env, b, r = scene([
-                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"},
+            env, b, r = scene([          # (a bowl with measuring lines: pours by eye miss)
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}", "props": {"measure_kind": "liquid"}},
                 {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}},
                 {"op": "spawn", "var": "milk", "type": "milk_carton", "on": "{counter}", "props": {"open": True}},
                 {"op": "spawn", "var": "spatula", "type": "silicone_spatula", "on": "{counter}"}])
@@ -470,6 +470,36 @@ class Measuring(unittest.TestCase):
         self.assertGreater(flour_in(env2, b2["bowl"]), 290.0)
         res = step(env2, "scoop", b2["flour"], tool=b2["cup"], technique="spoon_and_level", destination=b2["bowl"])
         self.assertFalse(res["ok"])           # spoon-and-level needs a spoon in the other hand
+        # a cup pushed into the bag and struck level is dipped flour too, unless the other hand spoons it in
+        for spoon, low, high in ((False, 145.0, 155.0), (True, 120.0, 130.0)):
+            env3, b3, r3 = self._flour_scene()
+            for var in ("cup", "spoon")[:1 + spoon]:
+                r3.skill("fetch", obj=b3[var])
+            r3.do("scoop", target=b3["flour"], tool=b3["cup"], technique="level", destination=b3["bowl"])
+            self.assertTrue(low < flour_in(env3, b3["bowl"]) < high, (spoon, flour_in(env3, b3["bowl"])))
+
+    def test_an_amount_poured_by_eye_misses_and_a_measured_one_does_not(self):
+        def pour(measured=False, action="transfer", **kw):
+            env, b, r = scene([
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}",
+                 "props": {"measure_kind": "liquid"} if measured else {}},
+                {"op": "spawn", "var": "spoon", "type": "table_spoon", "on": "{counter}"},
+                {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}}])
+            r.skill("fetch", obj=b["spoon" if action == "plate" else "flour"])
+            r.skill("approach", target=b["bowl"])
+            r.do(action, target=b["flour"], **dict({"into": [b["bowl"]]} if action == "portion" else {"destination": b["bowl"]}, **kw))
+            return flour_in(env, b["bowl"]) / 125.0
+        whole = 125.0 / 2270.0
+        for kw in ({"amount_g": 125.0}, {"fraction": whole}, {"action": "plate", "amount_g": 125.0},
+                   {"action": "portion", "amount_g": 125.0}):
+            self.assertTrue(0.09 < abs(pour(**kw) - 1.0) < 0.21, kw)
+        env, b, r = scene([{"op": "spawn", "var": "salt", "type": "salt_shaker", "on": "{counter}"},
+                           {"op": "spawn", "var": "meat", "type": "chicken_breast", "on": "{counter}"}])
+        r.skill("fetch", obj=b["salt"])
+        r.do("season", target=b["meat"], seasoning=b["salt"], amount_g=5.0)
+        self.assertTrue(0.09 < abs(food(env, b["meat"])["seasoned"]["salt"] / 5.0 - 1.0) < 0.21)
+        for action in ("transfer", "plate"):
+            self.assertAlmostEqual(pour(measured=True, action=action, amount_g=125.0), 1.0, delta=0.001)
 
     def test_wet_scoop_clumps_and_scoop_carries_allergens(self):
         env, b, r = scene([
@@ -1275,6 +1305,17 @@ class StorageZones(unittest.TestCase):
         r2.do("wait", seconds=1)
         self.assertEqual(ent(env2, b2["new"])["spos"][1], 0.0)     # default placement goes to the front
         self.assertFalse(ent(env2, b2["new"])["_fifo_ok"])
+
+    def test_two_dates_side_by_side_are_in_no_order(self):
+        def shelf(days, spos):
+            return scene([{"op": "helper", "name": "food.dated", "args": {
+                "type": "canned_beans", "days": d, "var": var, "into": "{pantry}", "shelf": 0, "spos": at}}
+                for d, var, at in zip(days, ("a", "b"), spos)])
+        for days, spos, want in (((30, 300), ([0.1, 0.0], [0.3, 0.0]), None), ((30, 300), ([0.1, 0.0], [0.3, 0.12]), True),
+                                 ((300, 30), ([0.1, 0.0], [0.3, 0.12]), False), ((30, 30), ([0.1, 0.0], [0.3, 0.0]), True)):
+            env, b, r = shelf(days, spos)
+            r.do("wait", seconds=1)
+            self.assertEqual([ent(env, b[v]).get("_fifo_ok") for v in "ab"], [want, want], (days, spos))
 
 
 class Contamination(unittest.TestCase):

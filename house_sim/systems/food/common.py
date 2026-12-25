@@ -384,7 +384,9 @@ def dims_mm(rec):
 def set_pieces(w, fid, piece_mm, cut, cv, round_pieces=False, axis=None, extra=None, per_unit=None):
     """Record a cut: pieces of piece_mm, never larger or fewer than what was there before (a coarse cut does not put
     minced food together again). per_unit: how many pieces each item gives when the cut itself says so (halves,
-    wedges); else the number follows from the volume."""
+    wedges); else the number follows from the volume. round_pieces: the cut leaves whole rounds (discs); fewer than
+    four pieces of a round food are round in any case, whatever the cut is called (halves block a toddler's airway).
+    A cut as coarse as the food is divides nothing: refused for a whole food, no change for one already in pieces."""
     rec = w.ent(fid)
     f = rec["food"]
     units = max(1, int(f.get("count", 1) or 1))
@@ -393,8 +395,13 @@ def set_pieces(w, fid, piece_mm, cut, cv, round_pieces=False, axis=None, extra=N
     piece_mm = list(piece_mm)
     for rank, i in enumerate(sorted(range(3), key=lambda j: -piece_mm[j])):
         piece_mm[i] = min(piece_mm[i], present[rank])
+    now = max(units, int(f.get("pieces", 1) or 1))
+    if units * per_unit <= now if per_unit else \
+            all(a > b - 0.05 for a, b in zip(sorted(piece_mm, reverse=True), present)):
+        require(now > units, "Pieces that large would leave it whole", "argument")
+        return now
     piece_ml = max(0.001, piece_mm[0] * piece_mm[1] * piece_mm[2] / 1000.0)
-    pieces = max(units, int(f.get("pieces", 1) or 1), units * per_unit if per_unit else int(round(vol_ml / piece_ml)))
+    pieces = max(2 * units, now, units * per_unit if per_unit else int(round(vol_ml / piece_ml)))
     m = w.mut(fid)
     mf = m["food"]
     mf["cut"] = cut
@@ -402,7 +409,7 @@ def set_pieces(w, fid, piece_mm, cut, cv, round_pieces=False, axis=None, extra=N
     mf["piece_mm"] = [round(v, 1) for v in piece_mm]
     mf["piece_ml"] = round(vol_ml / pieces, 3)
     mf["piece_cv"] = round(cv, 3)
-    mf["round_pieces"] = bool(round_pieces)
+    mf["round_pieces"] = bool(f.get("round") or f.get("choking") == "round") and (round_pieces or pieces < 4 * units)
     mf["phase"] = "pieces" if pieces > 1 else mf.get("phase", "solid")
     if axis:
         mf["cut_axis"] = axis

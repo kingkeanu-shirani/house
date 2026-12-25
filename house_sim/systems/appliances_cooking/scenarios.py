@@ -555,6 +555,10 @@ def kitchen(ctx, room=None, stove=None, unit=None, dishwasher=True, brand=None, 
     out["cabinet"] = cabinets[0] if cabinets else None
     if out["cabinet"]:
         _make_shelf_room(ctx, out["cabinet"])
+    # where this household keeps its plates: the clean ones belong with them
+    plates = [ents[k].get("location") for k in sorted(ents) if ents[k].get("type") == "dinner_plate"]
+    homes = [c for c in cabinets + p.find("upper_cabinet", room=room) if c in plates]
+    out["dish_cabinet"] = max(sorted(homes), key=plates.count) if homes else out["cabinet"]
     uppers = sorted(p.find("upper_cabinet", room=room), key=reach_key)
     out["upper"] = uppers[0] if uppers else None
     out["upper2"] = uppers[1] if len(uppers) > 1 else (uppers[0] if uppers else None)

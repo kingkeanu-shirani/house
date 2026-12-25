@@ -307,9 +307,10 @@ def _finished(f):
         kind in WATER_FRACTION or kind in LIQUIDS or kind in FLOURS or kind in FATS or kind in EGG_PARTS or kind in ACIDS)
 
 
-def add(w, rec, vessel, relation=None):
+def add(w, rec, vessel, relation=None, eid=None):
     """Deposit a portion into a vessel/surface. Liquids, powders and pastes poured into a vessel that
-    already holds a liquid/paste/dough join it immediately (they cannot be picked back out)."""
+    already holds a liquid/paste/dough join it immediately (they cannot be picked back out). eid: the food's own id
+    when all of it is moved (model.moved_whole)."""
     state = w.s
     parent = state["entities"].get(vessel)
     f = rec["food"]
@@ -354,7 +355,7 @@ def add(w, rec, vessel, relation=None):
                 log_add(w, vessel, rec, comp=M.mixture_of(state["entities"][other]))
                 M.update_fill(w, vessel)
                 return other
-    eid = M.deposit(w, rec, vessel, relation)
+    eid = M.deposit(w, rec, vessel, relation, eid=eid)
     log_add(w, vessel, rec)
     if vessel in state["entities"]:
         M.update_fill(w, vessel)

@@ -613,16 +613,43 @@ def derivation_root(state, src_id):
     return src_id
 
 
-def create_from_record(w, rec, location, relation="in", stem=None):
+def moved_whole(w, fid):
+    """fid when take() left nothing of an unpackaged food: it is the same food in another place and keeps its id
+    (create_from_record eid). None for a part of it, or for what came out of a package."""
+    return fid if qty(w.ent(fid)) <= 0.01 and not w.ent(fid).get("package") else None
+
+
+def leave_residue(w, fid, new):
+    """A food emptied out of its vessel but for what sticks there: the food that moved (new) takes the id fid, the smear
+    left behind the new one."""
+    moved, smear = copy.deepcopy(w.ent(new)), copy.deepcopy(w.ent(fid))
+    moved.pop("derived_from", None)
+    smear["derived_from"] = fid
+    for eid, rec in ((fid, moved), (new, smear)):
+        m = w.mut(eid)
+        m.clear()
+        m.update(rec)
+
+
+def create_from_record(w, rec, location, relation="in", stem=None, eid=None):
     rec = copy.deepcopy(rec)
     rec["location"] = location
     rec["relation"] = relation
-    eid = _new_id(w, stem or (food(rec) or {}).get("kind", "food"))
-    w.create(eid, rec)
+    if eid is None:
+        eid = _new_id(w, stem or (food(rec) or {}).get("kind", "food"))
+        w.create(eid, rec)
+    else:
+        from ..core import release_from_hands
+        rec.pop("derived_from", None)
+        m = w.mut(eid)
+        m.clear()
+        m.update(rec)
+        release_from_hands(w, eid)
     if location in w.s["rooms"] or relation == "on":
         place_new(w, eid, location, relation)
     else:
         conform_to_vessel(w, eid)
+    share_surface(w, eid, location)
     return eid
 
 
@@ -637,7 +664,7 @@ def mergeable(a, b):
     return True
 
 
-def deposit(w, rec, vessel, relation=None, merge=True):
+def deposit(w, rec, vessel, relation=None, merge=True, eid=None):
     """Put a portion record into a vessel/surface, merging with matching bulk food there."""
     state = w.s
     if relation is None:
@@ -649,7 +676,7 @@ def deposit(w, rec, vessel, relation=None, merge=True):
             if food(orec) and orec.get("relation") == relation and mergeable(orec, rec):
                 merge_into(w, other, rec)
                 return other
-    return create_from_record(w, rec, vessel, relation)
+    return create_from_record(w, rec, vessel, relation, eid=eid)
 
 
 def called(rec, word, head=False):
@@ -877,6 +904,19 @@ def contact(w, a, b, k=0.4):
             del log["rte_contacts"][:-200]
             if bad:
                 log["dirty_rte_contacts"] = log.get("dirty_rte_contacts", 0) + 1
+
+
+def share_surface(w, eid, support):
+    """Raw meat and ready-to-eat food lying open on one board, plate, tray or bowl: its juice runs to the other food.
+    (A counter, a table or a fridge shelf has room between them; fish meant to be eaten raw may lie on the rice.)"""
+    parent = w.s["entities"].get(support) or {}
+    if not parent.get("portable") or parent.get("waste_stream"):
+        return
+    raw = {e: is_raw_animal(w.ent(e)) and not food(w.ent(e)).get("intended_raw")
+           for e in vessel_foods(w.s, support) if not w.ent(e).get("package")}
+    for other in sorted(raw):
+        if eid in raw and raw[eid] != raw[other] and is_rte(w.ent(other if raw[eid] else eid)):
+            contact(w, eid, other, 0.2)
 
 
 def contaminated(state, eid, key, threshold=D.CONTAM_THRESHOLD):
@@ -1207,7 +1247,7 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
     f = food(rec) or {}
     z = zinfo or zone_of(state, eid)
     allowed = allowed_zones(state, rec)
-    zone = z["zone"]
+    zone, advice = z["zone"], None      # advice: safe, but it keeps longer elsewhere (ok with an issue)
     if zone in ("trash", "compost"):
         return True, None
     if zone not in allowed:
@@ -1228,9 +1268,9 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "warm_door_zone"
         hum = f.get("humidity")
         if hum and z["sub"] in ("crisper_high", "crisper_low") and z["sub"] != D.HUMIDITY_CLASS.get(hum):
-            return False, "wrong_crisper"
+            advice = "wrong_crisper"
         if hum and rec.get("needs_crisper") and z["sub"] not in ("crisper_high", "crisper_low") and _unit_has_crisper(state, z["unit"], index):
-            return False, "not_in_crisper"
+            advice = "not_in_crisper"
         if f.get("ethylene") in ("sensitive", "producer") and z["sub"] in ("crisper_high", "crisper_low"):
             drawer = _sub_container(state, eid, z["sub"])
             clash = "producer" if f.get("ethylene") == "sensitive" else "sensitive"
@@ -1268,7 +1308,7 @@ def storage_check(state, eid, groups=None, zinfo=None, index=None):
             return False, "blocks_rear_vent"
     if z["container"] and state["entities"][z["container"]].get("leaks"):
         return False, "container_not_sealed"
-    return True, None
+    return True, advice
 
 
 def _unit_has_crisper(state, unit, index=None):

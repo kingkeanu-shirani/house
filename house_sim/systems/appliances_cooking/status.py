@@ -307,11 +307,18 @@ def senses(env, w, obs):
 # ----------------------------------------------------------------------------------------------
 # inspector
 
+def holds_water(rec):
+    """Rinse water stands in the upturned foot of a cup or bowl since the wash (it drips when the piece is lifted)."""
+    return C.num(rec.get("_dw_pool_ml")) > 0.5
+
+
 @inspector("appliances_cooking.details", order=120)
 def details(w, eid, rec, out, ctx):
     state = w.s
     if not isinstance(rec, dict) or eid not in state.get("entities", {}):
         return
+    if holds_water(rec):
+        out["standing_water"] = "a little, in the hollow of its foot"
     if ctx is not None and ctx.realistic:
         return _details_seen(w, eid, rec, out, ctx)
     kind = rec.get("ac_kind")
@@ -357,6 +364,7 @@ def details(w, eid, rec, out, ctx):
                              "child_lock": (rec.get("settings") or {}).get("child_lock"), "state": (rec.get("appliance") or {}).get("state")}
         if rec.get("open"):
             out["dishwasher"]["load_fraction"] = round(dw_fill(state, eid), 2)
+            out["dishwasher"]["standing_water_on"] = [i for i in info["items"] if holds_water(state["entities"][i])]
             cup = next((c for c in C.children(state, eid) if state["entities"][c].get("ac_kind") == "detergent_cup"), None)
             if cup:
                 crec = state["entities"][cup]
@@ -490,6 +498,7 @@ def _details_seen(w, eid, rec, out, ctx):
         if rec.get("open"):
             view["load_state"] = rec.get("load_state")
             view["load_fraction"] = round(dw_fill(state, eid) * 10.0) / 10.0      # judged by eye, to about 10 %
+            view["standing_water_on"] = P.ordered(ctx, [i for i in info["items"] if holds_water(state["entities"][i])])
             cup = next((c for c in C.children(state, eid) if state["entities"][c].get("ac_kind") == "detergent_cup"), None)
             if cup:
                 crec = state["entities"][cup]

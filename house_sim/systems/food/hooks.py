@@ -67,8 +67,10 @@ def _after_pick_up(ctx, result):
     w = ctx.w
     eid = ctx.args["target"]
     rec = w.ent(eid)
-    if M.food(rec) or rec.get("contamination") or M.inherent_contam(rec):
-        M.contact(w, M.hands_target(w.s), eid, 0.3 if rec.get("package") else 0.4)
+    hands = M.hands_target(w.s)
+    if M.food(rec) or rec.get("contamination") or M.inherent_contam(rec) or \
+            M.food_contact(rec) and M.contaminated(w.s, hands, "raw_meat"):        # a clean plate in raw-chicken gloves
+        M.contact(w, hands, eid, 0.3 if rec.get("package") else 0.4)
     f = M.food(rec)
     if f and not rec.get("package"):
         grip = ctx.args.get("grip") or "normal"
@@ -104,6 +106,7 @@ def _after_place(ctx, result):
     if parent is not None:
         if M.food(rec) or M.food(parent) or rec.get("contamination") or parent.get("contamination"):
             M.contact(w, eid, dest, 0.5 if M.food(rec) and not rec.get("package") else 0.2)
+        M.share_surface(w, eid, dest)
         if rec.get("relation") == "in" and M.food(rec) and (parent.get("shelf_heights") or parent.get("food_zone") or
                                                           parent.get("internal_temp_c") is not None or parent.get("fridge_zone")):
             want = ctx.args.get("spos")
@@ -351,7 +354,7 @@ COUNT_FIELDS = ("count", "whole_items", "units")
 def _typed_claim(state, rec):
     """(thing, legacy field, value) of a typed record food judges, or None: a measurement of mass (weight_g, in g) or
     of temperature (probe_temp_c, in C), a count (count, on the thing counted in: its scope, else its subject), a
-    finding expired (expired: true) and a status cooked or raw (done: true / false)."""
+    finding expired or expiring_soon (true) and a status cooked or raw (done: true / false)."""
     kind = rec.get("kind")
     ref = (rec.get("scope") or rec.get("subject")) if kind == "count" else rec.get("subject")
     eid = (ref or {}).get("id") if (ref or {}).get("kind") == "entity" else None
@@ -364,8 +367,8 @@ def _typed_claim(state, rec):
             return eid, "probe_temp_c", float(rec["value_si"])
     if kind == "count" and isinstance(rec.get("value"), (int, float)) and not isinstance(rec.get("value"), bool):
         return eid, "count", rec["value"]
-    if kind == "finding" and rec.get("issue") == "expired":
-        return eid, "expired", True
+    if kind == "finding" and rec.get("issue") in ("expired", "expiring_soon"):
+        return eid, rec["issue"], True
     if kind == "status" and rec.get("state") in ("cooked", "raw"):
         return eid, "done", rec["state"] == "cooked"
     return None

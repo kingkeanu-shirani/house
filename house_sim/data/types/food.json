@@ -8856,6 +8856,38 @@
     "volume_l": 0.1905
    }
   },
+  "pork_roast": {
+   "is_a": "food_item",
+   "props": {
+    "label": "pork roast",
+    "food": {
+     "kind": "pork_roast",
+     "cat": "meat",
+     "phase": "solid",
+     "qty_g": 1300.0,
+     "density": 1.05,
+     "rte": false,
+     "raw": true,
+     "parts": [],
+     "needs_cooking": true,
+     "grain": true
+    },
+    "size_m": [
+     0.2,
+     0.12,
+     0.09
+    ],
+    "storage": "fridge",
+    "perishable": true,
+    "allergens": [],
+    "diet_tags": [
+     "meat",
+     "pork"
+    ],
+    "mass_kg": 1.3,
+    "volume_l": 1.2381
+   }
+  },
   "potato": {
    "is_a": "food_item",
    "props": {

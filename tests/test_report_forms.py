@@ -27,7 +27,7 @@ from house_sim.tasks.verify import run_wrong_plan, wrong_plan_record
 
 EITHER_FORM = (
     "A-565da7517f3394-01", "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01",
-    "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1970299fc6d849-01", "T-1983509f271ebc-01",
+    "T-13da00933a0800-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1970299fc6d849-01", "T-1983509f271ebc-01",
     "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01",
     "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01", "T-3b0290e7f718c7-01",
     "T-3b1a4024d46110-01", "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01",
@@ -43,7 +43,7 @@ EITHER_FORM = (
 # typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
     "word": ("T-63b5495ec1360b-01", "T-7b4f140db3b230-01", "T-79a861877a2a67-01",
-             "T-13da00933a0800-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
+             "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
     "form": ("T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
              "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
 # either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref
@@ -659,8 +659,8 @@ class HookScoredTests(unittest.TestCase):
         """Each hook-scored spec has three typed wrong plans: the guess (before the look: the report items unmet), the
         job done then a typed contradiction (a guard) and the typed shotgun (the precision guard, or a failure item).
         The hook judges the typed reports too (the hook bridge) and keeps its last verdict, so a contradiction may also
-        fail the hook's own item (P-386d0f28709b05-01: the gram number sent as ounces). One seed each here; --check
-        runs them all on the verification seeds."""
+        fail the hook's own item; of a told number the last one counts, so it may fail the told item (P-386d0f28709b05-01:
+        the gram number sent as ounces). One seed each here; --check runs them all on the verification seeds."""
         for cid, seed in (("T-718ad251e38789-01", 0), ("T-70a9e6a7a83f64-01", 1), ("P-386d0f28709b05-01", 2),
                           ("T-2b7563797edbfd-01", 0)):
             env, task, oracle = setup(cid, seed)
@@ -680,7 +680,8 @@ class HookScoredTests(unittest.TestCase):
                 else:                       # the job is done: only a guard or a hook item fails, or a failure item
                     guards = [i for i, it in enumerate(task["success"]) if '"after"' not in json.dumps(it) and
                               ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it) or "not" in it) or
-                              any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it)))]
+                              any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it))) or
+                              "value" in it.get("told", ())]
                     self.assertTrue(left or failed(env, task), (cid, name))
                     self.assertTrue(set(left) <= set(guards), (cid, name, left, guards))
 

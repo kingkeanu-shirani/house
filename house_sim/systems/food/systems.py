@@ -981,11 +981,10 @@ def _fifo_flags(state, container, shelf, index):
         for oid, orec, oexp in items:
             if oid == eid or M.product_key(orec) != M.product_key(rec):
                 continue
-            # the soonest-expiring unit of a product must be at least as far forward as the later ones
-            if oexp < exp and orec["spos"][1] > rec["spos"][1] + 0.01:
-                ok = False
-            if oexp > exp and orec["spos"][1] < rec["spos"][1] - 0.01:
-                ok = False
+            # the unit of a product that expires sooner stands in front of the later ones; side by side is no order
+            gap = (rec["spos"][1] - orec["spos"][1]) * (1 if oexp < exp else -1)
+            if oexp != exp and gap <= 0.01:
+                ok = False if gap < -0.01 else ok and None
         flags[eid] = ok
     return flags
 

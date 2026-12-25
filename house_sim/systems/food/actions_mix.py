@@ -6,7 +6,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import thermal
 from ..core import add_soil, clear_contents_from, mark_contents_from
-from .actions_measure import _source_food
+from .actions_measure import _by_eye, _source_food
 from . import common as C
 from . import data as D
 from . import mixing as X
@@ -68,6 +68,12 @@ def _shell_to_hand(w, ctx, egg_id, grams):
     return shell
 
 
+def _opened_into(w, vessel):
+    """Note that an egg was opened over a vessel: a bad one would have gone into what was in it."""
+    opened = w.sec("facts").setdefault("eggs_opened_into", {})
+    opened[vessel] = opened.get(vessel, 0) + 1
+
+
 @action("crack_egg", params={"target": "entity", "destination": "entity", "surface": "?str:flat|rim|edge",
                              "force": "?str:gentle|normal|hard"},
         duration=C.duration(6.0), irreversible=True, operates=True, noise=0.05,
@@ -117,6 +123,7 @@ def crack_egg(ctx):
     C.soil_hands(ctx, "food", 0.05, hands=ctx.hand_of(eid))      # a smear of white on the fingertips
     M.contact(w, dest, new, 0.4)
     shell = _shell_to_hand(w, ctx, eid, shell_g)
+    _opened_into(w, dest)
     C.seconds(ctx, 6.0 if force != "gentle" else 9.0)
     return {"egg": new, "destination": dest, "shell_in_hand": shell, "shell_fragments_added": fragments,
             "yolk_broken": yolk_broken}
@@ -164,6 +171,7 @@ def separate_egg(ctx):
     yid = X.add(w, yolk, yolk_to, "in")
     for new, vessel in ((wid, whites_to), (yid, yolk_to)):
         M.contact(w, vessel, new, 0.4)
+        _opened_into(w, vessel)
     C.touch_food(ctx, wid, 0.7 if method == "hand" else 0.3)
     C.soil_hands(ctx, "food", 0.3 if method == "hand" else 0.05, hands=ctx.hand_of(eid))   # white through the fingers
     _shell_to_hand(w, ctx, eid, mass * 0.11)
@@ -828,6 +836,8 @@ def season(ctx):
         grams = 0.04 * int(ctx.args["turns"])
     elif ctx.args.get("pinches"):
         grams = PINCH_G.get(k, 0.3) * int(ctx.args["pinches"])
+    else:
+        grams *= _by_eye(ctx, (sid, tid))
     require(grams > 0, "Say how much (shakes, turns, pinches, amount_g or a measuring spoon)", "argument")
     if srec.get("_loose_lid") and not spoon:
         dumped = min(M.qty(srec), max(15.0, 0.3 * M.qty(srec)))

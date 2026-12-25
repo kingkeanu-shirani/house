@@ -527,15 +527,16 @@ methods surface as global flags or counters (`appliances_cooking.counters.*` in 
 `dishwasher_load` state clean (with `dish_home`/`cutlery_home`) or misloaded. Success: count of the safe items
 `within` the dishwasher, hand-wash items not within it, `_load_check.ok` true (no blocked spray arms or detergent
 door, no nesting/spooning, mouths down, plastics on top, sharp knives handle-up, nothing shadowed, no dirty mixed
-into clean); unloading: dw_items not within the dishwasher, `dw_dishes` within the cabinet, `dw_cutlery` within
-the drawer, `failure` on `appliances_cooking.counters.unload_drips > 0`. Wrong: load cast iron/wood/insulated mug;
+into clean); unloading: dw_items not within the dishwasher, `dw_dishes` within `{dish_cabinet}` (the cupboard that
+holds the household's plates), `dw_cutlery` within the drawer, no dish with `soil.streaks` over 0.05 (dripped on; a
+look shows `standing_water_on`). Wrong: load cast iron/wood/insulated mug;
 cups mouth-up; half the load; dirty dishes into a clean load; top rack first; everything left on the counter.
 
 **C2 Dishwasher cycle and upkeep.** `dishwasher_load` dirty_partial; `household` op with
 `appliance_rules.dishwasher` {run_after_h, run_before_h, full_loads_only, min_fill}; `brand` brand_b (icon panel) +
 `settings.child_lock` true; `kitchen` `rinse_aid_l` via `set`; filter soil via `set` on `{dw_filter}`. Success:
-`appliance.state` running/done, door closed, a pod in `{detergent_cup}` or `_dw.dose >= 0.9`, `_dw.phase` delay for
-off-peak rules, `_dw.canonical` program, filter `settings.lock` locked and soil low, gasket soil low, rinse-aid
+`appliance.state` running/done, door closed, `_dw.wash_ok` (a washing program with a full dose in the shut cup: this
+run gets the load clean), `_dw.phase` delay for off-peak rules, filter `settings.lock` locked and soil low, gasket soil low, rinse-aid
 `liquid_l`. Wrong: no detergent, pod in the basket, dish soap in the cup (flood), start now against the rule,
 open mid-spray instead of pause-and-wait, filter left unlocked (debris reaches the pump), wipe seals with the
 dishwasher running.

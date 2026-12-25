@@ -478,7 +478,9 @@ def _unloaded_from_rack(ctx, result):
     if rrec.get("rack_kind") == "top" and pooled > 0.5:
         dw = dishwasher_of(state, rack)
         bottom = next((c for c in C.children(state, dw) if (state["entities"][c].get("rack_kind") == "bottom")), None) if dw else None
-        below = [c for c in C.descendants(state, bottom) if state["entities"][c].get("dw")] if bottom else []
+        # the cups hang over the plates; the cutlery basket stands to the side of them
+        below = [c for c in C.descendants(state, bottom) if state["entities"][c].get("dw")
+                 and item_meta(state, c)["rack_kind"] == "bottom"] if bottom else []
         if below:
             victims = sorted(below)[:2]
             for v in victims:
@@ -488,6 +490,7 @@ def _unloaded_from_rack(ctx, result):
                 soil["streaks"] = C.rnd(min(1.0, C.num(soil.get("streaks")) + 0.08), 4)
                 vm["soil"] = soil
                 vm["_dripped_on"] = True
+            ctx.note("Water that stood in the hollow of its foot ran down onto the dishes below")
             C.counter(w, "unload_drips")
             C.log(w, "pooled_water_dripped", item=target, onto=victims)
         m = w.mut(target)
@@ -647,6 +650,7 @@ def _dw_start(w, eid, *_):
               items_at_start=list(info["items"]), leak_l=0.0, cancelled=False)
     for key in LAST_WASH:
         hd.pop(key, None)
+    hd["wash_ok"] = _wash_ok(state, eid, hd)
     entity["_dw"] = hd
     entity["display"] = "Delay {}h".format(int(settings.get("delay_h"))) if delay > 0 else "{}:{:02d}".format(int(duration // 3600), int(duration % 3600 // 60))
     entity["status_light"] = None
@@ -687,6 +691,7 @@ def _dw_tick(w, eid, step):
     elapsed = C.num(machine.get("elapsed_s"))
     if elapsed < delay:
         hd["phase"] = "delay"
+        hd["wash_ok"] = _wash_ok(state, eid, hd)            # the cup may still be filled or emptied
         left = delay - elapsed
         w.mut(eid)["_dw"] = hd
         C.set_if(w, eid, display="Delay {}h".format(int(math.ceil(left / 3600.0))))
@@ -738,12 +743,31 @@ def _dw_tick(w, eid, step):
     m["display"] = "{}:{:02d}".format(int(rem // 3600), int(rem % 3600 // 60))
 
 
+def _cup_dose(state, cup):
+    """(doses of detergent in the cup, its pods, its powder in g): a pod, 22 g of powder or 25 ml of gel is one dose."""
+    crec = state["entities"].get(cup) or {}
+    pods = [c for c in C.children(state, cup) if (state["entities"][c].get("detergent") or {}).get("kind") == "pod"]
+    powder_g = sum(C.num(state["entities"][c].get("powder_g")) for c in C.children(state, cup))
+    gel = C.num(crec.get("liquid_l")) / 0.025 if crec.get("liquid") in ("dishwasher_gel",) else 0.0
+    return len(pods) + powder_g / 22.0 + gel, pods, powder_g
+
+
+def _wash_ok(state, dw, hd):
+    """Whether the run going on gets a load clean (hidden `_dw.wash_ok`): a washing program, not the rinse, with a full
+    dose of detergent that is released in the main wash, not washed out of an open cup before it."""
+    if PROGRAM_POWER.get(hd.get("canonical"), 0.9) < 0.9:
+        return False
+    if hd.get("released"):
+        return C.num(hd.get("detergent_factor")) >= 0.9
+    dose = _cup_dose(state, _part(state, dw, "detergent_cup"))[0]
+    return dose >= 0.9 and not hd.get("cup_open_at_start") and not hd.get("door_blocked")
+
+
 def _release_detergent(w, eid, hd, rid):
     state = w.s
     cup = _part(state, eid, "detergent_cup")
     crec = state["entities"].get(cup) or {}
-    pods = [c for c in C.children(state, cup) if (state["entities"][c].get("detergent") or {}).get("kind") == "pod"]
-    powder_g = sum(C.num(state["entities"][c].get("powder_g")) for c in C.children(state, cup))
+    dose, pods, powder_g = _cup_dose(state, cup)
     liquid = crec.get("liquid")
     liquid_l = C.num(crec.get("liquid_l"))
     tub_soap = []
@@ -751,7 +775,6 @@ def _release_detergent(w, eid, hd, rid):
         r = state["entities"][c]
         if r.get("liquid") == "dish_soap" and C.num(r.get("liquid_l")) > 0:
             tub_soap.append(c)
-    dose = len(pods) + powder_g / 22.0 + (liquid_l / 0.025 if liquid in ("dishwasher_gel",) else 0.0)
     factor = 0.25 if dose < 0.3 else min(1.0, 0.25 + 0.75 * dose)
     if hd.get("cup_open_at_start") and dose > 0:
         factor = min(factor, 0.3)
@@ -774,6 +797,7 @@ def _release_detergent(w, eid, hd, rid):
             w.mut(cup)["open"] = True
     hd["dose"] = round(dose, 2)
     hd["detergent_factor"] = round(factor, 3)
+    hd["wash_ok"] = _wash_ok(state, eid, dict(hd, released=True))
     if dose >= 1.8:
         hd["overdosed"] = True
     soap = (liquid == "dish_soap" and liquid_l > 0.001) or bool(tub_soap)

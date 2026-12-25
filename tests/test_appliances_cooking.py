@@ -1766,6 +1766,63 @@ class DishwasherTests(unittest.TestCase):
         ok(env2, "pick_up", top2[0])
         self.assertEqual(AC.get_counter(env2.world.s, "unload_drips"), 0)
 
+    def test_the_run_says_whether_it_will_clean_the_load(self):
+        """A pod under an open lid and the rinse program ran like a wash: only a full dose in a shut cup with a washing
+        program is one (_dw.wash_ok), before the release and after it."""
+        cases = (("pod, lid shut", "eco", True, True, True), ("lid left open", "normal", True, False, False),
+                 ("rinse only", "rinse", True, True, False), ("no detergent", "normal", False, True, False))
+        for name, program, pod, shut, good in cases:
+            with self.subTest(name):
+                kit = dw_kit()
+                add_dishes(kit)
+                env = kit.env()
+                load_all(env, kit)
+                dw, cup = kit.dw["dishwasher"], kit.dw["detergent_cup"]
+                if pod:
+                    ok(env, "approach", "tub")
+                    ok(env, "open", "tub")
+                    ok(env, "pick_up", "pod_1")
+                    ok(env, "approach", dw)
+                    ok(env, "place", "pod_1", cup)
+                if shut and ent(env, cup).get("open"):
+                    ok(env, "close", cup)
+                ok(env, "close", dw)
+                ok(env, "set", dw, setting="program", value=program)
+                ok(env, "start", dw)
+                self.assertIs(ent(env, dw)["_dw"]["wash_ok"], good)
+                wait(env, 4 * 3600)
+                self.assertIs(ent(env, dw)["_dw"]["wash_ok"], good)
+                self.assertIs(ent(env, dw)["_dw"]["results"]["plate_1"]["clean"], good)
+
+    def test_water_in_the_cups_is_seen_and_drips_on_plates_not_on_cutlery(self):
+        def washed():
+            kit = dw_kit()
+            add_dishes(kit)
+            env = kit.env()
+            load_all(env, kit)
+            run_cycle(env, kit)
+            ok(env, "open", kit.dw["dishwasher"])
+            return kit, env
+        kit, env = washed()
+        seen = json.loads(ok(env, "inspect", kit.dw["dishwasher"])["message"])["dishwasher"]
+        self.assertEqual(sorted(seen["standing_water_on"]), ["bowl_1", "glass_1", "mug_1"])     # before one is lifted
+        self.assertIn("standing_water", json.loads(ok(env, "inspect", "mug_1")["message"]))
+        message = ok(env, "pick_up", "mug_1")["message"]
+        self.assertIn("ran down onto the dishes below", message)
+        self.assertGreater(ent(env, "plate_1")["soil"].get("streaks", 0), 0.05)
+        kit, env = washed()
+        for plate in ("plate_1", "plate_2"):
+            ok(env, "approach", kit.dw["dishwasher"])
+            ok(env, "crouch")
+            ok(env, "pick_up", plate)
+            ok(env, "stand")
+            ok(env, "approach", "counter_1")
+            ok(env, "place", plate, "counter_1")
+        ok(env, "approach", kit.dw["dishwasher"])
+        self.assertNotIn("dishes below", ok(env, "pick_up", "mug_1")["message"])      # only the cutlery is left below
+        self.assertEqual(AC.get_counter(env.world.s, "unload_drips"), 0)
+        self.assertFalse(ent(env, "fork_1")["soil"].get("streaks"))
+
     def test_open_mid_spray_vs_pause_and_wait(self):
         kit = dw_kit()
         add_dishes(kit)
