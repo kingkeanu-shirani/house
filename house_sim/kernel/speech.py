@@ -3544,6 +3544,15 @@ def _field(state, kind, sid, rec, field):
         # a towel dry outside and damp in its seams is damp
         wet = [rec.get(k) for k in ("wetness", "_core_wetness")]
         return max((v for v in wet if isinstance(v, (int, float))), default=MISSING)
+    if field == "$expired":
+        # a carton that has only been open for too long is not surely expired, nor surely not
+        status = rec.get("_food_status") if isinstance(rec.get("_food_status"), dict) else {}
+        left, day = status.get("days_left"), str(rec.get("_expires") or rec.get("expiration") or "")
+        if left is None:
+            return MISSING
+        from . import clock
+        return UNSCORED if left < 0 and "past_opened_life" in status.get("reasons", ()) and \
+            day[:10] >= clock.now(state).date().isoformat() else left < 0
     if field == "$droppings":
         return True if rec.get("bio_kind") == "rodent_droppings" or rec.get("type") == "rodent_droppings" else MISSING
     if field == "$running":
@@ -4027,7 +4036,7 @@ def _fields_read(conds):
             {"wetness", "_core_wetness"} if field == "$wetness" else \
             {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
             {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
-            {"bio_kind", "type"} if field == "$droppings" else \
+            {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
     return out
 
