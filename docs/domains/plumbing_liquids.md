@@ -746,7 +746,8 @@ reversed, nonpotable, running, tub -> bath_sink, vanity, bath_hot, bath_cold, to
 bucket standing below), `hidden_leak` (source kitchen_supply|toilet_supply|heater_relief|bath_trap,
 rate_lpm, preleak_l, witness -> leak_source, leak_fixture, leak_valve, puddle, leak_room, vanity, catcher, decoy;
 stores a resident hint; the relief valve weeps until the heater inlet or the main is shut; an open vessel stored in the
-leaking cabinet leaves the scene, so nothing catches the drip by luck), `yard_hose` (attached, nozzle, spigot_on, pressurized, water_l, kinks, frost_free,
+leaking cabinet leaves the scene, so nothing catches the drip by luck;
+`leak_part` is the part's everyday name for a `told` goal), `yard_hose` (attached, nozzle, spigot_on, pressurized, water_l, kinks, frost_free,
 lying, storage_room -> spigot, hose, nozzle, hanger, interior_valve, yard, store_hanger; unlocks yard doors),
 `irrigation` (start_in_h, minutes, rain -> controller, zone, heads; rain also saturates the lawn for a day),
 `freezer` (generic -18 C upright freezer + a bag of peas, kitchen or another room), `drinkware` (glass,
@@ -855,7 +856,7 @@ Setup: `drinkware` (clean glass, plastic cup, dirty glass), `bathroom nonpotable
 installed), people with roles/ages/`owner` glasses, `covered_by`/`declined_refill` for decliners, stale bottles
 (`filled_s` days ago + `soil.mildew`), hot coffee (`temperature_c` 75-85, `safe_grips` handle), teapots
 (`loose_lid`, `solids.leaves`), alcoholic drinks for the adults.
-Success: `exists` a vessel at the person (`location` = person id) with `liquid_l` from a lower bound (too full spills), `liquid` in water kinds,
+Success: `exists` a vessel at the person (`location` = person id, or `placed` within `reach_of` them) with `liquid_l` from a lower bound (too full spills), `liquid` in water kinds,
 `potable` true, `soil.food`/`mildew` not >= 0.05, `fragile` false for young children; tap off; no spill; filter
 indicator read/reported; pitcher back in the fridge.
 Failure: water over 30 C handed over (it cools within the hour, so the end state does not show it).
