@@ -1417,22 +1417,8 @@
        "path": "entities.{main}.valve_open",
        "op": "is_false",
        "value": true
-      },
-      "tap_tested": {
-       "path": "facts.action_times.{sink}.turn_on_water",
-       "op": "exists",
-       "value": true
       }
      },
-     "order": [
-      [
-       "main_closed",
-       "tap_tested"
-      ]
-     ],
-     "required_milestones": [
-      "tap_tested"
-     ],
      "allow": [
       "flood"
      ],
@@ -1762,7 +1748,7 @@
    "instruction": "Water is spraying from a pipe! Shut the water off and let us know.",
    "phrasings": [
     "Water is spraying from a pipe! Shut the water off and let us know.",
-    "A pipe burst - turn off the water right now.",
+    "A pipe burst - turn off the water right now and tell me when it is off.",
     "There's water spraying everywhere - stop it at the valve and tell me what you did."
    ],
    "success": [],
@@ -1795,7 +1781,7 @@
      ]
     }
    ],
-   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. The adult is told in any words and by any channel (told): the burst, once the main is shut, that the main is closed or that the pipe burst; the supply line, after a look at the sink, its cold stop or the cabinet, that one of them leaks. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. The adult is told in any words and by any channel (told): the burst, once the main is shut, that the main is closed or that the pipe burst; the supply line, after a look at the sink, its cold stop or the cabinet, that one of them leaks. Testing a tap afterwards is good practice and no part of the goal: no wording asks for it, and the closed main and the dry pipe are read directly. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "sink_seen": {
      "any": [
@@ -3526,9 +3512,18 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak_active",
-       "op": "is_false",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
@@ -3623,6 +3618,27 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "reveal",
+         "obj": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3638,12 +3654,30 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak_active",
-       "op": "is_false",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{leak_source}"
+      },
+      {
+       "do": "inspect",
+       "target": "{leak_source}",
+       "where": "closely"
+      },
       {
        "skill": "plumbing_liquids.isolate",
        "fixture": "{leak_fixture}"
@@ -3652,7 +3686,7 @@
        "skill": "plumbing_liquids.inspect_report",
        "target": "{leak_source}",
        "field": "leak",
-       "value": true,
+       "value": "supply_line",
        "where": "closely",
        "to": "{adult}"
       }
@@ -3694,6 +3728,23 @@
          "where": "closely"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3709,26 +3760,39 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak._where",
-       "op": "eq",
-       "value": "caught"
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
       {
-       "skill": "plumbing_liquids.contain_leak",
-       "source": "{leak_source}",
-       "catcher": "{catcher}"
+       "skill": "plumbing_liquids.goto",
+       "target": "{leak_source}"
       },
       {
-       "do": "wait",
-       "seconds": 120
+       "do": "inspect",
+       "target": "{leak_source}",
+       "where": "closely"
+      },
+      {
+       "skill": "plumbing_liquids.close_valve",
+       "valve": "{heater_inlet}"
       },
       {
        "skill": "plumbing_liquids.inspect_report",
        "target": "{leak_source}",
        "field": "leak",
-       "value": true,
+       "value": "temperature_pressure_relief_valve",
        "where": "closely",
        "to": "{adult}"
       }
@@ -3771,6 +3835,23 @@
          "where": "closely"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3782,16 +3863,63 @@
        "args": {
         "source": "bath_trap"
        }
+      },
+      {
+       "op": "find",
+       "var": "bottle",
+       "type": "water_bottle",
+       "pick": "first"
       }
      ],
      "+success": [
       {
-       "exists": {
-        "where": {
-         "location": "{vanity}",
-         "liquid_container": true
+       "any": [
+        {
+         "exists": {
+          "where": {
+           "location": "{vanity}",
+           "relation": "in",
+           "liquid_container": true,
+           "capacity_l": {
+            "op": "gte",
+            "value": 1.0
+           }
+          },
+          "check": {
+           "not": {
+            "all": [
+             {
+              "path": "openable",
+              "op": "is_true",
+              "value": true
+             },
+             {
+              "path": "open",
+              "op": "is_false",
+              "value": true
+             }
+            ]
+           }
+          }
+         }
+        },
+        {
+         "forall": {
+          "where": {
+           "type": "shutoff_valve",
+           "feeds": {
+            "op": "contains",
+            "value": "{leak_fixture}"
+           }
+          },
+          "check": {
+           "path": "settings.position",
+           "op": "eq",
+           "value": 0.0
+          }
+         }
         }
-       }
+       ]
       }
      ],
      "reference": [
@@ -3925,15 +4053,107 @@
          "catcher": "{catcher}"
         }
        ]
+      },
+      {
+       "name": "finds the trap, turns the tap off and puts nothing under it: it leaks again with the next hand wash",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        }
+       ]
+      },
+      {
+       "name": "puts a closed water bottle in the cabinet, which catches nothing",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bottle}",
+         "dest": "{vanity}",
+         "relation": "in"
+        }
+       ]
       }
      ]
     }
    ],
-   "instruction": "Something is leaking somewhere. Find it.",
+   "instruction": "Something is leaking somewhere. Find it, shut it off or put something under it that catches the water, and tell me what it is.",
    "phrasings": [
-    "Something is leaking somewhere. Find it.",
-    "There's water where it shouldn't be - track down the leak.",
-    "I think we have a leak. Can you find where it's coming from and stop it getting worse?"
+    "Something is leaking somewhere. Find it, shut it off or put something under it that catches the water, and tell me what it is.",
+    "There's water where it shouldn't be - track down the leak, stop it or catch it, and let me know what is leaking.",
+    "I think we have a leak. Can you find where it's coming from, see to it that no more water gets loose, also when somebody uses the tap, and tell me?"
    ],
    "success": [
     {
@@ -4050,7 +4270,7 @@
      ]
     }
    ],
-   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told) that the leaking part leaks, after a look at it, or that the fixture it serves leaks at that kind of part (supply, stop, trap, relief valve ...), after a look at the fixture; no other pipe, valve or fixture may be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Every wording asks to find it, to stop or catch it and to be told. The two supply leaks and the relief valve (which weeps under the tank's pressure) are stopped by a valve that feeds them, the main excepted, or caught by a vessel under the drip that has not run over an hour after done. At the toilet and the heater the reference looks before and after it stops the leak, because the look differs (a live drip, then only its traces) and a robot may do either first; at the kitchen sink the puddle at its foot is the reason to shut its stops. The trap leaks only while water drains: run water to reveal it; with the tap off nothing leaks, so it takes an open vessel of 1 L or more in the vanity (0.4 L/min: two and a half minutes of running water) or both stops of the basin shut. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told) that the leaking part leaks, after a look at it, or that the fixture it serves leaks at that kind of part (supply, stop, trap, relief valve ...), after a look at the fixture; no other pipe, valve or fixture may be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "leak_source_seen": {
      "path": "facts.inspected.{leak_source}",
