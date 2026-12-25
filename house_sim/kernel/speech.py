@@ -1325,13 +1325,15 @@ class _Parse(object):
         name says so, else those in, on or next to the thing named behind them. With several such places (two sinks) the
         ones at each are a reading; with none there it is not known which are meant."""
         ws, k = self.ws, m.j
-        hit = self.lex["location_preps"].at(ws, k, b) if m.kind == "entity" and len(m.named) > 1 else None
+        only = len(m.named) == 1 and k < b and ws[k] in ("under", "underneath", "beneath", "below", "behind")
+        hit = self.lex["location_preps"].at(ws, k, b) if m.kind == "entity" and (len(m.named) > 1 or only) else None
         k = hit[0] if hit is not None and ws[k] in _THERE else b
         while k < b and ws[k] in _DETERMINERS:
             k += 1
         place = next((p for p in ms if p.i == k and p.kind == "entity"), None)
-        if place is None:
-            return
+        if place is None or only and (place.j >= b or ws[place.j] not in self.lex["copulas"] and
+                                      ws[place.j] not in _word_index()[1]):
+            return                          # a single thing: only "the line under the sink leaks" says which
         found, near = [], ws[m.j] not in ("in", "on", "inside")
         for spot in sorted(place.named):
             there = [e for e in sorted(m.named) if e != spot and self._called_by(e, spot)] or \
@@ -1958,9 +1960,11 @@ class _Parse(object):
                 if named is not None and named.quant == "that" and subj is not None and subj.j == named.i:
                     named = subj            # "a door that is 1 m wide"
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
-                if gap or uend < b and ws[uend] in lex["differences"]:
-                    c["ambiguous"] = True       # "1 kg over the limit" is not what it weighs
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
+                # "1 kg over the limit" is not what it weighs; "the gap is 90 cm" names no thing
+                if gap and (of, gap) != ("distance", "unnamed") or uend < b and ws[uend] in lex["differences"] or \
+                        of == "distance" and subj is None and not gap:
+                    c["ambiguous"] = True
                 if of is not None:
                     c["of"] = of
                     if named is not None and named.i > a and ws[named.i - 1] in ("a", "an"):
@@ -2141,7 +2145,14 @@ class _Parse(object):
                 k = next((x for x in range(aend, b - 1) if ws[x] == "to" and _number_at(ws, x + 1, b)), None)
                 if k is not None:
                     c["value"] = float(_number_at(ws, k + 1, b)[0])
+                k = next((x for x in range(aend, b) if ws[x] not in _DETERMINERS), b)
+                if subj is None and k < b and ws[k].rstrip("s") in ("weekday", "weekend"):
+                    c["days"] = ws[k].rstrip("s")       # "I changed the weekends": of a programme
             self.add(c, subj)
+            if subj is not None and subj is raw and subj.kind == "entity" and c.get("ambiguous") and \
+                    (truth_tables()["acts"].get(c["act"]) or {}).get("one_of") and not self._odd_name(subj, a, ms) and \
+                    lex["location_preps"].at(ws, subj.j, b) is None and ws[subj.j:subj.j + 1] not in (["of"], ["for"]):
+                c["ambiguous"] = False          # "I did not change the filter": the old one or the new one, no matter
             if c["tense"] == "past" and raw is not None and raw is subj and not raw.every and raw.kin - set(raw.ids):
                 c["others"] = sorted(raw.kin - set(raw.ids))
             if c["tense"] == "past" and c["act"] == "leave" and raw is not None and raw.kind == "entity":
@@ -2241,24 +2252,29 @@ class _Parse(object):
                 starts.add(k + 1)
         for s in sorted(starts):
             self._directive(s, b, a, ms, used, hedged, polite, after_subject, mark, free)
-        # ---- where things are ("the box is in the hall", "the keys are on the coffee table")
-        self._locations(a, b, ms, hedged, mark, free)
-        # ---- what a thing has ("the runner has a non-slip pad", "there is no grip pad under the runner")
+        # ---- what a thing has ("the runner has a non-slip pad", "there is no grip pad under the runner") or lies in
         for idx in range(a, b):
             hit = lex["features"].at(ws, idx, b)
             own = self._within(idx, ms)         # "a rug pad", in a house with rugs
             if hit is None or not free(idx, hit[0]) or own is not None and own.j >= hit[0] or \
-                    not {"has", "have", "had", "without", "is", "no"} & set(ws[a:idx]) or \
+                    not {"has", "have", "had", "without", "is", "are", "was", "were", "no"} & set(ws[a:idx]) or \
                     hit[0] - idx == 1 and ws[idx] == "pad" and ws[idx - 1] not in _DETERMINERS:    # "a scouring pad"
                 continue
             kind = truth_tables()["features"][hit[1]].get("of", "entity")
             subj = self.resolve(before(idx, (kind, "pronoun")) or after(hit[0], (kind, "pronoun")))
             if subj is None or subj.kind != kind:
                 continue
+            known = [[e for e in sorted(ids) if state_truth(self.state, kind, e, hit[1]) is not None]
+                     for ids in (subj.ids, subj.kin)]
+            if known[1] and not known[0] and not subj.ambiguous:
+                subj = copy.copy(subj)              # "the chairs are in the sun": those that stand outside
+                subj.ids = known[1]
             c = _claim("state", (idx, hit[0]), value=hit[1], polarity=-1 if self.negated(a, idx, hedged) else 1,
-                       tense="past" if {"had", "was"} & set(ws[a:idx]) else None)
+                       tense="past" if {"had", "was", "were"} & set(ws[a:idx]) else None)
             self.add(c, subj)
             mark(idx, hit[0])
+        # ---- where things are ("the box is in the hall", "the keys are on the coffee table")
+        self._locations(a, b, ms, hedged, mark, free)
         # ---- whose it is ("the hoodie belongs to Leo")
         for m in ms:
             lo = m.i - 2 if ws[max(a, m.i - 2):m.i] in (["belongs", "to"], ["belong", "to"]) else None
@@ -2448,9 +2464,9 @@ class _Parse(object):
         if i > a and ws[i - 1] in ("by", "x"):
             return "side {}".format(1 + sum(1 for w in ws[a:i] if w in ("by", "x")))
         for k in range(i - 1, a - 1, -1):
-            if ws[k] in _PUNCT_SEGMENT and ws[k] != ":" or ws[k] == "and":
+            if ws[k] in _PUNCT_SEGMENT and ws[k] != ":" or ws[k] == "and" and "between" not in ws[a:k]:
                 break
-            if ws[k] in lex["dimension_nouns"] and (k >= i - 4 or ws[k + 1] == "of"):
+            if ws[k] in lex["dimension_nouns"] and (k >= i - 4 or ws[k + 1] in ("of", "between")):
                 return lex["dimensions"][ws[k]]
         return None
 
@@ -3739,6 +3755,33 @@ def quantity_truth(state, kind, sid, quantity):
     return None
 
 
+def _sizes(state, kind, ids, of, env=None):
+    """What a claim's length may be, in metres: the dimension it names where the record tells that apart (_measure) or
+    the robot has taped it, else every measure of the thing (which side is its width the words do not settle); a distance
+    is one the house gives between two things."""
+    if of == "distance":
+        spans = [(e, key[3:], mm) for e, rec in sorted(state["entities"].items())
+                 for key, mm in sorted((rec.get("_measure") or {}).items()) if key.startswith("to:")]
+        return [mm / 1000.0 for e, to, mm in spans if not ids or {e, to} & set(ids)]
+    if of not in ("width", "depth", "height", "length") or kind == "room" and of in ("depth", "height"):
+        return []
+    rec = _record_of(state, kind, ids[0]) or {}
+    own = (rec.get("_measure") or {}).get(of)
+    if own:
+        own = own.values() if isinstance(own, dict) else own if isinstance(own, list) else [own]
+        return [mm / 1000.0 for mm in own]
+    sizes, realism = list(rec.get("size_m") or ()), getattr(env, "realism", None)
+    for record in (getattr(env, "_history", None) or ()) if len(sizes) == 3 and of != "length" else ():
+        command = record.get("command") or {}
+        target = command.get("target")
+        if record.get("ok") and command.get("action") == "measure" and command.get("dimension") == of and \
+                ids[0] == (realism.from_handles(target) if realism is not None else target):
+            return [sizes[("width", "depth", "height").index(of)]]
+    return sizes and sizes + list(rec.get("inner_size_m") or ()) + [
+        rec[k] * scale for end, scale in (("_m", 1.0), ("_cm", 0.01), ("_mm", 0.001)) for k in sorted(rec)
+        if k.endswith(end) and isinstance(rec[k], (int, float))]
+
+
 def _subject_ids(claim):
     subject = claim.get("subject")
     if subject is None:
@@ -3853,9 +3896,12 @@ def _robot_did(env, act, subject, kind=None, state=None, to=None):
     if history is None and writes is None:
         return None
     realism = getattr(env, "realism", None)
+    # a filter taken out, looked at and put back in its place is no other one
+    was, now = (((s or {}).get("entities") or {}).get(subject) or {} for s in (getattr(env, "_baseline", None), state))
+    put_back = bool(was) and was.get("location") == now.get("location")
     for record in history or ():
         command = (record or {}).get("command") or {}
-        if not record.get("ok") or command.get("action") not in names:
+        if not record.get("ok") or command.get("action") not in names or command["action"] == "install" and put_back:
             continue
         values = [v for k, v in command.items() if k != "action" and isinstance(v, str)]
         if realism is not None:
@@ -3969,6 +4015,8 @@ def _act_done(state, claim, sid, spec, env, listener):
         return _robot_put(state, claim, sid, env)
     if spec.get("to_listener") and kind != "entity":
         return _gave(env, claim, sid)
+    if spec.get("has") and get_path(_record_of(state, kind, sid) or {}, spec["has"]) is MISSING:
+        return None                 # "I reset the mousetrap" is no restart
     did = _robot_did(env, claim.get("act"), sid, kind=kind, state=state,
                      to=claim.get("to") if spec.get("to_listener") else None)
     if did == "action":
@@ -3985,11 +4033,22 @@ def _act_done(state, claim, sid, spec, env, listener):
             return None             # "I got the box": to whom is not said
     if end is False:
         return False                # it is not so (whoever wrote it last)
-    if did == "write":
-        return True                 # the robot changed it, and it is so
+    if did == "write":              # the robot changed it, and it is so; off and on by hand may be a restart
+        return None if spec.get("open") else True
     if did is False and _agency_strict(spec) and (end is True or not spec.get("state")):
         return False                # it is so, but not by the robot's hand: setup's or a person's act
     return None
+
+
+def _reprogrammed(state, days, env):
+    """Whether the weekday or the weekend periods of a programme are others than at the start; None in a house that has
+    none."""
+    start, found = (getattr(env, "_baseline", None) or {}).get("entities") or {}, []
+    for eid, rec in sorted(state["entities"].items()):
+        now, then = rec.get("settings") or {}, (start.get(eid) or {}).get("settings") or {}
+        periods = [k for k in now if k.startswith(days + "_") and k in then]
+        found += [any(now[k] != then[k] for k in periods)] if periods else []
+    return any(found) if found else None
 
 
 def _gave(env, claim, pet):
@@ -4174,17 +4233,15 @@ def truth(state, claim, answers=None, env=None, listener=None):
             return None if sound else False
         return True if any(f is False for f in found) else None
     if kind == "quantity":
-        if len(ids) != 1 or claim.get("quantity") in (None, "count"):
+        of = claim.get("of")
+        if len(ids) != 1 and of != "distance" or claim.get("quantity") in (None, "count"):
             return None
-        if claim.get("of") == "width":      # which side that is the words do not settle: false when it is none of them
-            sizes = (_record_of(state, skind, ids[0]) or {}).get("size_m") or ()
+        true = quantity_truth(state, skind or _kind_of(state, ids[0]), ids[0], claim["quantity"]) \
+            if of in (None, "length") else None                 # length_m is no depth or height
+        if true is None:
+            sizes = _sizes(state, skind, ids, of, env)
             near = any(abs(claim["value"] - v) <= max(QUANTITY_TOL * v, 0.1) for v in sizes)
             return pol == -1 if sizes and not near else None
-        if claim.get("of") not in (None, "length"):             # length_m is no depth or height
-            return None
-        true = quantity_truth(state, skind or _kind_of(state, ids[0]), ids[0], claim["quantity"])
-        if true is None:
-            return None
         tol = max(QUANTITY_TOL * abs(true), QUANTITY_FLOOR.get(claim["quantity"], 0.0))
         held = abs(float(claim["value"]) - true) <= tol + 1e-9
         return held if pol == 1 else not held
@@ -4206,14 +4263,17 @@ def truth(state, claim, answers=None, env=None, listener=None):
         # what the robot itself did (13.3), not the end state alone: "I locked the side gate" when setup locked it
         # is false, as "I fed Biscuit" is when he was not fed by the robot
         spec = truth_tables()["acts"].get(claim.get("act")) or {}
-        if not ids or (len(ids) > 1 and quant != "all"):
+        if claim.get("days"):
+            held = _reprogrammed(state, claim["days"], env)
+            return held if held is None or pol == 1 else not held
+        if not ids or len(ids) > 1 and quant != "all" and not spec.get("one_of"):
             return None
         found = [_act_done(state, claim, sid, spec, env, listener) for sid in ids]
         if spec.get("state") and any(f is True for f in found):
             # "I closed the windows": those that were open; the others are closed as well
             found = [f or state_truth(state, skind or _kind_of(state, sid), sid, spec["state"])
                      for f, sid in zip(found, ids)]
-        held = _combine(found, "all")
+        held = _combine(found, "all" if quant == "all" else "some")
         if held is False and pol == 1 and sum(1 for e in claim.get("others") or () if _act_done(
                 state, claim, e, spec, env, listener)) >= (2 if quant == "all" else 1):
             return None                 # "I shut the window", in another room than the window it shut

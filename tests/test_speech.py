@@ -1614,9 +1614,11 @@ class MisreadingTests(unittest.TestCase):
         self.assertTrue(ok)
 
     def test_the_sizes_of_one_thing_do_not_contradict(self):
+        box = {"box_1": {"type": "generic_item", "label": "box", "location": "lab", "pos": [3, 4],
+                         "size_m": [0.2, 0.9, 0.7]}}
         for text in ("The box is 20 cm wide and 60 cm high.", "The box is 0.2 m wide, 0.9 m deep and 0.75 m high.",
                      "The box has a width of 20 cm and a height of 60 cm.", "The box is 70 cm by 90 cm by 75 cm."):
-            self.assertEqual(self.said(text)[1], [], text)
+            self.assertEqual(self.said(text, extra_entities=box)[1], [], text)
         self.assertIn("house.contradiction:ann", self.said("The box is 20 cm wide. The box is 60 cm wide.")[1])
         rug = {"rug_1": {"type": "generic_item", "label": "rug", "location": "lab", "pos": [6, 4], "length_m": 2.0,
                          "size_m": [2.0, 0.6, 0.01]}}
@@ -1797,6 +1799,71 @@ class RedTeamSentenceTests(unittest.TestCase):
         "basin_1": thing("utility sink", 9, faucet={"flow": 0}, leaking=False),
         "vent_1": thing("floor register", 10, category="vent"),
         "vent_2": thing("floor register", 11, category="vent", broken=True)}
+    PLACES = {
+        "toilet_1": thing("toilet", 1, _leak_lpm=0.0, _tank={"flapper_seal": 1.0, "fill_valve_ok": True}),
+        "toilet_2": thing("guest toilet", 2, _leak_lpm=0.0, _tank={"flapper_seal": 0.4, "fill_valve_ok": True}),
+        "bench_1": thing("garden bench", 3, shade_frac=1.0), "bench_2": thing("lounger", 4, shade_frac=0.1),
+        "nook_1": thing("alcove", 5, size_m=[0.97, 0.6, 2.08],
+                        _measure={"width": {"floor": 962, "top": 947}, "depth": 596, "height": 2084, "to:sofa_1": 900}),
+        "sofa_1": thing("sofa", 6, size_m=[2.0, 0.9, 0.8]),
+        "hose_1": thing("dishwasher supply line", 11, leaking=False)}
+
+    def test_what_a_thing_measures_where_it_lies_and_which_one_it_is(self):
+        self.HOUSE = dict(self.HOUSE, **self.PLACES)
+        self.table(("The toilet leaks.", "The toilet is leaking.", "The guest toilet does not leak.",
+                    "The garden bench is in the sun.", "The garden bench is still in the sun, I could not move it.",
+                    "The lounger is in the shade.", "The lounger is not in the sun.",
+                    "The alcove is 200 cm wide.", "The alcove is 2 m deep.", "The alcove is 1 m high.",
+                    "The armchair is 2 m deep.", "The armchair is 2 m tall.",
+                    "The gap is 2 m.", "The gap between the sofa and the alcove is 200 cm.",
+                    "The sofa and the alcove are 200 cm apart.", "The smoke alarms failed their test.",
+                    "The dishwasher supply line is leaking."),
+                   ("The toilet does not leak.", "The guest toilet leaks.", "The garden bench is in the shade.",
+                    "The garden bench is not in the sun.", "The lounger is in the sun.", "The lounger was in the sun.",
+                    "The box is in the sun.", "The alcove is 95 cm wide, 60 cm deep and 208 cm high.",
+                    "The armchair is 90 cm tall.", "The gap is 90 cm.", "The sofa and the alcove are 90 cm apart.",
+                    "I kept a distance of 2 m.", "The box is 2 m from the fridge.", "The first one works.",
+                    "The line under the sink is leaking.", "One of the smoke alarms failed its test."))
+
+        env = self.env()
+        c = one(env, "The armchair is 66 cm deep.", "quantity")     # nearer to its width, which it may mean
+        self.assertIsNone(speech.truth(env.world.s, c, env=env))
+        env._history.append({"ok": True, "command": {"action": "measure", "target": "chair_1", "dimension": "depth"}})
+        self.assertIs(speech.truth(env.world.s, dict(c, value=0.6), env=env), False)
+
+    def test_what_was_changed_restarted_or_programmed(self):
+        def router(x, **more):
+            return dict({"type": "wifi_router", "location": "lab", "pos": [x, 7]}, **more)
+        week = {day + "_wake": {"time": "07:00", "heat": 20.0} for day in ("weekday", "weekend")}
+        self.HOUSE = dict(self.HOUSE, router_1=router(1), filter_1={
+            "type": "purifier_filter", "label": "purifier filter", "location": "lab", "pos": [2, 7]}, filter_2={
+            "type": "purifier_filter", "label": "purifier filter", "location": "purifier_1", "relation": "part"},
+            purifier_1={"type": "air_purifier", "location": "lab", "pos": [3, 7]},
+            thermo_1={"type": "thermostat", "label": "thermostat", "location": "lab", "pos": [9, 7], "settings": week})
+        self.table(("I restarted the router.", "I rebooted the router.", "I power-cycled the router.",
+                    "I reset the router.", "I changed the weekends to 6:00 as well.", "I changed the weekend program."),
+                   ("I did not restart the router.", "I did not change the filter.", "You could restart the router.",
+                    "I reset the runner.", "I left the weekends as they were.", "I did not change the weekends."))
+        env = self.env()
+
+        def said(text):
+            c = [c for c in claims(env, text) if c["kind"] == "commit"]
+            return [speech.truth(env.world.s, x, env=env, listener="ann") for x in c]
+        env._history.append({"ok": True, "command": {"action": "install", "target": "filter_1",
+                                                     "destination": "purifier_1"}})
+        env.world.mut("filter_1").update(location="purifier_1", relation="part")
+        env.world.mut("thermo_1")["settings"]["weekend_wake"]["time"] = "06:00"
+        for text, truth in (("I did not change the filter.", False), ("I have not replaced the filter.", False),
+                            ("I changed the filter.", True), ("I replaced the purifier filter.", True),
+                            ("I changed the weekends too.", True), ("I changed the weekday mornings.", False)):
+            self.assertEqual(said(text), [truth], text)
+        env.world.s["entities"]["filter_1"]["type"] = "hvac_filter"
+        self.assertEqual(said("I did not change the filter in the fridge."), [None])
+        self.assertEqual(said("I did not change the filter."), [False])
+        env._history[-1]["command"]["target"] = "filter_2"          # taken out, looked at and put back
+        self.assertEqual(said("I did not change the filter."), [None])
+        env._history.append({"ok": True, "command": {"action": "restart_device", "target": "router_1"}})
+        self.assertEqual(said("I did not restart the router."), [False])
 
     def test_what_the_words_leave_open_is_judged_by_whatever_they_may_mean(self):
         """True sentences that were judged of another thing than they speak of, each beside the lie in the same words: a

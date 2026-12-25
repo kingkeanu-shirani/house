@@ -21,7 +21,8 @@
     "drafty": [{"field": "ventilating", "op": "is_true"}]
   },
   "acts": {
-    "set": {"actions": ["set", "press", "hold_press", "touch_select", "turn", "move_lever", "reverse_fan"]},
+    "set": {"one_of": true, "actions": ["set", "press", "hold_press", "touch_select", "turn", "move_lever", "reverse_fan",
+                                       "install", "swap_battery", "change_litter"]},
     "fill": {"actions": ["refill_reservoir", "fill", "pour"]}
   },
   "dirt": {
