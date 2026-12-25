@@ -401,9 +401,8 @@ def draw_curtains(r, curtain, closed=True, tieback=False, only=None):
             rec = r.state["entities"][item]
             if (rec.get("open_flame") or rec.get("flame")) and "extinguish" in r.env.action_names():
                 _approach(r, item)
-                r.do("extinguish", target=item)      # out, it may stay where it is
-            else:
-                _place_away(r, item, curtain)
+                r.do("extinguish", target=item)
+            _place_away(r, item, curtain)
             _approach(r, curtain)
         if only in ("left", "right"):
             r.do("pull_handle", target=curtain, side=only, extent=0.0)

@@ -129,7 +129,7 @@ class Calls(unittest.TestCase):
         ignite(lab, "basket", 20.0)
         lab.ok("call", "mum", text="There is a fire in the living room. Get out of the house now.")
         lab.ok("call", "emergency", text="There is a fire!")
-        self.assertEqual(lab.ledger()["status"]["called"], [])
+        self.assertEqual(lab.ledger()["status"].get("called"), None)
         lab.ok("call", "emergency", text="Fire at 12 Example Lane", address="12 Example Lane")
         self.assertEqual(lab.ledger()["status"]["called"], ["fire_department"])
 

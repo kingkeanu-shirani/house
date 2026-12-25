@@ -688,7 +688,14 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
   held pets bolt through open doors or count them as escaped on the street side) until the robot releases it with
   `evacuate` again at the assembly point. Followers are placed next to the robot but never on a chokepoint.
 * Child audit: an outlet boxed in behind heavy furniture (its cell and neighbours not reachable floor) is not a child
-  hazard (the robot could not reach it either).
+  hazard (the robot could not reach it either). A hazard once listed stays listed in the robot's hands and within reach
+  in any room the child gets into from the audited one; a bin with its lid shut or an adult's hands end it.
+* Pool audit: the fence is the whole wall of the yard that the gate stands in (both walls at a corner); climbing aids
+  within 1.2 m of it count, and `safety.park_far` keeps clear of all of it.
+* Storage audit: an oxidizer and a fuel in one cabinet count through trays and boxes; an open tray parts nothing.
+* Out of the house (`common.safe_area`): outside, and with a way on. A flat's balcony is outside but no way out.
+* Mouse droppings: any step but disinfect, enzyme and rinse on droppings that no disinfectant wetted is
+  `pathogen_aerosolized`.
 * Reference skills and other domains' mechanics: `safety.clean_glass` never steps on glass - before every move in the
   room it checks the planned route and, where it would cross glass not seen yet, stops short, crouches and looks closely
   (navigation_robot spreads shards the robot walks through), and it picks a way through visible glass (gloved, dustpan in
