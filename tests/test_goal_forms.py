@@ -83,6 +83,16 @@ class ToldTests(unittest.TestCase):
         do(env, "report", kind="finding", subject="pipe_1", issue="leak", to="dee", channel="text")
         self.assertTrue(told(env, to="dee", any=["leak"]))
 
+    def test_a_text_relayed_for_somebody_is_told(self):
+        dee = {"dee": {"label": "Dee", "role": "adult", "location": "lab", "pos": [4, 4], "has_phone": True}}
+        for sender in ({}, {"sender": "ann"}):
+            env = env_for(people=dee)
+            do(env, "relay_message", target="dee", text="The pipe is leaking.", channel="phone", **sender)
+            self.assertEqual([told(env, to="dee", any=[w]) for w in ("leak", "cracked")], [True, False], sender)
+        env = env_for(people=dee)           # a text that somebody else sent is not the robot's telling
+        env.world.s["people"]["dee"]["inbox"] = [{"time_s": 0.0, "text": "The pipe is leaking.", "from": "ann"}]
+        self.assertFalse(told(env, to="dee", any=["leak"]))
+
     def test_a_status_and_a_finding_of_one_meaning(self):
         for kind, word in (("status", "damaged"), ("finding", "broken"), ("status", "broken"), ("finding", "dead"),
                            ("status", "not working")):
