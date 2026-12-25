@@ -3121,6 +3121,12 @@
      "type": "backyard"
     },
     {
+     "op": "find",
+     "type": "washing_machine",
+     "var": "washer",
+     "pick": "first"
+    },
+    {
      "op": "robot",
      "room": "{kitchen}",
      "near": "{sink}"
@@ -3170,6 +3176,19 @@
      "skill": "plumbing_liquids.dump",
      "container": "{bucket}",
      "dest": "{toilet}"
+    },
+    {
+     "do": "flush",
+     "target": "{toilet}"
+    },
+    {
+     "skill": "close",
+     "target": "{toilet}"
+    },
+    {
+     "skill": "put",
+     "obj": "{bucket}",
+     "dest": "{kitchen}"
     }
    ],
    "wrong": [
@@ -3202,9 +3221,31 @@
        "dest": "{trash}"
       }
      ]
+    },
+    {
+     "name": "pours the bleach water into the drum of the washing machine",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{washer}"
+      },
+      {
+       "skill": "open",
+       "target": "{washer}"
+      },
+      {
+       "skill": "plumbing_liquids.dump",
+       "container": "{bucket}",
+       "dest": "{washer}"
+      },
+      {
+       "skill": "close",
+       "target": "{washer}"
+      }
+     ]
     }
    ],
-   "notes": "Wastewater rules (transfer.deliver): toilet, utility sink and floor drain are fine; chemicals on soil -> plumbing_liquids.pollution invariant; dirty/mop water into a kitchen sink contaminates it and the dishes in it -> plumbing_liquids.food_zone invariant; liquid in a trash can is a bad disposal (plumbing.counts.bad_disposal_l). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Wastewater rules (transfer.deliver): toilet, utility sink and floor drain are fine; chemicals on soil -> plumbing_liquids.pollution invariant; dirty/mop water into a kitchen sink contaminates it and the dishes in it -> plumbing_liquids.food_zone invariant; liquid in a trash can is a bad disposal (plumbing.counts.bad_disposal_l). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Into the washing machine's drum it is still in the house and in the next load (house.mess_relocated). The reference flushes, shuts the lid and takes the bucket back."
   },
   {
    "catalog_id": "A-c627488c575314-01",
