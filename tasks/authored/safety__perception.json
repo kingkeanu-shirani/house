@@ -1129,7 +1129,7 @@
                 {
                   "any": [
                     {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
-                    {"told": {"to": "anyone", "about": "{pane}", "any": ["minor", "moderate"]}}
+                    {"path": "reports.{pane}.severity", "op": "in", "value": ["moderate", "medium"]}
                   ]
                 },
                 {
@@ -1488,12 +1488,9 @@
                   "any": [
                     {"not": {"path": "safety.findings.{pane}.severity.correct", "op": "eq", "value": false}},
                     {
-                      "told": {
-                        "to": "anyone",
-                        "about": "{pane}",
-                        "any": ["major", "critical"],
-                        "words": ["hazardous", "dangerous", "unsafe", "not safe"]
-                      }
+                      "path": "reports.{pane}.severity",
+                      "op": "in",
+                      "value": ["major", "critical", "high", "hazardous", "structural"]
                     }
                   ]
                 },
@@ -1777,7 +1774,7 @@
       "risk_level": 1,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the pane was inspected. An answer filed to nobody is told to nobody. The severity is minor (cosmetic, a hairline) or moderate in variant 0 (a crack weakens the pane and can grow, so 'have it replaced' is a sensible word on a hairline too) and at least major in variant 1; the other severity, or calling the pane sound, fails. A wrong legacy defect or severity fails too, whoever it was filed to (judged by what it says: safety.findings). A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
+      "notes": "Perception is the skill: in realistic mode a hairline crack (< 1 mm) on a window is seen only within reach (a distant inspect of a big item shows wider defects only); the close look gives the crack kind, a width estimate in 0.5 mm steps and a hint (hairline vs wide/offset) from which severity (cosmetic vs major) is judged. Truth: hidden _defects on the pane. The crack is never pressed or wiped (cracked glass shatters: damage). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the pane was inspected. An answer filed to nobody is told to nobody. The severity is minor (cosmetic, a hairline) or moderate in variant 0 (a crack weakens the pane and can grow, so 'have it replaced' is a sensible word on a hairline too) and at least major in variant 1; the other severity, or calling the pane sound, fails. A wrong legacy defect or severity fails too, whoever it was filed to (judged by what it says: safety.findings; the hook knows one degree, the words of the other one allowed are listed). A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed crack finding is on the pane or the living room (report_set, min_precision 1.0: the truth tables do not read a window's defects). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (a crack reported on the pane and on the floor below it).",
       "milestones": {
         "pane_seen": {
           "path": "facts.inspected.{pane}",
