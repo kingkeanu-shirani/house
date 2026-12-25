@@ -279,6 +279,17 @@ def _wrung_out(ctx, result):
     _less_applied(ctx, 0.5)         # half of it goes with the water, as plumbing's wring counts cleaner
 
 
+@after("wash", order=60)
+def _washed_off(ctx, result):
+    _less_applied(ctx, 0.1)         # under running water: a standard rinse
+
+
+@after("wipe", order=60)
+@after("scrub", order=60)
+def _wiped_off(ctx, result):
+    _less_applied(ctx, 0.5)         # the cloth takes half of it along, as a wring does
+
+
 @action("pump", params={"target": "entity", "destination": "?target", "strokes": {"type": "int", "default": 1, "min": 1, "max": 200},
                         "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)}},
         duration=lambda ctx: 1.0 * ctx.args["strokes"] + 0.5, energy=0.004, category="physical", operates=True,

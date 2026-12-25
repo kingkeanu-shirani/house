@@ -1586,6 +1586,25 @@ class DispenseTests(unittest.TestCase):
         ok(self, e.step("wring", "sponge", destination="tap"))
         self.assertAlmostEqual(ent(e, "sponge")["applied"]["hand_soap"], rinsed / 2.0, delta=0.02)
 
+    def test_washing_and_wiping_take_the_pumped_soap_off(self):
+        if "wash" not in ACTIONS or "wipe" not in ACTIONS:
+            self.skipTest("the cleaning domain, which washes and wipes, is not loaded")
+        left = {}
+        for verb in ("wash", "wipe"):
+            h = House()
+            h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+            h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2], size_m=[0.1, 0.07, 0.04])
+            h.add("rag", "microfiber_cloth", "counter", spos=[0.6, 0.2])
+            h.add("tap", "bathroom_sink", "kitchen", pos=[2, 0])
+            e = h.env(room="kitchen", pos=(1, 1))
+            ok(self, e.step("pump", "soap", destination="sponge", strokes=2))
+            ok(self, e.step("pick_up", "sponge"))
+            ok(self, e.step("pick_up", "rag"))
+            ok(self, e.step(verb, "sponge", tool="rag", **({"destination": "tap"} if verb == "wash" else {})))
+            left[verb] = ent(e, "sponge")["applied"]["hand_soap"]
+        self.assertLess(left["wash"], 0.3)
+        self.assertAlmostEqual(left["wipe"], 1.2)
+
     def test_pump_without_receptacle_drips(self):
         h = House()
         h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
