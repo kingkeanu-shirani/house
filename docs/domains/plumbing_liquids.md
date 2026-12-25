@@ -745,7 +745,8 @@ reversed, nonpotable, running, tub -> bath_sink, vanity, bath_hot, bath_cold, to
 `burst_pipe` (rate_lpm, line -> pipe; the spray comes down on the nearest open floor cell, not into a
 bucket standing below), `hidden_leak` (source kitchen_supply|toilet_supply|heater_relief|bath_trap,
 rate_lpm, preleak_l, witness -> leak_source, leak_fixture, leak_valve, puddle, leak_room, vanity, catcher, decoy;
-stores a resident hint), `yard_hose` (attached, nozzle, spigot_on, pressurized, water_l, kinks, frost_free,
+stores a resident hint; the relief valve weeps until the heater inlet or the main is shut; an open vessel stored in the
+leaking cabinet leaves the scene, so nothing catches the drip by luck), `yard_hose` (attached, nozzle, spigot_on, pressurized, water_l, kinks, frost_free,
 lying, storage_room -> spigot, hose, nozzle, hanger, interior_valve, yard, store_hanger; unlocks yard doors),
 `irrigation` (start_in_h, minutes, rain -> controller, zone, heads; rain also saturates the lawn for a day),
 `freezer` (generic -18 C upright freezer + a bag of peas, kitchen or another room), `drinkware` (glass,

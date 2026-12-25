@@ -18,7 +18,7 @@ from house_sim.kernel.registry import default_registry
 
 load_domains()
 from house_sim.systems.plumbing_liquids import VERBS  # noqa: E402
-from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
+from house_sim.systems.plumbing_liquids import leaks, liquids as L  # noqa: E402
 
 
 class Mini:
@@ -1958,6 +1958,27 @@ class HelpersAndSkills(unittest.TestCase):
                             seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
         wait(self, env, 3600)
         self.assertGreaterEqual(psec(env)["irrigation"]["zone_1"]["minutes"], 19.0)
+
+    def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
+        env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
+                             {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
+        wait(self, env, 60)
+        self.assertTrue(env.world.ent(b["leak_source"])["_leak_active"])
+        self.run_skill(env, b, [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}])
+        wait(self, env, 60)
+        leaked = env.world.ent(b["leak_source"])["_leaked_l"]
+        self.assertFalse(env.world.ent(b["leak_source"])["_leak_active"])
+        wait(self, env, 600)
+        self.assertEqual(env.world.ent(b["leak_source"])["_leaked_l"], leaked)
+        self.assertTrue(env.world.s["utilities"]["main_water_open"])       # the rest of the house keeps its water
+
+    def test_nothing_stored_under_a_hidden_leak_catches_it_by_luck(self):
+        for helper, source, cabinet in (("kitchen_sink", "kitchen_supply", "{sink_cabinet}"), ("bathroom", "bath_trap", "{vanity}")):
+            env, b = self.build([{"op": "helper", "name": "plumbing_liquids." + helper},
+                                 {"op": "spawn", "var": "pot", "type": "slow_cooker_insert", "in": cabinet, "props": {"open": True}},
+                                 {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}], seed=1)
+            cab = env.world.ent(b["leak_source"])["_leak"]["to"]["entity"]
+            self.assertIsNone(leaks._catcher_at(env.world, None, None, inside=cab), source)
 
     def test_water_service_and_close_valve_skill(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"valve_kind": "ball", "seized": False}}], seed=0)
