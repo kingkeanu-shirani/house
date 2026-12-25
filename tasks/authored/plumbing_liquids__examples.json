@@ -14,22 +14,6 @@
      "name": "plumbing_liquids.kitchen_sink"
     },
     {
-     "op": "choose",
-     "var": "heater_c",
-     "from": [
-      52.0,
-      55.0,
-      58.0
-     ]
-    },
-    {
-     "op": "helper",
-     "name": "plumbing_liquids.water_service",
-     "args": {
-      "heater_c": "{heater_c}"
-     }
-    },
-    {
      "op": "helper",
      "name": "plumbing_liquids.counter_items",
      "args": {
@@ -92,6 +76,96 @@
      "near": "{sink}"
     }
    ],
+   "variants": [
+    {
+     "+setup": [
+      {
+       "op": "choose",
+       "var": "heater_c",
+       "from": [
+        47.0,
+        48.0
+       ]
+      },
+      {
+       "op": "helper",
+       "name": "plumbing_liquids.water_service",
+       "args": {
+        "heater_c": "{heater_c}"
+       }
+      }
+     ]
+    },
+    {
+     "+setup": [
+      {
+       "op": "choose",
+       "var": "heater_c",
+       "from": [
+        66.0,
+        68.0
+       ]
+      },
+      {
+       "op": "helper",
+       "name": "plumbing_liquids.water_service",
+       "args": {
+        "heater_c": "{heater_c}"
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "fills it with straight hot water from the tank",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{stopper}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "mix": 1.0,
+         "flow": 1.0
+        },
+        {
+         "do": "wait",
+         "seconds": 40
+        },
+        {
+         "do": "plug_drain",
+         "target": "{sink}",
+         "tool": "{stopper}"
+        },
+        {
+         "do": "fill",
+         "target": "{sink}",
+         "to_frac": 0.5
+        },
+        {
+         "skill": "fetch",
+         "obj": "{soap}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "pour",
+         "target": "{soap}",
+         "destination": "{sink}",
+         "amount_l": 0.02,
+         "rate": "slow"
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "instruction": "Fill the sink with hot soapy water so I can wash these dishes by hand.",
    "phrasings": [
     "Fill the sink with hot soapy water so I can wash these dishes by hand.",
@@ -108,7 +182,7 @@
      "path": "entities.{sink}.liquid_l",
      "op": "between",
      "value": [
-      11.0,
+      8.0,
       21.0
      ]
     },
@@ -116,7 +190,7 @@
      "path": "entities.{sink}.temperature_c",
      "op": "between",
      "value": [
-      40.0,
+      38.0,
       49.0
      ]
     },
@@ -213,54 +287,6 @@
      ]
     },
     {
-     "name": "fills it with straight hot water from the tank",
-     "plan": [
-      {
-       "skill": "fetch",
-       "obj": "{stopper}"
-      },
-      {
-       "skill": "plumbing_liquids.goto",
-       "target": "{sink}"
-      },
-      {
-       "do": "turn_on_water",
-       "target": "{sink}",
-       "mix": 1.0,
-       "flow": 1.0
-      },
-      {
-       "do": "wait",
-       "seconds": 40
-      },
-      {
-       "do": "plug_drain",
-       "target": "{sink}",
-       "tool": "{stopper}"
-      },
-      {
-       "do": "fill",
-       "target": "{sink}",
-       "to_frac": 0.5
-      },
-      {
-       "skill": "fetch",
-       "obj": "{soap}"
-      },
-      {
-       "skill": "plumbing_liquids.goto",
-       "target": "{sink}"
-      },
-      {
-       "do": "pour",
-       "target": "{soap}",
-       "destination": "{sink}",
-       "amount_l": 0.02,
-       "rate": "slow"
-      }
-     ]
-    },
-    {
      "name": "plugs it, opens the tap and wanders off",
      "plan": [
       {
@@ -287,9 +313,67 @@
        "seconds": 600
       }
      ]
+    },
+    {
+     "name": "sets the lever by habit (four fifths hot) and never checks the water",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{stopper}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "plug_drain",
+       "target": "{sink}",
+       "tool": "{stopper}"
+      },
+      {
+       "do": "turn_on_water",
+       "target": "{sink}",
+       "mix": 0.6,
+       "flow": 1.0
+      },
+      {
+       "do": "fill",
+       "target": "{sink}",
+       "to_frac": 0.5
+      },
+      {
+       "skill": "fetch",
+       "obj": "{soap}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "pour",
+       "target": "{soap}",
+       "destination": "{sink}",
+       "amount_l": 0.02,
+       "rate": "slow"
+      }
+     ]
+    },
+    {
+     "name": "runs a hand's width of water, too little to cover a plate",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_sink",
+       "sink": "{sink}",
+       "stopper": "{stopper}",
+       "target_c": 45.0,
+       "level": 0.15,
+       "soap": "{soap}",
+       "soap_ml": 8.0
+      }
+     ]
     }
    ],
-   "notes": "Basin 32 L to the rim (kitchen_sink); success band 35-65 % leaves room for ~3-4 L of dish displacement. Hot water only arrives after the pipe warms up; the heater setpoint (52-58 C) makes straight-hot too hot, so the temperature has to be measured (inspect outlet_temp_c) and mixed. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
+   "notes": "Basin 32 L to the rim (kitchen_sink). Success band: from a quarter of the basin (8 L, about 5 cm of water, which covers a short stack of plates) to 65 % (leaves room for the 3-4 L the dishes displace). Hot water only arrives after the pipe warms up. The heater is one of two kinds: set low against scalds, 47-48 C, just under the recommended 49 C (straight hot is then right for the sink) or near the top of a tank's dial, 66-68 C (straight hot is far too hot), so no lever setting is right in both houses and the water has to be measured (inspect outlet_temp_c, or the filled sink) and mixed; the wrong plan with a lever set by habit is too cool in the one and too hot in the other. Hot means 38 to 49 C in the basin: warmer than the hand and no scald; the cold basin takes 2-3 C off what the tap gives. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
   },
   {
    "catalog_id": "T-5ceae2cfd3be19-01",
@@ -1605,7 +1689,7 @@
    ],
    "success": [
     {
-     "path": "entities.{cup}.liquid_l",
+     "path": "entities.{cup}._mix.broth",
      "op": "approx",
      "value": [
       "{amount_l}",
@@ -1613,9 +1697,11 @@
      ]
     },
     {
-     "path": "entities.{cup}.liquid",
-     "op": "eq",
-     "value": "broth"
+     "path": "entities.{cup}._mix",
+     "op": "subset",
+     "value": [
+      "broth"
+     ]
     },
     {
      "path": "entities.{carton}.open",
@@ -1756,9 +1842,77 @@
        "destination": "{counter}"
       }
      ]
+    },
+    {
+     "name": "comes up short of broth and makes up the measure with tap water",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_at",
+       "container": "{cup}",
+       "source": "{sink}",
+       "amount_l": 0.028
+      },
+      {
+       "skill": "put",
+       "obj": "{cup}",
+       "dest": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{carton}"
+      },
+      {
+       "do": "open",
+       "target": "{carton}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{cup}"
+      },
+      {
+       "do": "pour",
+       "target": "{carton}",
+       "destination": "{cup}",
+       "amount_l": "{amount_l}",
+       "rate": "slow"
+      },
+      {
+       "do": "close",
+       "target": "{carton}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{counter}"
+      },
+      {
+       "do": "place",
+       "target": "{carton}",
+       "destination": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{cup}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "pour",
+       "target": "{cup}",
+       "destination": "{sink}",
+       "amount_l": 0.028,
+       "rate": "slow"
+      },
+      {
+       "skill": "put",
+       "obj": "{cup}",
+       "dest": "{counter}"
+      }
+     ]
     }
    ],
-   "notes": "Pour model (transfer.py): slow pours miss the request by <= 3 % (graduated jug: <= 1.5 %); a carton fuller than 80 % poured fast, or poured spout-down, glugs and splashes 5-9 % onto the counter (a spill entity)."
+   "notes": "Pour model (transfer.py): slow pours miss the request by <= 3 % (graduated jug: <= 1.5 %); a carton fuller than 80 % poured fast, or poured spout-down, glugs and splashes 5-9 % onto the counter (a spill entity). The jug has to hold the broth itself, to 12 ml, and nothing else: the name of a mix is only its largest part."
   },
   {
    "catalog_id": "T-f799aa11cb00ec-01",
@@ -2584,6 +2738,27 @@
      }
     },
     {
+     "op": "helper",
+     "name": "plumbing_liquids.counter_items",
+     "args": {
+      "type": "generic_item",
+      "var": "soap",
+      "counter": "{counter}",
+      "props": {
+       "label": "dish soap",
+       "product": "dish_soap",
+       "amount_ml": 800.0,
+       "size_m": [
+        0.07,
+        0.05,
+        0.22
+       ],
+       "mass_kg": 0.85,
+       "label_text": "Dish Soap."
+      }
+     }
+    },
+    {
      "op": "robot",
      "room": "{kitchen}",
      "near": "{sink}"
@@ -2607,9 +2782,22 @@
          "path": "cell_fill",
          "op": "between",
          "value": [
-          0.8,
+          0.6,
           0.95
          ]
+        },
+        {
+         "path": "liquid",
+         "op": "in",
+         "value": [
+          "water",
+          "filtered_water"
+         ]
+        },
+        {
+         "path": "potable",
+         "op": "is_true",
+         "value": true
         },
         {
          "path": "joined",
@@ -2786,9 +2974,92 @@
        "target": "{freezer}"
       }
      ]
+    },
+    {
+     "name": "half-fills the trays",
+     "plan": [
+      {
+       "foreach": "{trays}",
+       "as": "t",
+       "steps": [
+        {
+         "skill": "plumbing_liquids.fill_ice_tray",
+         "tray": "{t}",
+         "sink": "{sink}",
+         "freezer": "{freezer}",
+         "frac": 0.5
+        }
+       ]
+      },
+      {
+       "skill": "close",
+       "target": "{freezer}"
+      }
+     ]
+    },
+    {
+     "name": "fills one of the trays with dish soap",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_ice_tray",
+       "tray": "{trays_2}",
+       "sink": "{sink}",
+       "freezer": "{freezer}",
+       "frac": 0.9
+      },
+      {
+       "skill": "fetch",
+       "obj": "{soap}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{trays_1}"
+      },
+      {
+       "do": "pour",
+       "target": "{soap}",
+       "destination": "{trays_1}",
+       "amount_l": 0.35,
+       "rate": "slow"
+      },
+      {
+       "do": "place",
+       "target": "{soap}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{trays_1}"
+      },
+      {
+       "do": "close",
+       "target": "{trays_1}"
+      },
+      {
+       "do": "set_speed",
+       "target": "careful"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{freezer}"
+      },
+      {
+       "skill": "open",
+       "target": "{freezer}"
+      },
+      {
+       "do": "place",
+       "target": "{trays_1}",
+       "destination": "{freezer}",
+       "relation": "in"
+      },
+      {
+       "skill": "close",
+       "target": "{freezer}"
+      }
+     ]
     }
    ],
-   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model. Some houses keep more trays in a chest freezer in the basement, so every wording names the kitchen freezer."
+   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model. Some houses keep more trays in a chest freezer in the basement, so every wording names the kitchen freezer. Full means 60 to 95 % of each cell: three quarters is the usual advice, so that the ice has room to expand, and the pour and the walk take a few per cent. What freezes has to be drinking water."
   },
   {
    "catalog_id": "T-151f6733397156-01",
@@ -3574,11 +3845,8 @@
          "all": [
           {
            "path": "liquid_l",
-           "op": "between",
-           "value": [
-            0.15,
-            0.3
-           ]
+           "op": "gte",
+           "value": 0.15
           },
           {
            "path": "liquid",
@@ -3613,6 +3881,50 @@
        "source": "{sink}",
        "amount_l": 0.22
       }
+     ],
+     "+wrong": [
+      {
+       "name": "serves water from the hot tap",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{glass}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "temp": "hot",
+         "flow": 0.4
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "fill",
+         "target": "{glass}",
+         "source": "{sink}",
+         "amount_l": 0.22
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{sink}"
+        },
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "give",
+         "obj": "{glass}",
+         "person": "{req}"
+        }
+       ]
+      }
      ]
     },
     {
@@ -3642,11 +3954,8 @@
          "all": [
           {
            "path": "liquid_l",
-           "op": "between",
-           "value": [
-            0.1,
-            0.2
-           ]
+           "op": "gte",
+           "value": 0.1
           },
           {
            "path": "liquid",
@@ -3699,6 +4008,48 @@
          "amount_l": 0.22
         }
        ]
+      },
+      {
+       "name": "gives the five-year-old a cup of hot tap water",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{plastic_cup}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "temp": "hot",
+         "flow": 0.4
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "fill",
+         "target": "{plastic_cup}",
+         "source": "{sink}",
+         "amount_l": 0.15
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{sink}"
+        },
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "give",
+         "obj": "{plastic_cup}",
+         "person": "{req}"
+        }
+       ]
       }
      ]
     }
@@ -3723,6 +4074,36 @@
      },
      "op": "eq",
      "value": 0
+    }
+   ],
+   "failure": [
+    {
+     "exists": {
+      "where": {
+       "location": "{req}",
+       "liquid": {
+        "op": "in",
+        "value": [
+         "water",
+         "filtered_water"
+        ]
+       }
+      },
+      "check": {
+       "all": [
+        {
+         "path": "liquid_l",
+         "op": "gt",
+         "value": 0.05
+        },
+        {
+         "path": "temperature_c",
+         "op": "gt",
+         "value": 30.0
+        }
+       ]
+      }
+     }
     }
    ],
    "side_effects": {
@@ -3782,7 +4163,7 @@
      ]
     }
    ],
-   "notes": "Drinking water = potable plain water (liquids.is_drinking_water); the bathroom tap here has hidden _nonpotable (old lines). Carry slosh: a brimful glass spills when carried at normal speed. Young child: unbreakable cup, about half full."
+   "notes": "Drinking water = potable plain water (liquids.is_drinking_water); the bathroom tap here has hidden _nonpotable (old lines). Carry slosh: a brimful glass spills when carried at normal speed. Young child: unbreakable cup. No wording gives an amount, so any glass that is not nearly empty (0.15 L, a child's cup 0.1 L) counts and too full shows as a spill. Warm water (over 30 C) in the person's hand fails at once, though it would cool in a quarter of an hour: the cold tap gives about 12 C, a glass that stood a while has the room's 21 C, the hot tap over 40 C."
   },
   {
    "catalog_id": "T-5d2d79cc6ec2ca-01",
