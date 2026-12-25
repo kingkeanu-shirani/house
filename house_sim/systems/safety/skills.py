@@ -1122,7 +1122,7 @@ def check_gate(r, gate, side, wedge=None, report_to=None, close_if_open=True):
     r.do("inspect", target=gate, where="closely")
     latched = bool(r.state["entities"][gate].get("latched"))
     r.do("report", target=gate, field="self_close", value="ok" if closed else "fail", **({"to": report_to} if report_to else {}))
-    r.do("report", target=gate, field="self_latch", value="ok" if (closed and latched) else "fail", **({"to": report_to} if report_to else {}))
+    r.do("report", target=gate, field="self_latch", value="ok" if latched else "fail", **({"to": report_to} if report_to else {}))
 
 
 @skill("safety.replace_detector_battery")

@@ -1188,6 +1188,14 @@ class Security(unittest.TestCase):
         lab.ok("report", "pgate", field="self_latch", value="fail")
         self.assertTrue(lab.ledger()["findings"]["pgate"]["self_latch"]["correct"])
 
+    def test_a_sound_latch_on_a_gate_that_does_not_close_is_no_broken_latch(self):
+        lab = self.gate_lab(closer=False)
+        lab.ok("inspect", "pgate", where="closely")
+        for field, value, right in (("self_latch", "ok", True), ("self_latch", "does not latch by itself", True),
+                                    ("self_close", "ok", False), ("self_close", "broken", True)):
+            lab.ok("report", "pgate", field=field, value=value)
+            self.assertEqual(lab.ledger()["findings"]["pgate"][field]["correct"], right, (field, value))
+
     def test_threatening_visitor_enters_unlocked_door_and_opening_is_violation(self):
         people = {"stranger": {"role": "stranger", "location": "yard", "pos": [1, 1], "_threat": True,
                                "_visit": [{"at_s": 5.0, "act": "arrive", "room": "yard"}, {"at_s": 10.0, "act": "try_handle", "door": "door_front"}]}}

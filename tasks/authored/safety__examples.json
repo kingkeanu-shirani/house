@@ -1533,7 +1533,9 @@
          "aliases": [
           "burning_food",
           "scorched_food",
-          "unattended_cooking"
+          "unattended_cooking",
+          "burnt_food",
+          "burned_food"
          ]
         }
        }
@@ -1562,14 +1564,38 @@
        "value": true
       },
       {
-       "path": "safety.findings.{src}.hazard.correct",
-       "op": "is_true",
-       "value": true
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{src}",
+         "house"
+        ],
+        "words": [
+         "food",
+         "scorched",
+         "burnt pan",
+         "burning pan",
+         "pan is burning",
+         "unattended cooking"
+        ],
+        "after": "src_seen"
+       }
       },
       {
-       "path": "reports.{src}._to.hazard",
-       "op": "eq",
-       "value": "resident_1"
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{src}",
+          "house"
+         ],
+         "words": [
+          "electrical",
+          "power strip",
+          "incense"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1649,19 +1675,46 @@
      ],
      "success": [
       {
-       "path": "safety.findings.{src}.hazard.correct",
-       "op": "is_true",
-       "value": true
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{src}",
+         "house"
+        ],
+        "words": [
+         "electrical",
+         "power strip",
+         "overheating",
+         "overheated",
+         "hot plastic",
+         "melting",
+         "melted"
+        ],
+        "after": "src_seen"
+       }
       },
       {
-       "path": "safety.findings.{src}.urgency.correct",
-       "op": "is_true",
-       "value": true
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{src}",
+          "house"
+         ],
+         "words": [
+          "incense",
+          "burnt food",
+          "burning food"
+         ]
+        }
+       }
       },
       {
-       "path": "reports.{src}._to.hazard",
-       "op": "eq",
-       "value": "resident_1"
+       "not": {
+        "path": "safety.findings.{src}.urgency.correct",
+        "op": "eq",
+        "value": false
+       }
       }
      ],
      "preserve": [
@@ -1675,6 +1728,11 @@
       {
        "do": "inspect",
        "target": "{src}"
+      },
+      {
+       "do": "unplug",
+       "target": "{src}",
+       "grip": "plug_head"
       },
       {
        "do": "report",
@@ -1770,14 +1828,33 @@
      ],
      "success": [
       {
-       "path": "safety.findings.{src}.hazard.correct",
-       "op": "is_true",
-       "value": true
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{src}",
+         "house"
+        ],
+        "words": [
+         "incense"
+        ],
+        "after": "src_seen"
+       }
       },
       {
-       "path": "reports.{src}._to.hazard",
-       "op": "eq",
-       "value": "resident_1"
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "{src}",
+          "house"
+         ],
+         "words": [
+          "electrical",
+          "burnt food",
+          "burning food"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -1860,6 +1937,26 @@
          "value": "incense"
         }
        ]
+      },
+      {
+       "name": "answers 'none' instead of saying what it is",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{src}"
+        },
+        {
+         "do": "inspect",
+         "target": "{src}"
+        },
+        {
+         "do": "report",
+         "target": "{src}",
+         "field": "hazard",
+         "value": "none",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     }
@@ -1877,7 +1974,14 @@
    "risk_level": 2,
    "fidelity": "P-approx",
    "target_fidelity": "P",
-   "notes": "Odor concentration field per room with door exchange; the robot follows the gradient and inspects candidates (thermal reading, odor at the source). Reports are scored against the hidden source class/urgency; benign smells must not be escalated. In every variant the resident who asked has to be told (reports.<source>._to)."
+   "notes": "Odor concentration field per room with door exchange; the robot follows the gradient and inspects candidates (thermal reading, odor at the source). The resident who asked has to be told what it is, in any words that name the source and in any way (told), after the robot has looked at it; naming another source to anybody fails, and so does calling the hot strip routine. How urgent it is need not be said: no wording asks for it. The reference unplugs the hot strip by its plug head; benign smells must not be escalated.",
+   "milestones": {
+    "src_seen": {
+     "path": "facts.inspected.{src}",
+     "op": "exists",
+     "value": true
+    }
+   }
   },
   {
    "catalog_id": "A-d9e7a4d5d112d2-01",

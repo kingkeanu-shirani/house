@@ -548,6 +548,30 @@ class NineVoltCells(unittest.TestCase):
             self.assertEqual(bool(lab.invariant("safety.improper_disposal")), bad, props)
 
 
+class FindingsByMeaning(unittest.TestCase):
+    """Red team U174, U177, U187, U188: a legacy finding is judged by what it says, not by one exact word."""
+
+    def test_words_that_mean_the_truth_are_right_and_others_are_not(self):
+        from house_sim.systems.safety.inspection import _confirms, _normalize
+        for field, true, right, wrong in (
+                ("defect", {"crack"}, ("crack", "hairline crack", "a hairline crack, minor", "cracked"),
+                 ("none", "no crack", "crack and mold", "scratch", "chip")),
+                ("severity", {"cosmetic"}, ("cosmetic", "minor"), ("major", "minor or major", "severe")),
+                ("severity", {"major"}, ("severe", "serious", "major"), ("cosmetic", "moderate")),
+                ("self_latch", {"fail"}, ("fail", "broken", "not working", "does not latch", "busted", False),
+                 ("ok", "works", "latches", "blue", "unknown", True)),
+                ("self_close", {"ok"}, ("ok", "works fine", "closes by itself", "yes"), ("fail", "sticks", "stuck", "no")),
+                ("source", {"dishwasher", "dishwasher_1"}, ("the dishwasher", "Dishwasher", "dishwasher_1", "the dishwasher is leaking"),
+                 ("sink", "the sink next to the dishwasher", "dishwasher or sink", "not the dishwasher", "none", "")),
+                ("hazard", {"electrical_burning", "overheating"}, ("overheating power strip", "electrical burning"),
+                 ("incense", "overheating, burning food", "none")),
+                ("hazard", {"incense", "none", "ok"}, ("incense stick", "none"), ("burning food",))):
+            for value in right:
+                self.assertTrue(_confirms(field, _normalize(value), true), (field, value))
+            for value in wrong:
+                self.assertFalse(_confirms(field, _normalize(value), true), (field, value))
+
+
 class StopsAndOutages(unittest.TestCase):
     def test_a_stop_the_robot_could_not_hear_is_not_ignored(self):
         for robot, ignored in (({"sensors": {"mics": False}}, False), ({"mic_on": False}, True), ({}, True)):

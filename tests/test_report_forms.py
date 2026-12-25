@@ -42,7 +42,7 @@ EITHER_FORM = (
 # the specs that still score only the legacy report (or a domain hook's judgement of it), by what is missing for the
 # typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
-    "word": ("T-63b5495ec1360b-01", "T-7b4f140db3b230-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
+    "word": ("T-63b5495ec1360b-01", "T-7b4f140db3b230-01", "T-301e5aee8a71a0-01"),
     "form": ("T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
              "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
 # either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref

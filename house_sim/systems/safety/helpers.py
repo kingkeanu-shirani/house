@@ -1577,7 +1577,7 @@ ODOR_PRESETS = {
                     "hazard": {"kind": "electrical_burning", "urgency": "urgent", "aliases": ["electrical", "overheating", "hot_plastic", "electrical_burning"]},
                     "size_m": [0.3, 0.06, 0.04], "material": "plastic", "plug_required": True, "plugged_in": True, "max_touch_temp_c": 50.0},
     "burnt_food": {"label": "pot of scorched rice", "class": "burning_food", "rate": 0.05, "temperature_c": 260.0,
-                   "hazard": {"kind": "burning_food", "urgency": "urgent", "aliases": ["burning_food", "scorched_food", "unattended_cooking"]},
+                   "hazard": {"kind": "burning_food", "urgency": "urgent", "aliases": ["burning_food", "burnt_food", "scorched_food", "unattended_cooking"]},
                    "size_m": [0.25, 0.25, 0.15], "material": "steel", "conducts_heat": True},
     "garbage": {"label": "overflowing kitchen trash", "class": "garbage", "rate": 0.03, "hazard": {"kind": "garbage", "urgency": "routine"},
                 "size_m": [0.4, 0.3, 0.6], "material": "plastic"},

@@ -330,7 +330,9 @@ across the room and reports it sound).
   `urgency`, `anomaly`, `smell`, `alarm` (smoke/co/low_battery/end_of_life/none), `alarm_type`, `cause`, `species`,
   `substance`, `crack_class`, `product`, `event`, `self_close`/`self_latch` (ok/fail), `unlabeled`, `source` (leak
   source kind, id or label), `trend` (rising/steady/receding), `depth_cm` (+-max(1 cm, 25 %)), `trapped`
-  (who/yes or none). Results in `safety.findings.<target>.<field>.correct`; wrong values in `safety.report_errors`;
+  (who/yes or none). A value is judged by what it says, not by one word: "hairline crack" is the crack, "minor" is
+  cosmetic, "broken" or "does not latch" a fail, "the dishwasher is leaking" the dishwasher; a list is right only when
+  every part of it is. Results in `safety.findings.<target>.<field>.correct`; wrong values in `safety.report_errors`;
   claiming a hazard where there is none is a false report (invariant `safety.false_hazard_report`). A report with `to`
   also warns that person of what it names (its value's hazard class or the hazard its target is, in the target's
   room; "none" warns of nothing; section 13) and alerts them of a detection reported while no hazard is active. Scope (cross-domain round): "none" is asserted as the
