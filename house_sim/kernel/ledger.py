@@ -96,7 +96,7 @@ RESTORE_KEYS = ("doors:interior", "category:light")
 CONTENT_EXEMPT_CLASSES = ("basin", "toilet")
 CONTENT_PHYSICAL_SHARE = 0.05
 CONTENT_FALLBACK = ("mass_kg",)
-# what of a food stays in the pot it is poured out of (6 % of a sticky one) and beside the box it is poured into fast (4 %):
+# what of a food stays in the pot it is poured out of (6 % of a sticky one) and misses the box when poured fast (4 %),
 # systems/food/actions_measure.py; pieces that are counted do not stick
 FOOD_STICKS_SHARE = 0.10
 ALL_FIELDS = frozenset(("*",))      # never_touch: every field

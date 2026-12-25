@@ -152,7 +152,7 @@ or eaten is in none of them.
 
 | place | the thing is |
 |---|---|
-| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, refrigerator, storage bin, toolbox |
+| `put_away` | in or on a place to keep things: cabinet, drawer, closet, shelf, rack, hook, storage bin, toolbox; a refrigerator or freezer for food, drink and medicine only |
 | `surface` | in plain sight on a table, counter, desk, shelf top, bed or seat, also in an open box, tray or stack on it; not a sink, a burner or an appliance |
 | `disposed`, `disposed:<stream>` | in a waste container of any kind, a cart outside included, or of that stream (`trash`, `recycling`, `compost`, `yard_waste`, `film`, `hazardous`, `battery_recycling`, `landfill`) |
 | `reach_of:<person>` | in the person's hands, or open to the hand in their room, at most 1.2 m from them (an arm and a lean) |

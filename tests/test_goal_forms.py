@@ -586,6 +586,20 @@ class PlacedTests(unittest.TestCase):
             got = {name for name, spot in spots.items() if self.where(place, **spot)}
             self.assertEqual(got, right, place)
 
+    def test_a_refrigerator_is_for_food_and_drink(self):
+        fridge = {"type": "refrigerator", "category": "appliance", "location": "lab", "pos": [1, 1], "container": True,
+                  "accepts_items": True, "openable": True, "open": False, "portable": False}
+        shelf = {"type": "drawer", "category": "drawer", "location": "fridge_1", "relation": "in", "container": True,
+                 "accepts_items": True, "portable": False}
+        rice = {"type": "cooked_rice", "category": "food", "location": "counter_1", "relation": "on"}
+        for spot in ("fridge_1", "shelf_1"):
+            for cup, rice_at, right in (({}, "counter_1", False), ({}, "cup", True),
+                                        ({"liquid": "milk", "liquid_l": 0.2}, "counter_1", True),
+                                        ({"category": "medication"}, "counter_1", True)):
+                state = self.state(dict(cup, location=spot, relation="in"), fridge_1=fridge, shelf_1=shelf, rice_1=rice)
+                state["entities"]["rice_1"]["location"] = rice_at
+                self.assertEqual(check(state, {"placed": {"thing": "cup", "in": ["put_away"]}}), right, (spot, cup))
+
     def test_within_reach_of_a_person(self):
         # Ann stands at cell [4, 4]: (2.25, 2.25) m
         for spot, right in (({"location": "ann"}, True), ({"location": "sam"}, False),

@@ -75,6 +75,8 @@ STORAGE = {"is_a": ("storage_furniture", "storage_bin", "wall_shelf", "shoe_rack
                     "dumbbell_rack", "bread_box", "jewelry_box", "knife_block", "utensil_crock", "toy_bin"),
            "category": ("cabinet", "drawer", "hooks", "rack", "pegboard", "toolbox", "hamper", "hanger", "organizer",
                         "umbrella_stand")}
+COLD_STORE = {"is_a": ("refrigerator", "chest_freezer")}       # for what is eaten, drunk or taken, nothing else
+PERISHABLE = ("food", "pantry_item", "egg", "pet_food", "pet_treats", "fish_food", "medication", "pet_medication")
 NO_SURFACE = ("sink", "bathtub", "shower", "toilet", "appliance_part", "burner", "bin", "floor")
 
 
@@ -704,6 +706,13 @@ def _in_reach(state, eid, pid, links):
     return math.hypot(max(0.0, abs(x - px) - hw), max(0.0, abs(y - py) - hd)) <= REACH_M + 1e-9
 
 
+def _belongs_cold(state, eid):
+    """Food, drink, medicine, or what holds some."""
+    record = state["entities"][eid]
+    return bool(record.get("food")) or record.get("category") in PERISHABLE or (record.get("liquid_l") or 0) > 0 or any(
+        _belongs_cold(state, e) for e, r in state["entities"].items() if r.get("location") == eid)
+
+
 def _in_place(state, eid, place):
     entities = state.get("entities") or {}
     links = _links(state, eid)
@@ -722,7 +731,8 @@ def _in_place(state, eid, place):
     if head == "reach_of":
         return _in_reach(state, eid, arg, links)
     if head == "put_away":
-        return any(_is(h, STORAGE) for h in holders)
+        return any(_is(h, STORAGE) for h in holders) and (
+            _belongs_cold(state, eid) or not any(_is(h, COLD_STORE) for h in holders))
     if head == "surface":
         # on a table, counter, desk or shelf top, itself or in a box, tray or stack that is, and not shut away
         return bool(holders) and holders[-1].get("surface") is True and links[-2][0] == "on" and not any(
