@@ -253,7 +253,8 @@ class ExtraSeedTests(_Specs):
         """The gate goal judges how the gate is left (not the author's plan: the reference tests nothing)."""
         config, task, oracle = build(load_authored()[0][GATE], 9)
         plan = next(item["plan"] for item in oracle["wrong"] if "swinging open" in item["name"])
-        for after, passes in (([], False), ([{"skill": "mechanisms.shut", "target": "{gate}"}], True)):
+        home = [{"skill": "lock_up"}]                       # the only way out of this house is the garage door
+        for after, passes in ((home, False), ([{"skill": "mechanisms.shut", "target": "{gate}"}] + home, True)):
             env = make_env(config, task, 9, perception="realistic")
             run_plan(env, plan + after, oracle["bindings"], strict=True)
             self.assertIs(env.evaluate()["success"], passes, env.evaluate()["failures"])
