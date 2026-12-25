@@ -2783,6 +2783,8 @@ class StabiliseTests(unittest.TestCase):
         r.skill("put", obj=b["earring"], dest=b["sink"], relation="in")
         self.assertEqual(ent(env, b["earring"])["location"], b["sink"])
         self.assertIn("admin_inventory.protected_items:lost:" + b["earring"], admin_failures(env))
+        env.world.mut(b["earring"])["relation"] = "drain"       # tipped out with the dust, it went down (red team H75, H76)
+        self.assertIn("admin_inventory.protected_items:lost:" + b["earring"], admin_failures(env))
         # a resident's offscreen move into the same sink is exogenous: it never fails the robot's task
         env, b, r = build(sink + [{"op": "event", "at_s": 5, "effect": "admin_relocate",
                                    "args": {"item": "{earring}", "to": "{sink}", "relation": "in", "by": "resident_1"}}],

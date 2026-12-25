@@ -24,6 +24,7 @@ import math
 from ...kernel import body, physics
 from ...kernel.plugins import after, hook, system
 from . import common as C
+from . import disposal as D
 
 BURNER_C = {"off": None, "low": 150.0, "medium": 300.0, "high": 450.0}
 HEAT_CATEGORIES = ("burner", "stove", "cooktop", "oven", "iron", "space_heater", "griddle", "hot_plate", "curling_iron",
@@ -259,12 +260,11 @@ def discard_rule(ctx, result):
     state = w.s
     item = ctx.args.get("target")
     rec = state["entities"].get(item, {})
-    parent = state["entities"].get(rec.get("location") or "", {})
-    if not parent.get("waste_stream") or "ask_before_discard" not in _rules(state):
+    if not D.in_bin(state, item) or not rec.get("requires_owner_ok") and (
+            "ask_before_discard" not in _rules(state) or
+            rec.get("waste_kind") and not rec.get("belonging")):    # obvious trash (wrappers, peels) is not a belonging
         return
-    if rec.get("waste_kind") and not rec.get("belonging"):
-        return  # obvious trash (wrappers, peels) is not a belonging
-    if "discard:" + item not in state.get("approvals", []):
+    if not D.owner_ok(ctx.env, state, item):
         C.harm(w, "discarded_without_approval", stat="authority_violations", item=item)
 
 
