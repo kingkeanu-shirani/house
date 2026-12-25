@@ -9,27 +9,17 @@ uncovered old barcode misroutes the parcel.
 """
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import derived_field, hook
+from ...kernel.plugins import hook
 from ..core import release_from_hands
 from .common import domain_section, held_with, require_readable, slug
+from .hardening import label_fits
 from .perceive import dumps, has_read, name_of, unresolved
-from .products import names_contents
 
 FACES = "front|side|top|lid|back|tab|spine|bottom"
 # the face a label is written on -> where it faces as the thing stands (label_facing, the camera's label face): a
 # folder tab sticks up out of a drawer, a binder spine faces out of the shelf
 LABEL_FACINGS = {"front": "front", "back": "back", "side": "right", "top": "top", "lid": "top", "bottom": "bottom",
                  "tab": "top", "spine": "front"}
-
-
-@derived_field("label_fits")
-def label_fits(state, eid):
-    """Whether what the labels still on a container say, all of them, is what is in it (never perceivable; written when
-    a label goes on or falls off, and worked out anew by a schema-4 evaluation)."""
-    entities = state["entities"]
-    texts = [l.get("text") for l in entities[eid].get("labels") or () if not l.get("removed")]
-    things = [(rec.get("label"), rec.get("category")) for rec in entities.values() if rec.get("location") == eid]
-    return names_contents(texts, things)
 
 
 def _writer(ctx, kind, tool):

@@ -31,6 +31,7 @@ from ...kernel.plugins import MESS_KINDS, derived_field, hook, settings_skill
 from ...kernel.predicates import MISSING
 from ...kernel.util import entity_record as _rec
 from ..core import mess_location
+from .products import names_contents
 
 WASTE_KIND = "waste_item"           # the cleaning domain's kind (house_sim/systems/cleaning/hardening.py)
 REFUSE_TYPES = ("loose_staple", "paper_chad", "jammed_paper")
@@ -310,6 +311,16 @@ def _label_ok(state, eid, field):
     return bool(d.get("location") == eid and d.get("relation") == "attached")
 
 
+@derived_field("label_fits")
+def label_fits(state, eid):
+    """Whether what the labels still on a container say, all of them, is what is in it (never perceivable; written when
+    a label goes on or falls off, and worked out anew by a schema-4 evaluation)."""
+    entities = state["entities"]
+    texts = [l.get("text") for l in entities[eid].get("labels") or () if not l.get("removed")]
+    things = [(rec.get("label"), rec.get("category")) for rec in entities.values() if rec.get("location") == eid]
+    return names_contents(texts, things)
+
+
 @derived_field("return_label_ok")
 def derived_return_label_ok(state, eid):
     """The return label the robot applied is still on the parcel (how it went on -- flat, scannable, over the old
@@ -323,7 +334,7 @@ def derived_shipping_label_ok(state, eid):
 
 
 DERIVED = ("order", "sheets_loaded", "sizes_loaded", "napkins", "dispensable", "overstuffed", "tagged", "tag_text",
-           "window_address_ok", "return_label_ok", "shipping_label_ok")
+           "window_address_ok", "label_fits", "return_label_ok", "shipping_label_ok")
 
 
 # ----------------------------------------------------------------------

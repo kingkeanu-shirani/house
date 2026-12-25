@@ -1129,6 +1129,7 @@ schema-4 evaluation overlays:
 | `tagged` | `tag_luggage` | a luggage tag attached to the bag |
 | `tag_text` | `tag_luggage` | the attached tag's text (a tag's own text is its own) |
 | `window_address_ok` | window-envelope place hook | a z-folded letter with its address block out is in the window envelope |
+| `label_fits` | `label`, and a label that falls off | what every label still on the container says, together, names what is in it and nothing else |
 | `return_label_ok` | `label` with a printed label sheet | the verdict recorded when it went on, while that sheet is still attached |
 | `shipping_label_ok` | the same, for a prepaid label (no RMA) on an `outgoing` parcel | the same |
 
