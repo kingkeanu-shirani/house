@@ -2141,6 +2141,42 @@ class RobustPlacementTests(unittest.TestCase):
             stats = env.world.s["stats"]
             self.assertEqual((stats.get("breakages", 0), stats.get("damage", 0)), (0, 0), "seed {}".format(seed))
 
+    def test_a_meal_is_what_was_eaten_and_what_lies_in_the_bowl(self):
+        """The goals pets.feeding binds: any food counts, from any dish, and what was thrown away was not given."""
+        from house_sim.kernel.predicates import check
+        config, task, b = self._build(2, [
+            {"op": "helper", "name": "pets.pet", "args": {"id": "dog_1", "species": "dog", "portion_g": 100}},
+            {"op": "helper", "name": "pets.pet", "args": {
+                "id": "cat_1", "species": "cat", "portion_g": 57.5,
+                "hidden": {"_diet": {"portion_g": 57.5, "wet_g": 42.5, "dry_g": 15}}}},
+            {"op": "helper", "name": "pets.feeding", "args": {
+                "pets": ["dog_1", "cat_1"], "wet_for": "cat_1", "note": True}}])
+        self.assertIn("57.5 g per meal, 42.5 g wet + 15 g dry", config["entities"][b["note"]]["text"])
+        bowls = {"dog_1": b["bowl_dog_1"], "cat_1": b["bowl_cat_1"]}
+        for in_bowl, eaten, meal, none in (
+                ({"dog_kibble": 100}, {}, True, False), ({"dog_kibble": 30}, {"dog_kibble": 70}, True, False),
+                ({}, {"dog_kibble": 100}, True, False), ({}, {}, False, True), ({"dog_kibble": 80}, {}, False, False),
+                ({"dog_kibble": 100, "cat_wet": 85}, {}, False, False),
+                ({"dog_kibble": 100}, {"cat_kibble": 20}, False, False),
+                ({}, {"dog_biscuit": 8}, False, True)):
+            with self.subTest(in_bowl=in_bowl, eaten=eaten):
+                state = {"entities": {bowls["dog_1"]: {"food_g": in_bowl}}, "pets": {"dog_1": {"intake_g": eaten}}}
+                self.assertEqual((check(state, b["meal_ok_dog_1"]), check(state, b["no_meal_dog_1"])), (meal, none))
+        for in_bowl, meal in (({"cat_wet": 42.5, "cat_kibble": 15}, True), ({"cat_wet": 42.5}, False),
+                              ({"cat_kibble": 57.5}, False),
+                              ({"cat_wet": 42.5, "cat_kibble": 15, "dog_kibble": 30}, False)):
+            state = {"entities": {bowls["cat_1"]: {"food_g": in_bowl}}, "pets": {"cat_1": {}}}
+            self.assertEqual(check(state, b["meal_ok_cat_1"]), meal, in_bowl)
+
+    def test_the_fish_log_shows_how_much_they_get(self):
+        for fed in (False, True):
+            config, task, b = self._build(2, [{"op": "helper", "name": "pets.aquarium", "args": {"double_fed": fed}}])
+            log = config["entities"][b["log"]]
+            self.assertEqual(len(log["entries"]), 1 + fed)
+            self.assertIn("2 pinches flakes, 1 pinch sinking wafers", log["text"])
+            self.assertEqual(bool(log["logged"]), fed)
+            self.assertIn(log["entries"][-1]["by"], [p["label"] for p in config["people"].values()])
+
     def test_pets_are_placed_where_the_robot_walks_up_without_stepping_over_things(self):
         from house_sim.kernel import geometry
         from house_sim.tasks.skills import RELAXED_AVOID

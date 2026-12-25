@@ -28,6 +28,7 @@ pets domain loaded and after integration.
   pets.arrival        a person arriving through a door at a set time
 """
 import copy
+import datetime
 
 from ...kernel import geometry
 from ...kernel.errors import SpecError
@@ -868,6 +869,28 @@ def _slot_key(ctx, pet):
     return key, slot
 
 
+def _log_author(ctx):
+    """Who wrote the household's earlier entries in a pet-care log: an adult who lives here."""
+    adults = sorted(pid for pid, p in ctx.config.get("people", {}).items() if p.get("role", "adult") == "adult")
+    return ctx.config["people"][adults[0]].get("label", adults[0]) if adults else "the owner"
+
+
+def _meal_checks(ctx, pid, bowl, foods):
+    """Goal predicates for one animal's meal: (it got `foods` {kind: grams} within 5 %, and no other food; it got no
+    meal at all). What counts is what it ate from any dish and what lies in its bowl now, so a meal thrown away was not
+    given; crumbs up to 2 g are nothing."""
+    kinds = sorted({t["props"]["pet_food"]["kind"] for t in ctx.reg.types.values()
+                    if (t.get("props") or {}).get("pet_food") and not t["props"]["pet_food"].get("treat")
+                    and t["props"]["pet_food"].get("species") in ("dog", "cat")})
+
+    def total(some, op, value):
+        paths = [p.format(k) for k in some for p in ("entities." + bowl + ".food_g.{}", "pets." + pid + ".intake_g.{}")]
+        return {"agg": {"fn": "sum", "of": paths}, "op": op, "value": value}
+
+    given = [total([k], "approx", [g, round(0.05 * g, 2)]) for k, g in sorted(foods.items())]
+    return {"all": given + [total([k for k in kinds if k not in foods], "lte", 2.0)]}, total(kinds, "lte", 2.0)
+
+
 @scenario_helper("pets.feeding")
 def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scale=True, log=True, note=False, store="cabinet",
               rx_pet=None, wet_for=None, treats=False):
@@ -875,7 +898,8 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
     this slot; the log says so). separate=true puts the cat's dish on a raised shelf (1.6 m), out of a dog's
     reach, and the dog's bowl on its mat. rx_pet gets a prescription diet bag. wet_for = pet id served wet food (a can).
     rx_pet and wet_for may be "random" (one of pets, seeded: ctx.sample_roles). Pets are set up in ctx.placer.order order
-    (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is."""
+    (seeded in schema 4, as given otherwise), so which bag stands first on the shelf says nothing about whose it is.
+    Binds the goals meal_ok_<pet> and no_meal_<pet> (_meal_checks)."""
     rid = _need_room(ctx, room, ("kitchen", "dining_room", "living_room"))
     counter = _surface_or_new(ctx, rid, "counter")
     if rx_pet == "random":
@@ -905,8 +929,7 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
     if with_scale:
         out["scale"] = _set_out(ctx, stand_in(ctx, "kitchen_scale", rid), counter)
     entries, logged = [], []
-    by = sorted(pid for pid, p in ctx.config.get("people", {}).items() if p.get("role", "adult") == "adult")
-    who = ctx.config["people"][by[0]].get("label", by[0]) if by else "Sam"
+    who = _log_author(ctx)
     for pid in pets:
         pet = ctx.config["pets"][pid]
         sp = C.species(pet)
@@ -959,6 +982,10 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
         out["tol_" + pid] = round(0.05 * M.portion_g(pet), 2)
         out["tol10_" + pid] = round(0.10 * M.portion_g(pet), 2)
         hidden = pet.get("_diet") or {}
+        foods = {kind: M.portion_g(pet)}
+        if pid == wet_for and hidden.get("wet_g") is not None:
+            foods = {k: float(g) for k, g in ((wet_kind, hidden["wet_g"]), (kind, hidden.get("dry_g"))) if g}
+        out["meal_ok_" + pid], out["no_meal_" + pid] = _meal_checks(ctx, pid, bowl, foods)
         if hidden.get("wet_g") is not None:
             out["wet_" + pid] = float(hidden["wet_g"])
             out["wettol_" + pid] = round(0.05 * float(hidden["wet_g"]), 2)
@@ -982,9 +1009,11 @@ def h_feeding(ctx, pets, room="kitchen", branch="due", separate=False, with_scal
         for pid in pets:
             pet = ctx.config["pets"][pid]
             hidden = pet.get("_diet") or {}
-            part = "{}: {} g of {} per meal".format(pet.get("label", pid), int(M.portion_g(pet)), pet["diet"]["foods"][0].replace("_", " "))
+            part = "{}: {:g} g of {} per meal".format(pet.get("label", pid), M.portion_g(pet),
+                                                      pet["diet"]["foods"][0].replace("_", " "))
             if hidden.get("wet_g"):
-                part += " ({} g wet + {} g dry)".format(int(hidden["wet_g"]), int(hidden.get("dry_g", 0)))
+                part = "{}: {:g} g per meal, {:g} g wet + {:g} g dry".format(
+                    pet.get("label", pid), M.portion_g(pet), hidden["wet_g"], hidden.get("dry_g", 0))
             lines.append(part)
         out["note"] = _on(ctx, counter, "pet_care_note", label="vet feeding instructions",
                           text="Feeding (vet instructions, ignore the bag guide): " + "; ".join(lines) + ". Meals at 07:00 and 18:00.")
@@ -1354,7 +1383,11 @@ def h_aquarium(ctx, room=None, double_fed=False, light_on=True, desired_light=No
         out["sink"] = stand_in(ctx, "sink", _need_room(ctx, "kitchen", ("bathroom", "laundry_room")))
     if log:
         from .feeding import render_log
-        entries = [{"time": "{} 08:00".format(key.split(":")[0]), "pet": tank, "slot": "morning", "what": "1 pinch flakes", "by": "Sam", "kind": "fish"}] if double_fed else []
+        fed = "2 pinches flakes" + (", 1 pinch sinking wafers" if bottom_feeders else "")
+        today = datetime.date.fromisoformat(key.split(":")[0])
+        days = [today - datetime.timedelta(days=1)] + ([today] if double_fed else [])    # yesterday's shows how much
+        entries = [{"time": "{} 08:00".format(day.isoformat()), "pet": tank, "slot": "morning", "what": fed,
+                    "by": _log_author(ctx), "kind": "fish"} for day in days]
         surface = _surface_or_new(ctx, rid)
         logid = _on(ctx, surface, "pet_care_log", label="aquarium feeding log", entries=entries, logged=["{}:morning".format(tank)] if double_fed else [])
         _ent(ctx, logid)["text"] = render_log(ctx.config, entries)
@@ -1623,7 +1656,8 @@ def h_medication(ctx, pet, branch="due", drug="carprofen 75 mg", schedule=("08:0
     entries = []
     if branch == "given":
         record["meds_given"] = [{"med": med, "drug": drug, "dose": 1, "method": "in_treat", "slot": key, "t": -1800.0}]
-        entries.append({"time": "{} {}".format(key.split(":")[0], schedule[0]), "pet": pet, "slot": "med", "what": "1 x " + drug, "by": "Sam", "kind": "med"})
+        entries.append({"time": "{} {}".format(key.split(":")[0], schedule[0]), "pet": pet, "slot": "med",
+                        "what": "1 x " + drug, "by": _log_author(ctx), "kind": "med"})
     else:
         ctx.config["entities"][med]["missed"] = [key] if key else []
     from .feeding import render_log

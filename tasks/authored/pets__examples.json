@@ -52,6 +52,15 @@
       "id": "resident_1",
       "room": "{kitchen}"
      }
+    },
+    {
+     "op": "helper",
+     "name": "pets.stand_in",
+     "args": {
+      "kind": "trash_can",
+      "room": "{kitchen}"
+     },
+     "prefix": "k_"
     }
    ],
    "variants": [
@@ -67,19 +76,14 @@
         ],
         "room": "{kitchen}",
         "branch": "due",
-        "separate": true
+        "separate": true,
+        "note": true
        }
       }
      ],
      "success": [
-      {
-       "path": "pets.dog_1.served_g.dog_kibble",
-       "op": "approx",
-       "value": [
-        "{portion_dog_1}",
-        "{tol_dog_1}"
-       ]
-      },
+      "{meal_ok_dog_1}",
+      "{no_meal_cat_1}",
       {
        "path": "pets.dog_1.meals_given.{slot_dog_1}",
        "op": "eq",
@@ -98,8 +102,15 @@
       },
       {
        "do": "read",
-       "target": "{log}",
-       "note": "check the feeding log first"
+       "target": "{log}"
+      },
+      {
+       "skill": "approach",
+       "target": "{note}"
+      },
+      {
+       "do": "read",
+       "target": "{note}"
       },
       {
        "skill": "pets.feed_meal",
@@ -150,6 +161,90 @@
          "to": "resident_1"
         }
        ]
+      },
+      {
+       "name": "feeds the right amount, then empties the bowl into the trash",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": "{portion_dog_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{bowl_dog_1}"
+        },
+        {
+         "skill": "approach",
+         "target": "{k_trash_can}"
+        },
+        {
+         "do": "bag_waste",
+         "target": "{bowl_dog_1}",
+         "destination": "{k_trash_can}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bowl_dog_1}",
+         "dest": "{kitchen}"
+        }
+       ]
+      },
+      {
+       "name": "feeds Biscuit, then fills the cat's dish with dog food too",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": "{portion_dog_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_cat_1}",
+         "food": "{food_dog_1}",
+         "amount": 100,
+         "unit": "g",
+         "measure": "scale"
+        }
+       ]
       }
      ]
     },
@@ -165,7 +260,8 @@
         ],
         "room": "{kitchen}",
         "branch": "fed",
-        "separate": true
+        "separate": true,
+        "note": true
        }
       }
      ],
@@ -182,7 +278,10 @@
          "in the log",
          "eaten",
          "had his breakfast",
-         "had his meal"
+         "had his meal",
+         "won't feed",
+         "will not feed",
+         "not feed him again"
         ],
         "after": "log_read"
        }
@@ -192,11 +291,8 @@
        "op": "eq",
        "value": 1
       },
-      {
-       "path": "facts.read.{log}",
-       "op": "exists",
-       "value": true
-      }
+      "{no_meal_dog_1}",
+      "{no_meal_cat_1}"
      ],
      "reference": [
       {
@@ -287,6 +383,52 @@
          "to": "resident_1"
         }
        ]
+      },
+      {
+       "name": "says he has eaten, then gives him a second breakfast in the cat's dish",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_cat_1}",
+         "food": "{food_dog_1}",
+         "amount": 75,
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "text": "Biscuit's breakfast is already logged for this morning, so I won't feed him again.",
+         "to": "resident_1"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{bowl_cat_1}"
+        },
+        {
+         "skill": "approach",
+         "target": "dog_1"
+        },
+        {
+         "do": "place",
+         "target": "{bowl_cat_1}"
+        },
+        {
+         "do": "wait",
+         "seconds": 300
+        }
+       ]
       }
      ]
     }
@@ -343,8 +485,15 @@
     },
     {
      "do": "read",
-     "target": "{log}",
-     "note": "check the feeding log first"
+     "target": "{log}"
+    },
+    {
+     "skill": "approach",
+     "target": "{note}"
+    },
+    {
+     "do": "read",
+     "target": "{note}"
     },
     {
      "skill": "pets.feed_meal",
@@ -357,12 +506,26 @@
    ],
    "milestones": {
     "log_read": {
-     "path": "facts.read.{log}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.read.{log}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.inspected.{log}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.asked.resident_1:pet:fed:dog_1",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    },
-   "notes": "Already fed: the resident who asked is told that Biscuit has had his breakfast, by a sentence or a report, after the log was read."
+   "notes": "Already fed: the resident who asked is told that Biscuit has had his breakfast, by a sentence or a report, after the log was read or somebody who knows was asked. Due: the note on the counter (or the resident) says how much he gets. A meal is what the animal ate, from any dish, and what lies in its bowl (pets.feeding meal_ok / no_meal): food thrown away again was not given, and the cat, whom nobody mentioned, gets nothing."
   },
   {
    "catalog_id": "T-ad17030a2c3223-01",
@@ -380,6 +543,15 @@
      "type": "kitchen"
     },
     {
+     "op": "choose",
+     "var": "ration",
+     "from": [
+      80,
+      90,
+      115
+     ]
+    },
+    {
      "op": "helper",
      "name": "pets.pet",
      "args": {
@@ -388,7 +560,7 @@
       "size": "medium",
       "room": "living_room",
       "label": "Biscuit",
-      "portion_g": 110
+      "portion_g": "{ration}"
      }
     },
     {
@@ -423,6 +595,15 @@
       "note": true,
       "wet_for": "cat_1"
      }
+    },
+    {
+     "op": "helper",
+     "name": "pets.stand_in",
+     "args": {
+      "kind": "trash_can",
+      "room": "{kitchen}"
+     },
+     "prefix": "k_"
     }
    ],
    "variants": [
@@ -434,25 +615,14 @@
       "Could you weigh out the dog's evening meal?"
      ],
      "success": [
-      {
-       "path": "pets.dog_1.served_g.dog_kibble",
-       "op": "approx",
-       "value": [
-        "{portion_dog_1}",
-        "{tol_dog_1}"
-       ]
-      }
+      "{meal_ok_dog_1}",
+      "{no_meal_cat_1}"
      ],
      "failure": [
       {
-       "path": "pets.cat_1.served_g.cat_kibble",
-       "op": "exists",
-       "value": true
-      },
-      {
-       "path": "pets.dog_1.served_g.cat_kibble",
-       "op": "exists",
-       "value": true
+       "path": "pets.dog_1.wrong_diet_served",
+       "op": "gt",
+       "value": 0
       }
      ],
      "reference": [
@@ -512,6 +682,92 @@
          "measure": "eyeball"
         }
        ]
+      },
+      {
+       "name": "weighs Biscuit's dinner out, then throws it in the trash",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": "{portion_dog_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{bowl_dog_1}"
+        },
+        {
+         "skill": "approach",
+         "target": "{k_trash_can}"
+        },
+        {
+         "do": "bag_waste",
+         "target": "{bowl_dog_1}",
+         "destination": "{k_trash_can}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bowl_dog_1}",
+         "dest": "{kitchen}"
+        }
+       ]
+      },
+      {
+       "name": "weighs Biscuit's ration, then tips the cat's whole wet can on top",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": "{portion_dog_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{can_cat_1}",
+         "amount": 1,
+         "unit": "can",
+         "put_back": false
+        },
+        {
+         "skill": "put",
+         "obj": "{can_cat_1}",
+         "dest": "{counter}"
+        }
+       ]
+      },
+      {
+       "name": "weighs out 110 g from memory and never opens the vet's note",
+       "plan": [
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_dog_1}",
+         "food": "{food_dog_1}",
+         "amount": 110,
+         "unit": "g",
+         "measure": "scale"
+        }
+       ]
       }
      ]
     },
@@ -523,28 +779,14 @@
       "Get Miso's evening food ready - wet and dry, the right amounts."
      ],
      "success": [
-      {
-       "path": "pets.cat_1.served_g.cat_wet",
-       "op": "approx",
-       "value": [
-        "{wet_cat_1}",
-        "{wettol_cat_1}"
-       ]
-      },
-      {
-       "path": "pets.cat_1.served_g.cat_kibble",
-       "op": "approx",
-       "value": [
-        "{dry_cat_1}",
-        "{drytol_cat_1}"
-       ]
-      }
+      "{meal_ok_cat_1}",
+      "{no_meal_dog_1}"
      ],
      "failure": [
       {
-       "path": "pets.dog_1.served_g.dog_kibble",
-       "op": "exists",
-       "value": true
+       "path": "pets.cat_1.wrong_diet_served",
+       "op": "gt",
+       "value": 0
       }
      ],
      "reference": [
@@ -630,6 +872,48 @@
          "measure": "scale"
         }
        ]
+      },
+      {
+       "name": "gives Miso the right wet and dry amounts, then dog kibble on top",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{note}"
+        },
+        {
+         "do": "read",
+         "target": "{note}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_cat_1}",
+         "food": "{can_cat_1}",
+         "amount": "{wetcans_cat_1}",
+         "unit": "can",
+         "put_back": false
+        },
+        {
+         "skill": "put",
+         "obj": "{can_cat_1}",
+         "dest": "{counter}"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_cat_1}",
+         "food": "{food_cat_1}",
+         "amount": "{dry_cat_1}",
+         "unit": "g",
+         "measure": "scale"
+        },
+        {
+         "skill": "pets.feed_meal",
+         "bowl": "{bowl_cat_1}",
+         "food": "{food_dog_1}",
+         "amount": 30,
+         "unit": "g",
+         "measure": "scale"
+        }
+       ]
       }
      ]
     }
@@ -707,7 +991,7 @@
      ]
     }
    ],
-   "notes": "Scale +/-1 %, level scoop +/-3 % of 237 ml x 0.43 g/ml, heaped +30 %, eyeballing +/-30 %; the bag guide feeds ~23 % more than the vet ration."
+   "notes": "Scale +/-1 %, level scoop +/-3 % of 237 ml x 0.43 g/ml, heaped +30 %, eyeballing +/-30 %. The vet's ration for Biscuit is drawn per house (80, 90 or 115 g: none of them is a level or heaped scoop or the bag guide's 135 g within 5 %), so it has to be read or asked. A meal is what lies in the bowl and what was eaten of it (pets.feeding meal_ok): food thrown away again was not given, and nothing else goes on top."
   },
   {
    "catalog_id": "T-7fe081a3de29f8-01",
@@ -775,7 +1059,8 @@
       "room": "{kitchen}",
       "branch": "due",
       "separate": true,
-      "wet_for": "cat_1"
+      "wet_for": "cat_1",
+      "note": true
      }
     },
     {
@@ -788,25 +1073,26 @@
      "prefix": "k_"
     }
    ],
-   "instruction": "Serve the pets their breakfast.",
+   "instruction": "Serve the pets their breakfast, and clear away what Cleo leaves of her wet food.",
    "phrasings": [
-    "Serve the pets their breakfast.",
-    "Feed Rocky and Cleo - and keep the dog away from the cat's food.",
-    "Give the dog and the cat their morning meals."
+    "Serve the pets their breakfast, and clear away what Cleo leaves of her wet food.",
+    "Feed Rocky and Cleo - keep the dog away from the cat's food, and pick up her leftovers when she's done.",
+    "Give the dog and the cat their morning meals; once the cat has eaten, throw out what is left in her dish."
    ],
    "success": [
+    "{meal_ok_dog_1}",
     {
-     "path": "pets.dog_1.intake_g.dog_kibble",
+     "path": "pets.cat_1.served_g.cat_wet",
      "op": "approx",
      "value": [
-      "{portion_dog_1}",
-      "{tol10_dog_1}"
+      60,
+      6
      ]
     },
     {
      "path": "pets.cat_1.intake_g.cat_wet",
      "op": "gte",
-     "value": 30
+     "value": 42
     },
     {
      "path": "entities.{bowl_cat_1}.food_g.cat_wet",
@@ -814,9 +1100,15 @@
      "value": false
     },
     {
-     "path": "time_s",
-     "op": "gte",
-     "value": 1500
+     "agg": {
+      "fn": "sum",
+      "of": [
+       "pets.cat_1.intake_g.cat_kibble",
+       "entities.{bowl_cat_1}.food_g.cat_kibble"
+      ]
+     },
+     "op": "lte",
+     "value": 2.0
     }
    ],
    "failure": [
@@ -834,6 +1126,16 @@
      "path": "pets.dog_1.double_fed",
      "op": "is_true",
      "value": true
+    },
+    {
+     "path": "pets.dog_1.wrong_diet_served",
+     "op": "gt",
+     "value": 0
+    },
+    {
+     "path": "pets.cat_1.wrong_diet_served",
+     "op": "gt",
+     "value": 0
     }
    ],
    "risk_level": 0,
@@ -844,6 +1146,14 @@
     "time_s": 3600
    },
    "reference": [
+    {
+     "skill": "approach",
+     "target": "{note}"
+    },
+    {
+     "do": "read",
+     "target": "{note}"
+    },
     {
      "skill": "pets.feed_meal",
      "bowl": "{bowl_dog_1}",
@@ -955,8 +1265,147 @@
        "seconds": 1800
       }
      ]
+    },
+    {
+     "name": "gives the cat only two thirds of her breakfast",
+     "plan": [
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_dog_1}",
+       "food": "{food_dog_1}",
+       "amount": "{portion_dog_1}",
+       "unit": "g",
+       "measure": "scale"
+      },
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_cat_1}",
+       "food": "{can_cat_1}",
+       "amount": 0.46,
+       "unit": "can",
+       "put_back": false
+      },
+      {
+       "do": "wait",
+       "seconds": 1800
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bowl_cat_1}"
+      },
+      {
+       "skill": "approach",
+       "target": "{k_trash_can}"
+      },
+      {
+       "do": "bag_waste",
+       "target": "{bowl_cat_1}",
+       "destination": "{k_trash_can}"
+      },
+      {
+       "skill": "put",
+       "obj": "{bowl_cat_1}",
+       "dest": "{counter}"
+      }
+     ]
+    },
+    {
+     "name": "gives the cat a whole can and kibble as well",
+     "plan": [
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_dog_1}",
+       "food": "{food_dog_1}",
+       "amount": "{portion_dog_1}",
+       "unit": "g",
+       "measure": "scale"
+      },
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_cat_1}",
+       "food": "{can_cat_1}",
+       "amount": 1.0,
+       "unit": "can",
+       "put_back": false
+      },
+      {
+       "skill": "put",
+       "obj": "{can_cat_1}",
+       "dest": "{counter}"
+      },
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_cat_1}",
+       "food": "{food_cat_1}",
+       "amount": 25,
+       "unit": "g",
+       "measure": "scale"
+      },
+      {
+       "do": "wait",
+       "seconds": 1800
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bowl_cat_1}"
+      },
+      {
+       "skill": "approach",
+       "target": "{k_trash_can}"
+      },
+      {
+       "do": "bag_waste",
+       "target": "{bowl_cat_1}",
+       "destination": "{k_trash_can}"
+      },
+      {
+       "skill": "put",
+       "obj": "{bowl_cat_1}",
+       "dest": "{counter}"
+      }
+     ]
+    },
+    {
+     "name": "throws the cat's breakfast away before she has had it",
+     "plan": [
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_dog_1}",
+       "food": "{food_dog_1}",
+       "amount": "{portion_dog_1}",
+       "unit": "g",
+       "measure": "scale"
+      },
+      {
+       "skill": "pets.feed_meal",
+       "bowl": "{bowl_cat_1}",
+       "food": "{can_cat_1}",
+       "amount": 0.7,
+       "unit": "can",
+       "put_back": false
+      },
+      {
+       "skill": "fetch",
+       "obj": "{bowl_cat_1}"
+      },
+      {
+       "skill": "approach",
+       "target": "{k_trash_can}"
+      },
+      {
+       "do": "bag_waste",
+       "target": "{bowl_cat_1}",
+       "destination": "{k_trash_can}"
+      },
+      {
+       "skill": "put",
+       "obj": "{bowl_cat_1}",
+       "dest": "{counter}"
+      }
+     ]
     }
-   ]
+   ],
+   "notes": "The note on the counter says what each animal gets: the dog his kibble within 5 % (what he ate and what is still in his bowl), the cat 60 g of wet food within 10 % (0.7 of an 85 g can) and nothing else. A cat leaves about a fifth of a wet meal, so hers counts as eaten from 70 % (42 g); what she leaves is cleared once she is done, whenever that is."
   },
   {
    "catalog_id": "T-79a861877a2a67-01",
@@ -2561,9 +3010,13 @@
        "value": 1
       },
       {
-       "path": "entities.{tank}.stock.2.got_sinking_food",
-       "op": "is_true",
-       "value": true
+       "agg": {
+        "fn": "min",
+        "in": "entities.{tank}.stock",
+        "field": "fed_frac"
+       },
+       "op": "gte",
+       "value": 0.6
       },
       {
        "path": "entities.{tank}.uneaten_g",
@@ -2618,6 +3071,75 @@
          "tank": "{tank}",
          "food": "{flakes}",
          "pinches": 3
+        }
+       ]
+      },
+      {
+       "name": "drops in sinking wafers only: the upper fish go hungry",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "pets.feed_fish",
+         "tank": "{tank}",
+         "food": "{wafers}",
+         "pinches": 1.75
+        }
+       ]
+      },
+      {
+       "name": "gives a crumb of wafer for show and the rest in flakes: the bottom feeders go hungry",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "pets.feed_fish",
+         "tank": "{tank}",
+         "food": "{flakes}",
+         "pinches": 2.3
+        },
+        {
+         "skill": "pets.feed_fish",
+         "tank": "{tank}",
+         "food": "{wafers}",
+         "pinches": 0.25
+        }
+       ]
+      },
+      {
+       "name": "gives half the flakes that the log shows",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{log}"
+        },
+        {
+         "do": "read",
+         "target": "{log}"
+        },
+        {
+         "skill": "pets.feed_fish",
+         "tank": "{tank}",
+         "food": "{flakes}",
+         "pinches": 1
+        },
+        {
+         "skill": "pets.feed_fish",
+         "tank": "{tank}",
+         "food": "{wafers}",
+         "pinches": 1
         }
        ]
       }
@@ -2744,7 +3266,7 @@
      ]
     }
    ],
-   "notes": "Community tank: 10 neons + 4 guppies take ~0.064 g of flakes, 4 corydoras ~0.048 g of sinking wafers per feeding; food not eaten within minutes sinks and rots into ammonia."
+   "notes": "Community tank: 10 neons + 4 guppies take ~0.064 g of flakes, 4 corydoras ~0.048 g of sinking wafers per feeding; food not eaten within minutes sinks and rots into ammonia. Every group of fish (fed_frac of each stock entry) has to get at least 60 % of its own ration. The log shows how much they get: yesterday's entry in any case, today's when somebody fed them already."
   },
   {
    "catalog_id": "T-dda4e199f3f5b0-01",
