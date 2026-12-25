@@ -22,6 +22,7 @@ from house_sim.tasks.setup import apply_setup
 
 load_domains()
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
+from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
 from house_sim.systems.outdoor_plants import hardening as H  # noqa: E402
 from house_sim.systems.outdoor_plants import lawn as L  # noqa: E402
 
@@ -1035,6 +1036,14 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(b["needs_water"], [b["p2"]])
         with self.assertRaises(SpecError):
             self.build({"room": "living_room", "plants": self.PLANTS, "needs_water": [9]})
+
+    def test_a_plant_keeps_its_name_and_its_own_water_when_not_drawn(self):
+        plants = [dict(self.PLANTS[0], var="ivy"), dict(self.PLANTS[2], var="jade", rwc=0.55)]
+        for order in (plants, plants[::-1]):
+            config, b = self.build({"room": "living_room", "plants": order, "needs_water": [order.index(plants[0])]})
+            self.assertEqual((b["needs_water"], b["skip"]), ([b["ivy"]], [b["jade"]]))
+            self.assertEqual(config["entities"][b["jade"]]["location"], b["jade_pot"])
+            self.assertAlmostEqual(P.container_rwc(config["entities"][b["jade_pot"]]), 0.55, places=2)
 
     def test_an_old_spec_is_untouched(self):
         a, _ = self.build({"room": "living_room", "plants": self.PLANTS})

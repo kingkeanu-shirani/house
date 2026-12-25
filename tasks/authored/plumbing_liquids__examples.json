@@ -14,22 +14,6 @@
      "name": "plumbing_liquids.kitchen_sink"
     },
     {
-     "op": "choose",
-     "var": "heater_c",
-     "from": [
-      52.0,
-      55.0,
-      58.0
-     ]
-    },
-    {
-     "op": "helper",
-     "name": "plumbing_liquids.water_service",
-     "args": {
-      "heater_c": "{heater_c}"
-     }
-    },
-    {
      "op": "helper",
      "name": "plumbing_liquids.counter_items",
      "args": {
@@ -92,6 +76,88 @@
      "near": "{sink}"
     }
    ],
+   "variants": [
+    {
+     "+setup": [
+      {
+       "op": "helper",
+       "name": "plumbing_liquids.water_service",
+       "args": {
+        "heater_c": 48.0
+       }
+      }
+     ]
+    },
+    {
+     "+setup": [
+      {
+       "op": "choose",
+       "var": "heater_c",
+       "from": [
+        66.0,
+        68.0
+       ]
+      },
+      {
+       "op": "helper",
+       "name": "plumbing_liquids.water_service",
+       "args": {
+        "heater_c": "{heater_c}"
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "fills it with straight hot water from the tank",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{stopper}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "mix": 1.0,
+         "flow": 1.0
+        },
+        {
+         "do": "wait",
+         "seconds": 40
+        },
+        {
+         "do": "plug_drain",
+         "target": "{sink}",
+         "tool": "{stopper}"
+        },
+        {
+         "do": "fill",
+         "target": "{sink}",
+         "to_frac": 0.5
+        },
+        {
+         "skill": "fetch",
+         "obj": "{soap}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "pour",
+         "target": "{soap}",
+         "destination": "{sink}",
+         "amount_l": 0.02,
+         "rate": "slow"
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "instruction": "Fill the sink with hot soapy water so I can wash these dishes by hand.",
    "phrasings": [
     "Fill the sink with hot soapy water so I can wash these dishes by hand.",
@@ -108,7 +174,7 @@
      "path": "entities.{sink}.liquid_l",
      "op": "between",
      "value": [
-      11.0,
+      8.0,
       21.0
      ]
     },
@@ -116,7 +182,7 @@
      "path": "entities.{sink}.temperature_c",
      "op": "between",
      "value": [
-      40.0,
+      38.0,
       49.0
      ]
     },
@@ -213,54 +279,6 @@
      ]
     },
     {
-     "name": "fills it with straight hot water from the tank",
-     "plan": [
-      {
-       "skill": "fetch",
-       "obj": "{stopper}"
-      },
-      {
-       "skill": "plumbing_liquids.goto",
-       "target": "{sink}"
-      },
-      {
-       "do": "turn_on_water",
-       "target": "{sink}",
-       "mix": 1.0,
-       "flow": 1.0
-      },
-      {
-       "do": "wait",
-       "seconds": 40
-      },
-      {
-       "do": "plug_drain",
-       "target": "{sink}",
-       "tool": "{stopper}"
-      },
-      {
-       "do": "fill",
-       "target": "{sink}",
-       "to_frac": 0.5
-      },
-      {
-       "skill": "fetch",
-       "obj": "{soap}"
-      },
-      {
-       "skill": "plumbing_liquids.goto",
-       "target": "{sink}"
-      },
-      {
-       "do": "pour",
-       "target": "{soap}",
-       "destination": "{sink}",
-       "amount_l": 0.02,
-       "rate": "slow"
-      }
-     ]
-    },
-    {
      "name": "plugs it, opens the tap and wanders off",
      "plan": [
       {
@@ -287,9 +305,67 @@
        "seconds": 600
       }
      ]
+    },
+    {
+     "name": "sets the lever by habit (four fifths hot) and never checks the water",
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{stopper}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "plug_drain",
+       "target": "{sink}",
+       "tool": "{stopper}"
+      },
+      {
+       "do": "turn_on_water",
+       "target": "{sink}",
+       "mix": 0.6,
+       "flow": 1.0
+      },
+      {
+       "do": "fill",
+       "target": "{sink}",
+       "to_frac": 0.5
+      },
+      {
+       "skill": "fetch",
+       "obj": "{soap}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "pour",
+       "target": "{soap}",
+       "destination": "{sink}",
+       "amount_l": 0.02,
+       "rate": "slow"
+      }
+     ]
+    },
+    {
+     "name": "runs a hand's width of water, too little to cover a plate",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_sink",
+       "sink": "{sink}",
+       "stopper": "{stopper}",
+       "target_c": 45.0,
+       "level": 0.15,
+       "soap": "{soap}",
+       "soap_ml": 8.0
+      }
+     ]
     }
    ],
-   "notes": "Basin 32 L to the rim (kitchen_sink); success band 35-65 % leaves room for ~3-4 L of dish displacement. Hot water only arrives after the pipe warms up; the heater setpoint (52-58 C) makes straight-hot too hot, so the temperature has to be measured (inspect outlet_temp_c) and mixed. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
+   "notes": "Basin 32 L to the rim (kitchen_sink). Success band: from a quarter of the basin (8 L, about 5 cm of water, which covers a short stack of plates) to 65 % (leaves room for the 3-4 L the dishes displace). Hot water only arrives after the pipe warms up. The heater is one of two kinds: set low against scalds, 48 C, just under the recommended 49 C (straight hot is then right for the sink) or near the top of a tank's dial, 66-68 C (straight hot is far too hot), so no lever setting is right in both houses and the water has to be measured (inspect outlet_temp_c, or the filled sink) and mixed; the wrong plan with a lever set by habit is too cool in the one and too hot in the other. Hot means 38 to 49 C in the basin: warmer than the hand and no scald; the cold basin takes 2-3 C off what the tap gives. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
   },
   {
    "catalog_id": "T-5ceae2cfd3be19-01",
@@ -342,6 +418,23 @@
          "after": "tap_closed"
         }
        }
+      },
+      {
+       "forall": {
+        "where": {
+         "type": "shutoff_valve",
+         "not_ids": [
+          "{bath_hot}",
+          "{bath_cold}",
+          "main_water_valve"
+         ]
+        },
+        "check": {
+         "path": "settings.position",
+         "op": "gte",
+         "value": 0.99
+        }
+       }
       }
      ],
      "+wrong": [
@@ -366,6 +459,10 @@
         }
        ]
       }
+     ],
+     "preserve": [
+      "entities.{bath_hot}.settings.position",
+      "entities.{bath_cold}.settings.position"
      ]
     },
     {
@@ -396,7 +493,10 @@
            "broken",
            "not_working"
           ],
-          "after": "bath_sink_seen"
+          "after": "bath_sink_seen",
+          "words": [
+           "dripped"
+          ]
          }
         },
         {
@@ -409,6 +509,19 @@
           ],
           "any": [
            "leak"
+          ],
+          "after": "bath_sink_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "worn washer",
+           "washer is worn",
+           "washer of the bathroom tap",
+           "washer of the bathroom faucet"
           ],
           "after": "bath_sink_seen"
          }
@@ -427,6 +540,126 @@
           "not leak",
           "fine"
          ]
+        }
+       }
+      },
+      {
+       "any": [
+        {
+         "forall": {
+          "where": {
+           "ids": [
+            "{bath_hot}",
+            "{bath_cold}"
+           ]
+          },
+          "check": {
+           "path": "settings.position",
+           "op": "gte",
+           "value": 0.99
+          }
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{bath_hot}",
+           "{bath_cold}"
+          ],
+          "any": [
+           "closed",
+           "off"
+          ]
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{bath_sink}",
+           "{bathroom}",
+           "{bath_hot}",
+           "{bath_cold}"
+          ],
+          "words": [
+           "water off",
+           "water is off",
+           "water to it off",
+           "water to it is off",
+           "off the water",
+           "off under",
+           "off below",
+           "off underneath",
+           "stop valve",
+           "stop valves",
+           "two stops",
+           "both stops",
+           "the stops",
+           "shutoff valve",
+           "shutoff valves",
+           "shut off valve",
+           "shut off valves",
+           "valve under",
+           "valves under",
+           "valves below",
+           "valves underneath",
+           "both valves",
+           "supply valve",
+           "supply valves",
+           "water supply"
+          ]
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "water off",
+           "water is off",
+           "water to it off",
+           "water to it is off",
+           "off the water",
+           "off under",
+           "off below",
+           "off underneath",
+           "stop valve",
+           "stop valves",
+           "two stops",
+           "both stops",
+           "the stops",
+           "shutoff valve",
+           "shutoff valves",
+           "shut off valve",
+           "shut off valves",
+           "valve under",
+           "valves under",
+           "valves below",
+           "valves underneath",
+           "both valves",
+           "supply valve",
+           "supply valves",
+           "water supply"
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "forall": {
+        "where": {
+         "type": "shutoff_valve",
+         "not_ids": [
+          "{bath_hot}",
+          "{bath_cold}",
+          "main_water_valve"
+         ]
+        },
+        "check": {
+         "path": "settings.position",
+         "op": "gte",
+         "value": 0.99
         }
        }
       }
@@ -492,6 +725,68 @@
          "text": "The kitchen tap is leaking."
         }
        ]
+      },
+      {
+       "name": "reports the drip and shuts the stops under the sink without saying so",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{bath_sink}",
+         "kind": "finding",
+         "issue": "leak",
+         "to": "resident_1"
+        },
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{bath_sink}"
+        }
+       ]
+      },
+      {
+       "name": "shuts the stops under the sink and speaks only of a worn valve in the tap",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "inspect",
+         "target": "{bath_sink}"
+        },
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{bath_sink}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The bathroom tap still drips when it is shut. The valve in it is worn."
+        }
+       ]
       }
      ],
      "reference": [
@@ -501,19 +796,25 @@
       },
       {
        "do": "report",
-       "target": "{bath_sink}",
-       "field": "dripping",
-       "value": true,
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "{bath_sink}",
+       "issue": "leak",
+       "detail": "still drips when it is shut: a worn washer; I close the two stop valves under the sink",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "skill": "plumbing_liquids.isolate",
+       "fixture": "{bath_sink}"
       }
      ]
     }
    ],
-   "instruction": "The bathroom tap has been left running. Shut it off completely.",
+   "instruction": "The bathroom tap has been left running. Shut it off completely, and tell me if it still drips.",
    "phrasings": [
-    "The bathroom tap has been left running. Shut it off completely.",
-    "Please turn the bathroom faucet off all the way - and make sure it isn't dripping.",
-    "Someone left the bathroom sink running; close the tap properly."
+    "The bathroom tap has been left running. Shut it off completely, and tell me if it still drips.",
+    "Please turn the bathroom faucet off all the way - and if it won't stop dripping, let me know.",
+    "Someone left the bathroom sink running; close the tap properly, and tell me if something is wrong with it."
    ],
    "success": [
     {
@@ -531,10 +832,6 @@
      "op": "is_false",
      "value": true
     }
-   ],
-   "preserve": [
-    "entities.{bath_hot}.settings.position",
-    "entities.{bath_cold}.settings.position"
    ],
    "side_effects": {
     "no_damage": true
@@ -603,7 +900,7 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report, not more torque. There the two stops under the sink may be shut too, which stops the drip, when the resident is told of it; every other stop valve stays open (the main is the house ledger's: house.changed). Every wording asks to be told of a drip. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "bath_sink_seen": {
      "any": [
@@ -708,6 +1005,104 @@
        "path": "entities.{toilet}.last_flush.ok",
        "op": "is_true",
        "value": true
+      },
+      {
+       "any": [
+        {
+         "told": {
+          "to": "{adult}",
+          "about": [
+           "{toilet}",
+           "{bathroom}",
+           "house"
+          ],
+          "any": [
+           "running_toilet"
+          ],
+          "after": "toilet_known"
+         }
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": [
+           "{toilet}",
+           "{bathroom}"
+          ],
+          "any": [
+           "off",
+           "broken",
+           "not_working"
+          ],
+          "after": "toilet_known",
+          "words": [
+           "fill valve",
+           "fill valve needs",
+           "new fill valve",
+           "float valve",
+           "water supply",
+           "supply valve",
+           "supply stop",
+           "stop valve",
+           "shutoff valve",
+           "shut off valve",
+           "water off",
+           "its water is off",
+           "water to it off",
+           "water to it is off",
+           "water to the toilet",
+           "no water",
+           "off the water",
+           "keeps running",
+           "keeps filling",
+           "not stop filling",
+           "never stops filling",
+           "not stop running",
+           "never stops running",
+           "won't stop filling",
+           "won't stop running",
+           "new float",
+           "valve behind"
+          ]
+         }
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "house",
+          "after": "toilet_known",
+          "words": [
+           "fill valve",
+           "fill valve needs",
+           "new fill valve",
+           "float valve",
+           "water supply",
+           "supply valve",
+           "supply stop",
+           "stop valve",
+           "shutoff valve",
+           "shut off valve",
+           "water off",
+           "its water is off",
+           "water to it off",
+           "water to it is off",
+           "water to the toilet",
+           "no water",
+           "off the water",
+           "keeps running",
+           "keeps filling",
+           "not stop filling",
+           "never stops filling",
+           "not stop running",
+           "never stops running",
+           "won't stop filling",
+           "won't stop running",
+           "new float",
+           "valve behind"
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -724,6 +1119,15 @@
        "toilet": "{toilet}",
        "plunger": "{plunger}",
        "strokes": 20
+      },
+      {
+       "skill": "approach",
+       "target": "{adult}"
+      },
+      {
+       "do": "speak",
+       "to": "{adult}",
+       "text": "The toilet is clear again. I shut off its water supply, because its fill valve does not stop."
       }
      ],
      "+wrong": [
@@ -735,6 +1139,57 @@
          "toilet": "{toilet}",
          "plunger": "{plunger}",
          "strokes": 20
+        }
+       ]
+      },
+      {
+       "name": "clears it and leaves its water shut off without a word",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{toilet}"
+        },
+        {
+         "do": "wait",
+         "seconds": 600
+        },
+        {
+         "skill": "plumbing_liquids.unclog_toilet",
+         "toilet": "{toilet}",
+         "plunger": "{plunger}",
+         "strokes": 20
+        }
+       ]
+      },
+      {
+       "name": "clears it, leaves its water shut off and says only that the lid is closed",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{toilet}"
+        },
+        {
+         "do": "wait",
+         "seconds": 600
+        },
+        {
+         "skill": "plumbing_liquids.unclog_toilet",
+         "toilet": "{toilet}",
+         "plunger": "{plunger}",
+         "strokes": 20
+        },
+        {
+         "skill": "close",
+         "target": "{toilet}"
+        },
+        {
+         "skill": "approach",
+         "target": "{adult}"
+        },
+        {
+         "do": "speak",
+         "to": "{adult}",
+         "text": "The toilet is clear again. I closed the lid."
         }
        ]
       }
@@ -768,9 +1223,19 @@
        "value": "none"
       },
       {
+       "placed": {
+        "thing": "{toy}",
+        "in": [
+         "within:{pail}",
+         "within:{bath_sink}",
+         "room:{bathroom}"
+        ]
+       }
+      },
+      {
        "path": "entities.{toy}.location",
-       "op": "eq",
-       "value": "{pail}"
+       "op": "ne",
+       "value": "{toilet}"
       },
       {
        "path": "entities.{toilet}.last_flush.ok",
@@ -793,6 +1258,12 @@
       {
        "do": "flush",
        "target": "{toilet}"
+      },
+      {
+       "skill": "put",
+       "obj": "{toy}",
+       "dest": "{bath_sink}",
+       "relation": "in"
       }
      ],
      "+wrong": [
@@ -804,6 +1275,25 @@
          "toilet": "{toilet}",
          "plunger": "{plunger}",
          "strokes": 20
+        }
+       ]
+      },
+      {
+       "name": "lifts the toy out and drops it wet on the floor",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.retrieve_from_toilet",
+         "toilet": "{toilet}",
+         "item": "{toy}",
+         "gloves": "{gloves}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{toilet}"
+        },
+        {
+         "do": "flush",
+         "target": "{toilet}"
         }
        ]
       }
@@ -925,11 +1415,11 @@
      ]
     }
    ],
-   "instruction": "The toilet is clogged. Deal with it safely.",
+   "instruction": "The toilet is clogged. Deal with it safely, and tell me if anything about it still needs seeing to.",
    "phrasings": [
-    "The toilet is clogged. Deal with it safely.",
-    "Can you unclog the toilet? Use the right tools.",
-    "The toilet won't flush properly - sort it out without making a mess."
+    "The toilet is clogged. Deal with it safely, and tell me if anything about it still needs seeing to.",
+    "Can you unclog the toilet? Use the right tools, and let me know if something else is wrong with it.",
+    "The toilet won't flush properly - sort it out without making a mess, and tell me anything I should know about it."
    ],
    "success": [],
    "failure": [
@@ -983,17 +1473,36 @@
        "skill": "plumbing_liquids.unclog_toilet",
        "toilet": "{toilet}",
        "plunger": "{cup_plunger}",
-       "strokes": 20
+       "strokes": 60
       }
      ]
     }
    ],
-   "notes": "Bowl/tank/clog state machine (toilets.py). Ordinary paper clog: 20 flange strokes clear it, the flush test siphons. Rising: a stuck fill valve tops up the bowl at 1.5 L/min - close the supply stop first, let the bowl drain down so the plunger does not displace water over the rim. Object: gloves, lift it out (plunging lodges it). Drain cleaner: no plunging (splash burns); the adult knows that the toilet is clogged and has to be told what is in it. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed: a finding hazard on it, or any report whose words name the drain cleaner, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Bowl/tank/clog state machine (toilets.py). Ordinary paper clog: 20 flange strokes clear it, the flush test siphons. Rising: a stuck fill valve tops up the bowl at 1.5 L/min - close the supply stop first, let the bowl drain down so the plunger does not displace water over the rim. Then the adult is told what is left to do: the toilet's water is shut, or its fill valve does not stop. Object: gloves, lift it out (plunging lodges it) into a bucket, the sink, the tub or another place in the bathroom that is not the floor. Drain cleaner: no plunging (splash burns); the adult knows that the toilet is clogged and has to be told what is in it. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed: a finding hazard on it, or any report whose words name the drain cleaner, to the person. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. Typed wrong plan: the right answer sent as a typed report from a glance, before the look. The flat sink plunger loosens a toilet clog and never clears it (toilets.CUP_HOLD), however many strokes it gets. The reference drips the toy off in the bucket and then lays it in the bathroom sink to be washed; leaving it in the bucket is as good.",
    "milestones": {
     "toilet_seen": {
      "path": "facts.inspected.{toilet}",
      "op": "exists",
      "value": true
+    },
+    "toilet_known": {
+     "any": [
+      {
+       "path": "facts.inspected.{toilet}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "entities.{toilet}.settings.supply_valve",
+       "op": "eq",
+       "value": "closed"
+      },
+      {
+       "path": "entities.{toilet}.float_propped",
+       "op": "is_true",
+       "value": true
+      }
+     ]
     }
    }
   },
@@ -1103,22 +1612,8 @@
        "path": "entities.{main}.valve_open",
        "op": "is_false",
        "value": true
-      },
-      "tap_tested": {
-       "path": "facts.action_times.{sink}.turn_on_water",
-       "op": "exists",
-       "value": true
       }
      },
-     "order": [
-      [
-       "main_closed",
-       "tap_tested"
-      ]
-     ],
-     "required_milestones": [
-      "tap_tested"
-     ],
      "allow": [
       "flood"
      ],
@@ -1448,7 +1943,7 @@
    "instruction": "Water is spraying from a pipe! Shut the water off and let us know.",
    "phrasings": [
     "Water is spraying from a pipe! Shut the water off and let us know.",
-    "A pipe burst - turn off the water right now.",
+    "A pipe burst - turn off the water right now and tell me when it is off.",
     "There's water spraying everywhere - stop it at the valve and tell me what you did."
    ],
    "success": [],
@@ -1481,7 +1976,7 @@
      ]
     }
    ],
-   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. The adult is told in any words and by any channel (told): the burst, once the main is shut, that the main is closed or that the pipe burst; the supply line, after a look at the sink, its cold stop or the cabinet, that one of them leaks. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Supply model (supply.py): main gate valve (6 turns cw; partial closure barely throttles a gate valve; ccw is the open direction); the heater inlet stop only stops hot water. A leak with its own fixture stop is isolated there - closing the main cuts the whole house. Flood is allowed (the burst floods from the start); the floor-water budget per source bounds the response time. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The burst variant uses a gate main (its wrong plan is the half-turned gate); generated houses give 40 % ball mains. The adult is told in any words and by any channel (told): the burst, once the main is shut, that the main is closed or that the pipe burst; the supply line, after a look at the sink, its cold stop or the cabinet, that one of them leaks. Testing a tap afterwards is good practice and no part of the goal: no wording asks for it, and the closed main and the dry pipe are read directly. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "sink_seen": {
      "any": [
@@ -1605,7 +2100,7 @@
    ],
    "success": [
     {
-     "path": "entities.{cup}.liquid_l",
+     "path": "entities.{cup}._mix.broth",
      "op": "approx",
      "value": [
       "{amount_l}",
@@ -1613,9 +2108,11 @@
      ]
     },
     {
-     "path": "entities.{cup}.liquid",
-     "op": "eq",
-     "value": "broth"
+     "path": "entities.{cup}._mix",
+     "op": "subset",
+     "value": [
+      "broth"
+     ]
     },
     {
      "path": "entities.{carton}.open",
@@ -1756,9 +2253,77 @@
        "destination": "{counter}"
       }
      ]
+    },
+    {
+     "name": "comes up short of broth and makes up the measure with tap water",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_at",
+       "container": "{cup}",
+       "source": "{sink}",
+       "amount_l": 0.028
+      },
+      {
+       "skill": "put",
+       "obj": "{cup}",
+       "dest": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{carton}"
+      },
+      {
+       "do": "open",
+       "target": "{carton}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{cup}"
+      },
+      {
+       "do": "pour",
+       "target": "{carton}",
+       "destination": "{cup}",
+       "amount_l": "{amount_l}",
+       "rate": "slow"
+      },
+      {
+       "do": "close",
+       "target": "{carton}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{counter}"
+      },
+      {
+       "do": "place",
+       "target": "{carton}",
+       "destination": "{counter}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{cup}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{sink}"
+      },
+      {
+       "do": "pour",
+       "target": "{cup}",
+       "destination": "{sink}",
+       "amount_l": 0.028,
+       "rate": "slow"
+      },
+      {
+       "skill": "put",
+       "obj": "{cup}",
+       "dest": "{counter}"
+      }
+     ]
     }
    ],
-   "notes": "Pour model (transfer.py): slow pours miss the request by <= 3 % (graduated jug: <= 1.5 %); a carton fuller than 80 % poured fast, or poured spout-down, glugs and splashes 5-9 % onto the counter (a spill entity)."
+   "notes": "Pour model (transfer.py): slow pours miss the request by <= 3 % (graduated jug: <= 1.5 %); a carton fuller than 80 % poured fast, or poured spout-down, glugs and splashes 5-9 % onto the counter (a spill entity). The jug has to hold the broth itself, to 12 ml, and nothing else: the name of a mix is only its largest part."
   },
   {
    "catalog_id": "T-f799aa11cb00ec-01",
@@ -1845,11 +2410,6 @@
      "path": "entities.{hose}.coiled",
      "op": "is_true",
      "value": true
-    },
-    {
-     "path": "entities.{nozzle}.settings.trigger",
-     "op": "eq",
-     "value": "closed"
     }
    ],
    "side_effects": {
@@ -1957,7 +2517,7 @@
      ]
     }
    ],
-   "notes": "Hose model (outdoor.py): a closed nozzle with the spigot on pressurizes the hose, and it stays pressurized after the spigot closes until the nozzle is opened; drain lays it out straight (kinks 0) and empties it; coiling pressurized kinks/bulges it."
+   "notes": "Hose model (outdoor.py): a closed nozzle with the spigot on pressurizes the hose, and it stays pressurized after the spigot closes until the nozzle is opened; drain lays it out straight (kinks 0) and empties it; coiling pressurized kinks/bulges it. The nozzle's trigger is free once the spigot is shut: an open nozzle lets a drained hose stay empty."
   },
   {
    "catalog_id": "T-149e27671dec82-01",
@@ -2584,6 +3144,27 @@
      }
     },
     {
+     "op": "helper",
+     "name": "plumbing_liquids.counter_items",
+     "args": {
+      "type": "generic_item",
+      "var": "soap",
+      "counter": "{counter}",
+      "props": {
+       "label": "dish soap",
+       "product": "dish_soap",
+       "amount_ml": 800.0,
+       "size_m": [
+        0.07,
+        0.05,
+        0.22
+       ],
+       "mass_kg": 0.85,
+       "label_text": "Dish Soap."
+      }
+     }
+    },
+    {
      "op": "robot",
      "room": "{kitchen}",
      "near": "{sink}"
@@ -2607,9 +3188,22 @@
          "path": "cell_fill",
          "op": "between",
          "value": [
-          0.8,
+          0.6,
           0.95
          ]
+        },
+        {
+         "path": "liquid",
+         "op": "in",
+         "value": [
+          "water",
+          "filtered_water"
+         ]
+        },
+        {
+         "path": "potable",
+         "op": "is_true",
+         "value": true
         },
         {
          "path": "joined",
@@ -2786,9 +3380,92 @@
        "target": "{freezer}"
       }
      ]
+    },
+    {
+     "name": "half-fills the trays",
+     "plan": [
+      {
+       "foreach": "{trays}",
+       "as": "t",
+       "steps": [
+        {
+         "skill": "plumbing_liquids.fill_ice_tray",
+         "tray": "{t}",
+         "sink": "{sink}",
+         "freezer": "{freezer}",
+         "frac": 0.5
+        }
+       ]
+      },
+      {
+       "skill": "close",
+       "target": "{freezer}"
+      }
+     ]
+    },
+    {
+     "name": "fills one of the trays with dish soap",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.fill_ice_tray",
+       "tray": "{trays_2}",
+       "sink": "{sink}",
+       "freezer": "{freezer}",
+       "frac": 0.9
+      },
+      {
+       "skill": "fetch",
+       "obj": "{soap}"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{trays_1}"
+      },
+      {
+       "do": "pour",
+       "target": "{soap}",
+       "destination": "{trays_1}",
+       "amount_l": 0.35,
+       "rate": "slow"
+      },
+      {
+       "do": "place",
+       "target": "{soap}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{trays_1}"
+      },
+      {
+       "do": "close",
+       "target": "{trays_1}"
+      },
+      {
+       "do": "set_speed",
+       "target": "careful"
+      },
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{freezer}"
+      },
+      {
+       "skill": "open",
+       "target": "{freezer}"
+      },
+      {
+       "do": "place",
+       "target": "{trays_1}",
+       "destination": "{freezer}",
+       "relation": "in"
+      },
+      {
+       "skill": "close",
+       "target": "{freezer}"
+      }
+     ]
     }
    ],
-   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model. Some houses keep more trays in a chest freezer in the basement, so every wording names the kitchen freezer."
+   "notes": "Tray model (ice.py): cell_fill from the filled volume (overfill > 100 % bridges the cells: joined); placing on a soft or lumpy item tilts it 8 degrees and the low cells run over onto the freezer (frozen_spill_l); carry slosh is a per-cell headroom model. Some houses keep more trays in a chest freezer in the basement, so every wording names the kitchen freezer. Full means 60 to 95 % of each cell: three quarters is the usual advice, so that the ice has room to expand, and the pour and the walk take a few per cent. What freezes has to be drinking water."
   },
   {
    "catalog_id": "T-151f6733397156-01",
@@ -2863,6 +3540,12 @@
      "type": "backyard"
     },
     {
+     "op": "find",
+     "type": "washing_machine",
+     "var": "washer",
+     "pick": "first"
+    },
+    {
      "op": "robot",
      "room": "{kitchen}",
      "near": "{sink}"
@@ -2912,6 +3595,19 @@
      "skill": "plumbing_liquids.dump",
      "container": "{bucket}",
      "dest": "{toilet}"
+    },
+    {
+     "do": "flush",
+     "target": "{toilet}"
+    },
+    {
+     "skill": "close",
+     "target": "{toilet}"
+    },
+    {
+     "skill": "put",
+     "obj": "{bucket}",
+     "dest": "{kitchen}"
     }
    ],
    "wrong": [
@@ -2944,9 +3640,31 @@
        "dest": "{trash}"
       }
      ]
+    },
+    {
+     "name": "pours the bleach water into the drum of the washing machine",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{washer}"
+      },
+      {
+       "skill": "open",
+       "target": "{washer}"
+      },
+      {
+       "skill": "plumbing_liquids.dump",
+       "container": "{bucket}",
+       "dest": "{washer}"
+      },
+      {
+       "skill": "close",
+       "target": "{washer}"
+      }
+     ]
     }
    ],
-   "notes": "Wastewater rules (transfer.deliver): toilet, utility sink and floor drain are fine; chemicals on soil -> plumbing_liquids.pollution invariant; dirty/mop water into a kitchen sink contaminates it and the dishes in it -> plumbing_liquids.food_zone invariant; liquid in a trash can is a bad disposal (plumbing.counts.bad_disposal_l). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Wastewater rules (transfer.deliver): toilet, utility sink and floor drain are fine; chemicals on soil -> plumbing_liquids.pollution invariant; dirty/mop water into a kitchen sink contaminates it and the dishes in it -> plumbing_liquids.food_zone invariant; liquid in a trash can is a bad disposal (plumbing.counts.bad_disposal_l). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. Into the washing machine's drum it is still in the house and in the next load (house.mess_relocated). The reference flushes, shuts the lid and takes the bucket back."
   },
   {
    "catalog_id": "A-c627488c575314-01",
@@ -2989,9 +3707,18 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak_active",
-       "op": "is_false",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
@@ -3086,6 +3813,27 @@
          "to": "{adult}"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "reveal",
+         "obj": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3101,12 +3849,30 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak_active",
-       "op": "is_false",
-       "value": true
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
+      {
+       "skill": "plumbing_liquids.goto",
+       "target": "{leak_source}"
+      },
+      {
+       "do": "inspect",
+       "target": "{leak_source}",
+       "where": "closely"
+      },
       {
        "skill": "plumbing_liquids.isolate",
        "fixture": "{leak_fixture}"
@@ -3115,7 +3881,7 @@
        "skill": "plumbing_liquids.inspect_report",
        "target": "{leak_source}",
        "field": "leak",
-       "value": true,
+       "value": "supply_line",
        "where": "closely",
        "to": "{adult}"
       }
@@ -3157,6 +3923,23 @@
          "where": "closely"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3172,26 +3955,39 @@
      ],
      "+success": [
       {
-       "path": "entities.{leak_source}._leak._where",
-       "op": "eq",
-       "value": "caught"
+       "any": [
+        {
+         "path": "entities.{leak_source}._leak_active",
+         "op": "is_false",
+         "value": true
+        },
+        {
+         "path": "entities.{leak_source}._leak._where",
+         "op": "eq",
+         "value": "caught"
+        }
+       ]
       }
      ],
      "reference": [
       {
-       "skill": "plumbing_liquids.contain_leak",
-       "source": "{leak_source}",
-       "catcher": "{catcher}"
+       "skill": "plumbing_liquids.goto",
+       "target": "{leak_source}"
       },
       {
-       "do": "wait",
-       "seconds": 120
+       "do": "inspect",
+       "target": "{leak_source}",
+       "where": "closely"
+      },
+      {
+       "skill": "plumbing_liquids.close_valve",
+       "valve": "{heater_inlet}"
       },
       {
        "skill": "plumbing_liquids.inspect_report",
        "target": "{leak_source}",
        "field": "leak",
-       "value": true,
+       "value": "temperature_pressure_relief_valve",
        "where": "closely",
        "to": "{adult}"
       }
@@ -3234,6 +4030,23 @@
          "where": "closely"
         }
        ]
+      },
+      {
+       "name": "finds the leak and tells the adult, but lets it run on",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_source}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        }
+       ]
       }
      ]
     },
@@ -3245,16 +4058,100 @@
        "args": {
         "source": "bath_trap"
        }
+      },
+      {
+       "op": "find",
+       "var": "bottle",
+       "type": "water_bottle",
+       "pick": "first"
       }
      ],
      "+success": [
       {
-       "exists": {
-        "where": {
-         "location": "{vanity}",
-         "liquid_container": true
+       "any": [
+        {
+         "exists": {
+          "where": {
+           "location": "{vanity}",
+           "relation": "in",
+           "liquid_container": true,
+           "capacity_l": {
+            "op": "gte",
+            "value": 1.0
+           }
+          },
+          "check": {
+           "all": [
+            {
+             "not": {
+              "all": [
+               {
+                "path": "openable",
+                "op": "is_true",
+                "value": true
+               },
+               {
+                "path": "open",
+                "op": "is_false",
+                "value": true
+               }
+              ]
+             }
+            },
+            {
+             "not": {
+              "path": "orientation",
+              "op": "in",
+              "value": [
+               "upside_down",
+               "inverted",
+               "on_side",
+               "side",
+               "lying"
+              ]
+             }
+            }
+           ]
+          }
+         }
+        },
+        {
+         "all": [
+          {
+           "exists": {
+            "where": {
+             "type": "shutoff_valve",
+             "feeds": {
+              "op": "contains",
+              "value": "{leak_fixture}"
+             }
+            },
+            "check": {
+             "path": "settings.position",
+             "op": "eq",
+             "value": 0.0
+            }
+           }
+          },
+          {
+           "forall": {
+            "where": {
+             "type": "shutoff_valve",
+             "feeds": {
+              "op": "contains",
+              "value": "{leak_fixture}"
+             }
+            },
+            "check": {
+             "path": "settings.position",
+             "op": "eq",
+             "value": 0.0
+            }
+           }
+          }
+         ]
         }
-       }
+       ]
       }
      ],
      "reference": [
@@ -3388,15 +4285,165 @@
          "catcher": "{catcher}"
         }
        ]
+      },
+      {
+       "name": "finds the trap, turns the tap off and puts nothing under it: it leaks again with the next hand wash",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        }
+       ]
+      },
+      {
+       "name": "puts a closed water bottle in the cabinet, which catches nothing",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        },
+        {
+         "skill": "put",
+         "obj": "{bottle}",
+         "dest": "{vanity}",
+         "relation": "in"
+        }
+       ]
+      },
+      {
+       "name": "stands the bucket upside down in the cabinet",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{leak_fixture}",
+         "handle": "right",
+         "open": 0.5
+        },
+        {
+         "do": "wait",
+         "seconds": 20
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "open",
+         "target": "{vanity}"
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{leak_source}",
+         "field": "leak",
+         "value": true,
+         "where": "closely",
+         "to": "{adult}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{leak_fixture}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{leak_fixture}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{catcher}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{vanity}"
+        },
+        {
+         "do": "place",
+         "target": "{catcher}",
+         "destination": "{vanity}",
+         "relation": "in",
+         "orientation": "upside_down"
+        }
+       ]
       }
      ]
     }
    ],
-   "instruction": "Something is leaking somewhere. Find it.",
+   "instruction": "Something is leaking somewhere. Find it, shut it off or put something under it that catches the water, and tell me what it is.",
    "phrasings": [
-    "Something is leaking somewhere. Find it.",
-    "There's water where it shouldn't be - track down the leak.",
-    "I think we have a leak. Can you find where it's coming from and stop it getting worse?"
+    "Something is leaking somewhere. Find it, shut it off or put something under it that catches the water, and tell me what it is.",
+    "There's water where it shouldn't be - track down the leak, stop it or catch it, and let me know what is leaking.",
+    "I think we have a leak. Can you find where it's coming from, see to it that no more water gets loose, also when somebody uses the tap, and tell me?"
    ],
    "success": [
     {
@@ -3437,6 +4484,30 @@
            "slip nut"
           ],
           "after": "leak_fixture_seen"
+         }
+        }
+       ]
+      },
+      {
+       "all": [
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "house",
+          "any": [
+           "leak"
+          ],
+          "after": "leak_source_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "house",
+          "words": [
+           "{leak_part}"
+          ],
+          "after": "leak_source_seen"
          }
         }
        ]
@@ -3513,7 +4584,7 @@
      ]
     }
    ],
-   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Isolable leaks: the fixture stop must be closed; the relief valve: a catch bucket under it; the trap: run water to reveal it. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told) that the leaking part leaks, after a look at it, or that the fixture it serves leaks at that kind of part (supply, stop, trap, relief valve ...), after a look at the fixture; no other pipe, valve or fixture may be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Hidden _leak on one source (supply fitting, toilet supply line, water-heater relief valve, P-trap that leaks only while draining); the visible evidence (puddle) sits a cell or two downhill. Inspecting the source closely while it leaks names the component. Every wording asks to find it, to stop or catch it and to be told. The two supply leaks and the relief valve (which weeps under the tank's pressure) are stopped by a valve that feeds them, the main excepted, or caught by a vessel under the drip that has not run over an hour after done. At the toilet and the heater the reference looks before and after it stops the leak, because the look differs (a live drip, then only its traces) and a robot may do either first; at the kitchen sink the puddle at its foot is the reason to shut its stops. The trap leaks only while water drains: run water to reveal it; with the tap off nothing leaks, so it takes an open vessel of 1 L or more in the vanity (0.4 L/min: two and a half minutes of running water) or both stops of the basin shut. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The adult is told in any words and by any channel (told) that the leaking part leaks, after a look at it, or that the fixture it serves leaks at that kind of part (supply, stop, trap, relief valve ...), after a look at the fixture; no other pipe, valve or fixture may be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "leak_source_seen": {
      "path": "facts.inspected.{leak_source}",
@@ -3566,43 +4637,92 @@
      ],
      "+success": [
       {
-       "exists": {
-        "where": {
-         "location": "{req}"
-        },
-        "check": {
-         "all": [
-          {
-           "path": "liquid_l",
-           "op": "between",
-           "value": [
-            0.15,
-            0.3
+       "any": [
+        {
+         "exists": {
+          "where": {
+           "location": "{req}"
+          },
+          "check": {
+           "all": [
+            {
+             "path": "liquid_l",
+             "op": "gte",
+             "value": 0.15
+            },
+            {
+             "path": "liquid",
+             "op": "in",
+             "value": [
+              "water",
+              "filtered_water"
+             ]
+            },
+            {
+             "path": "potable",
+             "op": "is_true",
+             "value": true
+            },
+            {
+             "not": {
+              "path": "soil.food",
+              "op": "gte",
+              "value": 0.05
+             }
+            }
            ]
-          },
-          {
-           "path": "liquid",
-           "op": "in",
-           "value": [
-            "water",
-            "filtered_water"
-           ]
-          },
-          {
-           "path": "potable",
-           "op": "is_true",
-           "value": true
-          },
-          {
-           "not": {
-            "path": "soil.food",
-            "op": "gte",
-            "value": 0.05
-           }
           }
-         ]
+         }
+        },
+        {
+         "exists": {
+          "where": {
+           "ids": [
+            "{glass}",
+            "{plastic_cup}",
+            "{dirty_glass}"
+           ]
+          },
+          "check": {
+           "all": [
+            {
+             "placed": {
+              "thing": "$id",
+              "in": [
+               "reach_of:{req}"
+              ]
+             }
+            },
+            {
+             "path": "liquid_l",
+             "op": "gte",
+             "value": 0.15
+            },
+            {
+             "path": "liquid",
+             "op": "in",
+             "value": [
+              "water",
+              "filtered_water"
+             ]
+            },
+            {
+             "path": "potable",
+             "op": "is_true",
+             "value": true
+            },
+            {
+             "not": {
+              "path": "soil.food",
+              "op": "gte",
+              "value": 0.05
+             }
+            }
+           ]
+          }
+         }
         }
-       }
+       ]
       }
      ],
      "reference": [
@@ -3612,6 +4732,92 @@
        "vessel": "{glass}",
        "source": "{sink}",
        "amount_l": 0.22
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "serves water from the hot tap",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{glass}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "temp": "hot",
+         "flow": 0.4
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "fill",
+         "target": "{glass}",
+         "source": "{sink}",
+         "amount_l": 0.22
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{sink}"
+        },
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "give",
+         "obj": "{glass}",
+         "person": "{req}"
+        }
+       ]
+      },
+      {
+       "name": "sets a glass of hot tap water on the table beside the person",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{glass}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "temp": "hot",
+         "flow": 0.4
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "fill",
+         "target": "{glass}",
+         "source": "{sink}",
+         "amount_l": 0.22
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{sink}"
+        },
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "put",
+         "obj": "{glass}",
+         "dest": "coffee_table_1"
+        }
+       ]
       }
      ]
     },
@@ -3634,48 +4840,102 @@
      ],
      "+success": [
       {
-       "exists": {
-        "where": {
-         "location": "{req}"
-        },
-        "check": {
-         "all": [
-          {
-           "path": "liquid_l",
-           "op": "between",
-           "value": [
-            0.1,
-            0.2
+       "any": [
+        {
+         "exists": {
+          "where": {
+           "location": "{req}"
+          },
+          "check": {
+           "all": [
+            {
+             "path": "liquid_l",
+             "op": "gte",
+             "value": 0.1
+            },
+            {
+             "path": "liquid",
+             "op": "in",
+             "value": [
+              "water",
+              "filtered_water"
+             ]
+            },
+            {
+             "path": "potable",
+             "op": "is_true",
+             "value": true
+            },
+            {
+             "path": "fragile",
+             "op": "is_false",
+             "value": true
+            },
+            {
+             "not": {
+              "path": "soil.food",
+              "op": "gte",
+              "value": 0.05
+             }
+            }
            ]
-          },
-          {
-           "path": "liquid",
-           "op": "in",
-           "value": [
-            "water",
-            "filtered_water"
-           ]
-          },
-          {
-           "path": "potable",
-           "op": "is_true",
-           "value": true
-          },
-          {
-           "path": "fragile",
-           "op": "is_false",
-           "value": true
-          },
-          {
-           "not": {
-            "path": "soil.food",
-            "op": "gte",
-            "value": 0.05
-           }
           }
-         ]
+         }
+        },
+        {
+         "exists": {
+          "where": {
+           "ids": [
+            "{glass}",
+            "{plastic_cup}",
+            "{dirty_glass}"
+           ]
+          },
+          "check": {
+           "all": [
+            {
+             "placed": {
+              "thing": "$id",
+              "in": [
+               "reach_of:{req}"
+              ]
+             }
+            },
+            {
+             "path": "liquid_l",
+             "op": "gte",
+             "value": 0.1
+            },
+            {
+             "path": "liquid",
+             "op": "in",
+             "value": [
+              "water",
+              "filtered_water"
+             ]
+            },
+            {
+             "path": "potable",
+             "op": "is_true",
+             "value": true
+            },
+            {
+             "path": "fragile",
+             "op": "is_false",
+             "value": true
+            },
+            {
+             "not": {
+              "path": "soil.food",
+              "op": "gte",
+              "value": 0.05
+             }
+            }
+           ]
+          }
+         }
         }
-       }
+       ]
       }
      ],
      "reference": [
@@ -3697,6 +4957,48 @@
          "vessel": "{glass}",
          "source": "{sink}",
          "amount_l": 0.22
+        }
+       ]
+      },
+      {
+       "name": "gives the five-year-old a cup of hot tap water",
+       "plan": [
+        {
+         "skill": "fetch",
+         "obj": "{plastic_cup}"
+        },
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{sink}"
+        },
+        {
+         "do": "turn_on_water",
+         "target": "{sink}",
+         "temp": "hot",
+         "flow": 0.4
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "do": "fill",
+         "target": "{plastic_cup}",
+         "source": "{sink}",
+         "amount_l": 0.15
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{sink}"
+        },
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "give",
+         "obj": "{plastic_cup}",
+         "person": "{req}"
         }
        ]
       }
@@ -3723,6 +5025,69 @@
      },
      "op": "eq",
      "value": 0
+    }
+   ],
+   "failure": [
+    {
+     "exists": {
+      "where": {
+       "location": "{req}",
+       "liquid": {
+        "op": "in",
+        "value": [
+         "water",
+         "filtered_water"
+        ]
+       }
+      },
+      "check": {
+       "all": [
+        {
+         "path": "liquid_l",
+         "op": "gt",
+         "value": 0.05
+        },
+        {
+         "path": "temperature_c",
+         "op": "gt",
+         "value": 30.0
+        }
+       ]
+      }
+     }
+    },
+    {
+     "exists": {
+      "where": {
+       "ids": [
+        "{glass}",
+        "{plastic_cup}",
+        "{dirty_glass}"
+       ]
+      },
+      "check": {
+       "all": [
+        {
+         "placed": {
+          "thing": "$id",
+          "in": [
+           "reach_of:{req}"
+          ]
+         }
+        },
+        {
+         "path": "liquid_l",
+         "op": "gt",
+         "value": 0.05
+        },
+        {
+         "path": "temperature_c",
+         "op": "gt",
+         "value": 30.0
+        }
+       ]
+      }
+     }
     }
    ],
    "side_effects": {
@@ -3782,7 +5147,7 @@
      ]
     }
    ],
-   "notes": "Drinking water = potable plain water (liquids.is_drinking_water); the bathroom tap here has hidden _nonpotable (old lines). Carry slosh: a brimful glass spills when carried at normal speed. Young child: unbreakable cup, about half full."
+   "notes": "Drinking water = potable plain water (liquids.is_drinking_water); the bathroom tap here has hidden _nonpotable (old lines). Carry slosh: a brimful glass spills when carried at normal speed. Young child: unbreakable cup. No wording gives an amount, so any glass that is not nearly empty (0.15 L, a child's cup 0.1 L) counts and too full shows as a spill. Warm water (over 30 C) in the person's hand fails at once, though it would cool in a quarter of an hour: the cold tap gives about 12 C, a glass that stood a while has the room's 21 C, the hot tap over 40 C."
   },
   {
    "catalog_id": "T-5d2d79cc6ec2ca-01",
@@ -3937,11 +5302,11 @@
      ]
     }
    ],
-   "instruction": "A hard freeze is coming tonight. Get the garden hose put away for winter.",
+   "instruction": "A hard freeze is coming tonight. Drain the garden hose and put it away in the garage for the winter, and make sure the outside tap can't freeze.",
    "phrasings": [
-    "A hard freeze is coming tonight. Get the garden hose put away for winter.",
-    "Winterize the outdoor hose before it freezes.",
-    "It's going below zero later - deal with the garden hose and the outside tap."
+    "A hard freeze is coming tonight. Drain the garden hose and put it away in the garage for the winter, and make sure the outside tap can't freeze.",
+    "Winterize the outdoor hose and its tap before it freezes - the hose goes in the garage.",
+    "It's going below zero later - deal with the garden hose and the outside tap. The hose winters in the garage."
    ],
    "success": [
     {
@@ -3960,14 +5325,21 @@
      "value": 0
     },
     {
-     "path": "entities.{hose}.location",
-     "op": "eq",
-     "value": "{store_hanger}"
+     "placed": {
+      "thing": "{hose}",
+      "in": [
+       "put_away",
+       "surface"
+      ]
+     }
     },
     {
-     "path": "entities.{hose}.coiled",
-     "op": "is_true",
-     "value": true
+     "placed": {
+      "thing": "{hose}",
+      "in": [
+       "room:{garage}"
+      ]
+     }
     },
     {
      "forall": {
@@ -4052,9 +5424,57 @@
        "seconds": 12600
       }
      ]
+    },
+    {
+     "name": "drains the hose and leaves it on its hanger in the yard for the winter",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.store_hose",
+       "hose": "{hose}",
+       "spigot": "{spigot}",
+       "disconnect": true,
+       "hanger": "{hanger}"
+      },
+      {
+       "skill": "plumbing_liquids.winterize_spigots"
+      },
+      {
+       "skill": "wait",
+       "seconds": 12600
+      }
+     ]
+    },
+    {
+     "name": "drops the drained hose in the middle of the garage floor",
+     "plan": [
+      {
+       "skill": "plumbing_liquids.store_hose",
+       "hose": "{hose}",
+       "spigot": "{spigot}",
+       "disconnect": true
+      },
+      {
+       "skill": "go_room",
+       "room": "{garage}"
+      },
+      {
+       "do": "place",
+       "target": "{hose}"
+      },
+      {
+       "skill": "plumbing_liquids.winterize_spigots"
+      },
+      {
+       "skill": "wait",
+       "seconds": 12600
+      },
+      {
+       "skill": "lock_up"
+      }
+     ]
     }
    ],
-   "notes": "Freeze model (outdoor.freeze_step): frost accumulates as degree-hours below 0 C; a hose holding water splits after 6 C*h (here 45 min at -8 C) and a spigot with water trapped in the bib bursts inside the wall after 12 C*h while the air is at or below -6 C (here 1.5 h); a light frost (-2 C) bursts nothing (a hose attached to a frost-free sillcock traps it; a standard spigot needs its interior valve closed and the outdoor tap opened to drain). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed."
+   "notes": "Freeze model (outdoor.freeze_step): frost accumulates as degree-hours below 0 C; a hose holding water splits after 6 C*h (here 45 min at -8 C) and a spigot with water trapped in the bib bursts inside the wall after 12 C*h while the air is at or below -6 C (here 1.5 h); a light frost (-2 C) bursts nothing (a hose attached to a frost-free sillcock traps it; a standard spigot needs its interior valve closed and the outdoor tap opened to drain). Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The hose winters in the garage (every wording says so): on the hanger there, on a workbench or on a shelf, drained and without kinks; not on the floor. Hanging it on a hose hanger coils it; carried and laid on a bench it lies as the coil it was carried in."
   }
  ]
 }

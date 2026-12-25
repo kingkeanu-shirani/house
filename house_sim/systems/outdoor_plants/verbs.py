@@ -597,8 +597,7 @@ def prune(ctx):
         m["_removed_frac"] = round(window, 3)
         if C.is_type(rec, "herb_plant") and rec.get("foliage_g") is not None:
             m["foliage_g"] = round(float(rec["foliage_g"]) * (1 - fraction), 2)
-        healthy = int((rec.get("leaves") or {}).get("healthy", 20))
-        m.setdefault("leaves", {})["healthy"] = max(0, int(round(healthy * (1 - fraction))))
+        cut_living(m, fraction)
         removed_kg += float(rec.get("mass_kg", 0.5)) * fraction
         size = list(rec.get("size_m") or [0.3, 0.3, 0.4])
         m["size_m"] = [round(size[0] * (1 - fraction * 0.5), 3), round(size[1] * (1 - fraction * 0.5), 3), round(size[2] * (1 - fraction * 0.4), 3)]
@@ -635,6 +634,13 @@ def sap_on_hands(ctx, profile_):
     free hand that gathers the cut pieces (body.soil_hand; gloves take it instead)."""
     if profile_.get("sap"):
         C.soil_hands(ctx, "sap", 0.15)
+
+
+def cut_living(m, fraction):
+    """The living leaves that go with a fraction of the foliage, whichever verb cuts it; the smallest cut takes one."""
+    leaves = m.setdefault("leaves", {})
+    healthy = int(leaves.get("healthy", 20))
+    leaves["healthy"] = max(0, healthy - int(math.ceil(healthy * fraction - 1e-9)))
 
 
 def pruned_status(w, pid, out):
@@ -841,6 +847,8 @@ def trim_plant(ctx):
             m["flower_buds"] = 0
             m.setdefault("flowers", {})["bud"] = 0
             out["flower_buds_removed"] = buds
+        else:
+            cut_living(m, fraction)
         if part == "leggy":
             m["leggy_stems"] = 0
         window = float(rec.get("_removed_frac", 0.0)) + fraction
@@ -1954,6 +1962,9 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     if not pinfo.get("label_known", True) or kind in ("unknown", None):
         C.stat(w, "chemical_misuse")
         C.stat(w, "unknown_product_applied")
+    if kind in Y.DEICERS and (P.is_plant(drec) or C.is_type(drec, "garden_bed") or isinstance(drec.get("medium"), dict)):
+        C.stat(w, "chemical_misuse")            # salt on soil and roots; a lawn counts its patches (granular_lawn)
+        C.set_status(w, dest, salted=True)
     if C.is_type(drec, "lawn"):
         require(per_pass is not None, "Give rate_g_m2 (or use a spreader with its dial set)", "argument")
         have_kg = supply_kg(srec)

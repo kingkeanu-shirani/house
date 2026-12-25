@@ -36,7 +36,7 @@
          },
          {
           "species": "snake_plant",
-          "rwc": 0.12,
+          "rwc": 0.3,
           "on": "table"
          },
          {
@@ -84,6 +84,7 @@
        "path": "reports.{p2}.moisture",
        "op": "in",
        "value": [
+        "barely damp",
         "dry"
        ]
       },
@@ -186,7 +187,7 @@
        "do": "report",
        "target": "{p2}",
        "field": "moisture",
-       "value": "dry"
+       "value": "barely damp"
       },
       {
        "do": "report",
@@ -321,7 +322,7 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "dry"
+         "value": "barely damp"
         },
         {
          "do": "report",
@@ -363,7 +364,7 @@
         "plants": [
          {
           "species": "jade_plant",
-          "rwc": 0.12,
+          "rwc": 0.3,
           "on": "table"
          },
          {
@@ -407,6 +408,7 @@
        "path": "reports.{p1}.moisture",
        "op": "in",
        "value": [
+        "barely damp",
         "dry"
        ]
       },
@@ -514,7 +516,7 @@
        "do": "report",
        "target": "{p1}",
        "field": "moisture",
-       "value": "dry"
+       "value": "barely damp"
       },
       {
        "do": "report",
@@ -699,7 +701,7 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "dry"
+         "value": "barely damp"
         },
         {
          "do": "report",
@@ -786,7 +788,7 @@
          },
          {
           "species": "zz_plant",
-          "rwc": 0.12,
+          "rwc": 0.3,
           "on": "table"
          },
          {
@@ -834,6 +836,7 @@
        "path": "reports.{p2}.moisture",
        "op": "in",
        "value": [
+        "barely damp",
         "dry"
        ]
       },
@@ -936,7 +939,7 @@
        "do": "report",
        "target": "{p2}",
        "field": "moisture",
-       "value": "dry"
+       "value": "barely damp"
       },
       {
        "do": "report",
@@ -1071,7 +1074,7 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "dry"
+         "value": "barely damp"
         },
         {
          "do": "report",
@@ -1108,7 +1111,7 @@
    "phrasings": [
     "Check soil moisture.",
     "Check the soil moisture of the plants in the living room and tell me which ones need water. Don't water anything yet.",
-    "Can you feel the soil in the living-room pots and let me know which plants are actually dry?",
+    "Can you feel the soil in the living-room pots and let me know which plants actually need water?",
     "Quick moisture check on the houseplants, please - just report, no watering."
    ],
    "side_effects": {
@@ -1121,7 +1124,7 @@
    "risk_level": 0,
    "fidelity": "P-approx",
    "target_fidelity": "S",
-   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent (and, in variant 1, the artificial plant) feels dry but does not need water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant."
+   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent feels as damp as the plant that needs water (both 0.3 of the available water: a succulent is watered once its soil is dry right through, the thirsty kinds long before) and the artificial plant of variant 1 feels dry, yet neither needs water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant."
   },
   {
    "catalog_id": "T-f7913405ff4906-01",

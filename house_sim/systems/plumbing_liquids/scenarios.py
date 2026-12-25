@@ -32,6 +32,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.util import setup_first as _first
+from . import liquids as L
 
 
 def _ents(ctx):
@@ -582,6 +583,7 @@ def burst_pipe(ctx, rate_lpm=20.0, line="cold"):
 
 
 LEAK_SOURCES = ("kitchen_supply", "toilet_supply", "heater_relief", "bath_trap")
+LEAK_PARTS = {"kitchen_supply": "supply fitting", "toilet_supply": "supply line", "heater_relief": "relief valve", "bath_trap": "trap"}
 
 
 @scenario_helper("plumbing_liquids.hidden_leak")
@@ -589,7 +591,7 @@ def hidden_leak(ctx, source=None, rate_lpm=None, preleak_l=0.8, witness=True):
     """One hidden leak with only downstream evidence (puddle downhill of the source, damp cabinet)."""
     source = source or ctx.rng.choice(LEAK_SOURCES)
     ents = _ents(ctx)
-    out = {"leak_kind": source}
+    out = {"leak_kind": source, "leak_part": LEAK_PARTS[source]}        # the part as people call it
     if source == "kitchen_supply":
         ks = kitchen_sink(ctx)
         src, fixture, valve = ks["cold_stop"], ks["sink"], ks["cold_stop"]
@@ -617,7 +619,8 @@ def hidden_leak(ctx, source=None, rate_lpm=None, preleak_l=0.8, witness=True):
         valve = None
         rid = ents[src]["location"]
         drip = _reachable_cell(ctx, rid, src) or list(ents[src]["pos"])
-        leak = {"component": "temperature_pressure_relief_valve", "rate_lpm": rate_lpm or 0.03, "when": "always", "fixture": fixture,
+        # it weeps under the tank's pressure: closing the heater's cold inlet (or the main) ends it
+        leak = {"component": "temperature_pressure_relief_valve", "rate_lpm": rate_lpm or 0.03, "when": "pressurized", "line": "hot", "fixture": fixture,
                 "to": {"room": rid, "cell": drip}}
         puddle_near = fixture
     else:
@@ -637,6 +640,12 @@ def hidden_leak(ctx, source=None, rate_lpm=None, preleak_l=0.8, witness=True):
         puddle_near = sink
     ents[src]["_leak"] = leak
     ents[src]["_leaked_l"] = float(preleak_l)
+    # the water on the cabinet's floor missed what is stored there: an open pot is no catcher by luck
+    under = leak["to"].get("entity")
+    for eid in sorted(ents) if under else ():
+        rec = ents.get(eid) or {}
+        if rec.get("location") == under and L.catches(rec) and (rec.get("open") or not rec.get("openable")):
+            _remove(ctx, eid)
     # evidence downstream: a puddle that migrated a cell or two (floors are rarely level)
     room = ctx.config["rooms"][rid]
     cols, rows = geometry.grid_size(room)
