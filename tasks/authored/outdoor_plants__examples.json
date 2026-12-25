@@ -2370,7 +2370,10 @@
    "title": "Rake the front lawn onto a tarp",
    "house": {
     "dwelling": "house",
-    "gen": 2
+    "gen": 2,
+    "require": [
+     "patio"
+    ]
    },
    "schema": 4,
    "perception": "realistic",
@@ -2447,10 +2450,10 @@
      "pick": "first"
     }
    ],
-   "instruction": "Rake the leaves in the front yard.",
+   "instruction": "Rake the leaves in the front yard onto the tarp.",
    "phrasings": [
-    "Rake leaves.",
-    "The front lawn is covered in leaves - can you rake them up?",
+    "Rake leaves onto the tarp.",
+    "The front lawn is covered in leaves - can you rake them onto the tarp?",
     "Please rake the front yard leaves into a pile on the tarp."
    ],
    "success": [
@@ -2465,17 +2468,37 @@
     {
      "label": "leaves_on_tarp",
      "pred": {
-      "exists": {
-       "where": {
-        "type": "leaf_pile",
-        "within": "{tarp}"
+      "all": [
+       {
+        "exists": {
+         "where": {
+          "type": "leaf_pile",
+          "within": "{tarp}"
+         },
+         "check": {
+          "path": "leaves_kg",
+          "op": "gt",
+          "value": 1.0
+         }
+        }
        },
-       "check": {
-        "path": "leaves_kg",
-        "op": "gt",
-        "value": 1.0
+       {
+        "forall": {
+         "where": {
+          "type": "leaf_pile",
+          "room": "{room}"
+         },
+         "check": {
+          "placed": {
+           "thing": "$id",
+           "in": [
+            "within:{tarp}"
+           ]
+          }
+         }
+        }
        }
-      }
+      ]
      }
     }
    ],
@@ -2834,9 +2857,74 @@
       9
      ],
      "mistake_fix": []
+    },
+    {
+     "name": "rakes two strips onto the tarp and leaves the rest in a heap on the grass",
+     "plan": [
+      {
+       "skill": "go_room",
+       "room": "{patio}"
+      },
+      {
+       "skill": "close",
+       "target": "{slider}"
+      },
+      {
+       "skill": "close",
+       "target": "{gate}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tarp}"
+      },
+      {
+       "do": "place",
+       "target": "{tarp}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{rake}"
+      },
+      {
+       "do": "rake",
+       "target": "{lawn}",
+       "area": [
+        0,
+        0,
+        9,
+        1
+       ],
+       "destination": "{tarp}"
+      },
+      {
+       "do": "rake",
+       "target": "{lawn}",
+       "area": "lawn"
+      },
+      {
+       "do": "place",
+       "target": "{rake}",
+       "orientation": "upside_down"
+      }
+     ],
+     "expect": [
+      "goal:leaves_on_tarp"
+     ],
+     "mistake": [
+      6,
+      7
+     ],
+     "mistake_fix": [
+      {
+       "do": "rake",
+       "target": "{lawn}",
+       "area": "lawn",
+       "destination": "{tarp}"
+      }
+     ]
     }
    ],
-   "notes": "Lawn is a 1 m patch grid with per-patch leaf cover; raking moves leaf mass to a pile entity; a steel bow rake thins the turf; leaves raked to the street clog storm drains. The robot walks out through the patio slider and the front-yard gate; the reference closes each behind it as it passes (a garden gate held open while it rakes would be house.held_open past the gate's 300 s hold) and lays the rake down tines-down. The raked leaves stay on the tarp (in transit: the task ends there)."
+   "notes": "Lawn is a 1 m patch grid with per-patch leaf cover; raking moves leaf mass to a pile entity; a steel bow rake thins the turf; leaves raked to the street clog storm drains. The robot walks out through the patio slider and the front-yard gate; the reference closes each behind it as it passes (a garden gate held open while it rakes would be house.held_open past the gate's 300 s hold) and lays the rake down tines-down. The raked leaves stay on the tarp (in transit: the task ends there). Every wording names the tarp; a heap left on the grass is not on it, however bare the rest of the lawn is."
   },
   {
    "catalog_id": "T-fa2552570f7b6f-01",
