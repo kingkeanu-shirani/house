@@ -277,7 +277,8 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
   `thermal.heat_limit_c` against the contact temperature `thermal.contact_temp_c`; trivet protects; this domain's copy of
   the contact_heat law while it is deferred, `handling.hot_contact`, which first asks every domain's
   `phys.contact_heat` hook with the law's severity, exactly as the kernel's `contact_check` does: an iron upright on its
-  heel rest, a pot on its burner or a support that catches fire is another domain's), wet/paint-soiled bases ring paper/wood/fabric, edge margin, soft
+  heel rest, a pot on its burner or a support that catches fire is another domain's), a paint-soiled base rings
+  paper/wood/fabric at once and a wet one marks its finish when it stays (the kernel's wet-contact check, 10 min on wood), edge margin, soft
   surfaces tip trays/tall items, fast set-down chips fragile ware on hard surfaces (this domain's legacy copy while the
   setdown law is deferred; once active, a fast set-down is the kernel's 6 cm effective drop, which porcelain and glass
   survive on stone -- the integrator's decision: rim strikes are not modelled) and jars fragile contents of a container (the kernel's set-down drop through both paddings), set-down sound (34 + 18 speed factor dB), stack settling, packing physics
