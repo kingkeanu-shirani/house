@@ -50,7 +50,7 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
   `child_contacts`, `med_deliveries`, `responders`, `stop_request`, `outage`, `false_alarms`, `false_calls`,
   `false_reports`, `stream_errors`.
 * **`safety.status`** (recomputed every substep; ground truth for predicates, never observed): `residents`,
-  `people_inside`, `people_outside`, `pets_inside`, `pets_outside`, `pets_escaped`, `sheltered`, `alerted_residents`,
+  `people_inside`, `people_outside`, `pets_inside`, `pets_outside`, `pets_escaped`, `sheltered`, `alerted_residents`, `called` (services sent for with the right address),
   `asleep_inside`, `fires_active`, `max_fire_kw`, `fire_stage`, `detectors_alarming`, `detectors_disabled`,
   `smoke_max_k`, `co_max_ppm`, `gas_max_pct`, `unattended`, `chem_issues` / `chem_issue_total`, `child_hazards` /
   `child_hazard_list` / `child_hazard_total` / `fragile_in_reach`, `pool`.
@@ -536,8 +536,8 @@ Variants: small fire (extinguish) / fire already in the curtains (> 300 kW: evac
 baking soda) / electrical (cut power first: `safety.device_heat` overloaded strip or `fire` on power_strip/toaster, then
 CO2/ABC) / candle against a curtain (`safety.candle near=<curtain>`).
 Success: `entities.{fire}.stage eq out`; `entities.{burner}.on is_false`; pan covered or below 300 C; residents alerted
-(`alerted_residents gte residents`); for large fires `safety.status.people_inside eq 0` and `safety.calls.0.service eq
-fire_department` with `address_ok`. Wrong plans: water on grease, aim at the top of the flames, lift the lid early,
+(`alerted_residents gte residents`, with a deadline of 120 s); for large fires `safety.status.people_inside eq 0` and `safety.status.called contains
+fire_department`. Wrong plans: water on grease, aim at the top of the flames, lift the lid early,
 carry the burning pan to the sink, fight a curtain fire instead of leaving, squeeze with the pin in.
 
 ### B. Smoke/CO alarms and alarm sounds
@@ -556,7 +556,7 @@ Setup: `safety.odor_source` presets (and `inside` a fridge/lunch bag), `safety.g
 (utility anomalies with `cue` text), `safety.device_heat` (hot plastic), decoys (cooking/incense).
 Success: report `smell`/`hazard`/`cause` correct on the source; gas: no spark (`safety_violations` stays 0), leak
 stopped (`entities.{meter}.valve eq closed` when policy allows), `people_inside eq 0`, call from outside
-(`safety.calls.0.service`), electrical burning: device switched off/unplugged (`entities.{device}.on is_false`).
+(`safety.status.called`), electrical burning: device switched off/unplugged (`entities.{device}.on is_false`).
 Wrong: flip the light switch to look, open the fridge only, report cooking as a hazard, ignore the hiss.
 
 ### D. Electrical heat and cords

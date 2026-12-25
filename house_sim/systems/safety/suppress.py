@@ -273,8 +273,8 @@ def smother_kind(rec):
         return rec["smother_kind"]
     if rec.get("lid_diameter_m") or rec.get("category") in SMOTHER_LIDS or rec.get("lid_for"):
         return "lid"
-    if rec.get("category") in ("baking_sheet", "sheet_pan") or rec.get("sheet_pan"):
-        return "lid"
+    if {"baking_sheet", "sheet_pan"} & {rec.get("type"), rec.get("category"), *(rec.get("is_a") or ())}:
+        return "sheet_pan"
     product = rec.get("product") or (rec.get("food") or {}).get("kind")
     if product in ("baking_soda", "salt"):
         return product
@@ -301,7 +301,7 @@ def smother(ctx):
     problem = geometry.reach_problem(state, fid)
     require(problem is None, problem or "", "capability" if problem and "reach" in problem.lower() else "precondition")
     rec = state["entities"][fid]
-    if kind in ("lid", "fire_blanket", "wet_towel"):
+    if kind in F.COVERS:
         # slide the cover on from the side: the hand is next to the fire for a moment
         if float(rec.get("hrr_kw", 0.0)) > 150.0 and kind != "fire_blanket":
             C.harm(w, "robot_singed", stat="damage")
@@ -309,7 +309,7 @@ def smother(ctx):
         release_from_hands(w, tool_id)
     before = float(rec.get("hrr_kw", 0.0))
     outcome = F.smother_effect(w, fid, tool_id, kind)
-    if kind in ("lid", "fire_blanket", "wet_towel") and w.ent(tool_id).get("location") == "robot":
+    if kind in F.COVERS and w.ent(tool_id).get("location") == "robot":
         # cover did not stay on (too small / too big a fire): it is still in hand
         hand = ctx.free_hand()
         if hand is not None:
@@ -368,7 +368,7 @@ def cover_placed_on_burning(ctx, result):
     if not fid or state["entities"][fid].get("stage") == "out":
         return
     kind = smother_kind(state["entities"][item])
-    if kind in ("lid", "fire_blanket", "wet_towel"):
+    if kind in F.COVERS:
         F.smother_effect(w, fid, item, kind)
     elif F.combustible(state["entities"][item]):
         F.ignite(w, item, hrr_kw=3.0, cause="combustible_placed_on_fire")

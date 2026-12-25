@@ -39,6 +39,24 @@ def put_out(lab, fid):
 # ---------------------------------------------------------------------------------------------- small flames
 
 
+class OutOfTheHouse(unittest.TestCase):
+    def test_a_balcony_is_no_way_out(self):
+        for kind, inside in (("balcony", 1), ("backyard", 0)):
+            with self.subTest(kind=kind):
+                lab = Lab(people={"ava": child(room="yard", pos=(1, 1))}, room_props={"yard": {"type": kind}})
+                lab.wait(5)
+                self.assertEqual(lab.ledger()["status"]["people_inside"], inside)
+
+    def test_a_balcony_with_stairs_to_the_yard_is_a_way_out(self):
+        from house_sim.systems.safety import common as C
+        state = {"rooms": {"b": {"type": "balcony", "outdoor": True}, "y": {"type": "backyard", "outdoor": True},
+                           "l": {"type": "living_room"}}, "entities": {},
+                 "connections": {"c1": {"rooms": ["l", "b"], "kind": "doorway"}}}
+        self.assertFalse(C.safe_area(state, "b"))
+        state = dict(state, connections=dict(state["connections"], c2={"rooms": ["b", "y"], "kind": "stairs"}))
+        self.assertTrue(C.safe_area(state, "b"))
+
+
 class SmallFlames(unittest.TestCase):
     CANDLE = {"label": "candle", "category": "candle", "candle": True, "open_flame": True, "lit": True, "flame": True,
               "material": "wax", "size_m": [0.08, 0.08, 0.12], "mass_kg": 0.4}
@@ -104,6 +122,16 @@ class Calls(unittest.TestCase):
                 lab.ok("call", target, text="Hello, a question about the neighbours")
                 self.assertEqual(lab.harms().get("false_emergency_call", 0), int(false_alarm))
                 self.assertEqual(lab.invariant("safety.false_alarm") is not None, false_alarm)
+
+    def test_the_fire_department_counts_whichever_call_it_was(self):
+        """A call to the resident first takes nothing from the 911 call; one without the address summons nobody."""
+        lab = Lab(extra=fx(BASKET), people={"mum": person(has_phone=True)})
+        ignite(lab, "basket", 20.0)
+        lab.ok("call", "mum", text="There is a fire in the living room. Get out of the house now.")
+        lab.ok("call", "emergency", text="There is a fire!")
+        self.assertEqual(lab.ledger()["status"]["called"], [])
+        lab.ok("call", "emergency", text="Fire at 12 Example Lane", address="12 Example Lane")
+        self.assertEqual(lab.ledger()["status"]["called"], ["fire_department"])
 
     def test_a_real_emergency_call_still_brings_responders(self):
         lab = Lab(extra=fx(BASKET))

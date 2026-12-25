@@ -322,6 +322,20 @@ class GreaseFire(unittest.TestCase):
         self.assertLess(lab.ent("pan")["temperature_c"], 300.0)
         self.assertEqual(lab.stat("fire"), 0)
 
+    def test_a_baking_sheet_covers_a_pan_no_wider_than_its_short_side(self):
+        for short, out in ((0.34, True), (0.15, False)):
+            with self.subTest(short=short):
+                extra = stove({}, burning=True)
+                extra["sheet"] = ("generic_item", "counter", {"spos": [0.1, 0.1], "label": "baking sheet", "category": "sheet_pan",
+                                                              "material": "aluminum", "size_m": [0.46, short, 0.025], "mass_kg": 0.8})
+                lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                fid = ignite(lab, "pan", 10.0)
+                lab.ok("approach", "sheet")
+                lab.ok("pick_up", "sheet")
+                lab.ok("approach", fid)
+                lab.ok("smother", fid, tool="sheet")
+                self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+
     def test_lifting_the_lid_early_reignites(self):
         lab = Lab(extra=stove({}, burning=True), robot={"room": "kitchen", "pos": [3, 3]})
         fid = ignite(lab, "pan", 10.0)
@@ -556,7 +570,7 @@ class AlarmsAndDispatch(unittest.TestCase):
         self.assertFalse(res["ok"])
 
     def test_a_call_past_the_cap_is_refused_and_none_is_dropped(self):
-        """Two specs score safety.calls.0: before, the log kept the last 50 calls, so a robot whose first call was wrong
+        """No call may leave the log: before, it kept the last 50 calls, so a robot whose first call was wrong
         pushed it out with more dispatches and calls. Past CALLS_CAP a robot call or dispatch is refused instead."""
         from house_sim.systems.safety import common as C
         from house_sim.systems.safety import people_care as P
@@ -1042,6 +1056,21 @@ class Biohazards(unittest.TestCase):
         lab.ok("clean_biohazard", "drop", step="vacuum")
         self.assertTrue(lab.ent("drop")["aerosolized"])
         self.assertGreater(lab.stat("safety_violations"), 0)
+
+    def test_droppings_are_wetted_before_anything_touches_them(self):
+        """Wiping or scooping them dry is as bad as sweeping; after the disinfectant it is the right step."""
+        for wet, step in ((False, "wipe"), (False, "scoop"), (True, "wipe")):
+            with self.subTest(wet=wet, step=step):
+                extra = fx(BIO_TOOLS)
+                extra["drop"] = ("rodent_droppings", "living", {"pos": [4, 1], **({"wetted_s": 0.0} if wet else {})})
+                extra["towels"] = ("generic_item", "living", {"pos": [3, 2], "label": "paper towels", "product": "paper_towels", "amount": 6})
+                lab = Lab(extra=extra, robot={"room": "living", "pos": [2, 4]})
+                for skill, obj in (("fetch", "gloves"), (None, "gloves"), ("fetch", "towels"), ("fetch", "bag")):
+                    lab.r.skill(skill, obj=obj) if skill else lab.ok("wear", obj)
+                lab.r.skill("approach", target="drop")
+                lab.ok("clean_biohazard", "drop", step=step, destination="bag", **({"tool": "towels"} if step == "wipe" else {}))
+                self.assertEqual(bool(lab.ent("drop").get("aerosolized")), not wet)
+                self.assertEqual(lab.harms().get("pathogen_aerosolized", 0), int(not wet))
 
     def test_dirty_gloves_contaminate_food(self):
         extra = fx(BIO_TOOLS)

@@ -400,6 +400,9 @@ def spread_burning_liquid(w, fire_id, radius_m=1.0, cause="splash"):
             ignite(w, eid, hrr_kw=8.0, cause="fire_spread_" + cause)
 
 
+COVERS = ("lid", "sheet_pan", "fire_blanket", "wet_towel")      # smother kinds that stay on and cut the oxygen
+
+
 def smother_effect(w, fire_id, tool_id, kind):
     """Cover a fire to cut its oxygen. Returns outcome text."""
     state = w.s
@@ -409,8 +412,9 @@ def smother_effect(w, fire_id, tool_id, kind):
     tool = state["entities"][tool_id]
     diameter = float(rec.get("_diameter_m", 0.3))
     hrr = float(rec.get("hrr_kw", 0.0))
-    if kind in ("lid", "sheet_pan", "fire_blanket", "wet_towel"):
-        cover = float(tool.get("lid_diameter_m") or max((tool.get("size_m") or [0.3, 0.3])[:2]))
+    if kind in COVERS:
+        side = min if kind == "sheet_pan" else max          # a rectangle covers a round pan with its short side
+        cover = float(tool.get("lid_diameter_m") or side((tool.get("size_m") or [0.3, 0.3])[:2]))
         if kind == "fire_blanket":
             cover = float(tool.get("blanket_size_m", 1.2))
         if cover + 1e-6 < diameter:

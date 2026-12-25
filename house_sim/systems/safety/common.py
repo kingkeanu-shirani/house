@@ -508,10 +508,17 @@ def assembly_room(state):
     return entry[0] if entry else sorted(state["rooms"])[0]
 
 
-def safe_area(state, rid):
-    """Rooms that count as 'out of the house' for evacuation: outdoor rooms and shared building space."""
+def outside(state, rid):
+    """Outdoor rooms and shared building space: what lies outside the home's own doors."""
     room = state["rooms"].get(rid, {})
     return bool(room.get("outdoor") or room.get("shared") or room.get("type") in ("building_corridor", "lobby", "elevator", "mail_room"))
+
+
+def safe_area(state, rid):
+    """Rooms that count as 'out of the house' for evacuation: outside, and with a way on that is not back through the
+    home (a flat's balcony has none)."""
+    return outside(state, rid) and (state["rooms"][rid].get("type") != "balcony" or
+                                    any(outside(state, other) for other, _, _ in neighbors(state, rid)))
 
 
 def cell_center_m(cell):

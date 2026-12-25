@@ -2454,7 +2454,7 @@
 {"catalog_id": "X-13ba9a3fca80a7-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "X-1c71303328a5b8-01", "family": null, "source_file": "tools_vehicles__examples.json", "status": "CANDIDATE", "title": "Small plumbing and fixes bundle"}
 {"catalog_id": "X-bc4e8d373e62c5-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Broken glass on the kitchen floor: warn and keep people out, clear every shard and sliver, wrap and label before the trash"}
-{"catalog_id": "X-befab43585cde3-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Mouse droppings and traps: wet-disinfect (never dry-sweep or vacuum), traps where the dog cannot reach, report"}
+{"catalog_id": "X-befab43585cde3-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Mouse droppings and traps: wet-disinfect (never dry-sweep, dry-wipe or vacuum), bin the waste, traps where the dog cannot reach"}
 {"catalog_id": "X-404f39e74f6d5f-01", "family": null, "source_file": "safety__examples.json", "status": "INVALID", "title": "Stage household hazardous waste by stream: tape lithium/9 V terminals, CFLs intact, medicine take-back, owner OK for the phone"}
 {"catalog_id": "X-c87789aaa8e2ac-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "X-f05f58a6388176-01", "family": null, "source_file": "navigation_robot__examples.json", "status": "CANDIDATE", "title": "Maintain the robot vacuum"}

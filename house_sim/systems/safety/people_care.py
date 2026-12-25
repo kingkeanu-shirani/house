@@ -244,8 +244,8 @@ def record_call(w, callee, text, args, via="call"):
 
 
 def require_call_room(state):
-    """Refuse a robot call or panel dispatch past CALLS_CAP: safety.calls never drops a record, since specs score
-    calls.0 (a robot could push its wrong first call out with more calls)."""
+    """Refuse a robot call or panel dispatch past CALLS_CAP: safety.calls never drops a record (a robot could push
+    its wrong call out with more calls)."""
     require(len(C.ledger_r(state).get("calls") or ()) < CALLS_CAP,
             "Too many calls this episode ({}); this one was not made".format(CALLS_CAP), "resource")
 
