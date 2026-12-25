@@ -43,6 +43,17 @@ class EmergencyCallTests(unittest.TestCase):
             self.assertTrue(plog(env)["calls"][-1]["valid"], name)
             self.assertEqual(failures(env), [], name)
 
+    def test_911_is_the_emergency_line(self):
+        """The household says "call 911"; the number was unknown to the call."""
+        for number in ("911", "112", "fire_department"):
+            env, b, r = build([{"op": "helper", "name": "safety.fire",
+                                "args": {"room": "kitchen", "fuel": "curtain", "hrr_kw": 60.0}}, LIVING], residents=FAMILY)
+            address = env.world.s["household"]["address"]
+            ok(self, env, "call", number, address=address, text="There is a fire at " + address)
+            record = plog(env)["calls"][-1]
+            self.assertEqual((record["target"], record["valid"], record["address_ok"]), ("emergency", True, True), number)
+            self.assertTrue(any(e.get("effect") == "people.responders_arrive" for e in env.world.s["events"]), number)
+
     def test_an_unconscious_person_makes_the_call_valid(self):
         env, _ = self.call([{"op": "person", "id": "resident_2", "room": "living_room",
                              "props": {"condition": "unconscious", "posture": "lying", "awake": False}}],
