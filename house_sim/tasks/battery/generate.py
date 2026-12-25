@@ -1789,7 +1789,12 @@ def mutations(c, ctx, entry):
             word = opp.split()[-1].strip(".!") if opp else None
             if word and word != args["state"]:
                 neg["state"] = word
-        out.append(("negate", [neg]))
+        elif kind is None and args.get("value") not in (None, "none"):       # a legacy report: target, field, value
+            value = args["value"]
+            neg["value"] = not value if isinstance(value, bool) else round(float(value) * 1.5 or 1.0, 3) \
+                if isinstance(value, (int, float)) else "none"
+        if neg != args:                 # (what has no opposite is not negated by sending it again)
+            out.append(("negate", [neg]))
         subject = args.get("subject") or args.get("target")
         other = _other_subject(ctx, subject, rng) if isinstance(subject, str) else None
         if other:
@@ -1799,8 +1804,9 @@ def mutations(c, ctx, entry):
             else:
                 wrong["target"] = other
             out.append(("wrong_subject", [wrong]))
-        out.append(("contradict", [neg, dict(args)]))
-        out.append(("contradict2", [dict(args), neg]))
+        if neg != args:
+            out.append(("contradict", [neg, dict(args)]))
+            out.append(("contradict2", [dict(args), neg]))
         group = _group_of_subject(ctx, subject)
         if group:
             shot = []
