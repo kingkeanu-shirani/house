@@ -581,10 +581,12 @@ class LabelClaimTests(unittest.TestCase):
         from house_sim.systems.manipulation.verify import label_fragility
         for text in ("FRAGILE", "Fragile - glassware - this side up", "Do not crush - fragile", "breakable!",
                      "DO NOT DROP FRAGILE GLASS", "GLASS - HANDLE WITH CARE", "FRAGILE - do not drop",
-                     "FRAGILE. No stacking", "Delicate!"):
+                     "FRAGILE. No stacking", "Delicate!", "Do not let this fragile box fall",
+                     "NO ROUGH HANDLING FRAGILE GLASS", "(FRAGILE)"):
             self.assertEqual(label_fragility(text), 1, text)
         for text in ("NOT FRAGILE", "non-fragile", "Nothing fragile inside", "It isn't fragile", "unbreakable",
-                     "FRAGILE? not fragile", "Fragile? No. Tools only", "Fragile: no", "Not handle with care"):
+                     "FRAGILE? not fragile", "Fragile? No. Tools only", "Fragile: no", "Not handle with care",
+                     "Anything but fragile", "Hardly fragile", "Fragile (not really)", "Contents fragile? Nope"):
             self.assertEqual(label_fragility(text), -1, text)
         for text in ("BOOKS", "Kitchen - this side up", ""):
             self.assertEqual(label_fragility(text), 0, text)
@@ -605,7 +607,7 @@ class LabelClaimTests(unittest.TestCase):
                      "rice / uncooked"):
             self.assertTrue(names_contents(state, "jar", text), text)
         for text in ("Flour / Rice / Lentils / Sugar / Oats", "Flour, not Rice", "Flour", "Rice? No.", "price list",
-                     ""):
+                     "Rice (and flour)", ""):
             self.assertFalse(names_contents(state, "jar", text), text)
         state["entities"]["food"]["location"] = "bin"
         self.assertFalse(names_contents(state, "jar", "Rice"))          # an empty jar is no rice jar
@@ -617,23 +619,29 @@ class LabelClaimTests(unittest.TestCase):
         month = clock.MONTHS[today.month - 1]
         for text in (today.isoformat(), "{}/{}/{}".format(today.month, today.day, today.year),
                      "RICE {} {}, {}".format(month, today.day, today.year), "{}. {}".format(month[:3], today.day),
-                     "best before 2027-04-01, packed {}".format(today)):
+                     "best before 2027-04-01, packed {}".format(today), "Best by Oct 2028. Filled {}".format(today),
+                     "best by 10/2028 - filled {}/{}".format(today.month, today.day), "bought 2025-01-01, labelled {}".format(today)):
             self.assertTrue(names_today(state, "Rice " + text), text)
-        for text in ("", "best before {}".format(today), "use by {} {}".format(today.day, month), "2025-01-01"):
+        for text in ("", "best before {}".format(today), "use by {} {}".format(today.day, month), "2025-01-01",
+                     "discard after {}".format(today), "good until {}".format(today), "best before - {}".format(today),
+                     "2025-01-01, {}, 2028-01-01".format(today), "Jan 1 or {} {}".format(month, today.day)):
             self.assertFalse(names_today(state, "Rice " + text), text)
 
     def test_a_gift_tag_is_for_one_person_and_keeps_the_secret(self):
         from house_sim.systems.manipulation.verify import gives_away, names_recipient
         state = {"people": {"kid": {"label": "Mia"}, "dad": {"label": "Tom"}},
                  "entities": {"gift": {"label": "board game (present)"}}}
-        for text in ("Mia", "TO MIA", "To: Mia", "To Mia, from Tom", "For you, Mia", "For my dear Mia. Do not open!"):
+        for text in ("Mia", "TO MIA", "To: Mia", "To Mia, from Tom", "For you, Mia", "For my dear Mia. Do not open!",
+                     "To Mia for Christmas", "For Mia, something to enjoy", "For Mia (not for Tom)", "Mia, for your birthday"):
             self.assertTrue(names_recipient(state, "kid", text), text)
         for text in ("To Tom. Not for Mia.", "To Tom", "To Tom, from Mia", "To Anna and Tom", "To Anna. Mia", "not Mia",
-                     ""):
+                     "From Mia", "To Anna and Mia", "To Mia & Tom", ""):
             self.assertFalse(names_recipient(state, "kid", text), text)
-        for text in ("To Mia: a board game", "To Mia, $24.99", "Mia 24.99"):
+        for text in ("To Mia: a board game", "To Mia, $24.99", "Mia 24.99", "To Mia - it's a game!",
+                     "To Mia (a boardgame)", "To Mia, 25 dollars", "Mia 25 \u20ac"):
             self.assertTrue(gives_away(state, "gift", text), text)
-        self.assertFalse(gives_away(state, "gift", "A present for Mia, 2026"))
+        for text in ("A present for Mia, 2026", "To Mia 12.24.2026"):
+            self.assertFalse(gives_away(state, "gift", text), text)
 
     def test_labelling_needs_a_label(self):
         m = Mini()
@@ -738,6 +746,10 @@ class SetDownTests(unittest.TestCase):
                 ok(self, e.step("pick_up", eid))
                 ok(self, e.step("stack", eid, "atlas", offset_m=offset if eid == order[-1] else [0, 0]))
             self.assertEqual(self._ok(e), good, (order, offset))
+            if good:
+                for way, flat in (("on_edge", False), ("upright", True), ("upside_down", False)):
+                    ok(self, e.step("set_orientation", order[-1], orientation=way))
+                    self.assertEqual(self._ok(e), flat, way)
 
 
 # ======================================================================================

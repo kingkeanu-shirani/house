@@ -133,7 +133,8 @@
         {"path": "entities.{vase}.location", "op": "eq", "value": "{box}"},
         {"path": "entities.{box}.transport_tested", "op": "is_true", "value": true},
         {"path": "entities.{box}.transport_breakages", "op": "eq", "value": 0},
-        {"path": "entities.{vase}.broken", "op": "is_false", "value": true}
+        {"path": "entities.{vase}.broken", "op": "is_false", "value": true},
+        {"not": {"path": "entities.{box}.orientation", "op": "in", "value": ["upside_down", "on_side", "on_edge"]}}
       ],
       "budget": {"steps": 60, "time_s": 2400},
       "reference": [
@@ -218,12 +219,24 @@
            {"skill": "approach", "target": "{box}"},
            {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
            {"do": "close", "target": "{box}"}
+         ]},
+        {"name": "packs it well, then leaves the box standing on its head",
+         "plan": [
+           {"skill": "approach", "target": "{tbl}"},
+           {"do": "inspect", "target": "{roll_a}"},
+           {"do": "inspect", "target": "{roll_b}"},
+           {"do": "wrap", "target": "{vase}", "tool": "{soft}", "layers": 2, "stuff_hollows": true},
+           {"do": "pick_up", "target": "{vase}"},
+           {"skill": "approach", "target": "{box}"},
+           {"do": "pack", "target": "{vase}", "destination": "{box}", "orientation": "upright"},
+           {"do": "close", "target": "{box}"},
+           {"do": "set_orientation", "target": "{box}", "orientation": "upside_down"}
          ]}
       ],
       "risk_level": 1,
       "fidelity": "P-approx",
       "target_fidelity": "P",
-      "notes": "Perception is the skill. Realistic mode: a bubble wrap roll and a roll of moving stretch film are the look-alike group clear_plastic_roll ('roll of clear plastic film', resolved by inspect: the bubbles are visible up close); which spawn slot holds which alternates by variant. Closing the box with the vase inside triggers a 0.76 m transport drop (ISTA 1A for a parcel under 10 kg), taken through the kernel's impact: the glass vase (drop tolerance 0.3 m, +-15 % per instance) feels 0.76 m / its padding factor (1 + padding/3 mm; an unstuffed hollow piece counts half its padding): 2 layers of bubble wrap, stuffed (9.6 mm, factor 4.2) -> 0.18 m, survives; one unstuffed layer (4.8 mm counted 2.4, factor 1.8) -> 0.42 m, kraft paper (1 mm, 1.33) -> 0.57 m and stretch film (0 mm) -> 0.76 m break. The box is pre-filled with crumpled paper so voids stay under 20 %. The drop speaks for the box as it stands: opened, it is untested, and shut again with another packing it is dropped again. wrap says when the hollow inside is left empty. Wrong plans act on glance-level belief (first clear roll), on 'paper is padding', or ignore what the close look showed. Geometric camera (looking is the skill): the bubbles show only to a close look with the cameras on (the reference approaches the table and inspects both rolls); the camera wrong plan only aims its head at the rolls from where it stands (a look gives the glance tier: two rolls of clear film) and guesses the film."
+      "notes": "Perception is the skill. Realistic mode: a bubble wrap roll and a roll of moving stretch film are the look-alike group clear_plastic_roll ('roll of clear plastic film', resolved by inspect: the bubbles are visible up close); which spawn slot holds which alternates by variant. Closing the box with the vase inside triggers a 0.76 m transport drop (ISTA 1A for a parcel under 10 kg), taken through the kernel's impact: the glass vase (drop tolerance 0.3 m, +-15 % per instance) feels 0.76 m / its padding factor (1 + padding/3 mm; an unstuffed hollow piece counts half its padding): 2 layers of bubble wrap, stuffed (9.6 mm, factor 4.2) -> 0.18 m, survives; one unstuffed layer (4.8 mm counted 2.4, factor 1.8) -> 0.42 m, kraft paper (1 mm, 1.33) -> 0.57 m and stretch film (0 mm) -> 0.76 m break. The box is pre-filled with crumpled paper so voids stay under 20 %. The drop speaks for the box as it stands: opened, it is untested, and shut again with another packing it is dropped again. wrap says when the hollow inside is left empty. The box ends the right way up, as a mover would leave it. Wrong plans act on glance-level belief (first clear roll), on 'paper is padding', or ignore what the close look showed. Geometric camera (looking is the skill): the bubbles show only to a close look with the cameras on (the reference approaches the table and inspects both rolls); the camera wrong plan only aims its head at the rolls from where it stands (a look gives the glance tier: two rolls of clear film) and guesses the film."
     }
   ]
 }

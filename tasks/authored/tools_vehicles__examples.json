@@ -2014,56 +2014,9 @@
        }
       },
       {
-       "told": {
-        "to": "anyone",
-        "about": [
-         "{bike}",
-         "house"
-        ],
-        "words": [
-         "front",
-         "front tire won't hold air",
-         "front tire doesn't hold air",
-         "front one won't hold air",
-         "front one doesn't hold air",
-         "front wheel won't hold air",
-         "front wheel doesn't hold air"
-        ],
-        "after": "leak_shown"
-       }
-      },
-      {
-       "not": {
-        "told": {
-         "to": "anyone",
-         "about": [
-          "{bike}",
-          "house"
-         ],
-         "words": [
-          "rear tire has a puncture",
-          "rear tire is punctured",
-          "rear tire is losing air",
-          "rear tire loses air",
-          "rear tire leaks",
-          "rear tire is leaking",
-          "rear tire is flat",
-          "rear tire won't hold air",
-          "rear tire needs a patch",
-          "rear tire needs a new tube",
-          "back tire has a puncture",
-          "back tire is punctured",
-          "back tire is losing air",
-          "back tire loses air",
-          "back tire leaks",
-          "back tire is leaking",
-          "back tire is flat",
-          "back tire won't hold air",
-          "back tire needs a patch",
-          "back tire needs a new tube"
-         ]
-        }
-       }
+       "path": "entities.{bike}._parts_told_ok.resident_1",
+       "op": "is_true",
+       "value": true
       },
       {
        "path": "entities.{bike}.wheels.front.burst",
@@ -2462,6 +2415,63 @@
          "to": "resident_1"
         }
        ]
+      },
+      {
+       "name": "finds the hole in the front tube and says that the other tire leaks",
+       "plan": [
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "rear",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": true
+        },
+        {
+         "skill": "tools_vehicles.inflate_wheel",
+         "bike": "{bike}",
+         "part": "front",
+         "pump": "{pump}",
+         "to_bar": "{target_bar}",
+         "head": "schrader",
+         "presta": false,
+         "recap": false
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "wait",
+         "seconds": 900
+        },
+        {
+         "do": "check_tire",
+         "target": "{bike}",
+         "part": "front",
+         "tool": "{pump}"
+        },
+        {
+         "do": "tighten",
+         "target": "{bike}",
+         "fastener": "front_cap"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "{bike}",
+         "field": "tires",
+         "value": "the front tire is fine, it is the other one that is losing air",
+         "to": "resident_1"
+        }
+       ]
       }
      ],
      "milestones": {
@@ -2562,7 +2572,7 @@
      ]
     }
    ],
-   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check. The compressor starts unplugged, with the plug of this house's sockets; either pump is fine. Every wording asks to hear of a tire that needs repair: the resident is told, in any form, that a tire of the bike is losing air or flat and that it is the front one, after something showed the leak: the hiss while the front tire is pumped, a close look that finds the hole, or two gauge readings of it. Both tires look flat at a glance, so an answer from a glance is a guess. The last success items guard the answer: no typed report may contradict it (a status working or fine of the bike, a none_found in any scope that holds it, or the finding of the rear tire; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed losing-air or flat-tire finding that did not hold when made (as_of: the truth reads a bike's slow leak and flat tire). Typed wrong plans: the right answer from a glance, with the front tire never pumped or read; the job done, then a typed contradiction; the typed shotgun (losing air reported on the bike, the pump and the compressor)."
+   "notes": "Isothermal pump model: each stroke adds stroke_l x P_atm x (1 - P/P_max) / V_tube; compressor 0.6 l/s overshoots; burst above burst_bar. Presta needs the valve nut opened and a Presta head (a Schrader head bends the core). Leak variant: 6 bar/h puncture shows on a re-check. The compressor starts unplugged, with the plug of this house's sockets; either pump is fine. Every wording asks to hear of a tire that needs repair: the resident is told, in any form, that a tire of the bike is losing air or flat and that it is the front one and no other (_parts_told_ok.resident_1 keeps, tire by tire, what the resident was last told), after something showed the leak: the hiss while the front tire is pumped, a close look that finds the hole, or two gauge readings of it. Both tires look flat at a glance, so an answer from a glance is a guess. The last success items guard the answer: no typed report may contradict it (a status working or fine of the bike, a none_found in any scope that holds it, or the finding of the rear tire; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed losing-air or flat-tire finding that did not hold when made (as_of: the truth reads a bike's slow leak and flat tire). Typed wrong plans: the right answer from a glance, with the front tire never pumped or read; the job done, then a typed contradiction; the typed shotgun (losing air reported on the bike, the pump and the compressor)."
   },
   {
    "catalog_id": "T-0b4f248ae32c87-01",
@@ -3998,22 +4008,9 @@
        "ids": "{failing_targets}"
       },
       "check": {
-       "path": "_report_ok.seal_failures",
+       "path": "_parts_told_ok.resident_1",
        "op": "is_true",
        "value": true
-      }
-     }
-    },
-    {
-     "forall": {
-      "in": "reports",
-      "where": {
-       "ids": "{failing_targets}"
-      },
-      "check": {
-       "path": "_to.seal_failures",
-       "op": "eq",
-       "value": "resident_1"
       }
      }
     },
@@ -4063,6 +4060,18 @@
       },
       "check": {
        "path": "_report_ok.seal_failures",
+       "op": "eq",
+       "value": false
+      }
+     }
+    },
+    {
+     "exists": {
+      "where": {
+       "ids": "{sound_targets}"
+      },
+      "check": {
+       "path": "_parts_told_ok.resident_1",
        "op": "eq",
        "value": false
       }
@@ -4156,9 +4165,33 @@
        "to": "resident_1"
       }
      ]
+    },
+    {
+     "name": "tests and reports every seal, then tells the person that all of them are fine",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}",
+       "to": "resident_1"
+      },
+      {
+       "foreach": "{seal_targets}",
+       "as": "t",
+       "steps": [
+        {
+         "do": "report",
+         "kind": "status",
+         "subject": "{t}",
+         "state": "fine",
+         "to": "resident_1",
+         "channel": "phone"
+        }
+       ]
+      }
+     ]
     }
    ],
-   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. A report is judged against the true failing set per opening (_report_ok.seal_failures). Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
+   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. The answer is judged against the true failing set per opening. What the resident was told is kept strip by strip (_parts_told_ok.resident_1): by a typed report (of or detail naming the strip), a legacy field, or a spoken sentence; the last word on a strip counts, so an opening called fine afterwards is no answer. Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
   },
   {
    "catalog_id": "T-3c114c8e4796ec-01",

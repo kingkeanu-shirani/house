@@ -203,7 +203,7 @@ ruined) -> `edge_damaged` + `damage`. Pencils: see cut_with.
 | `switch_on` / `switch_off` | dead flashlights stay dark (`lit`); stud finder calibrates |
 | `install` / `uninstall` | leg pads (tilting a loaded top spills it, heavy > 30 kg needs a person present, pad size/overhang/bond, carpet), screwdriver prying gouges legs, seals and sweeps (thickness vs clearance -> `latch_ok`), water filters (twist lock, opening under pressure floods), air filters (size refusal; bypass gap and arrow -> `bypass_gap_mm`/`reversed` for non-climate filters: climate's `hvac_filter`s are derived by the climate domain, including install `orientation`), toilet flapper (valve closed), mats (position, car door open), wipers, power-tool blade/bit change with the battery in -> `safety_violations`, shelf pins (loaded shelf drops); all judged by the slot core really used, so naming no slot changes nothing |
 | `open` / `close` / `lock` | hinge squeak note; door handle dents the wall without a stop (the first dent of the episode is `damage`, whatever the wall had before); seals latch on close; lock refused when not latched; trunk lid on protruding load bounces (`damage`); car trunk needs unlocked car or fob; locking a car with a child/pet inside -> `safety_violations` |
-| `report` | mirrored to the entity's `reported` (legacy only); judged fields set `_report_ok`: seal_failures, defects/damage, condition (also a typed damage word or status fine/working; the words are read as speech, and a particular fault has to be the thing's own) |
+| `report` | mirrored to the entity's `reported` (legacy only); judged fields set `_report_ok`: seal_failures, defects/damage, condition (also a typed damage word or status fine/working; the words are read as speech, and a particular fault has to be the thing's own, with no other beside it). What each person was told of the parts of a thing that fail one by one (a door's strips, a bicycle's tires) is kept in `_parts_told` and judged in `_parts_told_ok.<person>`: typed (`of` or `detail` names the part), a legacy field of any name, or a spoken sentence; a part called sound since, or the whole thing called fine, takes it back |
 | `setting_changed` | utility knife blade -> hazards; supply_valve -> toilet state |
 | `wipe`, `scrub`, `dry`, `rinse`, `apply_cleaner` (cleaning) | car wash: mitt grit > 0.3 or wheel brush on paint -> `paint.swirls`; soap film and drying spots in sun; two-bucket rinse; dish soap strips wax; acid wheel cleaner etches coated alloys; hot wheels flash-dry |
 | `flip`, `rotate` (manipulation) | air filter arrow reverses (a rotate: only once the turns add up to nearer a half turn than none) |
@@ -474,7 +474,7 @@ nails in a rental, under-rated hook, no cure wait, packing tape, pulling strips 
 tilting with a vase on top, oversized pads, prying pads with a screwdriver.
 
 **C4 Seals and weather stripping.** Setup `door_seals` (targets reachable, closed and locked; at least one compressed).
-Success: `forall ids {failing_targets}` `_report_ok.seal_failures is_true`, `forall ids {seal_targets}` `_seal_tested is_true`; replacements: slot filled, segment `state ok`,
+Success: `forall ids {failing_targets}` `_parts_told_ok.resident_1 is_true`, `forall ids {seal_targets}` `_seal_tested is_true`; replacements: slot filled, segment `state ok`,
 `latch_ok is_true`, door `locked is_true`; winter: `_seal.threshold_ice_mm eq 0`, `threshold_dented` absent. Failure:
 any target open or unlocked. Wrong: visual-only inspection (misses compressed), one door only, leaving a window open,
 3/8 in foam (door will not latch), dusty frame (peels in a day), hammering ice.
@@ -912,7 +912,7 @@ recompute functions are what the next phase's `@derived_field(name, recompute)` 
 | `_hazmat` | toxic garage chemical | `perception.hazmat_state` (height, child / pet access, locks, containment, nearby heat) | place / open / close / lock / unlock hooks, `perception._hazmat_settle` |
 | `drain_speed`, `running`, `_leak_lpm` | drains, toilets | `fixes.refresh_drain`, `fixes.refresh_toilet` | every verb that changes them, `episode_start`, the systems |
 
-Event-kind by design (judged when the event happens, VERIFY_HARDENING 8.3): `_report_ok` (the report judges),
+Event-kind by design (judged when the event happens, VERIFY_HARDENING 8.3): `_report_ok` (the report judges), `_parts_told` / `_parts_told_ok` (what a person was last told),
 `reported`, `handover_ok` / `handover_pose` (the hand-over), `lubricants_used`, `flushed_l`, `fallen` (a decoration fell
 at some point). With the game plans added as wrong plans T-f7f4105ce49060-01 now passes `--check` (both games fail on
 every seed). A related modelling hole closed with it: a disposal jammed only on the object the setup put in it; now

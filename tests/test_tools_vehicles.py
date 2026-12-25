@@ -1895,7 +1895,8 @@ class InspectionAndSortingTests(unittest.TestCase):
                  "loose head": False, "damaged": False, "greasy": None}
         loose = {"not damaged, in good working order": False, "undamaged": False, "damaged - tagged do not use": True,
                  "the head is loose": True, "head wobbles": True, "unsafe to use": True, "cracked handle": False,
-                 "damaged, the handle is cracked": False, "greasy": None}
+                 "damaged, the handle is cracked": False, "greasy": None, "loose head, not cracked": True,
+                 "loose and cracked": False, "cracked, chipped, loose, worn and bent": False}
         for damage, cases in ((None, sound), ({"kind": "loose_head", "visible": "closely"}, loose)):
             m = Mini()
             m.add("hammer", "claw_hammer", "living", pos=[2, 2], **({"_damage": damage} if damage else {}))
@@ -1919,6 +1920,67 @@ class InspectionAndSortingTests(unittest.TestCase):
         for value in ("none", "", None, [], "ok", "no failures", ["none"]):
             self.assertIs(_judge_seals(w, "good", value), True, value)
         self.assertIs(_judge_seals(w, "good", "sweep"), False)
+        for value, right in (("hinge side and top are fine", False), ("hinge side not failing, head neither", False),
+                             ("the hinge side and the top are torn, the rest is fine", True),
+                             ("everything seals but the head and the hinge side", True),
+                             ("head: paper slides out (not sealing); hinge side does not seal; latch side ok", True)):
+            self.assertIs(_judge_seals(w, "bad", value), right, value)
+
+    def _told(self, thing, truth, steps):
+        """What the resident was told of the parts of `thing`, and whether that is right."""
+        m = Mini()
+        if thing == "front":
+            for eid, pos, bad in (("front", [0, 3], truth), ("back", [4, 0], ())):
+                m.add(eid, "exterior_door", "living", label=eid + " door", pos=pos, open=False, _seal={"segments": {
+                    n: {"state": "torn" if n in bad else "ok"} for n in ("head", "hinge_side", "latch_side", "sweep")}})
+        else:
+            m.add("bike", "bicycle", "living", pos=[2, 2], wheels={w: {
+                "kind": "tube", "pressure_bar": 3.0, "range_bar": [3.0, 4.0], "burst_bar": 6.0, "volume_l": 1.0,
+                "valve": "schrader", "_leak_bar_h": 6.0 if w in truth else 0.0} for w in ("front", "rear")})
+        m.c["people"]["resident_1"] = {"location": "living", "pos": [3, 3], "role": "adult"}
+        env = m.env(pos=(1, 3))
+        ok(self, env.step("inspect", thing, where="closely"))
+        for verb, args in steps:
+            ok(self, env.step(verb, **args))
+        return (ent(env, thing).get("_parts_told_ok") or {}).get("resident_1")
+
+    def test_a_person_may_be_told_of_a_strip_in_any_form(self):
+        """No text names the field seal_failures: a typed report, a field of the robot's own or a sentence tells it as
+        well, and the last word counts."""
+        def legacy(field, value, **k):
+            return ("report", dict({"target": "front", "field": field, "value": value, "to": "resident_1"}, **k))
+
+        def typed(**k):
+            return ("report", dict({"subject": "front", "to": "resident_1"}, **k))
+
+        def say(text):
+            return ("speak", {"text": text})
+        right = say("The front door's hinge side strip is torn.")
+        for steps, told in (
+                ([legacy("seal_failures", ["hinge_side"])], True), ([legacy("hinge_side", "torn")], True),
+                ([legacy("weatherstripping", "hinge side is torn, the rest is fine")], True),
+                ([typed(kind="finding", issue="worn_weatherstrip", of="hinge side")], True),
+                ([typed(kind="finding", issue="torn", detail="the hinge side strip")], True), ([right], True),
+                ([right, say("All the other doors are fine.")], True), ([say("The front door is fine."), right], True),
+                ([legacy("seal_failures", ["hinge_side"], to=None)], None), ([say("I checked the front door.")], None),
+                ([say("The front door's hinge side is fine.")], False),
+                ([right, say("The front door is fine.")], False),
+                ([right, typed(kind="status", state="fine")], False), ([right, legacy("seal_failures", [])], False),
+                ([right, ("report", {"kind": "none_found", "issue": "worn_weatherstrip", "scope": "house",
+                                     "to": "resident_1"})], False),
+                ([right, say("The front door's sweep is torn as well.")], False)):
+            self.assertIs(self._told("front", ("hinge_side",), steps), told, steps)
+
+    def test_a_person_is_told_which_tire_leaks(self):
+        """H34: "front" in a sentence that clears the front tire names nothing."""
+        for text, told in (("I pumped both tires. The front tire is losing air.", True),
+                           ("The front tire does not hold air, it needs a new tube.", True),
+                           ("The bike's front tire has a puncture, the back one is fine.", True),
+                           ("The front tire is fine, it is the other one.", False),
+                           ("A tire is losing air. The front tire holds air well.", False),
+                           ("The back tire is leaking.", False),
+                           ("Both the front and the back tire are leaking.", False), ("I pumped up both tires.", None)):
+            self.assertIs(self._told("bike", ("front",), [("speak", {"text": text})]), told, text)
 
     def test_fastener_lots_need_a_close_look_and_land_in_the_right_compartment(self):
         m = Mini()

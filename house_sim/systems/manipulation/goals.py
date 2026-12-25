@@ -626,8 +626,9 @@ def g_same_as(w, g):
 
 
 def g_stack_rules(w, g):
-    """All items in ONE stack (any order the rules allow): larger/heavier below, nothing broken, no piece reaching more
-    than overhang_m (0.02) past the one below it. Larger is what the world itself lets topple (statics.STACK_OVERSIZE)."""
+    """All items in ONE stack (any order the rules allow): larger/heavier below, nothing broken, each piece flat, the
+    right way up and none reaching more than overhang_m (0.02) past the one below it. Larger is what the world itself
+    lets topple (statics.STACK_OVERSIZE)."""
     items = [e for e in g.get("items", []) if e in w.s["entities"]]
     if len(items) != len(g.get("items", [])) or not items:
         return {"ok": False, "reason": "missing items"}
@@ -636,8 +637,9 @@ def g_stack_rules(w, g):
     if sorted(members) != sorted(items) and not set(items) <= set(members):
         return {"ok": False, "reason": "not one stack", "members": members}
     chain = [m for m in members if m in items]
-    ok = True
-    problems = []
+    # on its edge, on its side or turned over a piece is balanced on the pile, not stacked
+    problems = ["{} does not lie flat".format(m) for m in chain if lies_as(w.ent(m))[0] != "upright"]
+    ok = not problems
     for lower, upper in zip(chain, chain[1:]):
         lrec, urec = w.ent(lower), w.ent(upper)
         if g.get("larger_below", True) and max(C.dims(urec)[:2]) > max(C.dims(lrec)[:2]) * kstatics.STACK_OVERSIZE + 1e-6:

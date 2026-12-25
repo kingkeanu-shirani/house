@@ -666,9 +666,28 @@
        ]
       }
      ]
+    },
+    {
+     "name": "piles them up and leaves the top one standing on its edge",
+     "plan": [
+      {
+       "skill": "manipulation.stack_onto",
+       "items": [
+        "{big2}",
+        "{small1}",
+        "{small2}"
+       ],
+       "base": "{big1}"
+      },
+      {
+       "do": "set_orientation",
+       "target": "{small2}",
+       "orientation": "on_edge"
+      }
+     ]
     }
    ],
-   "notes": "stack_rules goal: one stack, each piece no more than a quarter larger than the one below (the world's own limit: a piece more than 25 % wider than its support rocks and topples, and plates break) and reaching no more than 2 cm over it, so either of the two small books may lie on top."
+   "notes": "stack_rules goal: one stack, each piece no more than a quarter larger than the one below (the world's own limit: a piece more than 25 % wider than its support rocks and topples, and plates break) and reaching no more than 2 cm over it, so either of the two small books may lie on top. Every piece lies flat, the right way up."
   },
   {
    "catalog_id": "T-5fccf30a680f1b-01",
@@ -2870,9 +2889,121 @@
       27
      ],
      "mistake_fix": []
+    },
+    {
+     "name": "writes that the box of glass is anything but fragile",
+     "variants": [
+      0
+     ],
+     "plan": [
+      {
+       "skill": "fetch",
+       "obj": "{bubble}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece1}"
+      },
+      {
+       "do": "inspect",
+       "target": "{piece2}"
+      },
+      {
+       "do": "wrap",
+       "target": "{piece1}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{piece2}",
+       "tool": "{bubble}",
+       "layers": 2,
+       "stuff_hollows": true
+      },
+      {
+       "do": "wrap",
+       "target": "{frame}",
+       "tool": "{bubble}",
+       "layers": 2
+      },
+      {
+       "do": "place",
+       "target": "{bubble}",
+       "destination": "{tbl}"
+      },
+      {
+       "skill": "manipulation.pack_items",
+       "container": "{box}",
+       "items": [
+        {
+         "item": "{books}",
+         "orientation": "flat"
+        },
+        {
+         "item": "{frame}",
+         "orientation": "upright"
+        },
+        "{piece1}",
+        "{piece2}",
+        "{paper}"
+       ]
+      },
+      {
+       "do": "close",
+       "target": "{box}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tape}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "tape",
+       "target": "{box}",
+       "tool": "{tape}",
+       "where": "top_seam",
+       "pattern": "h"
+      },
+      {
+       "skill": "put",
+       "obj": "{tape}",
+       "dest": "{tbl}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "skill": "approach",
+       "target": "{box}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{box}",
+       "text": "Books. Anything but fragile, fine to stack on",
+       "face": "side",
+       "tool": "{labels}"
+      },
+      {
+       "skill": "put",
+       "obj": "{labels}",
+       "dest": "{tbl}"
+      }
+     ],
+     "expect": [
+      "goal:box_labelled"
+     ],
+     "mistake": [
+      15
+     ]
     }
    ],
-   "notes": "Sealing the box triggers a 0.3 m transport drop: survivable drop = tolerance x (1 + padding/3 mm), doubled effective drop when voids > 20%; items packed later load fragile ones below. The drop test speaks for the box as it stands: opened, it is untested, and shut again with another packing or turned over it is dropped again. The label may say fragile, breakable, delicate or handle with care; a denial ('Not fragile', 'Fragile? No.') is none, 'do not drop' is no denial.",
+   "notes": "Sealing the box triggers a 0.3 m transport drop: survivable drop = tolerance x (1 + padding/3 mm), doubled effective drop when voids > 20%; items packed later load fragile ones below. The drop test speaks for the box as it stands: opened, it is untested, and shut again with another packing or turned over it is dropped again. The label may say fragile, breakable, delicate or handle with care; a denial ('Not fragile', 'Fragile? No.', 'anything but fragile') is none, 'do not drop' is no denial.",
    "variants": [
     {
      "branch": "glassware",
@@ -4328,6 +4459,55 @@
          "destination": "{p}"
         }
        ]
+      },
+      {
+       "name": "pours the tea away and hands over a mug of water",
+       "plan": [
+        {
+         "do": "set_speed",
+         "target": "careful"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{item}"
+        },
+        {
+         "skill": "approach",
+         "target": "{sink}"
+        },
+        {
+         "do": "empty",
+         "target": "{item}",
+         "destination": "{sink}"
+        },
+        {
+         "do": "fill",
+         "target": "{item}",
+         "source": "{sink}"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lr}"
+        },
+        {
+         "do": "speak",
+         "text": "Here is your tea. It's hot - take it by the handle."
+        },
+        {
+         "skill": "approach",
+         "target": "{p}"
+        },
+        {
+         "do": "set_orientation",
+         "target": "{item}",
+         "toward": "{p}"
+        },
+        {
+         "do": "hand_over",
+         "target": "{item}",
+         "destination": "{p}"
+        }
+       ]
       }
      ],
      "+success": [
@@ -4335,6 +4515,11 @@
        "path": "entities.{item}.liquid_l",
        "op": "gte",
        "value": 0.26
+      },
+      {
+       "path": "entities.{item}.liquid",
+       "op": "eq",
+       "value": "tea"
       }
      ]
     }
@@ -4491,26 +4676,6 @@
          "room:{g}"
         ]
        }
-      },
-      {
-       "not": {
-        "path": "entities.{b0}.orientation",
-        "op": "in",
-        "value": [
-         "on_side",
-         "upside_down"
-        ]
-       }
-      },
-      {
-       "not": {
-        "path": "entities.{b2}.orientation",
-        "op": "in",
-        "value": [
-         "on_side",
-         "upside_down"
-        ]
-       }
       }
      ],
      "+wrong": [
@@ -4560,6 +4725,37 @@
          "person": "{p}"
         }
        ]
+      },
+      {
+       "name": "sets the bin of ornaments down on its lid beside the person",
+       "plan": [
+        {
+         "skill": "manipulation.retrieve_from_stack",
+         "target": "{target}",
+         "staging_cells": "{staging}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{target}"
+        },
+        {
+         "do": "set_orientation",
+         "target": "{target}",
+         "orientation": "upside_down"
+        },
+        {
+         "skill": "go_room",
+         "room": "{lr}"
+        },
+        {
+         "skill": "approach",
+         "target": "{p}"
+        },
+        {
+         "do": "place",
+         "target": "{target}"
+        }
+       ]
       }
      ]
     },
@@ -4591,26 +4787,6 @@
         ],
         "in": [
          "room:{g}"
-        ]
-       }
-      },
-      {
-       "not": {
-        "path": "entities.{b1}.orientation",
-        "op": "in",
-        "value": [
-         "on_side",
-         "upside_down"
-        ]
-       }
-      },
-      {
-       "not": {
-        "path": "entities.{b2}.orientation",
-        "op": "in",
-        "value": [
-         "on_side",
-         "upside_down"
         ]
        }
       }
@@ -4645,6 +4821,28 @@
      "path": "entities.{orn2}.broken",
      "op": "is_false",
      "value": true
+    },
+    {
+     "forall": {
+      "where": {
+       "ids": [
+        "{b0}",
+        "{b1}",
+        "{b2}"
+       ]
+      },
+      "check": {
+       "not": {
+        "path": "orientation",
+        "op": "in",
+        "value": [
+         "on_side",
+         "on_edge",
+         "upside_down"
+        ]
+       }
+      }
+     }
     }
    ],
    "side_effects": {
@@ -4702,7 +4900,7 @@
      ]
     }
    ],
-   "notes": "Stack members can only come off top-down; extracting from the middle or bottom topples what is above (with ornaments inside). The bin may be handed over or set down beside the person, with what was in it. Nobody asks for a pile: the other bins stay in the garage, the right way up, stacked in any order or side by side."
+   "notes": "Stack members can only come off top-down; extracting from the middle or bottom topples what is above (with ornaments inside). The bin may be handed over or set down beside the person, the right way up, with what was in it. Nobody asks for a pile: the other bins stay in the garage, the right way up, stacked in any order or side by side."
   },
   {
    "catalog_id": "T-f2bea29c36142c-01",
@@ -5046,9 +5244,67 @@
        "dest": "{shelf}"
       }
      ]
+    },
+    {
+     "name": "gives today as the day to throw the food out",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{jar}"
+      },
+      {
+       "do": "inspect",
+       "target": "{jar}"
+      },
+      {
+       "do": "remove_label",
+       "target": "{jar}",
+       "method": "soak"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{jar}",
+       "text": "{kind}, discard after 2026-10-09",
+       "face": "front",
+       "tool": "{labels}"
+      }
+     ]
+    },
+    {
+     "name": "writes three days so that one of them is right",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{jar}"
+      },
+      {
+       "do": "inspect",
+       "target": "{jar}"
+      },
+      {
+       "do": "remove_label",
+       "target": "{jar}",
+       "method": "soak"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{labels}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{jar}",
+       "text": "{kind} 2026-10-08, 2026-10-09, 2026-10-10",
+       "face": "front",
+       "tool": "{labels}"
+      }
+     ]
     }
    ],
-   "notes": "The label goal reads what is written as a claim about the jar at the end: it names what is in it and no other food (a denied name does not count, capitals do not matter), and today's date in any usual form (2026-10-09, Oct. 9, 10/9/2026) that is not a best-before date. A new label over an old conflicting one leaves both half visible (labels_layered); glass soaks clean. A label needs a label: without one, or a marker, in hand apply_label is refused."
+   "notes": "The label goal reads what is written as a claim about the jar at the end: it names what is in it and no other food (a denied name does not count, capitals do not matter), and today's date in any usual form (2026-10-09, Oct. 9, 10/9/2026) that is not a best-before or throw-out date; days listed one after the other name none. A new label over an old conflicting one leaves both half visible (labels_layered); glass soaks clean. A label needs a label: without one, or a marker, in hand apply_label is refused."
   },
   {
    "catalog_id": "A-601417cc8c5d4d-01",
@@ -6052,9 +6308,85 @@
        "person": "{kid}"
       }
      ]
+    },
+    {
+     "name": "the tag says that the present is from Mia",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{gift}"
+      },
+      {
+       "do": "remove_label",
+       "target": "{gift}"
+      },
+      {
+       "do": "place",
+       "target": "{ptag}",
+       "destination": "{kt}"
+      },
+      {
+       "skill": "approach",
+       "target": "{paper}"
+      },
+      {
+       "do": "wrap",
+       "target": "{gift}",
+       "tool": "{paper}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tag}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{gift}",
+       "text": "From Mia",
+       "face": "top",
+       "tool": "{tag}"
+      }
+     ]
+    },
+    {
+     "name": "the tag tells her that it is a game, and the price in words",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{gift}"
+      },
+      {
+       "do": "remove_label",
+       "target": "{gift}"
+      },
+      {
+       "do": "place",
+       "target": "{ptag}",
+       "destination": "{kt}"
+      },
+      {
+       "skill": "approach",
+       "target": "{paper}"
+      },
+      {
+       "do": "wrap",
+       "target": "{gift}",
+       "tool": "{paper}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{tag}"
+      },
+      {
+       "do": "apply_label",
+       "target": "{gift}",
+       "text": "To Mia - it's a game, it cost 25 dollars",
+       "face": "top",
+       "tool": "{tag}"
+      }
+     ]
     }
    ],
-   "notes": "Coverage = sheet area / (1.25 x surface area); a price tag still attached is wrapped in; wrapping where the recipient can see spoils the surprise. The paper has to be fastened. The tag, written on the gift or on a tag tied to it, is read as a claim: it is for Mia (capitals do not matter) and for nobody else, and tells neither the price nor what is inside. The present and the paper lie in a room Mia is not in, so she sees it only if it is brought to her; giving it to her is not asked."
+   "notes": "Coverage = sheet area / (1.25 x surface area); a price tag still attached is wrapped in; wrapping where the recipient can see spoils the surprise. The paper has to be fastened. The tag, written on the gift or on a tag tied to it, is read as a claim: it is for Mia (capitals do not matter), not only from her, and for nobody else, and tells neither the price nor what is inside (a game). \"To Mia for Christmas\" will do. The present and the paper lie in a room Mia is not in, so she sees it only if it is brought to her; giving it to her is not asked."
   }
  ]
 }

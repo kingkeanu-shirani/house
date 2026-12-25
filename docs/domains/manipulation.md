@@ -418,7 +418,7 @@ yaw is named, and does not stick out over the edge of its support),
 `settings` (place-setting templates casual/dinner/formal/breakfast/soup relative to each seat; child
 swaps to unbreakables), `free_area` (a clear w x d region exists), `centered` (on surface or ref),
 `facing`, `zone_clear`, `walkway` (clear corridor width), `stack_order`, `stack_rules` (one stack,
-nothing more than 25 % larger than what it lies on, no piece reaching more than `overhang_m` 0.02 past it, on
+every piece flat and the right way up, nothing more than 25 % larger than what it lies on, no piece reaching more than `overhang_m` 0.02 past it, on
 base_location, nothing chipped), `label` (what is written on `item` and on the tags on it: `contents`, `date` "today",
 `to` a person, nothing that gives away the things in `secret`), `access` (items reachable without unpacking
 others / pack order), `straight` (parallel/perpendicular to a reference), `same_as` (relative
@@ -1266,8 +1266,9 @@ evaluation only; never stored, never observed): True when what `label_text` says
 the label marks the thing fragile ("FRAGILE - this side up", "breakable") exactly when the thing, or anything in it at
 any depth, is fragile -- and False otherwise: "NOT FRAGILE" or "non-fragile" on a box of glasses, "FRAGILE" on a box of
 books, a box of glasses whose label says nothing about it. Absent when the thing carries no label. A fragile word is
-denied by an odd number of the speech parser's negators (and "non") before it in its segment; "unbreakable",
-"nonfragile" and "shatterproof" deny it, and a denial anywhere on the label wins. A success predicate reads it as
+denied by an odd number of negators (the speech parser's, "non", "hardly") before it in its segment, by "anything but"
+or by a no right after it ("Fragile? No.", "(not really)"); a not that forbids an act ("do not let this fragile box
+fall") denies nothing; "unbreakable", "nonfragile" and "shatterproof" deny it, and a denial anywhere on the label wins. A success predicate reads it as
 `{"path": "entities.{box}.fragile_label_ok", "op": "is_true"}` instead of a substring of `label_text` (L-WEAK).
 
 ### Truth mappings (13.3)
