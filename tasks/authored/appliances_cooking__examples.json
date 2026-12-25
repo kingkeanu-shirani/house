@@ -55,13 +55,6 @@
      "var": "sink",
      "type": "kitchen_sink",
      "room": "{kitchen}"
-    },
-    {
-     "op": "find",
-     "var": "fridge",
-     "type": "refrigerator",
-     "room": "{kitchen}",
-     "pick": "first"
     }
    ],
    "instruction": "Load the dirty dishes into the dishwasher, but don't start it yet.",
