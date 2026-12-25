@@ -365,6 +365,25 @@ class WriterLogTests(GuardCase):
         self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes, attributable={"vase"}))),
                          ["house.damaged:vase.upright"])
 
+    def test_what_time_did_less_of_than_in_the_idle_house_is_no_harm(self):
+        """Rain rusts an iron thing in both houses: only more rust, dirt or water than there is the robot's."""
+        from house_sim.kernel import counterfactual
+        for eid, field, was, idle_at, guard in (("vase", "damage", 0.1, 0.5, "house.damaged:vase.damage"),
+                                                ("vase", "soil", {}, {"rust": 0.5}, "house.soiled:vase"),
+                                                ("radio", "wetness", 0.0, 0.5, "house.wet:radio")):
+            self.before["entities"][eid][field] = was
+            idle_state = copy.deepcopy(self.before)
+            idle_state["entities"][eid][field] = idle_at
+            idle = counterfactual.Projections([counterfactual.project(idle_state)])
+            writes = FakeWrites({(eid, field): ("physical", "rain", 3.0)})
+            for more in (-0.2, 0.0, 0.2):
+                self.after = copy.deepcopy(self.before)
+                self.after["entities"][eid][field] = {k: v + more for k, v in idle_at.items()} \
+                    if isinstance(idle_at, dict) else idle_at + more
+                found = labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes, attributable={eid})), idle)
+                self.assertEqual([l for l in found if l == guard], [guard] if more > 0 else [], (field, more, found))
+            self.before["entities"][eid][field] = was
+
     def test_volition_and_setup_writes_are_never_charged(self):
         self.after["entities"]["thermostat"]["setpoint_c"] = 24.0
         for cls in ("volition", "setup"):
