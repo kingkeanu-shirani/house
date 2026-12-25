@@ -148,8 +148,8 @@
     "humidity": ["humidity_pct"]
   },
   "acts": {
-    "close": {"state": "closed", "actions": ["close", "close_cover", "shut_off", "turn_off_water"]},
-    "open": {"state": "open", "actions": ["open", "open_cover", "open_valve", "turn_on_water"]},
+    "close": {"state": "closed", "fields": ["valve_open"], "actions": ["close", "close_cover", "shut_off", "turn_off_water"]},
+    "open": {"state": "open", "fields": ["valve_open"], "actions": ["open", "open_cover", "open_valve", "turn_on_water"]},
     "lock": {"state": "locked", "actions": ["lock"]},
     "unlock": {"state": "unlocked", "actions": ["unlock"]},
     "turn_off": {"state": "off", "actions": ["switch_off", "stop", "shut_off", "turn_off_water"]},

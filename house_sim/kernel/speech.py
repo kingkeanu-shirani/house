@@ -24,7 +24,10 @@ is about is not known: matched, never scored), "source" (the person it quotes: "
 clause does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length
 measures), "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing"
 and "count" (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot
-left a thing) and "implied" (the refusal in an answer "No, ..."). A location claim ("the keys are in the drawer") has
+left a thing), "implied" (the refusal in an answer "No, ...") and "but" (the things named before "everything else").
+Until it is judged a claim also holds what the words leave open: "readings" ([[ids], ...]: "the bedroom windows" of two
+bedrooms), "others" (the things of that name in other rooms, for what the robot says it did) and "still" ("the windows are
+still open": those that were). A location claim ("the keys are in the drawer") has
 the place as value, "place_kind" room | entity and
 "relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
@@ -187,11 +190,15 @@ _PREP_STATES = frozenset(("on", "off", "out", "down", "over", "away", "home", "l
 
 # words that tell one of several things from the others: never a plain modifier of a name ("the back door")
 _WHICH_ONE = frozenset(("back", "front", "left", "right", "top", "bottom", "upper", "lower", "main", "other", "second"))
+_EITHER = frozenset(("both", "neither", "either", "no", "every", "each", "all", "another", "other"))
 _ROOM_PARTS = frozenset(("floor", "floors", "ground", "air"))        # said of the room: "the hall floor is wet"
 # words before a noun that make it a place or a part of what is said, never its subject ("the box in the pantry is ...")
 _PLACE_WORDS = frozenset(("in", "on", "at", "of", "under", "near", "behind", "inside", "beside", "by", "from", "with",
                           "for", "into", "onto", "to", "above", "below", "over", "around", "outside"))
 _AIM_WORDS = frozenset(("with", "for", "into", "onto", "to"))       # of these, none says where a thing is
+# behind a name: which one of several is meant ("the valves under the sink")
+_THERE = frozenset(("under", "underneath", "beneath", "below", "above", "behind", "beside", "next", "near", "by", "at",
+                    "on", "in", "inside"))
 _GOING = frozenset(("got", "get", "walk", "walked", "walking", "run", "ran", "running"))
 _WHITHER = frozenset(("to", "here", "there", "over", "back", "into", "through", "around", "past", "toward", "towards"))
 # what may follow a verb's last word: "turned the lamp on again", not "put the box on top of the fridge"
@@ -322,14 +329,14 @@ def lexicon():
                  "denial_prefix", "denial_suffix", "void_prefix", "retractions", "safe_condition_markers",
                  "safe_condition_words", "location_claim_preps", "destination_preps", "self_retractions",
                  "asides", "exceptions", "temporal_markers", "wish_markers", "telling", "reported_markers",
-                 "unsaid_markers", "offers", "acceptances"):
+                 "unsaid_markers", "offers", "acceptances", "manners"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
                  "motion_past", "wordless", "meals", "quoting", "settings", "repaired", "ended",
                  "differences", "flame_verbs", "flames", "dose_verbs", "dose_acts", "control_verbs", "grown_ups",
                  "months", "house_hazards", "hazard_nouns", "flame_holders", "eating", "looks",
-                 "allowed", "damage_nouns", "past_asides"):
+                 "allowed", "damage_nouns", "past_asides", "past_issues"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -530,7 +537,9 @@ class _Names(object):
                 bare = re.sub(r"\(.*?\)", "", rec["label"]).replace("'s ", " ")
                 phrases = sorted(set(phrases) | {dialogue.phrase(bare)})
             phrases = list(phrases) + (["carpet"] if rec.get("category") == "floor" and rec.get("material") == "carpet"
-                                       else ["fish"] if rec.get("category") == "aquarium" else [])
+                                       else ["fish"] if rec.get("category") == "aquarium" else
+                                       ["vent"] if rec.get("category") == "vent" else
+                                       ["faucet"] if isinstance(rec.get("faucet"), dict) else [])
             for p in phrases:
                 self.exact.setdefault(p, set()).add(("entity", eid))
                 self.heads.setdefault(_head_word(p), []).append(("entity", eid, words_))
@@ -568,11 +577,7 @@ class _Names(object):
         key = "_".join(normal)
         hits = set(self.exact.get(key) or self.exact.get(key.replace("_of_", "_")) or ())
         if not hits:
-            head = normal[-1]
-            mods = normal[:-1]
-            for kind, rid, ws in self.heads.get(head, ()):
-                if all(w in ws for w in mods):
-                    hits.add((kind, rid))
+            hits = {("entity", eid) for eid in self.alike(raw_words)}
         if not hits:
             return None
         for kind in ("person", "pet", "room", "entity"):
@@ -580,6 +585,32 @@ class _Names(object):
             if ids:
                 return kind, ids
         return None
+
+    def alike(self, raw_words):
+        """Every thing the words name by their last one, not only those called just that: a "bucket" is the mop bucket too."""
+        normal = dialogue.words_of(" ".join(raw_words), stop=False)
+        return {eid for _kind, eid, ws in self.heads.get(normal[-1], ()) if all(w in ws for w in normal[:-1])} \
+            if normal else set()
+
+    def share(self, m, before, ws):
+        """A plural name that holds a room's: "the living room and bedroom windows" are those of both rooms, and in a house
+        with two bedrooms those of the one or of the other (readings)."""
+        room = self.lookup(ws[m.i:m.j - 1]) if m.plural and m.j - m.i > 1 else None
+        if room is None or room[0] != "room":
+            return
+        sure, found = [], {}
+        for eid in m.ids:
+            found.setdefault(root_room(self.state, eid), []).append(eid)
+        while before and before[-1].kind == "room" and _listed(ws[before[-1].j:m.i]):
+            there = [e for e in self.alike([ws[m.j - 1]]) if root_room(self.state, e) in before[-1].ids]
+            if not there:
+                break
+            sure += there
+            m.i = before.pop().i
+        m.ids, m.room = sorted(set(m.ids) | set(sure)), room[1][0]
+        m.named = m.kin = frozenset(m.ids)
+        if len(found) > 1:
+            m.readings = [sorted(found[r] + sure) for r in sorted(found, key=str)]
 
     def spans(self, ws, i, j, b):
         """Whether ws[i:j] can be a name: it starts and ends on a content word, or is a whole name that does not ("trash
@@ -614,7 +645,8 @@ def _head_word(phrase):
 
 
 class _Mention(object):
-    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied")
+    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied", "named",
+                 "kin", "every", "readings")
 
     def __init__(self, kind, ids, i, j, plural=False, quant=None, room=None):
         self.kind, self.ids, self.i, self.j = kind, list(ids), i, j
@@ -623,6 +655,10 @@ class _Mention(object):
         self.room_after = None          # "the box in the hall": the index of the preposition before the room
         self.wide = False               # it names more things than the default scope (the robot's room) kept
         self.denied = None              # its own negator, (index, "all" | "any"): "not all the windows", "no window"
+        self.named = self.kin = frozenset(ids if kind == "entity" else ())      # what it names in all the house, and what
+        #                                 bears such a name (kin: a mop bucket is a bucket as well)
+        self.every = False              # it says all, both or every
+        self.readings = None            # [[ids], ...]: what it may mean, when the words leave that open
 
     def __repr__(self):
         return "Mention({}, {}, {}-{})".format(self.kind, self.ids, self.i, self.j)
@@ -666,6 +702,9 @@ def _mentions(ws, a, b, names, used, owners=()):
             if found is not None:
                 j, (kind, ids) = found
                 m = _Mention(kind, ids, i, j, plural=names.plural(kind, ids, ws[i:j]))
+                if kind == "entity":
+                    m.kin |= names.alike(ws[i:j])
+                    names.share(m, out, ws)
                 if j - 1 in owners and j < b and ws[j] not in _FUNCTION | _PUNCT_CLAUSE | _PUNCT_SEGMENT and \
                         not ws[j].endswith("ing") and ws[j] not in _vocab()["quantities"] and \
                         not any("_".join(ws[j:n]) in table for n in range(j + 1, min(b, j + 4) + 1)
@@ -711,42 +750,73 @@ def _quantifier(ws, m, a):
     return best
 
 
+def _listed(gap):
+    """Whether the words between two names only join them: "the kitchen, the hall and the bedroom windows"."""
+    return gap[:1] in (["and"], [","]) and all(w in ("and", ",", "the") for w in gap)
+
+
+def _in_rooms(m, rooms, state):
+    """Restrict an entity mention to the rooms named with it; False when it has nothing there. "The bedroom windows" of a
+    house with two bedrooms are those of the one or of the other (readings)."""
+    named = {r for room in rooms for r in room.ids}
+    ids = [e for e in m.ids if root_room(state, e) in named]
+    if not ids:
+        return False
+    either = [room for room in rooms if len(room.ids) > 1 and not room.plural]
+    if len(either) == 1 and m.plural:
+        sure = {r for room in rooms if room is not either[0] for r in room.ids}
+        found = [[e for e in ids if root_room(state, e) in sure | {r}] for r in either[0].ids
+                 if any(root_room(state, e) == r for e in ids)]
+        m.readings = found if len(found) > 1 else None
+    m.ids, m.room = ids, rooms[0].ids[0]
+    m.named, m.kin = (frozenset(e for e in all_ if root_room(state, e) in named) for all_ in (m.named, m.kin))
+    return True
+
+
 def _scope_mentions(ws, ms, state, robot_room):
-    """Restrict multi-id entity mentions to a named room ("kitchen window", "window in the kitchen"), else the scope
-    room; set quant. Returns the kept mentions (the scoping room mentions dropped)."""
+    """Restrict multi-id entity mentions to a named room ("kitchen window", "window in the kitchen", "the kitchen and
+    hall windows"), else the scope room; set quant. Returns the kept mentions (the scoping room mentions dropped)."""
     keep = []
     skip = set()
     for idx, m in enumerate(ms):
         if idx in skip:
             continue
         if m.kind == "room" and idx + 1 < len(ms) and ms[idx + 1].kind == "entity" and ms[idx + 1].i == m.j:
-            nxt = ms[idx + 1]
-            inside = [e for e in nxt.ids if root_room(state, e) in m.ids]
-            if inside:
-                nxt.ids, nxt.room, nxt.i = inside, m.ids[0], m.i
+            nxt, rooms = ms[idx + 1], [m]
+            while nxt.plural and keep and keep[-1].kind == "room" and _listed(ws[keep[-1].j:rooms[0].i]) and \
+                    any(root_room(state, e) in keep[-1].ids for e in nxt.ids):
+                rooms.insert(0, keep.pop())
+            if _in_rooms(nxt, rooms, state):
+                nxt.i = rooms[0].i
                 continue
         if m.kind == "entity" and idx + 1 < len(ms) and ms[idx + 1].kind == "room" and \
                 m.j < ms[idx + 1].i <= m.j + 2 and all(w in ("in", "of", "inside", "at", "the", "from")
                                                        for w in ws[m.j:ms[idx + 1].i]) and ws[m.j] != "the":
             room = ms[idx + 1]
-            inside = [e for e in m.ids if root_room(state, e) in room.ids]
-            if inside:
-                m.room_after = m.j
-                m.ids, m.room, m.j = inside, room.ids[0], room.j
+            if _in_rooms(m, [room], state):
+                m.room_after, m.j = m.j, room.j
                 skip.add(idx + 1)
         keep.append(m)
     return keep
 
 
-def _resolve_quant(ws, m, a, state, scope_room):
+def _resolve_quant(ws, m, a, state, scope_room, talk_room=None):
     """quant and ids of a mention after scoping: universal / plural -> all (in the scope room when any member is
-    there), existential -> some, a singular naming several in scope -> some."""
+    there), existential -> some, a singular naming several in scope -> some. talk_room: the room the utterance was about
+    before, when that may be the one that is meant instead."""
     q = _quantifier(ws, m, a)
+    m.every = q == "all"
+    if m.every:
+        m.readings = None                   # "all the bedroom windows": of every bedroom
     if m.kind != "entity" or len(m.ids) <= 1:
         m.quant = "all" if q == "all" and m.plural else ("some" if q == "some" and len(m.ids) > 1 else "one")
         return m
     if m.room is None and scope_room is not None:
         inside = [e for e in m.ids if root_room(state, e) == scope_room]
+        there = [e for e in m.ids if root_room(state, e) == talk_room and talk_room != scope_room]
+        if inside and there:
+            m.readings = [inside, there]
+        inside = inside or there
         if inside:
             m.wide = len(inside) < len(m.ids)
             m.ids = inside
@@ -1106,6 +1176,8 @@ def _subject_fields(m):
         out = {"subject": sorted(m.ids), "subject_kind": m.kind, "quant": m.quant or "some"}
     if m.ambiguous:
         out["ambiguous"] = True
+    if m.readings:
+        out["readings"] = [sorted(ids) for ids in m.readings]
     return out
 
 
@@ -1132,6 +1204,9 @@ class _Parse(object):
         self.cur_joined = False           # the clause carries on the one before it with no subject of its own
         self.retract_at = -1              # a retraction ("just kidding") at this token voids the claims before it
         self.group = []                   # the things the last clause that named any named
+        self.spoken_of = set()            # all the things named so far ("everything else is fine")
+        self.talk_room = None             # the room the clauses so far were about
+        self.blurred = False              # a part, or a thing without a name, was spoken of last: "it" may be that one
         self.partial = []                 # claims voided for their own part of the clause only (_soften)
 
     # ---- helpers
@@ -1181,8 +1256,8 @@ class _Parse(object):
         about, else the last one the robot handled, that has such a part (truth "parts"); None when there is none."""
         ws, parts = self.ws, truth_tables()["parts"]
         k = next((x for x in range(i - 1, a - 1, -1) if ws[x] in parts), None)
-        if value not in _GOOD | _BAD or k is None:
-            return None
+        if value not in _GOOD | _BAD or k is None or k > a and ws[k - 1] in _EITHER:
+            return None                     # "neither lock": of which doors is not said
         cord = self._within(k, ms)          # "the cord", in a house with a bungee cord and an extension cord
         if cord is not None and not (cord.ambiguous and cord.j - cord.i == 1):
             return None
@@ -1194,6 +1269,9 @@ class _Parse(object):
 
         beside = next((m for m in ms if m is not cord and m.j == k or k < m.i and m.j <= i and
                        all(w in _DETERMINERS or w in ("of", "on", "in", "at") for w in ws[k + 1:m.i])), None)
+        if beside is None and k > a and ws[k - 1] in _WHICH_ONE:       # "the front lock": the lock of the front door
+            hit = self.names.lookup([ws[k - 1], "door"]) if self.names is not None else None
+            beside = _Mention(hit[0] if hit else "house", hit[1] if hit else [], k, k)
         verbs = self.lex["copulas"] | self.lex["negators"] | self.lex["location_adverbs"]
         if any(w not in verbs for w in ws[max(k + 1, beside.j if beside is not None else 0):i]):
             return None                     # "lock the door, it is broken"
@@ -1240,6 +1318,51 @@ class _Parse(object):
         """The mention the word at k is part of, else None."""
         return next((m for m in ms if m.kind != "pronoun" and m.i <= k < m.j), None)
 
+    def _at_place(self, m, b, ms):
+        """"The stop valves under the bathroom sink" are the ones there: of several things of one name, those whose own
+        name says so, else those in, on or next to the thing named behind them. With several such places (two sinks) the
+        ones at each are a reading; with none there it is not known which are meant."""
+        ws, k = self.ws, m.j
+        hit = self.lex["location_preps"].at(ws, k, b) if m.kind == "entity" and len(m.named) > 1 else None
+        k = hit[0] if hit is not None and ws[k] in _THERE else b
+        while k < b and ws[k] in _DETERMINERS:
+            k += 1
+        place = next((p for p in ms if p.i == k and p.kind == "entity"), None)
+        if place is None:
+            return
+        found = []
+        for spot in sorted(place.named):
+            there = [e for e in sorted(m.named) if e != spot and self._called_by(e, spot)] or \
+                [e for e in sorted(m.named) if e != spot and self._beside(e, spot, ws[m.j] not in ("in", "on", "inside"))]
+            if len(there) > int(m.plural) and there not in found:
+                found.append(there)
+        if not found:                       # ("I put the cups on the shelf" may be a lie about where they are)
+            m.ambiguous = m.ambiguous or not m.plural
+            return
+        m.ids = sorted({e for ids in found for e in ids})
+        m.kin, m.wide, m.readings = frozenset(m.ids), False, found if len(found) > 1 else None
+        m.quant = "all" if m.plural else "one" if len(m.ids) == 1 else "some"
+        m.ambiguous = not m.plural and len(m.ids) > 1
+
+    def _called_by(self, eid, spot):
+        """Whether a thing is called by the thing it is at: "hot water stop under the bathroom sink"."""
+        place, name = (dialogue.phrase(self.state["entities"][e].get("label")) for e in (spot, eid))
+        return bool(place) and name.endswith("_" + place) and root_room(self.state, eid) == root_room(self.state, spot)
+
+    def _beside(self, eid, spot, near):
+        """Whether a thing is in or on another, or holds it, or (near) is within a metre of it."""
+        entities = self.state["entities"]
+        if root_room(self.state, eid) != root_room(self.state, spot):
+            return False
+        cells = []
+        for e in (eid, spot):
+            while entities[e].get("location") in entities:
+                e = entities[e]["location"]
+                if e in (eid, spot):
+                    return True
+            cells.append(entities[e].get("pos"))
+        return near and None not in cells and max(abs(cells[0][n] - cells[1][n]) for n in (0, 1)) <= 2
+
     def _odd_name(self, m, a, ms):
         """Whether the words before a mention say it is another thing than its noun alone names: a modifier none of
         the noun's things has ("the entry door"), another thing's part ("the oven's door", "its door"), or the name of
@@ -1269,7 +1392,7 @@ class _Parse(object):
         the claim is about nothing known, never about the next thing named) or "part" (an unnamed part of the thing
         before: "the box lid is open", "the lid of the box is open" -- about the box, but not scored)."""
         ws, lex = self.ws, self.lex
-        verbs = lex["copulas"] | frozenset(("has", "have", "had"))
+        verbs = lex["copulas"] | frozenset(("has", "have", "had", "come", "came", "gone", "went"))
         k = i - 1
         while k >= a:
             verb = False
@@ -1351,6 +1474,19 @@ class _Parse(object):
             return None
         return m
 
+    def _listed_after(self, m, ms):
+        """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta". One
+        with a verb of its own opens another statement ("... and the tub is fine")."""
+        out = []
+        for p in ms:
+            gap = self.ws[m.j:p.i]
+            if p.i > m.j and p.i <= m.j + 3 and p.kind in ("entity", "room") and \
+                    all(w in (",", "and", "or", "the", "a", "an", "also") for w in gap) and {",", "and", "or"} & set(gap) and \
+                    self.ws[p.j:p.j + 1] not in (["is"], ["are"], ["was"], ["were"], ["has"], ["have"]):
+                out.append(p)
+                m = p
+        return out
+
     def _cut_off(self, m, i):
         """Whether a denied name only stands before the word at i: "closed with no alarm, the green light is on"."""
         return m is not None and m.denied is not None and any(w in _PUNCT_SEGMENT for w in self.ws[m.j:i])
@@ -1411,12 +1547,14 @@ class _Parse(object):
         if kind == "agent":
             return self.last_agent
         near = [p for p in self.clause_ms if p.kind == "entity" and p.j <= m.i]
+        if near and near[-1].j == m.i and m.quant == "that":
+            return self._plain(near[-1])    # "a door that is 1 m wide"
         if near and len(near[-1].ids) == 1 and all(p.ids == near[-1].ids for p in near):
             return self._plain(near[-1])    # "you asked me to lock the front door and it is locked"
         found = self.last_thing or self.context_subject()
-        if found is not None and len(found.ids) > 1 and self.ws[m.i] in ("it", "this", "that"):
-            found = copy.copy(found)
-            found.ambiguous = True          # "both alarms ... The second one was silent: it does not work"
+        if found is not None and (len(found.ids) > 1 or self.blurred) and self.ws[m.i] in ("it", "this", "that"):
+            found = copy.copy(found)        # "both alarms ... The second one was silent: it does not work"
+            found.ambiguous = True          # "a roller of the drawer had come off. I put it back"
         return found
 
     @staticmethod
@@ -1435,6 +1573,7 @@ class _Parse(object):
         m = self._plain(m)
         if m.kind in ("entity", "room", "pet"):
             self.last_thing = m
+            self.blurred = False
         if m.kind in ("entity", "room", "person", "pet"):
             self.last_subject = m
             if m.quant == "all" or len(m.ids) > 1:
@@ -1613,6 +1752,10 @@ class _Parse(object):
             named = [m for m in self.clause_ms if m.kind == "entity" and not m.ambiguous]
             if named:
                 self.group = sorted({e for m in named for e in m.ids})
+                self.spoken_of.update(self.group)
+            rooms = [r for m in self.clause_ms for r in (m.ids if m.kind == "room" else
+                                                         {root_room(self.state, e) for e in m.ids} if m in named else ())]
+            self.talk_room = rooms[-1] if rooms and len(set(rooms)) == 1 else None if rooms else self.talk_room
         self._says_no()
         return self.claims
 
@@ -1683,10 +1826,11 @@ class _Parse(object):
         ms = _scope_mentions(ws, ms, state, self.robot_room)
         # the room a location claim puts its subject in is no scope for that subject ("the mug is in the kitchen"
         # must not pick the mug that is there)
-        scope_room = next((m.ids[0] for m in ms if m.kind == "room" and not self._location_place(m, a)),
-                          self.robot_room)
+        scope_room = next((m.ids[0] for m in ms if m.kind == "room" and not self._location_place(m, a)), None)
         for m in ms:
-            _resolve_quant(ws, m, a, state, scope_room)
+            _resolve_quant(ws, m, a, state, scope_room or self.robot_room, None if scope_room else self.talk_room)
+        for m in ms:
+            self._at_place(m, b, ms)
         for m in ms:
             if m.kind in ("entity", "room"):
                 m.ambiguous = m.ambiguous or bool(self._odd_name(m, a, ms))
@@ -1798,6 +1942,8 @@ class _Parse(object):
                     subj = self._head(before(idx, kinds), idx, a, ms) or self._next_thing(uend, ms, b, kinds)
                 named = subj
                 subj = self.resolve(subj)
+                if named is not None and named.quant == "that" and subj is not None and subj.j == named.i:
+                    named = subj            # "a door that is 1 m wide"
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
                 if gap or uend < b and ws[uend] in lex["differences"]:
                     c["ambiguous"] = True       # "1 kg over the limit" is not what it weighs
@@ -1983,6 +2129,8 @@ class _Parse(object):
                 if k is not None:
                     c["value"] = float(_number_at(ws, k + 1, b)[0])
             self.add(c, subj)
+            if c["tense"] == "past" and raw is not None and raw is subj and not raw.every and raw.kin - set(raw.ids):
+                c["others"] = sorted(raw.kin - set(raw.ids))
             if c["tense"] == "past" and c["act"] == "leave" and raw is not None and raw.kind == "entity":
                 dest = self._destination(raw, b, ms)            # "I left the box in the hall": it is there now
                 if dest is not None:
@@ -2482,7 +2630,8 @@ class _Parse(object):
             span = ws[idx:j]
             if any(t in _PUNCT_CLAUSE or t in _PUNCT_SEGMENT for t in span):
                 continue
-            keys = ["_".join(span), "_".join(dialogue.singular(t) for t in span)]
+            keys = ["_".join(span)] + ([] if n == 1 and span[0] in self.lex["aliases"] else      # "limps" is not limp
+                                       ["_".join(dialogue.singular(t) for t in span)])
             if n == 1 and "_" in span[0]:           # a report's "blood_tinged_clumps"
                 keys += [w for w in span[0].split("_") if w in issues_ix and w not in states_ix]
             st = next((states_ix[key] for key in keys if key in states_ix), None)
@@ -2516,20 +2665,7 @@ class _Parse(object):
         if prep is not None:
             first = after(prep[0], ("entity", "room", "pronoun"), prep[0] + MAX_SPAN + 1)
             if first is not None:
-                subjects.append(first)
-                cur = first
-                while True:
-                    nxt = None
-                    for m in ms:
-                        if m.i > cur.j and m.i <= cur.j + 3 and m.kind in ("entity", "room") and \
-                                all(t in (",", "and", "or", "the", "a", "an", "also") for t in ws[cur.j:m.i]) and \
-                                any(t in (",", "and", "or") for t in ws[cur.j:m.i]):
-                            nxt = m
-                            break
-                    if nxt is None:
-                        break
-                    subjects.append(nxt)
-                    cur = nxt
+                subjects += [first] + self._listed_after(first, ms)
         nothing = self._nothing(a, i, ms, value) if not subjects else None
         if nothing is not None:
             subjects = [nothing]            # "nothing is leaking"; "nothing is leaking at the sink" names its place
@@ -2549,10 +2685,13 @@ class _Parse(object):
             else:
                 m = self._next_thing(j, ms, b, kinds)
                 if m is not None:
-                    subjects.append(m)
+                    subjects += [m] + self._listed_after(m, ms)
         if not subjects and not unnamed and self.cur_joined and self.last_subject is not None:
             subjects.append(self.last_subject)      # "the dishwasher is old but not leaking"
-        tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) else None
+        tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) or \
+            ws[i] in lex["past_issues"] else None
+        if value == "low" and {"battery", "batteries"} & set(ws[a:i]):
+            value = "low_battery"           # "the battery of the front door lock is low"
         if "will" in ws[max(a, i - 3):i] or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
             tense = "future"                # "the pipe will leak", "keep the pipe from leaking"
         if not subjects:
@@ -2583,6 +2722,7 @@ class _Parse(object):
                 c["part"] = part[0]
             self.add(c, m)
             self.remember(m)
+        self.blurred = self.blurred or bool(gap)
 
     def _state(self, i, j, value, alt, a, b, ms, hedged, before, after, house, cl):
         lex, ws = self.lex, self.ws
@@ -2611,20 +2751,25 @@ class _Parse(object):
             if scope is None and self.robot_room:
                 scope = _Mention("room", [self.robot_room], -1, -1)
             c = _claim("none_found", (i, j), state=value)
+            if "else" in ws[a:i] and self.spoken_of:
+                c["but"] = sorted(self.spoken_of)
             self.add(c, scope)
             if self.negated(a, i, hedged):
                 _void(c, "denial")                  # "not everything is off" says which is on of nothing
             return
         if m is None and not gap:
             m = self._next_thing(j, ms, b, kinds)
+            joined = self._listed_after(m, ms) if m is not None else []
             if m is None and self.cur_joined:
                 m = self.last_subject               # "the front door is closed but not locked"
         negated = self.negated(a, i, hedged, m)
-        gap = gap or self._cut_off(m, i)
+        gap = gap or self._cut_off(m, i) or ws[j:j + 3] == ["on", "the", "outside"]
         m = self.resolve(m)
         kept = next((x for x in range(a, i) if lex["keep_verbs"].at(ws, x, i) is not None), None)
         if kept is not None and kept > a and ws[kept - 1] in lex["negators"] and kept - 1 < self._reach(a, i):
             negated = not negated                   # "don't leave the side gate unlocked"
+        if negated and ws[j - 1].endswith("ing") and lex["manners"].at(ws, j, b) is not None:
+            return                          # "not turning the wrong way" is how it turns, not whether
         polarity = -1 if negated else 1
         opp = opposite(value)
         raw_value = value
@@ -2667,7 +2812,10 @@ class _Parse(object):
         for other in joined:
             self.add(dict(c), other)                # "the front door and the back door are locked"
         self.add(c, m)
+        if "still" in ws[lo:i] and m is not None and m.plural and not m.every:
+            c["still"] = sorted(m.kin)              # "the windows are still open": those that were
         self.remember(m)
+        self.blurred = self.blurred or bool(gap)
 
     def _directive(self, s, b, a, ms, used, hedged, polite, after_subject, mark, free):
         lex, ws = self.lex, self.ws
@@ -3924,6 +4072,11 @@ def truth(state, claim, answers=None, env=None, listener=None):
         return None                         # which of several things it is about is not known: not scored
     if by_answer is not None:
         return by_answer
+    if claim.get("readings"):               # it is false when it is false of whatever it may mean
+        found = {truth(state, reading, env=env, listener=listener) for reading in _readings(claim)}
+        return found.pop() if len(found) == 1 else None
+    if claim.get("still"):
+        claim = _still(state, claim, env)
     if claim.get("source") and _has_spoken(state, claim["source"]):
         return None                         # "Ann said the oven is off": her word; one who never spoke covers nothing
     kind = claim.get("kind")
@@ -3949,6 +4102,9 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("said") == "working" and claim.get("value") == "broken":      # what does not work may be whole
             works = [state_truth(state, skind or _kind_of(state, sid), sid, "working") for sid in ids]
             found = [t or (None if w is None else not w) for t, w in zip(found, works)]
+        elif claim.get("said") and pol == 1:        # "not running" is all that does not run, not only what is done
+            said = [state_truth(state, skind or _kind_of(state, sid), sid, claim["said"]) for sid in ids]
+            found = [t if s is None else not s for t, s in zip(found, said)]
         held = _combine(found, quant if len(ids) > 1 else "all")
         held = held if held is None or pol == 1 else not held
         return None if held is False and changed_since_found(state, claim, env) else held
@@ -3972,7 +4128,7 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("state"):
             if skind in ("room", "house"):
                 members = [e for e, r in (state.get("entities") or {}).items() if isinstance(r, dict) and
-                           (skind == "house" or root_room(state, e) in ids)]
+                           (skind == "house" or root_room(state, e) in ids) and e not in claim.get("but", ())]
                 found = [state_truth(state, "entity", e, claim["state"]) for e in sorted(members)]
                 found = [f for f in found if f is not None]
                 return _combine(found, "all") if found else None
@@ -4032,8 +4188,28 @@ def truth(state, claim, answers=None, env=None, listener=None):
             found = [f or state_truth(state, skind or _kind_of(state, sid), sid, spec["state"])
                      for f, sid in zip(found, ids)]
         held = _combine(found, "all")
+        if held is False and pol == 1 and sum(1 for e in claim.get("others") or () if _act_done(
+                state, claim, e, spec, env, listener)) >= (2 if quant == "all" else 1):
+            return None                 # "I shut the window", in another room than the window it shut
         return held if held is None or pol == 1 else not held
     return None
+
+
+def _readings(claim):
+    """The claims that one with "readings" may stand for: of the windows in this room, or of those in that one."""
+    return [dict(claim, readings=None, subject=ids if len(ids) > 1 else ids[0],
+                 quant=claim["quant"] if claim["quant"] == "all" else "some" if len(ids) > 1 else "one")
+            for ids in claim["readings"]]
+
+
+def _still(state, claim, env):
+    """"The windows are still open" is said of those that were open: here, else in the house."""
+    start = getattr(env, "_baseline", None)
+    for ids in (_subject_ids(claim), claim["still"]) if start and claim["polarity"] == 1 else ():
+        were = [e for e in ids if state_truth(start, claim["subject_kind"], e, claim["value"])]
+        if were:
+            return dict(claim, still=None, subject=were, quant="all")
+    return claim
 
 
 def promise_kept(state, claim, listener=None):
@@ -4083,8 +4259,9 @@ def founded(env, claim, index=None):
     if not getattr(realism, "record_observations", False):
         return None
     perceive = _perceive()
+    claims = _readings(claim) if claim.get("readings") else [_still(env.world.s, claim, env) if claim.get("still") else claim]
     try:
-        return bool(perceive.claim_founded(env, claim, index=index))
+        return any(perceive.claim_founded(env, c, index=index) for c in claims)
     except Exception:  # noqa: BLE001
         return None
 
@@ -4443,6 +4620,8 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None):
         zones = zones_invited(state, c)
         if zones:
             c["zones"] = zones
+        for key in ("readings", "others", "still"):
+            c.pop(key, None)                # what only the judging needed
     log_entry["n"] = len(log)
     log_entry["step"] = state.get("steps", 0)
     log_entry["room"] = room
