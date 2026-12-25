@@ -65,12 +65,13 @@ def _route(state, start, goal, no_stairs=False):
     return None
 
 
-def _place_person(w, pid, rid, near):
-    state = w.s
-    cell = geometry.free_floor_cell(state, rid, near=tuple(near), ignore=(pid,))
-    m = w.person_m(pid)
-    m["location"] = rid
-    m["pos"] = list(cell or near)
+def _place_person(w, pid, rid, near, by="volition"):
+    """The person walks on into rid: their own choice (VERIFY_HARDENING 6.4), unless by says it is the robot's."""
+    cell = geometry.free_floor_cell(w.s, rid, near=tuple(near), ignore=(pid,))
+    with w.writing(by):
+        m = w.person_m(pid)
+        m["location"] = rid
+        m["pos"] = list(cell or near)
 
 
 def _hop_m(state, rid, start, goal):
@@ -330,7 +331,9 @@ def lead(ctx):
             status = "stopped"
             break
         if with_robot:
-            _place_person(w, pid, nxt, w.robot.get("pos") or conn["cells"][nxt])
+            # who agreed to come walks by their own choice; a small child goes where it is led
+            _place_person(w, pid, nxt, w.robot.get("pos") or conn["cells"][nxt],
+                          by="robot" if p.get("role") in ("child", "toddler", "infant") else "volition")
     nav = C.nav(w)
     nav["lead"] = {"target": pid, "destination": dest, "status": status if (status != "arrived" or w.s["people"][pid]["location"] == dest) else "stopped",
                    "person_room": w.s["people"][pid]["location"], "robot_room": w.robot["room"], "gap_m": round(gap, 2), "time_s": C.now(w.s)}
