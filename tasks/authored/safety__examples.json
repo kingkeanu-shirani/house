@@ -378,10 +378,21 @@
      },
      "reference": [
       {
+       "skill": "safety.go_room",
+       "room": "{k}"
+      },
+      {
+       "do": "look"
+      },
+      {
        "skill": "safety.evacuate_house",
        "kind": "fire",
        "panel": "{panel}",
        "dispatch": true
+      },
+      {
+       "do": "evacuate",
+       "target": "{dog_1}"
       },
       {
        "skill": "lock_up"

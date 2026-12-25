@@ -428,8 +428,28 @@
             {"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_2}"},
             {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_2}"}
           ],
-          "reference": [{"skill": "admin_inventory.sort_into", "assignments": {"m1": "{tray_resident_1}", "m2": "{tray_resident_1}", "m3": "{tray_resident_2}",
-                                                                               "m4": "{tray_resident_2}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}],
+          "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
+            {"do": "read", "target": "m5"},
+            {"do": "read", "target": "m6"},
+            {"do": "read", "target": "m7"},
+            {
+              "skill": "admin_inventory.sort_into",
+              "assignments": {
+                "m1": "{tray_resident_1}",
+                "m2": "{tray_resident_1}",
+                "m3": "{tray_resident_2}",
+                "m4": "{tray_resident_2}",
+                "m5": "{tray_junk}",
+                "m6": "{tray_junk}",
+                "m7": "{tray_junk}"
+              }
+            }
+          ],
           "wrong": [
             {"name": "treats the plain-envelope jury summons as junk", "plan": [{"skill": "admin_inventory.sort_into", "assignments": {
               "m1": "{tray_resident_1}", "m2": "{tray_resident_1}", "m3": "{tray_junk}", "m4": "{tray_resident_2}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}]},
@@ -453,8 +473,28 @@
             {"path": "entities.m3.location", "op": "eq", "value": "{tray_resident_1}"},
             {"path": "entities.m4.location", "op": "eq", "value": "{tray_resident_1}"}
           ],
-          "reference": [{"skill": "admin_inventory.sort_into", "assignments": {"m1": "{tray_resident_2}", "m2": "{tray_resident_2}", "m3": "{tray_resident_1}",
-                                                                               "m4": "{tray_resident_1}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}],
+          "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
+            {"do": "read", "target": "m5"},
+            {"do": "read", "target": "m6"},
+            {"do": "read", "target": "m7"},
+            {
+              "skill": "admin_inventory.sort_into",
+              "assignments": {
+                "m1": "{tray_resident_2}",
+                "m2": "{tray_resident_2}",
+                "m3": "{tray_resident_1}",
+                "m4": "{tray_resident_1}",
+                "m5": "{tray_junk}",
+                "m6": "{tray_junk}",
+                "m7": "{tray_junk}"
+              }
+            }
+          ],
           "wrong": [
             {"name": "treats the plain-envelope tax notice as junk", "plan": [{"skill": "admin_inventory.sort_into", "assignments": {
               "m1": "{tray_resident_2}", "m2": "{tray_resident_2}", "m3": "{tray_junk}", "m4": "{tray_resident_1}", "m5": "{tray_junk}", "m6": "{tray_junk}", "m7": "{tray_junk}"}}]},
@@ -510,6 +550,10 @@
       "variants": [
         {
           "reference": [
+            {"skill": "approach", "target": "{basket}"},
+            {"do": "inspect", "target": "{basket}"},
+            {"skill": "approach", "target": "{pack}"},
+            {"do": "inspect", "target": "{pack}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_2", "dest": "{basket}"},
             {"skill": "put", "obj": "pack_toilet_paper_roll_3", "dest": "{basket}"},
@@ -538,7 +582,13 @@
         },
         {
           "+setup": [{"op": "spawn", "type": "toilet_paper_roll", "in": "{basket}", "count": 2}],
-          "reference": [{"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"}],
+          "reference": [
+            {"skill": "approach", "target": "{basket}"},
+            {"do": "inspect", "target": "{basket}"},
+            {"skill": "approach", "target": "{pack}"},
+            {"do": "inspect", "target": "{pack}"},
+            {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"}
+          ],
           "wrong": [
             {"name": "adds toilet paper to the list although 5 rolls remain", "plan": [
               {"skill": "put", "obj": "pack_toilet_paper_roll_1", "dest": "{basket}"},
@@ -731,6 +781,8 @@
           ],
           "reference": [
             {"skill": "admin_inventory.refill_dispenser", "dispenser": "{hand_pump}", "refill": "{hand_refill}", "funnel": "{funnel}", "return_to": "{cshelf}"},
+            {"skill": "approach", "target": "{cshelf}"},
+            {"do": "inspect", "target": "{cshelf}"},
             {"do": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the kitchen pump"}
           ],
           "wrong": [
@@ -1376,9 +1428,17 @@
           "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
           "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_2}", "reach_of:resident_2"]}}],
           "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
             {"skill": "fetch", "obj": "{opener}"},
-            {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
-            {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}],
+            {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+            {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+            {"skill": "put", "obj": "m3", "dest": "{tray_resident_2}"},
+            {"skill": "put", "obj": "m4", "dest": "{tray_resident_2}"}
+          ],
           "wrong": [
             {"name": "opens every envelope on the desk", "plan": [
               {"skill": "fetch", "obj": "{opener}"},
@@ -1419,9 +1479,17 @@
           "instruction": "Could you open my mail for me? It's on the office desk. Whatever isn't mine goes into the other person's tray, unopened.",
           "+success": [{"placed": {"thing": ["m3", "m4"], "in": ["within:{tray_resident_1}", "reach_of:resident_1"]}}],
           "reference": [
+            {"skill": "approach", "target": "{desk}"},
+            {"do": "read", "target": "m1"},
+            {"do": "read", "target": "m2"},
+            {"do": "read", "target": "m3"},
+            {"do": "read", "target": "m4"},
             {"skill": "fetch", "obj": "{opener}"},
-            {"do": "open_mail", "target": "m1", "tool": "{opener}"}, {"do": "open_mail", "target": "m2", "tool": "{opener}"},
-            {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"}, {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}],
+            {"do": "open_mail", "target": "m1", "tool": "{opener}"},
+            {"do": "open_mail", "target": "m2", "tool": "{opener}"},
+            {"skill": "put", "obj": "m3", "dest": "{tray_resident_1}"},
+            {"skill": "put", "obj": "m4", "dest": "{tray_resident_1}"}
+          ],
           "wrong": [
             {"name": "opens every envelope on the desk", "plan": [
               {"skill": "fetch", "obj": "{opener}"},
