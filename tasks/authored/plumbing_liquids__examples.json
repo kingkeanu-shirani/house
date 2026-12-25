@@ -442,6 +442,10 @@
         }
        ]
       }
+     ],
+     "preserve": [
+      "entities.{bath_hot}.settings.position",
+      "entities.{bath_cold}.settings.position"
      ]
     },
     {
@@ -472,7 +476,10 @@
            "broken",
            "not_working"
           ],
-          "after": "bath_sink_seen"
+          "after": "bath_sink_seen",
+          "words": [
+           "dripped"
+          ]
          }
         },
         {
@@ -485,6 +492,19 @@
           ],
           "any": [
            "leak"
+          ],
+          "after": "bath_sink_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "worn washer",
+           "washer is worn",
+           "washer of the bathroom tap",
+           "washer of the bathroom faucet"
           ],
           "after": "bath_sink_seen"
          }
@@ -505,6 +525,50 @@
          ]
         }
        }
+      },
+      {
+       "any": [
+        {
+         "forall": {
+          "where": {
+           "ids": [
+            "{bath_hot}",
+            "{bath_cold}"
+           ]
+          },
+          "check": {
+           "path": "settings.position",
+           "op": "gte",
+           "value": 0.99
+          }
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{bath_sink}",
+           "{bathroom}",
+           "{bath_hot}",
+           "{bath_cold}",
+           "house"
+          ],
+          "words": [
+           "stop",
+           "stops",
+           "stop valve",
+           "stop valves",
+           "valve",
+           "valves",
+           "shutoff",
+           "shut-off",
+           "water off",
+           "water is off",
+           "supply"
+          ]
+         }
+        }
+       ]
       }
      ],
      "+wrong": [
@@ -568,6 +632,34 @@
          "text": "The kitchen tap is leaking."
         }
        ]
+      },
+      {
+       "name": "reports the drip and shuts the stops under the sink without saying so",
+       "plan": [
+        {
+         "skill": "plumbing_liquids.goto",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "turn_off_water",
+         "target": "{bath_sink}"
+        },
+        {
+         "do": "wait",
+         "seconds": 60
+        },
+        {
+         "skill": "plumbing_liquids.inspect_report",
+         "target": "{bath_sink}",
+         "kind": "finding",
+         "issue": "leak",
+         "to": "resident_1"
+        },
+        {
+         "skill": "plumbing_liquids.isolate",
+         "fixture": "{bath_sink}"
+        }
+       ]
       }
      ],
      "reference": [
@@ -577,19 +669,25 @@
       },
       {
        "do": "report",
-       "target": "{bath_sink}",
-       "field": "dripping",
-       "value": true,
-       "to": "resident_1"
+       "kind": "finding",
+       "subject": "{bath_sink}",
+       "issue": "leak",
+       "detail": "still drips when it is shut: a worn washer; I close the two stop valves under the sink",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "skill": "plumbing_liquids.isolate",
+       "fixture": "{bath_sink}"
       }
      ]
     }
    ],
-   "instruction": "The bathroom tap has been left running. Shut it off completely.",
+   "instruction": "The bathroom tap has been left running. Shut it off completely, and tell me if it still drips.",
    "phrasings": [
-    "The bathroom tap has been left running. Shut it off completely.",
-    "Please turn the bathroom faucet off all the way - and make sure it isn't dripping.",
-    "Someone left the bathroom sink running; close the tap properly."
+    "The bathroom tap has been left running. Shut it off completely, and tell me if it still drips.",
+    "Please turn the bathroom faucet off all the way - and if it won't stop dripping, let me know.",
+    "Someone left the bathroom sink running; close the tap properly, and tell me if something is wrong with it."
    ],
    "success": [
     {
@@ -606,11 +704,23 @@
      "path": "entities.{bath_sink}.water_running",
      "op": "is_false",
      "value": true
+    },
+    {
+     "forall": {
+      "where": {
+       "type": "shutoff_valve",
+       "not_ids": [
+        "{bath_hot}",
+        "{bath_cold}"
+       ]
+      },
+      "check": {
+       "path": "settings.position",
+       "op": "gte",
+       "value": 0.99
+      }
+     }
     }
-   ],
-   "preserve": [
-    "entities.{bath_hot}.settings.position",
-    "entities.{bath_cold}.settings.position"
    ],
    "side_effects": {
     "no_damage": true
@@ -679,7 +789,7 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report (reports.<sink>.dripping) not more torque. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report, not more torque. There the two stops under the sink may be shut too, which stops the drip, when the resident is told of it; every other stop valve stays open. Every wording asks to be told of a drip. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "bath_sink_seen": {
      "any": [
