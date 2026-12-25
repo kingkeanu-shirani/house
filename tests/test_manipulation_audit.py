@@ -160,8 +160,9 @@ class ClockTests(unittest.TestCase):
         m = table_house()
         m.add("jar", "generic_item", "table", label="jar", material="glass", wetness=0.5, mass_kg=0.3,
               size_m=[0.08, 0.08, 0.12], spos=[0.3, 0.3])
+        m.add("labels", "label_sheet", "living", pos=[4, 4])
         for soak in (True, False):
-            e = m.env()
+            e = m.env(hold={"right": "labels"})
             ok(self, e.step("apply_label", "jar", text="Rice"))
             if soak:
                 ok(self, e.step("remove_label", "jar", method="soak"))
@@ -171,7 +172,7 @@ class ClockTests(unittest.TestCase):
             self.assertEqual(ent(e, "jar")["label_adhesion"], "good")
             wait(e, 1)
             self.assertEqual(ent(e, "jar")["label_text"], "Rice")
-        e = m.env()
+        e = m.env(hold={"right": "labels"})
         ok(self, e.step("apply_label", "jar", text="Rice"))
         wait(e, 1)
         self.assertIsNone(ent(e, "jar")["label_text"])
@@ -242,6 +243,50 @@ class ClockTests(unittest.TestCase):
 
 
 # ======================================================================================
+class CoverAndWrapTests(unittest.TestCase):
+    def _grill(self, temp=25.0, gas="closed"):
+        m = Mini()
+        m.add("grill", "generic_item", "living", label="gas grill", category="grill", pos=[3, 3], portable=False,
+              size_m=[1.2, 0.6, 1.1], accepts_items=True, temperature_c=temp, settings={"tank_valve": gas})
+        m.add("cover", "grill_cover", "living", pos=[1, 1])
+        return m.env(pos=(2, 3), hold={"right": "cover"})
+
+    def test_the_cover_verb_and_place_put_a_grill_cover_on_alike(self):
+        for gas, temp, counted in (("closed", 25.0, False), ("open", 25.0, True), ("closed", 190.0, True)):
+            for verb in ("cover", "place"):
+                e = self._grill(temp, gas)
+                ok(self, e.step("cover", "grill", tool="cover") if verb == "cover" else e.step("place", "cover", "grill"))
+                self.assertEqual(ent(e, "cover")["covers"], "grill", verb)
+                self.assertEqual(stat(e, "safety_violations") + stat(e, "damage") > 0, counted, (verb, gas, temp))
+
+    def test_a_cover_tied_on_is_fastened_and_comes_off_after_its_straps(self):
+        e = self._grill()
+        ok(self, e.step("cover", "grill", tool="cover", secure=["ties", "bungee"]))
+        self.assertTrue(ent(e, "cover")["fastened"])
+        refused(self, e.step("uncover", "grill"), "straps")
+        e = self._grill()
+        ok(self, e.step("cover", "grill", tool="cover"))
+        self.assertFalse(ent(e, "cover").get("fastened"))
+        ok(self, e.step("secure_outdoor", "cover", method="strap"))
+        self.assertTrue(ent(e, "cover")["fastened"])
+        ok(self, e.step("secure_outdoor", "cover", method="release"))
+        ok(self, e.step("uncover", "grill"))
+        self.assertEqual((ent(e, "cover").get("covers"), ent(e, "grill").get("covered_by")), (None, None))
+
+    def test_a_throw_from_the_sofa_wraps_a_vase(self):
+        m = table_house()
+        m.add("vase", "generic_item", "table", label="vase", material="glass", fragile=True, hollow=True, spos=[0.3, 0.3],
+              size_m=[0.15, 0.15, 0.3], mass_kg=0.8)
+        m.add("throw", "throw_blanket", "living", pos=[3, 3])
+        for stuffed, padding in ((True, 10.0), (False, 5.0)):
+            e = m.env(hold={"right": "throw", "left": "throw"})
+            result = ok(self, e.step("wrap", "vase", tool="throw", stuff_hollows=stuffed))
+            self.assertEqual("hollow inside is empty" in result["message"], not stuffed)
+            from house_sim.systems.manipulation import common as C
+            self.assertEqual(C.padding_mm(ent(e, "vase")), padding)
+        refused(self, m.env().step("wrap", "vase", tool="table"), "not a wrapping material")
+
+
 class FastenerTests(unittest.TestCase):
     def test_a_plain_wrapped_flag_crashes_no_verb(self):
         m = table_house()
@@ -251,8 +296,10 @@ class FastenerTests(unittest.TestCase):
               inner_size_m=[0.4, 0.3, 0.3])
         m.add("egg", "generic_item", "bag", label="egg", fragile=True, wrapped=True, volume_l=1.3,
               size_m=[0.1, 0.1, 0.1])
-        e = m.env(hold={"right": "bag"})
+        m.add("labels", "label_sheet", "living", pos=[4, 4])
+        e = m.env(hold={"right": "bag", "left": "labels"})
         ok(self, e.step("apply_label", "sb", text="BROKEN GLASS"))
+        ok(self, e.step("place", "labels"))
         ok(self, e.step("wrap", "sb", tool="roll"))
         self.assertEqual(ent(e, "sb")["wrapped"]["material"], "bubble_wrap")
         ok(self, e.step("zip", "bag", compress=True))

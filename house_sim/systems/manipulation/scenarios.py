@@ -20,6 +20,7 @@ from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from . import common as C
+from .goals import lies_as
 
 
 def _section(cfg):
@@ -33,6 +34,12 @@ def _section(cfg):
 def goal(ctx, name, kind, **spec):
     body = {"kind": kind}
     body.update(copy.deepcopy(spec))
+    for eid, want in sorted((body.get("items") or {}).items()) if kind == "poses" else ():
+        rec = ctx.config["entities"][eid]
+        want.setdefault("lies_as", lies_as(rec))
+        if want.get("location") == rec.get("location") and "yaw_deg" not in want:
+            # moved within its room and no direction named: it faces about the way it did (30 degrees either way)
+            want.update(yaw_deg=C.yaw_of(rec), yaw_tol_deg=30.0)
     _section(ctx.config)["goals"][name] = body
     return {}
 
@@ -307,6 +314,8 @@ def _pose_of(cfg, eid):
         if rec.get("shelf") is not None:
             pose["shelf"] = rec["shelf"]
         pose["yaw_deg"] = C.num(rec.get("yaw_deg", 0))
+    if rec.get("orientation"):
+        pose["orientation"] = rec["orientation"]
     return pose
 
 
@@ -323,6 +332,7 @@ def home_poses(ctx, ids, goal=None, memory=True, pos_tol_m=0.05, yaw_tol_deg=5.0
         cfg["entities"][eid]["_home"] = copy.deepcopy(pose)
         want = {k: v for k, v in pose.items() if k in ("location", "relation", "cell", "spos", "shelf", "yaw_deg")}
         want["yaw_period"] = yaw_period
+        want["lies_as"] = lies_as(cfg["entities"][eid])
         if fields:
             want["fields"] = {f: cfg["entities"][eid].get(f) for f in fields}
         items[eid] = want

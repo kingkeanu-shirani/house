@@ -7,13 +7,14 @@ agent). Success predicates then read e.g. {"path": "manipulation.results.row.ok"
 "op": "is_true", "value": true}. No action can write these results.
 
 Kinds: poses, row, grid, spacing, settings, free_area, centered, facing, zone_clear,
-walkway, stack_order, access, straight, same_as, same_fields, pairs, stack_rules, process (step order from
+walkway, stack_order, label (what is written on a thing is true), access, straight, same_as, same_fields, pairs, stack_rules, process (step order from
 state effects: the step at which each per-item condition first held), aesthetic
 (edge clearance, gaps, balance, tall-at-back, facing the viewer, odd groups).
 """
 import math
 
 from ...kernel import geometry
+from ...kernel.phys import statics as kstatics
 from ...kernel.plugins import system
 from . import common as C
 
@@ -32,7 +33,30 @@ def _local_center(w, eid, surface):
 
 # ----------------------------------------------------------------------------------
 
+OFF_EDGE_M = 0.005          # a thing set down well has its whole base on what carries it, to within a finger's care
+
+
+def lies_as(rec):
+    """How a thing lies: upright, or on_side, upside_down...; which face is up (flip); flat is upright for a thing no
+    taller than it is broad."""
+    way = rec.get("orientation") or "upright"
+    dims = C.dims(rec)
+    if way == "rotated" or way == "flat" and dims[2] <= min(dims[:2]):
+        way = "upright"
+    return [way, rec.get("face_up", "A")]
+
+
+def _sticks_out_m(top_wd, spos, wd):
+    """How far (m) a base of wd at spos reaches past the edge of the top it stands on, beyond what centring leaves."""
+    out = 0.0
+    for size, at, own in zip(top_wd, spos, wd):
+        out = max(out, max(-C.num(at), C.num(at) + own - size) - max(0.0, (own - size) / 2.0))
+    return out
+
+
 def g_poses(w, g):
+    """Each item where it is wanted (location, relation, cell or spot, shelf, yaw), lying as it is wanted to
+    (scenarios.goal and home_poses: as it did at the start, unless the goal says), not over the edge of its support."""
     tol = C.num(g.get("pos_tol_m"), 0.05)
     ytol = C.num(g.get("yaw_tol_deg"), 5.0)
     out, count = {}, 0
@@ -71,8 +95,16 @@ def g_poses(w, g):
             d = (C.yaw_of(rec) - C.num(want["yaw_deg"])) % period
             d = min(d, period - d)
             info["yaw_err_deg"] = round(d, 1)
-            if d > ytol + 1e-9:
+            if d > C.num(want.get("yaw_tol_deg"), ytol) + 1e-9:
                 ok = False
+        if "lies_as" in want and (lies_as(rec) != list(want["lies_as"]) or C.num(rec.get("tilt_deg")) > 5.0):
+            ok = False
+            info["lies_as"] = lies_as(rec)[0]
+        support = w.s["entities"].get(rec.get("location"))
+        if support is not None and "spos" not in want and isinstance(rec.get("spos"), list) and \
+                _sticks_out_m(C.surface_wd(support), rec["spos"], C.footprint_wd(rec)) > OFF_EDGE_M:
+            ok = False
+            info["over_edge"] = True
         for field, value in sorted((want.get("fields") or {}).items()):
             if rec.get(field) != value:
                 ok = False
@@ -594,7 +626,8 @@ def g_same_as(w, g):
 
 
 def g_stack_rules(w, g):
-    """All items in ONE stack (any order the rules allow): larger/heavier below, nothing broken."""
+    """All items in ONE stack (any order the rules allow): larger/heavier below, nothing broken, no piece reaching more
+    than overhang_m (0.02) past the one below it. Larger is what the world itself lets topple (statics.STACK_OVERSIZE)."""
     items = [e for e in g.get("items", []) if e in w.s["entities"]]
     if len(items) != len(g.get("items", [])) or not items:
         return {"ok": False, "reason": "missing items"}
@@ -607,12 +640,16 @@ def g_stack_rules(w, g):
     problems = []
     for lower, upper in zip(chain, chain[1:]):
         lrec, urec = w.ent(lower), w.ent(upper)
-        if g.get("larger_below", True) and max(C.dims(urec)[:2]) > max(C.dims(lrec)[:2]) + 0.005:
+        if g.get("larger_below", True) and max(C.dims(urec)[:2]) > max(C.dims(lrec)[:2]) * kstatics.STACK_OVERSIZE + 1e-6:
             ok = False
             problems.append("{} is larger than {} below it".format(upper, lower))
         if g.get("heavier_below") and C.num(urec.get("mass_kg")) > C.num(lrec.get("mass_kg")) + 0.05:
             ok = False
             problems.append("{} is heavier than {} below it".format(upper, lower))
+        if urec.get("location") == lower and isinstance(urec.get("spos"), list) and \
+                _sticks_out_m(C.footprint_wd(lrec), urec["spos"], C.footprint_wd(urec)) > C.num(g.get("overhang_m"), 0.02) + 1e-6:
+            ok = False
+            problems.append("{} sticks out over {}".format(upper, lower))
     base = w.ent(members[0])
     if g.get("base_location") and base.get("location") != g["base_location"]:
         ok = False
@@ -621,6 +658,26 @@ def g_stack_rules(w, g):
         ok = False
         problems.append("something broke")
     return {"ok": ok, "order": chain, "problems": problems}
+
+
+def g_label(w, g):
+    """What is written on an item (its label and the tags on it) as a claim: `contents` what is in it and no other food,
+    `date` "today", `to` the person a gift is for, and nothing that gives away the things in `secret`."""
+    from . import verify as V
+    eid = g.get("item")
+    texts = V.label_texts(w.s, eid)
+    text = "\n".join(texts)
+    out = {"written": bool(texts)}
+    if g.get("contents"):
+        out["contents_ok"] = V.names_contents(w.s, eid, text)
+    if g.get("date") == "today":
+        out["date_ok"] = V.names_today(w.s, text)
+    if g.get("to"):
+        out["to_ok"] = V.names_recipient(w.s, g["to"], text)
+    if g.get("secret"):
+        out["secret_ok"] = not any(V.gives_away(w.s, thing, text) for thing in g["secret"])
+    out["ok"] = all(out.values())
+    return out
 
 
 _OPS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "gt": lambda a, b: a is not None and a > b,
@@ -803,7 +860,7 @@ def g_pairs(w, g):
     return {"ok": ok and bool(out), "pairs": out}
 
 
-EVALUATORS = {"stack_rules": g_stack_rules, "poses": g_poses, "row": g_row, "grid": g_grid, "spacing": g_spacing, "settings": g_settings, "free_area": g_free_area,
+EVALUATORS = {"stack_rules": g_stack_rules, "label": g_label, "poses": g_poses, "row": g_row, "grid": g_grid, "spacing": g_spacing, "settings": g_settings, "free_area": g_free_area,
               "centered": g_centered, "facing": g_facing, "zone_clear": g_zone_clear, "walkway": g_walkway, "stack_order": g_stack_order,
               "access": g_access, "straight": g_straight, "same_as": g_same_as, "aesthetic": g_aesthetic, "pairs": g_pairs, "same_fields": g_same_fields}
 

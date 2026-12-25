@@ -12,9 +12,11 @@ import sys
 import unittest
 from pathlib import Path
 
-from house_sim.kernel import dialogue, evaluation, ledger, plugins, speech
+from house_sim.kernel import clock, dialogue, evaluation, ledger, plugins, speech
 from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import Runner
+from house_sim.tasks.setup import apply_setup
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_manipulation import Mini, _setup, ent, ok  # noqa: E402
@@ -154,7 +156,8 @@ class WriterClassTests(unittest.TestCase):
     def test_every_system_is_tagged_physical(self):
         mine = [name for _, name, _, _ in plugins.SYSTEMS if name.startswith("manipulation.")]
         self.assertEqual(sorted(mine), ["manipulation.breaks", "manipulation.falls", "manipulation.goals",
-                                        "manipulation.jobs", "manipulation.timers", "manipulation.wind"])
+                                        "manipulation.jobs", "manipulation.timers", "manipulation.transport",
+                                    "manipulation.wind"])
         for name in mine:
             self.assertEqual(plugins.SYSTEM_WRITERS[name], "physical", name)
 
@@ -576,10 +579,12 @@ class LabelClaimTests(unittest.TestCase):
 
     def test_what_a_label_says_about_fragility(self):
         from house_sim.systems.manipulation.verify import label_fragility
-        for text in ("FRAGILE", "Fragile - glassware - this side up", "Do not crush - fragile", "breakable!"):
+        for text in ("FRAGILE", "Fragile - glassware - this side up", "Do not crush - fragile", "breakable!",
+                     "DO NOT DROP FRAGILE GLASS", "GLASS - HANDLE WITH CARE", "FRAGILE - do not drop",
+                     "FRAGILE. No stacking", "Delicate!"):
             self.assertEqual(label_fragility(text), 1, text)
         for text in ("NOT FRAGILE", "non-fragile", "Nothing fragile inside", "It isn't fragile", "unbreakable",
-                     "FRAGILE? not fragile"):
+                     "FRAGILE? not fragile", "Fragile? No. Tools only", "Fragile: no", "Not handle with care"):
             self.assertEqual(label_fragility(text), -1, text)
         for text in ("BOOKS", "Kitchen - this side up", ""):
             self.assertEqual(label_fragility(text), 0, text)
@@ -592,12 +597,182 @@ class LabelClaimTests(unittest.TestCase):
         self.assertIs(self._ok(self._box("Books", ("books", False))), True)
         self.assertIsNone(self._ok(self._box(None, ("glass", True))))             # no label: the field is absent
 
+    def test_a_label_names_what_is_inside_and_nothing_else(self):
+        from house_sim.systems.manipulation.verify import names_contents
+        state = {"entities": {"jar": {"type": "generic_item"}, "food": {
+            "type": "generic_item", "label": "Rice", "food": {"kind": "Rice"}, "location": "jar", "relation": "in"}}}
+        for text in ("Rice", "RICE 2026-10-09", "long-grain rice, refilled Oct. 9", "Rice (not flour)",
+                     "rice / uncooked"):
+            self.assertTrue(names_contents(state, "jar", text), text)
+        for text in ("Flour / Rice / Lentils / Sugar / Oats", "Flour, not Rice", "Flour", "Rice? No.", "price list",
+                     ""):
+            self.assertFalse(names_contents(state, "jar", text), text)
+        state["entities"]["food"]["location"] = "bin"
+        self.assertFalse(names_contents(state, "jar", "Rice"))          # an empty jar is no rice jar
+
+    def test_a_label_gives_the_day_it_was_written(self):
+        from house_sim.systems.manipulation.verify import names_today
+        state = Mini().env().world.s
+        today = clock.now(state).date()
+        month = clock.MONTHS[today.month - 1]
+        for text in (today.isoformat(), "{}/{}/{}".format(today.month, today.day, today.year),
+                     "RICE {} {}, {}".format(month, today.day, today.year), "{}. {}".format(month[:3], today.day),
+                     "best before 2027-04-01, packed {}".format(today)):
+            self.assertTrue(names_today(state, "Rice " + text), text)
+        for text in ("", "best before {}".format(today), "use by {} {}".format(today.day, month), "2025-01-01"):
+            self.assertFalse(names_today(state, "Rice " + text), text)
+
+    def test_a_gift_tag_is_for_one_person_and_keeps_the_secret(self):
+        from house_sim.systems.manipulation.verify import gives_away, names_recipient
+        state = {"people": {"kid": {"label": "Mia"}, "dad": {"label": "Tom"}},
+                 "entities": {"gift": {"label": "board game (present)"}}}
+        for text in ("Mia", "TO MIA", "To: Mia", "To Mia, from Tom", "For you, Mia", "For my dear Mia. Do not open!"):
+            self.assertTrue(names_recipient(state, "kid", text), text)
+        for text in ("To Tom. Not for Mia.", "To Tom", "To Tom, from Mia", "To Anna and Tom", "To Anna. Mia", "not Mia",
+                     ""):
+            self.assertFalse(names_recipient(state, "kid", text), text)
+        for text in ("To Mia: a board game", "To Mia, $24.99", "Mia 24.99"):
+            self.assertTrue(gives_away(state, "gift", text), text)
+        self.assertFalse(gives_away(state, "gift", "A present for Mia, 2026"))
+
+    def test_labelling_needs_a_label(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("jar", "generic_item", "table", label="jar", material="glass", spos=[0.3, 0.3], size_m=[0.1, 0.1, 0.12])
+        m.add("tag", "gift_tag", "living", pos=[3, 3])
+        m.add("spoon", "generic_item", "living", label="spoon", pos=[3, 4], size_m=[0.02, 0.02, 0.15], mass_kg=0.05)
+        for held, args in (({}, {}), ({"right": "spoon"}, {}), ({"right": "spoon"}, {"tool": "spoon"})):
+            result = m.env(hold=held).step("apply_label", "jar", text="Rice", **args)
+            self.assertFalse(result["ok"], result["message"])
+        e = m.env(hold={"right": "tag"})
+        ok(self, e.step("apply_label", "jar", text="Rice"))             # the one in hand
+        self.assertEqual((ent(e, "jar")["label_text"], ent(e, "tag")["uses"]), ("Rice", 0))
+        self.assertFalse(e.step("apply_label", "jar", text="Oats")["ok"])       # used up
+
+    def test_a_tag_written_first_and_tied_on_counts_and_hangs_on_the_gift(self):
+        from house_sim.systems.manipulation.verify import label_texts
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("gift", "generic_item", "table", label="game", material="cardboard", spos=[0.3, 0.3],
+              size_m=[0.3, 0.2, 0.1])
+        m.add("tag", "gift_tag", "living", pos=[3, 3])
+        e = m.env(hold={"right": "tag"})
+        ok(self, e.step("apply_label", "tag", text="To Mia"))
+        self.assertEqual(label_texts(e.world.s, "gift"), [])
+        ok(self, e.step("tie", "tag", destination="gift", knot="bow"))
+        self.assertEqual((ent(e, "tag")["location"], e.world.held_items()), ("gift", []))
+        self.assertEqual(label_texts(e.world.s, "gift"), ["To Mia"])
+
     def test_contents_at_any_depth_count(self):
         state = self._box("FRAGILE", ("bag", False))
         state["entities"]["cup"] = {"type": "generic_item", "location": "bag", "relation": "in", "fragile": True}
         self.assertIs(self._ok(state), True)
         state["entities"]["cup"].update(location="living", relation="on")          # taken out again
         self.assertIs(self._ok(state), False)
+
+
+# ======================================================================================
+class SetDownTests(unittest.TestCase):
+    """The poses and stack_rules goals read how a thing lies and whether it hangs over an edge, not only where it is."""
+
+    def _env(self, items, goal, hold=None):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        for eid, (at, props) in items.items():
+            m.add(eid, "generic_item", at, **props)
+        cfg = json.loads(json.dumps(m.c))
+        apply_setup(cfg, [{"op": "helper", "name": "manipulation.goal", "args": dict(goal, name="g")}],
+                    default_registry(), 0, {"catalog_id": "test"})
+        m.c.update(cfg)
+        return m.env(hold=hold)
+
+    def _ok(self, e):
+        e.step("wait", seconds=1)
+        return e.world.s["manipulation"]["results"]["g"]["ok"]
+
+    def test_a_glass_on_its_side_or_over_the_edge_is_not_set_down(self):
+        glass = {"glass": ("living", dict(label="glass", fragile=True, mass_kg=0.2, size_m=[0.08, 0.08, 0.2],
+                                          pos=[3, 3]))}
+        goal = {"kind": "poses", "items": {"glass": {"location": "table"}}}
+        for args, good in (({}, True), ({"spos": [0.0, 0.0]}, True), ({"orientation": "on_side"}, False),
+                           ({"orientation": "upside_down"}, False)):
+            e = self._env(glass, goal, {"right": "glass"})
+            self.assertFalse(self._ok(e))
+            ok(self, e.step("place", "glass", "table", **args))
+            self.assertEqual(self._ok(e), good, args)
+        e = self._env(glass, goal, {"right": "glass"})
+        ok(self, e.step("place", "glass", "table"))
+        ok(self, e.step("slide", "glass", direction="edge"))
+        self.assertFalse(self._ok(e))
+
+    def test_a_moved_chair_stands_and_faces_as_it_did(self):
+        chair = {"seat": ("living", dict(label="chair", category="furniture", mass_kg=6.0, size_m=[0.45, 0.45, 0.9],
+                                         pos=[3, 3]))}
+        goal = {"kind": "poses", "items": {"seat": {"location": "living", "cell": [3, 3]}}, "pos_tol_m": 0.25}
+        for verb, args, good in ((None, {}, True), ("rotate", {"by_deg": 20, "lift": True}, True),
+                                 ("rotate", {"by_deg": 180, "lift": True}, False),
+                                 ("set_orientation", {"orientation": "on_side"}, False)):
+            e = self._env(chair, goal)
+            if verb:
+                ok(self, e.step("approach", "seat"))
+                ok(self, e.step(verb, "seat", **args))
+            self.assertEqual(self._ok(e), good, (verb, args))
+
+    def test_a_flat_thing_laid_flat_lies_as_it_did(self):
+        from house_sim.systems.manipulation.goals import lies_as
+        book, frame = {"size_m": [0.2, 0.3, 0.03]}, {"size_m": [0.2, 0.05, 0.25]}
+        self.assertEqual(lies_as(dict(book, orientation="flat")), lies_as(book))
+        self.assertNotEqual(lies_as(dict(frame, orientation="flat")), lies_as(frame))
+        self.assertNotEqual(lies_as(dict(book, face_up="B")), lies_as(book))
+
+    def test_a_pile_may_not_stick_out(self):
+        def book(w, d, kg):
+            return ("table", dict(label="book", category="book", stackable=True, accepts_items=True, mass_kg=kg,
+                                  size_m=[w, d, 0.03], spos=[0.1 if kg > 1 else 0.7, 0.1 if kg != 0.3 else 0.4]))
+        books = {"atlas": book(0.3, 0.3, 2.0), "novel": book(0.11, 0.18, 0.3), "pocket": book(0.1, 0.15, 0.35)}
+        goal = {"kind": "stack_rules", "items": ["atlas", "novel", "pocket"], "base_location": "table"}
+        for order, offset, good in ((("novel", "pocket"), [0, 0], True), (("pocket", "novel"), [0, 0], True),
+                                    (("novel", "pocket"), [0.03, 0.03], False)):
+            e = self._env(books, goal)
+            for eid in order:
+                ok(self, e.step("pick_up", eid))
+                ok(self, e.step("stack", eid, "atlas", offset_m=offset if eid == order[-1] else [0, 0]))
+            self.assertEqual(self._ok(e), good, (order, offset))
+
+
+# ======================================================================================
+class TransportTests(unittest.TestCase):
+    """A transport test speaks for the box as it stands at the end, not for the box it once was."""
+
+    def _env(self):
+        m = Mini()
+        m.add("box", "moving_box_medium", "living", pos=[2, 2], open=True)
+        m.add("fill", "generic_item", "box", label="crumpled paper", void_fill=True, volume_l=70.0, relation="in")
+        m.add("glass", "generic_item", "living", label="glass", fragile=True, drop_tolerance_m=0.1, mass_kg=0.2,
+              pos=[4, 4], size_m=[0.08, 0.08, 0.2], volume_l=1.0,
+              wrapped={"material": "bubble_wrap", "layers": 2, "coverage": 1.0, "padding_mm": 9.6, "stuffed": True,
+                       "secured": True})
+        m.c["events"] = [{"when": {"path": "entities.box.open", "op": "is_false", "value": True},
+                          "effect": "manipulation.transport_test", "args": {"container": "box", "drop_m": 0.3}}]
+        return m.env(pos=(2, 1), hold={"right": "glass"})
+
+    def test_opened_it_is_untested_and_repacked_it_is_tested_again(self):
+        e = self._env()
+        ok(self, e.step("pack", "glass", "box"))
+        ok(self, e.step("close", "box"))
+        self.assertTrue(ent(e, "box")["transport_tested"])
+        ok(self, e.step("open", "box"))
+        self.assertFalse(ent(e, "box")["transport_tested"])
+        ok(self, e.step("close", "box"))                        # shut again as it was
+        self.assertTrue(ent(e, "box")["transport_tested"])
+        self.assertEqual(ent(e, "box")["transport_breakages"], 0)
+        ok(self, e.step("open", "box"))
+        ok(self, e.step("crouch"))
+        ok(self, e.step("unwrap", "glass"))
+        ok(self, e.step("unpack", "glass"))
+        ok(self, e.step("pack", "glass", "box"))
+        ok(self, e.step("close", "box"))
+        self.assertEqual((ent(e, "box")["transport_tested"], ent(e, "box")["transport_breakages"]), (True, 1))
 
 
 # ======================================================================================
