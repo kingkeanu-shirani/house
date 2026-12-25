@@ -10,7 +10,7 @@ startled). The target's ``applied`` {liquid: ml} and wetness record the dose; > 
 pools (``pooled``). It hits only what is within distance_m of arm's reach.
 
 pump: a pump dispenser (``pump`` {"ml_per_stroke": 1.2, "locked": bool, "primed": bool, "prime_strokes":
-3}) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a sponge/cloth, a sink); with
+3} (strokes still needed)) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a sponge/cloth, a sink); with
 no receptacle the dose drips on the surface below (soil sticky). A locked head does nothing unless
 forced (it breaks). Twist to unlock: turn part=pump_head value=unlocked. Inflation: a floor pump
 (``pump`` {"kind": "air", "stroke_l": 0.5, "heads": ["presta","schrader"]}) into an ``inflatable``
@@ -23,6 +23,7 @@ import math
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
+from ...kernel.plugins import after
 from ..core import add_soil
 from . import common as C
 
@@ -256,6 +257,28 @@ def squeeze_trigger(ctx):
         ml, trec.get("label", dest), on_target, ", {:.1f} ml overspray".format(over) if over > 0.05 else "")
 
 
+RINSE_S = 12.0      # a standard rinse of a sponge or cloth under the tap (cleaning's rinse: 8 s and 4 s a face)
+
+
+def _less_applied(ctx, keep):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target") or "") or {}
+    if rec.get("applied"):
+        ctx.w.mut(ctx.args["target"])["applied"] = {k: round(C.num(v) * keep, 2) for k, v in sorted(rec["applied"].items())}
+
+
+@after("rinse", order=60)
+def _rinsed_off(ctx, result):
+    """Running water takes what was pumped or sprayed on with it, as cleaning's rinse does its own residues: a tenth is left
+    after a standard rinse, a splash takes little. Rinsing with a cloth or a hose counts as a standard rinse too."""
+    share = C.num(ctx.args.get("seconds"), RINSE_S) / RINSE_S
+    _less_applied(ctx, 0.1 ** min(2.0, share) if share >= 0.5 else 1.0 - 0.9 * share / 0.5)
+
+
+@after("wring", order=60)
+def _wrung_out(ctx, result):
+    _less_applied(ctx, 0.5)         # half of it goes with the water, as plumbing's wring counts cleaner
+
+
 @action("pump", params={"target": "entity", "destination": "?target", "strokes": {"type": "int", "default": 1, "min": 1, "max": 200},
                         "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)}},
         duration=lambda ctx: 1.0 * ctx.args["strokes"] + 0.5, energy=0.004, category="physical", operates=True,
@@ -287,7 +310,8 @@ def pump(ctx):
     prime_left = 0 if spec.get("primed", True) else int(C.num(spec.get("prime_strokes"), 3))
     useful = max(0, strokes - prime_left)
     if prime_left:
-        spec["primed"] = strokes >= prime_left
+        # a stroke primes whether it is one of five in a row or a call of its own: prime_strokes is what is left to do
+        spec.update(primed=strokes >= prime_left, prime_strokes=max(0, prime_left - strokes))
     per = C.num(spec.get("ml_per_stroke"), 1.2)
     have = C.num(rec.get("liquid_l")) * 1000.0
     ml = min(have, per * useful)

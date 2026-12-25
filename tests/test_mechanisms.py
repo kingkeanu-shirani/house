@@ -1555,6 +1555,37 @@ class DispenseTests(unittest.TestCase):
         ok(self, e2.step("pump", "soap", destination="sponge", force="firm"))
         self.assertTrue(ent(e2, "soap")["broken"])
 
+    def test_priming_does_not_depend_on_how_the_strokes_are_split(self):
+        doses = []
+        for calls in ((5,), (1, 1, 1, 1, 1), (2, 2, 1)):
+            h = House()
+            h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+            h.c["entities"]["soap"]["pump"].update(primed=False)
+            h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2])
+            e = h.env(room="kitchen", pos=(1, 1))
+            said = [ok(self, e.step("pump", "soap", destination="sponge", strokes=n))["message"] for n in calls]
+            doses.append(ent(e, "sponge")["applied"]["hand_soap"])
+        self.assertEqual(doses, [2.4, 2.4, 2.4])
+        self.assertIn("Only air", said[0])
+
+    def test_rinsing_and_wringing_take_the_pumped_soap_off(self):
+        if "rinse" not in ACTIONS or "wring" not in ACTIONS:
+            self.skipTest("the cleaning and plumbing domains, which rinse and wring, are not loaded")
+        h = House()
+        h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+        h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2], size_m=[0.1, 0.07, 0.04])
+        h.add("tap", "bathroom_sink", "kitchen", pos=[2, 0])
+        e = h.env(room="kitchen", pos=(1, 1))
+        ok(self, e.step("pump", "soap", destination="sponge", strokes=2))
+        ok(self, e.step("pick_up", "sponge"))
+        ok(self, e.step("rinse", "sponge", destination="tap", seconds=2))
+        self.assertGreater(ent(e, "sponge")["applied"]["hand_soap"], 1.5, "a splash takes little")
+        ok(self, e.step("rinse", "sponge", destination="tap"))
+        rinsed = ent(e, "sponge")["applied"]["hand_soap"]
+        self.assertLess(rinsed, 0.3)
+        ok(self, e.step("wring", "sponge", destination="tap"))
+        self.assertAlmostEqual(ent(e, "sponge")["applied"]["hand_soap"], rinsed / 2.0, delta=0.02)
+
     def test_pump_without_receptacle_drips(self):
         h = House()
         h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
