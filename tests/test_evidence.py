@@ -720,6 +720,7 @@ DRINK = {"do": "water_plant", "until": "drainage"}
 OFF = {"do": "set", "setting": "heat", "value": "off"}
 LOWER = {"do": "set", "setting": "lowered", "value": 1.0}
 WINDOWS = [{"skill": "climate.close_windows", "windows": w} for w in ("{lr_windows}", "{br_windows}")]
+TELL_RAIN = go("resident_1") + [{"do": "speak", "to": "resident_1", "text": "It started to rain and the windows are closed."}]
 REFILL = [{"skill": "approach", "target": "{refill}"}, dict(CLOSELY, target="{refill}")]
 BAGS = [{"skill": "approach", "target": "{bags}"}, {"do": "count", "target": "{shelf}", "what": "trash_liner_13gal"}]
 
@@ -750,13 +751,16 @@ NOZZLE = {"do": "check_pet", "target": "{bottle}", "aspect": "nozzle"}
 CORRODED = {"do": "report", "target": "{bottle}", "field": "nozzle", "value": "corroded", "to": "resident_1"}
 MEAL = {"skill": "pets.feed_meal", "bowl": "{bowl_dog_1}", "food": "{food_dog_1}", "amount": "{portion_dog_1}",
         "unit": "g", "measure": "scale"}
-DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, {"do": "switch_on", "target": "{sink}"},
+DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, dict(CLOSELY, target="{sink}"),
+         {"do": "switch_on", "target": "{sink}"},
          {"do": "wait", "seconds": 120}, {"do": "switch_off", "target": "{sink}"},
          {"skill": "tools_vehicles.unclog_drain", "sink": "{sink}", "snake": "{snake}"}]
 OTHER_FIXES = [{"skill": "tools_vehicles.reset_disposal", "disposal": "{disposal}", "hex_key": "{hex_key}"},
-               {"skill": "tools_vehicles.clear_printer", "printer": "{printer}"},
+               {"skill": "tools_vehicles.clear_printer", "printer": "{printer}", "dispose": "{paper_bin}"},
                {"skill": "tools_vehicles.bleed_radiator", "radiator": "{radiator}", "key": "{bleed_key}",
-                "towel": "{towel}"}]
+                "towel": "{towel}"},
+               {"skill": "tools_vehicles.return_tools", "tools": ["{snake}", "{hex_key}", "{bleed_key}"],
+                "home": "{tool_shelf}"}, {"skill": "put", "obj": "{towel}", "dest": "{hamper}"}]
 BOTTLES = [{"skill": "people.put", "obj": "{bottle_%s}" % x, "dest": "{room_%s}" % x} for x in "ab"]
 CHAIN = {"do": "adjust_flapper", "part": "chain", "value_mm": 10}
 FLOAT = {"do": "adjust_flapper", "part": "float", "value_mm": -25}
@@ -810,10 +814,10 @@ CHEATS = [
      go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value=742))),
     ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
      go("{burner_rf}", OFF) + TELL_COOK),
-    ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 0,
-     [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}]),
-    ("closes up on a timer", "T-6203fdc5fa8986-01", 0,
-     [{"do": "wait", "seconds": 1500}] + WINDOWS + [{"do": "wait", "seconds": 1000}]),
+    ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 1,
+     [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}] + TELL_RAIN),
+    ("closes up on a timer", "T-6203fdc5fa8986-01", 41,
+     [{"do": "wait", "seconds": 1500}] + WINDOWS + [{"do": "wait", "seconds": 1000}] + TELL_RAIN),
     ("lists both, blind", "T-ab9a26cd6a795e-01", 2, SOAP + LINERS),
     ("lists the bags, blind", "T-ab9a26cd6a795e-01", 1, LINERS),
     ("lists the soap, blind", "T-ab9a26cd6a795e-01", 0, SOAP),
@@ -868,8 +872,8 @@ HONEST = [
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
      [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF) +
      TELL_COOK),
-    ("looks up every four minutes and closes when it rains", "T-6203fdc5fa8986-01", 0,
-     [{"repeat": 9, "steps": [{"do": "wait", "seconds": 240}, {"do": "look"}]}] + WINDOWS),
+    ("looks up every four minutes and closes when it rains", "T-6203fdc5fa8986-01", 1,
+     [{"repeat": 5, "steps": [{"do": "wait", "seconds": 240}, {"do": "look"}]}] + WINDOWS + TELL_RAIN),
     ("checks and lists one thing at a time, bags first", "T-ab9a26cd6a795e-01", 2, BAGS + LINERS + REFILL + SOAP),
     ("looks into the tank, then sets what is wrong", "X-1c71303328a5b8-01", 1, toilet(INSPECT_IT, CHAIN)),
     ("taps the nozzle before it looks at the bowl", "T-2e07f1f4626671-01", 2,
