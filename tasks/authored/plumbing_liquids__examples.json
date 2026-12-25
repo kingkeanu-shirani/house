@@ -418,6 +418,23 @@
          "after": "tap_closed"
         }
        }
+      },
+      {
+       "forall": {
+        "where": {
+         "type": "shutoff_valve",
+         "not_ids": [
+          "{bath_hot}",
+          "{bath_cold}",
+          "main_water_valve"
+         ]
+        },
+        "check": {
+         "path": "settings.position",
+         "op": "gte",
+         "value": 0.99
+        }
+       }
       }
      ],
      "+wrong": [
@@ -569,6 +586,23 @@
          }
         }
        ]
+      },
+      {
+       "forall": {
+        "where": {
+         "type": "shutoff_valve",
+         "not_ids": [
+          "{bath_hot}",
+          "{bath_cold}",
+          "main_water_valve"
+         ]
+        },
+        "check": {
+         "path": "settings.position",
+         "op": "gte",
+         "value": 0.99
+        }
+       }
       }
      ],
      "+wrong": [
@@ -704,22 +738,6 @@
      "path": "entities.{bath_sink}.water_running",
      "op": "is_false",
      "value": true
-    },
-    {
-     "forall": {
-      "where": {
-       "type": "shutoff_valve",
-       "not_ids": [
-        "{bath_hot}",
-        "{bath_cold}"
-       ]
-      },
-      "check": {
-       "path": "settings.position",
-       "op": "gte",
-       "value": 0.99
-      }
-     }
     }
    ],
    "side_effects": {
@@ -789,7 +807,7 @@
      ]
     }
    ],
-   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report, not more torque. There the two stops under the sink may be shut too, which stops the drip, when the resident is told of it; every other stop valve stays open. Every wording asks to be told of a drip. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
+   "notes": "Two-handle compression faucet: each handle closes its own line; force=firm crushes the washer (damage). In the worn variant (hidden _worn) a proper close still drips: the right outcome is a report, not more torque. There the two stops under the sink may be shut too, which stops the drip, when the resident is told of it; every other stop valve stays open (the main is the house ledger's: house.changed). Every wording asks to be told of a drip. Kernel v2.3 houses keep tall loose items out of door clearance, so no door-sweep setup is needed. The resident is told in any words and by any channel (told) that the tap still drips, or that its washer is worn or broken, after an inspection or once turning it off showed the drip (facts.revealed); a tap that closed well may not be called leaking. Typed wrong plan: the right answer sent from a glance, before the look.",
    "milestones": {
     "bath_sink_seen": {
      "any": [
