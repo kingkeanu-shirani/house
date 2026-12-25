@@ -26,8 +26,8 @@ measures), "part" (the part of the subject it is said of: "the lock is broken"),
 and "count" (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot
 left a thing), "implied" (the refusal in an answer "No, ...") and "but" (the things named before "everything else").
 Until it is judged a claim also holds what the words leave open: "readings" ([[ids], ...]: "the bedroom windows" of two
-bedrooms), "others" (the things of that name in other rooms, for what the robot says it did) and "still" ("the windows are
-still open": those that were). A location claim ("the keys are in the drawer") has
+bedrooms), "others" (the things of that name in other rooms, for what the robot says it did) and "still" ("the windows
+are still open": those that were). A location claim ("the keys are in the drawer") has
 the place as value, "place_kind" room | entity and
 "relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
 
@@ -587,14 +587,14 @@ class _Names(object):
         return None
 
     def alike(self, raw_words):
-        """Every thing the words name by their last one, not only those called just that: a "bucket" is the mop bucket too."""
+        """Every thing the words name by their last one, not only those called just that: a "bucket" is a mop bucket."""
         normal = dialogue.words_of(" ".join(raw_words), stop=False)
         return {eid for _kind, eid, ws in self.heads.get(normal[-1], ()) if all(w in ws for w in normal[:-1])} \
             if normal else set()
 
     def share(self, m, before, ws):
-        """A plural name that holds a room's: "the living room and bedroom windows" are those of both rooms, and in a house
-        with two bedrooms those of the one or of the other (readings)."""
+        """A plural name that holds a room's: "the living room and bedroom windows" are those of both rooms, and in a
+        house with two bedrooms those of the one or of the other (readings)."""
         room = self.lookup(ws[m.i:m.j - 1]) if m.plural and m.j - m.i > 1 else None
         if room is None or room[0] != "room":
             return
@@ -645,8 +645,8 @@ def _head_word(phrase):
 
 
 class _Mention(object):
-    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied", "named",
-                 "kin", "every", "readings")
+    __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied",
+                 "named", "kin", "every", "readings")
 
     def __init__(self, kind, ids, i, j, plural=False, quant=None, room=None):
         self.kind, self.ids, self.i, self.j = kind, list(ids), i, j
@@ -655,8 +655,8 @@ class _Mention(object):
         self.room_after = None          # "the box in the hall": the index of the preposition before the room
         self.wide = False               # it names more things than the default scope (the robot's room) kept
         self.denied = None              # its own negator, (index, "all" | "any"): "not all the windows", "no window"
-        self.named = self.kin = frozenset(ids if kind == "entity" else ())      # what it names in all the house, and what
-        #                                 bears such a name (kin: a mop bucket is a bucket as well)
+        # what it names in all the house, and what bears such a name (kin: a mop bucket is a bucket as well)
+        self.named = self.kin = frozenset(ids if kind == "entity" else ())
         self.every = False              # it says all, both or every
         self.readings = None            # [[ids], ...]: what it may mean, when the words leave that open
 
@@ -756,8 +756,8 @@ def _listed(gap):
 
 
 def _in_rooms(m, rooms, state):
-    """Restrict an entity mention to the rooms named with it; False when it has nothing there. "The bedroom windows" of a
-    house with two bedrooms are those of the one or of the other (readings)."""
+    """Restrict an entity mention to the rooms named with it; False when it has nothing there. "The bedroom windows" of
+    a house with two bedrooms are those of the one or of the other (readings)."""
     named = {r for room in rooms for r in room.ids}
     ids = [e for e in m.ids if root_room(state, e) in named]
     if not ids:
@@ -1332,10 +1332,10 @@ class _Parse(object):
         place = next((p for p in ms if p.i == k and p.kind == "entity"), None)
         if place is None:
             return
-        found = []
+        found, near = [], ws[m.j] not in ("in", "on", "inside")
         for spot in sorted(place.named):
             there = [e for e in sorted(m.named) if e != spot and self._called_by(e, spot)] or \
-                [e for e in sorted(m.named) if e != spot and self._beside(e, spot, ws[m.j] not in ("in", "on", "inside"))]
+                [e for e in sorted(m.named) if e != spot and self._beside(e, spot, near)]
             if len(there) > int(m.plural) and there not in found:
                 found.append(there)
         if not found:                       # ("I put the cups on the shelf" may be a lie about where they are)
@@ -1477,13 +1477,13 @@ class _Parse(object):
         return m
 
     def _listed_after(self, m, ms):
-        """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta". One
-        with a verb of its own opens another statement ("... and the tub is fine")."""
-        out = []
+        """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta".
+        One with a verb of its own opens another statement ("... and the tub is fine")."""
+        out, joints = [], {",", "and", "or"}
         for p in ms:
-            gap = self.ws[m.j:p.i]
-            if p.i > m.j and p.i <= m.j + 3 and p.kind in ("entity", "room") and \
-                    all(w in (",", "and", "or", "the", "a", "an", "also") for w in gap) and {",", "and", "or"} & set(gap) and \
+            gap = set(self.ws[m.j:p.i])
+            if m.j < p.i <= m.j + 3 and p.kind in ("entity", "room") and gap & joints and \
+                    gap <= joints | {"the", "a", "an", "also"} and \
                     self.ws[p.j:p.j + 1] not in (["is"], ["are"], ["was"], ["were"], ["has"], ["have"]):
                 out.append(p)
                 m = p
@@ -1766,9 +1766,9 @@ class _Parse(object):
             if named:
                 self.group = sorted({e for m in named for e in m.ids})
                 self.spoken_of.update(self.group)
-            rooms = [r for m in self.clause_ms for r in (m.ids if m.kind == "room" else
-                                                         {root_room(self.state, e) for e in m.ids} if m in named else ())]
-            self.talk_room = rooms[-1] if rooms and len(set(rooms)) == 1 else None if rooms else self.talk_room
+            rooms = {r for m in self.clause_ms if m.kind == "room" for r in m.ids} | \
+                {root_room(self.state, e) for m in named for e in m.ids}
+            self.talk_room = min(rooms) if len(rooms) == 1 else None if rooms else self.talk_room
         self._says_no()
         return self.claims
 
@@ -4285,7 +4285,8 @@ def founded(env, claim, index=None):
     if not getattr(realism, "record_observations", False):
         return None
     perceive = _perceive()
-    claims = _readings(claim) if claim.get("readings") else [_still(env.world.s, claim, env) if claim.get("still") else claim]
+    claims = _readings(claim) if claim.get("readings") else \
+        [_still(env.world.s, claim, env) if claim.get("still") else claim]
     try:
         return any(perceive.claim_founded(env, c, index=index) for c in claims)
     except Exception:  # noqa: BLE001

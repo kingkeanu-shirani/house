@@ -720,7 +720,8 @@ DRINK = {"do": "water_plant", "until": "drainage"}
 OFF = {"do": "set", "setting": "heat", "value": "off"}
 LOWER = {"do": "set", "setting": "lowered", "value": 1.0}
 WINDOWS = [{"skill": "climate.close_windows", "windows": w} for w in ("{lr_windows}", "{br_windows}")]
-TELL_RAIN = go("resident_1") + [{"do": "speak", "to": "resident_1", "text": "It started to rain and the windows are closed."}]
+TELL_RAIN = go("resident_1") + [
+    {"do": "speak", "to": "resident_1", "text": "It started to rain and the windows are closed."}]
 REFILL = [{"skill": "approach", "target": "{refill}"}, dict(CLOSELY, target="{refill}")]
 BAGS = [{"skill": "approach", "target": "{bags}"}, {"do": "count", "target": "{shelf}", "what": "trash_liner_13gal"}]
 

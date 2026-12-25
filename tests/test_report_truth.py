@@ -348,8 +348,8 @@ class GuardTests(unittest.TestCase):
         self.assertIs(truth({"openable": True, "open": True}, **scope), False)
 
     def test_a_part_and_a_pack_are_judged_as_what_they_are(self):
-        """The supply valve of a toilet is no lid, a pack that was opened is open, and a carton whose printed day is good
-        and that has been open for too long may be called expired or not."""
+        """The supply valve of a toilet is no lid, a pack that was opened is open, and a carton whose printed day is
+        good and that has been open for too long may be called expired or not."""
         toilet = {"type": "generic_item", "label": "toilet", "location": "lab", "pos": [9, 1], "portable": False,
                   "openable": True, "open": True, "settings": {"supply_valve": "closed"}, "size_m": [0.4, 0.7, 0.8]}
         milk = {"type": "generic_item", "label": "milk", "location": "counter_1", "relation": "on", "open": False,

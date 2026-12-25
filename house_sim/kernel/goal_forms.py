@@ -57,7 +57,8 @@ MODALS = frozenset(("cannot", "can", "could", "will", "would", "did", "does", "s
 ADJECTIVES = frozenset(("safe", "light", "level"))
 BODY = frozenset("leg paw foot hand arm head ear eye tail nose mouth stomach belly knee hip face chest".split())
 OTHERS = frozenset(("else", "rest", "other"))
-_CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
+_CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|"
+                     r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
 _QUESTION = re.compile(r"[^.!?\n]*\?")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
@@ -556,7 +557,8 @@ def clauses_about(state, text, about):
 
 
 def _is_name(tokens, i, j, somebody):
-    """Whether the words i to j that a thing goes by name it there. "Its cord" is a part of what the text goes on about."""
+    """Whether the words i to j, which a thing goes by, name it there. "Its cord" is a part of what the text goes on
+    about."""
     word, before = tokens[j - 1], tokens[i - 1] if i else ""
     if before in ("its", "their") or word in ("outside", "inside") and before == "the":
         return False

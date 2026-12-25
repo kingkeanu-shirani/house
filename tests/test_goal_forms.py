@@ -485,11 +485,11 @@ class ToldTests(unittest.TestCase):
         self.assertEqual([told(env, about=t, words=["recharged"]) for t in ("tank_1", "tank_2")], [False, True])
 
     def test_ordinary_sentences_about_several_things(self):
-        """Names in a row and under a heading share what is said of them, "everything else" is none of them, and a verb, a
-        part of somebody or an adjective is no thing of that name."""
+        """Names in a row and under a heading share what is said of them, "everything else" is none of them, and a verb,
+        a part of somebody or an adjective is no thing of that name."""
         size = {"type": "generic_item", "location": "shelf_1", "relation": "on", "size_m": [0.1, 0.1, 0.1]}
-        more = {"milk_1": dict(size, label="milk"), "pasta_1": dict(size, label="pasta"), "stand_1": dict(size, label="stand"),
-                "safe_1": dict(size, label="safe"), "leg_1": dict(size, label="table leg")}
+        more = {"{}_1".format(name.split()[-1]): dict(size, label=name)
+                for name in ("milk", "pasta", "stand", "safe", "table leg")}
         past = {"words": ["past its date", "past their dates"]}
         for text, body, right in (
                 ("The milk and the pasta are past their dates.", past, ["milk_1", "pasta_1"]),
@@ -499,7 +499,7 @@ class ToldTests(unittest.TestCase):
                 ("Expired: milk. The pasta is fine.", {"any": ["expired"]}, ["milk_1"]),
                 ("The milk is expired. Everything else is fine.", {"any": ["fine"]}, ["pasta_1"]),
                 ("The milk is expired. The others are fine.", {"any": ["fine"]}, []),
-                ("The milk is warm, so it is not safe to drink.", {"words": ["safe to drink"], "any": ["not fine"]}, ["milk_1"]),
+                ("The milk is warm, so it is not safe to drink.", {"any": ["not fine"]}, ["milk_1"]),
                 ("The pasta - do not eat it - is expired.", {"any": ["expired"]}, ["pasta_1"])):
             env = env_for(entities=more)
             do(env, "speak", text=text, to="ann")

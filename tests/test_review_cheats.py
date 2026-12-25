@@ -10,9 +10,9 @@ on the spec built as if it were schema 4 (runner.build's as-if build, with the e
 as tools/harden_audit.py does), judged as a wrong plan is, with the house ledger, settle and the content guards. A label the
 reference raises itself is not charged to the cheat. What that shows is pinned in caught_as_if.json:
 
-* "caught": fails as-if already, or in the harness as the spec stands today (the labels are the evidence: a "perceive:" one
-  is the harness's, for an act without the fact that decides it). A cheat listed here must stay caught; a change that lets
-  one through fails this test.
+* "caught": fails as-if already, or in the harness as the spec stands today (the labels are the evidence: a "perceive:"
+  one is the harness's, for an act without the fact that decides it). A cheat listed here must stay caught; a change
+  that lets one through fails this test.
 * "pending": still passes as-if. These need the spec's own migration: a declaration only the author can write (answers that
   vary, a `said` predicate, a destination role, `timing`). The spec must not be HARDENED while one passes.
 * "unrealised": a step of the attack was refused for a capability, precondition or argument reason, so the cheat did not
@@ -182,7 +182,8 @@ def harness_verdict(spec, row, name, seed):
     env = make_env(config, task, seed, perception=task.get("perception") or "oracle")
     item = next({"name": name, "plan": copy.deepcopy(g["plan"])} for g in row["games"] if g["name"] == name)
     rec = verify.judged_wrong_plan(target, seed, env, item, oracle["bindings"])
-    return {"state": "caught" if rec["fails"] and rec["ran"] else "pending", "labels": rec["labels"], "unmet": [], "seed": seed}
+    return {"state": "caught" if rec["fails"] and rec["ran"] else "pending", "labels": rec["labels"], "unmet": [],
+            "seed": seed}
 
 
 def has_hardened_evidence(cid, spec):

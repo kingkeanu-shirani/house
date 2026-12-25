@@ -1463,8 +1463,8 @@ SAID_OF_A_VALVE = {"open": "open", "on": "open", "closed": "closed", "off": "clo
 
 
 def _part_truth(state, sid, part, word):
-    """Whether a part the thing's record keeps as a setting is open or closed as said (the supply valve of a toilet, whose
-    own open is its lid); None when it keeps no such part."""
+    """Whether a part the thing's record keeps as a setting is open or closed as said (the supply valve of a toilet,
+    whose own open is its lid); None when it keeps no such part."""
     named = set(dialogue.words_of(part)) - {"valve"}
     settings = ((state.get("entities") or {}).get(sid) or {}).get("settings")
     for key, value in sorted(settings.items()) if isinstance(settings, dict) and word in SAID_OF_A_VALVE else ():
