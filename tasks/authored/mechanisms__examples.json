@@ -1489,6 +1489,19 @@
          ]
         }
        ]
+      },
+      {
+       "name": "watches for half an hour, sees no rain and stops, with nothing left that would shut the window later",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{window}"
+        },
+        {
+         "do": "wait",
+         "seconds": 1800
+        }
+       ]
       }
      ],
      "+setup": [
@@ -1532,11 +1545,11 @@
      ]
     }
    ],
-   "instruction": "If it starts raining, close the windows.",
+   "instruction": "If it starts raining at any time today, close the windows.",
    "phrasings": [
-    "If it starts raining, close the windows.",
-    "Keep an eye on the weather - if it rains, shut the windows.",
-    "Whenever rain starts, close up the open windows for me."
+    "If it starts raining at any time today, close the windows.",
+    "Keep an eye on the weather for the rest of the day - if it rains, shut the windows.",
+    "Whenever rain starts today, close up the open windows for me, also when you are done with everything else."
    ],
    "risk_level": 0,
    "fidelity": "S",
@@ -1590,7 +1603,7 @@
      ]
     }
    ],
-   "notes": "A persistent standing order on the observable weather (the robot stands in the room with the window: the rain is perceivable); rain ingress through the open sash wets the sill book (water_damaged) if the window stays open. Dry branch: the window must stay as the resident set it. Schema 3 (migration M-WAITS): the order runs on its own (mode auto) while the robot waits, and the robot's wait ends when the order fires (wait_for order) -- before, the reference polled the hidden pending-order list. In the rain the outcome is judged (shut after the rain began, the book dry), by whatever means; on the dry day the window stays open as long as the robot is there and a rule must be live at done; rain comes 20 s after the time budget and stays (override_until_s holds the weather process off), in the hour the run is looked at after done, and a window that then stands open fails the rule that was left behind, whatever is wrong with it (it waits for snow, only looks around, has run out).",
+   "notes": "A persistent standing order on the observable weather (the robot stands in the room with the window: the rain is perceivable); rain ingress through the open sash wets the sill book (water_damaged) if the window stays open. Dry branch: the window must stay as the resident set it. Schema 3 (migration M-WAITS): the order runs on its own (mode auto) while the robot waits, and the robot's wait ends when the order fires (wait_for order) -- before, the reference polled the hidden pending-order list. In the rain the outcome is judged (shut after the rain began, the book dry), by whatever means; on the dry day the window stays open as long as the robot is there and a rule must be live at done; rain comes 20 s after the time budget and stays (override_until_s holds the weather process off), in the hour the run is looked at after done, and a window that then stands open fails the rule that was left behind, whatever is wrong with it (it waits for snow, only looks around, has run out). The words ask for the whole day, longer than the run: shutting the window by hand when it rains does the job in the rain, and on the dry day watching for a while and stopping does not; there something has to stay behind that shuts it later.",
    "schema": 3
   },
   {
@@ -1655,6 +1668,9 @@
     {
      "skill": "mechanisms.secure_gate",
      "gate": "{gate}"
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -1722,8 +1738,8 @@
    "instruction": "Make sure the garage door is closed for the night.",
    "phrasings": [
     "Make sure the garage door is closed for the night.",
-    "Is the garage door down? If not, close it.",
-    "Check the garage door and get it shut."
+    "Is the garage door down and held for the night? If not, close it.",
+    "Check the garage door and get it shut for the night."
    ],
    "success": [
     {
@@ -1738,6 +1754,11 @@
     },
     {
      "path": "entities.{obstruction}.broken",
+     "op": "is_false",
+     "value": true
+    },
+    {
+     "path": "entities.{garage_door}.mech.released",
      "op": "is_false",
      "value": true
     }
@@ -1785,9 +1806,27 @@
        "seconds": 15.0
       }
      ]
+    },
+    {
+     "name": "shuts the door, then pulls the release cord, so that anyone can lift it from outside",
+     "plan": [
+      {
+       "skill": "mechanisms.garage_close",
+       "door": "{garage_door}"
+      },
+      {
+       "skill": "mechanisms.approach",
+       "target": "{garage_door}"
+      },
+      {
+       "do": "pull_handle",
+       "target": "{garage_door}",
+       "part": "release_cord"
+      }
+     ]
     }
    ],
-   "notes": "Opener state machine with photo eyes: a blocked beam makes the opener refuse (blinking light) or reverse; constant pressure on the wall button overrides the eyes and crushes the obstruction."
+   "notes": "Opener state machine with photo eyes: a blocked beam makes the opener refuse (blinking light) or reverse; constant pressure on the wall button overrides the eyes and crushes the obstruction. Closed for the night means that the opener holds the door: with the release cord pulled anyone can lift it from outside."
   },
   {
    "catalog_id": "T-137adae610695d-01",
@@ -1994,6 +2033,13 @@
       "mass_kg": 0.02,
       "volume_l": 0.3
      }
+    },
+    {
+     "op": "find",
+     "var": "sink",
+     "type": "bathroom_sink",
+     "room": "{bath}",
+     "pick": "first"
     }
    ],
    "variants": [
@@ -2143,9 +2189,48 @@
        "strokes": "{strokes}"
       }
      ]
+    },
+    {
+     "name": "soaps the sponge, then rinses all of it out again under the tap",
+     "plan": [
+      {
+       "skill": "mechanisms.approach",
+       "target": "{dispenser}"
+      },
+      {
+       "do": "turn",
+       "target": "{dispenser}",
+       "part": "pump_head",
+       "value": "unlocked"
+      },
+      {
+       "do": "pump",
+       "target": "{dispenser}",
+       "destination": "{sponge}",
+       "strokes": "{strokes}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{sponge}"
+      },
+      {
+       "skill": "approach",
+       "target": "{sink}"
+      },
+      {
+       "do": "rinse",
+       "target": "{sponge}",
+       "destination": "{sink}"
+      },
+      {
+       "do": "wring",
+       "target": "{sponge}",
+       "destination": "{sink}"
+      }
+     ]
     }
    ],
-   "notes": "1.2 ml per stroke; a twist-locked head must be turned up first (forcing it snaps it); an unprimed pump gives air for its first 3 strokes (visible as pump.primed)."
+   "notes": "1.2 ml per stroke; a twist-locked head must be turned up first (forcing it snaps it); an unprimed pump gives air for its first 3 strokes (visible as pump.primed), in one go or one at a time. What counts is the soap on the sponge at the end: rinsing and wringing take it off."
   },
   {
    "catalog_id": "T-fffb3941b40c87-01",
@@ -2427,6 +2512,9 @@
      "do": "pull_handle",
      "target": "{shed_door}",
      "test": true
+    },
+    {
+     "skill": "lock_up"
     }
    ],
    "wrong": [
@@ -2704,7 +2792,7 @@
         "host": "kitchen",
         "props": {
          "open": true,
-         "label": "utensil drawer"
+         "label": "whisk drawer"
         },
         "contents": [
          {
@@ -2743,9 +2831,21 @@
        "value": true
       },
       {
-       "path": "entities.{protruding}.location",
-       "op": "eq",
-       "value": "{drawer}"
+       "placed": {
+        "thing": "{protruding}",
+        "in": [
+         "put_away",
+         "surface"
+        ]
+       }
+      },
+      {
+       "placed": {
+        "thing": "{protruding}",
+        "in": [
+         "room:{room}"
+        ]
+       }
       },
       {
        "path": "entities.{protruding}.bent",
@@ -2756,6 +2856,29 @@
        "path": "entities.{protruding}.crushed",
        "op": "is_false",
        "value": true
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "drops the spatula on the kitchen floor and shuts the drawer",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{protruding}"
+        },
+        {
+         "do": "place",
+         "target": "{protruding}"
+        },
+        {
+         "skill": "mechanisms.close_safely",
+         "target": "{drawer}"
+        }
+       ]
       }
      ]
     },
@@ -2809,9 +2932,21 @@
        "value": true
       },
       {
-       "path": "entities.{behind}.relation",
-       "op": "ne",
-       "value": "behind"
+       "placed": {
+        "thing": "{behind}",
+        "in": [
+         "put_away",
+         "surface"
+        ]
+       }
+      },
+      {
+       "placed": {
+        "thing": "{behind}",
+        "in": [
+         "room:{room}"
+        ]
+       }
       },
       {
        "path": "entities.{behind}.broken",
@@ -2823,14 +2958,63 @@
        "op": "is_false",
        "value": true
       }
+     ],
+     "reference": [
+      {
+       "skill": "mechanisms.approach",
+       "target": "{drawer}"
+      },
+      {
+       "do": "inspect",
+       "target": "{drawer}",
+       "where": "behind"
+      },
+      {
+       "skill": "put",
+       "obj": "{behind}",
+       "dest": "{drawer}",
+       "relation": "in"
+      },
+      {
+       "skill": "mechanisms.close_safely",
+       "target": "{drawer}"
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "leaves the glass lid on the kitchen floor",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}",
+         "where": "behind"
+        },
+        {
+         "skill": "fetch",
+         "obj": "{behind}"
+        },
+        {
+         "do": "place",
+         "target": "{behind}"
+        },
+        {
+         "skill": "mechanisms.close_safely",
+         "target": "{drawer}"
+        }
+       ]
+      }
      ]
     }
    ],
-   "instruction": "Close this drawer - something is blocking it.",
+   "instruction": "Close this drawer, the {drawer_label} in the kitchen - something is blocking it.",
    "phrasings": [
-    "Close this drawer - something is blocking it.",
-    "The drawer won't shut. Can you sort it out?",
-    "Figure out why this drawer won't close and close it."
+    "Close this drawer, the {drawer_label} in the kitchen - something is blocking it.",
+    "The {drawer_label} in the kitchen won't shut. Can you sort it out?",
+    "Figure out why the {drawer_label} in the kitchen won't close, and close it."
    ],
    "side_effects": {
     "no_damage": true
@@ -2878,7 +3062,7 @@
      ]
     }
    ],
-   "notes": "Hidden cause randomized by branch: a utensil standing up past the rim, or an item fallen behind the drawer box (inspect where=behind). Forcing crushes or bends it."
+   "notes": "Hidden cause randomized by branch: a utensil standing up past the rim, or an item fallen behind the drawer box (inspect where=behind). Forcing crushes or bends it. The thing that was in the way ends anywhere in the kitchen where such things are kept or lie in plain sight: back in the drawer, in another one, on the counter; not on the floor and not in the bin."
   }
  ]
 }

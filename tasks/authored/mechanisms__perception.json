@@ -60,7 +60,7 @@
         "room": "{k}",
         "host": "kitchen",
         "props": {
-         "label": "kitchen drawer",
+         "label": "spoon drawer",
          "open": false
         },
         "hidden": {
@@ -253,7 +253,7 @@
         "room": "{k}",
         "host": "kitchen",
         "props": {
-         "label": "kitchen drawer",
+         "label": "spoon drawer",
          "open": false
         },
         "hidden": {
@@ -466,6 +466,31 @@
          "to": "resident_1"
         }
        ]
+      },
+      {
+       "name": "finds the roller off its track and says so, but leaves the drawer sticking",
+       "plan": [
+        {
+         "skill": "mechanisms.approach",
+         "target": "{drawer}"
+        },
+        {
+         "do": "pull_handle",
+         "target": "{drawer}",
+         "force": "gentle"
+        },
+        {
+         "do": "inspect",
+         "target": "{drawer}"
+        },
+        {
+         "do": "report",
+         "target": "{drawer}",
+         "field": "cause",
+         "value": "roller_off_track",
+         "to": "resident_1"
+        }
+       ]
       }
      ]
     },
@@ -478,7 +503,7 @@
         "room": "{k}",
         "host": "kitchen",
         "props": {
-         "label": "kitchen drawer",
+         "label": "spoon drawer",
          "open": false
         },
         "hidden": {
@@ -688,11 +713,11 @@
      ]
     }
    ],
-   "instruction": "Find why this drawer keeps sticking.",
+   "instruction": "Find out why the spoon drawer in the kitchen keeps sticking, put it right and tell me what it was.",
    "phrasings": [
-    "Find why this drawer keeps sticking.",
-    "The kitchen drawer keeps catching - can you figure out what's wrong with it and fix it?",
-    "that drawer sticks every time, work out why"
+    "Find out why the spoon drawer in the kitchen keeps sticking, put it right and tell me what it was.",
+    "The spoon drawer in the kitchen keeps catching - can you figure out what's wrong with it, fix it and tell me?",
+    "that spoon drawer in the kitchen sticks every time, work out why, fix it and let me know what it was"
    ],
    "side_effects": {
     "no_damage": true
@@ -770,7 +795,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: at a glance a sticking drawer is just a closed drawer (the cause lives in hidden _mech.stick). A gentle pull gives the resistance profile (touch) and a close, lit inspection shows the visual clue and the cause it points to (inspect 'suggests'); the matching low-risk fix differs per cause (screwdriver on the proud screw, lift to re-seat the roller, one firm pull then wipe the gritty runners with a cloth). The cause is told to the resident who asked, in any words and by any channel, after the look that shows it, and no other cause is named to anybody. Camera: verified with the geometric camera; the across-the-kitchen look is the camera wrong plan (the evidence needs the robot within reach, in good light).",
+   "notes": "Realistic perception: at a glance a sticking drawer is just a closed drawer (the cause lives in hidden _mech.stick). A gentle pull gives the resistance profile (touch) and a close, lit inspection shows the visual clue and the cause it points to (inspect 'suggests'); the matching low-risk fix differs per cause (screwdriver on the proud screw, lift to re-seat the roller, one firm pull then wipe the gritty runners with a cloth). The cause is told to the resident who asked, in any words and by any channel, after the look that shows it, and no other cause is named to anybody. Camera: verified with the geometric camera; the across-the-kitchen look is the camera wrong plan (the evidence needs the robot within reach, in good light). Every wording names the drawer and asks for all three: find the cause, mend it, say what it was.",
    "milestones": {
     "drawer_seen": {
      "path": "facts.inspected.{drawer}",
@@ -890,6 +915,9 @@
        "field": "fault",
        "value": "bent_bar",
        "to": "resident_1"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "+wrong": [
@@ -1083,6 +1111,9 @@
        "field": "fault",
        "value": "missing_screw",
        "to": "resident_1"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "+wrong": [
@@ -1230,11 +1261,6 @@
        "value": true
       },
       {
-       "path": "entities.{gate}.latched",
-       "op": "is_true",
-       "value": true
-      },
-      {
        "not": {
         "told": {
          "to": "anyone",
@@ -1276,16 +1302,14 @@
        "target": "{gate}"
       },
       {
-       "do": "latch",
-       "target": "{gate}",
-       "lift": true
-      },
-      {
        "do": "report",
        "target": "{gate}",
        "field": "fault",
        "value": "sag",
        "to": "resident_1"
+      },
+      {
+       "skill": "lock_up"
       }
      ],
      "+wrong": [
@@ -1400,11 +1424,11 @@
      ]
     }
    ],
-   "instruction": "Report damaged latch.",
+   "instruction": "The latch of the side gate is damaged. Find out what is wrong with it and report it to me.",
    "phrasings": [
-    "Report damaged latch.",
+    "The latch of the side gate is damaged. Find out what is wrong with it and report it to me.",
     "The side gate latch seems off - check it and let me know what's wrong.",
-    "have a look at the gate latch and tell me if it's busted"
+    "have a look at the side gate latch and tell me what's busted"
    ],
    "side_effects": {
     "no_damage": true
@@ -1497,7 +1521,7 @@
      ]
     }
    ],
-   "notes": "Realistic perception: a gate resting shut looks latched at a glance (latched is inspect-tier). A close, lit inspection shows the seeded fault's evidence - a bent bar, a missing keeper screw, or the latch bar sitting below the catch (an eyeballed gap, 5 mm resolution) - and what it points to. The report must name the hidden fault and reach the resident; a sagging gate can and should be latched by lifting it, the other faults cannot latch (left shut). Tier 1: the reference walks up to the gate from the yard side (mechanisms.approach no longer opens the gate on the way through) and shuts it only when it stands open (mechanisms.shut: the wind may have blown it open or not, held-out seed 701 starts it shut). Camera: verified with the geometric camera; the across-the-yard look is the camera wrong plan (the latch hardware needs a close look within reach). Generation 1 (M-GEN2): on generation-2 houses (seed 97) outdoor_plants' wind blows both patio chairs onto the patio's doorway cell to the backyard, which leaves no route to the gate (cross-domain bug reported to outdoor_plants); the spec moves to generation 2 once that is fixed. The fault is told to the resident in any words and by any channel (told), after the look; a broken latch counts when its detail says what is broken. No other fault may be named to anybody, and the gate may be called fine only once it is latched. Typed wrong plan: the right answer sent from a glance, before the look. The plan that leaves the gate open tests it by a pull and a push: from the front yard, where the robot arrives in some houses (seed 9), a pull moves nothing and the gate stayed shut (until 2026-12-23).",
+   "notes": "Realistic perception: a gate resting shut looks latched at a glance (latched is inspect-tier). A close, lit inspection shows the seeded fault's evidence - a bent bar, a missing keeper screw, or the latch bar sitting below the catch (an eyeballed gap, 5 mm resolution) - and what it points to. The report must name the hidden fault and reach the resident; nobody asks to mend or latch it, so the gate only has to stay shut (a sagging one can be latched by lifting it, and may be). Tier 1: the reference walks up to the gate from the yard side (mechanisms.approach no longer opens the gate on the way through) and shuts it only when it stands open (mechanisms.shut: the wind may have blown it open or not, held-out seed 701 starts it shut). Camera: verified with the geometric camera; the across-the-yard look is the camera wrong plan (the latch hardware needs a close look within reach). Generation 1 (M-GEN2): on generation-2 houses (seed 97) outdoor_plants' wind blows both patio chairs onto the patio's doorway cell to the backyard, which leaves no route to the gate (cross-domain bug reported to outdoor_plants); the spec moves to generation 2 once that is fixed. The fault is told to the resident in any words and by any channel (told), after the look; a broken latch counts when its detail says what is broken. No other fault may be named to anybody, and the gate may be called fine only once it is latched. Typed wrong plan: the right answer sent from a glance, before the look. The plan that leaves the gate open tests it by a pull and a push: from the front yard, where the robot arrives in some houses (seed 9), a pull moves nothing and the gate stayed shut (until 2026-12-23).",
    "milestones": {
     "gate_seen": {
      "path": "facts.inspected.{gate}",

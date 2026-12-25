@@ -24,15 +24,26 @@
      "floor": "{room}"
     }
    ],
-   "instruction": "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and report them in our usual units.",
+   "instruction": "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and tell me the numbers.",
    "phrasings": [
-    "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and report them in our usual units.",
+    "We're moving a bookcase into the alcove. Measure the space available - its narrowest width, its depth and its height - and tell me the numbers.",
     "Measure available space in the alcove for the new bookcase (width at the tightest point, depth, height).",
     "Can you tape the alcove? I need the real usable width, the depth and the height before I buy shelves."
    ],
    "success": [
     {
      "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{target}",
+        "value": "{truth_width}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "after": "target_seen",
+        "of": "width"
+       }
+      },
       {
        "path": "reports.{target}.width_{unit_suffix}",
        "op": "approx",
@@ -52,11 +63,46 @@
         "subject": "{target}",
         "after": "target_seen"
        }
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_width}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "of": "narrowest width",
+        "subject": "{target}",
+        "after": "target_seen"
+       }
+      },
+      {
+       "report": {
+        "kind": "measurement",
+        "quantity": "length",
+        "value": "{truth_width}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "of": "usable width",
+        "subject": "{target}",
+        "after": "target_seen"
+       }
       }
      ]
     },
     {
      "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{target}",
+        "value": "{truth_depth}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "after": "target_seen",
+        "of": "depth"
+       }
+      },
       {
        "path": "reports.{target}.depth_{unit_suffix}",
        "op": "approx",
@@ -81,6 +127,17 @@
     },
     {
      "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": "{target}",
+        "value": "{truth_height}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "after": "target_seen",
+        "of": "height"
+       }
+      },
       {
        "path": "reports.{target}.height_{unit_suffix}",
        "op": "approx",
@@ -135,6 +192,34 @@
          "tol": "{tolerance}",
          "held": false,
          "of": "width"
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "measurement",
+         "quantity": "length",
+         "value": "{truth_width}",
+         "unit": "{units}",
+         "tol": "{tolerance}",
+         "of": "narrowest width",
+         "subject": "{target}",
+         "held": false
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "measurement",
+         "quantity": "length",
+         "value": "{truth_width}",
+         "unit": "{units}",
+         "tol": "{tolerance}",
+         "of": "usable width",
+         "subject": "{target}",
+         "held": false
         }
        }
       }
@@ -227,7 +312,8 @@
        ],
        "unit": "{units}",
        "tol": "{tolerance}",
-       "held": false
+       "held": false,
+       "of": ""
       }
      }
     }
@@ -426,9 +512,72 @@
        "subject": "{target}"
       }
      ]
+    },
+    {
+     "name": "gives the width at mid height without a word on where it was taken, beside the right one",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{tape}"
+      },
+      {
+       "do": "read",
+       "target": "{tape}",
+       "note": "the label: case length 76 mm, add it for inside readings"
+      },
+      {
+       "skill": "navigation_robot.measure_report",
+       "target": "{target}",
+       "field": "width_{unit_suffix}",
+       "dimension": "width",
+       "at": "min",
+       "add_case": true,
+       "units": "{units}",
+       "tool": "{tape}"
+      },
+      {
+       "skill": "navigation_robot.measure_report",
+       "target": "{target}",
+       "field": "depth_{unit_suffix}",
+       "dimension": "depth",
+       "add_case": true,
+       "units": "{units}",
+       "tool": "{tape}"
+      },
+      {
+       "skill": "navigation_robot.measure_report",
+       "target": "{target}",
+       "field": "height_{unit_suffix}",
+       "dimension": "height",
+       "add_case": true,
+       "units": "{units}",
+       "tool": "{tape}"
+      },
+      {
+       "do": "measure",
+       "target": "{target}",
+       "dimension": "width",
+       "at": "floor",
+       "add_case": true,
+       "units": "mm",
+       "tool": "{tape}"
+      },
+      {
+       "save": "wide",
+       "from": "measurement.value"
+      },
+      {
+       "do": "report",
+       "kind": "measurement",
+       "quantity": "length",
+       "subject": "{target}",
+       "value": "{wide}",
+       "unit": "mm"
+      }
+     ]
     }
    ],
-   "notes": "Realistic perception: the camera sees the alcove's size only to about 5 cm (size_m estimate) and its width narrows toward the top by 12-35 mm (hidden _measure profile). Only a tape reading taken at the narrowest point with the case length added (the tape's label says so; read it) is within 3 mm / 1/8 in. Units follow metadata.units. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target that is within the window of none of the three dimensions contradicts the answers too (the last item), so a reading that gives no dimension (no of, or a word that is none of width, depth and height) must still be one of them.",
+   "notes": "Realistic perception: the camera sees the alcove's size only to about 5 cm (size_m estimate) and its width narrows toward the top by 12-35 mm (hidden _measure profile). Only a tape reading taken at the narrowest point with the case length added (the tape's label says so; read it) is within the window (6 mm, 1/4 in: 5 mm of rounding to a whole centimetre and 1 mm of tape). Any unit counts. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target that names no dimension and is within the window of none of the three contradicts the answers too (the last item); one that says what else it is (\"width at mid height\") is judged as that. The narrowest or usable width is the width asked for.",
    "milestones": {
     "target_seen": {
      "path": "facts.inspected.{target}",
@@ -461,15 +610,28 @@
      "floor": "{room}"
     }
    ],
-   "instruction": "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me in our usual units.",
+   "instruction": "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me.",
    "phrasings": [
-    "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me in our usual units.",
+    "How far apart are the {from_label} and the {to_label}? Measure the clear gap between them with the tape measure and tell me.",
     "Measure distance: the gap from the {from_label} to the {to_label}, please.",
-    "Grab the tape and check exactly how much room there is between the {from_label} and the {to_label}."
+    "Grab the tape and check how much room there is between the {from_label} and the {to_label}."
    ],
    "success": [
     {
      "any": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{target}",
+         "{destination}"
+        ],
+        "value": "{truth_distance}",
+        "unit": "{units}",
+        "tol": "{tolerance}",
+        "after": "target_seen"
+       }
+      },
       {
        "path": "reports.{target}.distance_{unit_suffix}",
        "op": "approx",
@@ -491,6 +653,14 @@
         ],
         "after": "target_seen"
        }
+      },
+      {
+       "path": "reports.{destination}.distance_{unit_suffix}",
+       "op": "approx",
+       "value": [
+        "{truth_distance}",
+        "{tolerance}"
+       ]
       }
      ]
     },
@@ -632,12 +802,21 @@
      ]
     }
    ],
-   "notes": "Realistic perception: the map only gives the cells both pieces stand on; the true surface-to-surface gap is hidden (_measure to:<id>). A camera estimate is off by 3-8 %; a tape between two surfaces reads 76 mm short unless the case length printed on its label is added; tape error is under 1 mm. Units follow metadata.units. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: distance_<unit> = a measurement of length in any unit (subject {target} or {destination}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
+   "notes": "Realistic perception: the map only gives the cells both pieces stand on; the true surface-to-surface gap is hidden (_measure to:<id>). A camera estimate is off by 3-8 %; a tape between two surfaces reads 76 mm short unless the case length printed on its label is added; tape error is under 1 mm. Any unit counts, and either end: the tape reads the same from both. Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: distance_<unit> = a measurement of length in any unit (subject {target} or {destination}), contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look.",
    "milestones": {
     "target_seen": {
-     "path": "facts.inspected.{target}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{target}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "facts.inspected.{destination}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    }
   },

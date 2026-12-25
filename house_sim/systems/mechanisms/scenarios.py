@@ -396,6 +396,7 @@ def drawer_helper(ctx, room="kitchen", host="kitchen", type="drawer", mech=None,
     rec = c["entities"][target]
     for key, value in (props or {}).items():
         rec[key] = copy.deepcopy(value)
+    out["drawer_label"] = rec.get("label")
     _merge_mech(rec, dict(mech or {}, kind="drawer"), hidden)
     items = _spawn_items(ctx, contents, parent=target)
     out["items"] = items
