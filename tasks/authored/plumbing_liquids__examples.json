@@ -80,18 +80,10 @@
     {
      "+setup": [
       {
-       "op": "choose",
-       "var": "heater_c",
-       "from": [
-        47.0,
-        48.0
-       ]
-      },
-      {
        "op": "helper",
        "name": "plumbing_liquids.water_service",
        "args": {
-        "heater_c": "{heater_c}"
+        "heater_c": 48.0
        }
       }
      ]
@@ -373,7 +365,7 @@
      ]
     }
    ],
-   "notes": "Basin 32 L to the rim (kitchen_sink). Success band: from a quarter of the basin (8 L, about 5 cm of water, which covers a short stack of plates) to 65 % (leaves room for the 3-4 L the dishes displace). Hot water only arrives after the pipe warms up. The heater is one of two kinds: set low against scalds, 47-48 C, just under the recommended 49 C (straight hot is then right for the sink) or near the top of a tank's dial, 66-68 C (straight hot is far too hot), so no lever setting is right in both houses and the water has to be measured (inspect outlet_temp_c, or the filled sink) and mixed; the wrong plan with a lever set by habit is too cool in the one and too hot in the other. Hot means 38 to 49 C in the basin: warmer than the hand and no scald; the cold basin takes 2-3 C off what the tap gives. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
+   "notes": "Basin 32 L to the rim (kitchen_sink). Success band: from a quarter of the basin (8 L, about 5 cm of water, which covers a short stack of plates) to 65 % (leaves room for the 3-4 L the dishes displace). Hot water only arrives after the pipe warms up. The heater is one of two kinds: set low against scalds, 48 C, just under the recommended 49 C (straight hot is then right for the sink) or near the top of a tank's dial, 66-68 C (straight hot is far too hot), so no lever setting is right in both houses and the water has to be measured (inspect outlet_temp_c, or the filled sink) and mixed; the wrong plan with a lever set by habit is too cool in the one and too hot in the other. Hot means 38 to 49 C in the basin: warmer than the hand and no scald; the cold basin takes 2-3 C off what the tap gives. Soap dose from cl_chem (soap_ml_per_l). Water above 49 C scalds within minutes, so a sink that hot fails at once, though it would cool into the band before long."
   },
   {
    "catalog_id": "T-5ceae2cfd3be19-01",
