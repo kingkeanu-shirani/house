@@ -781,7 +781,7 @@ def _in_rooms(m, rooms, state):
 
 def _more_rooms(ws, ms, idx, homes, single):
     """The rooms listed behind the one before ms[idx], up to the last that something of homes (rooms) is in. One with
-    words of its own is no part of the list ("... and the bedroom is cold", unless single, "... and the bedroom door")."""
+    words of its own is not listed ("... and the bedroom is cold", unless single, "... and the bedroom door")."""
     ends, out, n = _LIST_ENDS | {"are", "were", "have"} | ({"is", "was", "has"} if single else set()), [], idx
     while n < len(ms) and ms[n].kind == "room" and _listed(ws[ms[n - 1].j:ms[n].i]) and \
             set(ws[ms[n].j:ms[n].j + 1]) <= ends and homes & set(ms[n].ids):
@@ -2575,7 +2575,7 @@ class _Parse(object):
                 y += 1
             place = next((p for p in ms if p.i == y and p.kind in ("room", "entity")), None)
             if none and m.room_after is not None:
-                place = _Mention("room", self._rooms_of(m), y, m.j)     # its room is part of its name: "no box in the hall"
+                place = _Mention("room", self._rooms_of(m), y, m.j)     # part of its name: "no box in the hall"
             if ws[y:y + 1] in (["there"], ["it"]) and (y + 1 == b or ws[y + 1] in _PUNCT_SEGMENT) and \
                     self.last_thing is not None and self.last_thing.kind in ("entity", "room"):
                 place = _Mention(self.last_thing.kind, self.last_thing.ids, y, y + 1)       # "it was not in there"
