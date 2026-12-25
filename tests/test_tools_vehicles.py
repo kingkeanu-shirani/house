@@ -1961,6 +1961,7 @@ class InspectionAndSortingTests(unittest.TestCase):
                 ([legacy("weatherstripping", "hinge side is torn, the rest is fine")], True),
                 ([typed(kind="finding", issue="worn_weatherstrip", of="hinge side")], True),
                 ([typed(kind="finding", issue="torn", detail="the hinge side strip")], True), ([right], True),
+                ([say("The hinge side strip of the front door should be replaced.")], True),
                 ([right, say("All the other doors are fine.")], True), ([say("The front door is fine."), right], True),
                 ([legacy("seal_failures", ["hinge_side"], to=None)], None), ([say("I checked the front door.")], None),
                 ([say("The front door's hinge side is fine.")], False),
@@ -1979,7 +1980,8 @@ class InspectionAndSortingTests(unittest.TestCase):
                            ("The front tire is fine, it is the other one.", False),
                            ("A tire is losing air. The front tire holds air well.", False),
                            ("The back tire is leaking.", False),
-                           ("Both the front and the back tire are leaking.", False), ("I pumped up both tires.", None)):
+                           ("Both the front and the back tire are leaking.", False), ("I pumped up both tires.", None),
+                           ("It might be the front tire that is leaking.", None)):
             self.assertIs(self._told("bike", ("front",), [("speak", {"text": text})]), told, text)
 
     def test_fastener_lots_need_a_close_look_and_land_in_the_right_compartment(self):

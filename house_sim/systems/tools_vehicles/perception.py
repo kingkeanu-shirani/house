@@ -212,8 +212,13 @@ def _parts_spoken_of(ctx, entry):
     w = ctx.w
     things = [e for e, r in sorted(w.s["entities"].items()) if _parts_of(r)] if entry.get("audience") else []
     for eid in things:
-        # "the front tire leaks" names no bicycle: with one in the house it is that one
-        said = [clause for clause, _ in _clauses_about(w.s, entry["text"], [eid] + ["house"] * (len(things) == 1))]
+        failing, sound, rest = _parts_said(w.ent(eid), entry["text"])
+        if not (failing or sound or any(fails is False for _, fails in rest)):
+            continue                # nothing of a part and nothing called fine: whom it is about does not matter
+        # "the front tire leaks" names no bicycle: with one in the house it is that one. A guess ("it might be the front
+        # tire") tells nothing, "it should be replaced" does
+        said = [clause if sign else clause.replace("replaced", "replace") for clause, sign in _clauses_about(
+                w.s, entry["text"], [eid] + ["house"] * (len(things) == 1)) if sign or "replac" in clause]
         if said:                    # "all the other doors are fine" is not said of this one
             _tell_parts(w, eid, entry["audience"], said, finding=False,
                         whole=not any(OTHERS & set(clause.split()) for clause in said))
