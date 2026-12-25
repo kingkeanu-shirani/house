@@ -1815,6 +1815,9 @@ class RedTeamSentenceTests(unittest.TestCase):
                     "The reading lamp fits through a door that is 1 m wide.", "The utility tap is not leaking.",
                     "The washing machine is not running."))
         self.assertEqual(one(self.env(), "Biscuit limps.", "issue")["value"], "limping")
+        for text, act, subject in (("The log says that Biscuit was fed at eight, so I did not feed him again.", "feed", "dog_1"),
+                                   ("The kitchen windows were shut, so I left them alone.", "leave", ["window_1", "window_2"])):
+            self.assertEqual([c["subject"] for c in claims(self.env(), text) if c.get("act") == act], [subject], text)
         env = self.env()
         for action, target in (("go_to", "window_3"), ("approach", "light_2"), ("switch_off", "light_2"), ("go_to", "lab")):
             self.assertTrue(env.step(action, target=target)["ok"], (action, target))

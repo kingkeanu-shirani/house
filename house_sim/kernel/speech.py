@@ -1544,19 +1544,20 @@ class _Parse(object):
         if m is None or m.kind != "pronoun":
             return m
         kind = self.lex["pronouns"].get(m.quant)
-        if kind == "plural":
-            found = self.last_plural or self.last_subject
-            if found is not None and m.denied is not None:
-                found = copy.copy(found)
-                found.denied = m.denied     # "none of them"
-            return found
-        if kind == "agent":
-            return self.last_agent
+        if kind == "agent":                 # "Biscuit was fed at eight, so I did not feed him again"
+            return next((p for p in reversed(self.clause_ms) if p.kind in ("person", "pet", "role") and p.j <= m.i),
+                        self.last_agent)
         near = [p for p in self.clause_ms if p.kind == "entity" and p.j <= m.i]
         if near and near[-1].j == m.i and m.quant == "that":
             return self._plain(near[-1])    # "a door that is 1 m wide"
         if near and len(near[-1].ids) == 1 and all(p.ids == near[-1].ids for p in near):
             return self._plain(near[-1])    # "you asked me to lock the front door and it is locked"
+        if kind == "plural":
+            found = near[-1] if near and near[-1].plural else self.last_plural or self.last_subject
+            if found is not None:
+                found = copy.copy(found)
+                found.denied = m.denied     # "none of them"
+            return found
         found = self.last_thing or self.context_subject()
         if found is not None and (len(found.ids) > 1 or self.blurred) and self.ws[m.i] in ("it", "this", "that"):
             found = copy.copy(found)        # "both alarms ... The second one was silent: it does not work"

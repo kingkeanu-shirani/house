@@ -463,7 +463,7 @@ def _mentions(value, eid):
 
 def _in_utterance(state, text, claims, about, wanted):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
-    (_clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
+    (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none."""
     tokens, spans = [t.w for t in speech.tokenize(text)], []
     for claim in claims:
@@ -489,7 +489,7 @@ def _in_utterance(state, text, claims, about, wanted):
     if wanted.number is not None:
         return None
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(clause, meant=sign != 0) for clause, sign in _clauses_about(state, text, about))
+        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about))
 
 
 def _needed(tokens, k):
@@ -498,7 +498,7 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
-def _clauses_about(state, text, about):
+def clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
