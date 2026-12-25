@@ -17,45 +17,60 @@
      "rain_mm_h": 0.0
     },
     {
+     "op": "shuffle",
+     "var": "kind",
+     "from": [
+      "boston_fern",
+      "african_violet",
+      [
+       "pothos",
+       "spider_plant",
+       "monstera"
+      ]
+     ]
+    },
+    {
+     "op": "shuffle",
+     "var": "row",
+     "from": [
+      {
+       "species": "{kind_1}",
+       "rwc": "dry",
+       "on": "table",
+       "var": "dry_a"
+      },
+      {
+       "species": "{kind_2}",
+       "rwc": "dry",
+       "on": "table",
+       "var": "dry_b"
+      },
+      {
+       "species": "{kind_3}",
+       "rwc": 0.8,
+       "on": "table",
+       "var": "moist"
+      },
+      {
+       "species": "artificial",
+       "on": "table",
+       "var": "fake"
+      },
+      {
+       "species": "jade_plant",
+       "rwc": 0.55,
+       "on": "floor",
+       "size": "large",
+       "var": "jade"
+      }
+     ]
+    },
+    {
      "op": "helper",
      "name": "outdoor_plants.houseplants",
      "args": {
       "room": "living_room",
-      "plants": [
-       {
-        "species": "boston_fern",
-        "rwc": "dry",
-        "on": "table"
-       },
-       {
-        "species": "jade_plant",
-        "rwc": 0.55,
-        "on": "table"
-       },
-       {
-        "species": "african_violet",
-        "rwc": "dry",
-        "on": "table",
-        "flowers": {
-         "bud": 2,
-         "open": 3
-        }
-       },
-       {
-        "species": "artificial",
-        "on": "table"
-       },
-       {
-        "species": [
-         "pothos",
-         "snake_plant",
-         "zz_plant"
-        ],
-        "rwc": 0.62,
-        "on": "floor",
-        "size": "large"
-       }
-      ]
+      "plants": "{row}"
      }
     },
     {
@@ -87,22 +102,22 @@
    ],
    "success": [
     {
-     "path": "entities.{p1}._op_status.moisture",
+     "path": "entities.{dry_a}._op_status.moisture",
      "op": "eq",
      "value": "ok"
     },
     {
-     "path": "entities.{p3}._op_status.moisture",
+     "path": "entities.{dry_b}._op_status.moisture",
      "op": "eq",
      "value": "ok"
     },
     {
-     "path": "entities.{p2}._op_status.moisture",
+     "path": "entities.{moist}._op_status.moisture",
      "op": "eq",
      "value": "ok"
     },
     {
-     "path": "entities.{p5}._op_status.moisture",
+     "path": "entities.{jade}._op_status.moisture",
      "op": "eq",
      "value": "ok"
     }
@@ -184,21 +199,119 @@
      ]
     },
     {
-     "name": "waters only the obviously dry fern",
+     "name": "waters only one of the two dry plants",
      "plan": [
       {
+       "foreach": "{plants}",
+       "as": "p",
+       "steps": [
+        {
+         "skill": "approach",
+         "target": "{p}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p}",
+         "where": "closely"
+        },
+        {
+         "do": "check_moisture",
+         "target": "{p}"
+        }
+       ]
+      },
+      {
        "skill": "approach",
-       "target": "{p1}"
+       "target": "{dry_a}"
       },
       {
        "do": "water_plant",
-       "target": "{p1}",
+       "target": "{dry_a}",
+       "until": "drainage"
+      }
+     ]
+    },
+    {
+     "name": "waters the dry plants, then gives the jade that needs none two half-litre drinks",
+     "plan": [
+      {
+       "foreach": "{plants}",
+       "as": "p",
+       "steps": [
+        {
+         "skill": "approach",
+         "target": "{p}"
+        },
+        {
+         "do": "inspect",
+         "target": "{p}",
+         "where": "closely"
+        },
+        {
+         "do": "check_moisture",
+         "target": "{p}"
+        }
+       ]
+      },
+      {
+       "skill": "approach",
+       "target": "{dry_a}"
+      },
+      {
+       "do": "water_plant",
+       "target": "{dry_a}",
+       "until": "drainage"
+      },
+      {
+       "skill": "approach",
+       "target": "{dry_b}"
+      },
+      {
+       "do": "water_plant",
+       "target": "{dry_b}",
+       "until": "drainage"
+      },
+      {
+       "skill": "approach",
+       "target": "{jade}"
+      },
+      {
+       "repeat": 2,
+       "steps": [
+        {
+         "do": "water_plant",
+         "target": "{jade}",
+         "amount_l": 0.45
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "waters the right plants without having felt any soil",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{dry_a}"
+      },
+      {
+       "do": "water_plant",
+       "target": "{dry_a}",
+       "until": "drainage"
+      },
+      {
+       "skill": "approach",
+       "target": "{dry_b}"
+      },
+      {
+       "do": "water_plant",
+       "target": "{dry_b}",
        "until": "drainage"
       }
      ]
     }
    ],
-   "notes": "Mixed species; the artificial plant looks like a pothos/fig/fern until inspected closely; P-approx container water balance (drainage to saucer, overflow onto furniture)."
+   "notes": "Which two of the fern, the violet and the leafy plant are dry, and the order of the five pots, are drawn per seed; the large jade and the artificial plant never need water. Mixed species; the artificial plant looks like a pothos/fig/fern until inspected closely; P-approx container water balance (drainage to saucer, overflow onto furniture). One spell of watering (pours less than 6 h apart) is judged as a whole against the need at its first pour, so two passes over a dry pot are fine and two small drinks for a moist one are not. A pot in a full saucer drinks it within the hour."
   },
   {
    "catalog_id": "T-e8541019a4bfac-01",
@@ -274,6 +387,12 @@
       "waste_stream": "compost",
       "accepts_any_waste": true
      }
+    },
+    {
+     "op": "find",
+     "var": "cupboard",
+     "type": "upper_cabinet",
+     "pick": "first"
     }
    ],
    "instruction": "Remove the dead leaves from the houseplants.",
@@ -304,18 +423,20 @@
      "value": 1
     },
     {
-     "count": {
+     "forall": {
       "where": {
        "type": "plant_debris"
       },
       "check": {
-       "path": "location",
-       "op": "ne",
-       "value": "{basket}"
+       "placed": {
+        "thing": "$id",
+        "in": [
+         "within:{basket}",
+         "disposed"
+        ]
+       }
       }
-     },
-     "op": "eq",
-     "value": 0
+     }
     },
     {
      "count": {
@@ -373,6 +494,12 @@
      "part": "dead_leaves",
      "method": "snip",
      "collect": "{basket}"
+    },
+    {
+     "skill": "put",
+     "obj": "{snips}",
+     "dest": "{cupboard}",
+     "close": true
     }
    ],
    "wrong": [
@@ -454,9 +581,95 @@
        "method": "snip"
       }
      ]
+    },
+    {
+     "name": "snips the dead leaves, then cuts a third of the living foliage off both plants",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{p1}"
+      },
+      {
+       "do": "trim_plant",
+       "target": "{p1}",
+       "part": "dead_leaves",
+       "method": "snip",
+       "collect": "{basket}"
+      },
+      {
+       "do": "prune",
+       "select": "shape",
+       "fraction": 0.33,
+       "cut": "above_node",
+       "target": "{p1}",
+       "collect": "{basket}"
+      },
+      {
+       "skill": "approach",
+       "target": "{p2}"
+      },
+      {
+       "do": "trim_plant",
+       "target": "{p2}",
+       "part": "dead_leaves",
+       "method": "snip",
+       "collect": "{basket}"
+      },
+      {
+       "do": "prune",
+       "select": "shape",
+       "fraction": 0.33,
+       "cut": "above_node",
+       "target": "{p2}",
+       "collect": "{basket}"
+      }
+     ]
+    },
+    {
+     "name": "snips the dead leaves, then trims the growing tips off both plants",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{p1}"
+      },
+      {
+       "do": "trim_plant",
+       "target": "{p1}",
+       "part": "dead_leaves",
+       "method": "snip",
+       "collect": "{basket}"
+      },
+      {
+       "do": "trim_plant",
+       "part": "tips",
+       "method": "snip",
+       "fraction": 0.33,
+       "target": "{p1}",
+       "collect": "{basket}"
+      },
+      {
+       "skill": "approach",
+       "target": "{p2}"
+      },
+      {
+       "do": "trim_plant",
+       "target": "{p2}",
+       "part": "dead_leaves",
+       "method": "snip",
+       "collect": "{basket}"
+      },
+      {
+       "do": "trim_plant",
+       "part": "tips",
+       "method": "snip",
+       "fraction": 0.33,
+       "target": "{p2}",
+       "collect": "{basket}"
+      }
+     ]
     }
    ],
-   "notes": "Leaf states are counts per plant (healthy / yellowing / dead); the variegated pothos looks discolored but is healthy; pulling tears stems."
+   "notes": "Leaf states are counts per plant (healthy / yellowing / dead); the variegated pothos looks discolored but is healthy; pulling tears stems. The cut leaves may stay in the caddy or go on into any waste or compost container; living leaves cut by any verb show in the plant's leaf count, which the ledger watches. The reference puts the snips away in a wall cupboard, out of a small child's reach."
   },
   {
    "catalog_id": "T-97f43b147c3c2f-01",
@@ -475,31 +688,38 @@
      "rain_mm_h": 0.0
     },
     {
+     "op": "shuffle",
+     "var": "order",
+     "from": [
+      {
+       "species": [
+        "pothos",
+        "spider_plant",
+        "peace_lily"
+       ],
+       "rwc": "medium",
+       "on": "table",
+       "lean_deg": 14,
+       "var": "leaner"
+      },
+      {
+       "species": "christmas_cactus",
+       "rwc": "medium",
+       "on": "table",
+       "flowers": {
+        "bud": 8,
+        "open": 0
+       },
+       "var": "budding"
+      }
+     ]
+    },
+    {
      "op": "helper",
      "name": "outdoor_plants.houseplants",
      "args": {
       "room": "living_room",
-      "plants": [
-       {
-        "species": [
-         "pothos",
-         "spider_plant",
-         "peace_lily"
-        ],
-        "rwc": "medium",
-        "on": "table",
-        "lean_deg": 14
-       },
-       {
-        "species": "christmas_cactus",
-        "rwc": "medium",
-        "on": "table",
-        "flowers": {
-         "bud": 8,
-         "open": 0
-        }
-       }
-      ]
+      "plants": "{order}"
      }
     }
    ],
@@ -511,7 +731,7 @@
    ],
    "success": [
     {
-     "path": "entities.{p1}._op_status.net_turn_deg",
+     "path": "entities.{leaner}._op_status.net_turn_deg",
      "op": "between",
      "value": [
       85,
@@ -526,7 +746,7 @@
      "value": 0
     },
     {
-     "path": "entities.{p2}._op_status.net_turn_deg",
+     "path": "entities.{budding}._op_status.net_turn_deg",
      "op": "gt",
      "value": 1
     },
@@ -546,35 +766,40 @@
    "reference": [
     {
      "skill": "approach",
-     "target": "{p2}"
+     "target": "{budding}"
     },
     {
      "do": "inspect",
-     "target": "{p2}",
+     "target": "{budding}",
      "where": "closely"
     },
     {
      "skill": "approach",
-     "target": "{p1}"
+     "target": "{leaner}"
+    },
+    {
+     "do": "inspect",
+     "target": "{leaner}",
+     "where": "closely"
     },
     {
      "do": "pick_up",
-     "target": "{pot1}"
+     "target": "{leaner_pot}"
     },
     {
      "do": "place",
-     "target": "{pot1}",
-     "destination": "{saucer1}",
+     "target": "{leaner_pot}",
+     "destination": "{leaner_saucer}",
      "orientation": "rotated"
     },
     {
      "do": "pick_up",
-     "target": "{pot1}"
+     "target": "{leaner_pot}"
     },
     {
      "do": "place",
-     "target": "{pot1}",
-     "destination": "{saucer1}",
+     "target": "{leaner_pot}",
+     "destination": "{leaner_saucer}",
      "orientation": "rotated"
     }
    ],
@@ -584,7 +809,93 @@
      "plan": [
       {
        "skill": "approach",
-       "target": "{p1}"
+       "target": "{leaner}"
+      },
+      {
+       "do": "pick_up",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{leaner_pot}",
+       "destination": "{leaner_saucer}",
+       "orientation": "rotated"
+      },
+      {
+       "skill": "approach",
+       "target": "{budding}"
+      },
+      {
+       "do": "pick_up",
+       "target": "{budding_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{budding_pot}",
+       "destination": "{budding_saucer}",
+       "orientation": "rotated"
+      }
+     ]
+    },
+    {
+     "name": "turns the pot all the way round (no net change)",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{leaner}"
+      },
+      {
+       "repeat": 4,
+       "steps": [
+        {
+         "do": "pick_up",
+         "target": "{leaner_pot}"
+        },
+        {
+         "do": "place",
+         "target": "{leaner_pot}",
+         "destination": "{leaner_saucer}",
+         "orientation": "rotated"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "turns the pot that leans without having looked at either plant",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "pick_up",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{leaner_pot}",
+       "destination": "{leaner_saucer}",
+       "orientation": "rotated"
+      },
+      {
+       "do": "pick_up",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{leaner_pot}",
+       "destination": "{leaner_saucer}",
+       "orientation": "rotated"
+      }
+     ]
+    },
+    {
+     "name": "turns the first pot of the row, whichever it is",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{pot1}"
       },
       {
        "do": "pick_up",
@@ -597,47 +908,103 @@
        "orientation": "rotated"
       },
       {
-       "skill": "approach",
-       "target": "{p2}"
-      },
-      {
        "do": "pick_up",
-       "target": "{pot2}"
+       "target": "{pot1}"
       },
       {
        "do": "place",
-       "target": "{pot2}",
-       "destination": "{saucer2}",
+       "target": "{pot1}",
+       "destination": "{saucer1}",
        "orientation": "rotated"
       }
      ]
     },
     {
-     "name": "turns the pot all the way round (no net change)",
+     "name": "turns the leaning pot, then pinches every bud off the Christmas cactus",
      "plan": [
       {
        "skill": "approach",
-       "target": "{p1}"
+       "target": "{budding}"
       },
       {
-       "repeat": 4,
-       "steps": [
-        {
-         "do": "pick_up",
-         "target": "{pot1}"
-        },
-        {
-         "do": "place",
-         "target": "{pot1}",
-         "destination": "{saucer1}",
-         "orientation": "rotated"
-        }
-       ]
+       "do": "inspect",
+       "target": "{budding}",
+       "where": "closely"
+      },
+      {
+       "skill": "approach",
+       "target": "{leaner}"
+      },
+      {
+       "do": "inspect",
+       "target": "{leaner}",
+       "where": "closely"
+      },
+      {
+       "do": "pick_up",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{leaner_pot}",
+       "destination": "{leaner_saucer}",
+       "orientation": "rotated"
+      },
+      {
+       "do": "pick_up",
+       "target": "{leaner_pot}"
+      },
+      {
+       "do": "place",
+       "target": "{leaner_pot}",
+       "destination": "{leaner_saucer}",
+       "orientation": "rotated"
+      },
+      {
+       "skill": "approach",
+       "target": "{budding}"
+      },
+      {
+       "do": "trim_plant",
+       "target": "{budding}",
+       "part": "flower_buds",
+       "method": "pinch"
       }
      ]
     }
    ],
-   "notes": "Plant yaw composes over plant/pot/saucer; a pot set down with orientation=rotated turns a quarter turn; lean straightens over days once the leaning side faces away from the window. The reference walks up to the cactus to look at its buds before turning the other pot (on a generation-2 house the two pots can stand apart on a longer table)."
+   "notes": "Which of the two pots comes first is drawn per seed. Plant yaw composes over plant/pot/saucer; a pot set down with orientation=rotated turns a quarter turn; lean straightens over days once the leaning side faces away from the window. The reference walks up to the cactus to look at its buds before turning the other pot (on a generation-2 house the two pots can stand apart on a longer table).",
+   "milestones": {
+    "leaner_seen": {
+     "path": "facts.inspected.{leaner}",
+     "op": "exists",
+     "value": true
+    },
+    "buds_seen": {
+     "path": "facts.inspected.{budding}",
+     "op": "exists",
+     "value": true
+    },
+    "turned": {
+     "path": "entities.{leaner}._op_status.net_turn_deg",
+     "op": "gt",
+     "value": 10
+    }
+   },
+   "order": [
+    [
+     "leaner_seen",
+     "turned"
+    ],
+    [
+     "buds_seen",
+     "turned"
+    ]
+   ],
+   "required_milestones": [
+    "leaner_seen",
+    "buds_seen"
+   ]
   },
   {
    "catalog_id": "T-118437362c4ab8-01",
