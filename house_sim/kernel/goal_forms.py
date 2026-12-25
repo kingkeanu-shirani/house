@@ -522,6 +522,7 @@ def clauses_about(state, text, about):
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
     row, heading, last = set(), None, ""        # last: what the clause before ended at
+    held = None         # what stands before a colon and names nothing: of the thing before, unless names follow it
     for whole, sign, end in _parts(text):
         tokens, joined, last = whole, last in (",", "and") and not row, end
         somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
@@ -530,6 +531,9 @@ def clauses_about(state, text, about):
                 _is_name(tokens, i, i + n, somebody)]
         said = {k for _, i, n, _ in runs for k in range(i, i - n)}
         bare = bool(runs) and all(k in said or t in ("the", "a", "an", "both", "also") for k, t in enumerate(tokens))
+        if held is not None and not bare:
+            yield held
+        held = None
         if not runs and OTHERS & set(tokens):
             current, group = set(), []
         if runs:
@@ -555,8 +559,12 @@ def clauses_about(state, text, about):
         heading = (whole, sign) if ":" in end and not runs else None if set(end) & set(".;!?") else heading
         if "house" in about and (not things or not named or named & things):
             yield " ".join(whole), sign
+        elif current & things and ":" in end and not runs:
+            held = " ".join(tokens), sign
         elif current & things:
             yield " ".join(tokens), sign
+    if held is not None:
+        yield held
 
 
 def _is_name(tokens, i, j, somebody):

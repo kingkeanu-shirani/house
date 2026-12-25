@@ -507,6 +507,8 @@ class ToldTests(unittest.TestCase):
                 ("I moved the milk, the pasta is past its date.", past, ["pasta_1"]),
                 ("Expired: milk, pasta.", {"any": ["expired"]}, ["milk_1", "pasta_1"]),
                 ("Expired: milk. The pasta is fine.", {"any": ["expired"]}, ["milk_1"]),
+                ("Past their dates: milk. Open for too long: pasta.", {"words": ["open for"]}, ["pasta_1"]),
+                ("Past their dates: milk. It has been open for too long: ten days.", {"words": ["open for"]}, ["milk_1"]),
                 ("The milk is expired. Everything else is fine.", {"any": ["fine"]}, ["pasta_1"]),
                 ("The milk is expired. The others are fine.", {"any": ["fine"]}, []),
                 ("The milk is warm, so it is not safe to drink.", {"any": ["not fine"]}, ["milk_1"]),
