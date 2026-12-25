@@ -384,6 +384,14 @@ def open_liquids(w):
 # ----------------------------------------------------------------------
 # the domain's state section
 
+def on_flight(state, rec):
+    """The flight of stairs a thing lies on, or None. on_stairs names the flight it was left on; it still lies there
+    while it stands at the cell where that flight meets its room, and no longer once somebody carried it off."""
+    cells = (state.get("connections", {}).get(rec.get("on_stairs") or "") or {}).get("cells") or {}
+    at = cells.get(rec.get("location"))
+    return rec["on_stairs"] if at is not None and rec.get("pos") and cell(rec["pos"]) == cell(at) else None
+
+
 def nav(w):
     """Mutable (journaled) domain section."""
     sec = w.sec("nav")

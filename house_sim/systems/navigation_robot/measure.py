@@ -187,11 +187,11 @@ def reading(ctx, true_mm, inside, span_mm, method, trec, rng=None):
     rng = rng or ctx.rng
     notes = []
     if method == "estimate":
-        # eyeballing/odometry is good to a few percent at best: never within a tape's tolerance (at least 2 % of half a
-        # metre = 10 mm, still >= 5 mm off after the 10 mm rounding), and a zero-centred spread beyond that
+        # eyeballing/odometry is good to a few percent at best: never within a tape's tolerance (measure_target's 6 mm or
+        # 1/4 in: at least 2 % of 650 mm = 13 mm, still >= 8 mm off after the 10 mm rounding), a zero-centred spread beyond
         sign = -1.0 if rng.random() < 0.5 else 1.0
         frac = min(0.10, 0.02 + abs(rng.gauss(0.0, 0.03)))
-        err = sign * frac * max(500.0, true_mm)
+        err = sign * frac * max(650.0, true_mm)
         return round((true_mm + err) / 10.0) * 10.0, 10.0, ["estimated without a tool (odometry/vision), a few percent off"]
     if method == "laser":
         if inside:
@@ -313,7 +313,7 @@ def length_readings(state, target, result):
     """The reading as structured instrument results (VERIFY_HARDENING 15.2: {"subject", "quantity", "value", "unit"},
     the index tasks/perceive.py builds from action results): one per value, the subject the measured thing or doorway,
     the field when the reading is of a length field the thing carries (drape_cm, cord_length_m ...), the dimension
-    named. Only the returned result carries them (the stored facts and nav records are unchanged)."""
+    named; a distance between two things is a reading of each of them. Only the returned result carries them (the stored facts and nav records are unchanged)."""
     values = result["value"] if isinstance(result["value"], list) else [result["value"]]
     dims = result.get("dimension")
     rec = state["entities"].get(target) or {}
@@ -326,6 +326,8 @@ def length_readings(state, target, result):
         elif isinstance(dim, str) and dim in rec and length_field_mm(rec, dim) is not None:
             reading["field"] = dim
         out.append(reading)
+        if reading.get("to") in state["entities"]:
+            out.append(dict(reading, subject=reading["to"], to=target))
     return out
 
 

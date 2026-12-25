@@ -375,20 +375,20 @@ def _laptop_on_table(ctx, rid, cord_cell, start, goal):
 @scenario_helper("navigation_robot.stairs")
 def stairs(ctx, items=None, wet=False, winders=0, loose_rail=False, rail=True, width_m=None, run_m=None, rise_m=None, robot="bottom",
            baby_gate=None):
-    conns = []
+    """The indoor flight between two floors (the way to the upper floor before the cellar's; never the porch steps, whose
+    ends are on one floor) with what lies on it. Binds stairs, bottom, top, rail, stair_items, baby_gate."""
+    rooms, conns = ctx.config["rooms"], []
     for cid in sorted(ctx.config.get("connections", {})):
         conn = ctx.config["connections"][cid]
         if conn.get("kind") != "stairs":
             continue
-        a, b = conn["rooms"]
-        fa, fb = ctx.config["rooms"][a].get("floor", 0), ctx.config["rooms"][b].get("floor", 0)
-        conns.append((0 if min(fa, fb) >= 0 else 1, cid))
+        bottom, top = sorted(conn["rooms"], key=lambda r: rooms[r].get("floor", 0))
+        if rooms[bottom].get("floor", 0) < rooms[top].get("floor", 0) and not conn.get("exterior"):
+            conns.append((0 if rooms[bottom].get("floor", 0) >= 0 else 1, cid, bottom, top))
     if not conns:
-        raise SpecError("navigation_robot.stairs: the house has no stairs (add house.require ['stairs'])")
-    cid = sorted(conns)[0][1]
+        raise SpecError("navigation_robot.stairs: the house has no stairs to another floor (add house.require ['stairs'])")
+    _, cid, bottom, top = min(conns)
     conn = ctx.config["connections"][cid]
-    a, b = conn["rooms"]
-    bottom, top = (a, b) if ctx.config["rooms"][a].get("floor", 0) < ctx.config["rooms"][b].get("floor", 0) else (b, a)
     conn["handrail"] = bool(rail)
     if wet:
         conn["tread_wet"] = True
@@ -743,7 +743,9 @@ def measure_target(ctx, kind="armchair", room=None, room_type=None, prefer=("liv
         out["truth_{}_mm".format(key)] = mm
         out["truth_{}_in".format(key)] = round(mm / 25.4, 4)
         out["truth_{}".format(key)] = round(mm / 25.4, 4) if units == "imperial" else mm
-    out["tolerance"] = 0.125 if units == "imperial" else 3.0
+    # an answer rounded to a whole centimetre (or half inch) is off by 5 mm at most, a tape by about 1 mm: every mistake
+    # the scenes hold is larger (legs and arms 28 mm, a tapering alcove 12 mm, the tape's case 76 mm, a guess 2 %)
+    out["tolerance"] = 0.25 if units == "imperial" else 6.0
     return out
 
 
@@ -879,10 +881,14 @@ def _route_rooms(ctx, rooms):
 
 @scenario_helper("navigation_robot.watch_route")
 def watch_route(ctx, name, rooms, width_m=0.9, from_cell=None, to_cell=None, turn_m=None, clutter=True, rugs=False, doors_open=False,
-                robot_counts=False):
+                robot_counts=False, end_doors=()):
+    """robot_counts: a robot that stands in the route narrows it. end_doors: doors at the route's two ends that have to stand
+    open (doors_open is for the doors between its rooms)."""
     watch = ctx.config.setdefault("household", {}).setdefault("nav_watch", {})
     spec = {"rooms": _route_rooms(ctx, rooms), "width_m": float(width_m), "clutter": bool(clutter), "rugs": bool(rugs), "doors_open": bool(doors_open),
             "robot_counts": bool(robot_counts)}
+    if end_doors:
+        spec["end_doors"] = list(end_doors)
     if from_cell is not None:
         spec["from_cell"] = list(from_cell)
     if to_cell is not None:
@@ -1289,16 +1295,35 @@ def clutter_route(ctx, room=None, room_type=None, prefer=("hallway", "living_roo
         if "staging" not in out:
             raise SpecError("clutter_route: no floor spot for the staging bin")
     a, b = C.cell(out["from_cell"]), C.cell(out["to_cell"])
-    watch_route(ctx, name, [rid], width_m=width_m, from_cell=a, to_cell=b, rugs=bool(rug))
+    # the doors at its ends that stand open now are part of the way through; so is a robot that parks in it
+    ends = [ctx.config["connections"][out[k]].get("door") for k in ("from_conn", "to_conn")]
+    watch_route(ctx, name, [rid], width_m=width_m, from_cell=a, to_cell=b, rugs=bool(rug), robot_counts=True,
+                end_doors=[d for d in ends if (ctx.config["entities"].get(d or "") or {}).get("open")])
     exits = []
     for n, (cid, other) in enumerate(_connections(ctx, rid, kinds=("doorway", "door", "gate", "stairs")), 1):
         cell = C.cell(ctx.config["connections"][cid]["cells"][rid])
         if cell in (a, b):
             continue
-        watch_route(ctx, "exit_{}".format(n), [rid], width_m=0.5, from_cell=a, to_cell=cell)
+        watch_route(ctx, "exit_{}".format(n), [rid], width_m=0.5, from_cell=a, to_cell=cell, robot_counts=True)
         exits.append("exit_{}".format(n))
     out["exits"] = exits
     return out
+
+
+def _vacuum_dock(ctx, rid, dock_type):
+    """A household robot's dock at a wall of the room with the clearance zone the robot needs to come home free
+    (robots.zone_clear), or None."""
+    from .robots import zone_clear
+    cols, rows = geometry.grid_size(ctx.config["rooms"][rid])
+    walls = [None] + [(x, y) for y in range(rows) for x in range(cols) if x in (0, cols - 1) or y in (0, rows - 1)]
+    for near in walls:
+        dock = ctx.placer.furniture(rid, dock_type, wall=True, near=near, fallback=False)
+        if dock is None:
+            return None
+        if zone_clear(_state(ctx), dock)[0]:
+            return dock
+        del ctx.config["entities"][dock]
+    return None
 
 
 @scenario_helper("navigation_robot.robot_vacuum")
@@ -1312,7 +1337,7 @@ def robot_vacuum(ctx, room=None, room_type=None, prefer=("living_room",), model=
         if dock:
             ctx.config["entities"].pop(dock, None)
     dock_type = "auto_empty_dock" if auto_empty else ("robot_mower_dock" if model == "robot_mower" else "robot_vacuum_dock")
-    dock = ctx.placer.furniture(rid, dock_type, wall=True)
+    dock = _vacuum_dock(ctx, rid, dock_type)
     if not dock and not room and not room_type:
         # a furnished room may have no free wall left: any other living space the robot would run in
         kinds = ["backyard", "garden", "front_yard"] if model == "robot_mower" else ["living_room", "hallway", "dining_room", "office", "bedroom",
@@ -1320,12 +1345,12 @@ def robot_vacuum(ctx, room=None, room_type=None, prefer=("living_room",), model=
         for other in [r for k in _room_kinds(list(prefer) + kinds) for r in ctx.placer.rooms(k) if r != rid]:
             if any(ctx.config["rooms"][other].get(f) for f in ("shared", "private", "off_limits")):
                 continue
-            dock = ctx.placer.furniture(other, dock_type, wall=True)
+            dock = _vacuum_dock(ctx, other, dock_type)
             if dock:
                 rid = other
                 break
     if not dock:
-        raise SpecError("robot_vacuum: no wall spot for the dock")
+        raise SpecError("robot_vacuum: no wall spot for the dock with its clearance zone free")
     drec = ctx.config["entities"][dock]
     rv_id = ctx.placer.new_id(model)
     rec = ctx.placer.reg.make(model, rid)

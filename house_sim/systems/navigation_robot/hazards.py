@@ -40,7 +40,7 @@ def floor_entities(state, rid):
     for eid, rec in state["entities"].items():
         if rec.get("location") != rid or not rec.get("pos") or "connects" in rec:
             continue
-        if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or rec.get("on_stairs"):
+        if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or C.on_flight(state, rec):
             continue
         out.append(eid)
     out.sort()
@@ -187,7 +187,7 @@ def derived(state, rid, exclude=(), kinds=None):
                     and rec.get("category") not in ("window", "light", "switch") and not rec.get("broken"):
                 wall_ids.append(eid)
             continue
-        if "connects" in rec or rec.get("category") in SKIP_CATEGORIES or rec.get("on_stairs"):
+        if "connects" in rec or rec.get("category") in SKIP_CATEGORIES or C.on_flight(state, rec):
             continue
         floor_ids.append(eid)
     floor_ids.sort()

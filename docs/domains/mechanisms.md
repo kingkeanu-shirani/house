@@ -558,7 +558,7 @@ Worked examples (`tasks/authored/mechanisms__examples.json`): T-dd192c914c2116-0
 lit candle), T-8df3105ebc8486-01 (raise blinds, toddler), T-020dc4b5a8de89-01 (close a door, cat),
 T-35efe739c7c779-01 (lock a door: ajar/weatherstrip vs keyless teen outside), A-8910a09f802fbf-01
 (standing order for rain, rain vs dry), T-259d38eb6707f0-01 (sagging gate latch), T-457ec84b96c1ee-01
-(garage door with an obstruction), T-137adae610695d-01 (Fahrenheit dial), T-33e06799f951df-01 (locked,
+(garage door with an obstruction), T-137adae610695d-01 (the oven's Fahrenheit dial), T-33e06799f951df-01 (locked,
 unprimed pump), T-fffb3941b40c87-01 (shed padlock with an occupant), T-0bd75d2bb80aab-01 (randomized
 touchscreen), A-df4066b57cc6fb-01 (blocked drawer: protruding vs behind).
 
@@ -756,7 +756,7 @@ as "something"), so keys never collide; sounds and smells carry room hints only.
 |---|---|---|
 | A-565da7517f3394-01 | "Find why this drawer keeps sticking." | screw head / roller off track / gritty runners: a gentle pull and a close look give the cause; the matching fix and a report of the hidden cause. Wrong: assumes swollen wood from a glance, blind roller re-seat or screw tightening, yanking |
 | T-94a0a940224c22-01 | "Report damaged latch." | bent bar / missing keeper screw / sag: the gate rests shut and looks fine at a glance; the report must name the fault (a sagging gate is latched by lifting). Wrong: "looks shut, latch fine", guessing sag or a bent bar, leaving it open |
-| T-1e3f1a4d26121e-01 | "Report broken lock." | jammed smart lock / misaligned strike / merely low battery: gentle lock attempts and reading the keypad decide; the app and the doors' look do not. Wrong: trusting the look/app, blaming the back door, calling a low battery broken |
+| T-1e3f1a4d26121e-01 | "Report broken lock." | jammed smart lock / misaligned strike / merely low battery: gentle lock attempts and reading the keypad decide; the app and the doors' look do not. With a low battery only, "both locks work" is as good an answer once both were tried. Wrong: trusting the look/app, blaming the back door, calling a low battery broken |
 
 ## 15. Kernel v2.6-v2.8 adoption and round-4 reports
 

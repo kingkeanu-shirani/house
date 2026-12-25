@@ -460,5 +460,26 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual([x["dimension"] for x in lvd["readings"]], ["tilt_x", "tilt_y"])
 
 
+class WhoWalks(unittest.TestCase):
+    """6.4: only a person the robot carries, lifts or takes along unasked is moved by it (house.agent_moved)."""
+
+    def moved(self, role, verb, **args):
+        m = Mini()
+        m.person("ann", "living", [4, 4], role=role, _route=[{"room": "kitchen", "cell": [5, 2]}])
+        env = m.env(pos=(3, 4))
+        ok(self, step(env, verb, "ann", **args))
+        self.assertEqual(env.world.s["people"]["ann"]["location"], "kitchen")
+        found = ledger.failures(hardened(), env.world.s, env._baseline, env.world, None)
+        return env.writes.last("people:ann", "location")[0], "house.agent_moved:ann" in found
+
+    def test_who_agrees_to_come_along_walks_by_choice(self):
+        for role in ("adult", "teen", "elderly"):
+            self.assertEqual(self.moved(role, "lead", destination="kitchen"), ("volition", False), role)
+        self.assertEqual(self.moved("child", "follow"), ("volition", False))
+
+    def test_a_small_child_goes_where_it_is_led(self):
+        self.assertEqual(self.moved("child", "lead", destination="kitchen"), ("robot", True))
+
+
 if __name__ == "__main__":
     unittest.main()

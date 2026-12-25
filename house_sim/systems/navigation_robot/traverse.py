@@ -45,6 +45,8 @@ from . import common as C
 from . import hazards as H
 
 LOW_LIGHT = 0.45
+DARK_ENTRY = 0.2        # below it a room is dark (core move refuses it to a robot without a light of its own)
+PET_LAG_S = 5.0         # a pet that tags along slips through a passage left open this long behind the robot
 
 
 class Trip:
@@ -1144,7 +1146,7 @@ def _doormat_at(state, rid, c):
             continue
         mat = rec.get("doormat") or rec.get("category") == "doormat" or "doormat" in str(rec.get("type", "")) or C.is_type(rec, "outdoor_mat")
         if mat and (rec.get("ground_layer") or not (rec.get("mounted") or rec.get("category") in H.SKIP_CATEGORIES or "connects" in rec
-                                                    or rec.get("on_stairs"))) and target in geometry.footprint(rec):
+                                                    or C.on_flight(state, rec))) and target in geometry.footprint(rec):
             return True
     return False
 
@@ -1315,7 +1317,11 @@ def finish_motion(ctx, trip):
         else:
             _passage(trip, conn)
         if not trip.fell and trip.stopped_at is None and w.robot["room"] == trip.dest:
-            C.nav(w)["last_pass"] = {"from": trip.rid, "to": trip.dest, "conn": trip.conn, "time_s": C.now(state)}
+            passed = {"from": trip.rid, "to": trip.dest, "conn": trip.conn, "time_s": C.now(state)}
+            if any(pet.get("follows_robot") for pet in state.get("pets", {}).values()):
+                # time_s is when the walk began; the pet comes after the robot is through
+                passed["pet_due_s"] = round(C.now(state) + C.num(ctx.data.get("seconds")) + PET_LAG_S, 3)
+            C.nav(w)["last_pass"] = passed
             arrival = C.cell(w.robot.get("pos") or [0, 0])
             H.refresh(w, trip.dest)
             arrive = Trip(ctx, "arrive", trip.dest, arrival, [], trip.speed, target=None)
@@ -1602,6 +1608,9 @@ def entered_room(ctx, rid, from_room):
     entries = nav.setdefault("entries", {})
     level = C.light_level(state, rid)
     entries[rid] = {"time_s": C.now(state), "light": level, "from": from_room, "own_light": C.robot_has_light(state)}
+    if level < DARK_ENTRY:
+        # a later entry with the light on does not take this one back
+        nav.setdefault("dark_entries", []).append(dict(entries[rid], room=rid))
     _no_go(w, rid)
     if not C.people_domain_loaded():
         approvals = state.get("approvals", [])
