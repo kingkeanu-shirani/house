@@ -1,11 +1,13 @@
 """What an episode's start costs, kept on disk (generator/disk_cache.py for houses, eval/run._kept for the rest): the next
 process gets the same answer without the work, nothing of a hidden seed is written, and a result with an error in it or
 one that JSON changes is not kept. And the work nobody reads: a realistic step works out no verdict."""
+import gc
 import json
 import os
 import shutil
 import tempfile
 import unittest
+import weakref
 from pathlib import Path
 from unittest import mock
 
@@ -166,6 +168,22 @@ class NoVerdictTests(unittest.TestCase):
             self.assertEqual(("evaluation" in result, len(calls)), (raw, int(raw)))
             ends.append(digest(env.finish()))
         self.assertEqual(ends[0], ends[1])
+
+
+class LetGoTests(unittest.TestCase):
+    def test_a_finished_episode_is_let_go_of(self):
+        """The camera's scene cache held every World for good (its value held its key): 7 MB for each episode played."""
+        load_domains()
+        config, task, _ = build(load_authored()[0][LEGACY], 0)
+        worlds = []
+        for _ in range(4):
+            env = make_env(config, task, 0, perception="realistic", camera="geometric")
+            env.step("look")
+            env.step("wait", seconds=60)
+            worlds.append(weakref.ref(env.world))
+        del env
+        gc.collect()
+        self.assertLessEqual(sum(1 for w in worlds if w() is not None), 1)      # a one-entry memo may hold the last one
 
 
 class SuiteTests(unittest.TestCase):

@@ -764,11 +764,12 @@ class _Scene(object):
     """The robot's eye now, with what every query from it shares: room geometry, the full viewshed, ambient light,
     lens clarity, the sensors and the hardware; the children map, the room's bright sources and the doorway openings
     of its room (sight.doorway_views, phase 3) are built on first use."""
-    __slots__ = ("state", "world", "rid", "x", "y", "z", "eye", "geom", "vs", "ambient", "clarity", "imaging",
+    __slots__ = ("state", "_world", "rid", "x", "y", "z", "eye", "geom", "vs", "ambient", "clarity", "imaging",
                  "depth", "on", "hw", "room", "can", "_cmap", "_sources", "_apertures")
 
     def __init__(self, state, world):
-        self.state, self.world = state, world
+        # a weak reference: _SCENES forgets a World nobody uses any more, which one held by its own scene would never be
+        self.state, self._world = state, weakref.ref(world) if world is not None else lambda: None
         self.rid, self.x, self.y, self.z = eye(state)
         self.eye = sight.Eye(self.rid, self.x, self.y, self.z, ("robot",))
         self.room = state["rooms"].get(self.rid) or {}
@@ -782,6 +783,10 @@ class _Scene(object):
         self.hw = hw(state)
         self.can = {}
         self._cmap = self._sources = self._apertures = None
+
+    @property
+    def world(self):
+        return self._world()
 
     @property
     def apertures(self):
