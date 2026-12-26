@@ -1994,6 +1994,9 @@ class Ledger(object):
         if left_so and (head == "on" and _matches(before, rules["taps"]) or head == "cover_open" or head == "open" and
                         ("food_contact" in classes_of(before) or _matches(before, rules["cars"]))):
             return None
+        if head == "locked" and self._left_unlocked(eid, before) or \
+                head in ("open", "open_frac") and not used and self._aired_idly(eid, before):
+            return None
         if used or head in rules["cord_fields"]:
             return "the job's own"
         if head == "plugged_in":
@@ -2004,6 +2007,33 @@ class Ledger(object):
         if _matches(before, rules["refuse"]) or head in rules["passing_fields"] and self._opened_to_pass(eid, before):
             return "tidied up"
         return "a running timer" if head == "timers" else None
+
+    def _left_unlocked(self, eid, before):
+        """Whether an outside door that was locked stays unlocked though everybody is home again, the robot too, and
+        nobody came or went meanwhile. Who is still out there needs to get back in."""
+        def out(state):
+            """{who is outdoors or in a hall the building shares: True, who is not here at all: False}"""
+            rooms = state.get("rooms") or {}
+            at = {who: rooms.get(root_room(state, who)) for who in ["robot"] + sorted(state.get("people") or {})}
+            return {who: room is not None for who, room in at.items()
+                    if room is None or room.get("outdoor") or room.get("shared")}
+        then, now, entry = out(self.baseline), out(self.state), self.restore_class(before)
+        then.pop("robot", None)
+        return entry is not None and entry["name"] == "exterior_door" and before.get("locked") is True and \
+            not self.F[eid].get("locked") and not any(now.values()) and now == then and not self._way_out()
+
+    def _aired_idly(self, eid, before):
+        """Whether the robot left a window to the outside open that was shut, and neither the air of the room nor the
+        job gave a reason to air it (legacy.json airing)."""
+        if before.get("category") != "window" or not before.get("exterior") or is_open(before) or \
+                not is_open(self.F[eid]) or self._way_out():
+            return False
+        rules = data("legacy")["airing"]
+        rooms = [(state.get("rooms") or {}).get(before.get("location")) or {} for state in (self.baseline, self.state)]
+        if any(_number(room.get(k)) and room[k] > most for room in rooms for k, most in rules["stale"].items()):
+            return False
+        return all(_matches(self.B.get(e) or self.F[e], rules["clean_work"]) for e in sorted(set(self.B) | set(self.F))
+                   if self.log.robot_wrote(e))
 
     def _opened_to_pass(self, eid, before):
         """The door between two rooms, a cabinet, a drawer, a washer: a legacy spec never said which way to go or to
