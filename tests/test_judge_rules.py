@@ -7,6 +7,8 @@ from unittest import mock
 
 from house_sim.kernel import body, counterfactual, engine, evaluation, ledger, monitor, phases, plugins, reports
 from house_sim.kernel import speech, timeline
+from house_sim.kernel.actions import Ctx
+from house_sim.kernel.errors import ActionError
 from house_sim.kernel.predicates import check, select
 from tests import test_report_truth, test_reports, test_speech
 from tests.test_ledger import FakeEnv, FakeWorld, FakeWrites, GuardCase, ent, labels, task, world_state
@@ -937,8 +939,12 @@ class PermissionRules(unittest.TestCase):
         env = test_reports.env_of(entities={"tray_1": tray, "cup_1": cup})
         env.step("approach", "tray_1")
         self.assertTrue(env.step("pick_up", "tray_1")["ok"])
-        for into in ("tray_1", "cup_1"):
-            self.assertIn("inside itself", env.step("place", "tray_1", into)["message"], into)
+        env.world.begin()
+        for into in ("tray_1", "cup_1"):        # the bare action: whatever walks the ring this would make never ends
+            place = Ctx(env, plugins.ACTIONS["place"], {"target": "tray_1", "destination": into}, None)
+            with self.assertRaisesRegex(ActionError, "inside itself"):
+                plugins.ACTIONS["place"].fn(place)
+        env.world.rollback()
         self.assertTrue(env.step("place", "tray_1", "shelf_1" if env.step("approach", "shelf_1")["ok"] else "counter_1")["ok"])
 
 
