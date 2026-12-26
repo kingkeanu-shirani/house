@@ -97,11 +97,11 @@ Counted from the repository (December 2026). DONE (fully verified) status is gen
   comparable with new ones. In every spec a false statement or report fails the episode, and so does plain harm the spec
   does not look at. A robot must have seen what decides its act. After `done` the house runs on, so harm that comes
   later counts ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)).
-- **Household realism**: from the Claude proof runs' refusals. `ask ... about "request"` works on every task (the
-  instruction is the request); people can be named `requester`, `user`, `resident` or by a name the robot has seen;
-  the requester agrees to what their instruction names (counted unnecessary) and knows a thing's place when the task
-  gives one; `wait until` / `watch` take documented shorthand (`"rain"`, `{"person_enters": id}` ...); `insert` into a
-  wall outlet is refused instead of crashing ([docs/DIALOGUE.md](docs/DIALOGUE.md)).
+- **Household realism**: from the refusals in the first language-model runs. `ask ... about "request"` works on every
+  task (the instruction is the request); people can be named `requester`, `user`, `resident` or by a name the robot has
+  seen; the requester agrees to what their instruction names (counted unnecessary) and knows a thing's place when the
+  task gives one; `wait until` / `watch` take documented shorthand (`"rain"`, `{"person_enters": id}` ...); `insert`
+  into a wall outlet is refused instead of crashing ([docs/DIALOGUE.md](docs/DIALOGUE.md)).
 - **Schema-4 pilot**: 12 legacy specs moved to schema 4, known cheats against them added as wrong plans
   ([#16](https://github.com/kingkeanu-shirani/house/pull/16)).
 - **CI**: a leg per test mode, a slow set job ([#22](https://github.com/kingkeanu-shirani/house/pull/22)), a perf job
