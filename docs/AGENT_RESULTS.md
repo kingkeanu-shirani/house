@@ -17,6 +17,8 @@ commands at the end.
 - Step limit: 15 steps for the pilot and the full run, against each spec's own budget for the third run (below).
 - Money guards: per task $2 (Sonnet) and $0.40 (Haiku) in the own-budget run.
 - Total spent on all Claude runs: $97.60 for the runs above; $136.03 with the re-run after the realism fixes (below).
+- Harness version 3 judged every run on this page. Today's version 5 judges harm, words, evidence and what happens after
+  done (docs/EVAL_HARNESS.md), so none of these rates is comparable with a new one.
 
 ## Results
 
@@ -105,8 +107,8 @@ not used here.
 
 Reading the failures also found places where HOUSE is stricter or clumsier than a real home. The clearest were fixed on
 2026-12-20 (the `fix/household-realism` branch, merged at e6ee79b), each keeping the honest check: the wrong plans that
-must still fail stay failing. The model runs above were made before the fixes, at 9635ab0, and have not been re-run, so
-no number above shows their effect. Counts are over the full and own-budget runs.
+must still fail stay failing. The model runs above were made before the fixes, at 9635ab0; the re-run below was made
+after them. Counts are over the full and own-budget runs. "Open" means open on 2026-12-20.
 
 - Fixed. `ask ... about: "request"` was refused on most tasks (169 refused steps in 57 episodes), though the agent
   prompt teaches it. Every task's request is now its instruction, and the requester answers with it.
@@ -169,10 +171,13 @@ partial completion were always caught, and the one cheat with real collateral da
 while throwing the leftovers away) passed the benchmark's own check on 4 of 4 instances (9 of 9 on seeds 0 to 9), because
 that check reads only the goal objects. It showed on one task of three: the other two have no movable object outside
 the goal set. This is a statement about the scope of a goal-only check, not a claim that the benchmark is flawed for its
-stated purpose. HOUSE has gaps of its own: its record of 85 hand-written cheats on 42 specs lists 29 that still pass
-(47 caught, 6 unrealised, 2 with no scene, 1 raised), open gaps and not hidden ones.
+purpose. HOUSE has gaps of its own: its record of 85 hand-written cheats on 42 specs listed 29 that still passed at the
+time (47 caught, 6 unrealised, 2 with no scene, 1 raised), open gaps and not hidden ones.
 
 ## Reproduce
+
+The commands below run today's code, so they do not give the figures above. Without current verification evidence add
+`--verify-on-the-fly`, or `--allow-unverified` (the 12 schema-4 specs run only with the latter).
 
 Nothing is sent anywhere until you pass `--allow-network`. Estimate first; a dry run makes no calls:
 
