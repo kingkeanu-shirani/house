@@ -1,6 +1,7 @@
 # Tier 1 integration plan: physics, camera, embodiment and the sweep
 
-Status: binding plan for implementers (read-only design round, 2026-10-13). Nothing here is implemented yet.
+Status: binding plan for implementers (read-only design round, 2026-10-13). Written before the code: docs/KERNEL_API.md
+says what was built.
 
 Inputs, read in full: `docs/design/TIER1_PHYSICS.md`, `TIER1_CAMERA.md`, `TIER1_EMBODIMENT.md`, `TIER1_SWEEP.md`
 (it appeared while this plan was being written and is reconciled below), the decisions in `TIER1_DECISIONS.md`, the

@@ -1,8 +1,8 @@
 # Tier 1 design: robot embodiment (kernel body model)
 
-Status: implementable specification, written by the layer judge. Nothing here is implemented yet. It targets the
-first kernel round after kernel round 5 (v2.9) has landed and been committed. Python 3.9 standard library only,
-deterministic, replayable, strict-mode clean.
+Status: implementable specification, written by the layer judge. Written before the code: docs/KERNEL_API.md says what
+was built. It targets the first kernel round after kernel round 5 (v2.9) has landed and been committed. Python 3.9
+standard library only, deterministic, replayable, strict-mode clean.
 
 Contents: 0 inputs and verdict, 1 goals, 2 ownership, 3 data model, 4 processes and formulas, 5 APIs, 6 realistic
 perception, 7 determinism, 8 compatibility and migration, 9 performance, 10 tests, 11 kernel work packages,
