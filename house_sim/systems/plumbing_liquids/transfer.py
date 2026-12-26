@@ -258,6 +258,24 @@ def support_of(w, eid):
     return None, rid, C.cell_of(w, eid)
 
 
+DROPS_DRY_S = 600.0         # drops of a millilitre or two are dry by then
+
+
+def _with_drops(w, eid, name, parcel):
+    """What a pour lost, with the drops earlier pours into the same vessel left around it: each too little for a puddle,
+    many of them are one. None while it is drops still."""
+    drops = C.psec(w).setdefault("drops", {})
+    key, now = "{}|{}".format(eid, name), C.now(w)
+    liters, last = drops.pop(key, None) or (0.0, now)
+    if now - last > DROPS_DRY_S:
+        liters = 0.0
+    liters += parcel["liters"]
+    if liters < C.MIN_SPILL_L:
+        drops[key] = [C.rnd(liters, 5), now]
+        return None
+    return dict(parcel, liters=liters)
+
+
 def spill_near(w, eid, parcel, why):
     """Spilled liquid lands on whatever the entity stands on (a table) or the floor below it."""
     if parcel is None or parcel.get("liters", 0.0) <= 1e-5:
@@ -269,6 +287,10 @@ def spill_near(w, eid, parcel, why):
     if surface and w.ent(surface).get("container") and L.catches(w.ent(surface)):
         over = L.add(w, surface, parcel)
         return spill_near(w, surface, over, why) if over else surface
+    if why == "pour":
+        parcel = _with_drops(w, eid, name, parcel)
+        if parcel is None:
+            return None
     if surface and not w.ent(surface).get("container"):
         spill = C.make_spill(w, rid, name, parcel["liters"], surface=surface, source=eid, unidentified=unknown, origin=parcel.get("origin"),
                              mess_kind=H.parcel_kind(parcel))

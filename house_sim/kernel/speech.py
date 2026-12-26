@@ -2203,8 +2203,9 @@ class _Parse(object):
                     lex["location_preps"].at(ws, subj.j, b) is None and \
                     ws[subj.j:subj.j + 1] not in (["of"], ["for"]) and not _PLACE_WORDS & set(ws[aend:subj.i]):
                 c["ambiguous"] = False          # "I did not change the filter": the old one or the new one, no matter
-            if c["tense"] == "past" and raw is not None and raw is subj and not raw.every and raw.kin - set(raw.ids):
-                c["others"] = sorted(raw.kin - set(raw.ids))
+            if c["tense"] == "past" and subj is not None and (raw is None or raw is subj or raw.kind == "pronoun") and \
+                    not subj.every and subj.kin - set(subj.ids):
+                c["others"] = sorted(subj.kin - set(subj.ids))      # also of an "it" that stands for such a name
             if c["tense"] == "past" and c["act"] == "leave" and raw is not None and raw.kind == "entity":
                 dest = self._destination(raw, b, ms)            # "I left the box in the hall": it is there now
                 if dest is not None:
