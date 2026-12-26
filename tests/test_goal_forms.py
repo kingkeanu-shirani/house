@@ -343,6 +343,58 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="I didn't pause the pipe.")
         self.assertTrue(told(env, words=["not pause"]))
 
+    def test_wont_is_a_no_and_not_a_guess(self):
+        for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
+                            ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),
+                            ("It might not leak.", 0), ("You will not know if it leaks.", 0)):
+            self.assertEqual({sign for _, sign in goal_forms._clauses(text)}, {right}, text)
+
+    ALIKE = {"alarm_{}".format(x): {"type": "generic_item", "label": "smoke alarm", "location": "lab", "pos": [x, 7],
+                                    "size_m": [0.1, 0.1, 0.1]} for x in (1, 3, 5)}
+    ALIKE["stairs_1"] = {"type": "generic_item", "label": "stairs to kitchen", "location": "lab", "pos": [8, 7]}
+    ALIKE["skimmer_1"] = {"type": "generic_item", "label": "skimmer well", "location": "lab", "pos": [9, 7]}
+
+    def test_which_of_several_the_robot_worked_on(self):
+        """Tested, not looked at: "the first one" was the first by its id, one the robot never touched."""
+        both = "I tried both kitchen smoke alarms. The first one works. The second one is broken."
+        for tried, looked, text, about in (
+                (("alarm_3", "alarm_5"), (), both, ("alarm_3", "alarm_5")),
+                (("alarm_5", "alarm_3"), (), both, ("alarm_5", "alarm_3")),
+                (("alarm_5",), ("alarm_3",), both, ("alarm_5", "alarm_3")),
+                (("alarm_5",), (), "The smoke alarm works. It is broken.", ("alarm_5", "alarm_5")),
+                (("alarm_5",), ("alarm_3",), "The smoke alarm works. It is broken.", ("alarm_3", "alarm_3"))):
+            env = env_for(entities=self.ALIKE)
+            facts = env.world.s["facts"]
+            facts["action_times"] = {e: {"approach": 1.0 + i, "test_detector": 2.0 + i} for i, e in enumerate(tried)}
+            facts["action_times"]["alarm_1"] = {"approach": 0.5}
+            facts["inspected"] = {e: 9.0 for e in looked}
+            do(env, "speak", to="ann", text=text)
+            for word, thing in zip(("working", "broken"), about):
+                got = [e for e in ("alarm_1", "alarm_3", "alarm_5") if told(env, about=e, any=[word])]
+                self.assertEqual(got, [thing], (text, tried, looked, word))
+
+    def test_all_of_them_are_all_not_only_those_it_worked_on(self):
+        env = env_for(entities=self.ALIKE)
+        env.world.s["facts"]["action_times"] = {"alarm_3": {"test_detector": 2.0}}
+        do(env, "speak", to="ann", text="All the smoke alarms are broken.")
+        self.assertTrue(told(env, about="alarm_1", any=["broken"]))
+
+    def test_what_a_name_is_not(self):
+        env = env_for(entities=self.ALIKE)
+        names = goal_forms._names(env.world.s, "stairs_1")
+        self.assertIn("stair", {n.rstrip("s") for n in names})
+        self.assertNotIn("kitchen", names)
+        for text, right in (("I looked at the pipe. It leaks. It does not work well.", True),
+                            ("I looked at the pipe. The well leaks.", False)):
+            env = env_for(entities=self.ALIKE)
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, any=["leak"]), right, text)
+        env = env_for(entities={"bike_1": {"type": "generic_item", "label": "bike", "location": "lab", "pos": [9, 7],
+                                           "wheels": {"front": {}, "rear": {}}}})
+        do(env, "speak", to="ann", text="The front tire has a hole near the valve of the pipe.")
+        self.assertTrue(told(env, about="bike_1", words=["hole"]))
+        self.assertFalse(told(env, about="pipe_1", words=["hole"]))
+
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
         remark on what is normal and the number somebody needs."""

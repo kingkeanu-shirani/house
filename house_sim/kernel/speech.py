@@ -367,7 +367,8 @@ def lexicon():
     lex["unit_suffixes"] = _Phrases([(_phrase_tuple(p), u) for p, u in raw["unit_suffixes"].items()])
     lex["time_parts"] = _Phrases([(_phrase_tuple(p), v) for p, v in raw["time_parts"].items()])
     lex["days"] = _Phrases([(_phrase_tuple(p), v) for p, v in raw["days"].items()])
-    lex["roles"] = _Phrases([(_phrase_tuple(p), dialogue.phrase(p, stop=False)) for p in raw["roles"] + raw["services"]])
+    lex["roles"] = _Phrases([(_phrase_tuple(p), dialogue.phrase(p, stop=False))
+                             for p in raw["roles"] + raw["services"]])
     lex["services"] = {"person:" + dialogue.phrase(p, stop=False) for p in raw["services"]}
     lex["negators"] = frozenset(raw["negators"])
     lex["clause_words"] = frozenset(raw["clause_words"])
@@ -2263,7 +2264,7 @@ class _Parse(object):
                 _void(c, "conditional")         # "say the word and I'll lock the door": only once they do
             mark(idx, aend)
             idx = aend
-        for x in range(a + 1, b):       # "nothing was changed on the lamp", "the lamp was not touched", "no changes to it"
+        for x in range(a + 1, b):       # "nothing was changed on the lamp", "it was not touched", "no changes to it"
             if not (ws[x] in lex["changing"] and free(x, x + 1) and lex["copulas"] & set(ws[max(a, x - 3):x]) or
                     ws[x] in lex["changes"] and ws[x - 1] == "no") or \
                     sum(w in lex["negators"] for w in ws[a:x]) % 2 == 0:
@@ -4159,14 +4160,15 @@ def _act_done(state, claim, sid, spec, env, listener):
 
 def _robot_changed(state, eid, env, in_place):
     """Whether a thing is other than it was at the start by the robot's own hand: an act of its own names the thing, and
-    a field it wrote differs (in_place: another one than where it is). What it has put back as it was is as it was."""
+    a field it wrote differs (in_place: another one than where it is; a field it added is a note on it, as of a report).
+    What it has put back as it was is as it was."""
     from .world import PLACEMENT_FIELDS, is_bookkeeping
     was, now = (((s or {}).get("entities") or {}).get(eid) for s in (getattr(env, "_baseline", None), state))
     log, realism = getattr(env, "writes", None), getattr(env, "realism", None)
     if not was or not now or log is None:
         return False
     return any(was.get(k) != now.get(k) and not is_bookkeeping(k) and not (in_place and k in PLACEMENT_FIELDS) and
-               log.robot_wrote(eid, fields=[k]) for k in sorted(set(was) | set(now))) and any(
+               log.robot_wrote(eid, fields=[k]) for k in sorted(was)) and any(
         r.get("ok") and eid in [realism.from_handles(v) if realism is not None else v
                                 for v in (r.get("command") or {}).values() if isinstance(v, str)]
         for r in getattr(env, "_history", None) or ())

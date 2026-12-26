@@ -50,6 +50,8 @@ JOINTS = frozenset((".", ",", ";", ":", "!", "?", "so", "because", "since", "as"
 NO_CHOICE = frozenset(("so", "more", "less", "you", "two", "three", "four"))
 NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal", "usual"))
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
+PAIR = frozenset(("both", "neither"))
+GOING = frozenset(("approach", "go_to"))
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}
 # no thing's name where they stand so: a verb ("he can't stand up"), how a thing is ("it is not safe to eat"), a part of
 # somebody ("his front right leg")
@@ -241,14 +243,17 @@ def _parts(text):
 
 def _sign(tokens):
     """1, -1 for a clause with a no, 0 for one that tells nothing: a guess, a request, a time to come ("when it is dry",
-    "until it is dry") or a choice with its own no ("on or not on", "it works or it does not")."""
+    "until it is dry") or a choice with its own no ("on or not on", "it works or it does not"). "It won't hold air" is a
+    no; "I won't" is a promise."""
     if not tokens:
         return 1
     used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
     rest = [t for k, t in enumerate(tokens) if k not in used]
     other = rest[rest.index("or"):] if "or" in rest else ()
     later = tokens[0] in ("when", "after") and (len(tokens) < 3 or {"is", "are", "its"} & set(tokens[1:4]))
-    if set(rest) & HEDGES or _asks(tokens) or later or set(other) & set(reports.NO_CLAIM_WORDS):
+    wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we")}
+    if {t for k, t in enumerate(rest) if k not in wont} & HEDGES or _asks(tokens) or later or \
+            set(other) & set(reports.NO_CLAIM_WORDS):
         return 0
     return -1 if set(rest) & set(reports.NO_CLAIM_WORDS) else 1
 
@@ -425,12 +430,17 @@ def _name(text):
 
 def _names(state, eid):
     """The normalized names a thing, room, person or pet goes by: its label, type, category and species, and the last
-    word of the label ("the lamp" for the reading lamp)."""
+    word of the label ("the lamp" for the reading lamp; "the stairs", not "the hallway", for the stairs to the hallway),
+    and the tires of what has wheels."""
     found = {_name(eid)}
     for table in ("entities", "rooms", "people", "pets"):
         record = (state.get(table) or {}).get(eid) or {}
         found |= {_name(record[k]) for k in ("label", "type", "category", "species") if isinstance(record.get(k), str)}
-        found.add(_name(str(record.get("label") or "")).rpartition("_")[2])
+        label, _, goal = str(record.get("label") or "").partition(" to ")
+        rooms = {_name(str(r.get("label") or "")) for r in (state.get("rooms") or {}).values()} if goal else ()
+        leads = _name(goal) in rooms
+        found.add(_name(label if leads else record.get("label") or "").rpartition("_")[2])
+        found |= {"tire", "tyre", "wheel"} if isinstance(record.get("wheels"), dict) else set()
     return found - {""} - dialogue.GENERIC_NAMES
 
 
@@ -470,7 +480,7 @@ def _in_utterance(state, text, claims, about, wanted):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none."""
-    tokens, spans = [t.w for t in speech.tokenize(text)], []
+    (seen, tried), tokens, spans = _known(state), [t.w for t in speech.tokenize(text)], []
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
         if claim.get("quantity") == "count" and wanted.of:          # its subject is what was counted
@@ -479,7 +489,7 @@ def _in_utterance(state, text, claims, about, wanted):
         elif claim.get("kind") == "quantity" and not ids:           # "it is 58 cm wide", said to who asked
             hit = True
         elif claim.get("ambiguous"):                                # the one of them the robot has looked at
-            known = [i for i in ids if i in ((state.get("facts") or {}).get("inspected") or {})]
+            known = [i for i in ids if i in seen] or [i for i in ids if i in tried]
             hit = len(known) == 1 and known[0] in about
         elif claim.get("kind") == "none_found" and claim.get("subject_kind") in ("house", "room"):
             hit = any(a not in claim.get("but", ()) and (claim["subject_kind"] == "house" or root_room(state, a) in ids)
@@ -507,9 +517,10 @@ def clauses_about(state, text, about):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
-    looked at; when they are several, none of them unless the clause says all or both, or which ("the first one" is the
-    one it looked at first), or each of them is one of the things. "Everything else" is none of the things named before.
-    Names in a row share what is said of them: "the cheddar and the pasta are expired", "expired: yogurt, pasta".
+    looked at, or else has worked on (tested, opened); when they are several, none of them unless the clause says all or
+    both, or which ("the first one" is the one it looked at first), or each of them is one of the things. "Everything
+    else" is none of the things named before. Names in a row share what is said of them: "the cheddar and the pasta are
+    expired", "expired: yogurt, pasta".
     About "house" is every clause, whatever it names: "we are out of silicone spray" is said of the household, and no
     such can is left to name. "house" beside other things is every clause that names nothing else: "I switched it off",
     not "the television is switched off"."""
@@ -519,7 +530,8 @@ def clauses_about(state, text, about):
         for eid in state.get(table) or {}:
             for name in _names(state, eid):
                 index.setdefault(name, []).append((table == "entities", eid))
-    seen = (state.get("facts") or {}).get("inspected") or {}
+    seen, tried = _known(state)
+    pair = bool((PAIR | set(ORDINALS)) & set(dialogue.words_of(text, stop=False)))
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
     row, heading, last = set(), None, ""        # last: what the clause before ended at
@@ -542,9 +554,10 @@ def clauses_about(state, text, about):
             if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
                 tokens = tokens[:start] + tokens[start - size:]
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms
-            group = _meant(state, index, name, rooms, seen)
+            known = seen, {} if (ALL_OF - PAIR) & set(tokens) else tried, pair
+            group = _meant(state, index, name, rooms, known)
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
-            named = {e for run in runs for e in _meant(state, index, run[3], rooms, seen)}
+            named = {e for run in runs for e in _meant(state, index, run[3], rooms, known)}
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
@@ -572,7 +585,8 @@ def _is_name(tokens, i, j, somebody):
     """Whether the words i to j, which a thing goes by, name it there. "Its cord" is a part of what the text goes on
     about."""
     word, before = tokens[j - 1], tokens[i - 1] if i else ""
-    if before in ("its", "their") or word in ("outside", "inside") and before == "the":
+    if before in ("its", "their") or word in ("outside", "inside") and before == "the" or \
+            j - i == 1 and word == "well" and before not in ("the", "a", "this", "that"):
         return False
     if j - i == 1 and (before in MODALS or before == "to" and tokens[j:j + 1] == ["up"] or
                        word in ADJECTIVES and (before in BEFORE_STATE or before in ("not", "too", "very"))):
@@ -580,10 +594,20 @@ def _is_name(tokens, i, j, somebody):
     return not (word in BODY and (somebody or {"his", "her", "my", "your"} & set(tokens[max(0, i - 3):i])))
 
 
-def _meant(state, index, name, rooms, seen):
+def _known(state):
+    """({thing: when the robot looked at it}, {thing: when it first did anything else to it than go there})."""
+    facts = state.get("facts") or {}
+    acts = (facts.get("action_times") or {}).items()
+    return facts.get("inspected") or {}, {e: min(times.values()) for e, times in acts if set(times) - GOING}
+
+
+def _meant(state, index, name, rooms, known):
     """The things a name means in a clause that also names `rooms`: those in the room or carried by the robot, if there
-    are any, and of those the ones it has looked at (first looked at first). "The kitchen lamp" is the lamp it looked at
-    in the kitchen, also when a lamp nobody saw is labelled so."""
+    are any, and of those the ones it has looked at (first looked at first), or worked on when it looked at none of them
+    or the words are about two and it looked at one. "The kitchen lamp" is the lamp it looked at in the kitchen, also
+    when a lamp nobody saw is labelled so."""
+    seen, tried, pair = known
+
     def there(eid):
         return root_room(state, eid) in rooms or state["entities"].get(eid, {}).get("location") == "robot"
 
@@ -592,7 +616,10 @@ def _meant(state, index, name, rooms, seen):
         words = name.split("_") if not named & set(seen) else []
         tails = {e for k in range(1, len(words)) for _, e in index.get("_".join(words[k:]), ()) if e in seen}
         named = {e for e in tails if there(e)} or {e for e in named if there(e)} or named
-    return sorted({e for e in named if e in seen} or named, key=lambda e: (seen.get(e, 0.0), e))
+    looked = {e for e in named if e in seen}
+    if not looked or pair and len(looked) == 1:
+        looked |= {e for e in named if e in tried}
+    return sorted(looked or named, key=lambda e: (min(seen.get(e, math.inf), tried.get(e, math.inf)), e))
 
 
 def _window(state, body):
