@@ -984,8 +984,8 @@ def _run_job(job):
         name = item.get("name") or "wrong_{}".format(index)
         wrong = _run_episode(spec, config, task, seed, item.get("plan", []), oracle["bindings"], False, obs_mode)
         out["warnings"].update(wrong["warnings"])
-        if wrong["error"]:
-            skip("wrong plan did not run: " + wrong["error"], name)
+        if wrong["error"] or wrong["plan_error"]:       # it stopped before its mistake: it shows none
+            skip("wrong plan did not run: " + (wrong["error"] or wrong["plan_error"]), name)
             continue
         if wrong["success"]:
             skip("wrong plan succeeds on this seed", name)

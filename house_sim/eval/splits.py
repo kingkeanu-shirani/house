@@ -1074,7 +1074,8 @@ def filter_verified(items, verify=False, seeds=DEV_SEEDS, workers=None, root=Non
     specs = [i["spec"] if isinstance(i.get("spec"), dict) else i for i in items]
     kept, rejected = [], []
     if verify:
-        results = verify_many(specs, seeds=tuple(seeds), workers=workers, progress=progress, perception=None)
+        results = verify_many(specs, seeds=tuple(seeds), workers=workers, progress=progress, perception=None,
+                              check_log=False)
         strict = hardened_only()
         for item, spec, result in zip(items, specs, results):
             if is_schema4(spec) or strict:

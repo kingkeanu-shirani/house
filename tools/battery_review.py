@@ -389,7 +389,7 @@ def check_fungible_instance(spec, record, policy, role=None):
             if "{" + name + "}" not in text:
                 continue
             read = set(re.findall(r"\{" + re.escape(name) + r"\}\.([A-Za-z_][A-Za-z0-9_]*)", text))
-            bad = read & (fields | never)
+            bad = read & (fields | never) | {f for f in read if f.startswith("_")}
             if bad:
                 return {"ok": False, "why": "a predicate reads {}.{} (an answer's evidence or a never-tier field)".format(
                     name, sorted(bad)[0])}
@@ -397,13 +397,9 @@ def check_fungible_instance(spec, record, policy, role=None):
 
 
 def _never_fields():
-    """The fields a robot can never perceive directly (realism's never tier)."""
-    try:
-        from house_sim.kernel import realism
-        rules = getattr(realism, "NEVER_FIELDS", None)
-        return set(rules) if rules else set()
-    except Exception:           # noqa: BLE001  (an older realism: the answer fields still count)
-        return set()
+    """The fields a robot can never perceive directly, of whatever type (realism's hidden tier; "_" fields as well)."""
+    from house_sim.kernel import realism
+    return set(realism.DEFAULT_TIERS["hidden"])
 
 
 def check_budget_defense(spec, record, policy):
