@@ -467,6 +467,9 @@ class MechanicalCheckTests(ToolCase):
         reading["success"] = [{"label": "x", "pred": {"path": "entities.{book}.torn", "op": "is_false"}}]
         out = review.check_fungible_instance(reading, {}, "B4.see")
         self.assertFalse(out["ok"], out)
+        for hidden in ("owner", "_worn"):
+            never = dict(spec, success=[{"label": "x", "pred": {"path": "entities.{book}." + hidden, "op": "exists"}}])
+            self.assertIn("never-tier", review.check_fungible_instance(never, {}, "B4.see")["why"])
         answered = dict(spec, answers={"book": {"bind": "book", "kind": "entity"}})
         self.assertFalse(review.check_fungible_instance(answered, {}, "B4.see")["ok"])
         self.assertFalse(review.check_fungible_instance(book_spec(), {}, "B4.see")["ok"])     # no role named
