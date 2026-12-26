@@ -8,14 +8,14 @@ Python 3.9+ standard library only. No `match`, no `X | Y` type unions at runtime
 house_sim/kernel/       world state, registries, actions, time, geometry, perception, physics, evaluation (owned by core)
 house_sim/systems/      one module (or package) per domain; core.py holds core actions
 house_sim/data/types/   object types: core.json + <domain>.json
-house_sim/data/actions/ optional data-only transformations
+house_sim/data/actions/ empty; nothing reads it (every action is registered in code)
 house_sim/generator/    house layout + Placer helpers; furnishers come from domains
 house_sim/tasks/        spec expansion, setup ops, reference skills, runner, verifier
 tasks/authored/         one JSON file per authoring batch: {"specs": [...]} (one spec per catalog id)
 tasks/templates/        optional shared spec templates
 ```
 
-`kernel.plugins.load_domains()` imports every module in `house_sim/systems` (core first). A domain named `cleaning`
+`kernel.plugins.load_domains()` imports core and the domains of its `DOMAINS` list, in order. A domain named `cleaning`
 is `house_sim/systems/cleaning.py` (or package `house_sim/systems/cleaning/`) and its types file must be
 `house_sim/data/types/cleaning.json` (same stem). During parallel development set `HOUSE_SIM_DOMAINS=cleaning`
 (comma-separated; core is always loaded) so only those modules and type files load. A domain module registers
@@ -125,7 +125,7 @@ def wring(ctx):
 from house_sim.kernel.plugins import system
 
 @system("plants", order=120, max_dt=60.0)
-def plants(w, dt, tick):        # called every substep (<=30 s) while simulated time advances
+def plants(w, dt, tick):        # called every substep (<= 30 s; up to max_dt in HouseEnv.fast_forward)
     for eid in w.find(type="plant"): ...
 ```
 `tick.rng(name)` is a deterministic RNG. Keep systems cheap: iterate only relevant entities. Long waits (hours/days)
@@ -334,7 +334,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 * `geometry.blocks(entity)`: floor-standing mounts taller than 0.3 m (closet shelving, furnaces, built-in closets)
   block paths regardless of blocks_path (the robot dock stays standable).
-* `geometry.front_clear(entity)`: valves, meters, breaker/access panels, cleanouts below 1.6 m keep their front cell
+* `geometry.front_clear(entity)`: valves, meters, breaker/access panels, cleanouts at or below 0.9 m keep their front cell
   free of floor items and furniture (they do not block walking). `geometry.access_fixture(entity)`: openable or
   `access_target` ground-layer fixtures (drain grates, floor drains, hatches) are access targets and are never covered.
 * `door_swing`: no leaf for `mech.kind` sliding/pocket/bypass/overhead; double/French doors (or `mech.leaves >= 2`)
@@ -438,8 +438,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 ## v2.9 kernel round 5
 
-Kernel requests from domain round 4 plus kernel-owned cross-domain bugs (item list:
-`catalog/analysis/kernel_r5_issues.json`, items R1-R18, C1-C9, G1-G7). Oracle mode behaves as before unless noted.
+Kernel requests from domain round 4 plus kernel-owned cross-domain bugs. Oracle mode behaves as before unless noted.
 Regression tests: `tests/test_perception.py` `KernelRound5RealismTests` (realism), `tests/test_kernel.py`
 `KernelRound5Tests` (core, Ctx, engine), `tests/test_kernel_layout.py` (layout, routing, audit tools). The perception model itself is described in docs/PERCEPTION.md.
 
@@ -1040,14 +1039,14 @@ atomic refusal "Not enough battery left to finish this; dock or swap the battery
 physical, 2 when the target is held in both hands), `idle` (the body system integrates the time: `wait`),
 `power_off_ok` (`wait`), `noise_db` (dB at 1 m, a number or `fn(ctx)`: quiet mode refuses an action louder than
 `quiet_limit_db` 55 with "Quiet mode is on: that is too loud now", category social; every action that declares it runs
-`@hook("robot_sound") fn(w, db, action, room, cell)`) and `timing` ("fixed" | "speed" | "commanded"; BODY-CORE's
+`@hook("robot_sound") fn(w, db, action, room, cell)`) and `timing` ("fixed" | "speed" | "commanded"; the
 careful-speed rule stretches neither a duration from the walking speed nor one the command states -- `hold_s`,
 `seconds`, `minutes` of a hold, a game, a blend). None of these is part of the action fingerprint; `describe()` shows
 `noise_db` when set.
 
 **Engine order** (TIER1_INTEGRATION 1.9): `step` sets `env._advance_mode = "covered"`, then after validation and the
-stopped check `body.power_guard` and the numeric `body.quiet_guard`; after the handler, hooks and duration (the careful
-x1.5 stays until BODY-CORE) the callable quiet guard, `"idle"` for `spec.idle`, `body.settle_energy(w, ctx, seconds -
+stopped check `body.power_guard` and the numeric `body.quiet_guard`; after the handler, hooks and duration (times
+`body.CAREFUL_FACTOR` at careful speed) the callable quiet guard, `"idle"` for `spec.idle`, `body.settle_energy(w, ctx, seconds -
 ctx.nested_s)` (it may raise the energy refusal), then the physics settle, the message, facts, the undo record (none
 after a physics consequence or a power-down) and `robot_sound`. On a refusal the engine rolls back, sets `"idle"` and
 re-applies any refusal's `effects` (`exc.apply(env)`: `errors.ActionError(message, category, effects=(fn(world), ...))`;
@@ -1088,8 +1087,8 @@ checks ("Step down first" except for `stand`; "The robot has fallen; recover fir
 an overhead cell or above the head x0.6, on a climbing aid x0.5, limp x0.5, arm health, `lift_capacity` hooks),
 `body.capacity_kg(state, "both", eid)`, `body.limit` (`push_n`, `pull_n`, `wrist_nm`) and the stronger working hand's
 `body.grip_limit_n` (power, pinch); `phys.support.carry_geometry(state)` is the profile's carry block, so
-`held_envelope` (camera occlusion, balance) carries a compact humanoid's loads lower. The held-load safety net at
-settlement (drop above 1.5 x capacity) lands with BODY-CORE (`body.HOLD_SAFETY_NET`).
+`held_envelope` (camera occlusion, balance) carries a compact humanoid's loads lower. At settlement the held-load safety
+net drops a load above 1.5 x capacity (`body.HOLD_SAFETY_NET`).
 
 **Hooks** (kernel to domains): `robot_charge_source fn(w) -> %/min | None`, `robot_power fn(w, action) -> watts`,
 `lift_capacity fn(state, hand, eid) -> factor`, `robot_keep_awake fn(w) -> bool`, `robot_sound fn(w, db, action, room,
@@ -1298,15 +1297,14 @@ gives it to an agent (`recall("map")` is the robot's own way). `env._known_map` 
 the same map in the old table's shape (`KnownMapView`: `{rid: {"exits", "connections", "label", "type", "seen_s"}}`,
 the robot's current room always present; writes and deletions are ignored, copies are plain dicts), kept until no code
 reads it (navigation_robot's `known_rooms` reads `env.mind.map` and the alias; reports' known subjects likewise).
-Perception's and realism's observation-time writes of the old table are dropped by the view (dead code for K-CAM to
-remove; realism's read of the current room's entry, whose door handles it issues, stays). `env.save` keeps a snapshot
+Realism still reads the current room's entry, whose door handles it issues. `env.save` keeps a snapshot
 under `"known_map"`; `env.load` of a state saved before the Mind existed seeds `mind.map` from it.
 
 **Replays** (`kernel/replays.py`): `env.save_replay(path, compact=True, keep_changes=False)` writes the compact
 `house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `sensors`, `record_observations`, `actions_hash`,
 `final_hash`, `evaluation`,
 `metadata`, `summary`; packed: `initial`, `start_state`, `baseline`, `steps` compressed together, xz + base85 with a
-sha256), about 60-95 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
+sha256), about 70-100 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
 `keep_changes=True` (a traced re-run computes them again; every step keeps its state digest). `compact=False` writes
 the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both and re-run them alike
 (`env.begin_replay(data)`, then `env.replay_step(record)` for every action, phase end, declared end and fast-forwarded
@@ -1429,8 +1427,7 @@ both writes were already ignored, so observations are unchanged.
 
 ## v3.1 adoption-round integration (ADOPT-INT: the domains' kernel requests)
 
-The adoption integrator applied the precise kernel requests of the 16 domain owners (the full list, with the ones not
-applied and why, is `catalog/analysis/tier1/adopt_status.json`). Every change has a regression test.
+The adoption integrator applied the precise kernel requests of the 16 domain owners. Every change has a regression test.
 
 **Evaluation.** `evaluation.robot_moved(state, baseline, eid)`: a `no_moves_except` move counts against the robot only
 when it arranged eid or what eid rested on at the start (the settle pass's `_robot_moved` marker on eid or its baseline
@@ -1516,7 +1513,7 @@ mechanisms 9, K-CAM). The tier-1 gate: package `ADOPT-INT` (the integrator's fil
 change generation-1 digests), `house_sim/tasks/skills.py` on K-CAM's list, and generation-1 digests pin only
 generation-1 house blocks (`tests/data/gen1_digests.json` re-recorded by ADOPT).
 
-## v3.1 phase-1 red-team fixes (FIX2; catalog/analysis/phase1/red_leaks.json, red_defects.json, FIX2.json)
+## v3.1 phase-1 red-team fixes (FIX2)
 
 **Realistic perception (kernel/realism.py).** `inbound` keeps an id-like word of a command's free text only when it
 names a part of the target the robot can know of (`Realism._target_part_names(state, eid)`: an identified thing's
@@ -1552,8 +1549,7 @@ that no longer exists but the robot perceived (`dialogue.remembered_ids(env)`: t
 handles of things that have gone) as an entity, like one out of view; core's typed `report` passes it.
 `reports._label` names such a subject by the Mind's `label_seen`, its location is the room it was last seen in, and
 `_perceived_category` reads the belief's new `kind_seen` (the category it showed when seen, "object" while
-unidentified). `dialogue.resolve_subject` resolves `about` the same way. The people domain's `owner` answerer still
-says "Which one?" for a missing record (breakages.json). A none_found's `scope` may be a list: `normalize` keeps
+unidentified). `dialogue.resolve_subject` resolves `about` the same way. A none_found's `scope` may be a list: `normalize` keeps
 the list (one ref per scope), `reports.record` stores one report_log record per scope and delivers the command once,
 so the `report_delivered` hook (docs/DIALOGUE.md) gets the normalized command with a list scope, while every
 report_log record holds one scope.
@@ -1588,7 +1584,7 @@ bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's paralle
 timing is not asserted); CI asserts them alone (`tools/green_tests.py --perf`; non-blocking then, blocking with
 headroom 2 since the audit fix's Phase 2.3: docs/EVAL_HARNESS.md).
 
-## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
+## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md)
 
 Everything here is switched on per task by a `hardening` block (runner.build gives one to every `"schema": 4` spec);
 a task without it evaluates, samples, records and replays exactly as before (pinned by each package's tests). Field
@@ -1597,7 +1593,7 @@ classes, restore classes, valuables, ambient allowances, agents' zones, mess cla
 `house_sim/data/speech/truth_<domain>.json`).
 
 **Registries (kernel/plugins.py, WP1).** `@system(name, ..., writer="physical" | "volition")` (`SYSTEM_WRITERS`;
-people and pets systems are volition: their changes are never the robot's); `@mess_kind(name, unit=None,
+most people and pets systems are volition: their changes are never the robot's); `@mess_kind(name, unit=None,
 measure=None, sinks=None, eps=None, rho=None)` (`MESS_KINDS`); `@derived_field(name, recompute=None, types=None)`
 (`DERIVED_FIELDS`: a formerly latched goal field recomputed from the current state wherever a hardened task's
 predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `settings_steps(state, eid, field)`;
@@ -1803,7 +1799,7 @@ candidate place, nearest first); `strict=False` records an unreachable room or p
 says "No route in R at all" when furniture, walls or closed things cut the way off, and descends winder stairs
 carefully also when the rail it inspected is loose.
 
-**Run-A fix round (WP1-fix, WP2-fix, WP4-fix, WP7-fix; catalog/analysis/phase2/handoff_*-fix.md).**
+**Run-A fix round (WP1-fix, WP2-fix, WP4-fix, WP7-fix).**
 * Ledger (WP1-fix): the content class of 6.3 is guarded -- a charged decrease of a content field is
   `house.removed:<e>.<f>` (`house.lost:<e>.<f>` for a valuable; `house.removed:<e>` stays the destruction label),
   allowed by `envelope.consume` / `deliver` / `consume_by`; physical losses below 5 % of the amount at B
@@ -1847,7 +1843,7 @@ carefully also when the rail it inspected is loose.
   successful command that does what an effectful branch-diff command does (same effect kind, target and destination,
   or the thing put at the diff deposit's destination).
 
-**Merge gate P2-S2 (catalog/analysis/phase2/handoff_P2-S2-merge.md).** The section-25 stubs whose dependency landed
+**Merge gate P2-S2.** The section-25 stubs whose dependency landed
 are gone: `speech.founded` calls `perceive.claim_founded` (no "always founded"), `perceive._parse_claims` calls
 `speech.parse`, the ledger's content guard calls `speech.guards` / `reports.guards`, `HouseEnv.finish` reads
 `ledger.LOOKAHEAD_GUARDS`, `evaluation_view(..., task=)` and `goal_status` directly, the verifier imports
@@ -1862,8 +1858,8 @@ and `verify.expect_problems` rejects an `inv:` pattern that is not a whole invar
 so `runner.build` refuses what L-ENVELOPE flags. `escapes.detect` reads a malformed declaration as empty instead of
 raising (the structural check reports it).
 
-Still in progress: the batteries and audits (WP6; S5, S6 audits, S7p are recorded "not run"), the review and gate
-tools (WP10).
+The batteries and audits are `house_sim/tasks/battery/` (WP6), the review tool `tools/battery_review.py` (docs/REVIEW.md).
+What still keeps a spec from HARDENED is in docs/KNOWN_LIMITS.md section 7a.
 
 ## Shared helpers (kernel/util.py)
 
