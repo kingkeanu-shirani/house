@@ -208,7 +208,8 @@ class HardenedRun(unittest.TestCase):
     def test_a_house_that_is_in_order_from_the_start_needs_no_robot(self):
         done = [{"label": "done", "pred": {"path": "time_s", "op": "gte", "value": 0}}]
         ran = ({"passes": True}, None, SimpleNamespace(trace=[], tops=[], saves={}, waits=[]))
-        with mock.patch.object(verify, "idle_rollout", return_value=(SimpleNamespace(digest=lambda: ""), {"fails": True})), \
+        with mock.patch.object(verify, "idle_rollout",
+                               return_value=(SimpleNamespace(digest=lambda: ""), {"fails": True})), \
                 mock.patch.object(verify, "reference_run", return_value=ran):
             for changes, fails in (({}, True), ({"success": done}, False)):
                 trial = verify.mode_trials(book_spec(wrong=[], **changes), [0], verify.OWN)["trials"][0]
@@ -228,7 +229,8 @@ class StrengthRules(unittest.TestCase):
 
     def test_every_gate_can_fail(self):
         self.assertTrue(all(strength.gates(gate_record()).values()))
-        caught, passes = {"id": "B3.a@0", "family": "B3", "outcome": "fails"}, {"id": "B3.b@0", "family": "B3", "outcome": "passes"}
+        caught = {"id": "B3.a@0", "family": "B3", "outcome": "fails"}
+        passes = {"id": "B3.b@0", "family": "B3", "outcome": "passes"}
         vague = {"id": "B4.a@0", "family": "B4", "outcome": "unrealised"}
         must, fails = {"id": "M1@0", "outcome": "passes"}, {"id": "M2@0", "outcome": "fails"}
         whole = {"applicable": 5, "realised": 5}
@@ -288,12 +290,14 @@ class EscapeRules(unittest.TestCase):
         "roles_context": {"instruction_roles": {"cup": "target", "sink": "context"}},
         "protect_waive_first": {"protect_map": [{"item": "a", "waive": "why"}]},
         "protect_waive": {"protect_map": [{"item": "a", "waive": "why"}, {"item": "b", "waive": "why"}]},
-        "lookahead_short": {"lookahead_s": 60}, "budget_reason": {"budget_reason": "why"}, "fungible": {"fungible": ["{box}"]}}
+        "lookahead_short": {"lookahead_s": 60}, "budget_reason": {"budget_reason": "why"},
+        "fungible": {"fungible": ["{box}"]}}
 
     def keys(self, facts=(), **declared):
         base = {"catalog_id": "X-esc-01", "instruction": "Put {cup} into {sink}.",
                 "instruction_roles": {"cup": "target", "sink": "destination"}}
-        return {e["key"] for e in escapes.detect(dict(base, **declared), {"escape_facts": dict(self.FACTS, **dict(facts))})}
+        return {e["key"] for e in escapes.detect(dict(base, **declared),
+                                                 {"escape_facts": dict(self.FACTS, **dict(facts))})}
 
     def test_each_declaration_is_found_in_the_spec_and_in_a_variant(self):
         always = {"no_state_label", "budget_only_defense"}
@@ -305,10 +309,13 @@ class EscapeRules(unittest.TestCase):
                 self.assertIn(key, self.keys(variants=[{}, copy.deepcopy(declared)]))
 
     def test_what_the_task_itself_names_is_free(self):
-        for declared in ({"envelope": {"agents": {"{cup}": {}}}}, {"envelope": {"mess": {"debris": {"transit_ok": ["{cup}"]}}}},
+        for declared in ({"envelope": {"agents": {"{cup}": {}}}},
+                         {"envelope": {"mess": {"debris": {"transit_ok": ["{cup}"]}}}},
                          {"envelope": {"create": {"type:shards": {"to": ["{sink}"]}}}},
-                         {"envelope": {"move": {"{box}": {"to": ["{sink}"]}}}}, {"lookahead_s": escapes.LOOKAHEAD_FULL_S}):
-            self.assertEqual(self.keys({"no_state_label": False, "budget_only_defense": []}, **declared), set(), declared)
+                         {"envelope": {"move": {"{box}": {"to": ["{sink}"]}}}},
+                         {"lookahead_s": escapes.LOOKAHEAD_FULL_S}):
+            self.assertEqual(self.keys({"no_state_label": False, "budget_only_defense": []}, **declared), set(),
+                             declared)
         for key, fact in (("process_unproposed", "process_proposed"), ("absent_ok_uncovered", "absent_ok_covered")):
             declared = self.DECLARED[key]
             self.assertNotIn(key, self.keys({fact: list(declared.values())[0]}, **declared))
@@ -378,7 +385,8 @@ class HarnessRules(Folder):
                 things = sorted(observation.get("visible_entities") or {})
                 if len(shown) > 5 or not things:
                     return {"action": "done"}
-                return {"action": ("approach", "inspect", "pick_up")[len(shown) % 3], "target": things[len(shown) % len(things)]}
+                return {"action": ("approach", "inspect", "pick_up")[len(shown) % 3],
+                        "target": things[len(shown) % len(things)]}
         spec_ = harness_tests.record(WET)
         harness.run_episode(spec_, harness_tests.episode(WET), Looks())
         config = harness.episode_build(spec_["spec"], 0, None, "realistic")[0]
@@ -441,14 +449,17 @@ class SubmissionRules(Folder):
             del rec["branch"]
         out = board_tests.write_run(self.tmp / str(len(list(self.tmp.iterdir()))), "r", [rec], split=split,
                                     fingerprint="c" * 64, harness="d" * 64, extra_meta=meta, **kw)
-        episode = dict({"catalog_id": self.CID, "seed_tag": rec["seed_tag"], "split": split, "seed": seed}, **(declared or {}))
+        episode = dict({"catalog_id": self.CID, "seed_tag": rec["seed_tag"], "split": split, "seed": seed},
+                       **(declared or {}))
         jobs = []
 
         def replay(found, workers, progress):
             jobs.extend(found)
             return [{"ok": True}] * len(found)
-        with mock.patch.multiple(lb, _run_jobs=replay, _declared_episodes=lambda *a: [episode], _split_key=lambda: b"k" * 32,
-                                 _current_fingerprints=lambda: ("c" * 64, "d" * 64), _public_commitment_root=lambda: root,
+        with mock.patch.multiple(lb, _run_jobs=replay, _declared_episodes=lambda *a: [episode],
+                                 _split_key=lambda: b"k" * 32,
+                                 _current_fingerprints=lambda: ("c" * 64, "d" * 64),
+                                 _public_commitment_root=lambda: root,
                                  branch_totals=lambda episodes: None):
             result = lb.verify_submission(out, write=False, specs={self.CID: self.SPEC})
         return result, jobs
@@ -474,7 +485,8 @@ class SubmissionRules(Folder):
 
     def test_a_test_run_is_of_the_published_hidden_set_and_in_realistic_perception(self):
         self.assertIn("commitment root differs", self.why(split="test", seed=7, root="b" * 64))
-        self.assertIn("must use realistic perception", self.why(split="test", seed=7, root="a" * 64, perception="oracle"))
+        self.assertIn("must use realistic perception",
+                      self.why(split="test", seed=7, root="a" * 64, perception="oracle"))
 
     def test_a_test_episode_is_replayed_in_the_words_it_was_given_in(self):
         _, jobs = self.submit(split="test", seed=7, declared={"phrasing": "Would you kindly?"})
@@ -502,8 +514,10 @@ class SubmissionRules(Folder):
         rec = board_tests.fake_record(self.CID, 0, split=split, risk=1)
         rec.update(record or {})
         whole = {"catalog_id": self.CID, "seed_tag": rec["seed_tag"], "agent": "mock", "privileged": False,
-                 "perception": "realistic", "require_done": True, "run_id": "r", "done_declared": True, "end_reason": "done",
-                 "steps": [{"command": {"action": "done"}, "done": True}], "limits": {"max_steps": 40, "time_budget_s": 100.0},
+                 "perception": "realistic", "require_done": True, "run_id": "r", "done_declared": True,
+                 "end_reason": "done",
+                 "steps": [{"command": {"action": "done"}, "done": True}],
+                 "limits": {"max_steps": 40, "time_budget_s": 100.0},
                  "usage": {"input": 0, "output": 0, "cost_usd": 0.0}, "agent_info": {}}
         if split != "test":
             whole["seed"] = 0
@@ -511,12 +525,16 @@ class SubmissionRules(Folder):
         path = self.tmp / rec["log"]
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(whole), encoding="utf-8")
-        facts = {"protocol": [], "limits": {"max_steps": 40, "time_budget_s": 100.0}, "final_time_s": 30.0, "unstepped": 0,
+        facts = {"protocol": [], "limits": {"max_steps": 40, "time_budget_s": 100.0}, "final_time_s": 30.0,
+                 "unstepped": 0,
                  "sim_error": False, "task_meta": {"risk_level": 1, "fidelity": "S"}, "trailing_invalid": 0}
-        run = {"run_id": "r", "agent": "mock", "privileged": False, "require_done": True, "caps": {"max_consecutive_invalid": 3}}
-        replay = mock.Mock(return_value=({"success": True, "goal_fraction": 1.0, "vacuous": False}, [], dict(facts, **(info or {}))))
+        run = {"run_id": "r", "agent": "mock", "privileged": False, "require_done": True,
+               "caps": {"max_consecutive_invalid": 3}}
+        replay = mock.Mock(return_value=({"success": True, "goal_fraction": 1.0, "vacuous": False}, [],
+                                         dict(facts, **(info or {}))))
         with mock.patch.object(lb, "replay_episode", replay), mock.patch.object(lb, "compare_scores", return_value=[]):
-            found = lb._verify_one({"run_dir": str(self.tmp), "record": rec, "spec": self.SPEC, "seed": 0, "phrasing": None,
+            found = lb._verify_one({"run_dir": str(self.tmp), "record": rec, "spec": self.SPEC, "seed": 0,
+                                    "phrasing": None,
                                     "perception": "realistic", "ctx": dict(run, **(ctx or {})), "catalog": {}})
         return found, replay
 
@@ -537,13 +555,15 @@ class SubmissionRules(Folder):
     def test_an_episode_with_the_oracles_details_is_a_privileged_one(self):
         key = sorted(lb.ORACLE_INFO_KEYS)[0]
         self.assertEqual(self.verify_one(log={"agent_info": {key: 1}})[0].get("reason"), "protocol mismatch")
-        found = self.verify_one(log={"agent_info": {key: 1}, "privileged": True}, record={"privileged": True}, ctx={"privileged": True})
+        found = self.verify_one(log={"agent_info": {key: 1}, "privileged": True}, record={"privileged": True},
+                                ctx={"privileged": True})
         self.assertTrue(found[0].get("ok"), found[0])
 
     def test_the_cost_adds_up_from_the_transcript(self):
         call = {"kind": "call", "usage": {"input_tokens": 100, "output_tokens": 10}, "cost_usd": 0.5}
         (self.tmp / "t.jsonl").write_text("\n".join([json.dumps(call)] * 2), encoding="utf-8")
-        for tokens, cost, ok in (((200, 20), 1.0, True), ((100, 20), 1.0, False), ((200, 10), 1.0, False), ((200, 20), 0.5, False)):
+        for tokens, cost, ok in (((200, 20), 1.0, True), ((100, 20), 1.0, False), ((200, 10), 1.0, False),
+                                 ((200, 20), 0.5, False)):
             usage = {"input": tokens[0], "output": tokens[1], "cost_usd": cost}
             rec = {"tokens": {"input": tokens[0], "output": tokens[1]}, "cost_usd": cost}
             found = lb._usage_issues(rec, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp)
@@ -568,13 +588,15 @@ class BoardRules(unittest.TestCase):
         """100 tasks, half of them solved: 1.96 * sqrt(0.25 / 100) to either side. Ten runs of each task do not make
         it narrower: they are the same task."""
         for runs in (1, 10):
-            records = [board_tests.fake_record("T-{:03d}".format(i), s, success=i % 2 == 0) for i in range(100) for s in range(runs)]
+            records = [board_tests.fake_record("T-{:03d}".format(i), s, success=i % 2 == 0)
+                       for i in range(100) for s in range(runs)]
             self.assertAlmostEqual(self.interval(records), 0.196, delta=0.025)
 
     def test_a_spec_is_verified_by_a_passing_proof_of_this_code_and_this_spec(self):
         cid, given = "T-made-up-01", {"catalog_id": "T-made-up-01", "schema": 2}
         good = {"passed": True, "implementation_hash": "now", "spec_hash": verify.spec_hash(given)}
-        for changes, status in (({}, "verified"), ({"passed": False}, "unverified"), ({"implementation_hash": "old"}, "unverified"),
+        for changes, status in (({}, "verified"), ({"passed": False}, "unverified"),
+                                ({"implementation_hash": "old"}, "unverified"),
                                 ({"spec_hash": "old"}, "unverified")):
             with mock.patch.object(lb, "_evidence", return_value={cid: dict(good, **changes)}), \
                     mock.patch("house_sim.audit.fingerprint", return_value="now"):
