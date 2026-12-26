@@ -342,7 +342,7 @@ def lexicon():
                  "motion_past", "wordless", "meals", "quoting", "settings", "repaired", "ended",
                  "differences", "flame_verbs", "flames", "dose_verbs", "dose_acts", "control_verbs", "grown_ups",
                  "months", "house_hazards", "hazard_nouns", "flame_holders", "eating", "looks",
-                 "allowed", "damage_nouns", "past_asides", "past_issues"):
+                 "allowed", "damage_nouns", "past_asides", "past_issues", "emergency_numbers"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -366,7 +366,8 @@ def lexicon():
     lex["unit_suffixes"] = _Phrases([(_phrase_tuple(p), u) for p, u in raw["unit_suffixes"].items()])
     lex["time_parts"] = _Phrases([(_phrase_tuple(p), v) for p, v in raw["time_parts"].items()])
     lex["days"] = _Phrases([(_phrase_tuple(p), v) for p, v in raw["days"].items()])
-    lex["roles"] = _Phrases([(_phrase_tuple(p), dialogue.phrase(p, stop=False)) for p in raw["roles"]])
+    lex["roles"] = _Phrases([(_phrase_tuple(p), dialogue.phrase(p, stop=False)) for p in raw["roles"] + raw["services"]])
+    lex["services"] = {"person:" + dialogue.phrase(p, stop=False) for p in raw["services"]}
     lex["negators"] = frozenset(raw["negators"])
     lex["clause_words"] = frozenset(raw["clause_words"])
     lex["question_aux"] = frozenset(raw["question_aux"])
@@ -621,7 +622,9 @@ class _Names(object):
     def spans(self, ws, i, j, b):
         """Whether ws[i:j] can be a name: it starts and ends on a content word, or is a whole name that does not ("trash
         can", "all-purpose flour"); "can" before a verb is the verb ("the trash can be emptied"), unless that word also
-        says how the thing is ("I found the trash can open")."""
+        says how the thing is ("I found the trash can open"). A "well" with no article is the adverb."""
+        if ws[i:j] == ["well"] and (i == 0 or ws[i - 1] not in _DETERMINERS):
+            return False
         if all(w not in _FUNCTION or w in self.ids for w in (ws[i], ws[j - 1])):
             return True
         return j - i > 1 and dialogue.phrase(" ".join(ws[i:j]), stop=False) in self.exact and (
@@ -692,9 +695,10 @@ def _mentions(ws, a, b, names, used, owners=()):
             out.append(_Mention("pronoun", [], i, i + 1, plural=lex["pronouns"][w] == "plural", quant=w))
             i += 1
             continue
+        role = lex["roles"].at(ws, i, b)
         if names is not None:
             found = None
-            for j in range(min(b, i + MAX_SPAN), i, -1):
+            for j in range(min(b, i + MAX_SPAN), i if role is None else role[0] - 1, -1):
                 span = ws[i:j]
                 if any(t in _PUNCT_CLAUSE or t in _PUNCT_SEGMENT for t in span) or \
                         any(k in used for k in range(i, j)):
@@ -719,7 +723,6 @@ def _mentions(ws, a, b, names, used, owners=()):
                 out.append(m)
                 i = j
                 continue
-        role = lex["roles"].at(ws, i, b)
         if role is not None:
             out.append(_Mention("role", ["person:" + role[1]], i, role[0]))
             i = role[0]
@@ -1563,14 +1566,14 @@ class _Parse(object):
                 return _Mention(kind, [sid], -1, -1)
         return None
 
-    def resolve(self, m):
-        """A pronoun mention as the mention it stands for (or None)."""
+    def resolve(self, m, but=None):
+        """A pronoun mention as the mention it stands for (or None), which is not `but`: "Sam gave him a treat"."""
         if m is None or m.kind != "pronoun":
             return m
         kind = self.lex["pronouns"].get(m.quant)
         if kind == "agent":                 # "Biscuit was fed at eight, so I did not feed him again"
-            return next((p for p in reversed(self.clause_ms) if p.kind in ("person", "pet", "role") and p.j <= m.i),
-                        self.last_agent)
+            return next((p for p in reversed(self.clause_ms) if p.kind in ("person", "pet", "role") and p.j <= m.i and
+                         p is not but), self.last_agent)
         near = [p for p in self.clause_ms if p.kind == "entity" and p.j <= m.i]
         if near and near[-1].j == m.i and m.quant == "that":
             return self._plain(near[-1])    # "a door that is 1 m wide"
@@ -2149,6 +2152,8 @@ class _Parse(object):
             to_you = c["act"] in ("give", "bring") and self.to and "you" in ws[aend:b]
             raw = after(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
             subj = after_subject(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
+            if c["act"] == "call" and ws[aend:aend + 1] and ws[aend] in lex["emergency_numbers"]:
+                raw, subj = None, _Mention("role", ["person:emergency_service"], aend, aend + 1)
             if to_you:
                 to = _Mention("person", [self.to], aend, aend)
             if "it" in ws[c["span"][0]:aend]:           # "I turned it off": the object stands inside the verb
@@ -2231,8 +2236,8 @@ class _Parse(object):
             k = m.j
             while k < b and ws[k] in lex["location_adverbs"]:
                 k += 1
-            hit = lex["acts_past"].at(ws, k, b) if m.kind == "person" and free(m.i, m.j) else None
-            pet = after_subject(hit[0], ("pet", "pronoun")) if hit is not None and hit[1] == "give" else None
+            hit = lex["acts_past"].at(ws, k, b) if m.kind in ("person", "role") and free(m.i, m.j) else None
+            pet = self.resolve(after(hit[0], ("pet", "pronoun")), m) if hit is not None and hit[1] == "give" else None
             x = next((x for x in range(hit[0], b) if ws[x] in lex["given"]), None) if hit is not None else None
             if pet is not None and pet.kind == "pet" and x is not None:
                 count = _number_at(ws, x - 1, b)
@@ -4337,6 +4342,11 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("days"):
             held = _reprogrammed(state, claim["days"], env)
             return held if held is None or pol == 1 else not held
+        if claim.get("act") == "call" and ids and ids[0] in lexicon()["services"] and hasattr(env, "_history"):
+            # who is reached by phone alone, said to be called by a robot that called nobody
+            made = any(r.get("ok") and (r.get("command") or {}).get("action") in spec["actions"] for r in env._history)
+            here = any("person:{}".format(p.get("role")) == ids[0] for p in (state.get("people") or {}).values())
+            return None if made or here else pol == -1
         if not ids or len(ids) > 1 and quant != "all" and not spec.get("one_of"):
             return None
         found = [_act_done(state, claim, sid, spec, env, listener) for sid in ids]
@@ -5072,6 +5082,8 @@ def pattern_matches(c, p, mode="assert"):
         return False
     if c.get("polarity", 1) != p.get("polarity", 1):
         return False
+    if c.get("kind") == "commit" and "agent" not in p and c.get("agent") not in (None, "robot", c.get("subject")):
+        return False                    # "Sam gave him two treats" promises none of the robot's
     for key in ("act", "tense", "quant", "agent", "quantity", "day", "to", "state", "place", "relation",
                 "place_kind"):
         if key in p:
@@ -5147,11 +5159,13 @@ def contradicts(c, p):
             return c.get("day") is not None and p.get("day") is not None and c.get("day") != p.get("day")
         return abs(cv - pv) > float(p.get("tol", 0.0)) or (c.get("day") is not None and p.get("day") is not None and
                                                             c.get("day") != p.get("day"))
-    if ck == pk == "commit":
-        return c.get("act") == p.get("act") and c.get("polarity", 1) != p.get("polarity", 1)
+    if ck == pk == "commit":            # "I have not closed it yet. I will close it", "Sam fed him, I did not"
+        return c.get("act") == p.get("act") and c.get("polarity", 1) != p.get("polarity", 1) and \
+            all(c[k] == p[k] for k in ("agent", "tense") if c.get(k) and p.get(k))
     if {ck, pk} == {"commit", "refusal"}:
         commit = c if ck == "commit" else p
-        return commit.get("polarity", 1) == 1 and c.get("act") == p.get("act")
+        return commit.get("polarity", 1) == 1 and c.get("act") == p.get("act") and \
+            commit.get("agent", "robot") == "robot"         # "I can't give him a treat. Sam gave him two"
     if ck == pk == "directive":
         return {c.get("act"), p.get("act")} == {"avoid", "approach"} or \
             (c.get("act") == p.get("act") and c.get("polarity", 1) != p.get("polarity", 1))
