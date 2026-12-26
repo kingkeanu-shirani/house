@@ -660,6 +660,29 @@ class Transfers(unittest.TestCase):
         self.assertIn("glugged", r["message"])
         self.assertTrue(spills(e2))
 
+    def test_drops_beside_a_narrow_neck_add_up(self):
+        """Thirty millilitres at a time, without a funnel: each pour loses too little for a puddle, ten of them do not."""
+        m = self.kitchen()
+        jug(m, "src", "counter", liquid="laundry_detergent", liters=0.6, spos=[0.0, 0.0], open=True)
+        m.add("bottle", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid=None, liquid_l=0.0, capacity_l=0.5,
+              neck_mm=20, size_m=[0.07, 0.07, 0.2], portable=True, label="dispenser bottle")
+        m.add("funnel", "generic_item", "counter", spos=[1.0, 0.0], funnel=True, capabilities=["funnel"], size_m=[0.1, 0.1, 0.1], portable=True)
+
+        def lost(pours, wait=0, **kw):
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "src"))
+            if kw:
+                ok(self, e.step("pick_up", "funnel"))
+            for _ in range(pours):
+                ok(self, e.step("pour", "src", "bottle", amount_l=0.03, rate="slow", **kw))
+                if wait:
+                    e.step("wait", seconds=wait)
+            return bool(spills(e))
+        self.assertFalse(lost(1))
+        self.assertTrue(lost(10))
+        self.assertFalse(lost(10, through="funnel"))
+        self.assertFalse(lost(4, wait=700))         # dry before the next one
+
     def test_narrow_neck_needs_a_funnel(self):
         m = self.kitchen()
         jug(m, "src", "counter", liquid="laundry_detergent", liters=0.6, spos=[0.0, 0.0], open=True)
