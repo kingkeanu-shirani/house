@@ -8,14 +8,18 @@ of a house config under "config"; "do" are the steps ([action, target, destinati
 each of which has to succeed; "harm" the failures. "careful" holds what differs in the careful run: its keys are laid
 over the row's, a "do" replaces the steps, and a thing, person or pet given as null is not there. "anyway" are failures
 of another kind that even the careful way leaves here. "perception": "realistic" plays the row with a robot that sees
-handles and is not told what it may not do."""
+handles and is not told what it may not do. "alone" plays the row in a house without another domain (or a kernel law
+that is off), for the rules a domain keeps for that case: {function that looks for the other domain: what it then
+answers, or "hook:" and the name of a hook only the other domain serves: null}."""
+import contextlib
 import copy
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.plugins import HOOKS, load_domains
 from house_sim.kernel.registry import default_registry
 
 TABLE = json.loads((Path(__file__).resolve().parent / "data" / "harm_rules.json").read_text(encoding="utf-8"))
@@ -72,6 +76,16 @@ def config(row):
 
 def play(row):
     """(the failures the judge finds after the row's steps, the first step that was refused or None)."""
+    with contextlib.ExitStack() as stack:
+        for name, answer in sorted((row.get("alone") or {}).items()):
+            if name.startswith("hook:"):
+                stack.enter_context(mock.patch.dict(HOOKS, {name[5:]: []}))
+            else:
+                stack.enter_context(mock.patch(name, mock.Mock(return_value=answer)))
+        return play_steps(row)
+
+
+def play_steps(row):
     env = HouseEnv(config(row), None, 0, trace=False, observe_on_step=False, perception=row.get("perception"))
 
     def seen(word):
