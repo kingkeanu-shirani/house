@@ -667,7 +667,7 @@ admin_inventory (`fold_paper`); this domain supplies grasping, trailing, `tablec
 * Cabinet shelves are not boxes: core `place relation=in` / `pack` into non-portable storage only loads
   items the new one actually rests on (same shelf, shelf floor area used up, sturdy supports first);
   a 6.8 kg kibble bag set beside a glass bowl no longer crushes it. Carried containers keep the layered
-  model. `common.max_load`/`fragile_params`: `crush_kg` first, then `max_load_kg`, then material defaults.
+  model. A load limit is `crush_kg` first, then `max_load_kg`, then material defaults.
 * Spills (`common.make_spill`) carry `liquid_l` (the spilled volume, not the cleaning type's 0.2 L
   default), a matching `area_m2`/`size_m`, `residue`, no `ground_layer`; a spill outside the robot's room
   without a given cell lands on a free floor cell instead of [0, 0].

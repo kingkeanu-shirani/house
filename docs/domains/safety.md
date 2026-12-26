@@ -798,7 +798,7 @@ session switches that law on (stage D1). Regression tests: `tests/test_safety.py
 * **Fire behind closed doors** (`fire.enclosure`): radiant heat and flames do not reach into a shut drawer, cabinet or
   chest, and a fire inside a shut oven or cabinet stays inside, until the enclosure itself burns (round-5 residual).
   The same rule holds for candle flames.
-* **Burning oil is consumed** (`fire.OIL_MJ_PER_L`): the pan holds less as the oil burns and nothing once the fire
+* **Burning oil is consumed**: the pan holds less as the oil burns and nothing once the fire
   has burned out, and a fire with no fuel left never relights. Before, a burned-out pan kept its oil and
   `_oil_autoignition` relit it every 5 s tick, counting a new ignition harm each time.
 * **Type data** that `tools/physics_audit.py --data` flagged: `household_chemical` (a 2 l jug, 2.1 kg) and
