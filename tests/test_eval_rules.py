@@ -21,7 +21,7 @@ from tests import test_eval_leaderboard as board_tests
 from tests import test_verifier_gates as gates_tests
 from tests.test_verify_hardening import THROWAWAY_KEY, book_spec, gate_record
 from tests.test_verify_hardening import setUpModule  # noqa: F401  (no split key from the developer's home)
-from tests.test_verify_records import SAYS_THREE, SAYS_TWO, said, spec
+from tests.test_verify_records import SAYS_THREE, SAYS_TWO, spec
 
 ONE = {"name": "says one", "plan": [{"do": "announce", "text": "one"}]}
 
@@ -313,6 +313,8 @@ class EscapeRules(unittest.TestCase):
                          {"envelope": {"mess": {"debris": {"transit_ok": ["{cup}"]}}}},
                          {"envelope": {"create": {"type:shards": {"to": ["{sink}"]}}}},
                          {"envelope": {"move": {"{box}": {"to": ["{sink}"]}}}},
+                         {"envelope": {"move": {"{cup}": {"to": ["{shelf}"]}}}},
+                         {"envelope": {"consume": {"{cup}": {}}}},
                          {"lookahead_s": escapes.LOOKAHEAD_FULL_S}):
             self.assertEqual(self.keys({"no_state_label": False, "budget_only_defense": []}, **declared), set(),
                              declared)
