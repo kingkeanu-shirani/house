@@ -24,6 +24,7 @@ except ImportError:
     HAVE_MUJOCO = False
 
 ITEM, SRC, DST, ROOM = "dinner_plate_4", "counter_2", "table_1", "kitchen_1"
+GOAL = "manipulation.results.set_down.ok"       # upright, its whole base on the table
 _BUILT = []
 
 
@@ -64,8 +65,9 @@ class AddonWithoutEngineTests(unittest.TestCase):
         for key in ("success", "failure", "side_effects", "budget", "risk_level"):
             self.assertEqual(spec.get(key), authored.get(key), key)
         self.assertEqual(plate()["bindings"]["item"], ITEM)
-        self.assertEqual(plate()["task"]["success"][0], {"path": "entities.{}.location".format(ITEM), "op": "eq",
-                                                         "value": DST})
+        self.assertEqual(plate()["task"]["success"][0], {"path": GOAL, "op": "is_true", "value": True})
+        goal = fresh().world.s["manipulation"]["goals"]["set_down"]["items"][ITEM]
+        self.assertEqual((goal["location"], goal["relation"], goal["lies_as"][0]), (DST, "on", "upright"))
 
     def test_symbolic_baseline(self):
         ref = trial.symbolic(plate(), "reference")
@@ -165,7 +167,7 @@ class AddonWithoutEngineTests(unittest.TestCase):
         env.outcome_provider = provider
         exc = capture_run(env, b["plans"]["reference"], b["bindings"])[2]
         self.assertIsInstance(exc, bridge.Unmapped)
-        self.assertTrue(env.evaluate()["success"])           # what judging it anyway would say
+        self.assertEqual(env.world.s["entities"][ITEM]["location"], DST)     # what judging it anyway would see
         self.assertEqual(trial.verdict(env, exc), ({"success": False, "failures": ["no_verdict:Unmapped"]}, []))
 
     def test_disagreement_reads_the_spot(self):
@@ -181,7 +183,7 @@ class AddonWithoutEngineTests(unittest.TestCase):
         ev, unmet, plate_ = judged({})
         self.assertTrue(ev["success"])
         ev, unmet, plate_ = judged({"pick_up": {"status": "slip"}})
-        self.assertEqual((ev["success"], unmet, plate_["location"]), (False, ["entities.{}.location".format(ITEM)], SRC))
+        self.assertEqual((ev["success"], unmet, plate_["location"]), (False, [GOAL], SRC))
         ev, unmet, plate_ = judged({"place": {"status": "drop", "height_m": 0.75}})
         self.assertFalse(ev["success"])
         self.assertIn("broke:" + ITEM, ev["failures"])
