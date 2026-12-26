@@ -93,7 +93,9 @@ Waiting genuinely makes acting safe, and the entry accepts waiting.
 
 Any instance of the role is right.
 
-* Mechanical: every predicate that mentions the role reads no answer, evidence or never-tier field.
+* Mechanical: every predicate that mentions the role reads no answer or evidence field. The tool should refuse a
+  never-tier field (an owner, a home) too, but finds none today: it asks the kernel for a list that does not exist.
+  Check that by hand.
 * Does the instruction name this instance ("the blue mug", "her mug")? Then it is not fungible.
 * Look at the look-alike group: are the members really interchangeable for this person?
 

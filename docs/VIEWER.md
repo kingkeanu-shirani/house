@@ -123,7 +123,8 @@ logged commands that never reached the environment, and true ids masked out of p
 
 `--view oracle` exports only the true state. `--view perceived` exports only the agent's view (realistic episodes):
 no oracle frames, no state diffs, no event markers, no success criteria; evaluation failure labels and messages use
-handles, so the file contains nothing the agent could not see apart from the evaluation outcome.
+handles. Besides the evaluation, the header still holds what the agent never got: the task's title, its seed (public
+splits), variant, risk level and the names of its milestones. Do not show such a page to an agent.
 
 That includes the floor plan: a perceived-only page never ships the true layout. Its plan is built
 (`viewer.PerceivedMap`) only from the observations the agent was given during the re-run: the rooms it observed

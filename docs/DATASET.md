@@ -16,9 +16,9 @@ them. Standard library only; no network access anywhere.
 * **No real household data**: no real homes, people, images, audio, sensor logs or personal information.
   Resident names and ids are simulated placeholders.
 * **License**: the dataset carries the license of this project, the Apache License 2.0 (`LICENSE` at the
-  repository root). `manifest.json` repeats this statement (`provenance`,
-  `license`) and records the fingerprints of the code that produced the data (simulator, evaluation tooling and
-  perception tiers; see "Fingerprints").
+  repository root). `manifest.json` points to this section (`license`), carries a provenance statement and records the
+  fingerprints of the code that produced the data (simulator, evaluation tooling and perception tiers; see
+  "Fingerprints").
 
 ## Commands
 
@@ -84,10 +84,12 @@ anything is verified or exported, and again right before writing.
 3. **Per-seed re-verification in realistic mode.** For each (spec, seed) the exporter checks, in fresh
    `make_env(config, task, seed, perception="realistic")` environments: the initial state fails, waiting out the budget
    fails, the reference plan succeeds strictly (no refused step) and every report value it makes was perceived
-   (`verify.perceivability_gaps`). Otherwise the seed is skipped. A wrong plan is used only if it ran, issued at least
-   one command and fails on that seed. Every episode is built, started and judged by the harness's own functions
-   (`run.episode_build`, `episode_start`, `episode_end`): a schema-4 episode ends with its settle window, look-ahead
-   and `perceive:` labels, so a plan that reaches the goal by a blind guess is a negative here as in an evaluation.
+   (`verify.perceivability_gaps`). Otherwise the seed is skipped. A wrong plan is used only if it issued at least one
+   command and fails on that seed. One that stops early with a `PlanError` is used too, although the verifier counts
+   such a plan as no evidence: it failed, but perhaps not by its named mistake. Every episode is built, started and
+   judged by the harness's own functions (`run.episode_build`, `episode_start`, `episode_end`): a schema-4 episode ends
+   with its settle window, look-ahead and `perceive:` labels, so a plan that reaches the goal by a blind guess is a
+   negative here as in an evaluation.
 
 ## How episodes are recorded
 
