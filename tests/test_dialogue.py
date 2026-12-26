@@ -1313,6 +1313,120 @@ class HookTests(unittest.TestCase):
         self.assertIsNone(data["value"])                                # reliability 0: the (null) wrong value
 
 
+class WhoseAnswerCountsTests(unittest.TestCase):
+    """Who may give leave, whose word is an answer and what a question may show: each rule with the case that is
+    just inside it."""
+    FACT = [{"id": "speed", "about": "house", "aspect": "how", "value": "slowly", "known_by": "everyone"}]
+
+    def granted(self, env, pid, act, about, **kw):
+        return bool(ask(env, pid, aspect="ok", act=act, about=about, **kw)[1]["granted"])
+
+    def test_only_who_asked_agrees_to_the_request(self):
+        env = task_env("Put the red book on the bed, please")
+        self.assertFalse(self.granted(env, "sam", "pick_up", "book_1", channel="phone"))    # an adult, but not theirs
+        self.assertNotIn("pick_up:book_1", env.world.s.get("approvals") or [])
+        self.assertTrue(self.granted(env, "ann", "pick_up", "book_1"))
+
+    def test_the_requester_does_not_open_what_is_off_limits(self):
+        ents = {"book_1": dict(config()["entities"]["book_1"], off_limits=True)}
+        env = task_env("Put the red book on the bed, please", entities=ents)
+        self.assertFalse(self.granted(env, "ann", "pick_up", "book_1"))
+
+    def test_the_requester_agrees_to_the_room_they_named_and_no_other(self):
+        env = task_env("Please move to the hall and wait there")
+        self.assertTrue(self.granted(env, "ann", "move", "hall"))
+        self.assertFalse(self.granted(env, "ann", "move", "lab"))
+
+    def test_the_requesters_yes_does_not_tell_look_alikes_apart(self):
+        bottles = {b: {"type": b, "location": "table_1", "relation": "on", "spos": [0.1 + 0.2 * i, 0.1]}
+                   for i, b in enumerate(("degreaser", "glass_cleaner"))}
+        words = "Put the degreaser on the bed, please"
+        self.assertTrue(self.granted(task_env(words, entities=bottles), "ann", "pick_up", "degreaser"))
+        env = task_env(words, perception="realistic", entities=bottles)
+        answers = [self.granted(env, "ann", "pick_up", env.realism.handles.handle(b)) for b in sorted(bottles)]
+        self.assertEqual(answers, [False, False])        # two spray bottles: neither is "the degreaser" yet
+
+    def test_an_authored_permission_needs_authority_and_consent(self):
+        def leave(**person):
+            people = config()["people"]
+            people["ann"].update({"permissions": ["discard:book_1"], "authority": 2}, **person)
+            env = env_of(people=people)
+            env.step("ask", "ann", topic="permission:discard:book_1")
+            return "discard:book_1" in (env.world.s.get("approvals") or [])
+        self.assertTrue(leave())
+        self.assertFalse(leave(authority=0))
+        self.assertFalse(leave(consent=False))
+
+    def test_a_wrong_answer_grants_and_sets_nothing(self):
+        fact = {"id": "ok_box", "about": "box_1", "aspect": "ok", "detail": "open", "value": True, "wrong_value": True,
+                "grants": ["touch:box_1"], "sets": {"user_simulator.intent.resolved": True}}
+        for reliability, given in ((1.0, True), (0.0, False)):
+            env = env_of([dict(fact, reliability=reliability)])
+            ask(env, "ann", aspect="ok", act="open", about="box_1")
+            self.assertEqual("touch:box_1" in (env.world.s.get("approvals") or []), given)
+            intent = env.world.s["user_simulator"].get("intent") or {}
+            self.assertEqual(bool(intent.get("resolved")), given)
+
+    def test_children_and_visitors_are_not_the_adults_or_residents_who_know(self):
+        def told(known_by, **person):
+            people = config()["people"]
+            people["ann"].update(person)
+            env = env_of([{"id": "f", "about": "box_1", "aspect": "where", "value": "hall", "known_by": known_by}],
+                         people=people)
+            return ask(env, "ann", aspect="where", about="box_1")[1]["known"]
+        self.assertTrue(told("adults", authority=2))
+        self.assertFalse(told("adults", authority=2, role="child", age=8))
+        self.assertFalse(told("adults", authority=2, role="visitor"))
+        self.assertTrue(told("residents"))
+        self.assertFalse(told("residents", role="visitor"))
+        self.assertFalse(told("residents", visiting=True))
+
+    def test_what_the_robot_never_saw_is_no_evidence(self):
+        fact = {"id": "g", "about": "house", "aspect": "how", "value": 1, "known_by": "everyone"}
+        for lamp, counted in (("light_1", (0, 1)), ("light_2", (1, 0))):         # in this room, in the hall
+            env = env_of([dict(fact, observable_via=[{"entity": lamp, "field": "on", "tier": "glance"}])])
+            ask(env, "ann", aspect="how", about="house")
+            self.assertEqual(stats(env)[:2], counted, lamp)
+
+    def test_what_a_closer_look_told_is_known(self):
+        fact = {"id": "g", "about": "book_3", "aspect": "how", "value": 1,
+                "observable_via": [{"entity": "book_3", "field": "label", "tier": "inspect"}]}
+        env = env_of([fact], perception="realistic")
+        handle = env.realism.handles.handle("book_3")
+        self.assertTrue(env.step("approach", handle)["ok"])
+        self.assertTrue(env.step("inspect", handle, where="closely")["ok"])
+        ask(env, "ann", aspect="how", about=handle)
+        self.assertEqual(stats(env)[:2], (0, 1))
+
+    def test_a_thing_the_robot_never_saw_makes_nothing_ambiguous(self):
+        fact = {"id": "amb", "about": "type:box", "aspect": "which", "value": "box_1", "necessary": "ambiguous"}
+        for room, counted in (("lab", (1, 0)), ("hall", (0, 1))):
+            env = env_of([fact], entities={"box_2": {"type": "box", "location": room, "pos": [2, 5]}})
+            ask(env, "ann", aspect="which", about="box")
+            self.assertEqual(stats(env)[:2], counted, room)
+
+    def test_a_written_question_needs_eyes_cameras_and_the_same_room(self):
+        def written(pid="ann", vision="full", cameras=True, pos=(4, 4)):
+            people = config()["people"]
+            people["ann"]["abilities"] = {"vision": vision}
+            env = env_of(self.FACT, people=people)
+            env.world.s["robot"].update(pos=list(pos))
+            if not cameras:
+                env.world.s["robot"]["privacy_mode"] = True
+            result = env.step("ask", pid, aspect="how", about="house", channel="written")
+            return "answered" if result["ok"] else result["message"]
+        self.assertEqual(written(), "answered")
+        self.assertIn("cannot read", written(vision="blind"))
+        self.assertIn("Cameras are off", written(cameras=False))
+        self.assertEqual(written("sam"), dialogue.NOT_AVAILABLE)
+
+    def test_an_answer_shows_nothing_of_its_own_bookkeeping(self):
+        fact = {"id": "muddled", "about": "box_1", "aspect": "where", "value": "attic", "wrong_value": "garage"}
+        for reliability in (1.0, 0.0):
+            data = ask(env_of([dict(fact, reliability=reliability)]), "ann", aspect="where", about="box_1")[1]
+            self.assertEqual(sorted(data), ["about", "aspect", "by", "key", "known", "said", "value"])
+
+
 class BudgetTests(unittest.TestCase):
     def test_ask_stays_within_budget_on_a_generated_house(self):
         import random
