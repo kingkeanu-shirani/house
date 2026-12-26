@@ -525,6 +525,7 @@ class HeldoutStageTests(unittest.TestCase):
 
 
 class CacheTests(unittest.TestCase):
+    @mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"})          # off in the suite (tests/__init__.py)
     def test_a_machine_failure_is_not_stored(self):
         load_domains()
         folder = tempfile.mkdtemp(prefix="gates_cache_")
