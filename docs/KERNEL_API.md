@@ -1561,8 +1561,8 @@ hook (`fn(w, eid, info)`, info: by, room, mode) and records a `phys.uncontained`
 
 **Registry.** `LookalikeSizeWarning` (a `LookalikeWarning`) and `registry.lookalike_spreads` /
 `lookalike_size_spreads()`: look-alike members whose true sizes differ by more than `SPREAD_RESOLUTION_M` (1 cm) and
-5 % of the median even when the group shows one `size_m` (the geometric camera's geometry tells them apart; 15 groups
-today, the owners' items in catalog/analysis/phase1/breakages.json).
+5 % of the median even when the group shows one `size_m` (the geometric camera's geometry tells them apart; no group
+today).
 
 **Tasks.** `runner.build` raises SpecError for a literal `"do"` action name of the chosen variant's plans that is not
 a registered action (`_check_plan_actions`); `Runner.refusals` lists `(action, category, message, malformed)` of every
@@ -1593,11 +1593,11 @@ classes, restore classes, valuables, ambient allowances, agents' zones, mess cla
 `house_sim/data/speech/truth_<domain>.json`).
 
 **Registries (kernel/plugins.py, WP1).** `@system(name, ..., writer="physical" | "volition")` (`SYSTEM_WRITERS`;
-most people and pets systems are volition: their changes are never the robot's); `@mess_kind(name, unit=None,
-measure=None, sinks=None, eps=None, rho=None)` (`MESS_KINDS`); `@derived_field(name, recompute=None, types=None)`
-(`DERIVED_FIELDS`: a formerly latched goal field recomputed from the current state wherever a hardened task's
-predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `settings_steps(state, eid, field)`;
-`load_domains()` imports only the committed `DOMAINS` list.
+the systems in which people and pets decide what they do are volition: their changes are never the robot's);
+`@mess_kind(name, unit=None, measure=None, sinks=None, eps=None, rho=None)` (`MESS_KINDS`);
+`@derived_field(name, recompute=None, types=None)` (`DERIVED_FIELDS`: a formerly latched goal field recomputed from the
+current state wherever a hardened task's predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and
+`settings_steps(state, eid, field)`; `load_domains()` imports only the committed `DOMAINS` list.
 
 **Attribution (kernel/world.py, kernel/engine.py, WP2).** `env.writes` (a `world.WriterLog`): `writes[(rid, field)]
 -> (class, name, t)` for every write after the baseline, class `robot` (the step's action window, standing orders,
@@ -1884,8 +1884,8 @@ people or pets first) and the `clamp` of tools_vehicles, climate and cleaning (t
 call differ, and climate's compares instead of calling `max` and `min`).
 
 Copies that differ only in spelling stay too, since the rule is the same code: the `realistic` of cleaning,
-manipulation and navigation_robot (`bool(...)` around the whole test), electrical's `clamp` (parameter `x`), mechanisms'
-`round_m` (parameter names), food's `_is_num` (parameter `v`), the `_err` / `_plan_error` of pets and safety
+manipulation and navigation_robot (`bool(...)` around the whole test), electrical's `clamp` (parameter `x`),
+food's `_is_num` (parameter `v`), the `_err` / `_plan_error` of pets and safety
 (parameter `msg`), their `_held` (loop variable `v`) and climate's `room_of` (it imports `root_room` in its body).
 
 ## v3.3 asked and happened (physics route step 1; house_sim/kernel/outcomes.py)
