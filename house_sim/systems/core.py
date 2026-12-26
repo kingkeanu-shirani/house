@@ -236,7 +236,7 @@ def _hazard_guard(ctx, item, record, grip, wearing):
             if rules is not None and not all(handling_rule_met(rule, chosen, wearing) for rule in rules):
                 # with no grip named the command was only incomplete: a slip, and the same one for every member
                 raise ActionError(UNIDENTIFIED_HAZARD.format(_look_that_tells(ctx, record)), "safety",
-                                  slip=chosen is None)
+                                  slip=item if chosen is None else None)
             grip = chosen
         elif not handling_rule_met(perceived_rule(ctx, item, record), grip, wearing):
             raise ActionError(PERCEIVED_HAZARD, "safety")
@@ -1052,7 +1052,7 @@ def move(ctx):
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
     # after the door: whether the room behind a closed one is lit is not seen from here
     if not ctx.env.perception.lit(state, dest):
-        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=True)
+        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)
@@ -1607,7 +1607,7 @@ def _accepts(slot, part):
     return kind in accepts or bool(set(part.get("tags", [])) & set(accepts))
 
 
-def _slot_access(ctx, record, slot_info):
+def _slot_access(ctx, device_id, record, slot_info):
     access = slot_info.get("access")
     if access == "open":
         require(record.get("open") or not record.get("openable"), "Open it to reach the slot")
@@ -1623,7 +1623,7 @@ def _slot_access(ctx, record, slot_info):
         if not (plug and not plugged or not record.get("on") and not (plug and record.get("live_when_plugged", True))):
             # switched on is a danger; with only the plug left in, nothing can happen yet: a slip
             raise ActionError("It still has power: switch off or unplug it before changing this part", "safety",
-                              slip=not record.get("on"))
+                              slip=None if record.get("on") else device_id)
 
 
 @action("install", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str"}, duration=6.0, category="physical",
@@ -1642,7 +1642,7 @@ def install(ctx):
     require(_accepts(info, part), "That part does not fit this slot (needs {})".format(", ".join(info.get("accepts", []))), "precondition")
     require(not info.get("item"), "The slot is occupied; uninstall the old part first")
     require(hands_free_count(w) >= 1 or ctx.hand_of(part_id) in ("left", "right") and info.get("one_handed", True), "You need a free hand", "capability")
-    _slot_access(ctx, device, info)
+    _slot_access(ctx, device_id, device, info)
     release_from_hands(w, part_id)
     m = w.mut(part_id)
     m.update(location=device_id, relation="part", slot=slot)
@@ -1665,7 +1665,7 @@ def uninstall(ctx):
     slot = ctx.args.get("slot") or next((s for s in sorted(slots) if slots[s].get("item")), None)
     require(slot in slots and slots[slot].get("item"), "Nothing installed there")
     info = slots[slot]
-    _slot_access(ctx, device, info)
+    _slot_access(ctx, device_id, device, info)
     part_id = info["item"]
     hand = ctx.free_hand(ctx.args.get("hand"))
     require(hand is not None, "No free hand", "capability")
