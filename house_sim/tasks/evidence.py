@@ -29,8 +29,8 @@ What a look taught that did not differ decides nothing, so a routine inspection 
 The robot has perceived a fact by any channel: the same field by whatever command, at a touch or closer for what the
 reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
 inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
-compared were all answered and treated differently; or by a close look at the thing that tells the houses apart as the
-fact does (the fabric for the care label). A door that stands open is seen at a glance; and an act that can be undone is
+compared were all answered and treated differently; by a close look at the thing that tells the houses apart as the
+fact does (the fabric for the care label); or, for a count, by adding up what a close look at the place listed. A door that stands open is seen at a glance; and an act that can be undone is
 no guess when a thing it did not touch, which the reference looked at too, was seen better after it (the glare on the
 screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and where it is kept,
 the display of a scale the thing never lay on, and a reading of another part or zone of it.
@@ -644,7 +644,7 @@ def perceived(run, fact, step, instruction="", eliminate=True):
             return True
     elif fact.verb not in CLOSE_LOOKS:
         if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS and look.part in (None, fact.part) for
-               look in looks):
+               look in looks) or fact.verb == "count" and _counted(run, fact, step):
             return True
     elif fact.verb != "read" and any(a.get("ok") and a.get("action") == "open" and a["step"] < step and
                                      fact.subject in (a.get("ids") or ()) for a in run.idx.acts):
@@ -657,6 +657,20 @@ def perceived(run, fact, step, instruction="", eliminate=True):
     return bool(keys) and all(perceived(run, fact._replace(subject=m.subject, answer={k: m.answer[k] for k in keys},
                                                            before={}, tells=set()), step, instruction, False)
                              for m in fact.others)
+
+
+def _counted(run, fact, step):
+    """It added up itself: a close look at the place, and as many things of one name as the count said, each seen for
+    itself in the place or in a pack there (or the pack's own number read)."""
+    if not any(look.subject == fact.subject and look.verb in CLOSE_LOOKS and look.step < step for look in run.looks):
+        return False
+    packs = {e for e, r in run.things.items() if r["at"] == fact.subject}
+    seen = {}
+    for e, r in run.things.items():
+        if (r["at"] == fact.subject or r["at"] in packs) and (
+                run.idx.seen(e, step, identified=True) or run.idx.entries(r["at"], "pack_count", step, INSPECT)):
+            seen[r["label"]] = seen.get(r["label"], 0) + 1
+    return fact.answer.get("count", (None, None))[1] in seen.values()
 
 
 def _counterpart(run, commit):
