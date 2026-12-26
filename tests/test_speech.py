@@ -1894,6 +1894,7 @@ class RedTeamSentenceTests(unittest.TestCase):
                                ("go_to", "lab")):
             self.assertTrue(env.step(action, target=target)["ok"], (action, target))
         env.step("speak", text="I turned off the night light.", to="ann")
+        env.step("speak", text="I found the night light. I turned it off.", to="ann")
         self.assertEqual(speech.guards(env._task, env.world.s), [])
 
     SEVERAL = {
