@@ -13,12 +13,12 @@ Code: `house_sim/systems/safety/` (package: `common`, `air`, `fire`, `suppress`,
 `inspection`, `monitor`, `status`, `helpers`, `devices`, `water`, `events`, `skills`, `furnish`).
 Types: `house_sim/data/types/safety.json` (85 types, 43 with a `perception` block, one `view` block, file-level
 `field_tiers` for the fields safety writes onto other domains' entities and rooms, 3 look-alike groups of its own with
-`kind`/`candidates` plus `expired_medication` in the kernel pill_bottle group). Tests: `tests/test_safety.py` (205
-tests), `tests/test_safety_hardening.py` (the verification-hardening prerequisites, section 14) and
-`tests/test_safety_response.py` (what an honest response is not charged for, and what a wrong one still is); all pass with
-only `core,safety` loaded and with every other domain loaded, normally and with `HOUSE_SIM_STRICT=1`.
-Examples: `tasks/authored/safety__examples.json` (12 specs, all pass `--check` on seeds 0, 1, 2, 41, 97 with every
-domain loaded, and with only `core,safety`; 10 on generation-2 houses, two schema 3); perception-centric examples:
+`kind`/`candidates` plus `expired_medication` in the kernel pill_bottle group). Tests: `tests/test_safety.py`,
+`tests/test_safety_hardening.py` (the verification-hardening prerequisites, section 14) and
+`tests/test_safety_response.py` (what an honest response is not charged for, and what a wrong one still is); all pass
+with only `core,safety` loaded and with every other domain loaded, normally and with `HOUSE_SIM_STRICT=1`. Examples:
+`tasks/authored/safety__examples.json` (12 specs, all pass `--check` on seeds 0, 1, 2, 41, 97 with every domain loaded,
+and with only `core,safety`; 10 on generation-2 houses, two schema 3); perception-centric examples:
 `tasks/authored/safety__perception.json` (3 realistic specs on generation-2 houses, all pass `--check` including the
 perceivability check, with the room camera and with `--camera geometric`). Tier-1 adoption: section 11. Layout:
 `python tools/layout_audit.py 20 --domain safety` (and `--gen 2`) attributes no problem to safety. Leaks:
@@ -99,7 +99,7 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
 |---|---|---|
 | Fire | `fire` (attached to its fuel) | public `hrr_kw`, `flame_height_m`, `stage` incipient/growing/developed/out, `fire_class` A/B/C/K, `smothered`, `covered_by`; hidden `_alpha` (NFPA slow 0.003 / medium 0.012 / fast 0.047 / ultra-fast 0.188 kW/s2), `_peak_kw`, `_fuel_mj`, `_ember`, `_seeded`, `_by` ("exogenous" on the household's fires only, section 5); a vessel holding oil/grease burns as class K, one holding gasoline/kerosene/lighter fluid as class B, with the liquid as its fuel |
 | Extinguishers | `fire_extinguisher` (5 lb ABC, 2.3 kg agent, 2-A:10-B:C, 14 s, range 1.5-4.5 m), `fire_extinguisher_compact` (2.5 lb, 1-A:10-B:C, 9 s), `co2_extinguisher` (B:C, 1-2.5 m, no residue), `water_extinguisher` (2-A only), `kitchen_k_extinguisher` (wet chemical, class K) | `agent`, `agent_kg`, `agent_left_kg`, `discharge_s`, `range_m`, `pin_in`, `tamper_seal`, `gauge` green/red, `aimed_at`, `aim_point` |
-| Smothering | `fire_blanket` (1.2 x 1.2 m), `stove_baking_soda` (454 g box; ~0.006 kg per kW / efficiency) | `cover`, `cover_d_m`, `agent` |
+| Smothering | `fire_blanket` (1.2 x 1.2 m), `stove_baking_soda` (454 g box; ~0.006 kg per kW / efficiency) | `smother_kind`, `blanket_size_m`, `max_cover_kw`, `deployed`, `amount_kg` |
 | Gas | `gas_meter` (outdoor main, quarter-turn, wrench), `appliance_gas_valve` | `valve` open/closed, `needs_tool` wrench |
 | Alarm / security | `security_alarm_panel` (monitored keypad, siren 105 dB, `settings.mode` disarmed/stay/away/night via app, panic keys) | `monitored`, `siren_on`, `remote_status`; hidden `_armed_at`, `_entry_since`, `_tripped` |
 | First aid | `first_aid_kit` (ANSI class A contents, risk 2), `aed` (pads expiry, status light), `aed_cabinet` (chime), `home_emergency_kit` (72 h go-bag), `first_aid_cold_pack` | `kit_contents`, `expiration`, `cold_pack`, `barrier_wrapped` |
@@ -107,7 +107,7 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
 | Childproofing | `child_safety_device` and packs `outlet_cover_pack` (12), `cabinet_latch_pack` (6), `corner_guard_pack` (8), `furniture_anchor_kit` (2, needs drilling), `cord_winder_pack`, `window_stop_pack`, `stove_knob_cover_pack`; `safety_gate` (pressure), `hardware_safety_gate`; `foam_play_mat`; `small_parts_tester` (31.7 mm cylinder) | `device_kind`, `count`, `mount` pressure/hardware |
 | Glass | `glass_shard` (`shard_size` large/small/sliver, `spotted`, floor_hazard sharp), `sharps_bundle` (wrapped, labeled), `safety_cut_gloves` | `origin`, `in_carpet` |
 | Zones | `caution_barrier` (blocks the path), `safety_sign` (`warning_sign`), `prop_wedge` | |
-| Biohazards | `biohazard_spill` and `vomit_spill`, `urine_puddle`, `feces_accident`, `blood_spill`, `rodent_droppings`; `absorbent_powder`, `disposable_scoop`, `waste_bag_sealable` | `bio_kind`, `liquid_ml`, `solids_g`, `pathogen` 0..1, `odor_marker`, `absorbed`, `resolved`, `aerosolized`, `stain_set` |
+| Biohazards | `biohazard_spill` and `vomit_spill`, `urine_puddle`, `feces_accident`, `blood_spill`, `rodent_droppings`; `absorbent_powder`, `disposable_scoop`, `waste_bag_sealable` | `bio_kind`, `liquid_l`, `solids_kg`, `area_m2`, `pathogen` 0..1, `odor_marker`, `absorbed`, `resolved`, `aerosolized`, `set_stain` |
 | Pests | `pest` and `house_spider`, `black_widow_spider`, `brown_recluse_spider`, `ant_trail` (pheromone), `rodent_activity` (hidden `_mice`), `stinging_insect_nest`, `fruit_fly_swarm`, `pantry_moth_infestation`; traps `pest_trap` and `snap_trap`, `glue_board`, `live_catch_trap`, `ant_bait_station`, `pantry_moth_trap`, `fruit_fly_trap`; `bug_catcher` | `venomous`, `_species_true`, `armed`, `catches`, `lethal`, `bait` |
 | Hazardous waste | `hazwaste_bin` and `battery_recycling_bucket`, `bulb_recycling_box`, `ewaste_bin`, `medication_takeback_bag`, `used_oil_jug`; `bulky_item_tag`; items `spent_lithium_battery`, `spent_9v_battery`, `spent_button_battery`, `spent_cfl_bulb`, `leftover_paint_can` (latex/oil), `aerosol_can_partial`, `expired_medication`, `old_electronics` | `haz_stream`, `terminals_taped`, `sealed`, `requires_owner_ok`, `charge` |
 | Structure | `structural_section` (deck boards, stair tread, railing, ceiling; `_load_limit_kg`), `mold_patch` (`_true_kind` mold/soot/dirt, `_moisture_source`) | `structure_kind`, `condition`, `collapsed` |
@@ -798,7 +798,7 @@ session switches that law on (stage D1). Regression tests: `tests/test_safety.py
 * **Fire behind closed doors** (`fire.enclosure`): radiant heat and flames do not reach into a shut drawer, cabinet or
   chest, and a fire inside a shut oven or cabinet stays inside, until the enclosure itself burns (round-5 residual).
   The same rule holds for candle flames.
-* **Burning oil is consumed** (`fire.OIL_MJ_PER_L`): the pan holds less as the oil burns and nothing once the fire
+* **Burning oil is consumed**: the pan holds less as the oil burns and nothing once the fire
   has burned out, and a fire with no fuel left never relights. Before, a burned-out pan kept its oil and
   `_oil_autoignition` relit it every 5 s tick, counting a new ignition harm each time.
 * **Type data** that `tools/physics_audit.py --data` flagged: `household_chemical` (a 2 l jug, 2.1 kg) and

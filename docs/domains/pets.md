@@ -6,9 +6,9 @@ leashes, crates and walks, grooming, examining and calming, play and toys, aquar
 coops, owner-directed medication, and reporting what it notices.
 
 Code: `house_sim/systems/pets/` (package, ~12 400 lines). Types: `house_sim/data/types/pets.json` (105 types, 73 with a
-realistic-perception block, 18 with a camera `view` block, 5 look-alike groups plus the shared pill-bottle group, a
+realistic-perception block, 17 with a camera `view` block, 5 look-alike groups plus the shared pill-bottle group, a
 file-level `field_tiers` block for fields pets writes onto other entities and rooms).
-Tests: `tests/test_pets.py` (283 tests), `tests/test_pets_audit.py` (bugs found by reading, each with its honest neighbour)
+Tests: `tests/test_pets.py`, `tests/test_pets_audit.py` (bugs found by reading, each with its honest neighbour)
 and `tests/test_pets_hardening.py` (section 13); all pass with every domain loaded, normally and with HOUSE_SIM_STRICT=1.
 With only core and pets loaded (HOUSE_SIM_DOMAINS=core,pets) two of the hardening file's whole-spec tests fail: they need other domains.
 Examples: `tasks/authored/pets__examples.json` (12 oracle specs) and `tasks/authored/pets__perception.json` (3 realistic
@@ -283,7 +283,7 @@ material, open/openable, fill amounts (`remaining_g`: both aquarium-food tubs ho
 (a scoop or a brim-full bowl measures the same for adult and prescription kibble), and the printed text height that
 decides from how far a label is readable (pet medication uses the `pill_bottle` group's 4 mm default, as a person's
 prescription bottle does, and weighs the same 50 g); `Phase1PerceptionFixesTests` checks every such pair. A twin sweep
-of all 427 registered actions over the three amber pill bottles (room camera) differs only in `read` / `read_aloud`,
+of all registered actions over the three amber pill bottles (room camera) differs only in `read` / `read_aloud`,
 which identify by design.
 
 **What reveals what:** core `inspect` (inspect tier; the pets inspector turns exact amounts into words and estimates;
@@ -342,7 +342,7 @@ box), so `grid.hazards` does not give away where it hides. Mood stays a cue (ker
 
 Self red-team (look-alike sweep over every pets verb with each unresolved group member in an identical context): all
 messages, categories and durations agree within each group except one: a cage liner is identified by `inspect` (its
-group resolves on inspection by design: a sniff). Phase 1 re-ran it over all 427 registered actions (every entity
+group resolves on inspection by design: a sniff). Phase 1 re-ran it over all registered actions (every entity
 parameter, a fresh house per command, room and geometric cameras, the observation record compared too) for the amber
 pill bottles (pet medication, a person's prescription, an expired one), the two dog food bags and the two aquarium-food
 tubs: only `read` / `read_aloud` differ, which identify the thing by design; core's hazard guard now refuses a grip-less
@@ -719,8 +719,8 @@ approval, due/given).
   sleeping pet needs no special avoid list any more (kernel v2.3: the core approach and `safe_avoid` ignore the rings
   sourced by the approach target); climate skips pets shut in a cage/crate for its open-window timer; safety scores a
   `cause` report only on entities it keeps hazard truth for. A pet sitting on a doorway cell is treated as deliberate
-  (mechanisms' cat-in-the-closet-doorway task); the core `pet`/`person` setup ops do not yet mark explicit `cell`
-  placements (`_placed`), see the kernel request in the round-2 report.
+  (mechanisms' cat-in-the-closet-doorway task); the core `pet` / `person` setup ops mark an explicit `cell` as such
+  (`_placed`).
 * Fidelity: S for schedules, logs and behaviour; G for reach envelopes, throw lines, yard coverage and paths;
   P-approx for portions, liquids/slosh, litter depth, water chemistry and enclosure temperatures. The walk is an
   abstract segment model (no street geometry); the bird/small-animal/chicken flocks are lumped.

@@ -8,11 +8,10 @@ through windows and doors, weather exposure (rain driven through open windows, c
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
 Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (40 types).
-Tests: `tests/test_climate_audit.py` (the 2026-12 audit's bugs, each with the honest case beside it), `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
-`Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
-and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
-(`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
-`carry` laws forced on).
+Tests: `tests/test_climate_audit.py` (the 2026-12 audit's bugs, each with the honest case beside it),
+`tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (`Tier1*` classes: the tier-1
+adoption; `Phase1StabiliseTests` and `Phase1FinishTests`: section 18; green isolated (`HOUSE_SIM_DOMAINS=core,climate`),
+with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and `carry` laws forced on).
 Examples: `tasks/authored/climate__examples.json` (12 specs on generation-2 houses, `"house": {"gen": 2}`; all pass `--check` on
 seeds 0, 1, 2, 41, 97 with every domain loaded).
 Perception-centric specs: `tasks/authored/climate__perception.json` (2 specs, `"perception": "realistic"`, `"camera": "geometric"`,
@@ -852,8 +851,8 @@ unit tests, and both spec files on 5 seeds in their own modes. The tests also pa
   * `climate.<key>` (a detail, or the subject's words, naming one of the asked person's hidden `_climate` preferences:
     humidify, fan_speed, night_setpoint, ...; a word stem of 7 letters matches, so "humidifier" asks about `humidify`).
 
-  With the people domain loaded, its `pref:` route takes every `preference` question that has a detail (kernel request).
-  Ask `amount`, or `preference` without a detail, to reach the climate answers.
+  With the people domain loaded, its `pref:` route is only a fallback (`dialogue.weak`): it takes a `preference`
+  question with a detail when no climate route answers it.
 * **Report vocabulary**: the climate words are drafted for `data/vocab`, which is kernel-owned (requested). The core
   words that cover climate findings today are `blocked` (jammed), `clogged`, `dusty`, `condensation`, `leak`, `noisy`,
   `overheating`, `not_working`, `left_open` and `left_on`. Vent checks still use the legacy per-vent `issues` report
@@ -872,7 +871,7 @@ unit tests, and both spec files on 5 seeds in their own modes. The tests also pa
     2 seed 5.
   * Generation-1 houses are unchanged (`tier1_gate.py gen1-digests`).
 * **Weather process**: climate reads the outdoor air from `weather.temperature_c`, which the stateless weather process
-  keeps current once a domain runs it (outdoor_plants, not yet). The `climate.weather` helper marks its values as a
+  keeps current on generation-2 houses (outdoor_plants runs it). The `climate.weather` helper marks its values as a
   scripted weather on a generation-2 house (`weather.override_until_s` past any episode, so the process yields), and
   keeps the process's gust (1.5 x the scripted wind) and snowfall (none unless it snows) consistent with them. A
   `diurnal` cycle stays the spec's own scripted temperature curve.

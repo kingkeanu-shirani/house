@@ -9,7 +9,7 @@ stored goods are safe (load ratings, child reach, chemical segregation, clearanc
 
 Code: `house_sim/systems/admin_inventory/` (package, ~20 modules). Types: `house_sim/data/types/admin_inventory.json`
 (132 types; 66 with `perception` blocks, 9 with camera `view` blocks, 20 look-alike groups, file-level `field_tiers`).
-Tests: `tests/test_admin_inventory.py` (162 tests with every domain loaded, also with `HOUSE_SIM_STRICT=1` and with
+Tests: `tests/test_admin_inventory.py` (with every domain loaded, also with `HOUSE_SIM_STRICT=1` and with
 `HOUSE_SIM_DOMAINS=core,admin_inventory`; `RealisticPerceptionTests` and `RedTeamRoundTests` cover realistic mode,
 `Tier1AdoptionTests` the kernel v3.0-v3.1 adoption, section 17, `StabiliseTests` the phase-1 fixes after the
 independent review, its finish and its close-out, sections 18-20), `tests/test_admin_inventory_integrity.py` (what a
@@ -698,8 +698,7 @@ found in a scan of this domain's code, each fixed at the root:
 * **Matching on hidden fields**: `rotate_stock what=` matches what a read shows (it matched true labels, so it could
   pick the sugar jar out of unlabeled white-powder jars); `count` matches unresolved look-alikes by the group's kind,
   not a member's own category.
-* **Destroyed ids**: the collate message no longer names the stack it used up (an id of a destroyed entity passes the
-  kernel's message translation untranslated; kernel request filed).
+* **Destroyed ids**: the collate message no longer names the stack it used up.
 * **Inspector data**: `admin_inventory.closely` respects `_damage.visible` and drops other domains' internal keys
   (tools_vehicles bug); pests show only through glass or into an open container; documents' `sheets` (with internal
   document keys -- a mail piece's key embeds the envelope's true id) became hidden and `page_order` (printed numbers) is

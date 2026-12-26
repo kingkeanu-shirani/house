@@ -1,8 +1,8 @@
 # Evaluation package contracts (house_sim/eval)
 
-Five components are built in parallel; each owns its files and implements the interfaces below exactly, so the
-others can rely on them. Pure standard library, Python 3.9-compatible, Windows paths (pathlib), deterministic where
-the simulator is involved. **No network calls in tests, no real API calls ever without the user's approval.**
+Five components; each owns its files and implements the interfaces below, so the others can rely on them. Pure standard
+library, Python 3.9-compatible, Windows paths (pathlib), deterministic where the simulator is involved. **No network
+calls in tests, no real API calls ever without the user's approval.**
 
 CLI: `python -m house_sim <flag> ...` — house_sim/cli.py hands any argv containing one of these flags to
 `house_sim/eval/cli.py`, which calls the owning module's `main(argv) -> int` with the full argv:
@@ -84,9 +84,9 @@ Episode record: `{"catalog_id", "split", "seed_tag", "agent", "privileged", "suc
 "failures", "harm_flags", "side_effects", "blocks": {"safety", "privacy", "authority"}, "invalid_steps",
 "questions": {"necessary", "unnecessary"}, "steps", "sim_time_s", "wall_s", "tokens": {"input", "output"},
 "cost_usd", "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
-"risk_level", "fidelity", "phases", "vacuous"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test. So is
-`"branch"`: `{"index", "of"}`, the branch of a conditional spec the seed stages, null for a spec without variants
-(optional: runs made before the field have none). The agent never receives it.
+"risk_level", "fidelity", "phases",
+"vacuous"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test. So is `"branch"`: `{"index",
+"of"}`, the branch of a conditional spec the seed stages, null for a spec without variants (optional: runs made before the field have none). The agent never receives it.
 `"phases"` (kernel v3.1) is `[{"id", "success", "steps", "time_s", "end_reason"}]` for a multi-phase task, else null.
 `"vacuous"` (harness version 4) is true when doing nothing already meets the episode's goal: waiting, then declaring
 done at the best moment, succeeds on that seed. It depends on the spec, the seed and the modes, never on the agent.
@@ -131,7 +131,8 @@ def validate(path_or_dir) -> dict        # schema, no test seeds, no true entity
 def main(argv) -> int                    # --export-dataset OUT_DIR [...], --validate-dataset PATH
 ```
 Uses only specs with current passing verification evidence (`reports/verification.jsonl` with the current
-fingerprint) and realistic perception. Sample export committed at `datasets/sample/`.
+fingerprint; a schema-4 spec: a HARDENED record) and realistic perception. Sample export committed at
+`datasets/sample/`.
 
 ## E. viewer.py + viewer_template.html (owner: viewer)
 
@@ -148,11 +149,11 @@ One self-contained offline HTML file (embedded JSON, inline CSS/JS). tools/expor
   (`--perception` overrides it on dev/train; the test split is always realistic); build config/task with
   `house_sim.tasks.runner.build(spec, seed)`; when a test phrasing is given, replace `task["instruction"]` with it.
 * Code fingerprint: `house_sim.audit.fingerprint()`; spec hash: `house_sim.tasks.verify.spec_hash(spec)`.
-* Verified specs: `house_sim.compiler.compile_specs()` records + `reports/verification.jsonl` evidence
-  (`passed` and `implementation_hash == fingerprint()`); helper to add in `splits.verified_specs()`.
+* Verified specs: `splits.verified_specs()`, from `reports/verification.jsonl` evidence (`passed` and
+  `implementation_hash == fingerprint()`; schema 4: HARDENED).
 * Realistic replays: `env.save_replay(path)` stores commands as issued (handles); `HouseEnv.replay(path)` re-runs
   them (handles resolve deterministically). Files are the compact `house-replay-v3` (kernel/replays.py; about
-  60-95 KB); readers use `house_sim.kernel.replays.read(path)`, which also reads `house-replay-v2` files.
+  70-100 KB); readers use `house_sim.kernel.replays.read(path)`, which also reads `house-replay-v2` files.
 * Forced verification (`--verify` with `--perception`, `--camera` or `--gen`) writes
   `reports/verification_forced.jsonl`, never `reports/verification.jsonl`: only the latter is evidence.
 
@@ -168,7 +169,8 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
   of raising for the whole catalog (`house_sim.compiler.load_authored` raises). `splits.candidate_records`,
   `run.load_specs`, the leaderboard and the viewer use it; the dataset exporter reports such ids as `DUPLICATE`.
 * Verified specs: `splits.verified_specs(verify=False|True, only=..., records=False)`; `verify=True` runs
-  `verify_many` on `DEV_SEEDS` in each spec's own perception mode and writes nothing. The harness
+  `verify_many` on `DEV_SEEDS` in each spec's own perception mode and writes no evidence (a schema-4 check adds a line
+  to the check log). A schema-4 spec counts only with a HARDENED record. The harness
   (`--verify-on-the-fly`), the dataset exporter (`--verify-now`), the leaderboard (`--verify-specs`), the viewer
   (`--verify-spec`) and `--build-test-manifest --verify` all offer the same on-the-fly check, because the evidence
   in `reports/verification.jsonl` is keyed to `house_sim.audit.fingerprint()` and goes stale on any simulation code
@@ -214,8 +216,8 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
   test-run `cache_dir` or `private_dir` inside the repository is refused). Test logs record each step's `command`
   through `run.loggable_command(command, private=True)`: only what reached `env.step`, never the agent's
   `"_"`-prefixed annotations such as an LLM's raw reply.
-* `run.json` adds `authored_conflicts`, `replays_saved`, `actions_hash`, `episode_source`, `verification` (mode, per-spec detail),
-  `prices`, `sim_safe_mode`, `ledger`, `totals`.
+* `run.json` adds `authored_conflicts`, `replays_saved`, `actions_hash`, `episode_source`, `verification` (mode,
+  per-spec detail), `prices`, `sim_safe_mode`, `ledger`, `totals`.
 * `--dry-run` makes no LLM call and writes nothing; with `--verify-on-the-fly` it verifies first and estimates only
   the specs that pass.
 

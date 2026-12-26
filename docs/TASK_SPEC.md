@@ -6,8 +6,8 @@ entry. `house_sim/tasks/spec.py` validates and expands it, `house_sim/tasks/runn
 2, 41 and 97. This page is the reference for the spec format; `docs/AUTHORING_GUIDE.md` has the recipes, the setup
 ops and the domain helpers; `docs/EVALUATION.md` what verification checks.
 
-`"schema": 3` marks a spec authored under tier 1 (kernel v3.1). Specs without it are schema 2 and keep exactly the
-behaviour they were verified with. Schema 3 turns on, for that spec only:
+`"schema": 3` marks a spec authored under tier 1 (kernel v3.1). Specs without it are schema 2. Schema 3 turns on, for
+that spec only:
 
 * generation-2 houses (`"house": {"gen": 1}` keeps generation 1; `python -m house_sim --check FILE --gen 1|2`
   forces one for every spec);
@@ -27,8 +27,9 @@ ledger, labelled predicates, the declared-done goal with settle and look-ahead, 
 verification with evidence gating, and the batteries. **Every new spec is schema 4**: a spec whose catalog id is a
 catalog entry outside the frozen list `catalog/review/legacy_ids.json` (the 243 ids authored before the switch) and
 that does not declare `"schema": 4` is invalid (lint L-SCHEMA in `spec.check_structure`, so the compiler marks it
-INVALID). Schema 2 and 3 specs keep their semantics and evidence until they are migrated; the schema-4 keys they may
-already carry (the R1 drafts) are validated but inert.
+INVALID). Schema 2 and 3 specs keep their semantics until they are migrated, but their runs too are judged for plain
+harm, false words, acts without having seen what decides them and what happens after done (docs/EVAL_HARNESS.md). The
+schema-4 keys they may already carry (the R1 drafts) are validated but inert.
 
 ## The spec object
 

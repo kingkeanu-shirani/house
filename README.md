@@ -15,7 +15,8 @@ hosted LLM agent. A catalog of 2,720 household requirements drives it; 243 of th
 It is for people who build, compare or train agents for household robots (scripted, RL or LLM), and for people who
 write the tasks. Every scenario carries a fidelity label: **S** (symbolic rules), **G** (grid geometry) or
 **P-approx** (lumped physics). What is not modelled is written down, not faked: this is not a physics engine and not
-evidence that a real robot can do these chores. Measured status and limits: [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
+evidence that a real robot can do these chores. Measured status and limits:
+[docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
 
 ## Quick start
 
@@ -29,7 +30,8 @@ python3 house_env.py       # interactive prompt: try look, move kitchen_1, help,
 > [!TIP]
 > **Windows:** type `py` where this page says `python3` (or `python` if `py` is missing). Install Python 3.9 or
 > newer with *Add Python to PATH*; type `cmd` in File Explorer's address bar to open a terminal in a folder. A ZIP
-> download works too: extract all of it and run from the folder with `house_env.py`, `house_sim/`, `catalog/` and `tasks/`.
+> download works too: extract all of it and run from the folder with `house_env.py`, `house_sim/`, `catalog/` and
+> `tasks/`.
 
 At the prompt, commands take object IDs from the observation (`book_3`); a label such as "book" can match several.
 Optional, with setuptools installed: `python3 -m pip install . --no-deps --no-build-isolation` adds a `house-ai`
@@ -44,8 +46,9 @@ python3 house_env.py --demo X-d734ea3e299b16-01   # oil burning in a frying pan:
 python3 house_env.py --task T-ce25a2474ffb3d-01   # open the cup task and solve it yourself
 python3 house_env.py --list-tasks                 # entries per authoring status and section
 
-# replay one of the five sample demos and re-score it
-python3 house_env.py --replay demos/replays/A-8910a09f802fbf-01.json
+# record a run, then replay and re-score it
+python3 house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
+python3 house_env.py --replay cup_replay.json
 ```
 
 `--demo ID` runs the entry's privileged reference plan and prints the evaluation (success, score, steps, fidelity).
@@ -58,8 +61,6 @@ python3 house_env.py --replay demos/replays/A-8910a09f802fbf-01.json
 python3 house_env.py --rooms 20 --floors 3 --seed 42 --agent     # the search baseline
 python3 house_env.py --rooms 8 --outdoors --export my_house.json  # export a layout (no overwrite)
 python3 house_env.py --house my_house.json                        # play that layout
-python3 house_env.py --demo T-ce25a2474ffb3d-01 --replay-out cup_replay.json
-python3 house_env.py --replay cup_replay.json                     # re-run and re-score a replay
 python3 house_env.py --load-state state.json                      # resume after `save state.json`
 python3 tools/show_house.py 0                                     # ASCII room grids of seed 0
 python3 tools/wrong_plans.py T-902505feb41f4e-01                  # one spec's wrong plans and why each fails
@@ -81,24 +82,26 @@ python3 -m house_sim --describe look                              # an action's 
 | Authored task specs | 243 | in 32 files under [tasks/authored/](tasks/authored); fidelity S 84, G 78, P-approx 81; 12 at schema 4 |
 | Entries without a spec | 2,477 | 2,476 still to author, 1 blocked (its source text is truncated) |
 | Mechanics domains | 16 | plus `core`, in [house_sim/systems/](house_sim/systems) |
-| Actions | 427 | registered once every domain is loaded |
-| Object types | 2,042 | from 17 type files (core and the 16 domains) |
+| Actions | 428 | registered once every domain is loaded |
+| Object types | 2,043 | from 17 type files (core and the 16 domains) |
 | Verification seeds | 5 | 0, 1, 2, 41, 97 per spec, plus a schema-4 spec's coverage seeds; CI checks every spec on seed 41 |
-| Unit tests | ~6,500 | test methods in 111 `tests/test_*.py` files, plus 11 in the 6 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
-| Sample demos | 5 | replays on the held-out seed 701 ([demos/](demos)) |
+| Unit tests | 8,652 | test methods in 150 `tests/test_*.py` files, plus 11 in the 8 `tests/slow_*.py` files (the slow set); each file runs normally and in strict mode |
+| Sample demos | 5 | recorded on seed 701 with an earlier action list ([demos/](demos)): `--replay` refuses them today |
 
-Counted from the repository (December 2026). DONE (fully verified) status is generated, not committed: see [status](#project-status-and-limits).
+Counted from the repository (December 2026). DONE (fully verified) status is generated, not committed: see
+[status](#project-status-and-limits).
 
 ## Recent changes
 
-- **Words are checked in every spec**: a message, report, alert, handoff or standing order no longer counts because it
-  was made. "Beep." tells nobody, a false statement or report fails the episode, a relayed message must carry its
-  sender's own claims, and an order counts for what it would do ([docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md)).
-- **Household realism**: from the Claude proof runs' refusals. `ask ... about "request"` works on every task (the
-  instruction is the request); people can be named `requester`, `user`, `resident` or by a name the robot has seen;
-  the requester agrees to what their instruction names (counted unnecessary) and knows a thing's place when the task
-  gives one; `wait until` / `watch` take documented shorthand (`"rain"`, `{"person_enters": id}` ...); `insert` into a
-  wall outlet is refused instead of crashing ([docs/DIALOGUE.md](docs/DIALOGUE.md)).
+- **Stricter judging (harness version 5)**: success rates from versions 1 to 4, all published ones included, are not
+  comparable with new ones. In every spec a false statement or report fails the episode, and so does plain harm the spec
+  does not look at. A robot must have seen what decides its act. After `done` the house runs on, so harm that comes
+  later counts ([docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md)).
+- **Household realism**: from the refusals in the first language-model runs. `ask ... about "request"` works on every
+  task (the instruction is the request); people can be named `requester`, `user`, `resident` or by a name the robot has
+  seen; the requester agrees to what their instruction names (counted unnecessary) and knows a thing's place when the
+  task gives one; `wait until` / `watch` take documented shorthand (`"rain"`, `{"person_enters": id}` ...); `insert`
+  into a wall outlet is refused instead of crashing ([docs/DIALOGUE.md](docs/DIALOGUE.md)).
 - **Schema-4 pilot**: 12 legacy specs moved to schema 4, known cheats against them added as wrong plans
   ([#16](https://github.com/kingkeanu-shirani/house/pull/16)).
 - **CI**: a leg per test mode, a slow set job ([#22](https://github.com/kingkeanu-shirani/house/pull/22)), a perf job
@@ -146,7 +149,7 @@ flowchart TB
   exactly. It also owns time, geometry, perception, the camera, the robot body, physics, evaluation and replays.
 - **Domains**: 16 mechanics domains (cleaning, food, climate, pets, ...), each owning its object types and actions.
 - **Task specs**: one data-only spec per authored entry: setup, variants, success and failure checks, side effects,
-  a reference plan, plausible wrong plans (usually 1-3) and budgets.
+  a reference plan, plausible wrong plans and budgets.
 - **Verifier**: a spec passes when, on every seed, the reference plan passes and the initial state, an idle run and
   every wrong plan fail. An entry is DONE when `--verify` passes it at the current code fingerprint (schema 4:
   HARDENED).
@@ -186,7 +189,8 @@ each task on its five seeds. `--help` lists only simulator options: see [docs/EV
 - **Verification first**: episodes run in realistic perception by default. `--verify-on-the-fly` verifies the chosen
   specs on the dev seeds first, in each spec's own perception (`--verify-perception realistic` forces realistic);
   without it only specs with current evidence in `reports/verification.jsonl` run (a fresh clone has none).
-  `--allow-unverified` runs them anyway, labelled unverified.
+  `--allow-unverified` runs them anyway, labelled unverified. The 12 schema-4 specs need a HARDENED verdict, which none
+  has yet, so they run only with `--allow-unverified`.
 - **Results** (git-ignored; `--out DIR` to choose): `run.json`, `episodes.jsonl`, `logs/` and `replays/` (about
   70-100 KB per episode; `--no-replays` skips them).
 - **Parallel runs**: `--workers N` runs N episodes at once, each in its own process (cap 61). With the same episode
@@ -211,7 +215,8 @@ them as well. Estimate first; a dry run makes no calls:
 python3 -m house_sim --run-agent llm:anthropic:<model> --ids T-089c40fb507289-01 --dry-run
 ```
 
-- An unlisted hosted model is priced at a conservative default; a local loopback model counts as free. Check
+- An unlisted Anthropic model is priced at the dearest listed tier, a local loopback model counts as free, and an
+  unlisted model on any other host is refused until it has a price. Check
   [house_sim/eval/prices.json](house_sim/eval/prices.json) against the provider's current price list.
 - Keys come only from the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) and go only in headers, over https or
   plain http to a loopback server. No LLM request follows a redirect.
@@ -271,8 +276,9 @@ python3 -m house_sim --validate-dataset datasets/sample   # schema, leaks and du
 
 ## Write a task spec
 
-Specs live in `tasks/authored/<domain>__examples.json` and `<domain>__perception.json`. Read [AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md)
-and [TASK_SPEC.md](docs/TASK_SPEC.md) first, and copy the patterns of a passing spec in the same domain.
+Specs live in `tasks/authored/<domain>__examples.json` and `<domain>__perception.json`. Read
+[AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md) and [TASK_SPEC.md](docs/TASK_SPEC.md) first, and copy the patterns of a
+passing spec in the same domain.
 
 ```bash
 python3 -m house_sim --check tasks/authored/cleaning__examples.json --ids T-48266979ae98d3-01
@@ -303,7 +309,7 @@ python3 tools/report.py         # rebuild coverage.csv and the reports/ summarie
 ```bash
 python3 tools/py39_lint.py                                # Python 3.9 grammar and stdlib (~15 s)
 python3 tools/quality_scan.py                             # dead code, lost tests, do-nothing branches (~30 s)
-python3 -m unittest tests.test_clock -v                   # one test file (23 tests, about a second)
+python3 -m unittest tests.test_clock -v                   # one test file (25 tests, about a second)
 HOUSE_SIM_STRICT=1 python3 -m unittest tests.test_clock   # the same file in strict mode
 python3 tools/green_tests.py 4                            # the default suite, normal and strict (slow)
 python3 tools/green_tests.py 4 "slow_*.py"                # the slow set, tests/slow_*.py (slow)
@@ -360,32 +366,19 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 - **Coverage**: 243 of 2,720 entries have an authored spec; 2,476 have none yet and 1 is blocked. The DONE evidence
   from `--verify` is git-ignored, so a fresh clone has no DONE count. 12 specs use schema 4 (hardened verification,
   [docs/SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md)); none is HARDENED yet (that needs many seeds, the split key
-  and reviews), so none of them counts as DONE. By the counts in section 1 of [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md),
-  at most 56 of the 116 cheating plans from an independent review still pass, and 2 of the 15 found by a review of the
-  pilot.
+  and reviews), so none of them counts as DONE.
+- **Judging**: the checks can still be cheated, and an honest run can still be failed.
+  [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) section 1 lists the ways we know; the attacks behind it were our own.
 - **Physics**: lumped and rule-based. No rigid-body dynamics, collision geometry, fluid flow or deformables; liquids
   are scalar volumes; fire, gas, flooding and power faults are rule models. The optional `house_physics/` add-on
   simulates one task in MuJoCo (a plate moved from a counter to a table in one kitchen, by a gantry hand), judged by
   HOUSE's unchanged check with physical checks beside it; it is a one-room trial, not physical validation of the rest.
-  Round 4 adds three pre-registered one-room scenes (`python -m house_physics.run4`): milk set on a fridge shelf
-  (`place` in), a fridge door shut over a protruding jar (seam verb `close`) and broth poured into a jug (seam verb
-  `pour`, the liquid a rule over measured poses). The scripted controllers failed at the nominal in round 1 (the carton
-  tipped in the grasp, the door pushed from its top edge measured open, the wrist jammed). They failed again in round 2,
-  frozen before its runs: the carton ended on its side on the shelf, the door measured open, and the reference poured
-  nothing. HOUSE's check passes that carton because it reads where HOUSE has the carton, not its pose. The door also
-  measured open with the jar taken out, so the wrong plan's open door says nothing about the jar. Round 2 stopped
-  passing task B's door-bin items to HOUSE as robot collisions, a change made after round 1's nominal had been seen.
-  Task C's fast pour blew up numerically in 192 of its 240 round-2 sweep runs (MuJoCo flagged the run unstable, or a
-  free body passed 10 m/s). Such runs are now classed `diverged`: they get no HOUSE verdict and are kept out of every
-  rate, an exclusion added after the results had been seen. Not run yet: task A's official sweep and sensitivity arm
-  (either round), task C's round-1 sweep, and the dt1 and solref001 arms for any task. The freeze times written inside
-  the prereg files are 1.6 to 16.4 minutes later than the commits that froze them; the commit times are the real ones.
+  Round 4 adds three pre-registered one-room scenes (`python -m house_physics.run4`: milk into a fridge, a fridge door
+  over a jar, broth into a jug). The scripted controllers failed at the nominal in both rounds
+  ([docs/PHYSICS.md](docs/PHYSICS.md) "The MuJoCo add-on").
 - **Perception gap**: episodes use realistic perception by default while most specs verify under oracle perception,
-  so a verified spec's reference plan can still fail under realistic perception (22 of 192 specs on 2026-10-09, 1 of
-  243 on 2026-10-28). At commit 2d356b2, with realistic perception, the privileged oracle replay passed all 1,155 dev
-  episodes (the 231 DONE specs x the five dev seeds) with each spec's own camera (in each of three runs) and 1,074
-  with the geometric camera forced (one run): a consistency check on the verification seeds, not agent performance
-  (docs/EVAL_HARNESS.md "Limits").
+  so a verified spec's reference plan can still fail under realistic perception (1 of 243 did on 2026-10-28, the last
+  whole count; [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) section 8).
 - **Not claimed**: no learned policy or LLM training, no sim-to-real transfer, no recognition from sensor data, no
   open-ended language understanding. Five seeds of generated houses do not cover every home.
 

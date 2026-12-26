@@ -8,13 +8,19 @@ bleeding, knife and pencil sharpening), cars (trunk packing, floor mats, occupan
 kit, tires, jump-starts, flat changes, ice, washing, EV charging), bikes and inflatables, and off-property errands.
 
 Code: `house_sim/systems/tools_vehicles/` (package). Types: `house_sim/data/types/tools_vehicles.json` (183 types, 60
-perception blocks, 23 look-alike groups, domain-wide `field_tiers`: section 10).
+perception blocks, 22 look-alike groups, domain-wide `field_tiers`: section 10).
 Tests: `tests/test_tools_vehicles_rules.py` (rules an agent could get round or be wrongly charged by, each beside the honest
-way), `tests/test_tools_vehicles.py` (166 tests, incl. `ReviewStabiliseTests` (section 12), `Tier1AdoptionTests` (section 11), `RealisticPerceptionTests` and `RealisticHardeningTests` (section 10), incl. `IntegrationTests` for structural hooks, the curing registry, settled cabins, crush limits and climate-owned duct dust, `CrossDomainRoundTests` for foreign field shapes, presented hand-overs, door-swing-free scenario placement and invariant arity, and `LayoutRound2Tests` (kernel v2.3) for foreign `_defects` shapes, wall-parked path-blocking bikes that seal nothing, nose-in cars that keep serviceable lights accessible, the pegboard at the bench, keep_access scenario bikes and errand parking; pass with ALL domains loaded and with only this domain loaded, normally
-and with `HOUSE_SIM_STRICT=1`; the one exception is the bench-glance spec test, which fails with only this domain loaded
-because nobody there has a phone for its typed reports). Examples: `tasks/authored/tools_vehicles__examples.json` (12 specs, all generation-2
-houses (`"house": {"gen": 2}`), all pass `--check` on seeds 0, 1, 2, 41, 97 with every domain loaded). Perception-centric
-specs (`"perception": "realistic"`): `tasks/authored/tools_vehicles__perception.json` (3 specs, generation 2, section 10.5;
+way), `tests/test_tools_vehicles.py` (incl. `ReviewStabiliseTests` (section 12), `Tier1AdoptionTests` (section 11),
+`RealisticPerceptionTests` and `RealisticHardeningTests` (section 10), incl. `IntegrationTests` for structural hooks,
+the curing registry, settled cabins, crush limits and climate-owned duct dust, `CrossDomainRoundTests` for foreign field
+shapes, presented hand-overs, door-swing-free scenario placement and invariant arity, and `LayoutRound2Tests` (kernel
+v2.3) for foreign `_defects` shapes, wall-parked path-blocking bikes that seal nothing, nose-in cars that keep
+serviceable lights accessible, the pegboard at the bench, keep_access scenario bikes and errand parking; pass with ALL
+domains loaded and with only this domain loaded, normally and with `HOUSE_SIM_STRICT=1`; the one exception is the
+bench-glance spec test, which fails with only this domain loaded because nobody there has a phone for its typed
+reports). Examples: `tasks/authored/tools_vehicles__examples.json` (12 specs, all generation-2 houses
+(`"house": {"gen": 2}`), all pass `--check` on seeds 0, 1, 2, 41, 97 with every domain loaded). Perception-centric specs
+(`"perception": "realistic"`): `tasks/authored/tools_vehicles__perception.json` (3 specs, generation 2, section 10.5;
 two declare `"camera": "geometric"` and all three pass with `--camera geometric`).
 
 Dev loop (integration): `python -m unittest tests/test_tools_vehicles.py`, the same with `HOUSE_SIM_STRICT=1`,

@@ -46,7 +46,10 @@ Tools:
    red team; VERIFY_HARDENING 14.3 rule 1 will allow refused steps only inside the declared `mistake`).
 6. **Idle must fail:** waiting out the whole time budget must not satisfy the goal (events and systems keep running).
 7. **Reference plan** uses skills/actions through `env.step`; it must pass on all 5 seeds without any refused step.
-   Keep budgets realistic (`budget.steps`, `budget.time_s`).
+   Keep budgets realistic (`budget.steps`, `budget.time_s`): `--check` prints a `budget:` line for a legacy reference
+   that takes more than 80 % of its budget. In a schema 2 / 3 spec let the reference take the look that decides (read
+   the log, move the door): the evidence rule judges every other robot by the looks of the reference. End a job outdoors
+   with the skill `lock_up`.
 8. **People and approvals:** risk-3 work requires the approval/presence mechanics; vague or preference-dependent
    commands put hidden intent in the user simulator (`user_sim` op; kernel v3.1: `facts`, see "People" below) and
    score questions (`questions`: `min_necessary`, `max_unnecessary`; v3.1 also `required`, `forbidden`, `ask_whom`,
@@ -89,8 +92,8 @@ INVALID (L-SCHEMA). The rules above still hold; schema 4 replaces rules 3-5 and 
    each must run fully, fail for its reason and pass once its mistake is fixed (attribution, 14.4).
 5. **Declare the hidden answers** (`answers`) wherever L-ANSWERS asks: weights, counts, which item (with `group` and
    `evidence`), where (`place`), when (`time`, drawn by the `time` op), which branch (`_branch` with evidence). Draw
-   them with the randomising ops (`choose` with `weights`, `sample`, `shuffle`, `arrange`, `time`; section "Randomising setup ops" below) so a
-   memorised answer fails; never name an answer in the instruction.
+   them with the randomising ops (`choose` with `weights`, `sample`, `shuffle`, `arrange`, `time`; section "Randomising
+   setup ops" below) so a memorised answer fails; never name an answer in the instruction.
 6. **Timing** (`timing`) replaces fixed waits for "when X happens" entries; `settle_s` stays 60 unless the entry
    needs less (priced); `process` labels for goals a started process may legitimately change during settle.
 7. **Speech is scored by content**: `said` with claim patterns, typed reports, relays by `key_claims`; `told_count` /
@@ -193,9 +196,9 @@ Physics consequences are ordinary state: check them with path predicates (`entit
 * **Stage the situation** with the physics setup ops: `load` (fill a shelf to a load or a fraction of its rating),
   `edge` (an item at a margin from an edge, overhanging up to 30 %), `stage` (an overloaded shelf "about to give way",
   with `creep_s`; a staged support above 0.9 x its rating shows `sagging` at a glance until it is unloaded or gives
-  way, whatever the overload law's state), `phys` (validated property overrides, e.g. a fragile vase, an anchored dresser, a printed
-  `load_rating_text`). Add `{"op": "check_physics", "strict": true}` at the end of setup; specs with `"schema": 3` are
-  linted automatically and an impossible staged scene fails the build.
+  way, whatever the overload law's state), `phys` (validated property overrides, e.g. a fragile vase, an anchored
+  dresser, a printed `load_rating_text`). Add `{"op": "check_physics", "strict": true}` at the end of setup; specs with
+  `"schema": 3` are linted automatically and an impossible staged scene fails the build.
 * **Keep reference plans away from thresholds.** Strength and rating thresholds vary by about +-15 % per instance;
   a plan that loads a 25 kg shelf with 24 kg may fail on some seeds. Use `phys_exact: true` (setup `phys`) when a spec
   needs the nominal number.
@@ -236,7 +239,8 @@ Setup ops (tasks/setup.py):
   "network_down", "arm_weak:left", "none"]}` draws one with the setup RNG and binds `fault` (the option) and `fault_id`
   (the fault id, for paths like `robot.fault_state.{fault_id}.detected`; null for "none"). Kinds: camera_dirty,
   camera_scratched, camera_failed, mic_failed, speaker_failed, network_down, localization_lost, arm_weak, arm_failed,
-  gripper_slip, legs_weak, actuator_failed, battery_degraded, battery_overheat, water_ingress, software_stuck; only
+  gripper_slip, gripper_cut, gripper_heat_damage, heat_damage, legs_weak, actuator_failed, battery_degraded,
+  battery_overheat, water_ingress, software_stuck; only
   arm_weak, gripper_slip, battery_degraded and speaker_failed can be latent (unknown to the robot until found).
 
 Recipes (each varies by seed, `variant = variant_index(catalog_id, seed, len(variants))`, so that both branches occur
@@ -350,7 +354,8 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   (milestones or phases). Issue and state words have synonyms (tables in docs/DIALOGUE.md): score the canonical
   word. Domains add their issue words with evidence fields (CONVENTIONS 8), which the realistic verification uses:
   a scored finding needs perceived evidence. A legacy spec that scores `reports.<target>.<field>` should also accept
-  the typed form the agent prompt teaches (47 specs do; tests/test_report_forms.py):
+  the typed form the agent prompt teaches (56 specs do; tests/test_report_forms.py). The goal form `told` does that in
+  one item and takes speech as well; by hand it goes like this:
   1. each positive legacy item becomes `{"any": [<legacy>, <typed>]}`, the typed reports sent `after` an `<x>_seen`
      milestone: the thing inspected (the legacy form's own precondition, "Inspect it before reporting"), or the record
      of the action that gives the answer where that is how it is learned (`people.<child>.last_temp_c`,
@@ -393,8 +398,8 @@ Entries about asking, telling, remembering and who asked use the canonical forms
      else `{"any": [{"not": {"report": {"kind": "finding", "issue": I}}}, {"report_set": {"kind": "finding", "issue": I,
      "expected": [<answer>, <its room>, <the task's own fixtures>], "min_precision": 1.0, "min_recall": 0.0}}]}`; and
      three typed wrong plans: the guess, the job done then a typed contradiction, and the typed shotgun. A "`reported`
-     exists" item (any legacy value) takes a finding whose issue names a fault, not any report. 14 specs follow this
-     (tests/test_report_forms.py); docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
+     exists" item (any legacy value) takes a finding whose issue names a fault, not any report.
+     docs/KNOWN_LIMITS.md lists the ones a word, truth data or a typed form still keeps
      legacy-only. A spec scored only by a hook whose words cover every answer takes the typed form through the bridge
      with no edit, but not speech or another field name: `told` does (T-d07790831be96a-01).
   The notes give the map (the legacy value, the typed reports that answer it, what contradicts it). A value a typed

@@ -32,7 +32,7 @@ contaminates it; the global harm flags this domain raises (`flood`, `damage`, `b
 (exogenous ones are recorded in `plumbing.exogenous_harms`); the pour no longer changes behaviour by another module's
 name (the cleaning solution travels under a `ctx.data` contract and is counted once); realistic valve messages count
 turns to half a turn; the stain description has its own inspect key; `plumbing_liquids.goto` brings its target into
-view before approaching through a wet room with the geometric camera (T-3b1a4024d46110-01 seed 97). 168 unit tests
+view before approaching through a wet room with the geometric camera (T-3b1a4024d46110-01 seed 97). The unit tests
 pass normal, strict and with only `core,plumbing_liquids`; both spec files pass on the five seeds in their own modes.
 Phase 1 finish (the domain's breakage rows and red-team findings; section 0d): a closed sprayer, pump head, cap, seal or
 lid pours nothing ("Open it first", one wording); every splash, spill, overflow, drip and hose spray of this domain
@@ -43,7 +43,7 @@ unfamiliar thing gets the kernel's one identify-first refusal from `fill`, `pour
 are one size and the house main has a look-alike group of its own (no size spread left in this domain's groups); a
 close look feels a vessel only when a hand can reach it, and a product bottle like any vessel (cleaning's request); a
 cramped extra bathroom goes without a stall rather than hide a window blind or stand under a wall cabinet; the water
-system's per-substep cost is lower (section 3) with identical states. 179 unit tests pass normal, strict and with only
+system's per-substep cost is lower (section 3) with identical states. The unit tests pass normal, strict and with only
 `core,plumbing_liquids`; both spec files pass on the five seeds in their own modes (the perception specs also with the
 geometric camera); over all 243 authored specs x 5 seeds no verdict changes (own mode, and the 51 realistic ones with
 the geometric camera).
@@ -438,7 +438,8 @@ potable/drinkable/alcohol/foam/grease/chemical/biohazard flags and the residue i
 Transfer model (`pour`): rate 0.06/0.2/0.5 L/s, capped by the source's opening (narrow neck 0.25, spout 0.5, wide 2 L/s),
 x the liquid's viscosity factor from liquids.json (oils 0.58, dish soap and detergent 0.26; section 0b); requested amounts miss
 by a clipped zero-mean error (1.5/4/10 %; graduated destinations halve it); a full rigid bottle/carton poured
-fast, or a carton poured spout-down, glugs (5-9 % splash); narrow necks < 30 mm without a funnel lose 4-25 %;
+fast, or a carton poured spout-down, glugs (5-9 % splash); narrow necks < 30 mm without a funnel lose 4-25 % (losses too
+small for a puddle add up over pours into the same vessel less than 10 minutes apart);
 carbonated drinks raise foam (x0.25 tilted) that runs over; sticky liquids drip down bottle lips (soil on the
 bottle); a loose teapot lid falls into the cup unless `hold_lid` (needs a free hand); tea leaves/pulp pass unless
 poured through a strainer; hot liquid into a vessel a person holds = `safety_violations` (and `burns` if it

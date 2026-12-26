@@ -18,7 +18,7 @@ logged, never parsed.
 ```
 ask(target=<person>, aspect=<aspect>, about=<subject>, detail=?, act=?, options=?[subjects], channel=?, language=?,
     question=?<free text, logged only>)
-ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged byte for byte
+ask(target=<person>, topic=<legacy topic>)            the legacy form; a permission:<act>:<id> topic follows act ok's rules
 ```
 
 * **target** (and every person parameter: report's and speak's `to`, ...) is a person id, or what a household calls
@@ -122,7 +122,7 @@ request subject: `request:<request id>`): `remember(target=<your key>, destinati
 (an ask past `dialogue.LOG_CAP`, 500 records, is refused, `resource`: none is ever dropped) `{"t", "to", "about", "kind"
 (question / help), "aspect", "detail", "act", "matched" (fact id), "route", "topic", "counted" (necessary / unnecessary
 / null), "answered", "otherwise", "clarify", "said", "channel", "comprehended", "key", "question", "reliable"}`. The
-legacy topic path writes exactly what it always wrote (no dialogue_log record), so the 242 verified specs are unchanged.
+legacy topic path writes no dialogue_log record.
 
 ### Necessity
 
@@ -602,7 +602,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | soil | `muddy_paws` | muddy_feet, dirty_paws, mud_on_paws | field muddy_paws |
 | soil | `pet_accident` | urine_spot, pee, peed, pooped, house_soiling, pet_mess, accident | field pet_accident (near) |
 | soil | `linty` | lint, fluff, pet_hair, hairy, covered_in_hair | field soil, field face_soil |
-| function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning | field broken, field fault, field error, field working |
+| function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning, failed_its_test, failed_the_test, failed_their_test, failed_their_tests | field broken, field fault, field error, field working |
 | function | `no_power` | unpowered, off_power, power_out, power_outage | field powered, field power, field tripped |
 | function | `error_code` | error, error_message, fault_code | field error, field error_code, field display |
 | function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |

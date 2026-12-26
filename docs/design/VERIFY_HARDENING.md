@@ -1,14 +1,14 @@
 # Verification hardening
 
-Status: **final design, nothing implemented.** Written 2026-10-20, read-only against the live tree (commit `bc0417b`
-plus that day's working changes) while the adoption round was editing code, so function and line references are to
-that tree and will drift. This document replaces the draft `docs/design/VERIFY_HARDENING_DRAFT.md` (deleted when this
-was written; a copy remains in the session scratchpad, `harden/VERIFY_HARDENING_DRAFT.md`) after an adversarial
-critique of the draft found 21 holes, seven internal contradictions and eight cost concerns
+Status: **a design from before the code.** Most of it is built now: docs/EVALUATION.md and docs/KERNEL_API.md say what
+the code does, docs/KNOWN_LIMITS.md section 7a what is missing. Written 2026-10-20, read-only against the live tree
+(commit `bc0417b` plus that day's working changes) while the adoption round was editing code, so function and line
+references are to that tree and will drift. This document replaces the draft `docs/design/VERIFY_HARDENING_DRAFT.md`
+(deleted when this was written; a copy remains in the session scratchpad, `harden/VERIFY_HARDENING_DRAFT.md`) after an
+adversarial critique of the draft found 21 holes, seven internal contradictions and eight cost concerns
 (`catalog/analysis/verify_hardening_critique.json`); section 3 says how each is closed. The first finalisation saw
 the critique cut off inside hole 15; this revision completes hole 15, adds holes 16-21, completes the partial fixes of
 holes 1-14, and replaces the cost model (section 22).
-Implementation starts after the current adoption round (section 25).
 
 It answers the independent review (session scratchpad `review/out/p1_claims.md`, `p2_conditional.md`,
 `p2_gaming_a.md`, `p2_gaming_b.md`, `p2_gaming_c.md`, `p2_tests_gate.md`), which showed that a spec passing today's

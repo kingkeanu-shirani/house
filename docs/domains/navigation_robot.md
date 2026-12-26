@@ -9,8 +9,9 @@ measuring and leveling, robot self-maintenance (battery, cameras, falls, faults,
 unobtrusive waiting, remote help), elevators, and other household robots (robot vacuum/mop/mower).
 
 Code: `house_sim/systems/navigation_robot/` (package). Types: `house_sim/data/types/navigation_robot.json`.
-Tests: `tests/test_navigation_robot.py` and `tests/test_navigation_robot_hardening.py` (23 tests, section 4f) (233 tests: 24 realistic-perception tests, the 21 kernel v3.0 body tests of
-`TestBodyEnergy`, the 28 tier-1 adoption tests of `TestTier1Adoption` and the phase-1 classes `TestPhase1Stabilise`,
+Tests: `tests/test_navigation_robot.py` and `tests/test_navigation_robot_hardening.py` (section 4f)
+(realistic perception, the kernel v3.0 body in `TestBodyEnergy`, the tier-1 adoption in `TestTier1Adoption`
+and the phase-1 classes `TestPhase1Stabilise`,
 `TestPhase1Finish` and `TestPhase1Closeout` (sections 4c-4e); isolated, strict and all-domain runs, and all
 of them again with the kernel's carry law forced active: tests whose mechanic another domain owns when loaded assert the
 integrated outcome, e.g. the people domain's hearing/light/startle models). `tests/test_navigation_robot_integrity.py`

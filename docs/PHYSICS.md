@@ -29,7 +29,7 @@ from
    recomputed from it unless it sets `rollable` itself, and sets any other derived field it affects: `rigid`,
    `break_mode`, `crushable`),
 3. the `supports.json` rows of its type, ancestors, head noun, category and tags,
-4. its material class (`materials.json`: 129 registry material strings map to 42 classes),
+4. its material class (`materials.json`: the 130 material strings of the type files map to 43 classes),
 5. the global default.
 
 **Per-instance variation.** Strength thresholds and ratings vary deterministically by about +-15 % per instance
@@ -131,8 +131,8 @@ thrown out); liquid soaks through. The cross-layer test is `tests/test_physics_s
 clearing `wrapped` / `packaged` (phase-1 red team: an unwrapped broken glass left no shards and no floor hazard): a
 shattered sharp break shows (`shattered`), gets the sharp floor hazard on a floor, runs the `phys.uncontained` hook
 (info: by, room, mode; a domain answers it with what it scatters for an open break, e.g. safety's shard field) and is
-recorded as a `phys.uncontained` consequence; idempotent (`_pieces_out`). Hooking it up is manipulation's (unwrap)
-and safety's (shards) -- catalog/analysis/phase1/breakages.json.
+recorded as a `phys.uncontained` consequence; idempotent (`_pieces_out`). manipulation (unwrap) and admin_inventory
+(opening a parcel) call it, and safety's hook scatters the shards.
 
 **Stacks.** Each member of a stack is judged against the top of the one below it: its declared `surface_size_m` (a
 kitchen scale's weighing platform, a trivet, a charging pad, an ironing board's top) while it stands upright, else its
@@ -147,9 +147,10 @@ bowl on the scale among them).
 
 * `physics.processes` (system order 48): timed checks (wet-contact rings, staged creep, handle creep) and continuous
   processes (rolling, dripping, leaking, contact heat, freezing and thawing, melting). The state section `physics`
-  appears only once a process exists. `physics.drip_start(w, eid, l_per_h, until_l=None, by=None)` and `phys.liquids.leak_start(...,
-  by=None)` take who started them: with `by="robot"` every portion they deposit is the robot's (a pot it over-watered
-  drains into a puddle as its spill), with `by=None` each portion is judged like any consequence.
+  appears only once a process exists. `physics.drip_start(w, eid, l_per_h, until_l=None, by=None)` and
+  `phys.liquids.leak_start(..., by=None)` take who started them: with `by="robot"` every portion they deposit is the
+  robot's (a pot it over-watered drains into a puddle as its spill), with `by=None` each portion is judged like any
+  consequence.
 * Kernel `thermal` (order 50, every 120 s): Newton relaxation of every entity toward its ambient (parent heat source,
   conducting or insulated parent, else room air or the weather outdoors; what stands on top of a closed unit is in the
   air around it), skipping bodies within 0.05 K of it and
@@ -177,10 +178,11 @@ bowl on the scale among them).
   type data. A holder pools up to `liquids.hold_capacity_l`: its `pool_l` when it has one (a cavity whose
   `capacity_l` is storage, not a vessel's: an opened oven holds about a litre on its floor; `pool_l: 0` holds
   nothing; phase-1 finish, appliances_cooking's request), else `capacity_l`, else top area x `rim_m`. A domain that
-  models a holder's contents itself (outdoor_plants' potting soil) takes what arrives first through
+  models a holder's contents itself can take what arrives first through
   `@hook("phys.liquid_arrives")` `fn(w, eid, liters, liquid, source, by) -> litres taken or None`: pours
   (`pour_in`) and spills, drips and overflows landing in it (the support-chain walk) ask it before pooling the rest
-  (`liquids.arrives`; phase-1 finish, outdoor_plants' request).
+  (`liquids.arrives`). No domain registers it yet, so water spilled into a plant pot pools there and does not wet the
+  potting soil.
 * Wind gates: `environment.free_to_move(state, eid)` (what can move at all) and `environment.cannot_move(rec, v,
   gust)` (the cheap bound before any property lookup) are public (phase-1 finish, outdoor_plants' request: its
   deferred wind copy gates on them); the former private names stay as aliases.
@@ -286,3 +288,23 @@ core motion should set `ctx.data["path"]` so the carry law sees the trip.
 Costs (TIER1_INTEGRATION 3.4): a settle with nothing touched about 0.01 ms, a typical action well under 1 ms, the
 64-consequence worst case a few ms; the kernel thermal system writes temperatures through a field-level journal
 (`World.set_quiet`), which made it several times cheaper than the pre-v3.0 system.
+
+## 11. The MuJoCo add-on (house_physics/)
+
+Optional, and not part of the simulator (needs `mujoco`, Python 3.10+). It simulates one plate moved from a counter to a
+table in one kitchen, by a gantry hand (`python -m house_physics.trial`). HOUSE's unchanged check judges the plate, with
+physical checks beside it. It is a one-room trial, not physical validation of the rest.
+
+Round 4 adds three pre-registered one-room scenes (`python -m house_physics.run4`): milk set on a fridge shelf
+(`place` in), a fridge door shut over a protruding jar (seam verb `close`) and broth poured into a jug (seam verb
+`pour`, the liquid a rule over measured poses). The scripted controllers failed at the nominal in round 1 (the carton
+tipped in the grasp, the door pushed from its top edge measured open, the wrist jammed). They failed again in round 2,
+frozen before its runs: the carton ended on its side on the shelf, the door measured open, and the reference poured
+nothing. HOUSE's check passes that carton because it reads where HOUSE has the carton, not its pose. The door also
+measured open with the jar taken out, so the wrong plan's open door says nothing about the jar. Round 2 stopped
+passing task B's door-bin items to HOUSE as robot collisions, a change made after round 1's nominal had been seen.
+Task C's fast pour blew up numerically in 192 of its 240 round-2 sweep runs (MuJoCo flagged the run unstable, or a
+free body passed 10 m/s). Such runs are now classed `diverged`: they get no HOUSE verdict and are kept out of every
+rate, an exclusion added after the results had been seen. Not run yet: task A's official sweep and sensitivity arm
+(either round), task C's round-1 sweep, and the dt1 and solref001 arms for any task. The freeze times written inside
+the prereg files are 1.6 to 16.4 minutes later than the commits that froze them; the commit times are the real ones.

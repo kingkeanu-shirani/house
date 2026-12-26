@@ -42,18 +42,17 @@ also"), and how this domain now meets the kernel's physics, cameras, body and ti
 | `rain` | `precip_effects` no longer wets foreign or own objects with rain while the law is active (the kernel's `rain_wet`: surfaces fully wet within 120 s, absorbent bodies soak, paper soaked to 0.3 is water-damaged, `phys.wetted`); this domain keeps the ground surfaces (wetness, snow and ice of outdoor floors, walkways and steps: kernel-excluded ground layers), snow on objects (the kernel has no snow), the rain totals that feed soil water, cover pooling, and its drying bookkeeping (`_mark_kernel_wet`: an own-drying item the kernel wetted gets `_wet_mine` / `drying_owner`, anything else outdoors `_wx_wet`). The paper/electronics "ruined" rule runs only for this domain's copy. `@hook("phys.exposed")` keeps plants and the soil-water holders (pots, saucers, pebble and seed trays, beds, compost bins, the pool, the fire pit, planting holes, lawns) out of the kernel's environment law: their rain is this domain's soil-water balance (the kernel would pour it into a pot as free liquid). | yes |
 | `slope` | no copy of the law here (the lawn's per-patch slopes only make a pushed mower slide, a robot fall). The wheelbarrow rests on its legs: `chocked: true` (the kernel's roll rule leaves chocked things); the garden cart rolls on a sloped paved floor as the kernel says. | yes |
 
-Verified with `lawbook.forced` (each law alone and all three together): the 128 unit tests and both spec files (15
+Verified with `lawbook.forced` (each law alone and all three together): the unit tests and both spec files (15
 specs x 5 seeds, own modes, generation 2) pass. Spills: `C.add_spill` (an overflowing saucer, water dripping off a
 rain-soaked thing carried indoors, a saucer tipped by lifting a heavy pot) is the kernel's `physics.spill` by the
 robot (droplets below 5 ml; onto a piece it and the supports under it catch a film; cleaning's spill entity through
 `phys.spill_sink`); a wooden piece keeps this domain's water mark. Pot drainage stays immediate (within the watering
-action): a `drip_start` process would lose the robot's attribution, because the kernel's drip has no `by` and soil
-water is no structural change the settle marks (kernel request). `python tools/physics_audit.py --data` attributes
-two bulk-density notes to this domain, both true: an empty open paper leaf bag (0.25 kg in its filled 0.42 x 0.3 x 0.9 m
-box, 2 kg/m3) and the plastic contractor bag (1 kg/m3); their fill mass is added as they fill. The PHYS-INT request
-"decide gust-driven sliding with outdoor_plants' wind adoption": keep the kernel's sustained-only sliding (its
-calibration against hourly generated weather; this domain's legacy model, which slid things with the full 10 m gust,
-over-predicted), so the two pinned kernel tests stand.
+action): a timed drain (`drip_start(by=)`) would change verified watering outcomes for no correctness gain.
+`python tools/physics_audit.py --data` attributes two bulk-density notes to this domain, both true: an empty open paper
+leaf bag (0.25 kg in its filled 0.42 x 0.3 x 0.9 m box, 2 kg/m3) and the plastic contractor bag (1 kg/m3); their fill
+mass is added as they fill. The PHYS-INT request "decide gust-driven sliding with outdoor_plants' wind adoption": keep
+the kernel's sustained-only sliding (its calibration against hourly generated weather; this domain's legacy model, which
+slid things with the full 10 m gust, over-predicted), so the two pinned kernel tests stand.
 
 **Camera (geometric mode; room mode outputs unchanged).**
 
@@ -1213,7 +1212,7 @@ the ladder to look, report weathered-but-sound boards as broken.
 
 ### J. Snow and ice
 Setup: `surface` (snow_cm, density, ice, material, cured_days), ice melt / rock salt / sand bags,
-pusher/shovel, `household.approved_products`. Success: `snow_cm < 0.5`, `traction >= 0.8`, approved
+pusher/shovel, the household rule `approved_deicers`. Success: `snow_cm < 0.5`, `traction >= 0.8`, approved
 product at the label rate (`deicer_issues` empty), snow piled not blocking the sidewalk/drain
 (`snow_pile_ok`). Wrong: rock salt on new concrete or with pets, over-application, heavy wet snow lifted
 in one scoop (fall), metal blade on pavers.
@@ -1290,12 +1289,11 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
   surface (a schema-4 evaluation recomputes it).
 * Tier 1: only `mow` walks the ground it works (a motion record); raking, edging, aerating, overseeding and spreading
   over an `area` still work it from where the robot stands (their time grows with the area, the walk is not
-  recorded). Pot drainage is immediate within the watering action (no drip process: the kernel's drip has no robot
-  attribution). Under the kernel's wind law a seat cushion never lifts off its chair (the kernel lifts only flat
-  sheets; this domain's copy blows cushions off at an 8 m/s gust, too easily): kernel calibration requested.
-  Irrigation programs, quiet hours and the watering rules read local standard time (clock.hour), like the rest of the
-  house until the clock's `dst` flag is set. The default weather process has no fog, humidity or UV (generator/climate.py);
-  scripted weather keeps those fields.
+  recorded). Pot drainage is immediate within the watering action (no drip process). Under the kernel's wind law a seat
+  cushion never lifts off its chair (the kernel lifts only flat sheets; this domain's copy blows cushions off at an 8
+  m/s gust, too easily): kernel calibration requested. Irrigation programs, quiet hours and the watering rules read
+  local standard time (clock.hour), like the rest of the house until the clock's `dst` flag is set. The default weather
+  process has no fog, humidity or UV (generator/climate.py); scripted weather keeps those fields.
 * Realistic perception: since kernel v2.9 round 5 an unread bag shows its group's glance size (section 5a), not its
   own, so a 1.5 kg seed bag and an 11 kg salt bag look alike at a glance; they still feel different when lifted (mass
   is touch-tier). An instance spawned with its own size (e.g. a small mulch bag) also shows the group size until read. A product's printed `qty` is the remaining amount (labels in this domain double as fill gauges).
