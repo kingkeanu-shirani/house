@@ -10,8 +10,8 @@ age/choking, serving temperature, alcohol, texture, sodium) when food is handed 
 
 Code: `house_sim/systems/food/` (package: `data`, `model`, `physical` (food in the kernel physics layer), `systems`,
 `mixing`, `common`, `actions_knife`, `actions_mix`, `actions_measure`, `hooks`, `perception`, `percept`
-(realistic-perception helpers), `furnish`, `scenarios`, `skills`). Types: `house_sim/data/types/food.json` (365 types,
-13 look-alike groups). Tests: `tests/test_food.py` (175 tests incl. `RealisticPerception`, `RealisticLeaks`, an
+(realistic-perception helpers), `furnish`, `scenarios`, `skills`). Types: `house_sim/data/types/food.json` (366 types,
+11 look-alike groups). Tests: `tests/test_food.py` (incl. `RealisticPerception`, `RealisticLeaks`, an
 `Integration` class, the tier-1 classes `TierOnePhysics`, `TierOneBody`, `TierOneCamera`, `TierOneSweep` and the
 phase-1 class `PhaseOneStabilise` (section 12)) and `tests/test_food_integrity.py` (what an agent could profit from or be
 charged for wrongly, each next to the honest way); green with all 16 domains loaded, with `HOUSE_SIM_STRICT=1` and with

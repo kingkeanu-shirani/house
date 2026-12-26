@@ -8,15 +8,15 @@ and fixtures are operated with: knobs, dials, valves, switches (incl. 3-way), bu
 hold), touchscreens, levers, handles, trigger sprayers and pumps.
 
 Code: `house_sim/systems/mechanisms/` (package). Types: `house_sim/data/types/mechanisms.json` (72 types).
-Tests: `tests/test_mechanisms_rules.py` (one closure, one rule, whatever verb works it; section 2), `tests/test_mechanisms_hardening.py` (verification hardening, section 21) and `tests/test_mechanisms.py` (221 tests, 18 of them for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
-`Tier1BodyAdoptionTests`, `Tier1CameraAdoptionTests`, `Tier1SweepAdoptionTests`, 27 for the stabilisation phase 1 in
-`Phase1StabiliseTests` and `Phase1FinishTests`, sections 18 and 19; pass isolated
-(`HOUSE_SIM_DOMAINS=core,mechanisms`), strict, with all 16 domains loaded, and with the furniture_tip, hang, wind and rain
-laws forced on). Examples: `tasks/authored/mechanisms__examples.json` (12 specs, oracle; A-8910a09f802fbf-01 is schema 3)
-and `tasks/authored/mechanisms__perception.json` (3 realistic-perception specs, section 14); all pass `--check` on seeds
-0, 1, 2, 41, 97 with all domains loaded, in their own mode, under forced realistic perception, with `--camera
-geometric`, and 12 of the 15 on generation-2 houses (section 16). Tier-1 adoption (kernel v3.0 physics, camera and robot
-body; v3.1 sweep): section 16.
+Tests: `tests/test_mechanisms_rules.py` (one closure, one rule, whatever verb works it; section 2),
+`tests/test_mechanisms_hardening.py` (verification hardening, section 21) and `tests/test_mechanisms.py` (`Tier1*`
+classes: the tier-1 adoption; `Phase1StabiliseTests` and `Phase1FinishTests`: sections 18 and 19; they pass isolated
+(`HOUSE_SIM_DOMAINS=core,mechanisms`), strict, with all 16 domains loaded, and with the furniture_tip, hang, wind and
+rain laws forced on). Examples: `tasks/authored/mechanisms__examples.json` (12 specs, oracle; A-8910a09f802fbf-01 is
+schema 3) and `tasks/authored/mechanisms__perception.json` (3 realistic-perception specs, section 14); all pass
+`--check` on seeds 0, 1, 2, 41, 97 with all domains loaded, in their own mode, under forced realistic perception, with
+`--camera geometric`, and 12 of the 15 on generation-2 houses (section 16). Tier-1 adoption (kernel v3.0 physics, camera
+and robot body; v3.1 sweep): section 16.
 
 | Module | Contents |
 |---|---|

@@ -8,9 +8,8 @@ outdoor gas and charcoal grills, cooking timers, oven mitts and hot-item handlin
 
 Code: `house_sim/systems/appliances_cooking/` (package). Types: `house_sim/data/types/appliances_cooking.json` (96 types).
 Tests: `tests/test_appliances_cooking_audit.py` (one per defect of the 5.6 audit, with its honest neighbour) and
-`tests/test_appliances_cooking.py` (190 tests, 32 of them realistic-perception, kernel v2.8 hardening and round-3
-follow-ups, 24 of the tier-1 adoption round (section 10), 9 of the phase-1 stabilisation after the independent review
-(section 11); pass with every other domain loaded, with `HOUSE_SIM_STRICT=1`, isolated
+`tests/test_appliances_cooking.py` (realistic perception, the tier-1 adoption round (section 10) and the phase-1
+stabilisation (section 11) included; they pass with every other domain loaded, with `HOUSE_SIM_STRICT=1`, isolated
 (`HOUSE_SIM_DOMAINS=core,appliances_cooking`, also strict) and with all 19 deferred physics laws forced active, `stack`
 and `rain` included since the kernel's fixes, section 11). Perception specs: `tasks/authored/appliances_cooking__perception.json` (5 realistic-mode
 specs, section 4a; T-22bc2280c7e6be-01 runs with the geometric camera). Examples:

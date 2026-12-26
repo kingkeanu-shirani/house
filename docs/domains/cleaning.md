@@ -10,8 +10,8 @@ local waste-stream rules (trash / recycling / compost / yard waste / hazardous),
 Code: `house_sim/systems/cleaning/` (package: `model`, `state`, `engine`, `surfaces`, `floors`, `dishes`, `waste`,
 `systems`, `perception`, `helpers`, `skills`, `furnish`, `routes`, `history`, `hardening`). Types:
 `house_sim/data/types/cleaning.json` (192 types, 24 perception blocks, 14 look-alike groups, file-level `field_tiers`).
-Tests: `tests/test_cleaning.py` (216 tests, 26 of them realistic perception, 15 for the tier-1 adoption, 16 for the
-2026-10-22 review, section 16, and 7 for the phase-1 finish, section 17; pass with every domain loaded, with `HOUSE_SIM_STRICT=1` and with
+Tests: `tests/test_cleaning.py` (realistic perception, the tier-1 adoption, the 2026-10-22 review (section 16)
+and the phase-1 finish (section 17) included; they pass with every domain loaded, with `HOUSE_SIM_STRICT=1` and with
 `HOUSE_SIM_DOMAINS=core,cleaning`) and `tests/test_cleaning_hardening.py` (phase 2, section 18: the ledger's mess
 kinds, refuse, the drain relation, derived fields, field classes, truth, the look-alike and unfamiliar sweeps' fixes)
 and `tests/test_cleaning_integrity.py` (section 19: ways round the work and false harms, each with its honest neighbour).

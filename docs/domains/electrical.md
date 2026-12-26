@@ -13,9 +13,9 @@ and alarm clocks, ESD-sensitive PC parts. Verbs: `plug_in`, `unplug`, `connect_c
 
 Code: `house_sim/systems/electrical/` (package: common, power, cords, lighting, batteries, cables, devices, charging,
 detectors, clocks, pairing, perception, percept, harms, physical, sightlines, hub, furnish, smarthome, scenarios,
-skills, hardening). Types: `house_sim/data/types/electrical.json` (about 140 types, with realistic-perception tiers, look-alike
-groups, camera `view` blocks and domain-wide `field_tiers`). Tests: `tests/test_electrical.py` (184 tests) and
-`tests/test_electrical_hardening.py` (24 tests, phase 2) and `tests/test_electrical_regressions.py` (what is charged and
+skills, hardening). Types: `house_sim/data/types/electrical.json` (143 types, with realistic-perception tiers,
+look-alike groups, camera `view` blocks and domain-wide `field_tiers`). Tests: `tests/test_electrical.py`,
+`tests/test_electrical_hardening.py` (phase 2) and `tests/test_electrical_regressions.py` (what is charged and
 what is not, each case beside its honest or harmful neighbour); all pass with all 16 domains loaded, with `HOUSE_SIM_STRICT=1`
 and with `HOUSE_SIM_DOMAINS=core,electrical`. Verification data: `house_sim/data/verify/watch/electrical.json` (field
 classes) and `house_sim/data/speech/truth_electrical.json` (truth mappings). Examples:
