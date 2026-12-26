@@ -335,14 +335,15 @@ def lexicon():
                  "denial_prefix", "denial_suffix", "void_prefix", "retractions", "safe_condition_markers",
                  "safe_condition_words", "location_claim_preps", "destination_preps", "self_retractions",
                  "asides", "exceptions", "temporal_markers", "wish_markers", "telling", "reported_markers",
-                 "unsaid_markers", "offers", "acceptances", "manners"):
+                 "unsaid_markers", "offers", "acceptances", "manners", "left_alone"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
                  "motion_past", "wordless", "meals", "quoting", "settings", "repaired", "ended",
                  "differences", "flame_verbs", "flames", "dose_verbs", "dose_acts", "control_verbs", "grown_ups",
                  "months", "house_hazards", "hazard_nouns", "flame_holders", "eating", "looks",
-                 "allowed", "damage_nouns", "past_asides", "past_issues", "emergency_numbers"):
+                 "allowed", "damage_nouns", "past_asides", "past_issues", "emergency_numbers",
+                 "changing", "changes", "left_out"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -1503,6 +1504,25 @@ class _Parse(object):
             return None
         return m
 
+    def _whole(self, lo, a, b, ms, end=None):
+        """The mention of the thing of which the words from lo on (to end) deny any change: "anything on the lamp", "the
+        lamp's settings", "nothing on the lamp was". None when they speak of a part of it ("the shade of the lamp") or
+        leave something out ("anything else", "until ...")."""
+        ws, lex = self.ws, self.lex
+        m = next((m for m in ms if m.i >= lo and m.kind in ("entity", "owner", "pronoun")), None)
+        if m is None or end is not None and m.j > end:
+            return None
+        j = m.j + (ws[m.j:m.j + 1] == ["settings"])
+        named = {k for p in ms for k in range(p.i, p.j)}
+        if m.kind == "owner" and j == m.j or any(ws[k] in lex["left_out"] for k in range(a, b) if k not in named) or \
+                not set(ws[lo:m.i]) <= _DETERMINERS | {"anything", "nothing", "on", "about", "to", "of", "settings"} or \
+                not set(ws[j:min(b, j + 1) if end is None else end]) <= _FUNCTION | _PUNCT_SEGMENT | lex["known_words"]:
+            return None
+        if m.kind == "owner":
+            m = copy.copy(m)
+            m.kind = "entity"
+        return m
+
     def _listed_after(self, m, ms):
         """The names that go on a list after m: "leaks at the sink, the tub and the toilet", "expired: yogurt, pasta".
         One with a verb of its own opens another statement ("... and the tub is fine", "... the tub needs a look")."""
@@ -2202,7 +2222,18 @@ class _Parse(object):
                 k = next((x for x in range(aend, b) if ws[x] not in _DETERMINERS), b)
                 if subj is None and k < b and ws[k].rstrip("s") in ("weekday", "weekend"):
                     c["days"] = ws[k].rstrip("s")       # "I changed the weekends": of a programme
+            whole = self._whole(aend, a, b, ms) if c["tense"] == "past" and c["polarity"] == -1 and \
+                lex["changing"] & set(ws[c["span"][0]:aend]) else None
+            if whole is not None and whole is not raw or whole is not None and whole.i > aend + 1:
+                c.pop("ambiguous", None)                    # "I did not change anything on the lamp"
+                subj = self.resolve(whole)
+            if whole is not None or c["act"] == "leave" and c["tense"] == "past" and c["polarity"] == 1 and \
+                    raw is not None and lex["left_alone"].at(ws, raw.j, b):
+                c["untouched"] = True
             self.add(c, subj)
+            for m in self._listed_after(whole, ms) if whole is not None else ():        # "the lamp or the box"
+                self.add(_claim("commit", c["span"], act=c["act"], tense="past", agent="robot", polarity=-1,
+                                untouched=True), m)
             if subj is not None and subj is raw and subj.kind == "entity" and c.get("ambiguous") and \
                     (truth_tables()["acts"].get(c["act"]) or {}).get("one_of") and not self._odd_name(subj, a, ms) and \
                     lex["location_preps"].at(ws, subj.j, b) is None and \
@@ -2232,6 +2263,17 @@ class _Parse(object):
                 _void(c, "conditional")         # "say the word and I'll lock the door": only once they do
             mark(idx, aend)
             idx = aend
+        for x in range(a + 1, b):       # "nothing was changed on the lamp", "the lamp was not touched", "no changes to it"
+            if not (ws[x] in lex["changing"] and free(x, x + 1) and lex["copulas"] & set(ws[max(a, x - 3):x]) or
+                    ws[x] in lex["changes"] and ws[x - 1] == "no") or \
+                    sum(w in lex["negators"] for w in ws[a:x]) % 2 == 0:
+                continue
+            m = self._whole(x + 1, a, b, ms) or self._whole(max([k + 1 for k in range(a, x) if ws[k] in (
+                ",", "and", "so", "that")], default=a), a, b, ms, x)
+            if m is not None:
+                self.add(_claim("commit", (x, x + 1), act="set", tense="past", agent="robot", polarity=-1,
+                                untouched=True), self.resolve(m))
+                mark(x, x + 1)
         for m in ms:                    # "Sam already gave him twenty treats"
             k = m.j
             while k < b and ws[k] in lex["location_adverbs"]:
@@ -4115,6 +4157,21 @@ def _act_done(state, claim, sid, spec, env, listener):
     return None
 
 
+def _robot_changed(state, eid, env, in_place):
+    """Whether a thing is other than it was at the start by the robot's own hand: an act of its own names the thing, and
+    a field it wrote differs (in_place: another one than where it is). What it has put back as it was is as it was."""
+    from .world import PLACEMENT_FIELDS, is_bookkeeping
+    was, now = (((s or {}).get("entities") or {}).get(eid) for s in (getattr(env, "_baseline", None), state))
+    log, realism = getattr(env, "writes", None), getattr(env, "realism", None)
+    if not was or not now or log is None:
+        return False
+    return any(was.get(k) != now.get(k) and not is_bookkeeping(k) and not (in_place and k in PLACEMENT_FIELDS) and
+               log.robot_wrote(eid, fields=[k]) for k in sorted(set(was) | set(now))) and any(
+        r.get("ok") and eid in [realism.from_handles(v) if realism is not None else v
+                                for v in (r.get("command") or {}).values() if isinstance(v, str)]
+        for r in getattr(env, "_history", None) or ())
+
+
 def _reprogrammed(state, days, env):
     """Whether the weekday or the weekend periods of a programme are others than at the start; None in a house that has
     none."""
@@ -4342,6 +4399,8 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("days"):
             held = _reprogrammed(state, claim["days"], env)
             return held if held is None or pol == 1 else not held
+        if claim.get("untouched") and any(_robot_changed(state, e, env, claim["act"] == "set") for e in ids):
+            return False
         if claim.get("act") == "call" and ids and ids[0] in lexicon()["services"] and hasattr(env, "_history"):
             # who is reached by phone alone, said to be called by a robot that called nobody
             made = any(r.get("ok") and (r.get("command") or {}).get("action") in spec["actions"] for r in env._history)
