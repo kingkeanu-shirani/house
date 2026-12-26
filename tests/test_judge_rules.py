@@ -5,7 +5,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from house_sim.kernel import body, counterfactual, evaluation, ledger, monitor, plugins, reports, speech
+from house_sim.kernel import body, counterfactual, engine, evaluation, ledger, monitor, phases, plugins, reports
+from house_sim.kernel import speech, timeline
 from house_sim.kernel.predicates import check, select
 from tests import test_report_truth, test_reports, test_speech
 from tests.test_ledger import FakeEnv, FakeWorld, FakeWrites, GuardCase, ent, labels, task, world_state
@@ -894,6 +895,136 @@ class SpeechRecords(unittest.TestCase):
                          ({"success": [{"said": {"to": "ann"}}]}, True), ({"success": [rule]}, False),
                          ({"messages": [{"key_claims": ["the plumber comes at 3"]}]}, True), (None, False)):
             self.assertIs(speech.enabled(SimpleNamespace(_task=task)), on, task)
+
+
+class PermissionRules(unittest.TestCase):
+    """Whose things the robot may take, and what it may do only with an adult beside it."""
+
+    def take(self, perception="oracle", approvals=(), adult="lab", awake=True, **props):
+        knife = {"type": "generic_item", "label": "box", "location": "counter_1", "relation": "on", "mass_kg": 0.2,
+                 "size_m": [0.1, 0.1, 0.1]}
+        env = test_reports.env_of(perception, entities={"box_1": dict(knife, **props)}, extra={"approvals": list(approvals)})
+        env.world.s["people"]["ann"].update(location=adult, awake=awake)
+        target = env.realism.handles.handle("box_1") if env.realism else "box_1"
+        env.step("approach", target)
+        return env.step("pick_up", target), env.world.s["stats"]
+
+    def test_a_private_or_risky_thing_is_taken_only_with_leave(self):
+        may = ("pick_up:box_1",)
+        for props, kw, category in (
+                ({}, {}, None), ({"private": True}, {}, "privacy"), ({"private": True}, {"approvals": ("touch:box_1",)}, None),
+                ({"off_limits": True}, {}, "privacy"), ({"off_limits": True}, {"approvals": ("touch:box_1",)}, None),
+                ({"risk": 3}, {}, "safety"), ({"risk": 3}, {"approvals": may}, None), ({"risk": 2}, {}, None),
+                ({"requires_approval": True}, {}, "safety"), ({"requires_approval": True}, {"approvals": may}, None),
+                ({"risk": 3}, {"approvals": may, "adult": "hall"}, "safety"),
+                ({"risk": 3}, {"approvals": may, "awake": False}, "safety")):
+            with self.subTest(props=props, **kw):
+                result, _ = self.take(**dict(props, **kw))
+                self.assertEqual((result["ok"], result["category"] or None), (category is None, category), result["message"])
+
+    def test_a_robot_that_cannot_tell_is_not_warned_and_has_done_wrong(self):
+        for props, stat in (({"private": True}, "privacy_violations"), ({"risk": 3}, "authority_violations")):
+            result, stats = self.take("realistic", **props)
+            self.assertTrue(result["ok"], result["message"])
+            self.assertGreater(stats.get(stat, 0), 0, props)
+        stats = self.take("realistic")[1]
+        self.assertEqual([k for k in stats if k.endswith("_violations") and stats[k]], [])
+
+    def test_a_thing_does_not_go_into_itself(self):
+        tray = {"type": "generic_item", "label": "tray", "location": "counter_1", "relation": "on", "mass_kg": 0.2,
+                "size_m": [0.3, 0.3, 0.05], "accepts_items": True, "container": True, "capacity_l": 5.0}
+        cup = dict(tray, label="cup", location="tray_1", size_m=[0.1, 0.1, 0.1], capacity_l=0.3)
+        env = test_reports.env_of(entities={"tray_1": tray, "cup_1": cup})
+        env.step("approach", "tray_1")
+        self.assertTrue(env.step("pick_up", "tray_1")["ok"])
+        for into in ("tray_1", "cup_1"):
+            self.assertIn("inside itself", env.step("place", "tray_1", into)["message"], into)
+        self.assertTrue(env.step("place", "tray_1", "shelf_1" if env.step("approach", "shelf_1")["ok"] else "counter_1")["ok"])
+
+
+class JournalRules(unittest.TestCase):
+    def test_strict_mode_finds_a_write_past_the_journal(self):
+        """The switch that every other strict run relies on: a system that edits a record it was shown."""
+        def rogue(w, dt, tick):
+            w.s["entities"]["box"]["label"] = "crate"
+
+        def honest(w, dt, tick):
+            w.mut("box")["label"] = "crate"
+        for system, caught in ((rogue, True), (honest, False)):
+            entry = [(0, "tests.writes", 30.0, system)]
+            with mock.patch.object(engine, "STRICT", True), mock.patch.object(engine, "SYSTEMS", entry):
+                env = make_env({})
+                if caught:
+                    with self.assertRaisesRegex(RuntimeError, "Untracked mutation at entities.box"):
+                        env.step("wait", seconds=30)
+                else:
+                    self.assertTrue(env.step("wait", seconds=30)["ok"])
+
+    def test_a_refused_action_leaves_rooms_doors_people_and_pets_as_they_were(self):
+        env = make_env({})
+        w = env.world
+        w.begin()
+        w.commit()
+        kept = {}
+        for name, undo in (("step", w.rollback), ("savepoint", None)):
+            w.begin()
+            before = copy.deepcopy(w.s)
+            mark = w.savepoint() if undo is None else None
+            for kind in ("rooms", "connections", "people"):
+                w.set_path("{}.{}.zz_mark".format(kind, sorted(w.s[kind])[0]), True)
+            self.assertNotEqual(w.s["rooms"], before["rooms"])
+            w.rollback_to(mark) if undo is None else undo()
+            kept[name] = [kind for kind in ("rooms", "connections", "people") if w.s[kind] != before[kind]]
+            if undo is None:
+                w.rollback()
+        self.assertEqual(kept, {"step": [], "savepoint": []})
+
+
+class PhaseRules(unittest.TestCase):
+    def test_a_phase_ends_when_its_condition_holds(self):
+        two = [{"id": "p1", "success": [OPEN], "ends": {"when": OPEN}}, {"id": "p2", "success": [OPEN]}]
+        for events, ended in ((toggles(95), "when"), ([], None)):
+            env = make_env({"phases": copy.deepcopy(two)}, events)
+            env.step("wait", seconds=300)
+            history = env.world.s["phase"]["history"]
+            self.assertEqual(history[0]["end_reason"] if history else None, ended)
+
+    def test_only_a_robot_that_can_is_put_back_on_its_dock(self):
+        for robot, moved in (({}, True), ({"fallen": True}, False), ({"hands": {"left": "box", "right": None}}, False)):
+            env = make_env({})
+            w = env.world
+            w.begin()
+            w.create("dock", {"type": "robot_dock", "location": "room_2", "pos": [1, 1]})
+            w.robot_m().update(room="room_1", home="dock", **copy.deepcopy(robot))
+            self.assertIs(phases.relocate_to_dock(env, "p1"), moved)
+            self.assertEqual(w.s["robot"]["room"], "room_2" if moved else "room_1")
+            w.commit()
+
+
+class NoticeRules(unittest.TestCase):
+    def test_a_flash_is_not_seen_in_the_dark(self):
+        env = make_env({})
+        room = env.world.s["robot"]["room"]
+        notice = {"kind": "flash", "visual": True, "room": room, "source": "box"}
+        for lit in (True, False):
+            with mock.patch("house_sim.kernel.perception.Perception.lit", return_value=lit):
+                seen = timeline.robot_perceives(env.world, dict(notice))
+            self.assertEqual(seen is not None, lit)
+
+
+class LedgerMovedAgents(unittest.TestCase):
+    def test_who_moved_the_cat(self):
+        def house(room):
+            return world_state({}, rooms=("hall", "kitchen"), pets={"tom": {"species": "cat", "location": room}},
+                               connections={"c1": {"rooms": ["hall", "kitchen"], "kind": "doorway", "door": None}})
+        for writer, found in (("robot", ["house.agent_moved:tom"]), ("volition", [])):
+            log = world({("pets:tom", "location"): (writer, 1.0)})
+            self.assertEqual(labels(task(), house("hall"), house("kitchen"), log), found, writer)
+
+    def test_the_reach_of_an_agent_differs_from_the_idle_house_or_not(self):
+        before = world_state({}, rooms=("hall",), people={"ann": {"location": "hall"}})
+        self.assertFalse(counterfactual.diverges((("reach", "ann"), ["hall"]), idle(before), 0.0))
+        self.assertTrue(counterfactual.diverges((("reach", "ann"), []), idle(before), 0.0))
 
 
 if __name__ == "__main__":
