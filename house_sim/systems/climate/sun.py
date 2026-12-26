@@ -453,7 +453,7 @@ def windows_of(state, rid):
             rec = ents[eid]
             if rec.get("category") == "window" and rec.get("location") in state["rooms"]:
                 rooms.setdefault(rec["location"], []).append(eid)
-        if len(_WINDOWS) > 32:
+        if len(_WINDOWS) > 8:               # (each entry keeps a whole entity table alive)
             _WINDOWS.clear()
         hit = _WINDOWS[id(ents)] = (key, ents, rooms, {})
     return hit[2].get(rid, []), hit[3]
@@ -466,7 +466,7 @@ def _casters(state, rid):
     key = (id(ents), len(ents), state.get("steps"), state.get("time_s"), rid)
     hit = _CASTERS.get(key)
     if hit is None or hit[0] is not ents:
-        if len(_CASTERS) > 64:
+        if len(_CASTERS) > 16:              # (the same)
             _CASTERS.clear()
         hit = _CASTERS[key] = (ents, shade_casters(state, rid))
     return hit[1]
