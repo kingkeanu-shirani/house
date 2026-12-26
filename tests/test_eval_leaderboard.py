@@ -1073,8 +1073,9 @@ class HarnessVerificationTests(_HarnessCase):
         longer = self.harness_run("h_cap6", agent="random", seeds=(0,), caps={"max_steps": 6}, options=options)
         record = read_records(capped)[0]
         self.assertEqual(record["end_reason"], "step_budget")
-        long_steps = json.loads((longer / read_records(longer)[0]["log"]).read_text(encoding="utf-8"))["steps"]
-        edit_json(capped / record["log"], lambda log: log.update(steps=long_steps))
+        # the steps with the nonce they were made under: under another one a handle may name nothing (replay diverged)
+        long_log = json.loads((longer / read_records(longer)[0]["log"]).read_text(encoding="utf-8"))
+        edit_json(capped / record["log"], lambda log: log.update({k: long_log[k] for k in ("steps", "episode_nonce")}))
         result = self.verify(capped)
         self.assertFalse(result["passed"])
         self.assertEqual(result["rejected"][0]["reason"], "protocol violation")

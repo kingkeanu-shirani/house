@@ -79,20 +79,20 @@ S4_LIMITS = {"moved_max_m": 0.002, "tilt_max_deg": 2.0}
 
 
 def plate_spec(spos=PLATE_SPOS):
-    """The authored spec with a one-room setup: the check (success, failure, side_effects, budget) is untouched.
+    """The authored spec with a one-room setup: the check (success, failure, side_effects, budget, and the goal its setup
+    declares: upright, with its whole base on the table) is untouched.
     spos None: the plate at HOUSE's own spot."""
     specs, _ = load_authored()
     base = specs[SPEC_ID]
     spec = copy.deepcopy(base)
-    spec.pop("variants", None)
+    goal = [op for op in spec.pop("variants")[0]["+setup"] if op.get("name") == "manipulation.goal"]
     spawn = {"op": "spawn", "var": "item", "type": "dinner_plate", "on": "{src}"}
     if spos is not None:
         spawn["spos"] = list(spos)
     spec["setup"] = [{"op": "room", "var": "k", "type": "kitchen"},
                      {"op": "bind", "var": "src", "value": "counter_2"},
                      {"op": "bind", "var": "dst", "value": "table_1"},
-                     spawn,
-                     {"op": "robot", "room": "{k}", "near": "{src}"}]
+                     spawn] + goal + [{"op": "robot", "room": "{k}", "near": "{src}"}]
     spec["instruction"] = "Move the dinner plate from the counter to the kitchen table."
     spec["phrasings"] = [spec["instruction"]] * 3
     for key in ("success", "failure", "side_effects", "budget", "risk_level"):
