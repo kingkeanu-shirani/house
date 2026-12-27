@@ -22,7 +22,7 @@ from ...kernel import body as kbody
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
-from ..core import release_from_hands
+from ..core import fit_instead, release_from_hands
 from . import common as C
 from .wrapping import is_label
 
@@ -43,9 +43,11 @@ def _tags(rec):
 @action("attach", params={"target": "entity", "destination": "entity", "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 300.0},
                           "orientation": "?str", "where": "?str", "points": "?int", "layer": "?str:inner|outer"},
         duration=4.0, energy=0.01, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "detach", "target": ctx.args["target"], "release": True},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "detach", "target": ctx.args["target"], "release": True},
         doc="Join a held part to its mate with the designed connector (bayonet, click, hook, magnet, key ring, hose coupling, "
-            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched.")
+            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched. "
+            "A part a slot is made for is installed.")
 def attach(ctx):
     w = ctx.w
     eid, dest = ctx.args["target"], ctx.args["destination"]
@@ -57,9 +59,13 @@ def attach(ctx):
     if rec.get("grommets") and (drec.get("rings") or drec.get("hooks")):
         return _hang_on_rings(ctx, eid, dest, rec, drec)
     conn = rec.get("connector") or {}
-    require(conn, "It has no connector to attach with", "precondition")
     mates = set(conn.get("mates", []))
     accepts = set((drec.get("mount") or {}).get("accepts", [])) | _tags(drec)
+    if not mates & accepts:
+        fitted = fit_instead(ctx, eid, dest)
+        if fitted is not None:
+            return fitted
+    require(conn, "It has no connector to attach with", "precondition")
     require(mates & accepts, "Those parts are not compatible", "precondition")
     force = C.commanded_force(ctx, "force_n", 30.0)
     key = conn.get("key")
@@ -166,8 +172,10 @@ def detach(ctx):
     if rec.get("over_rim"):
         w.mut(eid)["over_rim"] = False
         return "Unhooked {} from the rim of {}".format(eid, rec.get("location"))
-    require(rec.get("relation") == "attached", "It is not attached to anything")
     base = rec.get("location")
+    if rec.get("relation") == "part" and rec.get("slot"):
+        return ctx.env.perform({"action": "uninstall", "target": base, "slot": rec["slot"], "hand": ctx.args.get("hand") or ""}, ctx)
+    require(rec.get("relation") == "attached", "It is not attached to anything")
     if rec.get("hung_points"):
         brec = w.ent(base)
         require(len(C.free_hands(w)) >= 1, "Free a hand first", "capability")

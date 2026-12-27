@@ -38,7 +38,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
 from ...kernel.plugins import hook, system
-from ..core import check_discard, place_item, release_from_hands, shelf_index, support_failed, take_hold
+from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
 from .handling import after_placement, edge_margin, require_unoccupied
 from .motion import LEVEL, turned
@@ -660,7 +660,8 @@ def _prop_seen(w, prop, target, holds):
 @action("insert", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str", "angle_deg": "?number",
                           "force_n": {"type": "number", "default": 20.0, "min": 0.0, "max": 300.0}, "shelf": "?int"},
         duration=4.0, energy=0.01, category="physical",
-        inverse=lambda ctx, before: {"action": "extract", "target": ctx.args["target"], "method": "release"},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "extract", "target": ctx.args["target"], "method": "release"},
         doc="Insert a held object into a receptacle with fit, keying and seating: a knife into a block slot, a toothbrush into its holder, "
             "a book into a shelf row, a letter into an envelope, a dumbbell into its saddle, a RAM stick (orientation must match the notch, "
             "force to latch) or an M.2 drive (angle_deg ~30). Wrong keying jams; excessive force cracks; too little leaves it half-seated. "
@@ -675,8 +676,12 @@ def insert(ctx):
     if drec.get("prop_need"):
         return _prop(ctx, eid, dest, drec, rec)
     force = C.commanded_force(ctx, "force_n", 20.0)
-    name, info = _receptacle(w, dest, ctx.args.get("slot"), rec)
+    named = ctx.args.get("slot")
+    name, info = (None, None) if named in (drec.get("slots") or {}) else _receptacle(w, dest, named, rec)
     if info is None:
+        fitted = fit_instead(ctx, eid, dest, named)
+        if fitted is not None:
+            return fitted
         return _insert_into_row_or_container(ctx, eid, dest, drec, rec, force)
     require(not info.get("item"), "That slot is already occupied")
     require(_slot_accepts(info, rec), "It does not belong in that slot", "precondition")

@@ -384,6 +384,16 @@ def add_soil(w, eid, kind, amount):
     return soil[kind]
 
 
+def label_sticks(rec):
+    """Whether a paper or tape label stays on a thing (one rule for every command that puts one on): a clean, dry
+    surface that is not frozen, or fresh dry wrapping over whatever is underneath."""
+    soil = rec.get("soil") if isinstance(rec.get("soil"), dict) else {}
+    wrap = rec.get("wrapped") if isinstance(rec.get("wrapped"), dict) else {}
+    dirty = sum(float(soil.get(k) or 0.0) for k in ("grease", "dust", "sticky", "food"))
+    return float(rec.get("wetness") or 0.0) < 0.05 and float(rec.get("temperature_c", 21.0)) >= 0.0 and \
+        (dirty < 0.1 or float(wrap.get("coverage") or 0.0) >= 0.95)
+
+
 def mess_parcel(state, eid):
     """(kind, amount, origin) of an entity that is itself a mess parcel (VERIFY_HARDENING 6.5): the kernel registry's
     answer when it has one (plugins.mess_entity), else the record's own mess_kind / mess_amount, else a waste item
@@ -795,6 +805,10 @@ def inspect(ctx):
         details = ctx.perceived(target, details, "inspect")
         if where == "label" and "label_text" not in details:
             details["note"] = "read shows what is printed on it"
+        elif "label_text" not in details and "label_text" in readable_keys and printed_value(record.get("label_text")) and \
+                not ctx.unresolved(target):
+            # (an unresolved look-alike's label is not mentioned: whether it has one could tell which it is)
+            details.setdefault("note", "it carries a label: read shows what it says")
     printed = [key for key in LEGIBLE if printed_value(record.get(key))]
     if printed and all(details.get(key) == record[key] for key in printed):
         w.sec("facts").setdefault("read", {})[target] = state["time_s"]     # it showed all the print there is
@@ -1286,6 +1300,7 @@ def pick_up(ctx):
     record = ctx.obj(target, touch=True, grasp=True)
     require(not ctx.holding(target), "Already holding it")
     require(record.get("portable"), "It is fixed in place or too large to lift")
+    require(record.get("relation") != "part" or not record.get("slot"), "It is fitted in a slot; uninstall it from there")
     require(record.get("relation") not in ("attached", "part"), "Detach it first")
     pid = require_offered(ctx, target)
     # TIER1_INTEGRATION 1.5: phys.forces.lift_plan says how it would be lifted (it never raises), the grasp planner
@@ -1429,6 +1444,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
         if relation == "hung":
             slots = int(parent.get("hang_slots", 0))
             require(slots > 0, "Nothing to hang it on there")
+            require(not geometry.shuts_in(parent, relation), "Open it first")
             used = sum(1 for c in w.children(dest) if state["entities"][c].get("relation") == "hung")
             require(used < slots, "No free hook or hanger space")
             require(not record.get("needs_hanger") or record.get("on_hanger"), "Put it on a hanger first")
@@ -1491,7 +1507,11 @@ def place(ctx):
         outcomes.consequences(ctx, out, target)
         if out["status"] == "drop":
             return "{} fell as it was set down".format(target)
-    return "Placed {} {} {}".format(target, w.ent(target).get("relation", "on"), dest)
+    said = "Placed {} {} {}".format(target, w.ent(target).get("relation", "on"), dest)
+    slot = slot_for(w.s["entities"].get(dest) or {}, w.ent(target)) if not ctx.unresolved(target) else None
+    if slot and not ctx.unresolved(dest) and not w.ent(dest)["slots"][slot].get("item"):
+        said += "; it lies there loose (install fits it in the slot '{}')".format(slot)
+    return said
 
 
 @action("hand_over", params={"target": "entity", "destination": "person"}, duration=3.0, category="physical",
@@ -1608,6 +1628,24 @@ def _accepts(slot, part):
     accepts = slot.get("accepts", [])
     kind = part.get("part_type")
     return kind in accepts or bool(set(part.get("tags", [])) & set(accepts))
+
+
+def slot_for(record, part):
+    """The slot of `record` that takes `part`, an empty one first, or None: the command that fits it is install."""
+    slots = record.get("slots") or {}
+    return min((s for s in slots if _accepts(slots[s], part)), key=lambda s: (bool(slots[s].get("item")), s), default=None)
+
+
+def fit_instead(ctx, part_id, device_id, slot=None):
+    """Attaching or inserting a part where the thing has a slot made for it is install, with install's rules and its
+    record. None when there is no such slot (or the only one is taken and the thing also holds loose items)."""
+    device = ctx.w.ent(device_id)
+    slots = device.get("slots") or {}
+    slot = slot if slot in slots else slot_for(device, ctx.w.ent(part_id))
+    if slot is None or slots[slot].get("item") and device.get("container"):
+        return None
+    ctx.data["slot"] = slot
+    return ctx.env.perform({"action": "install", "target": part_id, "destination": device_id, "slot": slot}, ctx)
 
 
 def _slot_access(ctx, device_id, record, slot_info):

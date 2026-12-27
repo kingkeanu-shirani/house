@@ -27,8 +27,8 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as kliquids
-from ...kernel.plugins import hook
-from ..core import add_soil, is_waste_container, release_from_hands
+from ...kernel.plugins import after, hook
+from ..core import add_soil, is_waste_container, label_sticks, release_from_hands
 from . import common as C
 from .records import uncovered, unwrapped
 
@@ -632,13 +632,10 @@ def apply_label(ctx):
         if "uses" in trec:
             require(C.num(trec["uses"]) >= 1, "No labels left on the sheet", "resource")
             w.mut(tool)["uses"] = int(C.num(trec["uses"])) - 1
-    soil = rec.get("soil") if isinstance(rec.get("soil"), dict) else {}
-    dirty = C.num(soil.get("grease")) + C.num(soil.get("dust")) + C.num(soil.get("sticky")) + C.num(soil.get("food"))
-    good = C.num(rec.get("wetness")) < 0.05 and dirty < 0.1
-    if C.num(C.wrap_of(rec).get("coverage")) >= 0.95 and C.num(rec.get("wetness")) < 0.05:
-        good = True   # the label goes on the fresh wrapping, not on the surface underneath
+    good = label_sticks(rec)
     m = w.mut(eid)
-    if rec.get("label_text") and not rec.get("label_removed"):
+    layered = rec.get("label_text") and not rec.get("label_removed")
+    if layered:
         m["labels_layered"] = True
         m["old_label_text"] = rec.get("label_text")
     m["label_text"] = text
@@ -653,9 +650,28 @@ def apply_label(ctx):
         m["label_peels_at_s"] = w.s["time_s"] + 900.0
         C.watch(w, eid)
     run = ["Labelled {} '{}'".format(eid, text)]
+    if layered and not ctx.unresolved(eid):
+        run.append("the label that was already on it still shows (remove_label takes a label off)")
     if not good:
-        run.append("the surface is wet or greasy: it will not stay stuck")
+        run.append("the surface is wet, dirty or frozen: it will not stay stuck")
     return "; ".join(run)
+
+
+@after("label")
+def _label_written(ctx, result):
+    """admin_inventory's command for the same act (a pen, a marker, a label maker): what this domain keeps of a label."""
+    w, eid = ctx.w, ctx.args["target"]
+    rec = w.ent(eid)
+    live = [l for l in rec.get("labels") or () if not l.get("removed")]
+    if ctx.args.get("label_doc") or not live:
+        return                          # a printed sheet attached: a thing of its own
+    m = w.mut(eid)
+    for key in ("labels_layered", "old_label_text", "label_peels_at_s"):
+        m.pop(key, None)
+    if len(live) > 1:
+        m["labels_layered"], m["old_label_text"] = True, live[-2].get("text")
+    m["label_adhesion"] = "good" if live[-1].get("adhered") else "poor"
+    m["label_removed"] = False
 
 
 @action("remove_label", params={"target": "entity", "method": {"type": "str", "default": "peel", "choices": ["peel", "soak", "scrape", "solvent", "heat"]},

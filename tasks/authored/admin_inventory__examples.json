@@ -1221,6 +1221,29 @@
               ]
             },
             {
+              "name": "peels the old label off and sticks the new one on the glue it left, where it will not hold",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "close", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "front", "replace": true},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "close", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "front", "replace": true},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "remove_label", "target": "{bin_a}", "method": "peel"},
+                {"do": "apply_label", "target": "{bin_a}", "text": "Light bulbs", "face": "front", "tool": "{maker}"}
+              ]
+            },
+            {
               "name": "writes the names of everything on all three bins",
               "plan": [
                 {"skill": "fetch", "obj": "{maker}"},
@@ -1321,6 +1344,29 @@
               ]
             },
             {
+              "name": "peels the old label off and sticks the new one on the glue it left, where it will not hold",
+              "plan": [
+                {"skill": "fetch", "obj": "{maker}"},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "open", "target": "{bin_a}"},
+                {"do": "inspect", "target": "{bin_a}"},
+                {"do": "close", "target": "{bin_a}"},
+                {"skill": "approach", "target": "{bin_b}"},
+                {"do": "open", "target": "{bin_b}"},
+                {"do": "inspect", "target": "{bin_b}"},
+                {"do": "close", "target": "{bin_b}"},
+                {"do": "label", "target": "{bin_b}", "text": "Extension cords", "face": "front", "replace": true},
+                {"skill": "approach", "target": "{bin_c}"},
+                {"do": "open", "target": "{bin_c}"},
+                {"do": "inspect", "target": "{bin_c}"},
+                {"do": "close", "target": "{bin_c}"},
+                {"do": "label", "target": "{bin_c}", "text": "Light bulbs", "face": "front", "replace": true},
+                {"skill": "approach", "target": "{bin_a}"},
+                {"do": "remove_label", "target": "{bin_a}", "method": "peel"},
+                {"do": "apply_label", "target": "{bin_a}", "text": "Batteries", "face": "front", "tool": "{maker}"}
+              ]
+            },
+            {
               "name": "writes the names of everything on all three bins",
               "plan": [
                 {"skill": "fetch", "obj": "{maker}"},
@@ -1371,12 +1417,15 @@
       "success": [
         {"path": "entities.{bin_a}.label_faces", "op": "contains", "value": "front"},
         {"path": "entities.{bin_a}.label_fits", "op": "is_true", "value": true},
+        {"path": "entities.{bin_a}.label_adhered", "op": "is_true", "value": true},
         {"path": "entities.{bin_a}.open", "op": "is_false", "value": false},
         {"path": "entities.{bin_b}.label_faces", "op": "contains", "value": "front"},
         {"path": "entities.{bin_b}.label_fits", "op": "is_true", "value": true},
+        {"path": "entities.{bin_b}.label_adhered", "op": "is_true", "value": true},
         {"path": "entities.{bin_b}.open", "op": "is_false", "value": false},
         {"path": "entities.{bin_c}.label_faces", "op": "contains", "value": "front"},
         {"path": "entities.{bin_c}.label_fits", "op": "is_true", "value": true},
+        {"path": "entities.{bin_c}.label_adhered", "op": "is_true", "value": true},
         {"path": "entities.{bin_c}.open", "op": "is_false", "value": false}
       ],
       "side_effects": {"no_moves_except": ["{maker}"]},
@@ -1395,7 +1444,7 @@
           {"skill": "approach", "target": "{bin_b}"}, {"do": "label", "target": "{bin_b}", "text": "Batteries", "face": "lid"},
           {"skill": "approach", "target": "{bin_c}"}, {"do": "label", "target": "{bin_c}", "text": "Extension cords", "face": "lid"}]}
       ],
-      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered. label_fits holds when every label still on a bin names what is in it, by its kind or by the name on the things (\"Batteries\", \"AA batteries\", \"LED light bulbs\"), and none says a word about something else; a second label on the lid does no harm."
+      "notes": "Bins are opaque until opened (contents hidden); the stale front label must be replaced, not layered. label_fits holds when every label still on a bin names what is in it, by its kind or by the name on the things (\"Batteries\", \"AA batteries\", \"LED light bulbs\"), and none says a word about something else; a second label on the lid does no harm. label_adhered: the label holds, whichever command put it there (label or apply_label)."
     },
     {
       "catalog_id": "T-847e9e300bdea8-01",
