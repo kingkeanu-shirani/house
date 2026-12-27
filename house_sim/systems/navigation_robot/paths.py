@@ -736,21 +736,23 @@ def _near_known(ctx, entity, avoid, speed):
                          "restore_doors": {"type": "bool", "default": False}, "social": {"type": "bool", "default": False}},
         duration=lambda ctx: 0.5, energy=0.0, category="physical", timing="speed",
         doc="Walk to a room, an object (stopping within reach), a person in sight, 'home' (the configured park pose), 'dock', "
-            "or a learned alias (memory room_alias:<name>) across rooms with the robot's map. Opens unlocked doors on the way; "
-            "restore_doors closes the ones it opened. avoid lists hazard kinds; social=true also keeps out of the gap "
-            "between two people, conversations, TV sightlines, call camera frames and arm's reach of a sleeper. Each leg "
-            "is a core walk_to/move, so all hazards apply. A walk that cannot go on ends with 'Stopped in <room>' and why.")
+            "or a learned alias (memory room_alias:<name>) across rooms with the robot's map. Opens unlocked doors on the way "
+            "and leaves them open (the answer names them); restore_doors=true closes them behind it. avoid lists hazard "
+            "kinds; social=true also keeps out of the gap between two people, conversations, TV sightlines, call camera "
+            "frames and arm's reach of a sleeper. Each leg is a core walk_to/move, so all hazards apply. A walk that cannot "
+            "go on ends with 'Stopped in <room>' and why.")
 def go_to(ctx):
-    w = ctx.w
+    w, left = ctx.w, []         # left: the doors it opened and leaves open, which the answer names
     try:
-        return _go_to(ctx)
+        said = _go_to(ctx, left)
     except Halted as end:
-        return "Stopped in {} ({})".format(w.robot["room"], end)
+        said = "Stopped in {} ({})".format(w.robot["room"], end)
     except ActionError as exc:
-        return "Stopped in {}: {}".format(w.robot["room"], refused(ctx, exc))
+        said = "Stopped in {}: {}".format(w.robot["room"], refused(ctx, exc))
+    return said + ("; opened on the way and left open: {}".format(", ".join(left)) if left else "")
 
 
-def _go_to(ctx):
+def _go_to(ctx, left):
     w = ctx.w
     target = ctx.args["target"]
     avoid = ctx.args.get("avoid") or []
@@ -792,8 +794,13 @@ def _go_to(ctx):
             args["speed"] = speed
         leg(ctx, args)
         # a self-closing door (garage fire door, pool gate) has already shut itself behind the robot: nothing to restore
-        if reopened and ctx.args["restore_doors"] and w.s["entities"][door_id].get("open"):
-            leg(ctx, {"action": "close", "target": door_id})
+        if reopened and w.s["entities"][door_id].get("open"):
+            if ctx.args["restore_doors"]:
+                leg(ctx, {"action": "close", "target": door_id})
+            else:
+                left.append(door_id)
+                if ctx.env.realism is not None:
+                    ctx.env.realism.felt(door_id)
     if entity is not None:
         if C.geometric(w.s) and entity in w.s["entities"] and w.robot["room"] == room and not ctx.args["social"] \
                 and not ctx.visible(entity):

@@ -2059,6 +2059,23 @@ class TestGoToPatrol(unittest.TestCase):
         self.assertEqual(env.world.s["robot"]["room"], "bedroom")
         self.assertFalse(env.world.s["entities"]["door_bed"]["open"])
 
+    def test_the_answer_names_the_doors_the_walk_left_open(self):
+        """T-3c0e5bb4fb4063-01, T-0caf47d0f789f5-01: go_to opened the back door, and "Arrived at patio_1" was all it said."""
+        door = self.m.c["entities"]["door_bed"]
+        for perception in (None, "realistic"):
+            door["open"] = False
+            env = self.m.env(pos=(1, 4), perception=perception)
+            said = ok(self, step(env, "go_to", "bedroom"))["message"]
+            self.assertTrue(env.world.s["entities"]["door_bed"]["open"])
+            name = "door_bed" if perception is None else env.realism.handles.handle("door_bed")
+            self.assertTrue(said.endswith("; opened on the way and left open: " + name), said)
+            env = self.m.env(pos=(1, 4), perception=perception)
+            said = ok(self, step(env, "go_to", "bedroom", restore_doors=True))["message"]
+            self.assertNotIn("left open", said)
+            door["open"] = True                     # it stood open before the robot came
+            env = self.m.env(pos=(1, 4), perception=perception)
+            self.assertNotIn("left open", ok(self, step(env, "go_to", "bedroom"))["message"])
+
     def test_restore_doors_leaves_a_self_closing_door_that_shut_itself(self):
         # a garage fire door or a pool gate swings shut behind the robot: nothing to restore, and the walk is not
         # refused with "It is already closed" (round-2 ruling 9.3); patrol restores doors by default
