@@ -385,6 +385,10 @@ class ToldTests(unittest.TestCase):
             do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail=detail, to="ann")
             self.assertTrue(told(env, any=["broken"]), detail)
             self.assertEqual(told(env, any=["working", "fine"]), fine, detail)
+        env = env_for()
+        look_at(env, "pipe_1")
+        do(env, "report", kind="none_found", scope="house", issue="leak", detail="The fridge is fine.", to="ann")
+        self.assertFalse(told(env, any=["fine"]))
 
     def test_what_an_advice_is_for_is_not_said_to_be_so(self):
         for text, said in (("Take out a book so the pipe is within the limit.", False),

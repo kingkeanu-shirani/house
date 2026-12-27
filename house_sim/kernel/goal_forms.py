@@ -649,7 +649,8 @@ def _of_another(state, rec, about, wanted):
     """Whether the detail of a report says it of another thing alone: "the front door lock is jammed. The back door lock
     works fine" calls no front door fine."""
     subject = (rec.get("subject") or {}).get("id")
-    others = [e for e in state["entities"] if e != subject and e not in about and not _belongs(state, e, subject)]
+    others = [e for e in state["entities"] if e != subject and e not in about and
+              not (subject and _belongs(state, e, subject))]
 
     def saying(clauses):
         return sum("other" not in clause.split() and wanted.in_text(clause) for clause in clauses)
