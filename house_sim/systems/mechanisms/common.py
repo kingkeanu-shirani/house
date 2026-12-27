@@ -1066,9 +1066,13 @@ def closer_delay_s(rec):
     return num(KIND_DEFAULTS.get(kind_of(rec), {}).get("closer_s"), DOOR_CLOSER_S)
 
 
-def tell(ctx, text):
-    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes)."""
-    ctx.note(text)
+def tell(ctx, text, moved=None):
+    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes). moved: the thing a door
+    pushed or knocked over, which the answer tells also when a longer walk opened the door (Ctx.struck)."""
+    if moved is None:
+        ctx.note(text)
+    else:
+        ctx.struck(moved, text)
     w = ctx.w
     sec = w.sec("mechanisms")
     notes = sec.setdefault("notes", [])

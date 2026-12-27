@@ -454,6 +454,16 @@ class Ctx:
     def note(self, text):
         self.notes.append(text)
 
+    def struck(self, eid, note="{} was knocked aside"):
+        """The robot's own motion hit eid: a foot, a door leaf. note: what the step's answer says of a thing that was
+        moved so, whichever verb walked or opened, a leg of a longer walk included (never where it went); None for one
+        that fell, tipped or broke, which the kernel's own notes tell. Realism.felt decides whether it is named."""
+        if self.env.realism is not None:
+            self.env.realism.felt(eid)
+        if note is not None:
+            from .phys import impact
+            impact.struck(self.w, eid, note)
+
     def emit(self, kind, **data):
         return self.w.emit(kind, **data)
 

@@ -648,7 +648,7 @@ def _sweep_floor(ctx, eid, newtons=None):
                 C.spill_out(w, item, 0.1, why="a door swung into it")
             if _slide_aside(w, item, room, cells):
                 w.emit("pushed_aside", target=item, by=eid)
-                C.tell(ctx, "The door met the {} and pushed it aside".format(label))
+                C.tell(ctx, "The door met the {} and pushed it aside".format(label), moved=item)
             else:
                 stopped.append(item)
                 C.tell(ctx, "The door stops against the {}".format(label))
@@ -656,7 +656,7 @@ def _sweep_floor(ctx, eid, newtons=None):
         if not careless and (response == "slides" or fragile or liquid):
             if _slide_aside(w, item, room, cells):
                 w.emit("pushed_aside", target=item, by=eid)
-                C.tell(ctx, "The door met the {} and pushed it aside".format(label))
+                C.tell(ctx, "The door met the {} and pushed it aside".format(label), moved=item)
             else:
                 stopped.append(item)
                 C.tell(ctx, "The door stops against the {}".format(label))
@@ -672,7 +672,7 @@ def _sweep_floor(ctx, eid, newtons=None):
         if careless and liquid:
             C.spill_out(w, item, 0.5, why="a door knocked it over")
         C.visual(w, "knocked_over", source=item, target=item, by=eid, careless=careless)
-        C.tell(ctx, "The door swung into the {} and knocked it over".format(label))
+        C.tell(ctx, "The door swung into the {} and knocked it over".format(label), moved=item)
     if stopped:
         # the leaf rests where it met the obstacle (about a third open: enough to look through, not to pass)
         frac = C.num(C.mget(w.ent(eid), "open_frac", 1.0), 1.0)

@@ -96,6 +96,7 @@ def wring(ctx):
   the first about each thing counts as a `precondition` refusal, the next as a block (tests/test_refused_steps.py).
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
+  `ctx.struck(e)` (the robot's own motion knocked e aside: the step's answer says so),
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
   the command named a shape -- else refused as perception),
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),

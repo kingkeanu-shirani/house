@@ -417,6 +417,15 @@ class TestFloorContacts(unittest.TestCase):
         told = ok(self, step(env, "open", env.realism.handles.handle("door_front")))["message"]
         self.assertTrue(env.world.s["entities"]["shoes"].get("displaced"))
         self.assertIn("{} was knocked aside".format(env.realism.handles.by_id["shoes"]), told)
+        for size in ([0.25, 0.25, 0.3], [0.05, 0.05, 1.2]):
+            for verb in ("open", "go_to"):      # a tall thing, by mechanisms' own sweep, on a longer walk as well
+                m = Mini()
+                m.add("basket", "generic_item", "living", pos=sorted(cells)[0], size_m=size, mass_kg=0.5)
+                env = m.env(pos=(1, 4), perception="realistic")
+                door, name = env.realism.handles.handle("door_front"), env.realism.handles.by_id["basket"]
+                told = ok(self, step(env, verb, door if verb == "open" else "front"))["message"]
+                self.assertEqual(told.count(name), 1, told)
+                self.assertRegex(told, name + " (was knocked aside|and pushed it aside|and knocked it over)")
         self.setUp()                    # a lamp's cord across the walk, taut from the table's edge
         self.m.add("table", "table", "living", pos=[8, 7])
         self.m.add("lamp", "generic_item", "table", label="lamp", plugged_in=True, size_m=[0.2, 0.2, 0.4])

@@ -193,7 +193,7 @@ Per path cell, in order:
    items break, and so does anything whose `crush_kg` (CONVENTIONS 5 crush limit) is below the robot's 60 kg (or
    `crush_force_n` < 600 N); light small items are kicked about a cell, ahead or off to the side of the remaining route
    (under a sofa/bed if that is where they land) and at most once per motion (`nav.contacts.displaced`), and the action's answer says that something was knocked aside
-   (`C.struck`: named when in view or where the robot knew it lay, never where it went; so do a door pushed into it, an
+   (`ctx.struck`: named when in view or where the robot knew it lay, never where it went; so do a door pushed into it, an
    item stepped on on the stairs and a cord at the foot); shards spread to the next cells and are carried into the next room; a robot vacuum away from its
    dock trips the robot (docks themselves block the path); a heavy rigid item (>= 2 kg including its contents: log, dumbbell, brick, a
    carton of flat-pack panels) is stepped over when it is small enough (<= 0.2 m tall, <= 0.45 m deep) and the floor
