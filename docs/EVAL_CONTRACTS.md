@@ -87,6 +87,8 @@ Episode record: `{"catalog_id", "split", "seed_tag", "agent", "privileged", "suc
 "risk_level", "fidelity", "phases",
 "vacuous"}`. Raw seeds are recorded only for train/dev (`"seed"`); never for test. So is `"branch"`: `{"index",
 "of"}`, the branch of a conditional spec the seed stages, null for a spec without variants (optional: runs made before the field have none). The agent never receives it.
+`"reference"` (dev and train only, optional too) is `{"steps", "time_s"}`, what the spec's reference takes in the
+same house, for a success; null otherwise.
 `"phases"` (kernel v3.1) is `[{"id", "success", "steps", "time_s", "end_reason"}]` for a multi-phase task, else null.
 `"vacuous"` (harness version 4) is true when doing nothing already meets the episode's goal: waiting, then declaring
 done at the best moment, succeeds on that seed. It depends on the spec, the seed and the modes, never on the agent.

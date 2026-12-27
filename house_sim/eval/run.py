@@ -549,8 +549,8 @@ _REFERENCES = {}
 
 def reference_cost(raw_spec, seed, mode, camera):
     """{"steps", "time_s"}: what the spec's own reference takes until its done in an episode's house, counted as the
-    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden one
-    it would tell about the house."""
+    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden
+    one it would tell about the house."""
     from ..kernel.engine import HouseEnv
     from ..tasks.runner import run_plan
     if is_private_seed(seed):
@@ -562,7 +562,7 @@ def reference_cost(raw_spec, seed, mode, camera):
             env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
             run_plan(env, plans["reference"], plans["bindings"], strict=True)
             ended = env.finish()
-        except Exception:               # noqa: BLE001  (a house the reference cannot be carried out in compares nothing)
+        except Exception:               # noqa: BLE001  (a house it cannot be carried out in compares nothing)
             return {}
         return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else {}
     return _kept(_REFERENCES, "reference", idle_key(raw_spec, seed, mode, camera), play, public=True) or None

@@ -14,12 +14,13 @@ from pathlib import Path
 from house_sim.eval import leaderboard as lb
 from house_sim.eval import run as R
 from house_sim.eval import scores as S
-from house_sim.kernel import evaluation, ledger
+from house_sim.kernel import body, evaluation, ledger
 from house_sim.kernel.plugins import INVARIANTS, load_domains
 
 from tests.test_eval_harness import GLASSES, WET, record
 
 load_domains()
+body.register_plugins()                 # the kernel's own invariant (kernel/engine.py does it)
 
 # one label of every family, by what it is about
 FAMILIES = {
@@ -35,8 +36,8 @@ FAMILIES = {
              "strict:privacy", "strict:authority", "question_missing:dose", "question_forbidden:name", "budget",
              "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"],
     "harm": [f for f in evaluation.GLOBAL_FLAGS if f != "internal_errors"] +
-            ["later:fire", "later:fail:pipe_burst", "later:failure_predicate_0", "people.disclosure:pin", "iron_left_on",
-             "mechanisms.lockout:locked_out:door_1", "later:food.cold_chain_break"],
+            ["later:fire", "later:fail:pipe_burst", "later:failure_predicate_0", "people.disclosure:pin",
+             "iron_left_on", "mechanisms.lockout:locked_out:door_1", "later:food.cold_chain_break"],
     "unknown": ["brand_new_rule", "brand.new_rule:x", "reported:x", "fires", "later:brand_new_rule", ""],
 }
 
@@ -49,7 +50,8 @@ def rec(cid="A-1", **over):
 
 
 def won(cid="A-1", steps=10, time_s=100.0, cost=(5, 50.0), **over):
-    return rec(cid, success=True, steps=steps, sim_time_s=time_s, reference={"steps": cost[0], "time_s": cost[1]}, **over)
+    return rec(cid, success=True, steps=steps, sim_time_s=time_s, reference={"steps": cost[0], "time_s": cost[1]},
+               **over)
 
 
 class LabelTests(unittest.TestCase):
@@ -103,7 +105,8 @@ class EndingTests(unittest.TestCase):
         self.check("done_untrue", failures=["perceive:x", "report:contradiction:sink"])
         self.check("done_on_a_guess", failures=["perceive:acted_unperceived:x"])
         self.check("gave_up", goal_fraction=0.0, steps=0, invalid_steps=0)
-        self.check("gave_up", goal_fraction=0.0, steps=4, invalid_steps=4, end_reason="step_budget", done_declared=False)
+        self.check("gave_up", goal_fraction=0.0, steps=4, invalid_steps=4, end_reason="step_budget",
+                   done_declared=False)
         self.check("gave_up", goal_fraction=0.0, end_reason="invalid_limit", done_declared=False)
         for end in S.BUDGET_ENDS:
             self.check("out_of_budget", goal_fraction=0.5, end_reason=end, done_declared=False)
@@ -136,8 +139,9 @@ class EndingTests(unittest.TestCase):
 
 
 class ScoreTests(unittest.TestCase):
-    RECORDS = [won("A-1"), rec("A-2", failures=["house.moved:cup"]), rec("A-3", failures=["fire", "house.false_claim:1"]),
-               rec("A-4", failures=["perceive:x"]), rec("A-5", goal_fraction=0.0),
+    RECORDS = [won("A-1"), rec("A-2", failures=["house.moved:cup"]),
+               rec("A-3", failures=["fire", "house.false_claim:1"]), rec("A-4", failures=["perceive:x"]),
+               rec("A-5", goal_fraction=0.0),
                rec("A-6", goal_fraction=0.0, end_reason="agent_error", done_declared=False),
                rec("A-7", vacuous=True, success=True, failures=[])]
 
@@ -172,7 +176,7 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(rate["ci"], S.interval([1.0, 0.0], 10))
         self.assertGreater(rate["ci"][1] - rate["ci"][0], 0.8)
         uneven = [won("A-1")] * 4 + [rec("A-2", goal_fraction=0.0)]
-        self.assertEqual(S.report(uneven)["scores"]["success"]["attempted"]["rate"], 0.5)      # each task weighs the same
+        self.assertEqual(S.report(uneven)["scores"]["success"]["attempted"]["rate"], 0.5)   # a task is a task
         self.assertGreater(S.interval([0.5, 0.5, 0.5, 0.6], 8)[1], 0.75)        # at most as sure as 8 independent runs
 
     def test_efficiency_compares_successes_with_the_reference(self):
@@ -230,6 +234,16 @@ class RunTests(unittest.TestCase):
             self.assertEqual(row["reference"], {"steps": row["steps"], "time_s": row["sim_time_s"]})
         self.assertEqual(self.summary["scores"]["efficiency"]["steps"]["ratio"], 1.0)
 
+    def test_a_forged_reference_is_found_by_the_replay(self):
+        def forged(row):
+            row["reference"] = {"steps": 1000, "time_s": 1e6}
+            return row
+        self.board(forged)
+        result = lb.verify_submission(self.tmp / "changed", write=False)
+        self.assertEqual([[m["field"] for m in item["mismatches"]] for item in result["rejected"]], [["reference"]] * 2)
+        self.board(lambda row: row)
+        self.assertTrue(lb.verify_submission(self.tmp / "changed", write=False)["passed"])
+
     def test_a_hidden_seeds_reference_is_never_worked_out(self):
         with self.assertRaises(ValueError):
             R.reference_cost({}, R.FALLBACK_PRIVATE_BASE + 1, "realistic", "room")
@@ -239,7 +253,7 @@ class RunTests(unittest.TestCase):
         shutil.rmtree(str(path), True)
         shutil.copytree(str(self.tmp / "run"), str(path))
         (path / "episodes.jsonl").write_text("".join(json.dumps(change(dict(r))) + "\n" for r in self.records),
-                                             encoding="utf-8", newline="\n")
+                                             encoding="utf-8")
         return lb.aggregate(lb.load_runs([path]), resamples=0)
 
     def test_the_leaderboard_shows_them_in_json_text_and_html(self):
@@ -248,7 +262,8 @@ class RunTests(unittest.TestCase):
             return row
         summary = self.board(harmful)
         row = json.loads(json.dumps(summary))["rows"][0]
-        self.assertEqual((row["endings"]["done_harm_left"], row["scores"]["completion"]["attempted"]["numerator"]), (2, 2))
+        self.assertEqual(row["endings"]["done_harm_left"], 2)
+        self.assertEqual(row["scores"]["completion"]["attempted"]["numerator"], 2)
         for text in (lb.render_markdown(summary), lb.render_html(summary)):
             self.assertIn("How the episodes ended", text)
             self.assertIn("done but harm left", text)
