@@ -2083,6 +2083,27 @@ class LongHorizonAndPlacementTests(unittest.TestCase):
             self.assertEqual(ent(env, mat)["floor_hazard"], "trip")
             no(env, "close", door)
 
+    def test_wet_laundry_the_robot_leaves_on_a_bed_soaks_it(self):
+        # (wetness, who laid it there, on a towel, seconds) -> the bed is water-damaged, dry as all is by the evening
+        for wet, robot, towel, seconds, expect in (
+                (0.6, True, False, 10 * 3600, True), (0.6, True, False, 1200, False), (0.1, True, False, 10 * 3600, False),
+                (0.6, True, True, 10 * 3600, False), (0.6, False, False, 10 * 3600, False)):
+            config, p, s = build()
+            bed = p.furniture("bedroom", "bed", size_m=[1.6, 2.0, 0.55], material="fabric")     # (wood rings by itself)
+            under = p.on(bed, "bath_towel") if towel else bed
+            shirt = p.on(s["table"] if robot else under, "t_shirt", wetness=wet)
+            env = env_of(config)
+            if robot:
+                hold(env, shirt)
+                ok(env, "move", "hall")
+                ok(env, "move", "bedroom")
+                ok(env, "approach", bed)
+                ok(env, "place", shirt, under)
+            ok(env, "wait", seconds=seconds)
+            case = (wet, robot, towel, seconds)
+            self.assertEqual("water_damage" in (ent(env, bed).get("damage") or {}), expect, case)
+            self.assertEqual(stat(env, "damage"), int(expect), case)
+
     def test_drain_filter_water_needs_a_pan_and_a_missing_filter_floods(self):
         for with_pan in (False, True):
             config, p, s = build()
@@ -2632,9 +2653,10 @@ class PerceptionHardeningTests(unittest.TestCase):
         self._do(env, "approach", H(s["table"]))
         # kernel r5 (C1): an unread jug could be the corrosive bleach, so a bare grab is refused - with the same
         # generic answer for every jug - and a grip safe for every member (the handle) is needed until it is read
-        grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach)]
+        grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach, jug)]
         self.assertEqual({r["message"] for r in grabs}, {grabs[0]["message"]})
-        self.assertEqual([r["category"] for r in grabs], ["precondition", "safety"])      # only the first is forgiven
+        # the first about each jug is forgiven, the same grab again is not
+        self.assertEqual([r["category"] for r in grabs], ["precondition", "precondition", "safety"])
         self.assertNotIn("softener", grabs[0]["message"])
         self.assertNotIn("bleach", grabs[0]["message"])
         self._do(env, "pick_up", H(jug), grip="handle")
