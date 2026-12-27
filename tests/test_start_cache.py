@@ -19,7 +19,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.predicates import digest
 from house_sim.tasks import verify
-from house_sim.tasks.runner import build, make_env
+from house_sim.tasks.runner import Runner, build, make_env
 
 LEGACY, HARD = "T-ce25a2474ffb3d-01", "T-457afb032d7be7-01"       # HARD: a schema-4 spec whose answer is a branch
 HIDDEN = splits.PRIVATE_BASE + 5
@@ -168,6 +168,35 @@ class NoVerdictTests(unittest.TestCase):
             self.assertEqual(("evaluation" in result, len(calls)), (raw, int(raw)))
             ends.append(digest(env.finish()))
         self.assertEqual(ends[0], ends[1])
+
+    def test_steps_nobody_judges_change_no_later_reward_snapshot_or_verdict(self):
+        """The task runner turns a step's verdict off: 5 to 40 % of a check's time, and nothing there read it."""
+        load_domains()
+        config, task, _ = build(load_authored()[0][LEGACY], 0)
+        seen = []
+        for judged in (True, False):
+            env = make_env(config, task, 0)
+            env.judge_steps = judged
+            for command in (("look",), ("wait",), ("nonsense",)):       # a refused step costs score
+                result = env.step(*command, **({"seconds": 30} if command == ("wait",) else {}))
+                self.assertEqual({"evaluation", "reward", "terminated", "truncated"} <= set(result), judged)
+            with tempfile.TemporaryDirectory() as tmp:
+                env.save(Path(tmp) / "env.json")
+                forked = HouseEnv.load(Path(tmp) / "env.json")
+            env.judge_steps = True
+            last = env.step("nonsense")
+            self.assertLess(last["reward"], 0)
+            seen.append((last["reward"], forked.step("nonsense")["reward"], digest(env.world.s), digest(env.finish())))
+        self.assertEqual(seen[0], seen[1])
+
+    def test_the_task_runner_asks_for_no_verdict_and_leaves_the_env_as_it_was(self):
+        load_domains()
+        config, task, oracle = build(load_authored()[0][LEGACY], 0)
+        env = make_env(config, task, 0)
+        with mock.patch.object(HouseEnv, "evaluate", side_effect=AssertionError("judged")):
+            result = Runner(env, oracle["bindings"]).do("look")
+        self.assertTrue(result["ok"])
+        self.assertIn("reward", env.step("look"))
 
 
 class LetGoTests(unittest.TestCase):

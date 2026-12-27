@@ -656,8 +656,12 @@ class Runner:
             target, destination = realism.to_handles(target), realism.to_handles(destination)
             args = realism.to_handles(args)
             self.env.raw_results = True
-        result = self.env.step(action, target if isinstance(target, str) else json.dumps(target),
-                               destination if isinstance(destination, str) else json.dumps(destination), **args)
+        self.env.judge_steps, judging = False, self.env.judge_steps      # nothing here reads a step's verdict
+        try:
+            result = self.env.step(action, target if isinstance(target, str) else json.dumps(target),
+                                   destination if isinstance(destination, str) else json.dumps(destination), **args)
+        finally:
+            self.env.judge_steps = judging
         category = result.get("category") or ""
         if realism is not None:
             result = dict(result)

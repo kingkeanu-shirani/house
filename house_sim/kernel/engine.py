@@ -510,6 +510,10 @@ class HouseEnv:
         self._uses_mind = '"mind.' in json.dumps(task or {})     # mind.* paths: evaluate with the Mind's view
         self.realism = None
         self.raw_results = False   # the task runner sets this to also receive untranslated messages
+        # whether a step's result carries the verdict (evaluation, reward, terminated, truncated): working it out costs a
+        # third of a check, so whoever reads none (the task runner, the verifier's idle runs) turns it off. It changes
+        # nothing in the world: evaluate() answers the same afterwards
+        self.judge_steps = True
         # what physically happens to core's pick_up, approach and place (kernel/outcomes.py): None is the symbolic
         # world; a physics add-on sets its provider here. Never saved: a replay or a loaded episode runs symbolic
         self.outcome_provider = None
@@ -901,6 +905,10 @@ class HouseEnv:
         w = self.world
         state = w.s
         strict_copy = clone(state) if STRICT else None
+        # a realistic agent is told no verdict (below), so none is worked out after its steps
+        judged = self.judge_steps and (self.realism is None or self.raw_results)
+        if judged:
+            self._last_score = self._score_before()
         if self.realism is not None:
             self.realism.begin_step()
         action = action.strip().lower() if isinstance(action, str) else action
@@ -1117,8 +1125,7 @@ class HouseEnv:
                 self._end_of_step()
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
-        # a realistic agent is told no verdict (below), so none is worked out after its steps
-        outcome = self.evaluate() if self.realism is None or self.raw_results else None
+        outcome = self.evaluate() if judged else None
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
             self._strict_check(strict_copy)
@@ -1129,9 +1136,11 @@ class HouseEnv:
             record["state_hash"] = digest(state)
             record["changes"] = changes
         self._history.append(record)
-        if outcome is not None:
+        if judged:
             reward = round(outcome["score"] - self._last_score, 4)
             self._last_score = outcome["score"]
+        elif not self.judge_steps:
+            self._last_score = None                 # not worked out: _score_before does when somebody asks
         raw_message, raw_category = message, category
         if self.realism is not None:
             self.realism.invalidate()
@@ -1151,13 +1160,19 @@ class HouseEnv:
             if self.raw_results:
                 result["raw_message"] = raw_message
                 result["raw_category"] = raw_category     # the scrub words privacy and authority as "permission"
-                result["evaluation"] = outcome
+                if judged:
+                    result["evaluation"] = outcome
             return result
         result = {"ok": ok, "message": message, "category": category,
-                  "observation": self.observe() if self.observe_on_step else None,
-                  "evaluation": outcome, "reward": reward, "terminated": outcome["success"],
-                  "truncated": outcome["budget_exceeded"]}
+                  "observation": self.observe() if self.observe_on_step else None}
+        if judged:
+            result.update(evaluation=outcome, reward=reward, terminated=outcome["success"],
+                          truncated=outcome["budget_exceeded"])
         return result
+
+    def _score_before(self):
+        """The score the next step's reward starts from; steps that were not judged left none, so it is worked out."""
+        return self.evaluate()["score"] if self._last_score is None else self._last_score
 
     def _end_of_step(self):
         """The end of a step after time advanced (TIER1_INTEGRATION 1.9 rule 5): the camera's step view and log, the
@@ -1995,7 +2010,7 @@ class HouseEnv:
                    "camera": self.camera_mode,
                    "realism": self.realism.dump() if self.realism is not None else None,
                    "monitor": self._monitor.record(), "mind": self._mind_dump(),
-                   "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._last_score,
+                   "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._score_before(),
                    # the idle counterfactual by digest (the projections can be ~20 MB for a 4 h budget, against 10.5's
                    # 0.5-1 MB per snapshot): HouseEnv.load attaches the caller's after checking it
                    "idle": self._idle_pending if self._idle_pending is not None else
