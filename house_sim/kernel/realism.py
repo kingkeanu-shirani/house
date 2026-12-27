@@ -753,7 +753,7 @@ class Realism:
         self.gone = {}
         self._step_gone = {}       # records destroyed by the step in progress (their message still names them)
         self._agent_text = ()      # the agent's own free-text arguments of the step in progress (as converted)
-        self._named = set()        # ids the agent named by handle in the step in progress (echoed as those handles)
+        self._named = set()        # ids the agent named by handle, or struck knowingly (felt), in the step in progress
         self._shapes_named = {}    # ... and the people and pets it addressed by a shape's handle {id: that handle}
         self._names = {}           # look-alike group -> true names of its member types (message substitution)
         # darkness: people/pets in the robot's dark room are shapes keyed by a handle that changes with every dark
@@ -2278,6 +2278,16 @@ class Realism:
             kept = True
         if kept:
             self.version += 1
+
+    def felt(self, eid):
+        """The robot's own motion struck eid. When it knew that this lay there (where the thing was as the step began is
+        where the robot last saw it: mind.seen), the step's message names it, in view or not; else it stays "something"
+        unless in view."""
+        from .mind import BELIEF_FIELDS
+        belief = (getattr(getattr(self.env, "mind", None), "seen", None) or {}).get(eid)
+        before = self.env.world._journal.get(("entities", eid)) or self.env.world.s["entities"].get(eid)
+        if belief and isinstance(before, dict) and all(belief.get(k) == before.get(k) for k in BELIEF_FIELDS):
+            self._named.add(eid)
 
     def keep_print(self, values):
         """The step's result shows these strings as printed on an unfamiliar thing (core read): outbound_message leaves

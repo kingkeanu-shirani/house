@@ -145,6 +145,12 @@ def _record(w, kind, target, who, note, ids=(), **data):
     return entry
 
 
+def struck(w, eid, note="{} was knocked aside"):
+    """The robot's own motion (a foot, a door leaf it pushed) struck eid and its owner moved it: the record that makes the
+    step's answer say so. It says that, never where the thing went. No event, sound or statistic: the caller keeps those."""
+    _record(w, "phys.struck", eid, "robot", note.format(eid))
+
+
 def emit_consequence(w, kind, target, **data):
     """Emit one physics consequence event (kinds phys.*; payloads carry the target, cause, by, room and oracle
     numbers) through phys/observe.emit_consequence, the layer's single route (sounds, and from CAM-RUNTIME and

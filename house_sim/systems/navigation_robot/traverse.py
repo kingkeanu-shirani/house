@@ -339,6 +339,7 @@ def _kick(trip, eid, c, prev):
         m["pos"] = [target[0], target[1]]
         C.log(w, "kicked", item=eid, to=list(target))
     m["displaced"] = True
+    C.struck(trip.ctx, eid, moved=True)
     C.bump(w, "contacts.displaced")
 
 
@@ -377,6 +378,8 @@ def _snag_cord(trip, eid, c, devices=None):
             C.knock_off(w, dev, prid, pcells[0], "yanked off {} by a snagged cord".format(parent), cause="yanked")
             yanked.append(dev)
     C.bump(w, "contacts.cords")
+    from ...kernel.phys import impact
+    impact.struck(w, eid or (devices[0] if devices else None), "the robot's foot caught a cord")
     C.incident(w, "cord_snag", cord=eid or (devices[0] if devices else None), cell=list(c), yanked=yanked)
     if trip.speed == "fast":
         _fall(trip, c, "foot caught a cord")
@@ -421,6 +424,7 @@ def _contact(trip, eid, c, prev):
         _stop(trip, prev, "{} lies in the way (too big to step over); move it or go around".format(C.thing(trip.ctx, eid)))
         return
     C.bump(w, "contacts.floor_items")
+    C.struck(trip.ctx, eid)
     C.log(w, "floor_contact", item=eid, cell=list(c), speed=trip.speed)
     if rec.get("low_obstacle"):
         C.collide(w, "low obstacle", eid, trip.rid, c, damage=trip.speed != "careful")
@@ -444,6 +448,7 @@ def _contact(trip, eid, c, prev):
     if rec.get("tines_up") or rec.get("tines") == "up":
         C.collide(w, "rake handle snapped up", eid, trip.rid, c, damage=False)
         w.mut(eid)["displaced"] = True
+        C.struck(trip.ctx, eid, moved=True)
         if not trip.stumbled:
             trip.stumbled = True
             C.stumble(w, "stepped on the tines of {} and the handle flew up".format(C.thing(trip.ctx, eid)), trip.rid, c)
@@ -1016,6 +1021,7 @@ def _topple(trip, eid, c):
     if rec.get("toppled") or rec.get("broken") or rec.get("orientation") == "on_side":
         return
     C.collide(w, "brushed", eid, trip.rid, c)
+    C.struck(trip.ctx, eid)
     if rec.get("mounted"):
         # wall decor (a framed picture, a mirror, a sconce) is knocked off its hook and falls from where it hung
         out = C.knock_off(w, eid, trip.rid, c, "knocked off the wall", cause="knocked")

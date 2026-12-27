@@ -348,6 +348,7 @@ def _door_swing(ctx, result):
             m = w.mut(eid)
             m["pos"] = [target[0], target[1]]
             m["displaced"] = True
+            C.struck(ctx, eid, moved=True)
             C.log(w, "door_pushed_item", door=door_id, item=eid)
         else:
             stopped.append(eid)
