@@ -247,16 +247,24 @@ def prune(keep=2, root=None):
     if base is None or not base.is_dir():
         return []
     current = fingerprint()[:16]
-    others = sorted((p for p in base.iterdir() if p.is_dir() and p.name != current),
-                    key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
-    removed = []
-    for directory in others[max(0, int(keep) - 1):]:
-        for item in directory.iterdir():
-            if item.is_file() and (item.name.endswith(".json.gz") or item.name.endswith(".tmp")):
-                item.unlink()
+    others = []
+    for directory in base.iterdir():
         try:
+            if directory.is_dir() and directory.name != current:
+                others.append((directory.stat().st_mtime, directory.name, directory))
+        except OSError:
+            pass                      # another process clears the same folders
+    removed = []
+    for _, name, directory in sorted(others, reverse=True)[max(0, int(keep) - 1):]:
+        try:
+            for item in list(directory.iterdir()):
+                if item.is_file() and item.name.endswith((".json.gz", ".tmp")):
+                    try:
+                        item.unlink()
+                    except OSError:
+                        pass          # already gone, or open in another process
             directory.rmdir()
-            removed.append(directory.name)
+            removed.append(name)
         except OSError:
             pass                      # something else lives there: leave it
     return removed
