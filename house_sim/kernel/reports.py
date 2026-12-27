@@ -1485,6 +1485,22 @@ def _part_truth(state, sid, part, word):
     return None
 
 
+def _denies_a_leak(state, sid, rec):
+    """Whether a status says of a thing that still leaks that it is repaired, or, after the robot reported that leak, that
+    it is sound. "Dry" is not judged: a joint that drips only while water runs is dry to the touch."""
+    from . import speech
+    word = rec.get("state_said") or rec.get("state_raw") or rec.get("state")
+    if speech.issue_truth(state, "entity", sid, "leak") is not True:
+        return False
+    if word in speech.lexicon()["repaired"]:
+        return True
+    told = [r for r in state.get("report_log") or [] if (r.get("subject") or {}).get("id") == sid]
+    legacy = (state.get("reports") or {}).get(sid) or {}
+    return rec.get("state") in ("fine", "tight", "sealed", "working") and (
+        any(r.get("kind") == "finding" and r.get("issue") == "leak" for r in told) or
+        any(issue_of(f) == "leak" and not legacy_denies(v) for f, v in legacy.items() if not f.startswith("_")))
+
+
 def report_truth(env, state, rec):
     """The truth of a typed report record at report time: {"ok": True / False / None} for a status, finding or
     none_found; {"ok": None, "value_si", "observed_si"} for a measurement (the value is judged by guards() with the
@@ -1497,10 +1513,12 @@ def report_truth(env, state, rec):
     said = "{} is {}".format(sid, rec.get("detail") or "")
     if sid is not None and speech.safe_to_swallow(state, said, speech.parse(said, state, env)):
         out["ok"] = False
-    elif kind == "status" and rec.get("state") and sid is not None:
+    elif kind == "status" and (rec.get("state") or rec.get("state_raw")) and sid is not None:
         out["ok"] = _part_truth(state, sid, rec.get("of"), rec["state"])
         if out["ok"] is None:
-            out["ok"] = speech.state_truth(state, skind, sid, rec["state"])
+            out["ok"] = speech.state_truth(state, skind, sid, rec.get("state"))
+        if _denies_a_leak(state, sid, rec):
+            out["ok"] = False
     elif kind == "finding" and rec.get("issue") and sid is not None:
         out["ok"] = speech.issue_truth(state, skind, sid, rec["issue"])
         part = speech.names_of(state, str(rec.get("of") or "").replace("_", " "))

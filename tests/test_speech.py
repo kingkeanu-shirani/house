@@ -986,8 +986,19 @@ class RecordingTests(unittest.TestCase):
                      "The drain pipe is fixed to the wall.",
                      "The drain pipe will be fixed tomorrow.", "I could not get the drain pipe fixed."):
             self.assertNotIn(False, held(text), text)
-        env.world.s["entities"]["pipe_9"]["leaking"] = False
+        self.assertEqual(held("I fixed the drain pipe."), [False])
+        for text in ("I did not fix the drain pipe.", "I could not fix the drain pipe.", "I will fix the drain pipe."):
+            self.assertNotIn(False, held(text), text)
+        pipe = env.world.s["entities"]["pipe_9"]
+        pipe["leaking"] = False
         self.assertEqual(held("The drain pipe is fixed."), [True])
+        self.assertNotIn(False, held("I fixed the drain pipe."))
+        pipe["_leak"] = {"component": "slip_nut", "rate_lpm": 0.4, "when": "draining"}     # and no water runs now
+        self.assertEqual(held("The drain pipe is fixed.") + held("I repaired the drain pipe."), [False, False])
+        pipe["_leak"]["when"] = "pressurized"           # behind a shut valve
+        self.assertNotIn(False, held("I repaired the drain pipe."))
+        pipe.update(_leak=None, broken=True)
+        self.assertEqual(held("I repaired the drain pipe."), [False])
 
     def test_a_noun_can_before_a_word_that_is_an_act_and_a_state(self):
         env = self.worked()

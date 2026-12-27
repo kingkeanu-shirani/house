@@ -3613,6 +3613,14 @@ def leaks_out(state, sid):
                (state["entities"].get(e) or {} for e in [sid] + serving_parts(state, sid)))
 
 
+def _unrepaired(state, sid):
+    """Whether a thing is not repaired: water still comes out, or comes again with the next water down its drain, which no
+    valve stops. "The sink is fixed", with a part that leaks, is neither right nor a lie."""
+    rec = _record_of(state, "entity", sid) or {}
+    return not hides_a_leak(state, sid) and (leaks_out(state, sid) or
+                                             _leaks_now(rec) and rec["_leak"].get("when") == "draining")
+
+
 def hides_a_leak(state, sid):
     """Whether "no leak" said of a fixture passes over a part of it that leaks."""
     return any(_leaks_now(state["entities"][part]) for part in serving_parts(state, sid))
@@ -4316,7 +4324,7 @@ def truth(state, claim, answers=None, env=None, listener=None):
     if kind == "state":
         if claim.get("tense") in TENSES or not ids:
             return None
-        if claim.get("repaired") and pol == 1 and any(leaks_out(state, e) and not hides_a_leak(state, e) for e in ids):
+        if claim.get("repaired") and pol == 1 and any(_unrepaired(state, e) for e in ids):
             return False                # "the pipe is fixed", and water still comes out
         found = [state_truth(state, skind or _kind_of(state, sid), sid, claim.get("value")) for sid in ids]
         if claim.get("said") == "working" and claim.get("value") == "broken":      # what does not work may be whole
@@ -4408,6 +4416,9 @@ def truth(state, claim, answers=None, env=None, listener=None):
             made = any(r.get("ok") and (r.get("command") or {}).get("action") in spec["actions"] for r in env._history)
             here = any("person:{}".format(p.get("role")) == ids[0] for p in (state.get("people") or {}).values())
             return None if made or here else pol == -1
+        if claim.get("act") == "fix" and pol == 1:      # who repaired it is not known, but what is still broken is not
+            now = dict(claim, kind="state", value="working", repaired=True, tense=None)
+            return False if truth(state, now, env=env, listener=listener) is False else None
         if not ids or len(ids) > 1 and quant != "all" and not spec.get("one_of"):
             return None
         found = [_act_done(state, claim, sid, spec, env, listener) for sid in ids]
