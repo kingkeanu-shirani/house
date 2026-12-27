@@ -3,11 +3,15 @@ import contextlib
 import io
 import json
 import os
+import runpy
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from house_sim.catalog import ROOT
 from house_sim.cli import main
 from house_sim.eval import cli as eval_cli
 from house_sim.eval import start
@@ -87,6 +91,23 @@ class BenchTests(unittest.TestCase):
             self.assertIn("$", text)
             self.assertFalse(Path(out).exists())
             transport.assert_not_called()
+
+
+class PackagingTests(unittest.TestCase):
+    def test_the_package_holds_house_sim_only_and_the_command(self):
+        """setup.py run against a stand-in setuptools (the real one is not in every Python)."""
+        given = {}
+        fakes = {name: types.ModuleType(name) for name in ("setuptools", "setuptools.command",
+                                                           "setuptools.command.build_py")}
+        fakes["setuptools"].setup = lambda **kw: given.update(kw)
+        fakes["setuptools"].find_packages = lambda exclude=(): [
+            p.parent.name for p in sorted(ROOT.glob("*/__init__.py")) if p.parent.name not in exclude]
+        fakes["setuptools.command.build_py"].build_py = object
+        with mock.patch.dict(sys.modules, fakes):
+            runpy.run_path(str(ROOT / "setup.py"))
+        self.assertEqual(given["packages"], ["house_sim"])
+        self.assertEqual(given["install_requires"], [])
+        self.assertEqual(given["entry_points"]["console_scripts"], ["house-ai=house_sim.cli:main"])
 
 
 class DispatchTests(unittest.TestCase):
