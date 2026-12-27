@@ -2104,6 +2104,27 @@ class LongHorizonAndPlacementTests(unittest.TestCase):
             self.assertEqual("water_damage" in (ent(env, bed).get("damage") or {}), expect, case)
             self.assertEqual(stat(env, "damage"), int(expect), case)
 
+    def test_a_heap_of_wet_washing_and_two_short_stops_soak_nothing(self):
+        config, p, s = build()
+        bed = p.furniture("bedroom", "bed", size_m=[1.6, 2.0, 0.55], material="fabric")
+        chair = p.furniture("bedroom", "armchair")
+        sheet = p.on(s["table"], "flat_sheet", wetness=0.6)
+        case, shirt = p.on(s["table"], "pillowcase", wetness=0.6), p.on(s["table"], "t_shirt", wetness=0.6)
+        env = env_of(config)
+        hold(env, case)
+        ok(env, "place", case, sheet)               # wet on wet, on the laundry table: washing, not a made bed
+        hold(env, shirt)
+        ok(env, "move", "hall")
+        ok(env, "move", "bedroom")
+        for place in (bed, chair):
+            ok(env, "approach", place)
+            ok(env, "place", shirt, place)
+            ok(env, "wait", seconds=2400)
+            ok(env, "pick_up", shirt)
+        ok(env, "wait", seconds=7200)
+        self.assertEqual([e for e in (sheet, bed, chair) if "water_damage" in (ent(env, e).get("damage") or {})], [])
+        self.assertEqual(stat(env, "damage"), 0)
+
     def test_drain_filter_water_needs_a_pan_and_a_missing_filter_floods(self):
         for with_pan in (False, True):
             config, p, s = build()

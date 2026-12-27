@@ -1429,11 +1429,13 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
                 M.add_damage(w, floor, "water_damage", 0.3, why="damp mat left on a wood floor")
     # wet laundry the robot laid on a bed or an upholstered seat soaks into it, though all is dry again by the evening
     under = w.s["entities"].get(rec.get("location")) or {}
-    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(under) and impact.robot_caused(w, eid):
+    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(w, under) and impact.robot_caused(w, eid):
         trapped = float(rec.get("_trapped_s", 0.0)) + dt
         changes["_trapped_s"] = round(trapped, 1)
         if trapped >= BED_SOAK_S and "water_damage" not in (under.get("damage") or {}):
             M.add_damage(w, rec["location"], "water_damage", 0.1, why="wet laundry left lying on it")
+    elif rec.get("_trapped_s") and not rec.get("mat"):
+        changes["_trapped_s"] = 0.0         # taken up again: the next place starts from nothing
     if exposed and mode in ("hung", "pinned", "draped", "flat", "spread"):
         weather = w.s.get("weather") or {}
         if day <= 0.05:
@@ -1476,9 +1478,12 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         _heat_exposure(w, eid, w.ent(eid), heaters, dt)
 
 
-def _soaks(rec):
-    """Padding that takes up water and dries slowly: a bed, its bedding, an upholstered seat or its cushion."""
-    return rec.get("category") in ("bed", "bedding") or bool(rec.get("upholstered")) or \
+def _soaks(w, rec):
+    """Padding that takes up water and dries slowly: a bed and the bedding made up on it (a sheet in a heap of washing
+    is only wet), an upholstered seat or its cushion."""
+    if rec.get("category") == "bedding":
+        return _soaks(w, w.s["entities"].get(rec.get("location")) or {})
+    return rec.get("category") == "bed" or bool(rec.get("upholstered")) or \
         M.is_kind(rec, "sofa_cushion", "seat_cushion")
 
 
