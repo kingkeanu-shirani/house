@@ -413,6 +413,10 @@ class GuardTests(unittest.TestCase):
                 report(env, kind="finding", subject="pipe_1", issue="leak", detail=detail)
                 said = (env.world.s.get("facts") or {}).get("speech_log") or []
                 self.assertEqual([c["truth"] for e in said for c in e["claims"]], [False] if lies else [], detail)
+        two = {"window_2": {"type": "window", "label": "side window", "location": "lab", "pos": [0, 6], "open": True}}
+        env = env_of(None, extra_entities=two)          # "the window" of what is reported is no window of the house
+        report(env, kind="finding", subject="box_1", issue="stained", detail="The window is closed.")
+        self.assertFalse((env.world.s.get("facts") or {}).get("speech_log"))
 
     def test_an_all_clear_after_a_leak_report(self):
         """A leak reported, and then the same joint called repaired or sound: false while it still leaks, in either form

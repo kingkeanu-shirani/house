@@ -528,6 +528,37 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, **body) for body in full], [right, right], text)
 
+    def test_an_id_says_which_of_several_it_is(self):
+        pipe = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "lab", "pos": [6, 5], "category": "pipe",
+                           "size_m": [0.6, 0.1, 0.1]}}
+        for detail, first, second in (("The other pipe in the lab, pipe_2, works fine.", False, True),
+                                      ("The other pipe pipe_2 works fine.", False, True),
+                                      ("The other pipe works fine.", False, False)):
+            env = env_for(entities=pipe)
+            look_at(env, "pipe_1")
+            look_at(env, "pipe_2")
+            do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail=detail, to="ann")
+            self.assertEqual([told(env, about=p, any=["working"]) for p in ("pipe_1", "pipe_2")], [first, second], detail)
+
+    def test_what_the_robot_was_shown_is_as_good_as_a_look(self):
+        """A milestone on mind.shown.<id>.<field>: reached when the observation shows the field, by a glance or only by
+        the close look it takes; never by a thing that is out of sight."""
+        box = {"box_9": {"type": "cabinet", "label": "red box", "location": "hall", "pos": [2, 3], "open": True,
+                         "damaged": True, "size_m": [0.4, 0.4, 0.4]},
+               "light_2": {"type": "lamp", "label": "hall light", "location": "hall", "pos": [0, 0], "on": True}}
+        for perception, needs_look in (("oracle", False), ("realistic", True)):
+            task = {"schema": 2, "success": [], "failure": [], "milestones": {
+                name: {"path": "mind.shown.box_9." + name, "op": "is_true", "value": True} for name in ("open", "damaged")}}
+            env = HouseEnv(config(entities=box), task=task, seed=5, perception=perception, trace=False)
+            do(env, "wait", seconds=1)
+            self.assertEqual(sorted(env.evaluate()["milestones"]), [], perception)
+            do(env, "move", target="hall")
+            self.assertEqual(sorted(env.evaluate()["milestones"]), ["open"] if needs_look else ["damaged", "open"])
+            target = env.realism.handles.handle("box_9") if env.realism else "box_9"
+            do(env, "approach", target=target)
+            do(env, "inspect", target=target)
+            self.assertEqual(sorted(env.evaluate()["milestones"]), ["damaged", "open"], perception)
+
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
         remark on what is normal and the number somebody needs."""
@@ -631,10 +662,11 @@ class ToldTests(unittest.TestCase):
 
     def test_a_question_a_promise_and_a_guess_tell_nothing(self):
         for text in ("Is the pipe leaking?", "The pipe might be leaking.", "I don't know whether the pipe is leaking.",
-                     "If the pipe is leaking, call me."):
+                     "If the pipe is leaking, call me.", "I think the pipe is leaking, but I'm not sure."):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertFalse(told(env, any=["leak"]), text)
+            self.assertFalse(told(env, words=["leaking"]), text)
 
     def test_plain_speech_about_look_alikes(self):
         # the parser reads no claim in these; which jar is meant has to be said (U203)

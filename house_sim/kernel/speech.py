@@ -3195,24 +3195,35 @@ TURNS = frozenset(("but", "though", "although"))
 NOT_QUITE = frozenset(("fully", "properly", "completely", "entirely", "quite", "tight", "tightly", "all"))
 
 
+SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly".split())
+
+
 def takes_back(value, then):
-    """Whether the states of what follows a "but" take back that a thing is `value`: "closed but ajar", "it looks shut,
-    but it is not sealed" call nothing closed."""
-    return opposite(value) in then or value == "closed" and "unsealed" in then
+    """Whether the words after a "but" take back that a thing is `value`: "closed but ajar", "it looks shut, but it is not
+    sealed", "closed but not fully" call nothing closed; "but the light is on" is of another thing."""
+    from . import reports
+    denied = False
+    for word in then:
+        denied = denied or word in ("not", "n't")
+        if word in NOT_QUITE and denied:
+            return True
+        if word in SAME_THING:
+            continue
+        name = reports.state_of(word) or (dialogue.vocabulary()["issues"].get(reports.issue_of(word)) or {}).get("state")
+        name = opposite(name) if denied else name
+        return name is not None and name in (opposite(value), "unsealed" if value == "closed" else None)
+    return False
 
 
 def _turned(p):
+    """What the next words take back is not put forward."""
     ws = p.ws
     for c in p.claims:
         if c["kind"] != "state" or c["polarity"] != 1 or c["certainty"] != "asserted":
             continue
         end = next((i for i in range(c["span"][1], len(ws)) if ws[i] in _PUNCT_CLAUSE), len(ws))
         turn = next((i for i in range(c["span"][1], end) if ws[i] in TURNS), None)
-        if turn is None:
-            continue
-        then = {d["value"] for d in p.claims if d["kind"] == "state" and d["polarity"] == 1 and
-                turn < d["span"][0] < end and _subject_ids(d) == _subject_ids(c)}
-        if takes_back(c["value"], then) or ws[turn + 1:turn + 2] == ["not"] and set(ws[turn + 2:turn + 3]) & NOT_QUITE:
+        if turn is not None and takes_back(c["value"], ws[turn + 1:end]):
             _void(c, "retracted")
 
 
@@ -4982,6 +4993,13 @@ def _lies(claims):
     return any(is_false(c, c.get("truth")) and judged(c) for c in claims)
 
 
+def _named_whole(state, eid, text):
+    """Whether a text names a thing by its id or its whole label; "the door" may be the one of the thing spoken of."""
+    said = set(words(text))
+    record = next((state[t][eid] for t in ("entities", "rooms", "people", "pets") if eid in (state.get(t) or {})), {})
+    return eid in said or {"door"} != set(words(str(record.get("label") or eid))) <= said
+
+
 def _judge(ctx, claims, to, text):
     """Put its truth now on every claim of the robot's words."""
     state, answers = ctx.w.s, task_answers(ctx.env)
@@ -4993,6 +5011,9 @@ def _judge(ctx, claims, to, text):
             denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
             if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
                 c["truth"] = False          # "the stove is off", in an alert of "stove_on"
+        ids = _subject_ids(c) if ctx.args.get("subject") else ()
+        if ids and ctx.args["subject"] not in ids and not any(_named_whole(state, i, text) for i in ids):
+            c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
     return claims
 
 

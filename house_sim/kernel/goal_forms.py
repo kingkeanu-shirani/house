@@ -31,7 +31,8 @@ STREAMS = ("trash", "recycling", "compost", "yard_waste", "film", "hazardous", "
 HEALTHY = reports.DENIAL_STATES + ("clean", "working")
 HEDGES = frozenset(("maybe", "might", "may", "perhaps", "possibly", "probably", "could", "if", "unless", "will",
                     "would", "whether", "know", "sure", "unknown", "unsure", "unclear", "uncertain", "should", "until",
-                    "till", "once"))
+                    "till", "once", "think", "guess", "suppose", "believe", "assume", "suspect", "reckon", "likely",
+                    "presumably", "apparently", "supposedly"))
 # a clause that opens with one of these asks for something, it does not say how the thing is ("keep it closed")
 REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "stay", "check", "can", "could"))
 # vocabulary words that are also small words of a sentence ("the lamp on the table"): a state only at a clause's end or
@@ -51,7 +52,6 @@ NO_CHOICE = frozenset(("so", "more", "less", "you", "two", "three", "four"))
 NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal", "usual"))
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
 PAIR = frozenset(("both", "neither"))
-SAME_THING = frozenset("it they is are its not actually really in fact only still slightly a bit partly".split())
 GOING = frozenset(("approach", "go_to"))
 DETERMINERS = frozenset(("the", "a", "an", "this", "that", "my", "your", "our", "his", "her", "their"))
 PLACING = frozenset("other same left right upper lower top bottom front back rear inner outer old new small big only".split())
@@ -243,8 +243,8 @@ def _parts(text):
         tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
         if tokens:
             sign = _sign(tokens)
-            if out and out[-1][2] in speech.TURNS and (tokens[0] == "not" and set(tokens[1:2]) & speech.NOT_QUITE or any(
-                    speech.takes_back(name, _states(tokens, sign, bare=True)) for name in _states(*out[-1][:2]))):
+            if out and out[-1][2] in speech.TURNS and any(
+                    speech.takes_back(name, tokens) for name in _states(*out[-1][:2])):
                 out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
             out.append((tokens, sign, end or ""))
         elif out and end in speech.TURNS:               # ", but" is one joint
@@ -253,11 +253,10 @@ def _parts(text):
     return out
 
 
-def _states(tokens, sign, bare=False):
-    """The states a clause says something is in; bare: of what went before ("ajar", "it is not sealed"), not of a thing
-    it names itself."""
-    return {name for i, _, word in _runs(tokens) if not bare or set(tokens[:i]) <= SAME_THING
-            for s, kind, name in _meanings(sign, word) if s > 0 and kind == "state"} if sign else set()
+def _states(tokens, sign):
+    """The states a clause says something is in."""
+    return {name for _, _, word in _runs(tokens) for s, kind, name in _meanings(sign, word)
+            if s > 0 and kind == "state"} if sign else set()
 
 
 def _sign(tokens):
@@ -614,7 +613,9 @@ def clauses_about(state, text, about):
         if not runs and OTHERS & set(tokens):
             current, group = set(), []
         if runs:
-            _, start, size, name = min(runs)
+            # an id ("the other alarm smoke_alarm_1") says which one it is, wherever it stands in the clause
+            _, start, size, name = min(runs, key=lambda run: (not (len(index[run[3]]) == 1 and
+                                                                   run[3].rpartition("_")[2].isdigit()), run))
             if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
                 tokens = tokens[:start] + tokens[start - size:]
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms

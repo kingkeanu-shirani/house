@@ -80,7 +80,7 @@ import math
 import re
 from pathlib import Path
 
-from . import clock, evaluation
+from . import clock, evaluation, realism
 from .plugins import LASTING
 from .predicates import MIND_KEY, TEMPORAL_KEY, check, root_room
 
@@ -1424,7 +1424,7 @@ class _Sampler(object):
             view[TEMPORAL_KEY] = self.monitor.overlay()
             mind = getattr(self.env, "mind", None)
             if mind is not None:
-                view[MIND_KEY] = mind.view()
+                view[MIND_KEY] = dict(mind.view(), shown=realism.shown_now(self.env))
             self._view = view
         return self._view
 
