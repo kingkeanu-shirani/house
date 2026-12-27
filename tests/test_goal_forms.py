@@ -543,6 +543,12 @@ class ToldTests(unittest.TestCase):
             look_at(env, "pipe_2")
             do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail=detail, to="ann")
             self.assertEqual([told(env, about=p, any=["working"]) for p in ("pipe_1", "pipe_2")], [first, second], detail)
+        for detail in ("Fresh pipe, damp in the middle.", "The pipe is damp.", "It is damp."):      # its own subject again
+            env = env_for(entities=pipe)
+            look_at(env, "pipe_1")
+            look_at(env, "pipe_2")
+            do(env, "report", kind="finding", subject="pipe_1", issue="damp", detail=detail, to="ann")
+            self.assertEqual([told(env, about=p, any=["damp"]) for p in ("pipe_1", "pipe_2")], [True, False], detail)
 
     def test_what_the_robot_was_shown_is_as_good_as_a_look(self):
         """A milestone on mind.shown.<id>.<field>: reached when the observation shows the field, by a glance or only by

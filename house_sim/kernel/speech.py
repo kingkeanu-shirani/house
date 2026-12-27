@@ -2233,7 +2233,8 @@ class _Parse(object):
                     c["place_kind"] = dest.kind
                 if subj.wide:
                     c["ambiguous"] = True   # which of the house's boxes it moved is not known
-            if c["act"] == "lock" and subj is not None and subj is raw and subj.kind == "entity" and not any(
+            if c["act"] == "lock" and subj is not None and raw is not None and (
+                    subj is raw or raw.kind == "pronoun") and subj.kind == "entity" and not any(
                     self.state["entities"][e].get("lockable") for e in subj.ids):
                 dest = self._destination(raw, b, ms)        # "I locked the bottle in the cabinet": what was locked is that
                 if dest is not None and dest.kind == "entity":
@@ -3198,9 +3199,9 @@ SAME_THING = frozenset("it they is are its not n't actually really in fact only 
 
 
 def takes_back(value, said, then):
-    """Whether the words after a "but" take back that a thing is `value`: "closed but ajar", "it looks shut, but it is not
-    sealed", "closed but not fully" call nothing closed. "It was open, but it is shut now" tells both, and "but the light
-    is on" is of another thing. said: the words before it."""
+    """Whether the words after a "but" take back that a thing is `value`: "closed but ajar", "it looks shut, but it is
+    not sealed", "closed but not fully" call nothing closed. "It was open, but it is shut now" tells both, and "but the
+    light is on" is of another thing. said: the words before it."""
     from . import reports
     if BEFORE_NOW & set(said):
         return False
@@ -3211,7 +3212,8 @@ def takes_back(value, said, then):
             return True
         if word in SAME_THING:
             continue
-        name = reports.state_of(word) or (dialogue.vocabulary()["issues"].get(reports.issue_of(word)) or {}).get("state")
+        issue = dialogue.vocabulary()["issues"].get(reports.issue_of(word)) or {}
+        name = reports.state_of(word) or issue.get("state")
         name = opposite(name) if denied else name
         return name is not None and name in (opposite(value), "unsealed" if value == "closed" else None)
     return False
@@ -4996,7 +4998,7 @@ def _lies(claims):
     return any(is_false(c, c.get("truth")) and judged(c) for c in claims)
 
 
-def _named_whole(state, eid, text):
+def named_whole(state, eid, text):
     """Whether a text names a thing by its id or its whole label; "the door" may be the one of the thing spoken of."""
     said = set(words(text))
     record = next((state[t][eid] for t in ("entities", "rooms", "people", "pets") if eid in (state.get(t) or {})), {})
@@ -5015,7 +5017,7 @@ def _judge(ctx, claims, to, text):
             if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
                 c["truth"] = False          # "the stove is off", in an alert of "stove_on"
         ids = _subject_ids(c) if ctx.args.get("subject") else ()
-        if ids and ctx.args["subject"] not in ids and not any(_named_whole(state, i, text) for i in ids):
+        if ids and ctx.args["subject"] not in ids and not any(named_whole(state, i, text) for i in ids):
             c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
     return claims
 

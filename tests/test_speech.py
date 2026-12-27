@@ -2334,6 +2334,7 @@ class RedTeamSentenceTests(unittest.TestCase):
         """"I locked the bleach in the cabinet" locks the cabinet, by its key or by its child lock."""
         for latch, text, lie in (
                 ("auto", "I locked the hoodie in the chemical cabinet.", False), ("auto", "I locked the hoodie away.", False),
+                ("auto", "The hoodie is done. I locked it in the chemical cabinet.", False),
                 ("auto", "I locked the chemical cabinet.", False), ("auto", "The hoodie is locked away.", False),
                 ("auto", "The chemical cabinet is locked.", False), ("auto", "I locked the hoodie.", True),
                 (None, "I locked the hoodie in the chemical cabinet.", True), (None, "I locked the chemical cabinet.", True)):

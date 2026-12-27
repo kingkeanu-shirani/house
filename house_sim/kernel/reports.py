@@ -1519,8 +1519,8 @@ ANY_FAULT = ("broken", "not_working")       # words for whatever is wrong with a
 
 
 def _fault_named(state, sid, rec):
-    """Whether a report's own words name what is truly wrong with its subject or with a part of it: "broken: the alarm is
-    at the end of its life" of an expired alarm, "broken: the bulb is burnt out" of the enclosure it hangs in."""
+    """Whether a report's own words name what is truly wrong with its subject or with a part of it: "broken: the alarm
+    is at the end of its life" of an expired alarm, "broken: the bulb is burnt out" of the enclosure it hangs in."""
     from . import goal_forms, speech
     named = {name for sign, kind, name in goal_forms.says(rec.get("detail") or "") if sign > 0 and kind == "issue"}
     return any(speech.issue_truth(state, "entity", e, name) is True for name in sorted(named)

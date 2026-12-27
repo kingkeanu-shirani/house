@@ -504,20 +504,23 @@ def _mentions(value, eid):
     return value == eid or isinstance(value, dict) and any(_mentions(v, eid) for v in value.values())
 
 
-def _in_utterance(state, text, claims, about, wanted, unnamed=True):
+def _in_utterance(state, text, claims, about, wanted, of=None):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
-    when it gives none. unnamed: whether a number said of nothing by name is about them."""
+    when it gives none. of: the thing a report is on; what its detail names by no
+    more than a word that fits this thing too ("the stain") is this thing."""
     (seen, tried), tokens, spans = _known(state), [t.w for t in speech.tokenize(text)], []
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
+        if of is not None and not (ids and any(speech.named_whole(state, i, text) for i in ids if i != of)):
+            ids, claim = [of], dict(claim, ambiguous=False)
         if wanted.of and claim.get("quantity") not in (None, "count", "length") and not claim.get("of"):
             claim = dict(claim, of=_beside(tokens, *(claim.get("span") or (0, 0))))
         if claim.get("quantity") == "count" and wanted.of:          # its subject is what was counted
             hit = any(wanted.of in dialogue.ngrams(name.split("_")) for i in ids[:1] for name in _names(state, i)) or \
                 not ids and wanted.of in dialogue.ngrams(dialogue.words_of(text))
         elif claim.get("kind") == "quantity" and not ids:           # "it is 58 cm wide", said to who asked
-            hit = unnamed
+            hit = True
         elif claim.get("ambiguous"):                                # the one of them the robot has looked at
             names, at = {name for i in ids for name in _names(state, i)}, (claim.get("span") or (0,))[0]
             named = sorted((k for k, t in enumerate(tokens) if t in names), key=lambda k: (k > at, abs(k - at)))
@@ -535,16 +538,16 @@ def _in_utterance(state, text, claims, about, wanted, unnamed=True):
         if said:
             spans.append(span)
     if wanted.number is not None:
-        levels = [m for clause, _ in clauses_about(state, _level_words(text), about) for m in _LEVEL.findall(clause)] \
-            if wanted.number["quantity"] == "percent" else ()
+        levels = _LEVEL.findall(". ".join(c for c, _ in clauses_about(state, _level_words(text), about, of))) if \
+            wanted.number["quantity"] == "percent" else ()
         return wanted._near(reports.convert(int(levels[0]) / 1000.0, "fraction", "percent")) if levels else None
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about))
+        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about, of))
 
 
 def _beside(tokens, start, end):
-    """The words of a sentence that stand with the number at start..end: "31 C on the warm side, 24.5 C on the cool side"
-    gives each its side. "The warm and the cool side are 31 and 24 C" gives neither number its own."""
+    """The words of a sentence that stand with the number at start..end: "31 C on the warm side, 24.5 C on the cool
+    side" gives each its side. "The warm and the cool side are 31 and 24 C" gives neither number its own."""
     cuts = [-1] + [k for k, t in enumerate(tokens) if t in (",", ";", ".", "/", "and", "but", "while")] + [len(tokens)]
     lo, hi = max(k for k in cuts if k < start), min(k for k in cuts if k >= end)
     before = tokens[max([k for k in cuts if k < lo], default=-1) + 1:max(lo, 0)]
@@ -576,7 +579,7 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
-def clauses_about(state, text, about):
+def clauses_about(state, text, about, of=None):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
@@ -584,6 +587,7 @@ def clauses_about(state, text, about):
     both, or which ("the first one" is the one it looked at first), or each of them is one of the things. "Everything
     else" is none of the things named before. Names in a row share what is said of them: "the cheddar and the pasta are
     expired", "expired: yogurt, pasta".
+    of: the thing a report is on; a name that fits it too is its name there, but for "the other one".
     About "house" is every clause, whatever it names: "we are out of silicone spray" is said of the household, and no
     such can is left to name. "house" beside other things is every clause that names nothing else: "I switched it off",
     not "the television is switched off"."""
@@ -621,6 +625,7 @@ def clauses_about(state, text, about):
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms
             some = {} if (ALL_OF - PAIR) & set(whole) else tried
             group = _meant(state, index, name, rooms, (seen, _fitting(state, some, whole, start), pair))
+            group = [of] if of in group and not OTHERS & set(whole) else group
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
             named = {e for run in runs for e in _meant(state, index, run[3], rooms,
                                                        (seen, _fitting(state, some, whole, run[1]), pair))}
@@ -732,10 +737,10 @@ def _of_another(state, rec, about, wanted):
 
 
 def _questions(state):
-    """[(who was asked, when, the words)] of the robot's questions: "The bowl holds drain cleaner. May I flush it?" tells
-    what is in the bowl (the part that asks tells nothing).
-    shortcut: nobody judged these words when they were said, so one that is false as the house stands now voids them all;
-    drop this when kernel/dialogue.py gives them to speech.judge_told."""
+    """[(who was asked, when, the words)] of the robot's questions: "The bowl holds drain cleaner. May I flush it?"
+    tells what is in the bowl (the part that asks tells nothing).
+    shortcut: nobody judged these words when they were said, so one that is false as the house stands now voids them
+    all; drop this when kernel/dialogue.py gives them to speech.judge_told."""
     asked = [(r["to"], r.get("t"), r["question"]) for r in state.get("dialogue_log") or () if isinstance(r, dict) and
              r.get("question") and r.get("comprehended", True) and r.get("heard", True)]
     return [] if any(speech.judged(c) and speech.is_false(c, speech.truth(state, c, listener=pid))
@@ -770,7 +775,7 @@ def telling(state, body, own=None):
         if rec.get("detail") and not (its_own and (wanted.number is None or right is not None)):
             text = reports.spoken(rec)          # what it says beside its own fields, of its subject or another thing
             found.append((rec["t"], got & to, _in_utterance(
-                state, text, speech.parse(text, state), about, wanted, unnamed=its_own), (
+                state, text, speech.parse(text, state), about, wanted, of=(rec.get("subject") or {}).get("id")), (
                     "said", {"time_s": rec["t"], "text": text, "to": sorted(got & to)[0]})))
     for pid, t, text in _questions(state):
         if pid in to and timely(t):
