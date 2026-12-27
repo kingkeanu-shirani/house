@@ -508,6 +508,7 @@ def _excepts(ws, a, i):
 
 
 INVERTED = frozenset(("is", "are", "was", "were", "does", "did", "has"))       # before its subject it asks
+QUESTION_WORDS = frozenset(("what", "where", "who", "why", "how", "which", "when"))
 ASK_LEADS = frozenset(("so", "ok", "okay", "well", "please", "hey", "then", "or"))
 ASKED_WHOLE = _S_IS | set("? it not n't right correct true so ok okay i you agree think sure know see possible".split())
 
@@ -523,8 +524,8 @@ def asks_at(ws, a, b, marked):
         after = ws[k + 1] in _S_IS | _DETERMINERS or ws[k + 1] in ("i", "we", "you", "they", "he", "she")
         if ws[k - 1] in _PUNCT_SEGMENT | {"so"} | ({"and"} if marked else ASK_LEADS) or \
                 not marked and k == a + 1 and ws[a] in ("and", "but"):
-            if ws[k] in INVERTED and after or marked and (ws[k] in ("what", "where", "who", "why", "how") or
-                                                          ws[k] in lex["question_aux"] - {"which", "when"} and after):
+            if ws[k] in INVERTED and after or marked and ws[k] in lex["question_aux"] - {"which", "when"} and (
+                    after or ws[k] in QUESTION_WORDS):
                 if ws[k - 1] == "so" and not lex["known_words"] & set(ws[k + 2:b]):
                     continue                # "..., so is the hall window"
                 says = (lex["copulas"] | lex["act_words"] | _FINITE) & set(ws[a:k - 1])

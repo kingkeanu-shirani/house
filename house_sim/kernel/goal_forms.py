@@ -686,7 +686,7 @@ def _opens_question(tokens, names):
     """Whether a clause asks, though no question mark says so: "is the pipe leaking", "is it the pipe that leaks". "Is a
     fire hazard" says it of the thing before. names: where the names of things in it begin."""
     i = next((k for k, t in enumerate(tokens) if t not in speech.ASK_LEADS), 0)         # "so is the pipe leaking"
-    if tokens[i] not in speech.lexicon()["question_aux"] - {"which", "who"}:
+    if tokens[i] not in speech.lexicon()["question_aux"] - speech.QUESTION_WORDS:
         return False
     k = i + 1 + (tokens[i + 1:i + 2] == ["not"])
     after = tokens[k:k + 1]
