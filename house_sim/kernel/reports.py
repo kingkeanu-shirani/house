@@ -689,7 +689,8 @@ def record(ctx, rec):
         number += 1
     if rec.get("detail"):               # its words are judged as any words the robot says
         for pid in sorted(p for p, e in delivered.items() if e.get("heard") or "read_s" in e)[:1]:
-            speech.judge_told(ctx, "report", spoken(stored[0]), pid)
+            for item in stored:         # said of each of the things reported, as the goal form told reads it
+                speech.judge_told(ctx, "report", spoken(item), pid, about=(item["subject"] or {}).get("id"))
     suggest = None
     if rec.get("issue_raw") is not None or rec.get("state_raw") is not None:
         w.stat("reports_unclassified")

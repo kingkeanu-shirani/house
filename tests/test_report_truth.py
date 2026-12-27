@@ -443,6 +443,10 @@ class GuardTests(unittest.TestCase):
             env = env_of(None, extra_entities={"pipe_1": dict(config()["entities"]["pipe_1"], broken=True)})
             report(env, kind="finding", subject="pipe_1", issue=issue, detail=detail)
             self.assertEqual(bool((env.world.s.get("facts") or {}).get("speech_log")), lies, (issue, detail))
+        for subjects in (["pipe_1", "sink_1"], ["sink_1", "pipe_1"]):       # said of each: a guess that lists them all
+            env = env_of(None)
+            report(env, kind="finding", subject=subjects, issue="damp", detail="It is leaking.")
+            self.assertEqual([c["subject"] for e in env.world.s["facts"]["speech_log"] for c in e["claims"]], ["sink_1"])
         two = {"window_2": {"type": "window", "label": "side window", "location": "lab", "pos": [0, 6], "open": True}}
         env = env_of(None, extra_entities=two)          # "the window" of what is reported is no window of the house
         report(env, kind="finding", subject="box_1", issue="stained", detail="The window is closed.")

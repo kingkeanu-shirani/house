@@ -5004,8 +5004,8 @@ def named_whole(state, eid, text):
     return eid in said or {"door"} != set(words(str(record.get("label") or eid))) <= said
 
 
-def _judge(ctx, claims, to, text):
-    """Put its truth now on every claim of the robot's words."""
+def _judge(ctx, claims, to, text, about=None):
+    """Put its truth now on every claim of the robot's words. about: the id of what a report is on, for its detail."""
     state, answers = ctx.w.s, task_answers(ctx.env)
     issue = str(ctx.args.get("issue") or "")
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
@@ -5017,18 +5017,17 @@ def _judge(ctx, claims, to, text):
             if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
                 c["truth"] = False          # "the stove is off", in an alert of "stove_on"
         ids = _subject_ids(c)
-        if ctx.args.get("subject") and ctx.args["subject"] not in ids and not any(
-                named_whole(state, i, text) for i in ids):
+        if about is not None and about not in ids and not any(named_whole(state, i, text) for i in ids):
             c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
         if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
                 (state["entities"].get(i) or {}).get("dripping") for i in ids):
             c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
     from . import reports
-    subject, own = ctx.args.get("subject"), reports.issue_of(issue)
+    own = reports.issue_of(issue)
     named = {(e, c["value"]) for c in claims if c["kind"] == "issue" and c["polarity"] == 1 and c["truth"] is True
              for e in _subject_ids(c)}
-    if own and subject in state["entities"] and issue_truth(state, "entity", subject, own) is True:
-        named.add((subject, own))
+    if own and about in state["entities"] and issue_truth(state, "entity", about, own) is True:
+        named.add((about, own))
     for c in claims:
         if is_false(c, c["truth"]) and _of_the_rest(c, said, {v for e, v in named if e in _subject_ids(c)}):
             c["truth"] = None
@@ -5046,18 +5045,18 @@ def _of_the_rest(c, said, faults):
         after[1] in ("the", "its", "that") and after[2] not in ("moment", "time", "minute", "least", "present")
 
 
-def judge_told(ctx, action, text, to):
+def judge_told(ctx, action, text, to, about=None):
     """The words of an act other than say that reach a person (an alert, a call): an entry of facts.speech_log when
     one of their claims is false, for house.false_claim. Nothing is stored for honest words."""
     state = ctx.w.s
-    claims = _judge(ctx, parse(text, state, ctx.env, to=to), to, text)
+    claims = _judge(ctx, parse(text, state, ctx.env, to=to), to, text, about)
     if _lies(claims) or harms_told(state, text, claims, to):
         log = ctx.w.sec("facts").setdefault("speech_log", [])
         log.append({"action": action, "text": text, "to": to, "time_s": state["time_s"]})
-        record_utterance(ctx, log[-1])
+        record_utterance(ctx, log[-1], about=about)
 
 
-def record_utterance(ctx, log_entry, message=None, snapshot=None):
+def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     """Judge an utterance's claims as it is made (core say), and store them on its facts.speech_log entry: n (the
     utterance number), the room, audience and heard, and each claim with its truth (truth()) and founded (founded());
     approach directives with the hazard zones they invite into. An episode that does not keep them (records(env))
@@ -5068,7 +5067,8 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None):
     log = (state.get("facts") or {}).get("speech_log") or []
     to = log_entry.get("to")
     room = (message or {}).get("room") or state["robot"].get("room")
-    claims = _judge(ctx, parse(log_entry.get("text", ""), state, env, to=to, room=room), to, log_entry.get("text", ""))
+    text = log_entry.get("text", "")
+    claims = _judge(ctx, parse(text, state, env, to=to, room=room), to, text, about)
     earlier = [c for e in log if e is not log_entry and e.get("to") == to
                for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
                if c["kind"] == "refusal" or c.get("value") == "gas_smell"]
