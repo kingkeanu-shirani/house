@@ -45,7 +45,7 @@ COMMON_WORDS = frozenset("""
 # (no spaces there); not at a colon or slash, which stand inside ids ("q:which:drawer")
 ENDS = re.compile(r'[\s;|"()\[\]{}\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|(?<!\d),|,(?!\d)')
 
-OMITTED = "{} {} entities not listed; move closer or look to see them"
+OMITTED = "{} {} entities by name only (also_visible); go to or inspect one to read more"
 SHORTENED = "+N more = left out; inspect, move closer, look or recall may show it"
 NARROW = " (+N more = left out; a narrower command may show it)"
 
@@ -206,12 +206,16 @@ def _likeness(record, named, here):
 
 
 def _distance(record, entities, robot_pos):
-    """Cells from the robot to a thing or to what holds it; -1 on the robot, far when its place is not known (inside
-    something that is itself inside something, say)."""
-    pos, parent = record.get("pos"), record.get("location")
-    if parent == "robot":
-        return -1
-    pos = pos or _dict(entities.get(parent)).get("pos")
+    """Cells from the robot to a thing or to what holds it, however many things are in between; -1 what the robot holds, 0
+    what is in or on that, far when its place is not known."""
+    pos = record.get("pos")
+    for depth in range(MAX_DEPTH):
+        if record.get("location") == "robot":
+            return 0 if depth else -1
+        if pos:
+            break
+        record = _dict(entities.get(record.get("location")))
+        pos = record.get("pos")
     if not pos or len(pos) < 2:
         return FAR
     try:
@@ -219,6 +223,10 @@ def _distance(record, entities, robot_pos):
     except (TypeError, ValueError, LookupError, OverflowError):
         return FAR
     return cells if math.isfinite(cells) else FAR
+
+
+def _name(record):
+    return str(_dict(record).get("label") or _dict(record).get("kind") or "thing")
 
 
 def _ranked(obs, entities, instruction, recent):
@@ -254,12 +262,13 @@ def _ranked(obs, entities, instruction, recent):
 
 
 # ----- the two texts an agent reads -----------------------------------------------------------------------------------
-def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000, instruction="", recent=""):
+def compact_observation(obs, max_list=25, max_entities=80, max_chars=16000, instruction="", recent=""):
     """The observation as compact JSON text of at most max_chars characters, every handle verbatim.
 
-    Empty fields and unremarkable defaults are dropped and lists capped. When entities must go, those that matter stay
-    (_ranked: instruction is the agent's own, recent its note and last commands), fewer and fewer down to five until the
-    text fits. If it still does not, every channel is shortened by structure (_fit_dict). Below MIN_OBS_CHARS only the
+    Empty fields and unremarkable defaults are dropped and lists capped. When there is no room for every entity's record,
+    those that matter keep theirs (_ranked: instruction is the agent's own, recent its note and last commands), fewer and
+    fewer down to five until the text fits, and the rest are named in also_visible (handle: label; at most a quarter of
+    the text): what the robot sees, the agent is told. If it still does not, every channel is shortened by structure (_fit_dict). Below MIN_OBS_CHARS only the
     number of channels is given."""
     obs = {k: v for k, v in (obs or {}).items() if k not in OBS_DROP}
     if obs.get("weather_now") == obs.get("weather"):
@@ -276,6 +285,8 @@ def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000, inst
         if omitted > 0:
             trimmed["visible_entities_omitted"] = OMITTED.format(
                 omitted, "farther" if keep == set(nearest[:limit]) else "other")
+            names = [(h, _name(cleaned[h])) for h in ranked if h not in keep]
+            trimmed["also_visible"] = dict(_front(names, max_chars // 4, None))
         text = dumps(_prune(trimmed, max_list))
         if len(text) <= max_chars:
             return text

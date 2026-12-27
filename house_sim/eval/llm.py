@@ -894,7 +894,7 @@ class LLMAgent(Agent):
 
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
-                 json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=12000, max_list=25,
+                 json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=16000, max_list=25,
                  max_entities=80, doc_chars=None, max_note_chars=1500, max_message_chars=600, parse_retries=1,
                  cache=None, cache_dir=None, use_cache=True, rate_limiter=None, rpm=None, max_retries=4,
                  backoff_base=1.0, backoff_max=30.0, timeout_s=300.0, prices=None, prices_path=None,

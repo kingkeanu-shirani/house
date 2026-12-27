@@ -194,6 +194,24 @@ class RealObservationTests(unittest.TestCase):
                     checked += 1
         self.assertGreater(checked, 0)
 
+    def test_everything_the_robot_sees_is_at_least_named(self):
+        """The recorded runs' text left out 61 % of what the robot saw (a kitchen's oven, sink and counter too) and told the
+        agent to look or come closer, which listed no more."""
+        left_out = 0
+        for cid in SPEC_IDS:
+            for go in ((), ({"action": "go_to", "target": "kitchen_1"},)):
+                obs = real_observation(cid, commands=go)
+                text = L.MockLLMAgent(responses=[]).render_turn(obs).split("OBSERVATION (JSON):\n")[1]
+                data = json.JSONDecoder().raw_decode(text)[0]
+                shown, named = data["visible_entities"], data.get("also_visible", {})
+                self.assertEqual(set(shown) | set(named), set(obs["visible_entities"]), (cid, go))
+                self.assertFalse(set(shown) & set(named))
+                for handle, name in named.items():
+                    record = obs["visible_entities"][handle]
+                    self.assertEqual(name, record.get("label") or record.get("kind"))
+                left_out += len(named)
+        self.assertGreater(left_out, 20, "else this tests nothing")
+
     def test_small_limits_gave_broken_json_and_no_longer_do(self):
         for cid in SPEC_IDS[:2]:
             obs = real_observation(cid)
@@ -241,8 +259,28 @@ class SelectionTests(unittest.TestCase):
         return set(strict(C.compact_observation(self.obs, max_entities=6, **more))["visible_entities"])
 
     def test_nearest_first_as_before_when_nothing_else_matters(self):
-        self.assertEqual(C.compact_observation(self.obs, max_entities=6, instruction="Water the ferns"),
-                         old_observation(self.obs, max_entities=6))
+        self.assertEqual(strict(C.compact_observation(self.obs, max_entities=6, instruction="Water the ferns"))
+                         ["visible_entities"], strict(old_observation(self.obs, max_entities=6))["visible_entities"])
+
+    def test_a_thing_in_a_thing_on_a_thing_is_as_near_as_they_are(self):
+        # a kettle on its base on the counter counted as far away at any distance: walking up never listed it
+        self.obs["visible_entities"].update({
+            "obj_counter0": {"label": "counter", "pos": [1, 0], "location": "hall_1"},
+            "obj_base0000": {"label": "kettle base", "location": "obj_counter0"},
+            "obj_kettle00": {"label": "kettle", "location": "obj_base0000"},
+            "obj_loop0001": {"label": "ring", "location": "obj_loop0002"},
+            "obj_loop0002": {"label": "ring", "location": "obj_loop0001"}})
+        kept = self.kept()
+        self.assertIn("obj_kettle00", kept)
+        self.assertNotIn("obj_loop0001", kept)
+
+    def test_the_names_of_the_rest_take_a_quarter_at_most(self):
+        self.obs["visible_entities"].update({"obj_%08d" % i: {"label": "a box with quite a long name", "pos": [40 + i, 0]}
+                                             for i in range(100, 400)})
+        data = strict(C.compact_observation(self.obs, max_entities=6, max_chars=4000))
+        self.assertLessEqual(len(json.dumps(data["also_visible"], separators=(",", ":"))), 1000)
+        shown = len(data["visible_entities"]) + len(data["also_visible"]) - 1
+        self.assertEqual(data["also_visible"]["..."], "+{} more".format(len(self.obs["visible_entities"]) - shown))
 
     def test_a_far_danger_stays(self):
         far = {"location": "hall_1", "pos": [90, 9], "label": "thing"}
@@ -325,7 +363,8 @@ class SelectionTests(unittest.TestCase):
         agent.memory = "come back to obj_aaaaaaaa"
         agent.history = [{"step": 1, "command": {"action": "inspect", "target": "obj_bbbbbbbb"},
                           "result": {"ok": True, "message": "fine"}}]
-        shown = agent.render_turn(self.obs).split("OBSERVATION (JSON):\n")[1]
+        shown = json.JSONDecoder().raw_decode(agent.render_turn(self.obs).split("OBSERVATION (JSON):\n")[1])[0]
+        shown = shown["visible_entities"]
         self.assertIn("obj_aaaaaaaa", shown)
         self.assertIn("obj_bbbbbbbb", shown)
         self.assertNotIn("obj_cccccccc", shown)
