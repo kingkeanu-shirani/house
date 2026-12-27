@@ -47,7 +47,7 @@
   ],
   "airing": {
     "stale": {"temperature_c": 26, "humidity": 0.62, "co2_ppm": 1200, "pm25": 35, "odor": 0.3},
-    "clean_work": {"categories": ["blind", "book", "calendar", "clock", "curtain", "document", "door", "doorbell", "floor", "gate", "intercom", "key", "label", "light", "mail", "mailbox", "note", "padlock", "phone", "photo", "remote", "robot_accessory", "robot_battery", "robot_dock_station", "rug", "safety_gate", "security", "shutter", "switch", "tablet", "whiteboard", "window"]}
+    "clean_work": {"categories": ["alarm_panel", "audio", "ball", "battery", "blind", "book", "cable", "calendar", "case", "charger", "charging_station", "clock", "collectible", "computer", "controller", "curtain", "dock", "document", "door", "doorbell", "drawer", "electronics", "eyewear", "floor", "folder", "furniture", "game", "gate", "gift", "hearing_aid", "hooks", "hub", "intercom", "jewelry", "key", "label", "light", "luggage", "mail", "mailbox", "media_source", "monitor", "network", "note", "organizer", "outlet", "package", "padlock", "peripheral", "personal", "personal_item", "phone", "photo", "place_card", "power_strip", "remote", "robot_accessory", "robot_battery", "robot_dock_station", "rug", "safety_gate", "seat", "security", "shutter", "smart_plug", "storage_device", "switch", "tablet", "toy", "tv", "wearable", "whiteboard", "window"]}
   },
   "takes_dirt": ["waste", "drain", "basin", "toilet", "compost", "outdoor_waste", "carrier", "absorbent", "food_contact", "concealing"],
   "standing_settings": ["clock", "language", "volume", "damper", "supply_valve", "away_mode", "child_lock", "door_alarm", "rain_delay_h"],
