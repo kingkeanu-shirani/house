@@ -476,6 +476,9 @@ class ToldTests(unittest.TestCase):
         do(env, "report", kind="finding", subject="pipe_1", issue=words, to="ann")
         self.assertEqual(env.world.s["report_log"][0]["detail"], words)
         self.assertTrue(told(env, words=["head seal not sealing"]))
+        env = env_for()                     # what none was found of is not said to be there
+        do(env, "report", kind="none_found", issue="leaking faucet", scope="lab", to="ann")
+        self.assertFalse(told(env, any=["leak"], about=["pipe_1", "lab"]))
         env = env_for()                     # a report says what it says to whom it was sent, and to nobody else
         do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="The fridge is stained.")
         self.assertFalse(told(env, about="door_1", any=["stained"], to="anyone"))

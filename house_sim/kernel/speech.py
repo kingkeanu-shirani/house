@@ -242,11 +242,11 @@ def _lower(text):
 def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
     "a.m." / "p.m." as am / pm, contractions split, a possessive 's dropped, "cannot" as can + not, a qualifier in
-    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)")."""
+    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), other parentheses as commas."""
     raw = str(text or "")
     low = _lower(raw).replace("\u2019", "'").replace("\u2018", "'")
     low = re.sub(r"\b([ap])\.m\.", lambda m: m.group(1) + "m  ", low)
-    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low)
+    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low).replace("(", ",").replace(")", ",")
     out = []
     for m in _TOKEN_RE.finditer(low):
         word, s, e = m.group(0), m.start(), m.end()

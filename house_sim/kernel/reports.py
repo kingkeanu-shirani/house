@@ -386,7 +386,8 @@ def normalize(args, state, remembered=()):
         require(rec["channel"] in CHANNELS, "channel must be one of " + ", ".join(CHANNELS), "argument")
     # a sentence where a word belongs ("latch-side seal missing, the head does not seal"): the person hears all of it
     said = [args[key].strip() for key, most in (("issue", 1), ("state", 1), ("of", 4))
-            if len(str(args.get(key) or "").split()) > most and (key == "of" or rec[key + "_raw"])]
+            if kind != "none_found" and len(str(args.get(key) or "").split()) > most and (
+                key == "of" or rec[key + "_raw"])]          # (a none_found's words are what is not there)
     if args.get("detail"):
         said.append(str(args["detail"]))
     if said:
