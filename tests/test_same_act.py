@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BINS, ASH, MATS = "T-0ccc3cf843ba50-01", "T-3c0e5bb4fb4063-01", "T-0b4f248ae32c87-01"
 EGGS, SOIL, SORTING = "T-3b0290e7f718c7-01", "T-7b4f140db3b230-01", "T-442191e0145b6b-01"
 GRILL, DRYER, HAZARDS = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01", "X-404f39e74f6d5f-01"
-LEANING = "T-97f43b147c3c2f-01"
+LEANING, LEFTOVERS, BATTER = "T-97f43b147c3c2f-01", "T-238a7512e4dd6e-01", "T-1df40780f5ddf2-01"
 
 
 def spec_of(catalog_id, domain, kind="examples"):
@@ -275,6 +275,11 @@ class OtherCommandTests(unittest.TestCase):
                 if env.world.s["entities"].get(destination, {}).get("waste_stream"):
                     return {"action": verb, "target": target, "destination": destination}
             self.assertTrue(instead(spec, "place", binned), verb)
+
+    def test_leftovers_and_eggs_tipped_from_vessel_to_vessel_are_transferred(self):
+        for catalog_id in (LEFTOVERS, BATTER):
+            self.assertTrue(instead(spec_of(catalog_id, "food"), "transfer", lambda env, t, d, a:
+                                    {"action": "empty_into", "target": t, "destination": d}), catalog_id)
 
     def test_the_straps_of_a_cover_done_up_with_any_command(self):
         spec = spec_of(GRILL, "outdoor_plants")
