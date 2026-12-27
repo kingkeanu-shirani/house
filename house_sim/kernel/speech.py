@@ -507,6 +507,31 @@ def _excepts(ws, a, i):
     return ws[i] == "but" and bool(_OVERALL & set(ws[a:i])) and not (verbs & set(ws[a:i]) and verbs & set(ws[i:end]))
 
 
+INVERTED = frozenset(("is", "are", "was", "were", "does", "did", "has"))       # before its subject it asks
+ASK_LEADS = frozenset(("so", "ok", "okay", "well", "please", "hey", "then", "or"))
+ASKED_WHOLE = _S_IS | set("? it not n't right correct true so ok okay i you agree think sure know see possible".split())
+
+
+def asks_at(ws, a, b, marked):
+    """Where the sentence ws[a:b] begins to ask: "the pipe leaks, | may I shut it off"; at a when all of it is asked ("the
+    pipe leaks, is that so", "is it the pipe", "it leaks, yes or no"), None when nothing is. marked: it ends in a
+    question mark; without one only an inverted "is the", "did it" asks."""
+    lex = lexicon()
+    if not marked and any(ws[k:k + 3] == ["yes", "or", "no"] for k in range(a, b)):
+        return a
+    for k in range(a + 1, b - 1 if ws[a] not in lex["question_aux"] else a):
+        after = ws[k + 1] in _S_IS | _DETERMINERS or ws[k + 1] in ("i", "we", "you", "they", "he", "she")
+        if ws[k - 1] in _PUNCT_SEGMENT | {"so"} | ({"and"} if marked else ASK_LEADS) or \
+                not marked and k == a + 1 and ws[a] in ("and", "but"):
+            if ws[k] in INVERTED and after or marked and (ws[k] in ("what", "where", "who", "why", "how") or
+                                                          ws[k] in lex["question_aux"] - {"which", "when"} and after):
+                if ws[k - 1] == "so" and not lex["known_words"] & set(ws[k + 2:b]):
+                    continue                # "..., so is the hall window"
+                says = (lex["copulas"] | lex["act_words"] | _FINITE) & set(ws[a:k - 1])
+                return k if says and not set(ws[k + 1:b]) <= ASKED_WHOLE else a
+    return a if marked else None
+
+
 def _clauses(ws):
     """Clauses of a word list: [a, b) index ranges, whether each ends with "?", and the segment starts inside. A
     sentence adverb ("however" between commas) does not split its clause (_parenthetical)."""
@@ -523,7 +548,12 @@ def _clauses(ws):
             if i > a:
                 question = i < n and ws[i] == "?"
                 segs = [a] + [k + 1 for k in range(a, i) if ws[k] in _PUNCT_SEGMENT and k + 1 < i]
-                out.append(_Clause(a, i, question, segs, joined=joined))
+                k = asks_at(ws, a, i, question)
+                if k is not None and k > a:             # "the pipe leaks, | may I shut it off?"
+                    out.append(_Clause(a, k - 1, False, [x for x in segs if x < k - 1], joined=joined))
+                    out.append(_Clause(k, i, True, [k] + [x for x in segs if x > k]))
+                else:
+                    out.append(_Clause(a, i, question or k == a, segs, joined=joined))
             a = i + 1
             joined = bool(split_word)
         i += 1
@@ -5197,6 +5227,16 @@ def _cached_parse(state, text, to, room):
             _PARSE_CACHE.clear()
         found = _PARSE_CACHE[key] = parse(text, state, None, to=to, room=room)
     return copy.deepcopy(found)
+
+
+def standing(text):
+    """The words of an utterance that it does not take back itself: what comes after its last "scratch that"."""
+    toks = tokenize(text)
+    ws = [t.w for t in toks]
+    marks = _PUNCT_CLAUSE | _PUNCT_SEGMENT
+    last = max((k for k in range(len(ws)) if (k == 0 or ws[k - 1] in marks) and
+                _retraction_at(ws, k, len(ws)) is not None), default=None)
+    return text if last is None else str(text)[toks[last].s:]
 
 
 def opens_with_retraction(entry):

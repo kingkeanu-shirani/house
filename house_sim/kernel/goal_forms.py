@@ -31,7 +31,7 @@ STREAMS = ("trash", "recycling", "compost", "yard_waste", "film", "hazardous", "
 HEALTHY = reports.DENIAL_STATES + ("clean", "working")
 HEDGES = frozenset(("maybe", "might", "may", "perhaps", "possibly", "probably", "could", "if", "unless", "will",
                     "would", "whether", "know", "sure", "unknown", "unsure", "unclear", "uncertain", "should", "until",
-                    "till", "once", "think", "guess", "suppose", "believe", "assume", "suspect", "reckon", "likely",
+                    "till", "once", "think", "guess", "suppose", "believe", "assume", "suspect", "reckon", "likely", "bet", "doubt",
                     "presumably", "apparently", "supposedly"))
 # a clause that opens with one of these asks for something, it does not say how the thing is ("keep it closed")
 REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "stay", "check", "can", "could"))
@@ -67,7 +67,7 @@ _CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|"
                      r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
 _MEASURE = re.compile(r"\(\d[^)]*\)$")
-_QUESTION = re.compile(r"[^.!?\n]*\?")
+_QUESTION = re.compile(r"[^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b)")
 _LEVEL = re.compile(r"\b(\d+) thousandth")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
 _NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
@@ -238,10 +238,18 @@ def _clauses(text):
         yield tokens, sign
 
 
+def _before_asking(sentence):
+    """What a sentence with a question mark says before it asks: "the pipe leaks, | may I shut it off?"."""
+    text = sentence.group()
+    toks = speech.tokenize(text)
+    at = speech.asks_at([t.w for t in toks], 0, len(toks), True) if len(toks) > 1 else 0
+    return text[:toks[at].s] + ". " if at else " "
+
+
 def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
     old, or it is damp") is None: neither is said, whatever words a goal looks for."""
-    text = _QUESTION.sub(" ", _spelled_out(text))
+    text = _QUESTION.sub(_before_asking, _spelled_out(text))
     start, out = 0, []
     for m in list(_CLAUSE.finditer(text)) + [None]:
         tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
@@ -520,6 +528,7 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
     when it gives none. of: the thing a report is on; what its detail names by no
     more than a word that fits this thing too ("the stain") is this thing."""
     (seen, tried), tokens, spans = _known(state), [t.w for t in speech.tokenize(text)], []
+    left = speech.standing(text)
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
         if of is not None and not (ids and any(speech.named_whole(state, i, text) for i in ids if i != of)):
@@ -548,13 +557,13 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
         if said:
             spans.append(span)
     if wanted.number is not None:
-        levels = [n for c, sign in clauses_about(state, _level_words(text), about, of) if sign and sign > 0 and
+        levels = [n for c, sign in clauses_about(state, _level_words(left), about, of) if sign and sign > 0 and
                   not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
             wanted.number["quantity"] == "percent" else ()      # "a third or a half full" is no level
         return wanted._near(reports.convert(int(levels[0]) / 1000.0, "fraction", "percent")) if levels else None
     return bool(_firm(tokens, spans)) or any(
         wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(
-            state, text, about, of, [w.split("_") for w in wanted.words if "_" in w]))
+            state, left, about, of, [w.split("_") for w in wanted.words if "_" in w]))
 
 
 def _beside(tokens, start, end):
@@ -675,9 +684,14 @@ def clauses_about(state, text, about, of=None, phrases=()):
 def _opens_question(tokens, names):
     """Whether a clause asks, though no question mark says so: "is the pipe leaking", "is it the pipe that leaks". "Is a
     fire hazard" says it of the thing before. names: where the names of things in it begin."""
-    k = 2 if tokens[1:2] == ["not"] else 1
-    return tokens[0] in speech.lexicon()["question_aux"] - {"which", "who"} and (tokens[k:k + 1] and tokens[k] in SUBJECTS or bool(
-        {k, k + 1 if tokens[k:k + 1] and tokens[k] in speech._DETERMINERS else k} & names))
+    i = next((k for k, t in enumerate(tokens) if t not in speech.ASK_LEADS), 0)         # "so is the pipe leaking"
+    if tokens[i] not in speech.lexicon()["question_aux"] - {"which", "who"}:
+        return False
+    k = i + 1 + (tokens[i + 1:i + 2] == ["not"])
+    after = tokens[k:k + 1]
+    if tokens[0] == "so" and (len(tokens) - 1 in names or tokens[k + 1:] == [] and after and after[0] in SUBJECTS):
+        return False                    # "the closet is open, so is the fridge"
+    return bool(after) and (after[0] in SUBJECTS or k in names or after[0] in speech._DETERMINERS and k + 1 in names)
 
 
 def _is_name(tokens, i, j, somebody):

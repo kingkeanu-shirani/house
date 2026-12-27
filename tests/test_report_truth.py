@@ -409,6 +409,8 @@ class GuardTests(unittest.TestCase):
         """What a question says is told (goal form told), so it is judged as it is said; what it asks says nothing."""
         for text, lies in (("The kitchen window is closed. May I go?", True), ("Is the kitchen window closed?", False),
                            ("The kitchen window is open. May I close it?", False),
+                           ("The kitchen window is closed, may I go?", True),
+                           ("The kitchen window is closed, isn't it?", False),
                            ("The kitchen window may be closed. Shall I look?", False)):
             env = env_of(None)
             step = env.step("ask", target="ann", about="window_1", aspect="status", question=text)

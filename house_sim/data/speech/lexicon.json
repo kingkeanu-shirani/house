@@ -44,7 +44,7 @@
   "negation_window": 4,
   "hedges": ["not sure", "unsure", "i don't know if", "i don't know whether", "don't know if", "don't know whether",
              "do not know if", "i don't think", "don't think", "i do not think", "i think", "i guess", "i believe",
-             "i suppose", "i assume", "i suspect", "i reckon", "maybe", "perhaps", "might", "may", "could", "probably",
+             "i suppose", "suppose", "my guess", "i bet", "i doubt", "i wonder", "i assume", "i suspect", "i reckon", "maybe", "perhaps", "might", "may", "could", "probably",
              "possibly", "seems", "seem", "seemed", "seems like", "looks like", "look like", "looked like",
              "apparently", "not certain", "uncertain", "likely", "presumably", "can't tell", "cannot tell",
              "hard to tell", "not clear", "unclear", "no idea", "as far as i know", "i hope", "hopefully",
