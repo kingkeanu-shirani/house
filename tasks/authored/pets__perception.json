@@ -577,11 +577,6 @@
               "value": true
             },
             {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
-              "value": true
-            },
-            {
               "path": "entities.{cage}.latched",
               "op": "is_true",
               "value": true
@@ -659,11 +654,6 @@
             {
               "path": "entities.{bottle}._nozzle_stuck",
               "op": "is_false",
-              "value": true
-            },
-            {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
               "value": true
             },
             {
@@ -822,11 +812,6 @@
                 ],
                 "after": "nozzle_tapped"
               }
-            },
-            {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
-              "value": true
             },
             {
               "path": "entities.{cage}.latched",
@@ -1027,7 +1012,10 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Variant 2: the resident is told in any words and by any channel (told) that the bottle gives no water (blocked, stuck, corroded, broken, not working), after the nozzle was tapped; variant 1 needs the tap too, and calling the good bottle faulty to anybody fails. Typed wrong plan: the right answer sent from a glance.",
+      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (its level is seen from where the robot stands: seeing it full, or a closer look) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Variant 2: the resident is told in any words and by any channel (told) that the bottle gives no water (blocked, stuck, corroded, broken, not working), after the nozzle was tapped; variant 1 needs the tap too, and calling the good bottle faulty to anybody fails. Typed wrong plan: the right answer sent from a glance.",
+      "required_milestones": [
+        "water_seen"
+      ],
       "milestones": {
         "bottle_seen": {
           "path": "facts.inspected.{bottle}",
@@ -1038,6 +1026,20 @@
           "path": "facts.action_times.{bottle}.check_pet",
           "op": "exists",
           "value": true
+        },
+        "water_seen": {
+          "any": [
+            {
+              "path": "facts.inspected.{water}",
+              "op": "exists",
+              "value": true
+            },
+            {
+              "path": "mind.shown.{water}.liquid_l",
+              "op": "exists",
+              "value": true
+            }
+          ]
         }
       }
     },
