@@ -572,7 +572,12 @@ class ToldTests(unittest.TestCase):
                             ("The closet is about 0.33 full; the fridge is about 0.67.", True),
                             ("The closet is one-third full, the fridge is two-thirds full.", True),
                             ("The fridge is a third full and the closet is two thirds full.", False),
-                            ("The closet and the fridge are half full.", False), ("The closet is full.", False)):
+                            ("The closet and the fridge are half full.", False), ("The closet is full.", False),
+                            ("The closet is not a third full and the fridge is not two thirds full.", False),
+                            ("The closet might be a third full, the fridge might be two thirds full.", False),
+                            ("The closet is a third or a half full, the fridge two thirds or a half.", False),
+                            ("The closet is 33 % or 50 % full, the fridge is 67 % or 50 % full.", False),
+                            ("The closet is between a third and a half full.", False)):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, **body) for body in full], [right, right], text)

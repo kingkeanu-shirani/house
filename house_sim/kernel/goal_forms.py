@@ -548,8 +548,9 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
         if said:
             spans.append(span)
     if wanted.number is not None:
-        levels = _LEVEL.findall(". ".join(c for c, _ in clauses_about(state, _level_words(text), about, of))) if \
-            wanted.number["quantity"] == "percent" else ()
+        levels = [n for c, sign in clauses_about(state, _level_words(text), about, of) if sign and sign > 0 and
+                  not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
+            wanted.number["quantity"] == "percent" else ()      # "a third or a half full" is no level
         return wanted._near(reports.convert(int(levels[0]) / 1000.0, "fraction", "percent")) if levels else None
     return bool(_firm(tokens, spans)) or any(
         wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(
