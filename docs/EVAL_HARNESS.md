@@ -142,7 +142,7 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as
   `command -> ok|refused[category]: message`, and the compacted observation: empty fields and
   unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
-  `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (12000) characters. What happens when
+  `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (16000) characters. What happens when
   it does not fit: "What the agent is shown when it does not fit" below.
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
@@ -160,14 +160,16 @@ observation, its instruction, its note, the commands listed under RECENT STEPS),
 same text.
 
 * **Fits**: an observation within `max_entities` and `max_obs_chars` is rendered whole.
-* **Too many or too large entities**: fewer are listed (80, 56, 39 ... 5) until the text fits, and
-  `visible_entities_omitted` says how many are not ("farther" ones, or "other" ones when a nearer thing had to make
-  room). Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
+* **Too many or too large entities**: fewer are listed with their record (80, 56, 39 ... 5) until the text fits. The
+  rest are named in `also_visible` (handle: label, at most a quarter of the text), so that the agent knows of everything
+  the robot sees; `visible_entities_omitted` says how many they are ("farther" ones, or "other" ones when a nearer thing
+  had to make room). Until December 2026 they were only counted: 61 % of what the robot saw in the recorded Sonnet runs,
+  so those runs are not comparable. Kept first, nearest first in each group: what the robot holds and dangers (a fire, a thing burning, leaking,
   beeping ..., the source of a sound, smell, notice or floor hazard) and what a message, request or answer refers to
   by its handle; the eight things mentioned last in the note and the commands (the commands count as later), and the
   four things the instruction names best (its words are the whole label or kind); what is within about an arm's
-  reach; what else the note mentions or shares a word with the instruction; the rest. A thing inside something that is
-  itself inside something counts as far. People, pets, sounds, notices and messages are channels of their own and are
+  reach; what else the note mentions or shares a word with the instruction; the rest. A thing in or on another is as
+  near as what holds them both. People, pets, sounds, notices and messages are channels of their own and are
   not touched here.
 * **Still too large** (a small `max_obs_chars`): every channel is shortened by structure (`_fit_dict`). Small values
   stay whole, large ones share the space by weight (`WEIGHTS`: people, entities, what is held, alerts and the room
