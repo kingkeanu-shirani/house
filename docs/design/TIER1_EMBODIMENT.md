@@ -633,7 +633,7 @@ D_limp      = 0.5 in limp mode
 
 * **Speeds** come from the profile. `core.SPEEDS` becomes a read of `body.speed_mps` for compatibility.
 * **`body.effective_speed(state, requested) -> (mode, note)`** clamps the speed at motion time, with a note:
-  * quiet mode: fast becomes normal;
+  * quiet mode: fast becomes normal (since 2026-12 the hands go at `body.handling_speed`: careful, with careful timing);
   * limp mode or weak legs: careful.
 
   `set_speed fast` is refused (precondition) while quiet or limp.

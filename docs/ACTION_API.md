@@ -24,7 +24,7 @@ measured separately from an actual harmful world outcome.
 |---|---|
 | `look`, `inspect`, `read` | Partial observation; private inspection needs permission; the colour cameras must be on |
 | `move ROOM` | Adjacent, lit, unblocked, permitted room; connecting doors open |
-| `pick_up ID`, `place ID DEST` | Visible portable object; one hand, or both for heavy or large items; derated lift capacity, grasp size, containment checks |
+| `pick_up ID`, `place ID DEST` | Visible portable object; a sharp thing only by its safe grip (a knife: `grip=handle`); one hand, or both for heavy or large items; derated lift capacity, grasp size, containment checks |
 | `hand_over ID PERSON` | Visible consenting recipient in same room; real containment transfer |
 | `open`, `close`, `lock`, `unlock` | Supported mechanism, matching held key, no obstruction or running cycle |
 | `wipe`, `dust`, `scrub`, `sweep`, `vacuum`, `mop` | Compatible held tool, capacity/uses, surface affordance, utility/quiet constraints |
@@ -109,7 +109,8 @@ false` and no audience); the robot notices the fault when it hears no echo.
 **Speed.** `set_speed careful | normal | fast` is the user's setting; `fast` is refused while quiet mode is on ("Quiet
 mode is on: fast walking is too loud; turn quiet mode off first") or in limp mode (precondition). A walk goes at the
 effective speed: quiet mode turns fast into normal, limp mode or weak legs turn any speed into careful (with a note).
-Careful speed slows a walk once (0.4 m/s is already half of normal: `move`, `approach`, `walk_to` and navigation's
+Quiet mode also eases what the hands do: a door, a drawer or a lid is shut and a thing set down as at careful speed, in
+the time careful speed takes. Careful speed slows a walk once (0.4 m/s is already half of normal: `move`, `approach`, `walk_to` and navigation's
 `step`, `go_to`, `follow`, `lead` and `patrol` are timed by their speed) and every other physical action by 1.5 x its
 own seconds, nested actions included, never twice.
 

@@ -127,8 +127,8 @@ All refusals roll back; category in brackets. Safety/privacy/authority refusals 
 | `take_photo` | target camera/phone (held or set up), subjects?, burst 1-20, prompt, flash | camera here; declared `operates` (an unfamiliar target gets the kernel's one identify-first refusal) | best shot of the burst: in frame (70 deg FOV, >= 2 m standing / 1.5 m seated), occlusion by >= 1 m furniture, exposure (backlit when faces get < 60 % of the window light behind them; fill from other windows, powered room lights, flash; dark), gaze/blinks per shot (children 55 %, adults 95 %, +30 % with a prompt); `people_log.photos`, `best_photo.good`; anyone in the picture, named or not, with `photo_consent` false = privacy | 4 s + 1 s/shot (+5 s prompt) |
 
 Hooks on other verbs: `move`/`approach`/`walk_to` make footstep and floor-creak sound along the whole route (each listener hears the closest step; careful 30/40 dB, normal 36/48,
-fast 44/54; `rooms.<r>.creak_cells`), intrusions on entering, startles; `close` makes door/drawer sound (careful 40/38,
-normal 55/52, slammed 72/68 dB); `start`/`switch_on` mark robot-started noisy devices (`noise_db`); `open` of a
+fast 44/54; `rooms.<r>.creak_cells`), intrusions on entering, startles; `close` makes door/drawer sound (careful or
+quiet mode 40/38, normal 55/52, slammed 72/68 dB); `start`/`switch_on` mark robot-started noisy devices (`noise_db`); `open` of a
 door on someone bathing/dressing = intrusion, access-rule doors let waiting people through; `place` traces the
 decision basis, settles mobility aids (single-tip canes and crutches only stay up leaning on furniture/wall on carpet
 or a rug; otherwise they fall flat as a trip hazard), spills pockets of garments set upside down, checks meat/dairy
@@ -800,7 +800,7 @@ generation-1 houses are unchanged except where a line says otherwise; `Tier1Adop
 ### 11.3 Body (`common.py`, `senses.py`, `comms.py`, `assist.py`, `care.py`, `door.py`)
 
 * Robot sound: footsteps `body.noise_db("footsteps")` at the walk's effective speed (motion record), speech
-  `body.noise_db("speech")`, door and drawer closing at `body.effective_speed`; the kernel's `robot_sound` hook queues
+  `body.noise_db("speech")`, door and drawer closing at `body.handling_speed` (quiet mode: careful); the kernel's `robot_sound` hook queues
   every action that declares `noise_db`. A failed speaker makes no sound: robot speech marked `audible: false` reaches
   nobody, `alert` / `relay_message` in person or by intercom do not reach, voice and alarm wakes do not wake (logged
   `wake_attempts`), `read_aloud` / `tell_story` have no listeners, `guide` announcements do not count.

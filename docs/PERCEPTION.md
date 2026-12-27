@@ -251,7 +251,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
 
 Action messages are translated after the step: ids of things perceived now or named in the command become handles,
 other ids "something" -- including ids of things the step destroyed (merged, consumed, pulled), which become their
-handle if the robot had one. In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
+handle if the robot had one. A thing the robot's own motion struck keeps its handle out of view as well when it lay where
+the robot had last seen it (`Realism.felt`). In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
 `snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
 stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
 `remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join

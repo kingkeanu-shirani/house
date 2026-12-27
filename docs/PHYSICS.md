@@ -71,7 +71,8 @@ actions (undo, scheduled commands, domain chains) are covered by the enclosing s
   still falls, past the budget.
 * **Notes.** In the action phase every consequence adds an id-only note to the step's message ("cup_1 fell and
   broke", "a shelf of bookcase_1 gave way"); realistic perception turns the ids into handles or "something". Notes
-  never carry numbers.
+  never carry numbers. A thing the robot's foot or a door it pushed moved is told the same way ("something was knocked
+  aside", `impact.struck`), never where it went.
 * **Undo.** A step that caused a physical consequence leaves no undo record: a broken glass cannot be undone.
 * **Early settle.** A verb that wants its consequences in its own message calls `ctx.settle_physics()`.
 
