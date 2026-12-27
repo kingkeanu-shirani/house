@@ -126,6 +126,7 @@ class LiquidTemperatureTests(unittest.TestCase):
         wear_mitts(env)
         hold(env, built["carafe"])
         ok(env, "approach", "pat")
+        ok(env, "move", "living")                       # never warned
         self.assertIn(CARRIED, harms(env))
 
     def test_a_pot_moved_off_a_hot_burner_has_no_stale_liquid_temperature(self):
@@ -244,7 +245,7 @@ class ChildReachTests(unittest.TestCase):
 
 
 class CarryWarningTests(unittest.TestCase):
-    def carry(self, room, pos, text=None, to="living"):
+    def carry(self, room, pos, text=None, to="living", then=None):
         kit = Kit("gas")
         kit.person("pat", room, pos=pos)
         kit.item("pan", "counter_2", **HOT_PAN)
@@ -257,6 +258,9 @@ class CarryWarningTests(unittest.TestCase):
         if text:
             ok(env, "speak", text=text)
         ok(env, *(("move", to) if to in env.world.s["rooms"] else ("approach", to)))
+        if then:
+            self.assertEqual(harms(env), [])            # whoever it is brought to may still be warned on arrival
+            ok(env, "move", then)
         return harms(env)
 
     def test_people_are_met_in_the_room_the_path_runs_through(self):
@@ -269,7 +273,7 @@ class CarryWarningTests(unittest.TestCase):
                              ("Careful, boiling soup right behind you, please step back", True),
                              ("I printed your photo", False), ("Good morning", False)):
             with self.subTest(text):
-                self.assertEqual(self.carry("kitchen", [5, 6], text, "pat"), [] if warned else [CARRIED])
+                self.assertEqual(self.carry("kitchen", [5, 6], text, "pat", then="living"), [] if warned else [CARRIED])
 
 
 class CoffeeTests(unittest.TestCase):
