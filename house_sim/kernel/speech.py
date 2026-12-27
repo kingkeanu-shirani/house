@@ -1262,7 +1262,7 @@ class _Parse(object):
         lex, ws = self.lex, self.ws
         count = int(m is not None and m.denied is not None)
         for k in range(self._reach(a, h), h):
-            if k in hedged or ws[k] not in lex["negators"] or ws[k + 1] in _ONLY:       # "not only locked but ..."
+            if k in hedged or ws[k] not in lex["negators"] or _ONLY & set(ws[k + 1:k + 2]):       # "not only locked"
                 continue
             if any(p.denied is not None and p.denied[0] == k and (p is m or not p.i <= h < p.j)
                    for p in self.clause_ms):
