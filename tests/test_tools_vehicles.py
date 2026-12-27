@@ -1923,8 +1923,15 @@ class InspectionAndSortingTests(unittest.TestCase):
         for value, right in (("hinge side and top are fine", False), ("hinge side not failing, head neither", False),
                              ("the hinge side and the top are torn, the rest is fine", True),
                              ("everything seals but the head and the hinge side", True),
-                             ("head: paper slides out (not sealing); hinge side does not seal; latch side ok", True)):
+                             ("head: paper slides out (not sealing); hinge side does not seal; latch side ok", True),
+                             ("hinge seal missing, head seal not sealing (latch side and sweep fine)", True),
+                             ("hinge seal missing (head and sweep fine)", False)):
             self.assertIs(_judge_seals(w, "bad", value), right, value)
+        m = Mini()                      # the jamb of a sliding door is its latch side
+        m.add("slider", "generic_item", "living", pos=[2, 2], label="sliding door", _seal={"segments": {
+            n: {"state": "torn" if n == "jamb" else "ok"} for n in ("head", "jamb", "meeting_stile", "sill")}})
+        w = m.env().world
+        self.assertEqual([_judge_seals(w, "slider", v) for v in ("latch side", "jamb", "top")], [True, True, False])
 
     def _told(self, thing, truth, steps):
         """What the resident was told of the parts of `thing`, and whether that is right."""
