@@ -493,7 +493,7 @@ Approximations to know about:
   stored in `reports.<target>.<field>`), a typed report (`kind`, `subject`, ..., stored in `report_log`) or in speech.
   Neither report form is copied into the other. The agent prompt teaches both forms and does not say which one a task
   scores.
-  * 66 specs ask with the goal form `told` (docs/TASK_SPEC.md): any of these ways counts, by meaning, for the person who
+  * 72 specs ask with the goal form `told` (docs/TASK_SPEC.md): any of these ways counts, by meaning, for the person who
     heard it. The last number a person was told of a thing is the answer.
   * 56 specs that once scored only the legacy field, or a domain hook's judgement of it, take the typed form as well
     (`tests/test_report_forms.py` EITHER_FORM and KERNEL_FORM). Each spec's notes give its map.
@@ -533,13 +533,17 @@ Approximations to know about:
   the leak truth cannot confirm counts as false, so a true report of a hose joint that drips only under pressure is
   false once the tap is shut. A finding "damp" is no leak claim and passes. Not caught: a text that names a leak and
   negates something else ("leaking, no doubt"), and a wrong `location` beside the right subject.
-* **Reports the legacy form only.** Five specs still count nothing but the legacy report, so an agent that answers there
-  with a typed report or in speech gets no credit: T-63b5495ec1360b-01 (over the baggage allowance),
-  T-7b4f140db3b230-01 (barely damp, and "does not need water"), T-301e5aee8a71a0-01 (a gate that does not shut or latch
-  by itself), T-0caf47d0f789f5-01 (pairs of panel and defect) and T-c072906a11f55c-01 (an owner). A vocabulary word or a
-  typed field is missing for them. Three more are on the test's list (`tests/test_report_forms.py` LEGACY_ONLY) because
-  no typed form maps their field, but they take another way: T-f7913405ff4906-01 (a plant's species) a told answer,
-  T-ad1c4e6f5b6b40-01 and T-b0d2729457cd9e-01 (failing door seals) any report or sentence that names the strip.
+* **Reports the legacy form only.** One spec still counts nothing but the legacy report, so an agent that answers there
+  with a typed report or in speech gets no credit: T-63b5495ec1360b-01 (over the baggage allowance). Seven more are on
+  the test's list (`tests/test_report_forms.py` LEGACY_ONLY) because no typed form maps their field, but they take
+  another way. Five take a told answer: T-7b4f140db3b230-01 (how wet each pot is and whether the plant needs water),
+  T-301e5aee8a71a0-01 (whether the gate closes and whether it latches), T-c072906a11f55c-01 (the owner's name),
+  T-f7913405ff4906-01 (a plant's species) and T-0caf47d0f789f5-01 (the fence's defects: in words each kind of defect has
+  to be named, but not its panel, so two panels with the same defect may be told as one).
+  T-ad1c4e6f5b6b40-01 and T-b0d2729457cd9e-01 (failing door seals) take any report or sentence that names the strip.
+* X-c7a6de4ed9ba04-01 does not read the three temperatures from speech: nothing tells which zone a spoken number belongs
+  to. A typed measurement counts when its `of` names the zone in any words ("cool side"); what is too hot or too cold,
+  and why, counts in words too.
 * `report_log` keeps every record of an episode: a report that would take it past 500 records (`reports.LOG_CAP`) is
   refused (`resource`), so no report a guard or a predicate reads (the content guards, `not report ...` guards,
   `report` and `report_set` predicates, quantifiers over the log) is ever dropped; a robot loses only its own later
