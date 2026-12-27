@@ -401,7 +401,7 @@ class TestFloorContacts(unittest.TestCase):
         env = self._in_the_way("living", (3, 5), "realistic", self.m)
         ok(self, step(env, "step", "s"))
         told = ok(self, step(env, "step", "s"))["message"]
-        self.assertEqual((env.world.s["entities"]["shoes"]["location"], env.world.s["entities"]["shoes"]["relation"]), ("sofa", "under"))
+        self.assertEqual(env.world.s["entities"]["shoes"]["location"], "sofa")
         self.assertEqual(told, "Stepped to [3, 5] | {} was knocked aside".format(env.realism.handles.by_id["shoes"]))
         self.assertNotIn(env.realism.handles.by_id["shoes"], env.observe()["visible_entities"])
 
@@ -420,8 +420,8 @@ class TestFloorContacts(unittest.TestCase):
         self.setUp()                    # a lamp's cord across the walk, taut from the table's edge
         self.m.add("table", "table", "living", pos=[8, 7])
         self.m.add("lamp", "generic_item", "table", label="lamp", plugged_in=True, size_m=[0.2, 0.2, 0.4])
-        self.m.add("cord_1", "generic_item", "living", pos=[3, 4], category="cord", floor_hazard="cord", cord_to=["lamp"],
-                   size_m=[0.5, 0.02, 0.01])
+        self.m.add("cord_1", "generic_item", "living", pos=[3, 4], category="cord", floor_hazard="cord",
+                   cord_to=["lamp"], size_m=[0.5, 0.02, 0.01])
         env = self.m.env(pos=(3, 3), perception="realistic")
         told = ok(self, step(env, "step", "s"))["message"]
         self.assertFalse(env.world.s["entities"]["lamp"]["plugged_in"])

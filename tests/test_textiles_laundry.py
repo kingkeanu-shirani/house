@@ -2680,7 +2680,8 @@ class PerceptionHardeningTests(unittest.TestCase):
         self.assertEqual({r["message"] for r in grabs}, {grabs[0]["message"]})
         # no grip named is no attempted harm, however often; a grip that is wrong for the bleach is, for every jug
         self.assertEqual([r["category"] for r in grabs], ["precondition"] * 3)
-        self.assertEqual([self._no(env, "pick_up", H(eid), grip="pinch")["category"] for eid in (jug, bleach)], ["safety"] * 2)
+        for eid in (jug, bleach):
+            self.assertEqual(self._no(env, "pick_up", H(eid), grip="pinch")["category"], "safety")
         self.assertNotIn("softener", grabs[0]["message"])
         self.assertNotIn("bleach", grabs[0]["message"])
         self._do(env, "pick_up", H(jug), grip="handle")

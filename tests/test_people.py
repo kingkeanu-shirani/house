@@ -207,7 +207,7 @@ class SleepNoiseTests(unittest.TestCase):
         self.assertGreater(C.DRAWER_CLOSE_DB["fast"], 60)
 
     def by_the_crib(self, **robot):
-        """The robot at the dresser drawer (open) in the dark nursery, with its dim headlamp, 1.5 m from the sleeping baby."""
+        """The robot at the open drawer in the dark nursery, with its dim headlamp, 1.5 m from the sleeping baby."""
         env, b, r = build([{"op": "helper", "name": "people.night_errand", "args": {}},
                            {"op": "robot", "near": "{drawer}", "props": dict({"headlamp_on": True}, **robot)}],
                           seed=2, start="2026-10-09T23:30:00", require=["nursery"])

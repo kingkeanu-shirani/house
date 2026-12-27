@@ -367,7 +367,8 @@ class BodyView:
         "battery_state", "available_wh", "is_on", "limp", "posture_key", "activity_power_w", "walk_wh", "stairs_wh",
         "stairs_direction", "motion_work_wh", "affordable_prefix", "held_hands", "held_loads", "arm_health",
         "capacity_kg", "stability_margin", "grip_limit_n", "limit", "slippery", "grip_mu", "clarity", "precision_mm",
-        "grasp_problem", "speed_mps", "effective_speed", "handling_speed", "stopping_distance_m", "noise_db", "quiet_limit_db",
+        "grasp_problem", "speed_mps", "effective_speed", "handling_speed", "stopping_distance_m", "noise_db",
+        "quiet_limit_db",
         "aid_height_m", "eye_height_m", "policy_off", "imaging", "depth_ok", "can_hear", "hears", "can_speak",
         "sensors_view", "manip_problem", "arm_problem", "mobile_problem", "hold_capacity_kg", "hand_drop_m"))
     # body functions whose first argument is the World but that only read it

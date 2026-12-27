@@ -2030,7 +2030,7 @@ class NoiseGapRingTests(unittest.TestCase):
         self.assertLess(e.world.s["manipulation"]["noise"]["peak_db"], 45.0)
 
     def test_quiet_mode_sets_ware_down_and_carries_a_stack_softly(self):
-        """Quiet mode is about the robot's hands too (A-c0f8c53da99d24-01), and takes the time careful handling takes."""
+        """Quiet mode is about the robot's hands too (A-c0f8c53da99d24-01), and takes the time care takes."""
         def peak(e):
             return e.world.s["manipulation"]["noise"]["peak_db"]
 

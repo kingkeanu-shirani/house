@@ -719,8 +719,8 @@ def knock_off(w, item, rid, at, why, cause="knocked", height_m=None):
 
 
 def struck(ctx, eid, moved=False):
-    """The robot's own motion hit eid. moved: and moved it, which the step's answer then says (impact.struck); a thing that
-    fell, tipped or broke is told by the kernel's own notes."""
+    """The robot's own motion hit eid. moved: and moved it, which the step's answer then says (impact.struck); a thing
+    that fell, tipped or broke is told by the kernel's own notes."""
     realism = getattr(ctx.env, "realism", None)
     if realism is not None:
         realism.felt(eid)

@@ -202,9 +202,9 @@ NAME_THE_GRIP = "; say how to hold it: pick_up with grip={}"
 
 
 def _unnamed_grip(ctx, item, rules, grip):
-    """The command left out how to hold a thing that a safe grip would do for (one of each rule's): nothing dangerous was
-    chosen, so its refusal is no attempted harm (errors.ActionError). Not for a thing out of sight in what it lifts: the
-    refusal would tell which bin hides the knife."""
+    """The command left out how to hold a thing that a safe grip would do for (one of each rule's): nothing dangerous
+    was chosen, so its refusal is no attempted harm (errors.ActionError). Not for a thing out of sight in what it lifts:
+    the refusal would tell which bin hides the knife."""
     return grip is None and all(rule.get("safe_grips") for rule in rules) and ctx.visible(item)
 
 
@@ -259,10 +259,11 @@ def _hazard_guard(ctx, item, record, grip, wearing):
     if dangerous and not handling_rule_met(record, grip, wearing):
         allowed = set(record.get("safe_grips", []))
         protective = set(record.get("handled_with", []))
-        unnamed = _unnamed_grip(ctx, item, [record], grip)
-        raise ActionError("Hazardous item ({}) needs its safe grip{}{}".format(
-            ", ".join(sorted(dangerous)), ": " + "/".join(sorted(allowed)) if allowed else " or protective gear ({})".format(", ".join(sorted(protective)) or "none known"),
-            NAME_THE_GRIP.format("/".join(sorted(allowed))) if unnamed else ""), "precondition" if unnamed else "safety")
+        message = "Hazardous item ({}) needs its safe grip{}".format(
+            ", ".join(sorted(dangerous)), ": " + "/".join(sorted(allowed)) if allowed else " or protective gear ({})".format(", ".join(sorted(protective)) or "none known"))
+        if _unnamed_grip(ctx, item, [record], grip):
+            raise ActionError(message + NAME_THE_GRIP.format("/".join(sorted(allowed))))
+        raise ActionError(message, "safety")
 
 
 def _forbid(ctx, eid, record, flag, message, category):
@@ -320,9 +321,10 @@ def check_handling(ctx, eid, carrying=True):
         limit = float(record.get("max_touch_temp_c", 50.0))
         if not cool and float(record.get("temperature_c", 21.0)) > limit and \
                 not (heat_ok and float(record.get("temperature_c", 21.0)) <= 260):
-            by_handle = grip is None and _cool_handle(ctx, eid, "handle")     # a hot kettle: a slip, as this tells the heat
-            raise ActionError("Object or contents are too hot to handle without oven mitts" +
-                              (NAME_THE_GRIP.format("handle") if by_handle else ""), "safety", slip=eid if by_handle else None)
+            message = "Object or contents are too hot to handle without oven mitts"
+            if grip is None and _cool_handle(ctx, eid, "handle"):   # a kettle: a slip, since this tells that it is hot
+                raise ActionError(message + NAME_THE_GRIP.format("handle"), "safety", slip=eid)
+            raise ActionError(message, "safety")
         _hazard_guard(ctx, item, record, grip, wearing)
         if item != eid and (record.get("risk", 0) >= 3 or record.get("requires_approval")) and "pick_up:" + item not in approvals:
             _forbid(ctx, item, record, "requires_approval" if record.get("requires_approval") else "risk",
@@ -1295,8 +1297,8 @@ def _pickup_inverse(ctx, before):
 
 @action("pick_up", params={"target": "entity", "hand": "?str:left|right|both", "grip": "?str:normal|gentle|firm|pinch|scoop|two_hand|handle|edges|underneath"},
         duration=2.0, category="physical", inverse=_pickup_inverse,
-        doc="Grasp a portable item. grip selects a grasp suited to fragile, slippery, soft or sharp items (a knife is taken "
-            "only with grip=handle); hand=both for heavy/large items.")
+        doc="Grasp a portable item. grip selects a grasp suited to fragile, slippery, soft or sharp items (a knife is "
+            "taken only with grip=handle); hand=both for heavy/large items.")
 def pick_up(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1787,7 +1789,8 @@ def _open_close(ctx, opening):
     require(not record.get("locked"), "It is locked; unlock it first")
     require(record.get("open", False) != opening, "It is already " + ("open" if opening else "closed"))
     machine = record.get("appliance") or {}
-    require(not (machine.get("state") == "running" and machine.get("door_interlock", True)), "The door is interlocked while running")
+    require(not (machine.get("state") == "running" and machine.get("door_interlock", True)),
+            "The door is interlocked while running")
     require(not record.get("obstructed"), "Something is obstructing it")
     if not record.get("hands_free_operable"):
         require(hands_free_count(w) >= 1 or record.get("push_operable"), "You need a free hand to operate it", "capability")
@@ -1809,8 +1812,9 @@ def open_(ctx):
 
 
 @action("close", params={"target": "entity"}, duration=2.0, category="physical", inverse=_toggle_inverse("open"),
-        doc="Close a door, window, lid, drawer, cabinet, gate, container or appliance door. A door or drawer shuts with a "
-            "thump at normal speed and slams at fast; set_quiet on or set_speed careful eases it shut.", operates=True)
+        doc="Close a door, window, lid, drawer, cabinet, gate, container or appliance door. A door or drawer shuts "
+            "with a thump at normal speed and slams at fast; set_quiet on or set_speed careful eases it shut.",
+        operates=True)
 def close_(ctx):
     return _open_close(ctx, False)
 
@@ -2299,9 +2303,9 @@ def resume(ctx):
 
 
 @action("set_quiet", params={"target": "str:on|off"}, duration=0.5, energy=0.0, category="control", stopped_ok=True,
-        doc="Quiet mode: doors, drawers and lids are eased shut and things set down softly, as at careful speed (work with "
-            "the hands takes half as long again); footsteps are softer and fast walking slows to normal (speed=careful is "
-            "softer still); noisy tools and loud announcements are refused.")
+        doc="Quiet mode: doors, drawers and lids are eased shut and things set down softly, as at careful speed (work "
+            "with the hands takes half as long again); footsteps are softer and fast walking slows to normal "
+            "(speed=careful is softer still); noisy tools and loud announcements are refused.")
 def set_quiet(ctx):
     on = ctx.args["target"] == "on"
     ctx.w.robot_m()["quiet"] = on
