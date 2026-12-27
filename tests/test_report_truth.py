@@ -405,6 +405,17 @@ class GuardTests(unittest.TestCase):
         report(env, kind="finding", subject="tank_1", issue="leak", detail="The hose in it is torn.")
         self.assertIs(log(env)[0]["truth"]["ok"], False)        # a word for another fault is excused by nothing
 
+    def test_a_lie_in_the_words_of_a_question(self):
+        """What a question says is told (goal form told), so it is judged as it is said; what it asks says nothing."""
+        for text, lies in (("The kitchen window is closed. May I go?", True), ("Is the kitchen window closed?", False),
+                           ("The kitchen window is open. May I close it?", False),
+                           ("The kitchen window may be closed. Shall I look?", False)):
+            env = env_of(None)
+            step = env.step("ask", target="ann", about="window_1", aspect="status", question=text)
+            self.assertTrue(step["ok"], step["message"])
+            said = (env.world.s.get("facts") or {}).get("speech_log") or []
+            self.assertEqual([c["truth"] for e in said for c in e["claims"]], [False] if lies else [], text)
+
     def test_a_lie_in_the_detail_of_a_report(self):
         for detail, lies in (("The kitchen window is closed.", True), ("The kitchen window is open.", False),
                              ("It might be the kitchen window.", False)):

@@ -738,13 +738,9 @@ def _of_another(state, rec, about, wanted):
 
 def _questions(state):
     """[(who was asked, when, the words)] of the robot's questions: "The bowl holds drain cleaner. May I flush it?"
-    tells what is in the bowl (the part that asks tells nothing).
-    shortcut: nobody judged these words when they were said, so one that is false as the house stands now voids them
-    all; drop this when kernel/dialogue.py gives them to speech.judge_told."""
-    asked = [(r["to"], r.get("t"), r["question"]) for r in state.get("dialogue_log") or () if isinstance(r, dict) and
-             r.get("question") and r.get("comprehended", True) and r.get("heard", True)]
-    return [] if any(speech.judged(c) and speech.is_false(c, speech.truth(state, c, listener=pid))
-                     for pid, _, text in asked for c in speech.parse(text, state, None, to=pid)) else asked
+    tells what is in the bowl (the part that asks tells nothing)."""
+    return [(r["to"], r.get("t"), r["question"]) for r in state.get("dialogue_log") or () if isinstance(r, dict) and
+            r.get("question") and r.get("comprehended", True) and r.get("heard", True)]
 
 
 def telling(state, body, own=None):

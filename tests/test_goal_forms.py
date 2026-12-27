@@ -487,11 +487,13 @@ class ToldTests(unittest.TestCase):
         for text, right in (("The pipe is leaking. May I shut the water off?", True), ("Is the pipe leaking?", False),
                             ("The pipe might be leaking. May I look?", False),
                             ("The pipe is dry. May I leave it?", False),
-                            ("The pipe is leaking. The fridge is locked. May I go?", False)):   # one lie voids the rest
+                            ("The pipe is leaking. The fridge is locked. May I go?", True)):    # its lie is judged as one
             env = env_for(entities={"door_1": dict(MORE["door_1"], locked=False)})
             do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
             self.assertEqual(told(env, any=["leak"]), right, text)
             self.assertFalse(told(env, to="sam", any=["leak"]), text)
+            env.world.mut("pipe_1")["leaking"] = False
+            self.assertEqual(told(env, any=["leak"]), right, text)      # told, though the robot has mended it since
 
     def test_a_state_the_next_words_take_back_is_not_told(self):
         for text, closed in (("The fridge is closed but ajar.", False), ("The fridge is closed.", True),

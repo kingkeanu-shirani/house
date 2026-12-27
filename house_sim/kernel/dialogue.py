@@ -1758,6 +1758,9 @@ def answer(ctx, args):
                   "known": False, "comprehended": False}
         _finish(w, pid, None, result)
         return result
+    if args.get("question"):
+        from . import speech
+        speech.judge_told(ctx, "ask", str(args["question"]), pid)
     about = args.get("about")
     if about is None or (isinstance(about, str) and not about.strip()):
         subject = (Subject("person", pid) if aspect == "status" else
