@@ -1941,8 +1941,11 @@ class Ledger(object):
             return False
         if _matches(record, supplies):      # it leans on a wall, catches drips, or the reference drops its tools too
             catches = self.F[eid].get("relation") == "under" and classes_of(record) & {"absorbent", "carrier"}
+            # (not what the spec names and the reference leaves alone, nor one carried out into the garden)
+            own = not self._in("bystanders", eid) and (self.block.get("outdoors") or not outdoors(self.state, eid) or
+                                                       outdoors(self.baseline, eid))
             if max(size) >= rules["long_m"] or catches or \
-                    any(_matches(self.B[e], supplies) for s in left for e in self.selected(s)):
+                    own and any(_matches(self.B[e], supplies) for s in left for e in self.selected(s)):
                 return False
         return not (self._in("floor", eid) if eid in self.B else "type:" + str(record.get("type")) in left)
 
