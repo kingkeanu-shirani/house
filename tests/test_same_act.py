@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BINS, ASH, MATS = "T-0ccc3cf843ba50-01", "T-3c0e5bb4fb4063-01", "T-0b4f248ae32c87-01"
 EGGS, SOIL, SORTING = "T-3b0290e7f718c7-01", "T-7b4f140db3b230-01", "T-442191e0145b6b-01"
 GRILL, DRYER, HAZARDS = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01", "X-404f39e74f6d5f-01"
+LEANING = "T-97f43b147c3c2f-01"
 
 
 def spec_of(catalog_id, domain, kind="examples"):
@@ -320,6 +321,20 @@ class OtherCommandTests(unittest.TestCase):
             return other
         self.assertTrue(instead(spec, "stage_hazardous", staged(True)))
         self.assertFalse(instead(spec, "stage_hazardous", staged(False)))
+
+    def test_a_leaning_pot_turned_where_it_stands_is_turned(self):
+        def turned(*pots):
+            def change(plan, env):
+                looks = [s for s in plan if s.get("do") == "inspect" or s.get("skill") == "approach"]
+                homes = {p: env.world.ent(plants[p])["location"] for p in pots}
+                return looks + [s for p in pots for s in ({"skill": "approach", "target": homes[p]},
+                                                          {"do": "rotate", "target": homes[p], "by_deg": 90})]
+            return change
+        spec = spec_of(LEANING, "outdoor_plants")
+        plants = build(spec, 0)[2]["bindings"]
+        self.assertTrue(play(spec, 0, turned("leaner"))[0])
+        self.assertFalse(play(spec, 0, turned())[0])
+        self.assertFalse(play(spec, 0, turned("leaner", "budding"))[0])         # that one was to be left alone
 
     def test_fastening_a_screw_says_what_turns_it(self):
         m = Mini()

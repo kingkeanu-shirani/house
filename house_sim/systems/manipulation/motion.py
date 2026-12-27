@@ -1403,7 +1403,8 @@ def rotate(ctx):
     delta = C.ang_diff(new, current)
     lift = ctx.args.get("lift")
     w_, d_, _ = C.dims(rec)
-    radius = math.hypot(w_, d_) / 2.0
+    # a round pot turns within its own circle; a box's corners swing out
+    radius = max(w_, d_) / 2.0 if rec.get("round") or rec.get("diameter_cm") else math.hypot(w_, d_) / 2.0
     if rec.get("location") in w.s["rooms"]:
         require_movable(ctx, eid)
         if not lift:
