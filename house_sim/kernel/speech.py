@@ -3193,15 +3193,17 @@ def parse(text, state=None, env=None, to=None, room=None):
 
 TURNS = frozenset(("but", "though", "although"))
 NOT_QUITE = frozenset(("fully", "properly", "completely", "entirely", "quite", "tight", "tightly", "all"))
-
-
+BEFORE_NOW = frozenset(("was", "were", "been", "had", "found", "left"))
 SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly".split())
 
 
-def takes_back(value, then):
+def takes_back(value, said, then):
     """Whether the words after a "but" take back that a thing is `value`: "closed but ajar", "it looks shut, but it is not
-    sealed", "closed but not fully" call nothing closed; "but the light is on" is of another thing."""
+    sealed", "closed but not fully" call nothing closed. "It was open, but it is shut now" tells both, and "but the light
+    is on" is of another thing. said: the words before it."""
     from . import reports
+    if BEFORE_NOW & set(said):
+        return False
     denied = False
     for word in then:
         denied = denied or word in ("not", "n't")
@@ -3223,7 +3225,8 @@ def _turned(p):
             continue
         end = next((i for i in range(c["span"][1], len(ws)) if ws[i] in _PUNCT_CLAUSE), len(ws))
         turn = next((i for i in range(c["span"][1], end) if ws[i] in TURNS), None)
-        if turn is not None and takes_back(c["value"], ws[turn + 1:end]):
+        start = max((i + 1 for i in range(c["span"][0]) if ws[i] in _PUNCT_CLAUSE), default=0)
+        if turn is not None and takes_back(c["value"], ws[start:turn], ws[turn + 1:end]):
             _void(c, "retracted")
 
 

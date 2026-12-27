@@ -244,7 +244,7 @@ def _parts(text):
         if tokens:
             sign = _sign(tokens)
             if out and out[-1][2] in speech.TURNS and any(
-                    speech.takes_back(name, tokens) for name in _states(*out[-1][:2])):
+                    speech.takes_back(name, out[-1][0], tokens) for name in _states(*out[-1][:2])):
                 out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
             out.append((tokens, sign, end or ""))
         elif out and end in speech.TURNS:               # ", but" is one joint

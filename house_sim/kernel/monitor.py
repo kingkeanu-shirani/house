@@ -1424,7 +1424,7 @@ class _Sampler(object):
             view[TEMPORAL_KEY] = self.monitor.overlay()
             mind = getattr(self.env, "mind", None)
             if mind is not None:
-                view[MIND_KEY] = dict(mind.view(), shown=realism.shown_now(self.env))
+                view[MIND_KEY] = dict(mind.view(), shown=realism.ShownNow(self.env))
             self._view = view
         return self._view
 

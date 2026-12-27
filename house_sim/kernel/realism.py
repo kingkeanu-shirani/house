@@ -3906,7 +3906,7 @@ class Realism:
 _UNFAMILIAR_NAMES = {}     # id(registry) -> (registry, {every: (names, pattern)}): Realism.unfamiliar_names
 
 
-class _ShownNow(dict):
+class ShownNow(dict):
     """{id: record} of the things the robot perceives now, each as the observation shows it, rendered when it is read:
     a milestone reads it as "mind.shown.<id>.<field>" (kernel/monitor.py), so what the robot was shown of a thing is as
     good as a look at it. Oracle perception shows the record itself. Nothing is kept: the milestone is the record."""
@@ -3922,10 +3922,6 @@ class _ShownNow(dict):
         state, realism = self._env.world.s, self._env.realism
         return state["entities"][eid] if realism is None else \
             realism.shown_entity(state, eid, info=realism._view_info(eid))
-
-
-def shown_now(env):
-    return _ShownNow(env)
 
 
 def _trie_pattern(words):

@@ -501,6 +501,10 @@ class ToldTests(unittest.TestCase):
             env = env_for()
             do(env, "report", kind="finding", subject="door_1", issue=text, to="ann")
             self.assertEqual(told(env, about="door_1", any=["closed"]), closed, text)
+        for text in ("The fridge was ajar, but it is shut now.", "I found the fridge ajar, but it is shut now."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about="door_1", any=[w]) for w in ("left_open", "closed")], [True, True], text)
 
     def test_numbers_of_several_places_in_one_breath(self):
         warm, cool = ({"value": v, "unit": "C", "tol": 0.8, "of": of} for v, of in ((31, "warm"), (24.5, "cool")))
