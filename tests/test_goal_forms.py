@@ -500,6 +500,37 @@ class ToldTests(unittest.TestCase):
             env.world.mut("pipe_1")["leaking"] = False
             self.assertEqual(told(env, any=["leak"]), right, text)      # told, though the robot has mended it since
 
+    def test_words_of_a_question_and_of_a_choice_are_not_told(self):
+        """The words a goal lists count in no question, with a question mark or without, and in no "this or that"."""
+        for text, right in (("Is it the damp seal", False), ("Is there a damp seal at the pipe", False),
+                            ("The damp seal is at the pipe", True), ("Is it the pipe or the damp seal?", False),
+                            ("It drips because it is old or because it has a damp seal.", False),
+                            ("It is old, or it has a damp seal.", False), ("It has a damp seal, or it is old.", False),
+                            ("It has a damp seal, or it will soon.", True),
+                            ("It is old and it has a damp seal.", True)):
+            for how in ({"action": "speak", "text": text}, {"action": "ask", "aspect": "ok", "act": "close",
+                                                            "about": "pipe_1", "question": text}):
+                env = env_for()
+                do(env, target="ann", **how) if how["action"] == "ask" else do(env, to="ann", **how)
+                self.assertEqual(told(env, about=["pipe_1", "house"], words=["damp seal"]), right, (text, how["action"]))
+
+    def test_as_it_should_doubts_nothing(self):
+        for text, right in (("The pipe works as it should.", True), ("The pipe should work.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, any=["working"], words=["works"]), right, text)
+        env = env_for()
+        do(env, "speak", text="There is water at the pipe, which is damp.", to="ann")
+        self.assertTrue(told(env, words=["pipe is damp"]))          # a "which" goes on about the thing before it
+
+    def test_words_of_the_answer_name_no_other_thing(self):
+        drain = {"drain_1": {"type": "generic_item", "label": "drain", "location": "lab", "pos": [9, 7]}}
+        for text, right in (("I have not touched the pipe: there is drain cleaner in it.", True),
+                            ("I have not touched the drain: there is drain cleaner in it.", False)):
+            env = env_for(entities=drain)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["drain cleaner"]), right, text)
+
     def test_a_state_the_next_words_take_back_is_not_told(self):
         for text, closed in (("The fridge is closed but ajar.", False), ("The fridge is closed.", True),
                              ("The fridge looks shut, but it is not sealed.", False),

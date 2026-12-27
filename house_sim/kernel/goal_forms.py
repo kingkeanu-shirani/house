@@ -224,8 +224,10 @@ def _runs(tokens):
 
 
 def _spelled_out(text):
-    """A text with its "n't" as a word: "isn't" is "is not", "can't" and "can not" are "cannot"."""
+    """A text with its "n't" as a word: "isn't" is "is not", "can't" and "can not" are "cannot". "The spot, which is
+    cold" is "the spot is cold"."""
     text = str(text).replace("_", " ").replace("\u2019", "'").lower()
+    text = re.sub(r",\s*which (?=(?:is|are|was|were|has|have)\b)", " ", text)
     return re.sub(r"n't\b", " not", re.sub(r"\bcan(?:'t| not)\b", "cannot", text).replace("won't", "will not"))
 
 
@@ -237,7 +239,8 @@ def _clauses(text):
 
 
 def _parts(text):
-    """The clauses with what ends each: a mark, a word ("and") or nothing."""
+    """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
+    old, or it is damp") is None: neither is said, whatever words a goal looks for."""
     text = _QUESTION.sub(" ", _spelled_out(text))
     start, out = 0, []
     for m in list(_CLAUSE.finditer(text)) + [None]:
@@ -247,6 +250,8 @@ def _parts(text):
             if out and out[-1][2] in speech.TURNS and any(
                     speech.takes_back(name, out[-1][0], tokens) for name in _states(*out[-1][:2])):
                 out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
+            if tokens[0] == "or" and sign and out:      # (sign 0: "or it will leak", what comes of it)
+                sign, out[-1] = None, (out[-1][0], None, out[-1][2])
             out.append((tokens, sign, end or ""))
         elif out and end in speech.TURNS:               # ", but" is one joint
             out[-1] = out[-1][:2] + (end,)
@@ -263,14 +268,15 @@ def _states(tokens, sign):
 def _sign(tokens):
     """1, -1 for a clause with a no, 0 for one that tells nothing: a guess, a request, a time to come ("when it is dry",
     "until it is dry") or a choice with its own no ("on or not on", "it works or it does not"). "It won't hold air" is a
-    no; "I won't" is a promise."""
+    no; "I won't" is a promise; "as it should" doubts nothing."""
     if not tokens:
         return 1
     used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
     rest = [t for k, t in enumerate(tokens) if k not in used]
     other = rest[rest.index("or"):] if "or" in rest else ()
     later = tokens[0] in ("when", "after") and (len(tokens) < 3 or {"is", "are", "its"} & set(tokens[1:4]))
-    wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we")}
+    wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we") or
+            rest[k] == "should" and rest[max(0, k - 2):k] in (["as", "it"], ["as", "they"])}
     if {t for k, t in enumerate(rest) if k not in wont} & HEDGES or _asks(tokens) or later or \
             set(other) & set(reports.NO_CLAIM_WORDS):
         return 0
@@ -292,7 +298,8 @@ def _wished(before):
 def _firm(tokens, hits, numbers=False):
     """The hits (start, end), each a place where the answer stands, that are said and not only offered: "open or closed"
     says neither, "silk or plastic" says both when both are the answer."""
-    cuts = [0] + [k + 1 for k, t in enumerate(tokens) if t in JOINTS] + [len(tokens) + 1]
+    cuts = [0] + [k + 1 for k, t in enumerate(tokens) if t in JOINTS and "or" not in tokens[max(0, k - 1):k + 2]] + \
+        [len(tokens) + 1]               # ("old or because it is damp" is one choice)
     out = []
     for a, b in zip(cuts, cuts[1:]):
         ends = [a] + [k for k in range(a + 1, min(b, len(tokens) - 1)) if tokens[k] == "or" and (
@@ -369,6 +376,8 @@ class _Wanted(object):
         their doubt themselves."""
         phrases = [w.split("_") for w in self.words]
         for tokens, sign in _clauses(text):
+            if sign is None:
+                continue
             hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings]
             if not _asks(tokens):
                 hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p and
@@ -543,7 +552,8 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
             wanted.number["quantity"] == "percent" else ()
         return wanted._near(reports.convert(int(levels[0]) / 1000.0, "fraction", "percent")) if levels else None
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about, of))
+        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(
+            state, text, about, of, [w.split("_") for w in wanted.words if "_" in w]))
 
 
 def _beside(tokens, start, end):
@@ -580,7 +590,7 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
-def clauses_about(state, text, about, of=None):
+def clauses_about(state, text, about, of=None, phrases=()):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
@@ -589,6 +599,7 @@ def clauses_about(state, text, about, of=None):
     else" is none of the things named before. Names in a row share what is said of them: "the cheddar and the pasta are
     expired", "expired: yogurt, pasta".
     of: the thing a report is on; a name that fits it too is its name there, but for "the other one".
+    phrases: the words a goal looks for; the "drain" of "drain cleaner" is then no drain of the house.
     About "house" is every clause, whatever it names: "we are out of silicone spray" is said of the household, and no
     such can is left to name. "house" beside other things is every clause that names nothing else: "I switched it off",
     not "the television is switched off"."""
@@ -609,11 +620,12 @@ def clauses_about(state, text, about, of=None):
         asking = asking and not set(last) & set(".;!")
         tokens, joined, last = whole, last in (",", "and") and not row, end
         somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
+        worded = {k for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p for k in range(i, i + len(p))}
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
-                _is_name(tokens, i, i + n, somebody)]
+                _is_name(tokens, i, i + n, somebody) and not (i in worded and i + n - 1 in worded and not any(
+                    e in things for _, e in index[name]))]
         asking = asking or _opens_question(whole, {run[1] for run in runs})
-        sign = 0 if asking else sign
         said = {k for _, i, n, _ in runs for k in range(i, i - n)}
         bare = bool(runs) and all(k in said or t in ("the", "a", "an", "both", "also") for k, t in enumerate(tokens))
         if held is not None and not bare:
@@ -647,6 +659,8 @@ def clauses_about(state, text, about, of=None):
             current = current | row
         row = set()
         heading = (whole, sign) if ":" in end and not runs else None if set(end) & set(".;!?") else heading
+        if asking or sign is None:
+            continue
         if "house" in about and (not things or not named or named & things):
             yield " ".join(whole), sign
         elif current & things and ":" in end and not runs:
