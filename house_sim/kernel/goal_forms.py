@@ -263,6 +263,14 @@ def _asks(tokens):
     return tokens[0] in REQUESTS and tokens[:2] != ["could", "not"]
 
 
+def _wished(before):
+    """Whether what stands before some words makes them what an advice is for: "take out a book so (that) the bag is
+    within the limit", "you need to take one out so ...". "It weighs 15 kg, so ..." says how it is."""
+    return "so" in before[1:] and (bool({"need", "must"} & set(before)) or
+                                   speech.lexicon()["acts_base"].at(before, 0, len(before)) is not None or
+                                   before[0] in ("remove", "unpack"))
+
+
 def _firm(tokens, hits, numbers=False):
     """The hits (start, end), each a place where the answer stands, that are said and not only offered: "open or closed"
     says neither, "silk or plastic" says both when both are the answer."""
@@ -345,8 +353,8 @@ class _Wanted(object):
         for tokens, sign in _clauses(text):
             hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings]
             if not _asks(tokens):
-                hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens))
-                         if tokens[i:i + len(p)] == p and _sign(tokens[:i] + tokens[i + len(p):]) > 0]
+                hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p and
+                         not _wished(tokens[:i]) and _sign(tokens[:i] + tokens[i + len(p):]) > 0]
             if hits if sign < 0 else _firm(tokens, hits):       # "no leak or damp" denies both, it offers nothing
                 return True
         return False
@@ -432,7 +440,7 @@ def _name(text):
 def _names(state, eid):
     """The normalized names a thing, room, person or pet goes by: its label, type, category and species, and the last
     word of the label ("the lamp" for the reading lamp; "the stairs", not "the hallway", for the stairs to the hallway;
-    not "kg" for the ice melt (4.5 kg)), and the tires of what has wheels."""
+    not "kg" for the ice melt (4.5 kg)), the tires of what has wheels, and a suitcase is a bag."""
     found = {_name(eid)}
     for table in ("entities", "rooms", "people", "pets"):
         record = (state.get(table) or {}).get(eid) or {}
@@ -442,7 +450,8 @@ def _names(state, eid):
         leads = _name(goal) in rooms
         if not _MEASURE.search(record.get("label") or ""):
             found.add(_name(label if leads else record.get("label") or "").rpartition("_")[2])
-        found |= {"tire", "tyre", "wheel"} if isinstance(record.get("wheels"), dict) else set()
+        found |= {"tire", "tyre", "wheel"} if isinstance(record.get("wheels"), dict) else \
+            {"bag", "luggage"} if record.get("type") == "suitcase" else set()
     return found - {""} - dialogue.GENERIC_NAMES
 
 
@@ -598,10 +607,11 @@ def _is_name(tokens, i, j, somebody):
 
 
 def _known(state):
-    """({thing: when the robot looked at it}, {thing: when it first did anything else to it than go there})."""
+    """({thing: when the robot looked at it}, {thing: when it did anything else to it than go there})."""
     facts = state.get("facts") or {}
     acts = (facts.get("action_times") or {}).items()
-    return facts.get("inspected") or {}, {e: min(times.values()) for e, times in acts if set(times) - GOING}
+    return facts.get("inspected") or {}, {e: min(t for a, t in times.items() if a not in GOING)
+                                          for e, times in acts if set(times) - GOING}
 
 
 def _meant(state, index, name, rooms, known):
@@ -635,6 +645,19 @@ def _window(state, body):
     return lo, min([e for e in ends if e is not None], default=math.inf)
 
 
+def _of_another(state, rec, about, wanted):
+    """Whether the detail of a report says it of another thing alone: "the front door lock is jammed. The back door lock
+    works fine" calls no front door fine."""
+    subject = (rec.get("subject") or {}).get("id")
+    others = [e for e in state["entities"] if e != subject and e not in about and not _belongs(state, e, subject)]
+
+    def saying(clauses):
+        return sum("other" not in clause.split() and wanted.in_text(clause) for clause in clauses)
+
+    return saying(" ".join(tokens) for tokens, _, _ in _parts(rec["detail"])) <= saying(
+        clause for clause, _ in clauses_about(state, rec["detail"], others))
+
+
 def telling(state, body, own=None):
     """Every record that told it: [("report", record) | ("said", utterance) | ("alert", record)] (own: the entity "$id"
     stands for). The verifier asks it which reports a goal rests on."""
@@ -653,7 +676,10 @@ def telling(state, body, own=None):
         got = set(rec.get("to") or ()) if rec.get("legacy") else {
             pid for pid, entry in (rec.get("delivered") or {}).items() if entry.get("heard") or "read_s" in entry}
         if timely(rec.get("t")) and got & to and _about_record(state, rec, about):
-            found.append((rec["t"], got & to, wanted.in_report(rec), ("report", rec)))
+            right = wanted.in_report(rec)
+            if right and wanted.number is None and rec.get("detail") and _of_another(state, rec, about, wanted):
+                right = wanted.in_report(dict(rec, detail=None))
+            found.append((rec["t"], got & to, right, ("report", rec)))
     for entry in speech.utterances(state):
         if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
             found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(

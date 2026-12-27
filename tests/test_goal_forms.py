@@ -365,13 +365,45 @@ class ToldTests(unittest.TestCase):
                 (("alarm_5",), ("alarm_3",), "The smoke alarm works. It is broken.", ("alarm_3", "alarm_3"))):
             env = env_for(entities=self.ALIKE)
             facts = env.world.s["facts"]
-            facts["action_times"] = {e: {"approach": 1.0 + i, "test_detector": 2.0 + i} for i, e in enumerate(tried)}
+            facts["action_times"] = {e: {"approach": 1.0 - i, "test_detector": 2.0 + i} for i, e in enumerate(tried)}
             facts["action_times"]["alarm_1"] = {"approach": 0.5}
             facts["inspected"] = {e: 9.0 for e in looked}
             do(env, "speak", to="ann", text=text)
             for word, thing in zip(("working", "broken"), about):
                 got = [e for e in ("alarm_1", "alarm_3", "alarm_5") if told(env, about=e, any=[word])]
                 self.assertEqual(got, [thing], (text, tried, looked, word))
+
+    def test_a_report_whose_detail_names_another_thing(self):
+        """"The other door works fine", in the detail of a report on a broken door, called the broken one fine."""
+        for detail, fine in (("Key turns halfway. The red box works fine.", False), ("The other pipe is fine.", False),
+                             ("The red box in the lab is fine, it works.", False), ("It works fine.", True),
+                             ("The red box is broken. The pipe is fine.", True), ("The pipe is fine.", True),
+                             ("The other pipe is fine. This one works fine.", True), ("It is broken.", False)):
+            env = env_for(entities={"box_9": {"type": "generic_item", "label": "red box", "location": "lab",
+                                              "pos": [9, 7]}})
+            look_at(env, "pipe_1")
+            do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail=detail, to="ann")
+            self.assertTrue(told(env, any=["broken"]), detail)
+            self.assertEqual(told(env, any=["working", "fine"]), fine, detail)
+
+    def test_what_an_advice_is_for_is_not_said_to_be_so(self):
+        for text, said in (("Take out a book so the pipe is within the limit.", False),
+                           ("You need to take out a book so that the pipe is within the limit.", False),
+                           ("Remove a book, so the pipe is within the limit.", True),
+                           ("It weighs 2 kg so the pipe is within the limit.", True),
+                           ("The pipe is within the limit.", True)):
+            env = env_for()
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, words=["pipe is within"]), said, text)
+
+    def test_a_suitcase_is_a_bag(self):
+        things = {"case_1": {"type": "suitcase", "label": "grey suitcase", "location": "lab", "pos": [9, 7]},
+                  "peas_1": {"type": "generic_item", "label": "frozen peas bag", "location": "lab", "pos": [8, 7]}}
+        for looked, right in (("case_1", True), ("peas_1", False)):
+            env = env_for(entities=things)
+            env.world.s["facts"]["inspected"] = {looked: 1.0}
+            do(env, "speak", to="ann", text="Your bag is under the limit.")
+            self.assertEqual(told(env, about=["case_1", "house"], words=["under"]), right)
 
     def test_all_of_them_are_all_not_only_those_it_worked_on(self):
         env = env_for(entities=self.ALIKE)
