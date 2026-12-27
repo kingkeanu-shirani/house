@@ -533,7 +533,7 @@ class ToldTests(unittest.TestCase):
                             ("It drips because it is old or because it has a damp seal.", False),
                             ("It is old, or it has a damp seal.", False), ("It has a damp seal, or it is old.", False),
                             ("It has a damp seal, or it will soon.", True),
-                            ("It drips when it is shut, so I gave it a damp seal.", True),     # "when it is" asks nothing
+                            ("It drips when it is shut, so I gave it a damp seal.", True),  # "when it is": no question
                             ("It is old and it has a damp seal.", True)):
             for how in ({"action": "speak", "text": text}, {"action": "ask", "aspect": "ok", "act": "close",
                                                             "about": "pipe_1", "question": text}):
