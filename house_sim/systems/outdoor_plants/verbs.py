@@ -12,7 +12,7 @@ import math
 
 from ...kernel import geometry, physics, realism
 from ...kernel.actions import action
-from ...kernel.plugins import after
+from ...kernel.plugins import after, hook
 from ...kernel.errors import ActionError, require
 from . import common as C
 from . import compost as K
@@ -446,7 +446,11 @@ def check_moisture(ctx):
             w.sec("facts").setdefault("inspected", {})[plant or target] = w.s["time_s"]
     else:
         raise ActionError("That has no soil to check", "argument")
-    w.sec("facts").setdefault("moisture_checks", {})[target] = out
+    checks = w.sec("facts").setdefault("moisture_checks", {})
+    checks[target] = out
+    plants = [target] if P.is_plant(rec) else C.kids_of_type(w, target, "plant")
+    if len(plants) == 1:
+        checks[plants[0]] = out         # a finger in a pot has felt the soil of the plant in it, whichever was named
     w.sec("facts").setdefault("inspected", {})[target] = w.s["time_s"]
     if C.realistic(ctx):
         out = _sensed_moisture(ctx, out, meter, container or target, crec)
@@ -2367,6 +2371,14 @@ def pinnable(record):
 
 
 SECURE_METHODS = "strap|release|tie|tie_down|weight|stake|pin|anchor|water_bags|recess|lay_down|stack|prop|close_lid|flag|cover_top|wrap|bundle"
+
+
+@hook("strap")
+def _outdoor_strap(ctx, eid, shut):
+    """The tie of an umbrella and the straps of a cover, done up or undone with fasten, velcro, tie and their opposites:
+    the record is secure_outdoor's."""
+    if C.is_type(ctx.w.ent(eid), "patio_umbrella") or C.is_type(ctx.w.ent(eid), "furniture_cover"):
+        return ctx.env.perform({"action": "secure_outdoor", "target": eid, "method": "strap" if shut else "release"}, ctx)
 
 
 @action("secure_outdoor", params={"target": "entity", "destination": "?entity", "method": "str:" + SECURE_METHODS,

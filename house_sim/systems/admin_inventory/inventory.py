@@ -112,16 +112,22 @@ def _geometric_view(ctx, scope, members):
     enough to tell look-alikes apart (ctx.inspect_check: 160 px with the head, else the wrist within reach)."""
     w = ctx.w
     state = w.s
+    peeked = False
     if scope in state["entities"]:
         ok, _, lift = camera.peek_access(state, scope, "inside")
         if ok and not lift and (state["entities"][scope].get("shelf_heights") or
                                 state["entities"][scope].get("container")):
             camera.peek(ctx, scope, "inside")
             ctx.spend(camera.INSPECT_WRIST_S)
+            peeked = True
     counted, unclear, close = [], [], set()
     for eid in members:
         info = ctx.acuity(eid)
         if info is None:
+            # in plain sight but outside the wrist's one frame: looking into it, the wrist turns to it (as inspect counts)
+            if peeked and ctx.inspect_check(eid)[0]:
+                counted.append(eid)
+                close.add(eid)
             continue
         if info["level"] in COUNT_LEVELS:
             counted.append(eid)
@@ -361,8 +367,10 @@ def count(ctx):
     if realism is not None:
         # look-alikes counting cannot tell apart (a read-resolved group, unread) are reported, never guessed
         result["unidentified"] = len(unidentified)
-        if scope in state["entities"] and _may_look_closely(ctx, realism, scope):
-            ctx.grant(scope, "inspect")                              # a close look at the shelf finds small items
+    if scope in state["entities"] and _may_look_closely(ctx, realism, scope):
+        ctx.grant(scope, "inspect")                              # a close look at the shelf finds small items
+        w.sec("facts").setdefault("inspected", {})[scope] = state["time_s"]
+    if realism is not None:
         for eid in counted_ids + unidentified:
             if eid in close:
                 ctx.grant(eid, "inspect")

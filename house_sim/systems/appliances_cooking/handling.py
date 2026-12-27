@@ -271,6 +271,12 @@ for _verb in ("move", "approach", "walk_to"):
     after(_verb, order=85)(_carry_check)
 
 
+@hook("part_inside")
+def _behind_the_door(parent, part):
+    """What a dishwasher's or a fridge's door shuts away; a freezer drawer or a dispenser drawer is worked from outside."""
+    return part.get("ac_kind") in ("detergent_cup", "rinse_aid_reservoir", "dw_sump", "dw_filter", "dw_rack", "gasket")
+
+
 def _pod_hazard(state, eid):
     rec = state["entities"][eid]
     if rec.get("ingestion_hazard") != "child":

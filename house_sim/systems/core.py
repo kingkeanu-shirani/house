@@ -1451,6 +1451,8 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
         elif relation in ("under", "behind"):
             require(parent.get("blocks_path") or parent.get("category") in ("furniture", "appliance"), "Nothing to put it {} there".format(relation))
         else:
+            slot = None if parent.get("accepts_items") or ctx.unresolved(target) or ctx.unresolved(dest) else slot_for(parent, record)
+            require(slot is None, "That cannot hold items; install fits it in the slot '{}'".format(slot))
             require(parent.get("accepts_items"), "That cannot hold items")
             if relation == "in":
                 require(parent.get("container") or parent.get("openable") or parent.get("accepts_in"), "Put it on that, not in it")
@@ -1804,6 +1806,8 @@ def _open_close(ctx, opening):
     w = ctx.w
     target = ctx.args["target"]
     record = ctx.obj(target, touch=True)
+    require(record.get("openable") or "cover_open" not in record or ctx.unresolved(target),
+            "It does not open; its access cover does ({})".format("open_cover" if opening else "close_cover"))
     require(record.get("openable"), "It does not open")
     require(not record.get("locked"), "It is locked; unlock it first")
     require(record.get("open", False) != opening, "It is already " + ("open" if opening else "closed"))

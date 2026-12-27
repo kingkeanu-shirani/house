@@ -17,10 +17,12 @@ from tests.test_tools_vehicles import Mini, ent, ok, refused
 load_domains()
 ROOT = Path(__file__).resolve().parent.parent
 BINS, ASH, MATS = "T-0ccc3cf843ba50-01", "T-3c0e5bb4fb4063-01", "T-0b4f248ae32c87-01"
+EGGS, SOIL, SORTING = "T-3b0290e7f718c7-01", "T-7b4f140db3b230-01", "T-442191e0145b6b-01"
+GRILL, DRYER = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01"
 
 
-def spec_of(catalog_id, domain):
-    path = ROOT / "tasks" / "authored" / "{}__examples.json".format(domain)
+def spec_of(catalog_id, domain, kind="examples"):
+    path = ROOT / "tasks" / "authored" / "{}__{}.json".format(domain, kind)
     return next(s for s in json.loads(path.read_text(encoding="utf-8"))["specs"] if s["catalog_id"] == catalog_id)
 
 
@@ -213,6 +215,91 @@ class SlotTests(unittest.TestCase):
         self.assertIsNone(ent(env, "torch")["slots"]["cell"]["item"])
 
 
+def instead(spec, verb, other, seed=0):
+    """success of the spec's reference with other(target, destination, args) -> the command run in place of each `verb`
+    step (None: the step as it is)."""
+    config, task, oracle = build(spec, seed)
+    env, swapped = make_env(config, task, seed), []
+    real = env.step
+
+    def step(action, target="", destination="", **args):
+        command = other(env, target, destination, args) if action == verb else None
+        if command is None:
+            return real(action, target, destination, **args)
+        swapped.append(command)
+        return real(**command)
+    env.step = step
+    run_plan(env, oracle["reference"], oracle["bindings"], strict=False)
+    assert swapped, "the reference has no such step"
+    return env.finish()["success"]
+
+
+class OtherCommandTests(unittest.TestCase):
+    """The sweep of 2026-12-27: commands that were accepted as the same act and left the goal's record unwritten."""
+
+    def test_eggs_counted_or_peeked_at_were_seen(self):
+        spec = spec_of(EGGS, "food", "perception")
+
+        def told(look):
+            def change(plan, env):
+                return [{"skill": "approach", "target": "{fridge}"}, {"do": "open", "target": "{fridge}"},
+                        {"do": "open", "target": "{carton}"}, look, {"do": "close", "target": "{carton}"},
+                        {"do": "close", "target": "{fridge}"}, {"skill": "approach", "target": "resident_1"},
+                        {"do": "report", "kind": "count", "of": "egg", "value": "{n}", "scope": "{carton}", "to": "resident_1"}]
+            return change
+        for seed in range(3):
+            won, env, b = play(spec, seed, told({"do": "count", "target": "{carton}", "what": "egg"}))
+            self.assertTrue(won, seed)
+            self.assertEqual(env.world.s["facts"]["admin"]["last_count"]["count"], b["n"])       # and none is left out
+        self.assertTrue(play(spec, 0, told({"do": "peek", "target": "{carton}", "where": "inside"}))[0])
+        self.assertFalse(play(spec, 0, told({"do": "wait", "seconds": 5}))[0])
+        self.assertFalse(play(spec, 0, told({"do": "count", "target": "{fridge}", "what": "carton"}))[0])
+
+    def test_soil_felt_in_the_pot_is_the_soil_of_its_plant(self):
+        def pots(plan, env):
+            return [dict(s, target=env.world.ent(plants[s["target"][1:-1]])["location"]) if s.get("do") == "check_moisture"
+                    else s for s in plan]
+        spec = spec_of(SOIL, "outdoor_plants", "perception")
+        plants = build(spec, 0)[2]["bindings"]
+        won, env, b = play(spec, 0, pots)
+        self.assertTrue(won)
+        self.assertLessEqual({b["p1"], b["p2"], b["p3"]}, set(env.world.s["facts"]["moisture_checks"]))
+        env = play(spec, 0, lambda plan, env: [s for s in plan if s.get("do") != "check_moisture"])[1]
+        self.assertNotIn("moisture_checks", env.world.s["facts"])
+
+    def test_waste_inserted_or_packed_into_a_bin_is_sorted_waste(self):
+        spec = spec_of(SORTING, "cleaning")
+        for verb in ("insert", "pack"):
+            def binned(env, target, destination, args, verb=verb):
+                if env.world.s["entities"].get(destination, {}).get("waste_stream"):
+                    return {"action": verb, "target": target, "destination": destination}
+            self.assertTrue(instead(spec, "place", binned), verb)
+
+    def test_the_straps_of_a_cover_done_up_with_any_command(self):
+        spec = spec_of(GRILL, "outdoor_plants")
+        for command in ({"action": "fasten"}, {"action": "velcro"}, {"action": "tie"}):
+            self.assertTrue(instead(spec, "secure_outdoor", lambda env, t, d, a: dict(command, target=t)), command)
+        self.assertFalse(instead(spec, "secure_outdoor", lambda env, t, d, a: {"action": "wait", "seconds": 1}))
+
+    def test_a_sweater_laid_on_the_rack_dries_flat_and_a_folded_one_is_a_pile(self):
+        spec = spec_of(DRYER, "textiles_laundry")
+        self.assertTrue(instead(spec, "hang_dry", lambda env, t, d, a: {"action": "place", "target": t, "destination": d}))
+        for folded, mode in ((False, "flat"), ("half", None)):
+            m = Mini()
+            m.add("rack", "drying_rack", "kitchen", pos=[2, 2], open=True)
+            m.add("knit", "sweater", "kitchen", folded=folded, size_m=[0.3, 0.3, 0.05])
+            env = m.env(room="kitchen", pos=(3, 3), hold={"right": "knit"})
+            ok(self, env.step("place", "knit", destination="rack"))
+            self.assertEqual(ent(env, "knit").get("drying_mode"), mode)
+
+    def test_fastening_a_screw_says_what_turns_it(self):
+        m = Mini()
+        m.add("box", "generic_item", "kitchen", pos=[2, 2], fasteners={"hinge": {"kind": "screw"}}, _fasteners={"hinge": {"torque_nm": 0.0}})
+        env = m.env(room="kitchen", pos=(3, 3))
+        self.assertIn("tighten", refused(self, env.step("fasten", "box"), "precondition")["message"])
+        self.assertIn("loosen", refused(self, env.step("unfasten", "box", which="hinge"), "precondition")["message"])
+
+
 class ShutInTests(unittest.TestCase):
     """A closed thing is opened before anything in it is touched, seen through its glass or not."""
 
@@ -230,6 +317,16 @@ class ShutInTests(unittest.TestCase):
                     self.assertEqual(took["ok"], is_open, took["message"])
                     if not is_open:
                         self.assertIn("Open box first", took["message"])
+
+    def test_a_closed_dishwasher_takes_no_detergent(self):
+        for is_open in (False, True):
+            m = Mini()
+            m.add("dw", "dishwasher", "kitchen", pos=[2, 2], open=is_open)
+            m.add("cup", "detergent_cup", "dw", relation="part", open=True)
+            m.add("pod", "dishwasher_pod", "kitchen")
+            env = m.env(room="kitchen", pos=(3, 3), hold={"right": "pod"})
+            put = env.step("place", "pod", destination="cup")
+            self.assertEqual(put["ok"], is_open, put["message"])
 
     def test_the_outside_of_a_closed_car_is_in_reach(self):
         m = Mini()
