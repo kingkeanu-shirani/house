@@ -836,7 +836,8 @@
       ],
       "mass_kg": 0.6
      }
-    }
+    },
+    {"op": "find", "var": "side_tables", "type": "side_table", "room": "{lr}", "pick": "all"}
    ],
    "instruction": "Bring the tea tray to the side table in the living room.",
    "phrasings": [
@@ -847,8 +848,8 @@
    "success": [
     {
      "path": "entities.{tray}.location",
-     "op": "eq",
-     "value": "{dst}"
+     "op": "in",
+     "value": "{side_tables}"
     },
     {
      "path": "entities.{cup1}.location",
@@ -1668,11 +1669,11 @@
      }
     }
    ],
-   "instruction": "Pack the fragile stuff and the books on the packing table into the moving box carefully, then seal it and label it fragile.",
+   "instruction": "Pack the fragile stuff and the books on the packing table into the moving box carefully - any plates standing on edge, not flat - then seal it and label it fragile.",
    "phrasings": [
-    "Pack the fragile stuff and the books on the packing table into the moving box carefully, then seal it and label it fragile.",
-    "Box up the breakables, the photo frame and the books for the move - they need to survive the trip. Seal it and mark it as fragile.",
-    "Could you pack the breakables, the photo and the books on that table into the moving box so nothing breaks, tape it shut and label it fragile?"
+    "Pack the fragile stuff and the books on the packing table into the moving box carefully - any plates standing on edge, not flat - then seal it and label it fragile.",
+    "Box up the breakables, the photo frame and the books for the move - they need to survive the trip. If there are plates, stand them on edge. Seal it and mark it as fragile.",
+    "Could you pack the breakables, the photo and the books on that table into the moving box so nothing breaks, with any plates on edge, tape it shut and label it fragile?"
    ],
    "success": [
     {
@@ -4154,7 +4155,7 @@
      "instruction": "Please hand me the scissors from the {src_label}.",
      "phrasings": [
       "Please hand me the scissors from the {src_label}.",
-      "Can you hand me the kitchen scissors?",
+      "Can you hand me the kitchen scissors that are on the {src_label}?",
       "Hand me the scissors, please - they're on the {src_label}."
      ],
      "reference": [
@@ -5010,11 +5011,11 @@
      }
     }
    ],
-   "instruction": "Relabel the storage jar on the {shelf_label} with what's in it and today's date.",
+   "instruction": "Take the old label off the storage jar on the {shelf_label} and put on a new one with what's in it and today's date.",
    "phrasings": [
-    "Relabel the storage jar on the {shelf_label} with what's in it and today's date.",
-    "That jar's label is wrong - put a proper label on it with the contents and the date.",
-    "Could you label the pantry jar correctly (contents and date)? The old label is out of date."
+    "Take the old label off the storage jar on the {shelf_label} and put on a new one with what's in it and today's date.",
+    "That jar's label is wrong - take it off and put a proper label on with the contents and the date.",
+    "Could you label the pantry jar correctly (contents and date)? The old label is out of date, so peel it off first."
    ],
    "success": [
     {

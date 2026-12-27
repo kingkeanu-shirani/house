@@ -1642,7 +1642,8 @@
      "props": {
       "wetness": 0.6
      }
-    }
+    },
+    {"op": "find", "var": "trivets", "where": {"label": "cork trivet"}, "pick": "all"}
    ],
    "instruction": "The casserole is done - take it out of the oven, put it on the trivet and turn the oven off.",
    "phrasings": [
@@ -1653,8 +1654,8 @@
    "success": [
     {
      "path": "entities.{dish}.location",
-     "op": "eq",
-     "value": "{trivet}"
+     "op": "in",
+     "value": "{trivets}"
     },
     {
      "path": "entities.{dish}.broken",
@@ -4384,11 +4385,11 @@
      "room": "{kitchen}"
     }
    ],
-   "instruction": "Make me two slices of toast, golden not dark, on the plate please.",
+   "instruction": "Make me two slices of toast, golden not dark, on the breakfast plate I've put out, please.",
    "phrasings": [
-    "Make me two slices of toast, golden not dark, on the plate please.",
-    "Could you toast those two slices of bread? Medium, and put them on the plate.",
-    "Two pieces of toast on the plate, please - not burnt."
+    "Make me two slices of toast, golden not dark, on the breakfast plate I've put out, please.",
+    "Could you toast those two slices of bread? Medium, and put them on the breakfast plate that's out.",
+    "Two pieces of toast on the breakfast plate I've set out, please - not burnt."
    ],
    "success": [
     {

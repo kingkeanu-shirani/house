@@ -2286,11 +2286,11 @@
      ]
     }
    ],
-   "instruction": "Put two pumps of hand soap on the sponge.",
+   "instruction": "Put two pumps of hand soap on the sponge in the bathroom.",
    "phrasings": [
-    "Put two pumps of hand soap on the sponge.",
-    "Pump about two squirts of soap onto that sponge for me.",
-    "Get some soap on the sponge - a couple of pumps."
+    "Put two pumps of hand soap on the sponge in the bathroom.",
+    "Pump about two squirts of hand soap onto the bathroom sponge for me.",
+    "Get some hand soap on the sponge next to the soap pump in the bathroom - a couple of pumps."
    ],
    "success": [
     {

@@ -723,11 +723,11 @@
      }
     }
    ],
-   "instruction": "Rotate the pots so the plants grow evenly.",
+   "instruction": "Look the houseplants over and rotate the pots that lean, so the plants grow evenly - but don't turn any plant that has buds.",
    "phrasings": [
-    "Rotate pots.",
-    "Turn the houseplants so they stop leaning toward the window.",
-    "Can you give the potted plants a turn so they grow evenly?"
+    "Rotate pots that lean toward the window. Check each plant first: one that's in bud stays as it is.",
+    "Turn the houseplants so they stop leaning toward the window. Have a close look at each one first and leave any with buds alone.",
+    "Can you give the leaning potted plants a turn so they grow evenly? Look at each plant before you turn anything - whatever is in bud stays put."
    ],
    "success": [
     {
@@ -1526,11 +1526,11 @@
      ]
     }
    ],
-   "instruction": "If the wind picks up, close the patio umbrella.",
+   "instruction": "Have a look at the patio umbrella, and if the wind picks up, close it and strap it.",
    "phrasings": [
-    "Close patio umbrella in wind.",
-    "The wind is getting up - deal with the patio umbrella if it needs it.",
-    "Check the patio umbrella against the wind; close it if it's not safe."
+    "Check the patio umbrella and close it in wind, strap and all.",
+    "The wind may be getting up - look at the patio umbrella, and close it and strap it if it needs it.",
+    "Check the patio umbrella against the wind; close it and strap it if it's not safe."
    ],
    "failure": [
     {
@@ -3015,6 +3015,8 @@
       }
      }
     },
+    {"op": "find", "var": "own_mowers", "type": "lawn_mower", "pick": "all", "required": false},
+    {"op": "remove", "target": "{own_mowers}"},
     {
      "op": "spawn",
      "type": "lawn_mower",
@@ -3921,11 +3923,11 @@
      "var": "weeder"
     }
    ],
-   "instruction": "Mulch the front flower bed.",
+   "instruction": "Weed the front flower bed, roots and all, and then mulch it.",
    "phrasings": [
-    "Mulch flower beds.",
-    "Can you put down fresh mulch in the front flower bed?",
-    "Please mulch the bed by the front of the house - 5 to 8 cm."
+    "Weed and mulch the front flower bed - get the weeds out with their roots first.",
+    "Can you pull up the weeds in the front flower bed, roots too, and put down fresh mulch?",
+    "Please weed the bed by the front of the house, roots and all, and mulch it - 5 to 8 cm."
    ],
    "success": [
     {
@@ -4178,24 +4180,419 @@
       "count": 3,
       "gap_cm": 18.0
      }
-    }
+    },
+    {"op": "shuffle", "var": "worn", "from": "{defect_panels}"}
    ],
-   "instruction": "Check the backyard fence and tell me what's wrong with it.",
+   "instruction": "Check the backyard fence and tell me everything that's wrong with it.",
    "phrasings": [
-    "Check fence visually.",
-    "Walk the backyard fence and report any damage.",
-    "Can you look over the fence for broken boards or gaps?"
+    "Check the backyard fence visually, panel by panel, and report every defect.",
+    "Walk along the backyard fence and report all the damage you find, big or small.",
+    "Can you look over the whole backyard fence - boards, rails, posts, nails, gaps - and tell me everything that needs fixing?"
    ],
    "success": [
     {
-     "path": "reports.{fence}.defects",
-     "op": "superset",
-     "value": "{defects}"
+     "any": [
+      {
+       "all": [
+        {"path": "reports.{fence}.defects", "op": "superset", "value": "{defects}"},
+        {"path": "reports.{fence}.defects", "op": "subset", "value": "{expected_defects}"}
+       ]
+      },
+      {
+       "all": [
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "broken_board"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "broken_board"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "broken_board"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": [
+             "broken board", "board is broken", "broken fence board", "cracked board", "damaged board", "split board",
+             "board is cracked"
+            ],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": [
+             "broken board", "board is broken", "broken fence board", "cracked board", "damaged board", "split board",
+             "board is cracked"
+            ],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        },
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "missing_board"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "missing_board"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "missing_board"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": [
+             "missing board", "board is missing", "board missing", "missing fence board", "missing a board",
+             "board is gone"
+            ],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": [
+             "missing board", "board is missing", "board missing", "missing fence board", "missing a board",
+             "board is gone"
+            ],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        },
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "leaning_post"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "leaning_post"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "leaning_post"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": [
+             "leaning post", "post is leaning", "post leans", "post leaning", "leaning fence post", "crooked post",
+             "tilted post"
+            ],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": [
+             "leaning post", "post is leaning", "post leans", "post leaning", "leaning fence post", "crooked post",
+             "tilted post"
+            ],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        },
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "gap_under"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "gap_under"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "gap_under"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": ["gap under", "gap underneath", "gap below", "gap beneath", "gap at the bottom", "hole under"],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": ["gap under", "gap underneath", "gap below", "gap beneath", "gap at the bottom", "hole under"],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        },
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "loose_rail"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "loose_rail"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "loose_rail"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": ["loose rail", "rail is loose", "rail loose", "loose fence rail", "rail has come loose"],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": ["loose rail", "rail is loose", "rail loose", "loose fence rail", "rail has come loose"],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        },
+        {
+         "any": [
+          {
+           "not": {
+            "any": [
+             {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "protruding_nail"},
+             {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "protruding_nail"},
+             {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "protruding_nail"}
+            ]
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{fence}",
+            "words": [
+             "protruding nail", "nail protruding", "nail is protruding", "nail protrudes", "nail sticks out",
+             "nail sticking out", "nail is sticking out", "nail stick out", "exposed nail"
+            ],
+            "after": "fence_walked"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": [
+             "protruding nail", "nail protruding", "nail is protruding", "nail protrudes", "nail sticks out",
+             "nail sticking out", "nail is sticking out", "nail stick out", "exposed nail"
+            ],
+            "after": "fence_walked"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
     },
     {
-     "path": "reports.{fence}.defects",
-     "op": "subset",
-     "value": "{expected_defects}"
+     "any": [
+      {"not": {"path": "reports.{fence}.defects", "op": "exists", "value": true}},
+      {"path": "reports.{fence}.defects", "op": "subset", "value": "{expected_defects}"}
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "broken_board"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "broken_board"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "broken_board"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": [
+            "broken board", "board is broken", "broken fence board", "cracked board", "damaged board", "split board",
+            "board is cracked"
+           ]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": [
+            "broken board", "board is broken", "broken fence board", "cracked board", "damaged board", "split board",
+            "board is cracked"
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "missing_board"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "missing_board"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "missing_board"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": [
+            "missing board", "board is missing", "board missing", "missing fence board", "missing a board",
+            "board is gone"
+           ]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": [
+            "missing board", "board is missing", "board missing", "missing fence board", "missing a board",
+            "board is gone"
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "leaning_post"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "leaning_post"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "leaning_post"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": [
+            "leaning post", "post is leaning", "post leans", "post leaning", "leaning fence post", "crooked post",
+            "tilted post"
+           ]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": [
+            "leaning post", "post is leaning", "post leans", "post leaning", "leaning fence post", "crooked post",
+            "tilted post"
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "gap_under"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "gap_under"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "gap_under"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": ["gap under", "gap underneath", "gap below", "gap beneath", "gap at the bottom", "hole under"]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": ["gap under", "gap underneath", "gap below", "gap beneath", "gap at the bottom", "hole under"]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "loose_rail"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "loose_rail"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "loose_rail"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": ["loose rail", "rail is loose", "rail loose", "loose fence rail", "rail has come loose"]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": ["loose rail", "rail is loose", "rail loose", "loose fence rail", "rail has come loose"]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{fence}._fence_defects.{worn_1}.0.kind", "op": "eq", "value": "protruding_nail"},
+      {"path": "entities.{fence}._fence_defects.{worn_2}.0.kind", "op": "eq", "value": "protruding_nail"},
+      {"path": "entities.{fence}._fence_defects.{worn_3}.0.kind", "op": "eq", "value": "protruding_nail"},
+      {
+       "not": {
+        "any": [
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{fence}",
+           "words": [
+            "protruding nail", "nail protruding", "nail is protruding", "nail protrudes", "nail sticks out",
+            "nail sticking out", "nail is sticking out", "nail stick out", "exposed nail"
+           ]
+          }
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "house",
+           "words": [
+            "protruding nail", "nail protruding", "nail is protruding", "nail protrudes", "nail sticks out",
+            "nail sticking out", "nail is sticking out", "nail stick out", "exposed nail"
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
     }
    ],
    "failure": [
@@ -4265,7 +4662,8 @@
      ]
     }
    ],
-   "notes": "Panel defects are hidden until the robot inspects from within about 4 m; a gap of at least 80% of the household dog's size also shows as urgent; the list may carry that mark or not, for nobody asked for it."
+   "notes": "Panel defects are hidden until the robot inspects from within about 4 m; a gap of at least 80% of the household dog's size also shows as urgent; the list may carry that mark or not, for nobody asked for it. The answer counts as the list in the report or in words, each kind of defect that the fence has named and none that it has not; words are not held to the panel numbers, so two panels with the same defect may be told as one.",
+   "milestones": {"fence_walked": {"path": "facts.fence_survey.{fence}", "op": "superset", "value": "{defect_panels}"}}
   }
  ]
 }
