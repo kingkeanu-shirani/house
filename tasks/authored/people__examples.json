@@ -2715,13 +2715,14 @@
      "op": "helper",
      "name": "people.reach_scene",
      "args": {}
-    }
+    },
+    {"op": "set", "target": "{item_3}", "props": {"label": "library book"}}
    ],
-   "instruction": "Could you put my water, my phone and the book from the kitchen counter where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
+   "instruction": "Could you put my water, phone and library book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
    "phrasings": [
-    "Could you put my water, my phone and the book from the kitchen counter where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
-    "Bring my cup of water, my phone and the book that's on the kitchen counter within reach of my {strong_side} hand, please - not right at the edge of the table.",
-    "Set my water, my phone and the book from the kitchen counter up next to me, on my {strong_side} side and well in from the edge."
+    "Could you put my water, phone and library book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
+    "Bring my cup of water, phone and library book within reach of my {strong_side} hand, please - not right at the edge of the table.",
+    "Set my water, phone and library book up next to me, on my {strong_side} side and well in from the edge."
    ],
    "success": [
     {

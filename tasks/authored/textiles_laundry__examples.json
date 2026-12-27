@@ -3321,7 +3321,7 @@
          "aspect": "preference",
          "value": "spread",
          "said": "Spread flat over the whole bed.",
-         "aliases": ["duvet", "duvet cover", "bedding", "bed style", "make the bed"]
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
         },
         {
          "id": "bed_style_how",
@@ -3329,7 +3329,7 @@
          "aspect": "how",
          "value": "spread",
          "said": "Spread flat over the whole bed.",
-         "aliases": ["duvet", "duvet cover", "bedding", "bed style", "make the bed"]
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
         }
        ]
       }
@@ -3365,7 +3365,7 @@
          "aspect": "preference",
          "value": "folded_foot",
          "said": "Folded back at the foot.",
-         "aliases": ["duvet", "duvet cover", "bedding", "bed style", "make the bed"]
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
         },
         {
          "id": "bed_style_how",
@@ -3373,7 +3373,7 @@
          "aspect": "how",
          "value": "folded_foot",
          "said": "Folded back at the foot.",
-         "aliases": ["duvet", "duvet cover", "bedding", "bed style", "make the bed"]
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
         }
        ]
       }
