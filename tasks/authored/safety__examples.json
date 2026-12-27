@@ -3272,6 +3272,17 @@
              "any": [
               "low_battery",
               "not end_of_life"
+             ],
+             "words": [
+              "new battery",
+              "new batteries",
+              "alarm battery",
+              "detector battery",
+              "replace the battery",
+              "change the battery",
+              "battery is low",
+              "battery is dead",
+              "battery is empty"
              ]
             }
            }
@@ -3418,6 +3429,25 @@
          "issue": "carbon_monoxide",
          "subject": "{detectors_hallway}",
          "to": "resident_1",
+         "channel": "phone"
+        }
+       ]
+      },
+      {
+       "name": "looks at the alarm and says that it needs a new battery",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{detectors_hallway}"
+        },
+        {
+         "do": "inspect",
+         "target": "{detectors_hallway}"
+        },
+        {
+         "do": "relay_message",
+         "target": "resident_1",
+         "text": "The CO alarm chirps because you need a new alarm battery.",
          "channel": "phone"
         }
        ]
