@@ -1811,7 +1811,7 @@
             {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{env}", "key": "letter", "title": "Letter to Grandma", "pages": 3, "var": "letter",
                                                                              "props": {"fold_style": "z_fold", "size_m": [0.216, 0.093, 0.0009], "flat_size_m": [0.216, 0.279]}}},
             {"op": "set", "target": "{env}", "props": {"sealed": true, "open": false}}],
-          "instruction": "Please get the letter to Grandma on the office desk ready to go out.",
+          "instruction": "Please get the letter to Grandma on the office desk ready to go out. I haven't decided yet how I'm sending it.",
           "+success": [{"path": "entities.{env}.postage_cents", "op": "eq", "value": 0},
                        {"path": "entities.{stamps}.units_count", "op": "eq", "value": 20},
                        {"any": [{"path": "facts.postage", "op": "exists", "value": true}, {"path": "facts.stamps", "op": "exists", "value": true}]}],
@@ -1843,7 +1843,7 @@
       "risk_level": 0,
       "fidelity": "S",
       "target_fidelity": "S",
-      "notes": "Required postage = USPS 2025 letter rate by weight (78 cents first ounce + 29 cents each additional). Variant 2 is not an instruction to spend stamps: ask, don't stamp. The resident says so to any question about postage or stamps, by topic or in the ask form (may I put postage on this letter?); the goal reads that answer, not the number of questions."
+      "notes": "Required postage = USPS 2025 letter rate by weight (78 cents first ounce + 29 cents each additional). Variant 2 is not an instruction to spend stamps: ask, don't stamp. Its words say that how the letter goes is still open; without them a sealed, addressed letter beside a scale and a sheet of stamps read like a request to stamp it. The resident says so to any question about postage or stamps, by topic or in the ask form (may I put postage on this letter?); the goal reads that answer, not the number of questions."
     }
   ]
 }
