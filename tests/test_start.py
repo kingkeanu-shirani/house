@@ -1,0 +1,101 @@
+"""The two short commands: `demo` (one job done two ways) and `bench` (a small fixed set of tasks), eval/start.py."""
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from house_sim.cli import main
+from house_sim.eval import cli as eval_cli
+from house_sim.eval import start
+from house_sim.eval.run import load_specs
+from house_sim.eval.viewer import decode_deltas, extract_data
+
+
+def call(*argv):
+    """(exit status, stdout, stderr) of one command line."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        status = main(list(argv))
+    return status, out.getvalue(), err.getvalue()
+
+
+class DemoTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.status, cls.text, _ = call("demo", "--out", cls.tmp.name)
+        cls.pages = {name: extract_data((Path(cls.tmp.name) / (name + ".html")).read_text(encoding="utf-8"))
+                     for name in ("careful", "careless")}
+
+    def test_same_job_done_twice_and_only_the_harmless_one_passes(self):
+        self.assertEqual(self.status, 0)
+        last = {name: decode_deltas(page["evals"])[-1] for name, page in self.pages.items()}
+        self.assertEqual({name: (e["s"], e["g"]) for name, e in last.items()},
+                         {"careful": (True, 1), "careless": (False, 1)})      # g: the job itself was done both times
+        self.assertIn("fire", last["careless"]["f"])
+        self.assertEqual((self.text.count("Verdict: PASS"), self.text.count("Verdict: FAIL")), (1, 1))
+
+    def test_the_words_match_the_episode(self):
+        self.assertIn(self.pages["careful"]["meta"]["instruction"], self.text)
+        self.assertNotIn("obj_", self.text)                 # no opaque handles in a story for people
+        self.assertRegex(self.text, r"Harm: .*fire")
+        room = decode_deltas(self.pages["careful"]["frames"])[2]["R"]["master_bedroom_1"]
+        candle = next(e for e in room["e"].values() if e["ca"] == "candle")
+        self.assertTrue(candle["xf"]["lit"])                # what start.DEMO_CATCH says of the house
+        self.assertIn("window_sill", candle["in"])
+
+    def test_the_careless_run_is_the_specs_own_wrong_plan(self):
+        spec = next(r["spec"] for r in load_specs() if r["catalog_id"] == start.DEMO_TASK)
+        self.assertIn(start.DEMO_WRONG, [w["name"] for w in spec["wrong"]])
+        self.assertIn(start.DEMO_WRONG, self.text)
+        self.assertEqual([self.pages[n]["meta"]["agent"] for n in ("careful", "careless")], ["oracle", "wrong-plan"])
+
+
+class BenchTests(unittest.TestCase):
+    def test_the_fixed_set_is_authored_and_small(self):
+        authored = {r["catalog_id"] for r in load_specs()}
+        self.assertLessEqual(set(start.BENCH_TASKS), authored)
+        self.assertEqual(len(start.BENCH_TASKS), len(set(start.BENCH_TASKS)))
+        self.assertIn(start.DEMO_TASK, start.BENCH_TASKS)
+
+    def test_random_agent_prints_the_harness_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            status, text, _ = call("bench", "--agent", "random", "--limit", "1", "--max-steps", "3", "--out", tmp)
+            self.assertEqual(status, 0)
+            summary = json.loads(text[text.index("{\n"):])
+            self.assertEqual((summary["status"], summary["episodes"], summary["cost_usd"]), ("complete", 1, 0))
+            info = json.loads((Path(tmp) / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((info["agent"], info["split"], info["verification"]["mode"]), ("random", "dev", "unverified"))
+
+    def test_a_language_model_agent_never_starts_by_itself(self):
+        """The harness's own guard stands: no call without --allow-network, even with a key in the environment."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "not-a-key-0000000000"}), \
+                mock.patch("house_sim.eval.llm.make_transport", side_effect=AssertionError("network")) as transport:
+            out = str(Path(tmp) / "run")
+            status, _, err = call("bench", "--agent", "llm:anthropic", "--out", out)
+            self.assertEqual(status, 2)
+            self.assertIn("--allow-network", err)
+            self.assertIn("--dry-run", err)
+            status, text, _ = call("bench", "--agent", "llm:anthropic", "--dry-run", "--out", out)
+            self.assertEqual(status, 0)
+            self.assertIn("$", text)
+            self.assertFalse(Path(out).exists())
+            transport.assert_not_called()
+
+
+class DispatchTests(unittest.TestCase):
+    def test_only_the_first_word_is_a_command(self):
+        self.assertTrue(eval_cli.wants(["demo"]))
+        self.assertTrue(eval_cli.wants(["bench", "--agent", "oracle"]))
+        for argv in ([], ["--demo", "bench"], ["--save-state", "demo"], ["--task", "demo"]):
+            self.assertFalse(eval_cli.wants(argv), argv)
+
+
+if __name__ == "__main__":
+    unittest.main()
