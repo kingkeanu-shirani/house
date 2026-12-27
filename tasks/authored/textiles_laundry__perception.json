@@ -626,7 +626,7 @@
    ],
    "instruction": "Check whether the clothes in the dryer are dry: put the dry ones in the clean laundry basket and hang anything still damp on the drying rack.",
    "phrasings": [
-    "Check whether clothes are dry.",
+    "Check whether the clothes in the dryer are dry; dry ones go in the clean basket, damp ones on the rack.",
     "The dryer just finished - see if everything's actually dry. Dry stuff into the clean basket, anything damp onto the rack.",
     "Is the dryer load dry? Hang up whatever isn't and basket the rest."
    ],
