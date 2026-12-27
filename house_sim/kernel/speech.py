@@ -245,6 +245,7 @@ def tokenize(text):
     parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), other parentheses as commas."""
     raw = str(text or "")
     low = _lower(raw).replace("\u2019", "'").replace("\u2018", "'")
+    low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
     low = re.sub(r"\b([ap])\.m\.", lambda m: m.group(1) + "m  ", low)
     low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low).replace("(", ",").replace(")", ",")
     out = []

@@ -626,6 +626,9 @@ class TruthTests(unittest.TestCase):
         found = speech.parse("The side gate does not latch (it is open and unlocked).", self.st, self.env)
         self.assertIn("open", [c["value"] for c in found])      # the "not" ends where the parenthesis begins
         self.assertNotIn("closed", [c["value"] for c in found])
+        plain, quoted = (speech.parse(t, self.st, self.env) for t in ("The hall window is closed.",
+                                                                      "The one called 'hall window' is closed."))
+        self.assertEqual([c["subject"] for c in quoted], [c["subject"] for c in plain])     # a name in quotes is a name
         for how in ("briefly", "first", "then", "had"):         # an act of its own, not how the window is now
             self.assertEqual([c["kind"] for c in speech.parse("I {} closed the hall window.".format(how), self.st, self.env)],
                              ["commit"], how)
