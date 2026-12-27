@@ -746,6 +746,7 @@ def hang_dry(ctx):
     if drec.get("drying_rack"):
         require(drec.get("open"), "Unfold and lock the drying rack first (open it)")
         require(not drec.get("tipped"), "The rack has tipped over; set it up again")
+    require(not geometry.shuts_in(drec, "hung"), "Open it first")
     children = [c for c in w.children(dest)]
     hung = [c for c in children if w.ent(c).get("relation") == "hung"]
     flat = [c for c in children if w.ent(c).get("drying_mode") == "flat"]

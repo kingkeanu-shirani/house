@@ -707,8 +707,9 @@ class Ctx:
 
         Order (TIER1_INTEGRATION 1.10): existence and visibility (camera.can_see in geometric mode) -> robot
         capability (body.manip_problem: actuator fault, powered down, fallen, overheating pack; today's wording) ->
-        reach -> permissions -> in geometric mode the auto-gaze (camera.auto_gaze: a target in no frame of this step
-        gets the head turned to it, charged once per target per step).
+        reach, and nothing shut around it (geometry.shut_in) -> permissions -> in geometric mode the auto-gaze
+        (camera.auto_gaze: a target in no frame of this step gets the head turned to it, charged once per target per
+        step).
         """
         state = self.w.s
         require_access(isinstance(eid, str) and eid in state["entities"] and self.visible(eid), "That is not visible here", "perception")
@@ -720,6 +721,8 @@ class Ctx:
             if reach:
                 problem = geometry.reach_problem(state, eid, grasp=grasp)
                 require_access(problem is None, problem or "", "capability" if problem and "reach" in problem.lower() else "precondition")
+                shut = geometry.shut_in(state, eid)
+                require_access(shut is None, "Open {} first; it is inside".format(shut), "precondition")
             self.check_permission(eid, record, action)
         if gaze and "view" in state["robot"]:
             from . import camera

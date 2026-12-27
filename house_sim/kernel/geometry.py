@@ -442,6 +442,30 @@ def reach_problem(state, eid, grasp=False):
     return None
 
 
+def shuts_in(parent, relation):
+    """Whether a thing in this relation to parent is shut in by its door or lid now: in it, or hung on the rail inside."""
+    return bool(parent.get("openable") and not parent.get("open") and
+                (relation == "in" or relation == "hung" and parent.get("container")))
+
+
+def shut_in(state, eid):
+    """The closed thing eid is inside of, or None: glass, a clear lid or a car's windows show what no hand reaches. A
+    part that sits behind the door (a car's footwell, not its trunk) is what a domain's `part_inside` hook names."""
+    from .plugins import run_hooks
+    entities = state["entities"]
+    child, seen = entities.get(eid) or {}, {eid}
+    while child.get("location") in entities and child["location"] not in seen:
+        pid = child["location"]
+        seen.add(pid)
+        parent, relation = entities[pid], child.get("relation", "on")
+        if relation == "part" and any(run_hooks("part_inside", parent, child)):
+            relation = "in"
+        if shuts_in(parent, relation):
+            return pid
+        child = parent
+    return None
+
+
 CROSS = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))
 FLOOR_MOUNT_SKIP = ("switch", "window", "light", "outlet", "hooks", "wall", "ceiling", "floor")
 ESCAPE_ROOM_TYPES = {"front_yard", "driveway", "sidewalk", "porch", "building_corridor", "lobby", "elevator", "mail_room"}
