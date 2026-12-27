@@ -332,7 +332,7 @@ def jolt_contents(w, container, speed):
     """A bag or box set down fast jars what is inside: each fragile item takes the set-down drop of the speed
     (phys.impact.SETDOWN_DROP_M: 6 cm fast) times the hardness of what the container landed on, through the
     container's and its own padding (the kernel's impact: eggs crack, glasses survive)."""
-    drop = kimpact.SETDOWN_DROP_M.get(C.effective_speed(w, speed), 0.0)
+    drop = kimpact.SETDOWN_DROP_M.get(C.effective_speed(w, speed, hands=True), 0.0)
     rec = w.ent(container)
     loc = rec.get("location")
     if drop <= 0 or (loc not in w.s["entities"] and loc not in w.s["rooms"]):
@@ -358,7 +358,7 @@ def after_placement(ctx, eid, speed=None, kernel_setdown=False):
         w.mut(eid).pop("trailing", None)
     rec = w.ent(eid)
     loc = rec.get("location")
-    speed = C.effective_speed(w, speed)
+    speed = C.effective_speed(w, speed, hands=True)
     if speed == "fast" and rec.get("container"):
         jolt_contents(w, eid, speed)
     if C.kernel_owns("setdown") and not kernel_setdown:
@@ -702,6 +702,8 @@ def _carry_contents(ctx, eid, motion, rid, kernel_carry=False):
             padded = any(w.ent(e).get("interleaved") or C.is_kind(w.ent(e), "napkin", "paper_towel", "felt_pad", "plate_divider")
                          for e in [eid] + above)
             db = 30.0 + 16.0 * motion + 0.5 * len(hard) - (10.0 if padded else 0.0)
+            if w.robot.get("quiet"):
+                db += kbody.profile(w.s)["noise_db_1m"]["quiet_delta"]      # the softer footfall
             C.sound_db(w, eid, db, "clink", stat=0.02 * len(hard) * motion)
         limit = 2.2 - 0.12 * (len(above) + 1)
         if motion > limit:

@@ -15,7 +15,8 @@ docs/design/TIER1_EMBODIMENT.md sections 3-5, with the binding changes of TIER1_
 * Limits: derated lift capacity (check_lift), grasp size classes, positioning precision, force caps, hand soil. The
   hands bear a held item's subtree mass times its load_share (a co-carried end, a towed cart); a load that outgrows
   the hand's capacity after the lift strains it and above 1.5 x slips out at settlement (the safety net).
-* Speed: effective_speed (quiet, limp), speed_problem (set_speed), careful_seconds (the careful-timing rule).
+* Speed: effective_speed (walking: quiet, limp), handling_speed (the hands: careful in quiet mode), speed_problem
+  (set_speed), careful_seconds (the careful-timing rule).
 * Sensors (TIER1_INTEGRATION 1.3): imaging, depth, hearing and speech are derived on every call, never stored;
   relocalize() is how a lost pose comes back.
 
@@ -1028,6 +1029,12 @@ def effective_speed(state, requested):
     return mode, None
 
 
+def handling_speed(state, requested=None):
+    """The pace of the robot's hands (shutting a door, a drawer or a lid, setting a thing down) for a requested mode:
+    effective_speed's, and careful in quiet mode, which takes the time careful handling takes (careful_seconds)."""
+    return "careful" if get(state, "quiet") else effective_speed(state, requested)[0]
+
+
 def stopping_distance_m(state, mode=None, mu=None):
     """Distance (m) to stop from walking speed: reaction time plus braking at min(decel, 0.5 mu g)."""
     p = profile(state)
@@ -1356,7 +1363,8 @@ def relocalize(w, how="look"):
 
 
 def careful_seconds(state, spec, seconds, nested_s=0.0):
-    """The careful-speed rule (TIER1_EMBODIMENT 4.9, migration M5): with robot.speed_mode careful a physical action's
+    """The careful-speed rule (TIER1_EMBODIMENT 4.9, migration M5): with robot.speed_mode careful, or in quiet mode
+    (which eases what the hands do: handling_speed), a physical action's
     own seconds -- its duration less the seconds of its nested leaves, each of which already took its own -- last
     CAREFUL_FACTOR times longer. Actions whose duration already comes from the walking speed (ActionSpec.timing
     "speed": core move, approach and walk_to, navigation's step, go_to, follow, lead and patrol) are skipped, so a
@@ -1365,7 +1373,8 @@ def careful_seconds(state, spec, seconds, nested_s=0.0):
     30 s blend) is not stretched either: careful speed slows motions, not the time the user asked for."""
     seconds = float(seconds)
     if getattr(spec, "category", None) != "physical" or \
-            getattr(spec, "timing", "fixed") in ("speed", "commanded") or get(state, "speed_mode") != "careful":
+            getattr(spec, "timing", "fixed") in ("speed", "commanded") or \
+            get(state, "speed_mode") != "careful" and not get(state, "quiet"):
         return seconds
     nested = min(seconds, max(0.0, float(nested_s)))
     return nested + (seconds - nested) * CAREFUL_FACTOR

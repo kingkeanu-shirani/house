@@ -1357,8 +1357,8 @@ class TipKnockSetdownTests(PhysCase):
         self.assertIsNone(egg_on_stone("fast", wrapped={"coverage": 1.0, "padding_mm": 3.0})["outcome"])
 
     def test_setdown_drops_at_the_effective_speed(self):
-        """TIER1_INTEGRATION 1.7: the set-down drop consumes body.effective_speed (quiet: fast becomes normal; limp
-        or weak legs: careful), with the robot's speed mode when no speed is given."""
+        """TIER1_INTEGRATION 1.7: the set-down drop consumes body.handling_speed (quiet mode, limp or weak legs:
+        careful), with the robot's speed mode when no speed is given."""
         def egg_on_stone(speed=None, **robot):
             s = house()
             s["robot"].update(robot)
@@ -1366,8 +1366,8 @@ class TipKnockSetdownTests(PhysCase):
             put(s, "egg", "book", "counter", relation="on", material="eggshell", size_m=[0.045, 0.045, 0.06])
             return impact.setdown(self.world(s), "egg", speed=speed)
         self.assertEqual(egg_on_stone(speed_mode="fast")["outcome"], "broke")             # the robot's own mode
-        self.assertEqual(egg_on_stone(speed_mode="fast", quiet=True), {"h_eff_m": 0.02, "outcome": None})
-        self.assertEqual(egg_on_stone("fast", quiet=True), {"h_eff_m": 0.02, "outcome": None})
+        self.assertEqual(egg_on_stone(speed_mode="fast", quiet=True), {"h_eff_m": 0.0, "outcome": None})
+        self.assertEqual(egg_on_stone("fast", quiet=True), {"h_eff_m": 0.0, "outcome": None})
         self.assertEqual(egg_on_stone("fast", legs_health=0.5), {"h_eff_m": 0.0, "outcome": None})   # limp: careful
         self.assertEqual(impact.effective_speed(house(), "sideways"), "sideways")          # unknown: as asked
 

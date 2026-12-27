@@ -2029,6 +2029,35 @@ class NoiseGapRingTests(unittest.TestCase):
         ok(self, e.step("move", "kitchen", speed="careful"))
         self.assertLess(e.world.s["manipulation"]["noise"]["peak_db"], 45.0)
 
+    def test_quiet_mode_sets_ware_down_and_carries_a_stack_softly(self):
+        """Quiet mode is about the robot's hands too (A-c0f8c53da99d24-01), and takes the time careful handling takes."""
+        def peak(e):
+            return e.world.s["manipulation"]["noise"]["peak_db"]
+
+        def set_down(**robot):
+            m = Mini()
+            m.add("counter", "table", "kitchen", pos=[1, 1], material="stone", label="stone counter")
+            plate(m, "dish", "kitchen", 0.27)
+            e = m.env(room="kitchen", pos=(1, 2), hold={"right": "dish"})
+            e.world.s["robot"].update(robot)
+            start = e.world.s["time_s"]
+            ok(self, e.step("place", "dish", "counter"))
+            return peak(e), e.world.s["time_s"] - start
+
+        def carry(**robot):
+            m = Mini()
+            self._plates(m)
+            e = m.env(hold={"left": "p0", "right": "p0"})
+            e.world.s["robot"].update(robot)
+            e.world.s["entities"]["p0"]["held_hand"] = "both"
+            ok(self, e.step("move", "kitchen", speed="normal"))
+            return peak(e)
+        normal, quiet = set_down(), set_down(quiet=True)
+        self.assertEqual(quiet, set_down(speed_mode="careful"))
+        self.assertGreater(normal[0], quiet[0] + 5)
+        self.assertAlmostEqual(quiet[1], normal[1] * 1.5)
+        self.assertAlmostEqual(carry() - carry(quiet=True), 4.0)            # the softer footfall shakes them less
+
     def test_fast_set_down_of_ceramics_on_stone_is_loud(self):
         m = Mini()
         m.add("counter", "table", "kitchen", pos=[1, 1], material="stone", label="stone counter")

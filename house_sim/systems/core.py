@@ -1792,7 +1792,8 @@ def open_(ctx):
 
 
 @action("close", params={"target": "entity"}, duration=2.0, category="physical", inverse=_toggle_inverse("open"),
-        doc="Close a door, window, lid, drawer, cabinet, gate, container or appliance door.", operates=True)
+        doc="Close a door, window, lid, drawer, cabinet, gate, container or appliance door. A door or drawer shuts with a "
+            "thump at normal speed and slams at fast; set_quiet on or set_speed careful eases it shut.", operates=True)
 def close_(ctx):
     return _open_close(ctx, False)
 
@@ -2280,7 +2281,9 @@ def resume(ctx):
 
 
 @action("set_quiet", params={"target": "str:on|off"}, duration=0.5, energy=0.0, category="control", stopped_ok=True,
-        doc="Quiet mode: noisy tools and loud announcements are refused; fast walking slows to normal.")
+        doc="Quiet mode: doors, drawers and lids are eased shut and things set down softly, as at careful speed (work with "
+            "the hands takes half as long again); footsteps are softer and fast walking slows to normal (speed=careful is "
+            "softer still); noisy tools and loud announcements are refused.")
 def set_quiet(ctx):
     on = ctx.args["target"] == "on"
     ctx.w.robot_m()["quiet"] = on

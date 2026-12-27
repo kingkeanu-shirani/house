@@ -151,11 +151,10 @@ def _door_close_sound(ctx, result):
     from ...kernel import body
     w = ctx.w
     rec = w.s["entities"].get(ctx.args.get("target"), {})
+    speed = body.handling_speed(w.s)                    # quiet mode eases it shut
     if rec.get("category") in ("door", "gate", "hatch") or rec.get("openable") and rec.get("slams"):
-        speed = body.effective_speed(w.s, None)[0]      # quiet mode eases doors shut like it walks: never "fast"
         robot_sound(w, C.DOOR_CLOSE_DB.get(speed, 50.0), "door_close")
     elif rec.get("openable") and rec.get("category") in ("drawer", "cabinet") or "cabinet" in rec.get("is_a", []):
-        speed = body.effective_speed(w.s, None)[0]
         robot_sound(w, C.DRAWER_CLOSE_DB.get(speed, 52.0), "drawer_close")
 
 

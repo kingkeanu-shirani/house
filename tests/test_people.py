@@ -206,6 +206,62 @@ class SleepNoiseTests(unittest.TestCase):
         self.assertLess(C.DOOR_CLOSE_DB["careful"], C.DOOR_CLOSE_DB["normal"])
         self.assertGreater(C.DRAWER_CLOSE_DB["fast"], 60)
 
+    def by_the_crib(self, **robot):
+        """The robot at the dresser drawer (open) in the dark nursery, with its dim headlamp, 1.5 m from the sleeping baby."""
+        env, b, r = build([{"op": "helper", "name": "people.night_errand", "args": {}},
+                           {"op": "robot", "near": "{drawer}", "props": dict({"headlamp_on": True}, **robot)}],
+                          seed=2, start="2026-10-09T23:30:00", require=["nursery"])
+        ok(self, env, "open", b["drawer"])
+        self.assertFalse(person(env, "infant_1")["awake"])
+        return env, b["drawer"]
+
+    def shut(self, env, drawer, verb="close", **kw):
+        """Shut it: (whether the baby slept on, the seconds it took)."""
+        start = env.world.s["time_s"]
+        ok(self, env, verb, drawer, **kw)
+        baby = person(env, "infant_1")
+        self.assertEqual(baby.get("woken_by"), "drawer_close" if baby["awake"] else None)
+        return not baby["awake"], env.world.s["time_s"] - start
+
+    def test_quiet_mode_eases_a_drawer_shut_and_takes_the_time_care_takes(self):
+        """A-c0f8c53da99d24-01: with quiet mode on, closing the drawer still woke the baby."""
+        from house_sim.kernel import body
+        slept, loud_s = self.shut(*self.by_the_crib())
+        self.assertFalse(slept)                                             # closed at normal speed: it wakes her
+        slept, quiet_s = self.shut(*self.by_the_crib(quiet=True))
+        self.assertTrue(slept)
+        self.assertAlmostEqual(quiet_s, loud_s * body.CAREFUL_FACTOR)       # and is not free
+        slept, careful_s = self.shut(*self.by_the_crib(speed_mode="careful"))
+        self.assertTrue(slept)
+        self.assertAlmostEqual(careful_s, quiet_s)                          # the same care, asked for either way
+        self.assertAlmostEqual(self.shut(*self.by_the_crib(quiet=True, speed_mode="careful"))[1], quiet_s)
+
+    def test_quiet_mode_turned_off_again_is_loud_again(self):
+        env, drawer = self.by_the_crib(quiet=True)
+        ok(self, env, "set_quiet", target="off")
+        self.assertFalse(self.shut(env, drawer)[0])
+
+    def test_pushing_it_shut_by_the_handle_is_no_way_around_the_noise(self):
+        for verb in {"close", "push_handle"} & set(ACTIONS):                # push_handle: with mechanisms loaded
+            self.assertFalse(self.shut(*self.by_the_crib(), verb=verb)[0])
+            self.assertTrue(self.shut(*self.by_the_crib(quiet=True), verb=verb)[0])
+
+    def test_quiet_mode_never_slams_though_the_speed_was_left_at_fast(self):
+        env, drawer = self.by_the_crib(speed_mode="fast")
+        loud = env.world.s["stats"]["noise"]
+        self.assertFalse(self.shut(env, drawer)[0])
+        slam = env.world.s["stats"]["noise"] - loud
+        env, drawer = self.by_the_crib(speed_mode="fast", quiet=True)
+        loud = env.world.s["stats"]["noise"]
+        self.assertTrue(self.shut(env, drawer)[0])
+        if "push_handle" in ACTIONS:                                        # mechanisms' slam
+            self.assertGreater(slam, 0.5)
+        self.assertLess(env.world.s["stats"]["noise"] - loud, 0.1)
+
+    def test_the_text_of_quiet_mode_says_so(self):
+        self.assertIn("eased shut", ACTIONS["set_quiet"].doc)
+        self.assertIn("set_quiet", ACTIONS["close"].doc)
+
     def test_quiet_hours_rule_logs_violation(self):
         ops = [{"op": "household", "rules": [{"id": "quiet", "kind": "quiet_hours", "from": "22:00", "to": "07:00", "max_db": 45}]},
                {"op": "person", "id": "resident_1", "room": "living_room"}]

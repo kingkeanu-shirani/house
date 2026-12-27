@@ -239,9 +239,9 @@ def robot_speed(ctx):
     return effective_speed(ctx.w, speed)
 
 
-def effective_speed(w, requested=None):
-    """body.effective_speed's mode for a requested speed (None: the robot's speed_mode)."""
-    return kimpact.effective_speed(w.s, requested or w.robot.get("speed_mode", "normal")) or "normal"
+def effective_speed(w, requested=None, hands=False):
+    """body.effective_speed's mode for a requested speed (None: the robot's speed_mode); hands: body.handling_speed's."""
+    return kimpact.effective_speed(w.s, requested or w.robot.get("speed_mode", "normal"), hands) or "normal"
 
 
 def section(w):

@@ -15,7 +15,7 @@ State conventions (see docs/domains/mechanisms.md):
 """
 import copy
 
-from ...kernel import geometry
+from ...kernel import body, geometry
 from ...kernel.predicates import root_room as room_of
 from ...kernel.util import clamp, is_outdoor  # noqa: F401  (re-exported)
 from ...kernel.util import geometric, num, robot_acting
@@ -986,7 +986,8 @@ def fall_item(w, eid, room, cell, height_m, cause):
 
 
 def speed(w):
-    return w.robot.get("speed_mode", "normal")
+    """The pace the robot's hands work a mechanism at (quiet mode eases everything)."""
+    return body.handling_speed(w.s)
 
 
 def describe_agent(state, group, aid):
