@@ -17,7 +17,8 @@ class Build(build_py):
 
 setup(name='house-ai-symbolic',version='2.0.0',python_requires='>=3.9',license='Apache-2.0',
       description='Dependency-free symbolic household decision environment',
-      packages=find_packages(exclude=('house_physics','house_physics.*','tests','tests.*')),package_data={'house_sim':['data/*.json','data/types/*.json','data/physics/*.json','data/robot/*.json',
+      # house_sim/tasks has no __init__.py, so find_packages does not see it
+      packages=find_packages(include=('house_sim','house_sim.*'))+['house_sim.tasks'],package_data={'house_sim':['data/*.json','data/types/*.json','data/physics/*.json','data/robot/*.json',
                                                   'data/calendar/*.json','data/vocab/*.json','data/generator/*.json',
                                                   'data/verify/*.json','data/verify/watch/*.json','data/speech/*.json',
                                                   'eval/*.json','eval/*.html']},

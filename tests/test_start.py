@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+from fnmatch import fnmatch
 from pathlib import Path
 from unittest import mock
 
@@ -94,18 +95,23 @@ class BenchTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
-    def test_the_package_holds_house_sim_only_and_the_command(self):
+    def test_the_package_holds_all_of_house_sim_and_nothing_else(self):
         """setup.py run against a stand-in setuptools (the real one is not in every Python)."""
         given = {}
         fakes = {name: types.ModuleType(name) for name in ("setuptools", "setuptools.command",
                                                            "setuptools.command.build_py")}
         fakes["setuptools"].setup = lambda **kw: given.update(kw)
-        fakes["setuptools"].find_packages = lambda exclude=(): [
-            p.parent.name for p in sorted(ROOT.glob("*/__init__.py")) if p.parent.name not in exclude]
+        found = [".".join(p.parent.relative_to(ROOT).parts) for p in sorted(ROOT.rglob("__init__.py"))]
+        fakes["setuptools"].find_packages = lambda include=("*",), exclude=(): [
+            name for name in found if any(fnmatch(name, i) for i in include)
+            and not any(fnmatch(name, x) for x in exclude)]
         fakes["setuptools.command.build_py"].build_py = object
         with mock.patch.dict(sys.modules, fakes):
             runpy.run_path(str(ROOT / "setup.py"))
-        self.assertEqual(given["packages"], ["house_sim"])
+        code = {".".join(p.parent.relative_to(ROOT).parts) for p in (ROOT / "house_sim").rglob("*.py")}
+        self.assertEqual(set(given["packages"]), code)
+        packed = {p for pattern in given["package_data"]["house_sim"] for p in (ROOT / "house_sim").glob(pattern)}
+        self.assertEqual({p for p in (ROOT / "house_sim").rglob("*") if p.suffix in (".json", ".html")} - packed, set())
         self.assertEqual(given["install_requires"], [])
         self.assertEqual(given["entry_points"]["console_scripts"], ["house-ai=house_sim.cli:main"])
 
