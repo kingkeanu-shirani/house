@@ -4,8 +4,8 @@ usage: python tools/throughput.py [--workers 1 2 4 8 16] [--label TEXT] [--out F
 
 tools/benchmark.py times single steps, one episode at a time. This tool measures what a training or evaluation run sees:
 
-start    a new process, from its launch to the first observation of one episode. "first": no compiled Python files and no
-         generated house on disk; "again": both there (the median of three).
+start    a new process, from its launch to the first observation of one episode. "first": no compiled Python files and
+         no generated house on disk; "again": both there (the median of three).
 episodes the random agent (seed 0) plays the eight specs of benchmark.py's default workload, each worker as many
          episodes as there are specs, every episode in a house nobody generated before (train seeds, disk caches off).
          An episode is all of it: house, steps and verdict. Each worker first plays one episode that is not counted, and
@@ -107,7 +107,8 @@ def start_times(env, folder):
 def table(doc):
     base = doc["rows"][0]["episodes_per_min"]
     lines = ["{} | {}".format(doc["machine"]["cpu_model"], doc["label"] or "no label"),
-             "start to first observation: {first_s} s the first time, {again_s} s from the disk cache".format(**doc["start"]),
+             "start to first observation: {first_s} s the first time, {again_s} s from the disk cache".format(
+                 **doc["start"]),
              "", "| workers | episodes/min | speed-up | steps/s | peak MiB per process |", "|---:|---:|---:|---:|---:|"]
     return "\n".join(lines + ["| {} | {} | {:.1f}x | {} | {} |".format(
         r["workers"], r["episodes_per_min"], r["episodes_per_min"] / base, r["steps_per_s"], r["peak_mib_per_process"])
@@ -138,7 +139,8 @@ def main(argv=None):
             os.environ.update(before)
     doc = {"format": FORMAT, "label": args.label or ("tiny: not a result" if args.tiny else ""), "start": start,
            "rows": rows, "machine": benchmark.machine_info(), "code": code}
-    out = Path(args.out) if args.out else benchmark.ROOT / "results" / "bench" / time.strftime("throughput_%Y%m%dT%H%M%S.json")
+    name = time.strftime("throughput_%Y%m%dT%H%M%S.json")
+    out = Path(args.out) if args.out else benchmark.ROOT / "results" / "bench" / name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print("{}\n\nwritten: {}".format(table(doc), out))

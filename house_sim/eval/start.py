@@ -51,7 +51,7 @@ def story(page):
 
 
 def demo(argv):
-    parser = hide_arguments(argparse.ArgumentParser(prog="house-ai demo", description="One job done two ways, offline."))
+    parser = hide_arguments(argparse.ArgumentParser(prog="house-ai demo", description="One job, done two ways."))
     parser.add_argument("--out", help="Folder for the pages and logs (default results/demo).")
     out = Path(parser.parse_args(argv).out or harness._results_root() / "demo")
     record = next(r for r in harness.load_specs() if r["catalog_id"] == DEMO_TASK)

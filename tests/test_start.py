@@ -75,7 +75,8 @@ class BenchTests(unittest.TestCase):
             summary = json.loads(text[text.index("{\n"):])
             self.assertEqual((summary["status"], summary["episodes"], summary["cost_usd"]), ("complete", 1, 0))
             info = json.loads((Path(tmp) / "run.json").read_text(encoding="utf-8"))
-            self.assertEqual((info["agent"], info["split"], info["verification"]["mode"]), ("random", "dev", "unverified"))
+            self.assertEqual((info["agent"], info["split"], info["verification"]["mode"]),
+                             ("random", "dev", "unverified"))
 
     def test_a_language_model_agent_never_starts_by_itself(self):
         """The harness's own guard stands: no call without --allow-network, even with a key in the environment."""

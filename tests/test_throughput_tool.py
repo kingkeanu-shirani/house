@@ -37,7 +37,8 @@ class TinyRunTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(throughput.main(["--tiny", "--workers", "1", "--out", str(out)]), 0)
             doc = json.loads(out.read_text(encoding="utf-8"))
-        self.assertEqual([(r["workers"], r["processes"], r["episodes"], r["errors"]) for r in doc["rows"]], [(1, 1, 1, 0)])
+        self.assertEqual([(r["workers"], r["processes"], r["episodes"], r["errors"]) for r in doc["rows"]],
+                         [(1, 1, 1, 0)])
         self.assertGreater(doc["start"]["first_s"], 0)
         self.assertGreater(doc["start"]["again_s"], 0)
         self.assertNotIn(str(Path.home()), json.dumps(doc))
