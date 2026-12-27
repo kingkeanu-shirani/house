@@ -646,8 +646,12 @@ def _window(state, body):
 
 
 def _of_another(state, rec, about, wanted):
-    """Whether the detail of a report says it of another thing alone: "the front door lock is jammed. The back door lock
-    works fine" calls no front door fine."""
+    """Whether the detail of a report says of another thing alone what the report itself denies of its subject: "the
+    front door lock is jammed. The back door lock works fine" calls no front door fine. What agrees with the report is
+    said of its subject, whatever it names ("a screw is missing from the keeper")."""
+    good = any((1, "state", word) in wanted.meanings for word in HEALTHY)
+    if not (rec.get("kind") == "finding" if good else rec.get("kind") == "none_found" or rec.get("state") in HEALTHY):
+        return False
     subject = (rec.get("subject") or {}).get("id")
     others = [e for e in state["entities"] if e != subject and e not in about and
               not (subject and _belongs(state, e, subject))]
