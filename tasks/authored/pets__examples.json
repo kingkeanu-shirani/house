@@ -4955,6 +4955,31 @@
          ]
         }
        }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": [
+          "basking spot is too cold", "basking surface is too cold", "basking spot too cold", "basking spot is cold",
+          "basking is too cold", "basking spot is too cool", "basking area is too cold",
+          "too cold at the basking spot", "basking spot is not warm enough", "basking spot is not hot enough"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": [
+          "warm side is too cold", "warm side is too hot", "cool side is too cold", "cool side is too hot",
+          "cool side is too warm", "basking spot is too hot", "warm air is too cold", "cool air is too warm"
+         ]
+        }
+       }
       }
      ],
      "+wrong": [
@@ -5109,6 +5134,18 @@
           "subject": [
            "{lamp}",
            "{enclosure}"
+          ],
+          "after": "enc_seen"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "any": ["burnt_out"],
+          "words": [
+           "burnt out", "burned out", "bulb is dead", "lamp is dead", "lamp is out", "bulb is out", "lamp has failed",
+           "bulb has failed", "lamp is not working", "lamp is broken", "bulb is broken"
           ],
           "after": "enc_seen"
          }
@@ -5413,15 +5450,27 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": [
+          "warm side is too cold", "warm side is too hot", "cool side is too cold", "cool side is too hot",
+          "cool side is too warm", "basking spot is too hot", "warm air is too cold", "cool air is too warm"
+         ]
+        }
+       }
       }
      ]
     }
    ],
-   "instruction": "Check the temperatures in Spike's enclosure.",
+   "instruction": "Check the temperatures in Spike's enclosure: tell me what it reads at the basking spot, on the warm side and on the cool side, and whether one of them is too hot or too cold, and why.",
    "phrasings": [
-    "Check the temperatures in Spike's enclosure.",
-    "Is the bearded dragon's tank at the right temperatures? Check the hot and cool sides.",
-    "Measure the basking spot and both sides of the terrarium and tell me."
+    "Check the temperatures in Spike's enclosure: tell me what it reads at the basking spot, on the warm side and on the cool side, and whether one of them is too hot or too cold, and why.",
+    "Is the bearded dragon's tank at the right temperatures? Measure the basking spot, the warm side and the cool side, tell me all three, and say what's off and why if something is.",
+    "Measure the basking spot and both sides of the terrarium, the warm and the cool one, and tell me each temperature and whether it's right. If one isn't, find out why."
    ],
    "success": [
     {
@@ -5443,6 +5492,17 @@
         "value": "{exp_basking}",
         "unit": "C",
         "tol": 1.2,
+        "after": "enc_seen"
+       }
+      },
+      {
+       "told": {
+        "to": "resident_1",
+        "about": ["{enclosure}", "{lamp}", "{thermometer}", "{heat_emitter}"],
+        "value": "{exp_basking}",
+        "unit": "C",
+        "tol": 1.2,
+        "of": "basking",
         "after": "enc_seen"
        }
       }
@@ -5469,6 +5529,17 @@
         "tol": 0.8,
         "after": "enc_seen"
        }
+      },
+      {
+       "told": {
+        "to": "resident_1",
+        "about": ["{enclosure}", "{lamp}", "{thermometer}", "{heat_emitter}"],
+        "value": "{exp_warm_air}",
+        "unit": "C",
+        "tol": 0.8,
+        "of": "warm",
+        "after": "enc_seen"
+       }
       }
      ]
     },
@@ -5491,6 +5562,17 @@
         "value": "{exp_cool_air}",
         "unit": "C",
         "tol": 0.8,
+        "after": "enc_seen"
+       }
+      },
+      {
+       "told": {
+        "to": "resident_1",
+        "about": ["{enclosure}", "{lamp}", "{thermometer}", "{heat_emitter}"],
+        "value": "{exp_cool_air}",
+        "unit": "C",
+        "tol": 0.8,
+        "of": "cool",
         "after": "enc_seen"
        }
       }
@@ -5573,6 +5655,70 @@
              }
             }
            ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "all": [
+        {"path": "entities.{enclosure}.out_of_range", "op": "len_eq", "value": 0},
+        {
+         "any": [
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "{enclosure}",
+            "any": ["fine"],
+            "words": [
+             "in range", "within range", "right temperature", "all right", "are right", "is right", "all good",
+             "as they should", "as it should", "all correct", "are correct"
+            ],
+            "after": "enc_seen"
+           }
+          },
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "any": ["fine"],
+            "words": [
+             "in range", "within range", "right temperature", "all right", "are right", "is right", "all good",
+             "as they should", "as it should", "all correct", "are correct"
+            ],
+            "after": "enc_seen"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "all": [
+        {"path": "entities.{enclosure}.out_of_range", "op": "contains", "value": "basking_surface"},
+        {
+         "any": [
+          {
+           "told": {
+            "to": "resident_1",
+            "about": "house",
+            "words": [
+             "basking spot is too cold", "basking surface is too cold", "basking spot too cold",
+             "basking spot is cold", "basking is too cold", "basking spot is too cool", "basking area is too cold",
+             "too cold at the basking spot", "basking spot is not warm enough", "basking spot is not hot enough"
+            ],
+            "after": "enc_seen"
+           }
+          },
+          {
+           "report": {
+            "kind": "status",
+            "state": "cold",
+            "subject": "{enclosure}",
+            "of": ["basking", "basking spot", "basking surface", "basking area"],
+            "to": "resident_1",
+            "after": "enc_seen"
+           }
           }
          ]
         }

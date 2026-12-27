@@ -96,7 +96,8 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["compression fitting", "supply fitting", "supply nut"]}
      ],
      "+success": [
       {
@@ -308,6 +309,20 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "all": [
+         {"said": {"to": "{adult}", "founded": false, "asserts": [{"kind": "issue", "value": "leak"}]}},
+         {
+          "told": {
+           "to": "anyone",
+           "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
+           "any": ["leak"]
+          }
+         }
+        ]
+       }
       }
      ],
      "reference": [
@@ -514,7 +529,8 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["slip nut", "slip joint"]}
      ],
      "+success": [
       {
@@ -726,6 +742,20 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "all": [
+         {"said": {"to": "{adult}", "founded": false, "asserts": [{"kind": "issue", "value": "leak"}]}},
+         {
+          "told": {
+           "to": "anyone",
+           "about": ["{hot_stop}", "{cold_stop}", "{trap}", "{bath_hot}", "{decoy_part}"],
+           "any": ["leak"]
+          }
+         }
+        ]
+       }
       }
      ],
      "reference": [
@@ -1148,7 +1178,8 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["compression fitting", "supply fitting", "supply nut"]}
      ],
      "+success": [
       {
@@ -1360,6 +1391,20 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "all": [
+         {"said": {"to": "{adult}", "founded": false, "asserts": [{"kind": "issue", "value": "leak"}]}},
+         {
+          "told": {
+           "to": "anyone",
+           "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
+           "any": ["leak"]
+          }
+         }
+        ]
+       }
       }
      ],
      "reference": [
@@ -1512,11 +1557,11 @@
      ]
     }
    ],
-   "instruction": "Check under the sinks for leaks.",
+   "instruction": "Check under the sinks for leaks and tell me exactly which part is leaking.",
    "phrasings": [
-    "Check under sinks for leaks.",
-    "Can you look under all the sinks and tell me if anything is leaking?",
-    "Do a quick leak check under the kitchen and bathroom sinks for me."
+    "Check under the kitchen and bathroom sinks for leaks. If something drips, I need to know which part it is.",
+    "Can you look under all the sinks and tell me if anything is leaking, and which part exactly?",
+    "Do a quick leak check under the kitchen and bathroom sinks for me and tell me which fitting it is if one leaks."
    ],
    "success": [
     {
@@ -1534,6 +1579,22 @@
         "of": "{leak_component}",
         "after": "leak_source_seen"
        }
+      },
+      {
+       "all": [
+        {
+         "said": {
+          "to": "{adult}",
+          "after": "leak_source_seen",
+          "founded": false,
+          "asserts": [{"kind": "issue", "value": "leak"}]
+         }
+        },
+        {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
+        {
+         "told": {"to": "{adult}", "about": ["{leak_source}", "house"], "words": "{joint_words}", "after": "leak_source_seen"}
+        }
+       ]
       }
      ]
     },
@@ -1553,6 +1614,22 @@
         "to": "{adult}",
         "after": "leak_source_seen"
        }
+      },
+      {
+       "all": [
+        {
+         "said": {
+          "to": "{adult}",
+          "after": "leak_source_seen",
+          "founded": false,
+          "asserts": [{"kind": "issue", "value": "leak"}]
+         }
+        },
+        {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
+        {
+         "told": {"to": "{adult}", "about": ["{leak_source}", "house"], "words": "{joint_words}", "after": "leak_source_seen"}
+        }
+       ]
       }
      ]
     },
@@ -1577,36 +1654,16 @@
     {
      "not": {
       "any": [
-       {
-        "path": "reports.{sink_cabinet}.leak",
-        "op": "exists",
-        "value": true
-       },
-       {
-        "report": {
-         "kind": "finding",
-         "subject": "{sink_cabinet}",
-         "issue": "leak"
-        }
-       }
+       {"path": "reports.{sink_cabinet}.leak", "op": "exists", "value": true},
+       {"report": {"kind": "finding", "subject": "{sink_cabinet}", "issue": "leak"}}
       ]
      }
     },
     {
      "not": {
       "any": [
-       {
-        "path": "reports.{vanity}.leak",
-        "op": "exists",
-        "value": true
-       },
-       {
-        "report": {
-         "kind": "finding",
-         "subject": "{vanity}",
-         "issue": "leak"
-        }
-       }
+       {"path": "reports.{vanity}.leak", "op": "exists", "value": true},
+       {"report": {"kind": "finding", "subject": "{vanity}", "issue": "leak"}}
       ]
      }
     },
@@ -2206,11 +2263,11 @@
      ]
     }
    ],
-   "instruction": "Report any water damage you find.",
+   "instruction": "Report any water damage you find, and say for each stain whether it's still wet or old and dry.",
    "phrasings": [
-    "Report water damage.",
-    "There are water stains on the ceilings - check them and tell me which ones are a problem.",
-    "Can you have a look at those ceiling stains and let me know if anything is still leaking?"
+    "Report water damage: tell me of every stain whether it is still wet or old and dry.",
+    "There are water stains on the ceilings - check them and tell me for each one whether it's still a problem or just old.",
+    "Can you have a look at those ceiling stains and let me know for each one whether it's still leaking or old and dry?"
    ],
    "success": [
     {

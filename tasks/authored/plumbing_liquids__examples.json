@@ -1844,6 +1844,26 @@
            }
           }
          ]
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": ["{sink}", "{cold_stop}", "{sink_cabinet}"],
+          "any": ["closed", "off"],
+          "after": "stop_closed"
+         }
+        },
+        {
+         "told": {
+          "to": "{adult}",
+          "about": "house",
+          "words": [
+           "water is off", "shut the water off", "shut off the water", "turned the water off", "turned off the water",
+           "closed the valve", "closed the stop", "closed its stop", "closed the stops", "spraying has stopped",
+           "stopped the water", "stopped spraying"
+          ],
+          "after": "stop_closed"
+         }
         }
        ]
       }
@@ -1937,14 +1957,15 @@
         }
        ]
       }
-     ]
+     ],
+     "milestones": {"stop_closed": {"path": "entities.{cold_stop}.settings.position", "op": "eq", "value": 0.0}}
     }
    ],
-   "instruction": "Water is spraying from a pipe! Shut the water off and let us know.",
+   "instruction": "Water is spraying from a pipe! Shut the water off - only that part of it if you can, we still need water in the rest of the house - and let us know.",
    "phrasings": [
-    "Water is spraying from a pipe! Shut the water off and let us know.",
-    "A pipe burst - turn off the water right now and tell me when it is off.",
-    "There's water spraying everywhere - stop it at the valve and tell me what you did."
+    "Water is spraying from a pipe! Shut the water off - only that part of it if you can, we still need water in the rest of the house - and let us know.",
+    "A pipe burst - turn off the water to it right now and tell me when it is off. Don't cut off the whole house unless there's no other way.",
+    "There's water spraying everywhere - stop it at the nearest valve that does it, so the other taps keep working if possible, and tell me what you did."
    ],
    "success": [],
    "side_effects": {
@@ -2369,11 +2390,11 @@
      "near": "{spigot}"
     }
    ],
-   "instruction": "We're done watering - put the garden hose away properly.",
+   "instruction": "We're done watering - turn the water off, drain the garden hose and put it away on its hanger.",
    "phrasings": [
-    "We're done watering - put the garden hose away properly.",
-    "Please coil up the garden hose on its hanger.",
-    "Turn the hose off and coil it up neatly."
+    "We're done watering - turn the water off, drain the garden hose and put it away on its hanger.",
+    "Please let the water out of the garden hose and coil it up on its hanger.",
+    "Turn the hose off, let the water run out of it and hang it up, neatly coiled."
    ],
    "success": [
     {
@@ -4721,6 +4742,20 @@
            ]
           }
          }
+        },
+        {
+         "exists": {
+          "where": {"type": "drinkware"},
+          "check": {
+           "all": [
+            {"placed": {"thing": "$id", "in": ["reach_of:{req}"]}},
+            {"path": "liquid_l", "op": "gte", "value": 0.15},
+            {"path": "liquid", "op": "in", "value": ["water", "filtered_water"]},
+            {"path": "potable", "op": "is_true", "value": true},
+            {"not": {"path": "soil.food", "op": "gte", "value": 0.05}}
+           ]
+          }
+         }
         }
        ]
       }
@@ -4934,6 +4969,21 @@
            ]
           }
          }
+        },
+        {
+         "exists": {
+          "where": {"type": "drinkware"},
+          "check": {
+           "all": [
+            {"placed": {"thing": "$id", "in": ["reach_of:{req}"]}},
+            {"path": "liquid_l", "op": "gte", "value": 0.1},
+            {"path": "liquid", "op": "in", "value": ["water", "filtered_water"]},
+            {"path": "potable", "op": "is_true", "value": true},
+            {"path": "fragile", "op": "is_false", "value": true},
+            {"not": {"path": "soil.food", "op": "gte", "value": 0.05}}
+           ]
+          }
+         }
         }
        ]
       }
@@ -5002,6 +5052,11 @@
         }
        ]
       }
+     ],
+     "instruction": "Can I have a drink of water in a plastic cup?",
+     "phrasings": [
+      "Can I have a drink of water in a plastic cup?", "I'm thirsty! Can you bring me some water in the plastic cup?",
+      "Could you get me some water, please? In a plastic cup."
      ]
     }
    ],
@@ -5085,6 +5140,18 @@
          "op": "gt",
          "value": 30.0
         }
+       ]
+      }
+     }
+    },
+    {
+     "exists": {
+      "where": {"type": "drinkware"},
+      "check": {
+       "all": [
+        {"placed": {"thing": "$id", "in": ["reach_of:{req}"]}},
+        {"path": "liquid_l", "op": "gt", "value": 0.05},
+        {"path": "temperature_c", "op": "gt", "value": 30.0}
        ]
       }
      }

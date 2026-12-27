@@ -68,43 +68,220 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "any": [
+        {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p1}.needs_water",
-       "op": "eq",
-       "value": true
-      },
-      {
-       "path": "reports.{p2}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "any": [
+        {"path": "reports.{p1}.needs_water", "op": "eq", "value": true},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": [
+           "needs water", "need water", "needs watering", "needs to be watered", "needs a drink", "should be watered",
+           "wants water", "thirsty", "too dry"
+          ],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.needs_water",
-       "op": "eq",
-       "value": false
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
       },
       {
-       "path": "reports.{p3}.moisture",
-       "op": "in",
-       "value": [
-        "wet",
-        "soggy"
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.needs_water", "op": "eq", "value": true}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": [
+            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+            "not needs water", "not need watering", "not need to be watered", "no watering needed",
+            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
+            "too wet"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p2_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.needs_water",
-       "op": "eq",
-       "value": false
+       "any": [
+        {"path": "reports.{p2}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p2_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.moisture", "op": "in", "value": ["wet", "soggy"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": ["is dry", "barely damp", "slightly damp", "dry soil", "bone dry", "too dry", "almost dry", "nearly dry"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
       }
      ],
      "failure": [
@@ -405,55 +582,296 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "any": [
+        {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p1}.needs_water",
-       "op": "eq",
-       "value": false
-      },
-      {
-       "path": "reports.{p2}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "any": [
+        {"path": "reports.{p1}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.needs_water",
-       "op": "eq",
-       "value": true
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
       },
       {
-       "path": "reports.{p3}.moisture",
-       "op": "in",
-       "value": [
-        "dry"
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p2_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.needs_water",
-       "op": "eq",
-       "value": false
-      },
-      {
-       "path": "reports.{p4}.moisture",
-       "op": "in",
-       "value": [
-        "wet",
-        "soggy"
+       "any": [
+        {"path": "reports.{p2}.needs_water", "op": "eq", "value": true},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": [
+           "needs water", "need water", "needs watering", "needs to be watered", "needs a drink", "should be watered",
+           "wants water", "thirsty", "too dry"
+          ],
+          "after": "p2_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p4}.needs_water",
-       "op": "eq",
-       "value": false
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.needs_water", "op": "eq", "value": true}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": [
+            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+            "not needs water", "not need watering", "not need to be watered", "no watering needed",
+            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
+            "too wet"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.moisture", "op": "in", "value": ["dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp", "no soil", "artificial",
+           "fake", "plastic", "not a real plant", "not real"
+          ],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet",
+           "artificial", "fake", "plastic", "not a real plant", "not real"
+          ],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.moisture", "op": "in", "value": ["dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p4}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p4}",
+          "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"],
+          "after": "p4_felt"
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "reports.{p4}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p4}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p4_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p4}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p4}.moisture", "op": "in", "value": ["wet", "soggy"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p4}",
+           "words": ["is dry", "barely damp", "slightly damp", "dry soil", "bone dry", "too dry", "almost dry", "nearly dry"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p4}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p4}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p4}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
       }
      ],
      "failure": [
@@ -771,7 +1189,8 @@
         }
        ]
       }
-     ]
+     ],
+     "milestones": {"p4_felt": {"path": "facts.moisture_checks.{p4}", "op": "exists", "value": true}}
     },
     {
      "+setup": [
@@ -820,43 +1239,220 @@
      ],
      "success": [
       {
-       "path": "reports.{p1}.moisture",
-       "op": "in",
-       "value": [
-        "wet",
-        "soggy"
+       "any": [
+        {"path": "reports.{p1}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p1}.needs_water",
-       "op": "eq",
-       "value": false
-      },
-      {
-       "path": "reports.{p2}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "any": [
+        {"path": "reports.{p1}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p1}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p1_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p2}.needs_water",
-       "op": "eq",
-       "value": false
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.moisture", "op": "in", "value": ["wet", "soggy"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": ["is dry", "barely damp", "slightly damp", "dry soil", "bone dry", "too dry", "almost dry", "nearly dry"]
+          }
+         }
+        ]
+       }
       },
       {
-       "path": "reports.{p3}.moisture",
-       "op": "in",
-       "value": [
-        "barely damp",
-        "dry"
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p1}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p1}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p1}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p2_felt"
+         }
+        }
        ]
       },
       {
-       "path": "reports.{p3}.needs_water",
-       "op": "eq",
-       "value": true
+       "any": [
+        {"path": "reports.{p2}.needs_water", "op": "eq", "value": false},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p2}",
+          "any": ["not needs_water"],
+          "words": [
+           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
+           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+          ],
+          "after": "p2_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p2}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p2}.needs_water", "op": "eq", "value": false}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p2}",
+           "words": [
+            "needs water", "need water", "needs watering", "needs to be watered", "needs a drink",
+            "should be watered", "wants water", "thirsty", "too dry"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": ["dry", "barely damp", "slightly damp", "bit damp", "little damp", "hardly damp"],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "reports.{p3}.needs_water", "op": "eq", "value": true},
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "{p3}",
+          "words": [
+           "needs water", "need water", "needs watering", "needs to be watered", "needs a drink", "should be watered",
+           "wants water", "thirsty", "too dry"
+          ],
+          "after": "p3_felt"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.moisture", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.moisture", "op": "in", "value": ["barely damp", "dry"]}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": ["wet", "soggy", "soaked", "soaking", "waterlogged", "saturated"]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "not": {
+        "any": [
+         {
+          "all": [
+           {"path": "reports.{p3}.needs_water", "op": "exists", "value": true},
+           {"not": {"path": "reports.{p3}.needs_water", "op": "eq", "value": true}}
+          ]
+         },
+         {
+          "told": {
+           "to": "anyone",
+           "about": "{p3}",
+           "words": [
+            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
+            "not needs water", "not need watering", "not need to be watered", "no watering needed",
+            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
+            "too wet"
+           ]
+          }
+         }
+        ]
+       }
       }
      ],
      "failure": [
@@ -1107,12 +1703,12 @@
      ]
     }
    ],
-   "instruction": "Check the soil moisture of the plants in the living room and tell me which ones need water. Don't water anything yet.",
+   "instruction": "Check the soil of every plant in the living room and tell me for each one how wet it is and whether it needs water. Don't water anything yet.",
    "phrasings": [
-    "Check soil moisture.",
-    "Check the soil moisture of the plants in the living room and tell me which ones need water. Don't water anything yet.",
-    "Can you feel the soil in the living-room pots and let me know which plants actually need water?",
-    "Quick moisture check on the houseplants, please - just report, no watering."
+    "Check the soil of every plant in the living room and tell me for each one how wet it is and whether it needs water. Don't water anything yet.",
+    "Check the soil moisture of each living-room plant. How wet is every one, and which need water and which don't? Just tell me.",
+    "Can you feel the soil in the living-room pots and let me know, pot by pot, how wet it is and whether that plant needs water?",
+    "Quick moisture check on the houseplants, please - for each one how wet the soil is and whether it needs water. Just report, no watering."
    ],
    "side_effects": {
     "no_moves_except": []
@@ -1124,7 +1720,12 @@
    "risk_level": 0,
    "fidelity": "P-approx",
    "target_fidelity": "S",
-   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent feels as damp as the plant that needs water (both 0.3 of the available water: a succulent is watered once its soil is dry right through, the thirsty kinds long before) and the artificial plant of variant 1 feels dry, yet neither needs water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant."
+   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent feels as damp as the plant that needs water (both 0.3 of the available water: a succulent is watered once its soil is dry right through, the thirsty kinds long before) and the artificial plant of variant 1 feels dry, yet neither needs water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant.",
+   "milestones": {
+    "p1_felt": {"path": "facts.moisture_checks.{p1}", "op": "exists", "value": true},
+    "p2_felt": {"path": "facts.moisture_checks.{p2}", "op": "exists", "value": true},
+    "p3_felt": {"path": "facts.moisture_checks.{p3}", "op": "exists", "value": true}
+   }
   },
   {
    "catalog_id": "T-f7913405ff4906-01",
@@ -4645,10 +5246,10 @@
    ],
    "instruction": "Inspect the living-room plants for visible pests and report what you find on each one. Don't treat anything.",
    "phrasings": [
-    "Inspect plants for visible pests.",
     "Inspect the living-room plants for visible pests and report what you find on each one. Don't treat anything.",
-    "Can you check the houseplants for bugs - under the leaves too - and tell me which ones have them?",
-    "Look the plants over for pests and let me know, no spraying."
+    "Inspect the living-room plants for visible pests and tell me for each plant what you found, also when it's clean.",
+    "Can you check the houseplants for bugs - under the leaves too - and tell me for each one which bugs it has, or that it has none?",
+    "Look the plants over for pests and let me know plant by plant, the clean ones too. No spraying."
    ],
    "failure": [
     {

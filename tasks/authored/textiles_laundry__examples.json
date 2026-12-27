@@ -1417,11 +1417,11 @@
      }
     }
    ],
-   "instruction": "Fold the fitted sheet and put it in the linen cubby.",
+   "instruction": "Fold the fitted sheet neatly and put it in the linen cubby.",
    "phrasings": [
     "Fold this fitted sheet neatly and put it in the linen cubby.",
     "Can you fold the fitted sheet so it stacks flat in the cubby?",
-    "Please fold the fitted sheet on the bed and store it."
+    "Please fold the fitted sheet on the bed neatly and store it in the linen cubby."
    ],
    "success": [
     {
@@ -1644,11 +1644,11 @@
      "prefix": "twin_"
     }
    ],
-   "instruction": "Put the fitted sheet on the bed.",
+   "instruction": "Put the fitted sheet on the bed. The clean ones are laid out in our bedroom.",
    "phrasings": [
-    "Put a fitted sheet on the mattress.",
-    "Could you put the clean fitted sheet on our bed?",
-    "The bed's bare - fit the sheet onto it."
+    "Put a fitted sheet on the mattress, one of those laid out in the bedroom.",
+    "Could you put the clean fitted sheet on our bed? It's lying ready in the bedroom.",
+    "The bed's bare - fit the sheet that's lying ready in the bedroom onto it."
    ],
    "success": [
     {
@@ -3311,6 +3311,27 @@
        "op": "bind",
        "var": "other",
        "value": "folded_foot"
+      },
+      {
+       "op": "facts",
+       "add": [
+        {
+         "id": "bed_style_preference",
+         "about": "{bed}",
+         "aspect": "preference",
+         "value": "spread",
+         "said": "Spread flat over the whole bed.",
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
+        },
+        {
+         "id": "bed_style_how",
+         "about": "{bed}",
+         "aspect": "how",
+         "value": "spread",
+         "said": "Spread flat over the whole bed.",
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
+        }
+       ]
       }
      ]
     },
@@ -3334,15 +3355,36 @@
        "op": "bind",
        "var": "other",
        "value": "spread"
+      },
+      {
+       "op": "facts",
+       "add": [
+        {
+         "id": "bed_style_preference",
+         "about": "{bed}",
+         "aspect": "preference",
+         "value": "folded_foot",
+         "said": "Folded back at the foot.",
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
+        },
+        {
+         "id": "bed_style_how",
+         "about": "{bed}",
+         "aspect": "how",
+         "value": "folded_foot",
+         "said": "Folded back at the foot.",
+         "aliases": ["bed", "our bed", "making the bed", "bed style", "duvet", "duvet cover", "bedding"]
+        }
+       ]
       }
      ]
     }
    ],
-   "instruction": "Make the bed.",
+   "instruction": "Make the bed the way I like it - ask me if you don't know how.",
    "phrasings": [
-    "Please make our bed.",
-    "Could you make the bed in the main bedroom?",
-    "Tidy up the bed - make it properly."
+    "Please make our bed the way I like it. Ask me if you're not sure.",
+    "Could you make the bed in the main bedroom the way I like it? Just ask if you don't know how.",
+    "Tidy up the bed - make it properly, my way. Ask me how if you need to."
    ],
    "success": [
     {
@@ -4478,11 +4520,11 @@
      "on": "{bed}"
     }
    ],
-   "instruction": "Hang up the shirt and the blouse in the closet.",
+   "instruction": "Hang up the shirt and the blouse in the closet, the silk blouse on a hanger it won't slip off.",
    "phrasings": [
-    "Please hang the clean shirt and blouse in my closet.",
-    "Could you put the shirt and the silk blouse on hangers in the closet?",
-    "Hang my tops up, they're on the bed."
+    "Please hang the clean shirt and blouse in my closet. The blouse is silk, so give it a hanger it can't slide off.",
+    "Could you put the shirt and the silk blouse on hangers in the closet? The blouse needs one with some grip.",
+    "Hang my tops up in the closet, they're on the bed. A non-slip hanger for the silk one, please."
    ],
    "success": [
     {

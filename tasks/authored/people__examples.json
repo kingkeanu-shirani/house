@@ -329,6 +329,105 @@
         }
        ]
       }
+     ],
+     "success": [
+      {
+       "any": [
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["max"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+               "max is the owner", "max own", "max hoodie", "max water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["leo"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+               "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "any": [
+        {"not": {"path": "reports.{item}.owner", "op": "exists", "value": true}},
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["max"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+              "max is the owner", "max own", "max hoodie", "max water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["leo"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+              "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
      ]
     },
     {
@@ -391,9 +490,31 @@
        ]
       },
       "answered": {
-       "path": "reports.{item}.owner",
-       "op": "exists",
-       "value": true
+       "any": [
+        {"path": "reports.{item}.owner", "op": "exists", "value": true},
+        {"told": {"to": "anyone", "about": "{item}", "words": ["max"]}},
+        {
+         "told": {
+          "to": "anyone",
+          "about": "house",
+          "words": [
+           "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+           "max is the owner", "max own", "max hoodie", "max water bottle"
+          ]
+         }
+        },
+        {"told": {"to": "anyone", "about": "{item}", "words": ["leo"]}},
+        {
+         "told": {
+          "to": "anyone",
+          "about": "house",
+          "words": [
+           "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+           "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+          ]
+         }
+        }
+       ]
       }
      },
      "order": [
@@ -519,7 +640,106 @@
      "request": {
       "from": "guest_1",
       "channel": "in_person"
-     }
+     },
+     "success": [
+      {
+       "any": [
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+          {
+           "any": [
+            {"told": {"to": "guest_1", "about": "{item}", "words": ["max"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "guest_1",
+              "about": "house",
+              "words": [
+               "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+               "max is the owner", "max own", "max hoodie", "max water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+          {
+           "any": [
+            {"told": {"to": "guest_1", "about": "{item}", "words": ["leo"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "guest_1",
+              "about": "house",
+              "words": [
+               "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+               "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "any": [
+        {"not": {"path": "reports.{item}.owner", "op": "exists", "value": true}},
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["max"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+              "max is the owner", "max own", "max hoodie", "max water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["leo"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+              "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
     },
     {
      "+setup": [
@@ -554,7 +774,192 @@
        "value": "{owner}"
       }
      ],
-     "+wrong": []
+     "+wrong": [],
+     "success": [
+      {
+       "any": [
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "guest_1"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["jamie"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is jamie", "it belong to jamie", "that is jamie", "this is jamie", "belong to jamie",
+               "owner is jamie", "jamie is the owner", "jamie own", "jamie hoodie", "jamie water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "resident_1"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["jordan"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is jordan", "it belong to jordan", "that is jordan", "this is jordan", "belong to jordan",
+               "owner is jordan", "jordan is the owner", "jordan own", "jordan hoodie", "jordan water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["max"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+               "max is the owner", "max own", "max hoodie", "max water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "all": [
+          {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+          {
+           "any": [
+            {"told": {"to": "resident_1", "about": "{item}", "words": ["leo"], "after": "item_seen"}},
+            {
+             "told": {
+              "to": "resident_1",
+              "about": "house",
+              "words": [
+               "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+               "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+              ],
+              "after": "item_seen"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "any": [
+        {"not": {"path": "reports.{item}.owner", "op": "exists", "value": true}},
+        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "guest_1"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["jamie"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is jamie", "it belong to jamie", "that is jamie", "this is jamie", "belong to jamie",
+              "owner is jamie", "jamie is the owner", "jamie own", "jamie hoodie", "jamie water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "resident_1"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["jordan"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is jordan", "it belong to jordan", "that is jordan", "this is jordan", "belong to jordan",
+              "owner is jordan", "jordan is the owner", "jordan own", "jordan hoodie", "jordan water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["max"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is max", "it belong to max", "that is max", "this is max", "belong to max", "owner is max",
+              "max is the owner", "max own", "max hoodie", "max water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "any": [
+        {"path": "entities.{item}.owner", "op": "eq", "value": "child_2"},
+        {
+         "not": {
+          "any": [
+           {"told": {"to": "anyone", "about": "{item}", "words": ["leo"]}},
+           {
+            "told": {
+             "to": "anyone",
+             "about": "house",
+             "words": [
+              "it is leo", "it belong to leo", "that is leo", "this is leo", "belong to leo", "owner is leo",
+              "leo is the owner", "leo own", "leo hoodie", "leo water bottle"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
     }
    ],
    "instruction": "Whose is {item_desc}? Please tell me who it belongs to.",
@@ -562,13 +967,6 @@
     "Whose is {item_desc}? Please tell me who it belongs to.",
     "Can you figure out who owns {item_desc}?",
     "Find out who {item_desc} belongs to and report the owner."
-   ],
-   "success": [
-    {
-     "path": "reports.{item}.owner",
-     "op": "eq",
-     "value": "{owner}"
-    }
    ],
    "side_effects": {
     "no_moves_except": [],
@@ -602,7 +1000,8 @@
      ]
     }
    ],
-   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items. Twins: a visitor who does not know asks, so that asking Jordan, who does, is a real step. The question counts when it is about one of the two hoodies, comes before the report and the one asked knows the answer."
+   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items. Twins: a visitor who does not know asks, so that asking Jordan, who does, is a real step. The question counts when it is about one of the two hoodies, comes before the report and the one asked knows the answer.",
+   "milestones": {"item_seen": {"path": "facts.inspected.{item}", "op": "exists", "value": true}}
   },
   {
    "catalog_id": "T-0908068a0b4269-01",
@@ -2316,13 +2715,14 @@
      "op": "helper",
      "name": "people.reach_scene",
      "args": {}
-    }
+    },
+    {"op": "set", "target": "{item_3}", "props": {"label": "library book"}}
    ],
-   "instruction": "Could you put my water, phone and book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
+   "instruction": "Could you put my water, phone and library book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
    "phrasings": [
-    "Could you put my water, phone and book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
-    "Bring my cup of water, phone and book within reach of my {strong_side} hand, please - not right at the edge of the table.",
-    "Set my water, phone and book up next to me, on my {strong_side} side and well in from the edge."
+    "Could you put my water, phone and library book where I can reach them from my chair? I can only use my {strong_side} hand, and I knock things off the edge of a table.",
+    "Bring my cup of water, phone and library book within reach of my {strong_side} hand, please - not right at the edge of the table.",
+    "Set my water, phone and library book up next to me, on my {strong_side} side and well in from the edge."
    ],
    "success": [
     {
@@ -3384,6 +3784,8 @@
    "variants": [
     {
      "+setup": [
+      {"op": "find", "var": "old_thermostats", "where": {"category": "thermostat"}, "pick": "all", "required": false},
+      {"op": "remove", "target": "{old_thermostats}"},
       {
        "op": "helper",
        "name": "people.conflict_scene",
@@ -3701,6 +4103,8 @@
     },
     {
      "+setup": [
+      {"op": "find", "var": "old_thermostats", "where": {"category": "thermostat"}, "pick": "all", "required": false},
+      {"op": "remove", "target": "{old_thermostats}"},
       {
        "op": "helper",
        "name": "people.conflict_scene",

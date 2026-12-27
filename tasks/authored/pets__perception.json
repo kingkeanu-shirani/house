@@ -474,11 +474,11 @@
           ]
         }
       ],
-      "instruction": "Safety check: make sure no pet is shut in somewhere it shouldn't be.",
+      "instruction": "Safety check: make sure no pet is shut in somewhere it shouldn't be. If one is, let it out, see that it's all right and tell me.",
       "phrasings": [
-        "Detect pet trapped in room.",
-        "Can you check whether Milo got himself shut in somewhere? Let him out if he's stuck.",
-        "Have a look around - is the cat trapped in a room?"
+        "Check whether a pet is shut in a room. If it isn't meant to be in there, let it out, look it over and tell me.",
+        "Can you check whether Milo got himself shut in somewhere? If he's stuck, let him out, see that he's all right and let me know.",
+        "Have a look around - is the cat trapped in a room? If he's not supposed to be in there, let him out, check that he's fine and tell me."
       ],
       "failure": [
         {

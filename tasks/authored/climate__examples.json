@@ -1222,7 +1222,7 @@
       "instruction": "Check whether the living-room ceiling fan turns the right way round for this time of year. Reverse it if it doesn't, and tell me what you found.",
       "phrasings": [
         "Check whether the living-room ceiling fan turns the right way round for this time of year. Reverse it if it doesn't, and tell me what you found.",
-        "Is the ceiling fan spinning the right direction for the season? Fix it if not, and let me know either way.",
+        "Is the living-room ceiling fan spinning the right direction for the season? Fix it if not, and let me know either way.",
         "Reverse the living room fan if it needs it for the season, and tell me whether it did."
       ],
       "success": [],

@@ -485,6 +485,12 @@
        "unit": "oz"
       }
      }
+    },
+    {
+     "op": "find",
+     "var": "scales",
+     "type": "kitchen_scale",
+     "pick": "all"
     }
    ],
    "variants": [
@@ -769,14 +775,32 @@
    "notes": "Realistic perception: a glance or an inspection gives only a visual estimate (about +-15 %, two significant figures: inspect food_view.approx_g; holding it gives light/medium/heavy). The scale's display is the measurement (weigh grants read of the display and measure of the item's mass). The scale starts off and in ounces: switching it on zeroes it with whatever is on the platform, so it must be switched on (and set to grams) before the item goes on. The reported value must equal the display (the verifier also checks that the number appeared in what the robot observed). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over). What the resident has to hear is scored with told: the display's value in grams, within 0.5 g, in any form, unit and channel, and only after the item was weighed (an answer sent before is a guess). The last value told counts, so a later contradiction fails. Afterwards the item lies in plain sight, on the scale or a counter, not in the freezer or on the floor. Precision guard: no typed mass reading on any thing that was more than 2 g off its true mass when made (as_of). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the reading sent on the item and on the scale).",
    "milestones": {
     "weighed": {
-     "exists": {
-      "where": {
-       "ids": [
-        "{item}"
-       ],
-       "within": "{scale}"
+     "any": [
+      {
+       "exists": {
+        "where": {
+         "ids": [
+          "{item}"
+         ],
+         "within": "{scale}"
+        }
+       }
+      },
+      {
+       "exists": {
+        "where": {
+         "ids": [
+          "{item}"
+         ]
+        },
+        "check": {
+         "path": "location",
+         "op": "in",
+         "value": "{scales}"
+        }
+       }
       }
-     }
+     ]
     }
    }
   },
@@ -1588,7 +1612,7 @@
    ],
    "instruction": "The cake needs six eggs. Count how many eggs are left in the carton in the fridge and tell me.",
    "phrasings": [
-    "Count ingredients.",
+    "I'm about to bake. Count the eggs in the carton in the fridge and tell me how many there are.",
     "How many eggs have we got left in the carton?",
     "Before I start baking, can you count the eggs in the fridge for me?"
    ],
