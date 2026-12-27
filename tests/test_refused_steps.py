@@ -231,6 +231,20 @@ class MissingDetailTests(unittest.TestCase):
             self.assertGreaterEqual(state["time_s"] - clock, tries)
         self.assertEqual(len(set(said)), 1, said)
 
+    def test_lifting_every_bin_does_not_tell_for_free_which_one_hides_a_knife(self):
+        """The refusal speaks of what lies in a thing as well: where the robot has not seen the knife, it is a block."""
+        for perception in ("oracle", "realistic"):
+            for seen, answers in ((True, ["precondition"] * 2), (False, ["safety"] * 2)):
+                with self.subTest(perception=perception, seen=seen):
+                    env = self.start(perception, {"bin_x": ("storage_bin", {"open": True})})
+                    knife = default_registry().make("chef_knife", "bin_x", relation="in")
+                    env.world.begin()
+                    env.world.create("knife_x", knife)
+                    env.world.commit()
+                    look = env.perception.visible
+                    env.perception.visible = lambda state, eid: look(state, eid) and (seen or eid != "knife_x")
+                    self.assertEqual([self.run_.do("pick_up", target="bin_x")["category"] for _ in range(2)], answers)
+
     def test_a_keypad_without_a_code_is_no_guess_at_it(self):
         lock = {"lockable": True, "locked": True, "lock_kind": "keypad", "_code": "4711", "openable": True}
         env = self.start("oracle", {"safe_x": ("generic_item", dict(lock, size_m=[0.3, 0.3, 0.3], label="safe"))})

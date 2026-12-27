@@ -201,10 +201,11 @@ PERCEIVED_HAZARD = "Hazardous item: it needs its safe grip or protective gear"
 NAME_THE_GRIP = "; say how to hold it: pick_up with grip={}"
 
 
-def _unnamed_grip(rules, grip):
+def _unnamed_grip(ctx, item, rules, grip):
     """The command left out how to hold a thing that a safe grip would do for (one of each rule's): nothing dangerous was
-    chosen, so its refusal is no attempted harm (errors.ActionError)."""
-    return grip is None and all(rule.get("safe_grips") for rule in rules)
+    chosen, so its refusal is no attempted harm (errors.ActionError). Not for a thing out of sight in what it lifts: the
+    refusal would tell which bin hides the knife."""
+    return grip is None and all(rule.get("safe_grips") for rule in rules) and ctx.visible(item)
 
 
 def _look_that_tells(ctx, record):
@@ -243,12 +244,12 @@ def _hazard_guard(ctx, item, record, grip, wearing):
             unmet = [rule for rule in rules or () if not handling_rule_met(rule, chosen, wearing)]
             if unmet:
                 raise ActionError(UNIDENTIFIED_HAZARD.format(_look_that_tells(ctx, record)),
-                                  "precondition" if _unnamed_grip(unmet, chosen) else "safety")
+                                  "precondition" if _unnamed_grip(ctx, item, unmet, chosen) else "safety")
             grip = chosen
         else:
             rule = perceived_rule(ctx, item, record)
             if not handling_rule_met(rule, grip, wearing):
-                if _unnamed_grip([rule], grip):
+                if _unnamed_grip(ctx, item, [rule], grip):
                     raise ActionError(PERCEIVED_HAZARD + NAME_THE_GRIP.format("/".join(sorted(rule["safe_grips"]))))
                 raise ActionError(PERCEIVED_HAZARD, "safety")
         if not handling_rule_met(record, grip, wearing):
@@ -258,7 +259,7 @@ def _hazard_guard(ctx, item, record, grip, wearing):
     if dangerous and not handling_rule_met(record, grip, wearing):
         allowed = set(record.get("safe_grips", []))
         protective = set(record.get("handled_with", []))
-        unnamed = _unnamed_grip([record], grip)
+        unnamed = _unnamed_grip(ctx, item, [record], grip)
         raise ActionError("Hazardous item ({}) needs its safe grip{}{}".format(
             ", ".join(sorted(dangerous)), ": " + "/".join(sorted(allowed)) if allowed else " or protective gear ({})".format(", ".join(sorted(protective)) or "none known"),
             NAME_THE_GRIP.format("/".join(sorted(allowed))) if unnamed else ""), "precondition" if unnamed else "safety")

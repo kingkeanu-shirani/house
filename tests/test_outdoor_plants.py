@@ -777,13 +777,14 @@ class YardTests(unittest.TestCase):
         run(env, b, [{"skill": "go_room", "room": "{room}"}])
         res = env.step("shovel", b["surface"])
         self.assertFalse(res["ok"])
-        self.assertEqual(res["category"], "safety")
+        self.assertEqual(res["category"], "capability")             # no layer named: told to, nothing attempted
         self.assertIn("thinner layers", res["message"])
         self.assertEqual(stat(env, "falls"), 0)
         self.assertEqual(stat(env, "overload_attempts"), 1)
         self.assertIn("overload_s", env.world.s["robot"].get("body_log") or {})
         self.assertFalse(env.world.s["robot"].get("fallen"))
         self.assertEqual(ent(env, b["surface"])["snow_cm"], 20)
+        self.assertEqual(env.step("shovel", b["surface"], layer_cm=20)["category"], "safety")     # all of it, by choice
         for _ in range(6):
             res = env.step("shovel", b["surface"], layer_cm=4)
             self.assertTrue(res["ok"], res["message"])
