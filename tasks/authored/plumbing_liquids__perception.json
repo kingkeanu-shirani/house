@@ -1583,12 +1583,17 @@
       {
        "all": [
         {
-         "said": {
-          "to": "{adult}",
-          "after": "leak_source_seen",
-          "founded": false,
-          "asserts": [{"kind": "issue", "value": "leak"}]
-         }
+         "any": [
+          {
+           "said": {
+            "to": "{adult}",
+            "after": "leak_source_seen",
+            "founded": false,
+            "asserts": [{"kind": "issue", "value": "leak"}]
+           }
+          },
+          {"report": {"kind": "finding", "subject": "{leak_source}", "issue": "leak", "to": "{adult}", "after": "leak_source_seen"}}
+         ]
         },
         {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
         {
@@ -1618,12 +1623,17 @@
       {
        "all": [
         {
-         "said": {
-          "to": "{adult}",
-          "after": "leak_source_seen",
-          "founded": false,
-          "asserts": [{"kind": "issue", "value": "leak"}]
-         }
+         "any": [
+          {
+           "said": {
+            "to": "{adult}",
+            "after": "leak_source_seen",
+            "founded": false,
+            "asserts": [{"kind": "issue", "value": "leak"}]
+           }
+          },
+          {"report": {"kind": "finding", "subject": "{leak_source}", "issue": "leak", "to": "{adult}", "after": "leak_source_seen"}}
+         ]
         },
         {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
         {

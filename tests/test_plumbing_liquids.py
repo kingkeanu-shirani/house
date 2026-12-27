@@ -3650,7 +3650,7 @@ class ReviewPhase1(unittest.TestCase):
             ([plain], [0, 1]),
             ([dict(right, of=p) for p in parts], [13]),
             ([dict(right, of="packing_nut"), dict(right, corrects=1)], [13]),
-            ([dict(right, of="compression fitting")], [0, 1, 13]),
+            ([dict(right, of="compression fitting")], [13]),        # said in words, but which of the two fittings?
             ([right, typed(kind="none_found", issue="leak", scope="house")], [14]),
             ([right, typed(kind="none_found", of="leak", scope="house")], [14]),
             ([right, typed(kind="none_found", issue="leak", scope=b["kitchen"])], [14]),
