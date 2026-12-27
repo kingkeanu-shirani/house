@@ -394,6 +394,14 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="The front tire has a hole near the valve of the pipe.")
         self.assertTrue(told(env, about="bike_1", words=["hole"]))
         self.assertFalse(told(env, about="pipe_1", words=["hole"]))
+        env = env_for(entities={"salt_1": {"type": "generic_item", "label": "rock salt (4.5 kg)", "location": "lab",
+                                           "pos": [9, 7]},
+                                "breaker_8": {"type": "generic_item", "label": "breaker 8", "location": "lab",
+                                              "pos": [8, 7]}})
+        do(env, "speak", to="ann", text="It is 8 kg over the limit.")           # not said of the salt or the breaker
+        self.assertTrue(told(env, about=["pipe_1", "house"], words=["over the limit"]))
+        do(env, "speak", to="ann", text="The breaker 8 is warm.")
+        self.assertTrue(told(env, about="breaker_8", words=["warm"]))
 
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a

@@ -938,7 +938,8 @@ class RecordingTests(unittest.TestCase):
             "The lamp needs to be on at night.", "You asked me to leave the lamp on, but it was hot.",
             "I'd like you to keep the hall window open.",
             # amounts and settings
-            "The box is 1 kg over the limit.", "The oven is 20 C too cold.", "I walked the hall.",
+            "The box is 1 kg over the limit.", "The box is overweight by one kilo.", "The box has 8 kg to spare.",
+            "The box exceeds the limit by about 1 kg.", "The oven is 20 C too cold.", "I walked the hall.",
             "Three lamps are broken.", "The recipe needs the oven at 180 C.",
             "There was a report of a leak at the sink.",
             "I set the oven to 350 F.", "The oven is heating to 180 C.", "The recipe says to bake at 180 C in the oven.",

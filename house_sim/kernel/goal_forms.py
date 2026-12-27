@@ -62,6 +62,7 @@ OTHERS = frozenset(("else", "rest", "other"))
 _CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|"
                      r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
+_MEASURE = re.compile(r"\(\d[^)]*\)$")
 _QUESTION = re.compile(r"[^.!?\n]*\?")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
 _NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
@@ -430,8 +431,8 @@ def _name(text):
 
 def _names(state, eid):
     """The normalized names a thing, room, person or pet goes by: its label, type, category and species, and the last
-    word of the label ("the lamp" for the reading lamp; "the stairs", not "the hallway", for the stairs to the hallway),
-    and the tires of what has wheels."""
+    word of the label ("the lamp" for the reading lamp; "the stairs", not "the hallway", for the stairs to the hallway;
+    not "kg" for the ice melt (4.5 kg)), and the tires of what has wheels."""
     found = {_name(eid)}
     for table in ("entities", "rooms", "people", "pets"):
         record = (state.get(table) or {}).get(eid) or {}
@@ -439,7 +440,8 @@ def _names(state, eid):
         label, _, goal = str(record.get("label") or "").partition(" to ")
         rooms = {_name(str(r.get("label") or "")) for r in (state.get("rooms") or {}).values()} if goal else ()
         leads = _name(goal) in rooms
-        found.add(_name(label if leads else record.get("label") or "").rpartition("_")[2])
+        if not _MEASURE.search(record.get("label") or ""):
+            found.add(_name(label if leads else record.get("label") or "").rpartition("_")[2])
         found |= {"tire", "tyre", "wheel"} if isinstance(record.get("wheels"), dict) else set()
     return found - {""} - dialogue.GENERIC_NAMES
 
@@ -583,9 +585,10 @@ def clauses_about(state, text, about):
 
 def _is_name(tokens, i, j, somebody):
     """Whether the words i to j, which a thing goes by, name it there. "Its cord" is a part of what the text goes on
-    about."""
+    about, and "8 kg" no breaker 8."""
     word, before = tokens[j - 1], tokens[i - 1] if i else ""
     if before in ("its", "their") or word in ("outside", "inside") and before == "the" or \
+            j - i == 1 and word.isdigit() and reports.unit_of(" ".join(tokens[j:j + 1]))[0] or \
             j - i == 1 and word == "well" and before not in ("the", "a", "this", "that"):
         return False
     if j - i == 1 and (before in MODALS or before == "to" and tokens[j:j + 1] == ["up"] or

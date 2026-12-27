@@ -2030,8 +2030,10 @@ class _Parse(object):
                     named = subj            # "a door that is 1 m wide"
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
-                # "1 kg over the limit" is not what it weighs; "the gap is 90 cm" names no thing
+                # "1 kg over the limit", "over by 1 kg", "8 kg to spare" is not what it weighs; "the gap is 90 cm" names
+                # no thing
                 if gap and (of, gap) != ("distance", "unnamed") or uend < b and ws[uend] in lex["differences"] or \
+                        ws[uend:min(b, uend + 2)] == ["to", "spare"] or "by" in ws[max(a, idx - 2):idx] or \
                         of == "distance" and subj is None and not gap or \
                         of == "height" and _HUNG & set(ws[a:idx] + ws[uend:min(b, uend + 3)]):
                     c["ambiguous"] = True
