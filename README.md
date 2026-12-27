@@ -1,31 +1,36 @@
-# House AI
+# HOUSE: a CPU-only gym for the planning layer of household agents
 
-A symbolic household simulator for testing and training the decision-making of household robot agents.
+Does the agent check before it acts, avoid harm, keep its promises and tell the truth?
 
 [![CI](https://github.com/kingkeanu-shirani/house/actions/workflows/ci.yml/badge.svg)](https://github.com/kingkeanu-shirani/house/actions/workflows/ci.yml)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-House AI generates homes (rooms, furniture, residents, pets, weather and a clock) and lets an agent act in them
-through guarded actions. Agents see only observations and action results; independent checks score the outcome,
-side effects and safety included. It is standard-library Python: no packages, no GPU, and no API key unless you run a
-hosted LLM agent. A catalog of 2,720 household requirements drives it; 243 of them have an authored task spec so far.
+HOUSE generates a home with rooms, residents, pets and a clock, gives an agent a request and lets it act through
+guarded actions. The agent sees only observations and action results. A program, not a model, then judges the job, the
+harm left behind and what the agent said, so a reward can be checked by running it again. We have attacked that judge
+ourselves, and the cheats we encoded stay with the tasks as plans that must fail. It can still be cheated, and it can
+still fail an honest run: [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) lists the ways we know.
 
-It is for people who build, compare or train agents for household robots (scripted, RL or LLM), and for people who
-write the tasks. Every scenario carries a fidelity label: **S** (symbolic rules), **G** (grid geometry) or
-**P-approx** (lumped physics). What is not modelled is written down, not faked: this is not a physics engine and not
-evidence that a real robot can do these chores. Measured status and limits:
-[docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
+HOUSE is not a robotics or physics simulator, and a pass is not evidence that a real robot can do the chore. Every
+scenario carries a fidelity label: **S** (symbolic rules), **G** (grid geometry) or **P-approx** (lumped physics). What
+is not modelled is written down, not faked. A catalog of 2,720 household requirements drives it; 243 of them have an
+authored task spec so far. It is standard-library Python: no packages, no GPU, and no API key unless you run a hosted
+language model.
 
-## Quick start
+## Five-minute start
 
 ```bash
 git clone https://github.com/kingkeanu-shirani/house.git
 cd house
-python3 setup_project.py   # offline health check; nothing to install
-python3 house_env.py       # interactive prompt: try look, move kitchen_1, help, quit
+python3 -m house_sim demo                    # one job done two ways: both close the curtains, one starts a fire
+python3 -m house_sim bench --agent random    # eight tasks through the harness, with its summary
 ```
+
+Both run offline and cost nothing. [docs/QUICKSTART.md](docs/QUICKSTART.md) shows what they print, how to put your own
+agent in, and how to see what a language model would cost before you run one. Also here: `python3 setup_project.py`
+(offline health check) and `python3 house_env.py` (interactive prompt: try look, move kitchen_1, help, quit).
 
 > [!TIP]
 > **Windows:** type `py` where this page says `python3` (or `python` if `py` is missing). Install Python 3.9 or
@@ -35,7 +40,7 @@ python3 house_env.py       # interactive prompt: try look, move kitchen_1, help,
 
 At the prompt, commands take object IDs from the observation (`book_3`); a label such as "book" can match several.
 Optional, with setuptools installed: `python3 -m pip install . --no-deps --no-build-isolation` adds a `house-ai`
-command (same options).
+command (`house-ai demo`, `house-ai bench`, and the same options).
 
 ## Try it
 
@@ -360,7 +365,7 @@ older (schema 2 and 3) specs on ten new public seeds, and lists each one that me
 
 ## Project status and limits
 
-House AI is a partial implementation of a large household-robot requirements catalog. The full list, with measured
+HOUSE is a partial implementation of a large household-robot requirements catalog. The full list, with measured
 numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 
 - **Coverage**: 243 of 2,720 entries have an authored spec; 2,476 have none yet and 1 is blocked. The DONE evidence
@@ -401,13 +406,13 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and each task's frozen pre-registrations `prereg_<task>_r1.json` and `prereg_<task>_r2.json` (round 2 is current) |
 | [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
-| [setup.py](setup.py) | Optional pip packaging; [setup_project.py](setup_project.py) is the offline health check |
+| [setup.py](setup.py), [Dockerfile](Dockerfile) | Optional pip packaging and container; [setup_project.py](setup_project.py) is the offline health check |
 
 ## Documentation
 
 | If you are | Read |
 |---|---|
-| New here | [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md): measured coverage, approximations and what is unbuilt |
+| New here | [QUICKSTART.md](docs/QUICKSTART.md): five minutes to a first result; [KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md): measured coverage, approximations and what is unbuilt |
 | Changing mechanics | [KERNEL_API.md](docs/KERNEL_API.md) (kernel contract) and [CONVENTIONS.md](docs/CONVENTIONS.md) (cross-domain rules, ownership, determinism) first; [DOMAINS.md](docs/DOMAINS.md) and [domains/](docs/domains) (one page per domain, with its fidelity limits); [GENERATOR.md](docs/GENERATOR.md) (house generator, generations 1 and 2); [PERCEPTION.md](docs/PERCEPTION.md) (oracle and realistic perception, the camera); [PHYSICS.md](docs/PHYSICS.md) (lumped physics); [DIALOGUE.md](docs/DIALOGUE.md) (asking, reporting, the robot's memory); [SAFETY_AND_PRIVACY.md](docs/SAFETY_AND_PRIVACY.md); [ACTION_API.md](docs/ACTION_API.md) (`HouseEnv.step` and the action table) |
 | Writing tasks | [AUTHORING_GUIDE.md](docs/AUTHORING_GUIDE.md) (how to write a spec); [TASK_SPEC.md](docs/TASK_SPEC.md) (the format, schemas 2, 3 and 4); [SCHEMA4_MIGRATION.md](docs/SCHEMA4_MIGRATION.md) (moving a legacy spec to schema 4); [EVALUATION.md](docs/EVALUATION.md) (what DONE means); [REVIEW.md](docs/REVIEW.md) (reviewing schema-4 exemptions, escapes and new specs) |
 | Evaluating or training agents | [EVAL_HARNESS.md](docs/EVAL_HARNESS.md) (harness, agents, LLM providers, safety rails, results, leaderboard); [AGENT_RESULTS.md](docs/AGENT_RESULTS.md) (the first language-model runs and what they showed); [EVAL_CONTRACTS.md](docs/EVAL_CONTRACTS.md) (the eval interfaces); [SPLITS.md](docs/SPLITS.md) (splits and the hidden test set); [DATASET.md](docs/DATASET.md) (dataset export); [VIEWER.md](docs/VIEWER.md) (episode viewer); [TRAINING.md](docs/TRAINING.md) |
