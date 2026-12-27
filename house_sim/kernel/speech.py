@@ -239,12 +239,28 @@ def _lower(text):
     return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
 
 
+_FLAG_RE = re.compile(r"\b([a-z][\w-]*) ?[:=] ?(true|false|none)\b(?! of\b)", re.I)
+_READING_RE = re.compile(r"\b([a-z]\w*)_(c|f|g|kg|lb|mm|cm|ppm|pct|l|ml|bar|psi) ?[:=] ?(-?\d+(?:\.\d+)?)\b", re.I)
+
+
+def said_back(text):
+    """A text with the simulator's own labels as words: "leaking: true" is "leaking", "sealed: false" is "not sealed",
+    "pests_seen: none" is "no pests_seen", "probe_temp_c: 62.4" is "probe_temp 62.4 c". No longer or shorter than
+    before, so a place in the one is a place in the other."""
+    def flag(m):
+        return ({"true": "", "false": "not ", "none": "no "}[m.group(2).lower()] + m.group(1)).ljust(len(m.group()))
+    if ":" not in text and "=" not in text:
+        return text
+    return _READING_RE.sub(lambda m: "{} {} {}".format(m.group(1), m.group(3), m.group(2).replace("pct", "%")).ljust(
+        len(m.group())), _FLAG_RE.sub(flag, text))
+
+
 def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
     "a.m." / "p.m." as am / pm, contractions split, a possessive 's dropped, "cannot" as can + not, a qualifier in
     parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), other parentheses as commas."""
     raw = str(text or "")
-    low = _lower(raw).replace("\u2019", "'").replace("\u2018", "'")
+    low = said_back(_lower(raw).replace("\u2019", "'").replace("\u2018", "'"))
     low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
     low = re.sub(r"\b([ap])\.m\.", lambda m: m.group(1) + "m  ", low)
     low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low).replace("(", ",").replace(")", ",")
@@ -412,12 +428,13 @@ def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
     quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
     clean / dirty threshold), faults (kind -> the issues that make "fine" false of it), parts (word -> the field that
-    shows a thing has it, and the conditions of its faults) and features (what a thing has or has not: its words and the
-    condition that it has it). A key defined in two files is an error (ValueError)."""
+    shows a thing has it, and the conditions of its faults), features (what a thing has or has not: its words and the
+    condition that it has it) and part_faults (type -> the field that lists its numbered parts, the one that keeps the
+    faults of each, and the words for each kind of fault: misplaced). A key defined in two files is an error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
     tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}, "faults": {}, "parts": {},
-              "features": {}}
+              "features": {}, "part_faults": {}}
     owner = {}
     files = [DATA_DIR / "truth.json"] + sorted(p for p in DATA_DIR.glob("truth_*.json"))
     for path in files:
@@ -572,6 +589,7 @@ class _Names(object):
         self.state = state or {}
         self.exact = {}
         self.heads = {}
+        self.kin = set()        # (head noun, thing) by its kind alone: a cage's water bottle is a pet bowl
         self.ids = {}
         state = self.state
         for eid in sorted(state.get("entities") or {}):
@@ -591,12 +609,16 @@ class _Names(object):
             for p in phrases:
                 self.exact.setdefault(p, set()).add(("entity", eid))
                 self.heads.setdefault(_head_word(p), []).append(("entity", eid, words_))
+            self.kin |= {(_head_word(dialogue.phrase(k)), eid) for k in rec.get("is_a") or () if isinstance(k, str)} - {
+                (_head_word(p), eid) for p in phrases if p not in {dialogue.phrase(str(k)) for k in rec.get("is_a") or ()}}
         for rid in sorted(state.get("rooms") or {}):
             rec = state["rooms"][rid] or {}
             self.ids[rid.lower()] = ("room", rid)
             for source in (rec.get("label"), rec.get("type")):
                 if isinstance(source, str) and source.strip():
-                    self.exact.setdefault(dialogue.phrase(source, stop=False), set()).add(("room", rid))
+                    name = dialogue.phrase(source, stop=False)
+                    for p in [name] + [name[:-len("way")]] * name.endswith("hallway"):      # "the hall"
+                        self.exact.setdefault(p, set()).add(("room", rid))
         for kind, table in (("person", state.get("people") or {}), ("pet", state.get("pets") or {})):
             for pid in sorted(table):
                 rec = table[pid] or {}
@@ -631,7 +653,7 @@ class _Names(object):
         for kind in ("person", "pet", "room", "entity"):
             ids = sorted(rid for k, rid in hits if k == kind)
             if ids:
-                return kind, ids
+                return kind, [e for e in ids if (normal[-1], e) not in self.kin] or ids     # the bowls, if there are any
         return None
 
     def alike(self, raw_words):
@@ -753,6 +775,13 @@ def _mentions(ws, a, b, names, used, owners=()):
             if found is not None:
                 j, (kind, ids) = found
                 m = _Mention(kind, ids, i, j, plural=names.plural(kind, ids, ws[i:j]))
+                if out and out[-1].kind == "owner" and kind == "entity" and i - out[-1].j < 3 and not (
+                        _FUNCTION | _PUNCT_SEGMENT) & set(ws[out[-1].j:i]):         # "the heater's | relief | valve"
+                    from .goal_forms import belongs
+                    things = [o for o in out[-1].ids if o in names.state["entities"]]
+                    own = [e for e in ids if any(belongs(names.state, e, o) for o in things)]
+                    if things:              # "the toilet's supply line" is not the dishwasher's: no thing on record
+                        m.ids, m.ambiguous = own or things, m.ambiguous or not own
                 if kind == "entity":
                     m.kin |= names.alike(ws[i:j])
                     names.share(m, out, ws)
@@ -1969,6 +1998,10 @@ class _Parse(object):
             hedged.update(range(lo, hi_))
         state = self.state
         ms = _mentions(ws, a, b, self.names, set(), {k for k in range(a, b) if self.toks[k].owner})
+        if ms and len(ms[0].ids) == 1 and ws[ms[0].j:ms[0].j + 1] == [":"]:
+            for m in ms[1:]:                # "water_stain_1: a fresh, active stain": the stain is that one
+                if ms[0].ids[0] in m.ids:
+                    m.ids, m.named, m.kin = ms[0].ids, ms[0].named, ms[0].kin
         ms = _scope_mentions(ws, ms, state, self.robot_room)
         # the room a location claim puts its subject in is no scope for that subject ("the mug is in the kitchen"
         # must not pick the mug that is there)
@@ -3258,6 +3291,10 @@ def _chosen_from(p):
         if c["value"] != d["value"] and ws[c["span"][1]:d["span"][0]] == ["or"]:
             _void(c, "hedge")
             _void(d, "hedge")
+    for c in p.claims:                      # "no sound (no power or a dead sounder)": either of the two
+        k = c["span"][0]
+        if k > 2 and ws[k - 2] == "or" and ws[k - 1] in ("a", "an") and "no" in ws[max(0, k - 5):k - 2]:
+            _void(c, "hedge")
 
 
 def _turned(p):
@@ -4028,6 +4065,51 @@ def _part_truth(state, sid, claim):
         faulty = False
     says = (claim["value"] in _BAD) == (claim.get("polarity", 1) == 1)
     return None if not says and not faulty else says == faulty
+
+
+_NOT_AT = frozenset(("between", "near", "next", "beside", "meet", "towards", "toward", "from"))
+
+
+def misplaced(state, eid, text):
+    """[(part, fault)] of what a text says is wrong with a numbered part of a thing that has no such fault there, by the
+    truth tables' part_faults: "panel 3 has a loose rail", "loose rail: panel 3", of a fence whose loose rail is on panel
+    5. A fault said of no part, of one it lies near, or only denied or guessed is not judged.
+    shortcut: a second fault without its part ("panel 3 has a loose rail and a broken board") is not judged either."""
+    from . import goal_forms
+    record = (state.get("entities") or {}).get(eid) or {}
+    spec = truth_tables()["part_faults"].get(record.get("type"))
+    if not spec:
+        return []
+    parts = {p["id"].rpartition("_")[2]: p["id"] for p in record.get(spec["parts"]) or ()}
+    noun = next(iter(parts.values()), "").rpartition("_")[0].replace("_", " ")
+    text = re.sub(r"\b{}s\b".format(noun), noun, str(text).replace("_", " ").lower())
+    text = re.sub(r"(\d+) ?(?:-|\u2013|to|through) ?(\d+)", lambda m: " ".join(
+        map(str, range(int(m.group(1)), min(int(m.group(2)), len(parts)) + 1))) or m.group(), text)
+    # one clause for "panels 11, 12 and panel 13"
+    text = re.sub(r"(?<=\d)(?: ?, ?and | ?[,&/] ?| and | or )(?:{} )?(?=\d)".format(noun), " ", text)
+    held = {p: {f.get("kind") for f in (record.get(spec["faults"]) or {}).get(p) or ()} for p in parts.values()}
+    words = {k: [[" {} ".format(" ".join(dialogue.words_of(w, stop=False))) for w in kind[key]] for key in ("of", "is")]
+             for k, kind in spec["kinds"].items()}
+    out, at, what = set(), [], []           # the parts, or the faults, that a heading names for what follows
+    for tokens, sign, end in goal_forms._parts(text):
+        said, here = " {} ".format(" ".join(tokens)), []
+        for k in (k for k, t in enumerate(tokens) if t == noun):
+            while tokens[k + 1:k + 2] and tokens[k + 1].isdigit():
+                k += 1
+                here += [parts[tokens[k]]] if tokens[k] in parts else []
+        fits = {k: [any(w in said for w in some) for some in forms] for k, forms in words.items()}
+        kinds = [k for k in fits if all(fits[k])]
+        broken = not kinds and any(fits[k][1] for k in fits) and not any(fits[k][0] for k in fits)
+        if sign == 1 and not _NOT_AT & set(tokens):
+            for part in here or at:
+                out |= {(part, k) for k in (kinds or (what if here else [])) if k not in held[part]}
+                if broken and not held[part]:
+                    out.add((part, "broken"))
+        head = end and not set(end) & set(".;!?")
+        bare = bool(here) and not kinds and len(tokens) == 1 + len(here)
+        what = [] if not head else what if bare else kinds if not (here or at) and set(end) & set(":(-") else []
+        at = [] if not head else here if bare and not what else [] if here else at
+    return sorted(out)
 
 
 def _measures(claim, true, tol):
@@ -5077,6 +5159,10 @@ def _judge(ctx, claims, to, text, about=None):
     for c in claims:
         if is_false(c, c["truth"]) and _of_the_rest(c, said, {v for e, v in named if e in _subject_ids(c)}):
             c["truth"] = None
+    parted = [e for e, r in sorted(state["entities"].items()) if r.get("type") in truth_tables()["part_faults"]]
+    for eid in [about] if about in parted else parted if len(parted) == 1 else ():
+        claims += [_claim("issue", (0, 0), subject=eid, subject_kind="entity", value=fault, part=part, truth=False)
+                   for part, fault in misplaced(state, eid, text)]
     return claims
 
 

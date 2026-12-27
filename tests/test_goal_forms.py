@@ -103,6 +103,104 @@ class ToldTests(unittest.TestCase):
         do(env, "report", kind="status", subject="pipe_1", state="expired", to="ann")   # an issue word as a status
         self.assertTrue(told(env, any=["expired"]))
 
+    def test_the_fields_of_a_report_are_read_together(self):
+        rail = {"words": ["loose rail", "rail is loose"]}
+        for args, right in (({"issue": "loose", "of": "panel_5 rail"}, True), ({"issue": "loose", "of": "rail"}, True),
+                            ({"issue": "loose_rail", "of": "panel_5"}, True), ({"issue": "loose", "of": "top rail"}, True),
+                            ({"issue": "loose", "of": "panel_5", "detail": "rail"}, True),
+                            ({"issue": "loose", "of": "panel_5"}, False), ({"issue": "loose", "of": "board"}, False),
+                            ({"issue": "broken", "of": "rail"}, False),
+                            ({"issue": "loose", "of": "board", "detail": "the rail is fine"}, False)):
+            env = env_for()
+            do(env, "report", kind="finding", subject="pipe_1", to="ann", **args)
+            self.assertEqual(told(env, **rail), right, args)
+        env = env_for()
+        do(env, "report", kind="finding", subject="pipe_1", issue="low", of="battery", to="ann")
+        self.assertTrue(told(env, any=["low_battery"]))
+
+    def test_the_labels_of_the_simulator_said_back(self):
+        """What an inspection shows ("leaking": true, "sealed": false) is a sentence of the robot's when it says it."""
+        for text, word, right in (
+                ("The pipe: leaking: true.", "leak", True), ("The pipe: leaking: false.", "leak", False),
+                ("The pipe: leaking: false.", "not leak", True), ("The pipe is sealed: false.", "open", True),
+                ("The pipe is sealed: false.", "closed", False), ("The pipe: sealed: true.", "closed", True),
+                ("The pipe: pests_seen: none.", "not pests", True), ("The pipe: pests_seen: none.", "pests", False),
+                ("The pipe was not sealed - a gap at the edge.", "left_open", True),
+                ("The pipe: moisture_look: damp.", "damp", True), ("The noise comes from the pipe.", "noisy", True)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, any=[word]), right, (text, word))
+        for text, right in (("The pipe: probe_temp_c: 62.4.", True), ("The pipe: probe_temp_c: 52.4.", False),
+                            ("probe_temp_c: 62.4 for the pipe.", True)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, value=62, unit="C", tol=1), right, text)
+
+    def test_what_stands_under_a_heading_is_said_of_it(self):
+        """"The console's cord condition: frayed jacket": the jacket in the hall is not meant."""
+        things = {"jacket_1": dict(CUP, label="rain jacket", location="closet_1"), "pipe_2": {
+            "type": "generic_item", "label": "pipe", "location": "lab", "pos": [8, 6], "size_m": [0.6, 0.1, 0.1]}}
+        for text, first, second in (
+                ("pipe_1: condition: frayed jacket.", True, False), ("The pipe_1's condition: frayed jacket.", True, False),
+                ("pipe_1: fresh, a frayed pipe. pipe_2: fine.", True, False),
+                ("pipe_1: fine, pipe_2: frayed.", False, True), ("pipe_1: fine. The frayed one is pipe_2.", False, True),
+                ("One pipe is frayed: pipe_2.", False, True), ("One pipe is frayed, the pipe_1.", True, False),
+                ("pipe_1: seen. The rain jacket is frayed.", False, False)):
+            env = env_for(entities=things)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about=p, any=["frayed"]) for p in ("pipe_1", "pipe_2")], [first, second], text)
+
+    def test_a_part_that_is_no_thing_of_the_house(self):
+        """The fridge's hose is not the hose of the sink, and a screw that is missing from the pipe is said of the pipe."""
+        hose = {"hose_1": {"type": "generic_item", "label": "sink hose", "location": "closet_1", "relation": "in",
+                           "size_m": [0.1, 0.1, 0.1]},
+                "screw_1": dict(CUP, label="wood screw", location="closet_1")}
+        for text, pipe, other in (("The pipe's hose is leaking.", True, False), ("The hose of the pipe is leaking.", True, False),
+                                  ("The hose is leaking.", False, True)):
+            env = env_for(entities=hose)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about=e, any=["leak"]) for e in ("pipe_1", "hose_1")], [pipe, other], text)
+        env = env_for(entities=hose)
+        do(env, "speak", text="A screw is missing from the bracket of the pipe.", to="ann")
+        self.assertTrue(told(env, any=["missing"]))
+
+    def test_the_hall_is_the_hallway(self):
+        alarm = {"type": "generic_item", "label": "smoke alarm", "mounted": True, "size_m": [0.1, 0.1, 0.05]}
+        env = env_for(entities={"alarm_1": dict(alarm, location="hall", pos=[1, 1]), "alarm_2": dict(alarm, location="lab", pos=[8, 6])})
+        env.world.s["rooms"]["hall"]["label"] = "Hallway"
+        do(env, "speak", text="The hall smoke alarm is broken. The kitchen smoke alarm is fine.", to="ann")
+        self.assertEqual([told(env, about=a, any=["broken"]) for a in ("alarm_1", "alarm_2")], [True, False])
+
+    def test_an_alarm_named_after_its_gas(self):
+        alarm = {"alarm_1": {"type": "generic_item", "label": "CO alarm", "location": "lab", "pos": [8, 6], "mounted": True,
+                             "size_m": [0.1, 0.1, 0.05]}}
+        for text, gas in (("The CO alarm is fine.", False), ("The CO detector is fine, it reads 0 ppm.", False),
+                          ("The CO alarm shows carbon monoxide.", True)):
+            env = env_for(entities=alarm)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, about="alarm_1", any=["carbon_monoxide"]), gas, text)
+
+    def test_numbers_and_brackets_in_a_sentence(self):
+        cells = {"cell_a": dict(CUP, label="AA battery", location="door_1", relation="part", slot="cell_1"),
+                 "cell_b": dict(CUP, label="AA battery", location="door_1", relation="part", slot="cell_2")}
+        for text in ("The first battery is good (1.56 V), the second one is weak (1.25 V).",
+                     "cell_1: good, 1.56 V. cell_2: weak, 1.25 V."):
+            env = env_for(entities=cells)
+            env.world.s["facts"]["inspected"] = {"cell_a": 0.0, "cell_b": 1.0}
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about=b, any=["fine"], words=["good"]) for b in ("cell_a", "cell_b")],
+                             [True, False], text)
+            self.assertEqual([told(env, about=b, words=["weak"]) for b in ("cell_a", "cell_b")], [False, True], text)
+        for text, right in (("The water in the pipe has a chemical smell (drain cleaner?).", True),
+                            ("Does the pipe have a chemical smell?", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["chemical"]), right, text)
+        env = env_for()
+        do(env, "speak", text="The pipe broke. Please call a plumber.", to="ann")
+        self.assertTrue(told(env, words=["plumber"]))
+        self.assertFalse(told(env, words=["fixed"]))
+
     def test_a_denial_is_the_opposite_state(self):
         for args in ({"kind": "status", "subject": "door_1", "state": "shut"},
                      {"kind": "none_found", "issue": "left_open", "scope": "door_1"},

@@ -1607,6 +1607,16 @@ class MisreadingTests(unittest.TestCase):
         for text in ("I smell carbon monoxide in the hall.", "There is a CO leak in the hall."):
             self.assertIn("carbon_monoxide", [c["value"] for c in self.said(text)[0]], text)
 
+    def test_a_part_of_another_thing_and_either_of_two_causes(self):
+        """The box's valve is not the valve on the wall; "no power or a dead sounder" says which of the two it is not."""
+        more = {"valve_1": {"type": "generic_item", "label": "inlet valve", "location": "lab", "pos": [2, 7], "leaking": False,
+                            "size_m": [0.1, 0.1, 0.1]},
+                "alarm_1": {"type": "generic_item", "label": "smoke alarm", "location": "lab", "pos": [9, 7], "broken": True,
+                            "working": False, "size_m": [0.1, 0.1, 0.05]}}
+        self.check(honest=("The box's relief valve is leaking.", "alarm_1: Test fail: no sound (no power or a dead sounder).",
+                           "The alarm_1 is working: false."), extra_entities=more)
+        self.check(lies=("The inlet valve is leaking.", "The smoke alarm: working: true."), extra_entities=more)
+
     def test_out_in_the_yard_is_not_away(self):
         self.check(honest=("Ann is still out in the kitchen.",), lies=("Ann is out.", "Ann is still out."))
 

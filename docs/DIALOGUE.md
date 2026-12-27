@@ -522,11 +522,11 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `cracked` | crack, fractured, split | field cracked, field liner_cracked, field screen_cracked |
 | condition | `chipped` | chip, nicked | field chipped, field damage |
 | condition | `torn` | tear, ripped, rip | field torn, field fabric_torn |
-| condition | `frayed` | fraying, threadbare | field frayed |
+| condition | `frayed` | fraying, threadbare | field frayed, field cord_condition |
 | condition | `bent` | warped, twisted | field bent, field pole_bent, field ribs_bent |
 | condition | `loose` | wobbles, unsteady | field loose, field wobbly |
 | condition | `wobbly` | wobbling, rickety, shaky | field wobbly |
-| condition | `stuck` | seized, won't_open, wont_open | field stuck, field jammed |
+| condition | `stuck` | seized, won't_open, wont_open, does_not_move, will_not_move, wont_move | field stuck, field jammed |
 | condition | `jammed` | jam, blocked | field jammed |
 | condition | `missing_part` | missing_piece, incomplete, part_missing | field missing_parts, field slots |
 | condition | `worn` | worn_out, wear, threadworn | field worn, field wear |
@@ -574,7 +574,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `rounded` | rounded_off, rounded_jaws, rounded_hex | field condition, field damage |
 | condition | `dull` | blunt, dull_blade, not_sharp | field condition, field blade |
 | condition | `worn_weatherstrip` | compressed_seal, peeling_weatherstrip, gap_under_door | field condition |
-| moisture | `leak` | leaking, leaks, leaky, drip, dripping | field leaking, field dripping, field leaks, field drip_rate_lph, field wetness (near), notice drip, notice water_spray |
+| moisture | `leak` | leaking, leaks, leaky, drip, dripping, seeping, seeps | field leaking, field dripping, field leaks, field drip_rate_lph, field wetness (near), notice drip, notice water_spray |
 | moisture | `wet` | soaked, soggy, moist | field wetness, field wet |
 | moisture | `damp` | dampness, clammy | field wetness, field moisture, field damp |
 | moisture | `water_damage` | water_stain, water_stained, swollen | field water_stain, field water_damage, field damage |
@@ -605,7 +605,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning, failed_its_test, failed_the_test, failed_their_test, failed_their_tests | field broken, field fault, field error, field working |
 | function | `no_power` | unpowered, off_power, power_out, power_outage | field powered, field power, field tripped |
 | function | `error_code` | error, error_message, fault_code | field error, field error_code, field display |
-| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
+| function | `noisy` | noise, loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
 | function | `overheating` | overheated, too_hot, hot | field overheated, field temperature_c |
 | function | `beeping` | beep, beeps, chirping, alarm_sounding | field beeping, notice alarm, notice appliance_done |
 | function | `low_battery` | battery_low, battery_is_low, battery_is_weak, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
