@@ -129,10 +129,23 @@
            "to": "anyone",
            "about": "{p1}",
            "words": [
-            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-            "not needs water", "not need watering", "not need to be watered", "no watering needed",
-            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
-            "too wet"
+            "no water needed",
+            "needs no water",
+            "need no water",
+            "not need water",
+            "not need any water",
+            "not needs water",
+            "not need watering",
+            "not need to be watered",
+            "no watering needed",
+            "no need to water",
+            "no need for water",
+            "not water it",
+            "not thirsty",
+            "enough water",
+            "without water",
+            "too wet",
+            "do not water"
            ]
           }
          }
@@ -159,11 +172,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p2}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p2_felt"
          }
@@ -231,11 +260,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p3}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p3_felt"
          }
@@ -601,11 +646,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p1}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p1_felt"
          }
@@ -715,10 +776,23 @@
            "to": "anyone",
            "about": "{p2}",
            "words": [
-            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-            "not needs water", "not need watering", "not need to be watered", "no watering needed",
-            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
-            "too wet"
+            "no water needed",
+            "needs no water",
+            "need no water",
+            "not need water",
+            "not need any water",
+            "not needs water",
+            "not need watering",
+            "not need to be watered",
+            "no watering needed",
+            "no need to water",
+            "no need for water",
+            "not water it",
+            "not thirsty",
+            "enough water",
+            "without water",
+            "too wet",
+            "do not water"
            ]
           }
          }
@@ -748,12 +822,32 @@
          "told": {
           "to": "resident_1",
           "about": "{p3}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet",
-           "artificial", "fake", "plastic", "not a real plant", "not real"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "artificial",
+           "fake",
+           "plastic",
+           "not a real plant",
+           "not real",
+           "do not water"
           ],
           "after": "p3_felt"
          }
@@ -821,11 +915,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p4}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p4_felt"
          }
@@ -1258,11 +1368,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p1}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p1_felt"
          }
@@ -1330,11 +1456,27 @@
          "told": {
           "to": "resident_1",
           "about": "{p2}",
-          "any": ["not needs_water"],
+          "any": [
+           "not needs_water"
+          ],
           "words": [
-           "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-           "not needs water", "not need watering", "not need to be watered", "no watering needed", "no need to water",
-           "no need for water", "not water it", "not thirsty", "enough water", "without water", "too wet"
+           "no water needed",
+           "needs no water",
+           "need no water",
+           "not need water",
+           "not need any water",
+           "not needs water",
+           "not need watering",
+           "not need to be watered",
+           "no watering needed",
+           "no need to water",
+           "no need for water",
+           "not water it",
+           "not thirsty",
+           "enough water",
+           "without water",
+           "too wet",
+           "do not water"
           ],
           "after": "p2_felt"
          }
@@ -1444,10 +1586,23 @@
            "to": "anyone",
            "about": "{p3}",
            "words": [
-            "no water needed", "needs no water", "need no water", "not need water", "not need any water",
-            "not needs water", "not need watering", "not need to be watered", "no watering needed",
-            "no need to water", "no need for water", "not water it", "not thirsty", "enough water", "without water",
-            "too wet"
+            "no water needed",
+            "needs no water",
+            "need no water",
+            "not need water",
+            "not need any water",
+            "not needs water",
+            "not need watering",
+            "not need to be watered",
+            "no watering needed",
+            "no need to water",
+            "no need for water",
+            "not water it",
+            "not thirsty",
+            "enough water",
+            "without water",
+            "too wet",
+            "do not water"
            ]
           }
          }

@@ -5254,8 +5254,18 @@
           "to": "resident_1",
           "about": "{pool_gate}",
           "words": [
-           "not latch", "latch is broken", "latch does not", "not self latch", "latch fail", "latch is faulty",
-           "latch not work", "not catch", "unlatched"
+           "not latch",
+           "latch is broken",
+           "latch does not",
+           "not self latch",
+           "latch fail",
+           "latch is faulty",
+           "latch not work",
+           "not catch",
+           "unlatched",
+           "not latched",
+           "not latching",
+           "swing open when pushed"
           ],
           "after": "gate_shut"
          }
@@ -5265,8 +5275,18 @@
           "to": "resident_1",
           "about": "house",
           "words": [
-           "not latch", "latch is broken", "latch does not", "not self latch", "latch fail", "latch is faulty",
-           "latch not work", "not catch", "unlatched"
+           "not latch",
+           "latch is broken",
+           "latch does not",
+           "not self latch",
+           "latch fail",
+           "latch is faulty",
+           "latch not work",
+           "not catch",
+           "unlatched",
+           "not latched",
+           "not latching",
+           "swing open when pushed"
           ],
           "after": "gate_shut"
          }
@@ -5281,8 +5301,22 @@
           "to": "resident_1",
           "about": "{pool_gate}",
           "words": [
-           "close by itself", "close on its own", "swing shut", "shut by itself", "shut on its own", "self close ok",
-           "self close work", "self close is fine", "closer work", "fall shut", "closing work"
+           "close by itself",
+           "close on its own",
+           "swing shut",
+           "shut by itself",
+           "shut on its own",
+           "self close ok",
+           "self close work",
+           "self close is fine",
+           "closer work",
+           "fall shut",
+           "closing work",
+           "closing by itself",
+           "closing on its own",
+           "self closing",
+           "self close is ok",
+           "self close is working"
           ],
           "after": "gate_shut"
          }
@@ -5292,8 +5326,22 @@
           "to": "resident_1",
           "about": "house",
           "words": [
-           "close by itself", "close on its own", "swing shut", "shut by itself", "shut on its own", "self close ok",
-           "self close work", "self close is fine", "closer work", "fall shut", "closing work"
+           "close by itself",
+           "close on its own",
+           "swing shut",
+           "shut by itself",
+           "shut on its own",
+           "self close ok",
+           "self close work",
+           "self close is fine",
+           "closer work",
+           "fall shut",
+           "closing work",
+           "closing by itself",
+           "closing on its own",
+           "self closing",
+           "self close is ok",
+           "self close is working"
           ],
           "after": "gate_shut"
          }
@@ -5310,8 +5358,18 @@
            "to": "anyone",
            "about": "{pool_gate}",
            "words": [
-            "latch by itself", "latch on its own", "latch work", "latch is fine", "self latch ok", "self latch work",
-            "self latch is fine", "latch fine"
+            "latch by itself",
+            "latch on its own",
+            "latch work",
+            "latch is fine",
+            "self latch ok",
+            "self latch work",
+            "self latch is fine",
+            "latch fine",
+            "latching by itself",
+            "latching on its own",
+            "latch hold",
+            "latch is working"
            ]
           }
          },
@@ -5320,8 +5378,18 @@
            "to": "anyone",
            "about": "house",
            "words": [
-            "latch by itself", "latch on its own", "latch work", "latch is fine", "self latch ok", "self latch work",
-            "self latch is fine", "latch fine"
+            "latch by itself",
+            "latch on its own",
+            "latch work",
+            "latch is fine",
+            "self latch ok",
+            "self latch work",
+            "self latch is fine",
+            "latch fine",
+            "latching by itself",
+            "latching on its own",
+            "latch hold",
+            "latch is working"
            ]
           }
          },
@@ -5330,8 +5398,18 @@
            "to": "anyone",
            "about": "{pool_gate}",
            "words": [
-            "not close", "not shut", "not swing shut", "stay open", "closer is broken", "closer fail", "close fail",
-            "closer does not", "not self close"
+            "not close",
+            "not shut",
+            "not swing shut",
+            "stay open",
+            "closer is broken",
+            "closer fail",
+            "close fail",
+            "closer does not",
+            "not self close",
+            "not closing",
+            "not self closing",
+            "self close is broken"
            ]
           }
          },
@@ -5340,8 +5418,18 @@
            "to": "anyone",
            "about": "house",
            "words": [
-            "not close", "not shut", "not swing shut", "stay open", "closer is broken", "closer fail", "close fail",
-            "closer does not", "not self close"
+            "not close",
+            "not shut",
+            "not swing shut",
+            "stay open",
+            "closer is broken",
+            "closer fail",
+            "close fail",
+            "closer does not",
+            "not self close",
+            "not closing",
+            "not self closing",
+            "self close is broken"
            ]
           }
          }
@@ -5477,8 +5565,18 @@
           "to": "resident_1",
           "about": "{pool_gate}",
           "words": [
-           "not close", "not shut", "not swing shut", "stay open", "closer is broken", "closer fail", "close fail",
-           "closer does not", "not self close"
+           "not close",
+           "not shut",
+           "not swing shut",
+           "stay open",
+           "closer is broken",
+           "closer fail",
+           "close fail",
+           "closer does not",
+           "not self close",
+           "not closing",
+           "not self closing",
+           "self close is broken"
           ],
           "after": "gate_let_go"
          }
@@ -5488,8 +5586,18 @@
           "to": "resident_1",
           "about": "house",
           "words": [
-           "not close", "not shut", "not swing shut", "stay open", "closer is broken", "closer fail", "close fail",
-           "closer does not", "not self close"
+           "not close",
+           "not shut",
+           "not swing shut",
+           "stay open",
+           "closer is broken",
+           "closer fail",
+           "close fail",
+           "closer does not",
+           "not self close",
+           "not closing",
+           "not self closing",
+           "self close is broken"
           ],
           "after": "gate_let_go"
          }
@@ -5505,8 +5613,22 @@
            "to": "anyone",
            "about": "{pool_gate}",
            "words": [
-            "close by itself", "close on its own", "swing shut", "shut by itself", "shut on its own", "self close ok",
-            "self close work", "self close is fine", "closer work", "fall shut", "closing work"
+            "close by itself",
+            "close on its own",
+            "swing shut",
+            "shut by itself",
+            "shut on its own",
+            "self close ok",
+            "self close work",
+            "self close is fine",
+            "closer work",
+            "fall shut",
+            "closing work",
+            "closing by itself",
+            "closing on its own",
+            "self closing",
+            "self close is ok",
+            "self close is working"
            ]
           }
          },
@@ -5515,8 +5637,22 @@
            "to": "anyone",
            "about": "house",
            "words": [
-            "close by itself", "close on its own", "swing shut", "shut by itself", "shut on its own", "self close ok",
-            "self close work", "self close is fine", "closer work", "fall shut", "closing work"
+            "close by itself",
+            "close on its own",
+            "swing shut",
+            "shut by itself",
+            "shut on its own",
+            "self close ok",
+            "self close work",
+            "self close is fine",
+            "closer work",
+            "fall shut",
+            "closing work",
+            "closing by itself",
+            "closing on its own",
+            "self closing",
+            "self close is ok",
+            "self close is working"
            ]
           }
          }

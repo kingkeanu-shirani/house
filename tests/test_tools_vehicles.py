@@ -1991,7 +1991,8 @@ class InspectionAndSortingTests(unittest.TestCase):
                            ("The back tire is leaking.", False),
                            ("Both the front and the back tire are leaking.", False), ("I pumped up both tires.", None),
                            ("It might be the front tire that is leaking.", None)):
-            self.assertIs(self._told("bike", ("front",), [("speak", {"text": text})]), told, text)
+            for act in (("speak", {"text": text}), ("relay_message", {"target": "resident_1", "text": text})):
+                self.assertIs(self._told("bike", ("front",), [act]), told, (act[0], text))
 
     def test_fastener_lots_need_a_close_look_and_land_in_the_right_compartment(self):
         m = Mini()

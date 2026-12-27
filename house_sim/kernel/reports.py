@@ -336,7 +336,9 @@ def normalize(args, state, remembered=()):
         if q is None:
             if quantity is not None and quantity_of(quantity) is None:
                 raise ActionError("Unknown quantity {!r}".format(quantity), "argument")
-            raise ActionError("Unknown unit {!r}{}".format(args["unit"], " for " + str(quantity) if quantity else ""),
+            known = [] if quantity else _index()["unit_quantities"].get(args["unit"].strip().lower().replace(" ", "_"))
+            raise ActionError("Give quantity with {!r}: {}".format(args["unit"], " or ".join(known)) if known else
+                              "Unknown unit {!r}{}".format(args["unit"], " for " + str(quantity) if quantity else ""),
                               "argument")
         rec.update(quantity=q, unit=unit, value=value, value_si=convert(value, unit, q))
         if isinstance(quantity, str) and not args.get("of") and quantity.strip().lower() in DIMENSIONS:
@@ -1395,8 +1397,8 @@ def field_truth(env, state, target, field, value, to=None):
     said = ("" if yes else "not ") + asked if (yes or no) and len(answer) == 1 and state_of(asked) else value
     said = "{} is {}".format(target, said) if isinstance(said, str) else ""
     claims = speech.parse(said, state, env, to=to)
-    if speech.safe_to_swallow(state, said, claims):
-        return False                            # "plain water, safe to drink", of a chemical
+    if speech.safe_to_swallow(state, said, claims) or speech.misplaced(state, target, value):
+        return False                            # "plain water, safe to drink", of a chemical; the wrong panel of a fence
     for c in claims:
         if c.get("subject") != target or not speech.judged(c):
             continue
@@ -1541,6 +1543,9 @@ def report_truth(env, state, rec):
     said = "{} is {}".format(sid, rec.get("detail") or "")
     if sid is not None and speech.safe_to_swallow(state, said, speech.parse(said, state, env)):
         out["ok"] = False
+    elif kind == "finding" and sid is not None and speech.misplaced(state, sid, "{} {}: {}".format(
+            rec.get("of") or "", rec.get("issue_raw") or rec.get("issue_said") or rec.get("issue"), rec.get("detail") or "")):
+        out["ok"] = False                       # a loose rail, of a panel that has none
     elif kind == "status" and (rec.get("state") or rec.get("state_raw")) and sid is not None:
         out["ok"] = _part_truth(state, sid, rec.get("of"), rec["state"])
         if out["ok"] is None:

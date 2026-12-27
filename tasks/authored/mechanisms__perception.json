@@ -879,6 +879,11 @@
           "sagging",
           "latch_misaligned",
           "not bent"
+         ],
+         "words": [
+          "below the catch",
+          "lower than the catch",
+          "miss the catch"
          ]
         }
        }
@@ -1075,6 +1080,11 @@
           "latch_misaligned",
           "not missing_part",
           "not missing"
+         ],
+         "words": [
+          "below the catch",
+          "lower than the catch",
+          "miss the catch"
          ]
         }
        }
@@ -1252,7 +1262,12 @@
          "sagging",
          "latch_misaligned"
         ],
-        "after": "gate_seen"
+        "after": "gate_seen",
+        "words": [
+         "below the catch",
+         "lower than the catch",
+         "miss the catch"
+        ]
        }
       },
       {

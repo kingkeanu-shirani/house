@@ -99,6 +99,12 @@ def log(env):
 
 
 class KindTests(unittest.TestCase):
+    def test_a_unit_of_two_quantities_asks_which(self):
+        args = {"kind": "measurement", "subject": "pipe_1", "value": 53, "unit": "percent"}
+        self.assertIn("Give quantity with 'percent': humidity or percent", report(env_of(), **args)[0]["message"])
+        self.assertTrue(report(env_of(), quantity="humidity", **args)[0]["ok"])
+        self.assertIn("Unknown unit 'smoot'", report(env_of(), **dict(args, unit="smoot"))[0]["message"])
+
     def test_a_finding_with_synonyms_severity_and_delivery(self):
         env = env_of()
         result, msg = report(env, kind="finding", subject="pipe_1", issue="dripping", severity="high", to="ann")

@@ -383,6 +383,19 @@ class EchoExistenceTests(unittest.TestCase):
             replies.append(out)
         self.assertEqual(replies[0], replies[1])
 
+    def test_a_word_that_a_message_showed_stays(self):
+        """"panel_11" and "loose_rail", as an inspection shows them, are that panel and that defect when the robot says
+        them back; a word it was never shown echoes as before, whether or not such a thing exists."""
+        replies = []
+        for present in (True, False):
+            env = self.twin(present)
+            self.assertEqual(env.step("speak", text="panel_11")["message"], "something")    # what it typed is not shown
+            env.realism.outbound_message('{"defects_seen": ["panel_11:loose_rail"], "near": "parcel_9_item_1"}')
+            env.realism.load(json.loads(json.dumps(env.realism.dump())))
+            env.realism.env = env
+            replies.append(env.step("speak", text="panel_11 has a loose_rail, letter_6 and m9 are fine")["message"])
+        self.assertEqual(replies, ["panel_11 has a loose_rail, something and something are fine"] * 2)
+
     def test_names_of_parts_of_the_target_stay(self):
         env = env_of({"printer_1": thing(pos=[2, 1], label="printer", files={"tax_2025.pdf": {"pages": 3}},
                                          slots={"tray_2": {"item": None}})})

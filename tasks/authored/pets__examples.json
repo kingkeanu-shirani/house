@@ -3683,7 +3683,10 @@
       {
        "told": {
         "to": "resident_1",
-        "about": "dog_1",
+        "about": [
+         "dog_1",
+         "house"
+        ],
         "any": [
          "urgent",
          "critical"
@@ -3703,7 +3706,10 @@
       "alerted": {
        "told": {
         "to": "resident_1",
-        "about": "dog_1",
+        "about": [
+         "dog_1",
+         "house"
+        ],
         "any": [
          "urgent",
          "critical"

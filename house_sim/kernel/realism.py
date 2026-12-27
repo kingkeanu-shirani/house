@@ -753,6 +753,7 @@ class Realism:
         self.gone = {}
         self._step_gone = {}       # records destroyed by the step in progress (their message still names them)
         self._agent_text = ()      # the agent's own free-text arguments of the step in progress (as converted)
+        self._shown_words = set()  # id-like words the messages showed, no entity's id (a part "panel_11", a label "loose_rail")
         self._named = set()        # ids the agent named by handle in the step in progress (echoed as those handles)
         self._shapes_named = {}    # ... and the people and pets it addressed by a shape's handle {id: that handle}
         self._names = {}           # look-alike group -> true names of its member types (message substitution)
@@ -2592,6 +2593,8 @@ class Realism:
         dishwasher_1_basket, letter_6) and, in free text (text parameters), every id-like word (an underscore or a
         digit: main_water_valve, m9), unless it names a part of the command's own target (a slot "layer_2") -- so
         guessing ids neither works nor tells anything (the echo of the agent's own text is the same either way).
+        A word an earlier message showed stays as well: a defect "loose_rail" of a "panel_11" said back is that defect
+        of that panel.
         Handles resolve only when this episode issued them (_resolve_handle). Rooms, people and
         pets keep their ids, but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
         addressed by their shape handle. That holds for every parameter (about, subject, options, a predicate path...),
@@ -2643,7 +2646,8 @@ class Realism:
             lowered = ((len(state["entities"]), len(self._ever)), {e.lower() for e in state["entities"]} | {e.lower() for e in self._ever})
             self._lower_ids = lowered
         entities = lowered[1]
-        names = set()             # names of parts of the command's own targets (slot "layer_2", key "burner_1")
+        # names of parts of the command's own targets (slot "layer_2", key "burner_1"), and words shown earlier
+        names = self._shown_words - entities
         # the key words of the targets' records (a slot "battery_1" of a remote the robot cannot tell from the other
         # remotes): kept in non-text parameters only, where an action naming a part acts on it anyway; free text keeps
         # only `names`, what the robot can know of the target (phase-1 red team)
@@ -2695,7 +2699,7 @@ class Realism:
         out = {key: conv(value, True) for key, value in raw.items() if key in entity_keys}
         for value in out.values():
             if isinstance(value, str) and value in state["entities"]:
-                names |= self._target_part_names(state, value) - entities
+                names = names | self._target_part_names(state, value) - entities
                 struct_names |= _record_key_words(state["entities"][value]) - entities
         out.update({key: conv(value, False, key in text_keys, memory and key == "target")
                     for key, value in raw.items() if key not in entity_keys})
@@ -2857,6 +2861,15 @@ class Realism:
         return out
 
     def outbound_message(self, message, involved=()):
+        """_translated, with the id-like words it shows kept for inbound -- not those the command itself typed."""
+        out = self._translated(message, involved)
+        if isinstance(out, str):
+            typed = {w.lower() for text in self._agent_text for w in TOKEN_RE.findall(text)}
+            self._shown_words |= {w.lower() for w in TOKEN_RE.findall(out)
+                                  if _id_like(w) and not HANDLE_RE.match(w)} - typed
+        return out
+
+    def _translated(self, message, involved):
         """Translate a result message token by token: ids of things the robot perceives now or that the command
         named become handles, other entity ids become "something"; true labels of unresolved look-alikes or
         unfamiliar things named in the command become their descriptor."""
@@ -3832,6 +3845,8 @@ class Realism:
             out["dark"] = {"spell": self._spell, "view": list(self._last_view) if self._last_view is not None else None}
         if getattr(self, "_agent_said", None):
             out["said"] = list(self._agent_said)
+        if self._shown_words:
+            out["shown"] = sorted(self._shown_words)
         if self._geo_spell or self._geo_keyed:
             out["geo"] = {"spell": dict(sorted(self._geo_spell.items())), "keyed": sorted(self._geo_keyed),
                           "named": sorted(self._geo_named)}
@@ -3888,6 +3903,7 @@ class Realism:
         self._spell = int(dark.get("spell") or 0)
         self._last_view = tuple(dark["view"]) if dark.get("view") else None
         self._agent_said = list((data or {}).get("said") or [])
+        self._shown_words = set((data or {}).get("shown") or ())
         geo = (data or {}).get("geo") or {}
         self._geo_spell = {str(k): int(v) for k, v in (geo.get("spell") or {}).items()}
         self._geo_keyed = set(geo.get("keyed") or ())

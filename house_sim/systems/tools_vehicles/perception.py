@@ -210,6 +210,14 @@ def _parts_reported(w, rec):
             _tell_parts(w, eid, people, value, finding, whole)
 
 
+@after("relay_message", order=120)
+@after("alert", order=120)
+def _parts_written_of(ctx, result):
+    """What it writes to somebody counts as what it says to them."""
+    if ctx.args.get("text") and not ctx.args.get("sender"):
+        _parts_spoken_of(ctx, {"audience": [ctx.args["target"]], "text": ctx.args["text"]})
+
+
 @hook("robot_spoke")
 def _parts_spoken_of(ctx, entry):
     """What the robot says of a door's strips or a bicycle's tires counts as told, as a report of it does."""

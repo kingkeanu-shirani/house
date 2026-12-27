@@ -1256,9 +1256,11 @@ def _evidence_before(idx, env, rec, sid, step, entries=None):
             room = root_room(state, sid)
             targets = [e for e in sorted(state["entities"]) if root_room(state, e) == room]
         for eid in targets:
-            if not isinstance(eid, str) or field not in (state.get("entities", {}).get(eid) or {}):
+            record = state.get("entities", {}).get(eid) if isinstance(eid, str) else None
+            if not record:
                 continue
-            need = _field_tier(env, eid, field)
+            # (a detail that only a close look shows, "cord_condition", is no field of the record)
+            need = _field_tier(env, eid, field) if field in record else INSPECT
             if need < 99 and idx.entries(eid, field, step, need):
                 return True
     return False

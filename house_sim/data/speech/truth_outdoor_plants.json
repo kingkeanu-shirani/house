@@ -85,6 +85,16 @@
    {"field": "tipped", "op": "is_true"}
   ]
  },
+ "part_faults": {
+  "fence": {"parts": "panels", "faults": "_fence_defects", "kinds": {
+   "broken_board": {"of": ["board", "plank", "picket"], "is": ["broken", "cracked", "damaged", "split", "snapped", "rotten"]},
+   "missing_board": {"of": ["board", "plank", "picket"], "is": ["missing", "gone"]},
+   "leaning_post": {"of": ["post"], "is": ["leaning", "leans", "crooked", "tilted"]},
+   "gap_under": {"of": ["gap", "hole"], "is": ["under", "underneath", "below", "beneath", "bottom"]},
+   "loose_rail": {"of": ["rail"], "is": ["loose"]},
+   "protruding_nail": {"of": ["nail"], "is": ["protruding", "protrudes", "sticks out", "sticking out", "stick out", "exposed"]}
+  }}
+ },
  "dirt": {
   "gutter": [{"field": "debris_kg", "op": "gt", "value": 0.5}],
   "pool": [{"field": "debris_kg", "op": "gt", "value": 0.2}],

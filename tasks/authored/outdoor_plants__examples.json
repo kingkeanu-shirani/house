@@ -1940,14 +1940,25 @@
        "value": 0.2
       },
       {
-       "path": "entities.{can}.ash_kg",
-       "op": "gte",
-       "value": 2.5
-      },
-      {
-       "path": "entities.{can}.open",
-       "op": "eq",
-       "value": false
+       "exists": {
+        "where": {
+         "type": "metal_ash_can"
+        },
+        "check": {
+         "all": [
+          {
+           "path": "ash_kg",
+           "op": "gte",
+           "value": 2.5
+          },
+          {
+           "path": "open",
+           "op": "eq",
+           "value": false
+          }
+         ]
+        }
+       }
       },
       {
        "path": "facts.ash_probed.{pit}",
