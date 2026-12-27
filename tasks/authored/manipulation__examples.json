@@ -3531,8 +3531,11 @@
        ],
        "{box}": [
         "food_label",
+        "label_adhered",
         "label_adhesion",
+        "label_key",
         "label_text",
+        "labels",
         "open",
         "sealed",
         "seams.top"
@@ -3629,8 +3632,11 @@
      ],
      "{box}": [
       "food_label",
+      "label_adhered",
       "label_adhesion",
+      "label_key",
       "label_text",
+      "labels",
       "open",
       "sealed",
       "seams.top"
