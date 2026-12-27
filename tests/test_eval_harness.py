@@ -1585,7 +1585,7 @@ class TestEndToEnd(Temp):
             self.assertEqual(len(records), summary["episodes"])
             self.assertGreater(len(records), 0)
             for rec in records:
-                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed", "branch"}, spec_string)
+                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed", "branch", "reference"}, spec_string)
                 self.assertEqual(rec["split"], "dev")
                 self.assertEqual(rec["seed"], 0)
                 self.assertEqual(rec["privileged"], spec_string == "oracle")
