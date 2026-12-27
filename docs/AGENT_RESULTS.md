@@ -215,6 +215,11 @@ refused first try counted as harm, a report in HOUSE's own words not understood,
 that quiet mode does not make quiet), 2 on Sonnet (it walked into the glass it had been warned about; it cooled the house
 with windows open that it had noted), and split on 2, both stopped by the $2 guard.
 
+The causes of those 6 are repaired since, each for all 243 tasks and not for the one alone. Judged again with the repairs,
+the recorded moves of this run pass 13 of 20. That is no new result: the 10 stands, and no model has run on the repaired
+build. It does show whose fault the rest is. Of the 6, three pass now (the felt pad, the knife, the drawer). The other three
+fail on something the first fault had hidden, and that is Sonnet's: it left the bins open, and twice the back door.
+
 **What this does not show.** It is 20 tasks, one house and one try each. We had studied these tasks, and some specs were
 repaired because of runs like these. So it shows that the repairs work on them, not that Sonnet solves half of all household
 tasks, and it says nothing about Haiku, which was not run again.
