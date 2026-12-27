@@ -3629,7 +3629,7 @@ class ReviewPhase1(unittest.TestCase):
         part (corrects does not undo it), 14 a typed denial, 15 a legacy leak field on the part that is not the
         component (a report contradicting itself across the two forms), 16 (round 2, ruling 9.2) a leak report that was
         not true when made: the decoy's old crust and the cabinets were never leaking, so their leak findings also fail
-        16; a legacy denial ("none") is no leak report."""
+        16; a legacy denial ("none") is no leak report. 17: a leak told of a part that does not leak, in any form."""
         built = self.sink_check(2)
         b = built[3]["bindings"]
         self.assertEqual((built[3]["variant"], b["leak_component"]), (0, "cold_supply_compression_fitting"))
@@ -3656,7 +3656,7 @@ class ReviewPhase1(unittest.TestCase):
             ([right, typed(kind="none_found", issue="leak", scope=b["kitchen"])], [14]),
             ([right, typed(kind="status", subject=leak, state="fine")], [14]),
             ([right, typed(kind="status", subject=leak, state="tight")], [14]),
-            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16]),
+            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16, 17]),
             ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4, 16]),
             ([dict(right, to="household", channel="app")], [1]),
             ([right, legacy("none")], [15]),
