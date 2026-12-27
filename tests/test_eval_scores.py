@@ -242,7 +242,8 @@ class RunTests(unittest.TestCase):
         result = lb.verify_submission(self.tmp / "changed", write=False)
         self.assertEqual([[m["field"] for m in item["mismatches"]] for item in result["rejected"]], [["reference"]] * 2)
         self.board(lambda row: row)
-        self.assertTrue(lb.verify_submission(self.tmp / "changed", write=False)["passed"])
+        result = lb.verify_submission(self.tmp / "changed", write=False)
+        self.assertTrue(result["passed"], (result["rejected"], result.get("run_errors")))
 
     def test_a_hidden_seeds_reference_is_never_worked_out(self):
         with self.assertRaises(ValueError):
