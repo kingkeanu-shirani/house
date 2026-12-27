@@ -5010,15 +5010,20 @@ def _judge(ctx, claims, to, text):
     state, answers = ctx.w.s, task_answers(ctx.env)
     issue = str(ctx.args.get("issue") or "")
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
+    said = [t.w for t in tokenize(text)]
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=ctx.env, listener=to)
         if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted":
             denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
             if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
                 c["truth"] = False          # "the stove is off", in an alert of "stove_on"
-        ids = _subject_ids(c) if ctx.args.get("subject") else ()
-        if ids and ctx.args["subject"] not in ids and not any(named_whole(state, i, text) for i in ids):
+        ids = _subject_ids(c)
+        if ctx.args.get("subject") and ctx.args["subject"] not in ids and not any(
+                named_whole(state, i, text) for i in ids):
             c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
+        if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
+                (state["entities"].get(i) or {}).get("dripping") for i in ids):
+            c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
     return claims
 
 

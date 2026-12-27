@@ -623,6 +623,9 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(self.truth("I fed Biscuit.", kind="commit"), [False])       # 13.3: not fed by the robot
         self.assertEqual(self.truth("I checked the dishwasher.", kind="commit"), [None])   # by action names: lenient
         self.assertEqual(speech.truth(self.st, one(self.env, "I locked the side gate.", "commit")), None)   # no env
+        for how in ("briefly", "first", "then", "had"):         # an act of its own, not how the window is now
+            self.assertEqual([c["kind"] for c in speech.parse("I {} closed the hall window.".format(how), self.st, self.env)],
+                             ["commit"], how)
 
 
 class SaidTests(unittest.TestCase):
