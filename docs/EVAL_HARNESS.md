@@ -462,6 +462,35 @@ A catalog id authored in more than one `tasks/authored/*.json` file (while an au
 `load_specs()` with a warning and listed in `run.json` `authored_conflicts`, instead of making every spec unusable
 (`house_sim.eval.common.load_authored`).
 
+### Short commands (eval/start.py)
+
+`python -m house_sim demo [--out DIR]` plays one task twice, by its reference plan and by one of its own wrong plans
+(agent `wrong-plan`, privileged), and writes a viewer page for each. `python -m house_sim bench --agent AGENT_SPEC` is
+`--run-agent AGENT_SPEC --split dev --seeds 0 --allow-unverified --ids <eight fixed tasks>`; any flag above can follow
+it, and the guards for language-model agents are the same. `house-ai demo` and `house-ai bench` are the same commands
+of an installed copy. Walkthrough: [QUICKSTART.md](QUICKSTART.md).
+
+### Speed
+
+```
+python tools/throughput.py --label "quiet machine"                # start, episodes per minute, 1 to 16 workers
+python tools/benchmark.py --label "quiet machine"                 # single steps, one episode at a time
+```
+
+The first tool prints the table below and writes a JSON file with the machine, the commit and the code fingerprints. An
+episode there is all of it: a house nobody generated before, the steps of the random agent, and the verdict. The
+protocol is in the tool's own text. A result needs a quiet machine on mains power and a clean tree.
+
+**No result yet.** The numbers below only show the format. They come from a busy machine at below-normal priority
+(AMD Ryzen 9 9950X3D, Python 3.14), with 1 and 2 workers; 4, 8 and 16 were not run.
+
+Start to first observation: 3.96 s the first time, 1.09 s from the disk cache.
+
+| workers | episodes/min | speed-up | steps/s | peak MiB per process |
+|---:|---:|---:|---:|---:|
+| 1 | 3.4 | 1.0x | 1.5 | 266 |
+| 2 | 5.6 | 1.6x | 3.4 | 288 |
+
 ## How a spec becomes "verified": the CI checks
 
 Verification (`house_sim/tasks/verify.py`) runs on every seed: the initial state and waiting out the budget must not

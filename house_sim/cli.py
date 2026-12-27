@@ -162,7 +162,9 @@ def main(argv=None):
     if eval_cli.wants(argv if argv is not None else sys.argv[1:]):
         return eval_cli.main(argv if argv is not None else sys.argv[1:])
     parser = eval_cli.hide_arguments(argparse.ArgumentParser(
-        description="Simulated household environment for robot decision-making. Python only; no GPU or API key."))
+        description="Simulated household environment for robot decision-making. Python only; no GPU or API key.",
+        epilog="Two short commands, offline: `demo` (one job done two ways) and `bench --agent random` (a small fixed "
+               "set of tasks)."))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--dwelling", choices=["house", "apartment", "townhouse"])
     parser.add_argument("--features", nargs="*", default=[], help="Required house features, e.g. garage pool basement")

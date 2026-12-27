@@ -10,6 +10,7 @@ FLAGS = {
     "--export-dataset": "dataset", "--validate-dataset": "dataset",
     "--viewer": "viewer",
 }
+COMMANDS = ("demo", "bench")            # start.py; only as the first word
 
 
 def _flag(arg):
@@ -17,10 +18,13 @@ def _flag(arg):
 
 
 def wants(argv):
-    return any(_flag(a) in FLAGS for a in argv)
+    return (argv and argv[0] in COMMANDS) or any(_flag(a) in FLAGS for a in argv)
 
 
 def main(argv):
+    if argv[0] in COMMANDS:
+        from . import start
+        return start.main(list(argv))
     for arg in argv:
         if _flag(arg) in FLAGS:
             module = importlib.import_module("house_sim.eval." + FLAGS[_flag(arg)])
