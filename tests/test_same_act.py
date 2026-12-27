@@ -286,11 +286,27 @@ class OtherCommandTests(unittest.TestCase):
         self.assertTrue(instead(spec, "hang_dry", lambda env, t, d, a: {"action": "place", "target": t, "destination": d}))
         for folded, mode in ((False, "flat"), ("half", None)):
             m = Mini()
-            m.add("rack", "drying_rack", "kitchen", pos=[2, 2], open=True)
+            m.add("rack", "drying_rack", "kitchen", pos=[2, 2])
             m.add("knit", "sweater", "kitchen", folded=folded, size_m=[0.3, 0.3, 0.05])
             env = m.env(room="kitchen", pos=(3, 3), hold={"right": "knit"})
+            ok(self, env.step("open", "rack"))
             ok(self, env.step("place", "knit", destination="rack"))
             self.assertEqual(ent(env, "knit").get("drying_mode"), mode)
+
+    def test_a_tank_emptied_and_filled_with_the_plain_verbs_is_fresh_and_a_topped_up_one_is_not(self):
+        for how, fresh in ((("empty_reservoir", "refill_reservoir"), True), (("empty", "fill"), True), (("pour", "fill"), True),
+                           (("empty", "refill_reservoir"), True), (("fill",), False)):
+            m = Mini()
+            m.add("sink", "bathroom_sink", "bath", pos=[2, 2])
+            m.add("tank", "humidifier_tank", "bath", open=True, liquid="water", liquid_l=0.5, contamination={"bacteria": 0.7})
+            env = m.env(room="bath", pos=(1, 2), hold={"right": "tank"})
+            for verb in how:
+                args = {"source": "sink"} if verb in ("fill", "refill_reservoir") else {"destination": "sink"}
+                ok(self, env.step(verb, "tank", **args))
+            film = ent(env, "tank")["contamination"]["bacteria"]
+            self.assertEqual(film < 0.3, fresh, (how, film))
+            if fresh:
+                self.assertAlmostEqual(film, 0.7 * 0.3 * 0.3, places=2)
 
     def test_fastening_a_screw_says_what_turns_it(self):
         m = Mini()

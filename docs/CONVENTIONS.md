@@ -363,3 +363,30 @@ wear, take_off.
   scene in that house) are listed and counted but do not turn the run red: they say nothing about the goal.
 * **By hand** after authoring or editing a legacy spec: `python tools/run_check.py extra FILE --ids ID` (seeds 3, 8, 13,
   24, 55, 4, 5, 6, 7 and 9).
+
+## 12. One act, one record
+
+* **Rule.** Several verbs may do the same physical act or show the robot the same thing. Whichever it used, the record a
+  goal reads is the same; the careless way still leaves the careless record. `tests/test_same_act.py` holds a pair of
+  tests (the honest other verb passes, the careless way fails) for each case below.
+* **How.** The domain that keeps the record reacts to the other verb with an `@after` hook, or the verb hands over to the
+  one that owns the act (`env.perform`). Never write another domain's record from a verb.
+
+  | Act | Verbs | Kept by |
+  |---|---|---|
+  | a label on a thing | `label`, `apply_label`; `remove_label` | admin_inventory's `labels` history and what follows from it; manipulation's `label_adhesion`, `labels_layered`; one rule for what sticks, `core.label_sticks` |
+  | a part in the slot made for it | `install`, `attach`, `insert`, `fasten` (held part, destination); out again `uninstall`, `detach` | core `install` / `uninstall` (`core.fit_instead`) |
+  | a thing put somewhere | `place`, `load`, `insert`, `pack`, `arrange` | the `place` hooks of every domain (`stacking.place_hooks` runs them for manipulation's verbs) |
+  | a strap a domain keeps | `secure_outdoor` strap / release, `fasten`, `velcro`, `tie` and their opposites | the domain's `strap` hook, `fn(ctx, eid, shut) -> text or None` |
+  | an ash bed stirred or probed | `inspect where=closely` with a poker or a probe, `rake` | `patio.probe_ash` (`facts.ash_probed`) |
+  | a look into a container | `inspect`, `count` | `facts.inspected` |
+  | soil felt | `check_moisture` on the plant or on its pot | `facts.moisture_checks` |
+  | a tank emptied, a tank filled fresh | `empty_reservoir`, `refill_reservoir`, `empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into` | climate (`moisture._rinsed`) |
+  | laundry set out on a rack | `hang_dry`, `place` | textiles_laundry (`drying_mode`) |
+
+* **When the verbs are not the same act**, the refusal names the right one ("install fits it in the slot 'mat'", "use
+  tighten or loosen"). It never names what the robot has not seen: not for an unresolved look-alike.
+* **Closed things.** Nothing in a closed thing is touched before it is opened, whether it is seen through glass or not:
+  `Ctx.obj(touch=True)` asks `geometry.shut_in`. In (`relation: in`) and hung inside (`hung` in a container) count; a
+  `part` counts when its domain's `part_inside` hook, `fn(parent, part) -> bool`, says it is behind the door (a car's
+  footwell, a dishwasher's detergent cup).

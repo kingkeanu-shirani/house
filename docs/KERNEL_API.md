@@ -1910,3 +1910,18 @@ calls `measured(ctx, "pour", {"target", "destination", "want_l", "rate", "spout"
 amounts replace the error draw (still drawn, so the random stream is unchanged) and the narrow-neck miss; the glug rule
 stays. A provider may answer None for any verb it leaves to HOUSE's rule. With no provider `measured` returns None before
 any write: tools/golden.py check --all and tools/determinism_hashes.py are the evidence that nothing changed.
+
+## v3.5 nothing is reached through a closed door
+
+`Ctx.obj(eid, touch=True)` refuses ("Open <id> first; it is inside", a kernel access refusal) a thing shut in a closed
+thing: `geometry.shut_in(state, eid)` walks its location chain and returns the closed holder's id, or None. A closed
+opaque holder hid its contents before; a glass-front cabinet, a clear bag, a cage, a car or a wardrobe's rail did not
+keep a hand out. `geometry.shuts_in(parent, relation)` is the one-step rule (in it, or hung inside a container), used by
+core `place relation=hung` and textiles_laundry's `hang_dry` for what goes in. A `part` is behind the door only when a
+`part_inside` hook, `fn(parent, part) -> bool`, says so (tools_vehicles: footwells and seats; appliances_cooking:
+detergent cup, rinse aid, sump, filter, racks, door gasket).
+
+core helpers of the same round: `slot_for(record, part)` (the slot that takes a part, an empty one first),
+`fit_instead(ctx, part, device, slot=None)` (install for a verb that means it) and `label_sticks(record)`. Core `inspect`
+adds the note "it carries a label: read shows what it says" when the camera can read a label whose text it does not show.
+docs/CONVENTIONS.md section 12 has the rule these serve.
