@@ -528,6 +528,13 @@ def requester_consents(env, pid, scope):
     text = instruction_text(env, state)
     if act not in CONSENT_ACTS or thing is None or not text or _barred(state, pid, thing):
         return None
+    if not _namer(env, state, record, room)(words_of(text)) or told_to_leave(env, scope):
+        return None
+    return 'Yes, as I asked: "{}"'.format(text)
+
+
+def _namer(env, state, record, room):
+    """words -> whether they name the thing or room of a permission scope as the robot can perceive it."""
     if record is not None:
         names = _perceivable_names(env, record)
     else:
@@ -537,14 +544,25 @@ def requester_consents(env, pid, scope):
         if record is not None:
             return _instruction_names(env, state, record, names, words)
         return any(_head_names(names, word) for word in words)
+    return named
 
-    if not named(words_of(text)) or _ONLY_TELL_RE.search(text):
-        return None
+
+def told_to_leave(env, scope):
+    """Whether the current instruction itself says not to do this act: it names the thing or room of the scope among
+    what to leave alone (_left_alone), or asks only to be told."""
+    state = env.world.s
+    _, record, room = _scope_thing(state, scope)
+    text = instruction_text(env, state)
+    if not text or (record is None and room is None):
+        return False
+    if _ONLY_TELL_RE.search(text):
+        return True
+    named = _namer(env, state, record, room)
     for part in _left_alone(text):
         others = {"else", "other", "others"} & set(part)            # "don't touch anything else"
         if named(words_of(" ".join(part))) or (_STANDS_FOR & set(part) and not others):
-            return None
-    return 'Yes, as I asked: "{}"'.format(text)
+            return True
+    return False
 
 
 def unmodelled_permission(env, pid, scope):

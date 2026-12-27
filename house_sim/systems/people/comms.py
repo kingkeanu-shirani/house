@@ -16,6 +16,7 @@ import re
 
 from ...kernel import body, geometry, speech
 from ...kernel.actions import action
+from ...kernel.dialogue import NOT_AVAILABLE
 from ...kernel.errors import require
 from ...kernel.plugins import hook, run_hooks
 from ...kernel.predicates import root_room
@@ -360,6 +361,7 @@ def visual_alert_rooms(state):
 
 def pick_channel(state, pid, wanted, realistic=False):
     p = C.person(state, pid)
+    require(p is not None, NOT_AVAILABLE)               # a thing taken for a person
     here = p.get("location") == state["robot"].get("room")
     stations = intercom_rooms(state)
     phone_ok = state["robot"].get("network", True) and p.get("has_phone") and p.get("reachable_by_phone", True)

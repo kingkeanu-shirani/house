@@ -1264,6 +1264,16 @@ class TestBookedCost(Temp):
 
 
 class TestPromptingAndPrices(unittest.TestCase):
+    def test_the_prompt_says_how_every_action_works(self):
+        """The recorded runs' prompt cut 304 of 425 descriptions at 120 characters ("... with a held towel, rag, paper t...")."""
+        from house_sim.eval.gym_env import HouseTaskEnv
+        catalog = HouseTaskEnv(WET).reset(seed=0)[1]["action_catalog"]
+        agent = L.MockLLMAgent()
+        agent.reset("x", {}, catalog)
+        prompt = " ".join(agent.system_text.split())
+        cut = [a["name"] for a in catalog if " ".join(str(a["doc"] or "").split()) not in prompt]
+        self.assertEqual(cut, [])
+
     def test_an_actions_own_note_parameter_reaches_the_command(self):
         """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
         command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}

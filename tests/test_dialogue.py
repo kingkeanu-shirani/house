@@ -349,16 +349,17 @@ class HouseholdRealismTests(unittest.TestCase):
             env = task_env(text)
             result, data = ask(env, "ann", aspect="ok", act=act, about=about)
             self.assertEqual(data["said"], 'Just what I asked: "{}"'.format(text), (act, about))
-            self.assertEqual((data["granted"], data["known"], data["value"]), (False, False, None), (act, about))
+            # neither a yes nor a no: "granted": false beside these words was read as a refusal (recorded runs, 9 of 10 "No."s)
+            self.assertEqual((data["granted"], data["known"], data["value"]), (None, False, None), (act, about))
             self.assertFalse(env.world.s.get("approvals"), (act, about))
             self.assertEqual(stats(env), (0, 0, 0))
             legacy = json.loads(env.step("ask", "ann", topic="permission:{}:{}".format(act, about))["message"])
-            self.assertEqual((legacy["granted"], legacy["said"]), (False, data["said"]))
+            self.assertEqual((legacy["granted"], legacy["said"]), (None, data["said"]))
         relayed = task_env("x", extra={"requests": [{"id": "r1", "from": "ann", "relayed_by": "kim", "t": 0.0,
                                                      "channel": "in_person", "room": "lab",
                                                      "text": "Mum says put the red book on the bed"}]})
         data = ask(relayed, "ann", aspect="ok", act="wrap", about="book_1")[1]
-        self.assertEqual((data["said"], data["granted"]), (dialogue.UNKNOWN, False))        # did she ask at all?
+        self.assertEqual((data["said"], data["granted"]), (dialogue.UNKNOWN, None))         # did she ask at all?
 
     def test_a_refusal_somebody_modelled_stays_no(self):
         text = "Put the red book on the bed, please"

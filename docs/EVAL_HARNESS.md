@@ -130,9 +130,10 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   not mix, waits that end on what the robot perceives and auto standing orders, recall forms, `obs.request` and
   `obs.notices`; docs/DIALOGUE.md); the
   command format; the `done` protocol (the house goes on and is judged then, do not undo work, do not stop early); the
-  compact action catalog (`name(param:type, opt?:type, choice:a|b, n[min..max]) - doc`, docs cut to `doc_chars`, 120: a
-  doc whose sentence ends within the last quarter of the limit is cut there, so the schema sentence of `ask`, `report`,
-  `recall`, `wait` and `watch` arrives whole, else cut with "..."). About 98 KB for the full catalog. When the catalog
+  compact action catalog (`name(param:type, opt?:type, choice:a|b, n[min..max]) - doc`), every description whole. About
+  165 KB for the full catalog. `doc_chars=N` cuts the descriptions for a model with a small context: a doc whose
+  sentence ends within the last quarter of the limit is cut there, else with "...". Until December 2026 the default was
+  120, which cut 304 of 425 descriptions: runs from before are not comparable. When the catalog
   offers the camera verbs (`face`, `peek`: geometric-camera episodes; `env.action_names()` hides them in room mode) a
   camera paragraph (`llm.CAMERA_PROMPT`) explains framing, the view levels ("object", category, full description), the
   `view` dict, `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
@@ -755,9 +756,9 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
   extended `look` (CAM-ACTIONS) to survey a room (`tests/test_camera_realism.py` `SearchAgentTests`).
 * The geometric camera's tests and audits: `tests/test_camera_realism.py` (episode records, logs, replay re-scoring,
   leaderboard labels, the LLM camera paragraph, the viewer overlay), `tools/perception_audit.py --camera geometric`.
-* The system prompt with the full catalog is ~98 KB (~25k tokens; ~48 KB with `--agent-opt doc_chars=0`, names and
-  parameters only). Local servers need a context window that large (e.g. `OLLAMA_CONTEXT_LENGTH=32768`), or they
-  silently truncate the prompt.
+* The system prompt with the full catalog is ~165 KB (~98 KB with `--agent-opt doc_chars=120`, ~48 KB with
+  `doc_chars=0`, names and parameters only). Local servers need a context window that holds it (e.g.
+  `OLLAMA_CONTEXT_LENGTH=65536`, or 32768 with `doc_chars=120`), or they silently truncate the prompt.
 * A result message longer than `max_message_chars` (600) is shortened, and a text that only one command returns (a long
   leaflet from `read`) cannot be asked for in parts: 1 of 77 `read` results in the recorded runs was longer. Raise the
   option when an agent must read long texts.
