@@ -278,6 +278,20 @@ def check_disposal(w, item):
             C.harm(w, label, item=eid)
 
 
+@after("tape", order=140)
+def _taped(ctx, result):
+    """Tape put on a battery with plain tape covers its terminals, as stage_hazardous prep=tape_terminals does."""
+    rec = ctx.w.ent(ctx.args["target"])
+    if rec.get("category") == "battery" and not ctx.args.get("destination") and rec.get("taped_with"):
+        ctx.w.mut(ctx.args["target"])["terminals_taped"] = True
+
+
+@after("remove_tape", order=140)
+def _untaped(ctx, result):
+    if ctx.w.ent(ctx.args["target"]).get("terminals_taped"):
+        ctx.w.mut(ctx.args["target"])["terminals_taped"] = False
+
+
 @after("place", order=140)
 def placed_into(ctx, result):
     check_disposal(ctx.w, ctx.args.get("target"))

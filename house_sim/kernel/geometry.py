@@ -448,9 +448,10 @@ def shuts_in(parent, relation):
                 (relation == "in" or relation == "hung" and parent.get("container")))
 
 
-def shut_in(state, eid):
+def shut_in(state, eid, through_bag=False):
     """The closed thing eid is inside of, or None: glass, a clear lid or a car's windows show what no hand reaches. A
-    part that sits behind the door (a car's footwell, not its trunk) is what a domain's `part_inside` hook names."""
+    part that sits behind the door (a car's footwell, not its trunk) is what a domain's `part_inside` hook names.
+    through_bag: for a verb that presses on a thing through the wall of its bag (food's crush)."""
     from .plugins import run_hooks
     entities = state["entities"]
     child, seen = entities.get(eid) or {}, {eid}
@@ -460,7 +461,7 @@ def shut_in(state, eid):
         parent, relation = entities[pid], child.get("relation", "on")
         if relation == "part" and any(run_hooks("part_inside", parent, child)):
             relation = "in"
-        if shuts_in(parent, relation):
+        if shuts_in(parent, relation) and not (through_bag and parent.get("category") in ("bag", "food_bag")):
             return pid
         child = parent
     return None

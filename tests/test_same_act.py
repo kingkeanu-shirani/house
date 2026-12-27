@@ -18,7 +18,7 @@ load_domains()
 ROOT = Path(__file__).resolve().parent.parent
 BINS, ASH, MATS = "T-0ccc3cf843ba50-01", "T-3c0e5bb4fb4063-01", "T-0b4f248ae32c87-01"
 EGGS, SOIL, SORTING = "T-3b0290e7f718c7-01", "T-7b4f140db3b230-01", "T-442191e0145b6b-01"
-GRILL, DRYER = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01"
+GRILL, DRYER, HAZARDS = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01", "X-404f39e74f6d5f-01"
 
 
 def spec_of(catalog_id, domain, kind="examples"):
@@ -307,6 +307,19 @@ class OtherCommandTests(unittest.TestCase):
             self.assertEqual(film < 0.3, fresh, (how, film))
             if fresh:
                 self.assertAlmostEqual(film, 0.7 * 0.3 * 0.3, places=2)
+
+    def test_batteries_taped_and_placed_are_staged_and_bare_ones_are_not(self):
+        spec = spec_of(HAZARDS, "safety")
+
+        def staged(tape):
+            def other(env, target, destination, args):
+                if args.get("prep") == "tape_terminals" and tape:
+                    roll = next(h for h in env.world.held_items() if h != target)
+                    ok(self, type(env).step(env, "tape", target, tool=roll))
+                return {"action": "place", "target": target, "destination": destination}
+            return other
+        self.assertTrue(instead(spec, "stage_hazardous", staged(True)))
+        self.assertFalse(instead(spec, "stage_hazardous", staged(False)))
 
     def test_fastening_a_screw_says_what_turns_it(self):
         m = Mini()

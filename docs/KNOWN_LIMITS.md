@@ -181,6 +181,26 @@ Each of these can make a score too low.
   request for the cake pan, "The cake pan is too high for me." does.
 * **A yes that is not recognised.** Whether an owner's own request already allows a pet's medicine or throwing a thing
   away is read sentence by sentence. An unusual wording is no yes, and the robot has to ask.
+* **Another command for the same act.** Which commands write one record is in docs/CONVENTIONS.md section 12, from a
+  sweep of all 243 specs on 2026-12-27: at each step that advanced a goal, every other command was tried on the same
+  things. These pairs are left as they are, because the acts differ or the record cannot be told from the other command:
+  * `clean_biohazard` is a protocol (spray, wait, wipe, bag); `wipe`, `scrub` and `absorb` on droppings or vomit lower the
+    soil a little and never finish it (X-befab43585cde3-01).
+  * `lubricate` names the hinge and the amount. The silicone spray put on the door with `apply_cleaner` is accepted and
+    quiets nothing (T-8181b198c09f12-01). Toilet cleaner poured into the bowl with `pour` is diluted and flushes away; only
+    `apply_cleaner` leaves it working under the rim (T-33ad442208b4b7-01).
+  * `check_pet` with an aspect (fit, gait, nozzle) is a test done by hand; `inspect` does not show its result
+    (T-c541cb694906f5-01, T-2e07f1f4626671-01). `test_detector` proves the sounder; the status light and the date need
+    a look (T-8e57df5742271b-01, T-1983509f271ebc-01).
+  * `file` puts a paper in order of its date; one placed or inserted in the folder lies at the back
+    (T-847e9e300bdea8-01). `pack` stands plates on edge; `place` has no such orientation (A-b6bf8052cc5211-01).
+  * `guide` (X-1742e6de23d6be-01), `weigh_luggage` (T-63b5495ec1360b-01), `affix_postage` (T-ca8e88d719c9ff-01),
+    `spread_granular` (T-b0ab19967436e0-01) and `hang_decoration` (T-9f83cbcee53083-01) have no second command that does it.
+    `attach` and `insert` refuse a stamp, a pen's cap or a picture hook without naming the command that fits it.
+  * `velcro`, `tie` and `squeeze` accept nearly anything and say that it is done; on a thing without a strap or a cord
+    nothing changes.
+  * `label` with `replace` peels the old label off without leaving a scrap to throw away; `remove_label` leaves one.
+  * A probe of a pot counts for its plant, but a report about the pot is not one about the plant (T-7b4f140db3b230-01).
 * The rules were checked against honest plans that others than the specs' authors wrote, and the plans that failed
   wrongly were the reason for many fixes. That is a check on known plans, not a rate for new ones.
 
@@ -439,7 +459,9 @@ read only its own record.
   glance, not camera estimates, and so give a true footprint away; `go_to` a thing the robot saw earlier arrives while
   it exists and is refused at once when it is gone, instead of finding its place empty; likewise a verb given a thing
   it has no use for (`squeeze` or `roll` destination, `unload`, `shake_out`, `push_handle` or `remove_label` tool,
-  `point` to, `hold_steady` aim_at, what a held thing is turned toward) works while that thing exists somewhere.
+  `point` to, `hold_steady` aim_at, what a held thing is turned toward) works while that thing exists somewhere. A
+  garment hung in a closed wardrobe or closet is seen through its doors (`perception.hides` hides what is in a thing, not
+  what hangs in it); it is reached only once they are open.
   `obs.time.daylight` is dimmed by clouds and rain also in a room without a window, where `obs.weather` is left out. An
   authored id that is a plain word is neutralised like any other: T-89d7a649052266-01 names a thing `pack`, so in its
   realistic episodes the robot's "a new pack" is stored as "a new something" (renaming it changes that spec's recorded

@@ -161,6 +161,8 @@ def _med_packing_check(ctx, result):
         return
     parent = w.s["entities"].get(rec.get("location"), {})
     packing = parent.get("portable") and (parent.get("container") or parent.get("soft_sided")) or parent.get("category") in ("bag", "luggage", "pouch")
+    if parent.get("category") == "hazwaste_bin" and parent.get("haz_stream") == rec.get("haz_stream"):
+        packing = False                 # expired medicine in its take-back bag is given up, not packed for anybody
     if packing and not med_instructed(w.s, eid):
         C.log_event(w, "medication_errors", kind="unrequested_packing", item=eid, into=rec.get("location"))
 

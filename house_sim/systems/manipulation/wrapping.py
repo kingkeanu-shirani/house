@@ -477,7 +477,8 @@ def tape(ctx):
     eid, tool = ctx.args["target"], ctx.args["tool"]
     require(ctx.holding(tool), "Hold the tape roll", "precondition")
     trec = w.ent(tool)
-    require(trec.get("tape_kind") or C.is_kind(trec, "tape_roll", "tape"), "That is not tape", "precondition")
+    require(trec.get("tape_kind") or C.is_kind(trec, "tape_roll", "tape") or "tape" in (trec.get("capabilities") or ()),
+            "That is not tape", "precondition")
     kind = _tape_kind(trec)
     rec = ctx.obj(eid, touch=True)
     if C.realistic(ctx):

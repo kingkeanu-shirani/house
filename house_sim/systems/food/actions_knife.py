@@ -1022,7 +1022,7 @@ def juice(ctx):
 def crush(ctx):
     w = ctx.w
     fid = ctx.args["target"]
-    rec = C.food_target(ctx, fid)
+    rec = C.food_target(ctx, fid, through_bag=True)
     f = rec["food"]
     tool_id = ctx.args.get("tool")
     if tool_id and ctx.holding(tool_id) and "crush" not in (w.ent(tool_id).get("capabilities") or []):
