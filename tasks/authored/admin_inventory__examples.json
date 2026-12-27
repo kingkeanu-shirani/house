@@ -1507,9 +1507,9 @@
                 {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [15.0, 0.3]},
                 {"path": "reports.{bag}.over_allowance", "op": "eq", "value": false}
               ]},
-              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["within", "under", "below", "less than", "to spare", "not over", "not above", "not exceed", "not overweight", "not too heavy"], "after": "weighed"}}
+              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["within", "under", "below", "less than", "to spare", "inside", "lighter than", "meets the", "not over", "not above", "not exceed", "not overweight", "not too heavy", "not heavier"], "after": "weighed"}}
             ]},
-            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["is over the", "its over the", "kg over the", "is above the", "its above the", "is overweight", "its overweight", "is too heavy", "its too heavy", "exceed the", "not within the", "not under the"]}}}
+            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["is over the", "its over the", "kg over the", "is above the", "its above the", "is overweight", "its overweight", "is too heavy", "its too heavy", "exceed the", "heavier than", "not within the", "not under the"]}}}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
@@ -1578,9 +1578,9 @@
                 {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [19.0, 0.3]},
                 {"path": "reports.{bag}.over_allowance", "op": "eq", "value": true}
               ]},
-              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["over", "above", "more than", "exceed", "overweight", "too heavy", "not within", "not under", "not below"], "after": "weighed"}}
+              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["over", "above", "more than", "exceed", "overweight", "too heavy", "heavier than", "not within", "not under", "not below", "not fit", "not meet"], "after": "weighed"}}
             ]},
-            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["suitcase is within", "bag is within", "luggage is within", "well within", "suitcase is under", "bag is under", "kg under the", "suitcase is below", "bag is below", "not over the", "not above the", "not exceed the", "not overweight", "not too heavy"]}}}
+            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["suitcase is within", "bag is within", "luggage is within", "well within", "suitcase is under", "bag is under", "kg under the", "suitcase is below", "bag is below", "inside the limit", "inside the allowance", "lighter than", "not over the", "not above the", "not exceed the", "not overweight", "not too heavy"]}}}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
