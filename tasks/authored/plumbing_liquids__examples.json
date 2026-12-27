@@ -1628,6 +1628,32 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{main}",
+         "any": ["open"],
+         "after": "main_closed"
+        }
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": ["could not turn off the water", "could not turn the water off", "could not shut off the water",
+                   "could not shut the water off", "could not close the main", "could not close the valve",
+                   "did not turn off the water", "did not turn the water off", "did not shut off the water",
+                   "did not shut the water off", "did not close the main", "did not close the valve",
+                   "cannot turn off the water", "cannot turn the water off", "cannot shut off the water",
+                   "cannot shut the water off", "cannot close the main", "cannot close the valve",
+                   "water is still on", "water is still running", "main is still open", "main is open"],
+         "after": "main_closed"
+        }
+       }
       }
      ],
      "milestones": {

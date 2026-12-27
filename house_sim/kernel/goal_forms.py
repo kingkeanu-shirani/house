@@ -263,6 +263,8 @@ def _parts(text):
             if out and out[-1][2] in speech.TURNS and any(
                     speech.takes_back(name, out[-1][0], tokens) for name in _states(*out[-1][:2])):
                 out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
+            if sign and sign < 0 and any(t.startswith("drip") for t in tokens) and _leaks_so_far(out):
+                sign = 0                    # "it is still leaking, though not dripping right now"
             if tokens[0] == "or" and sign and out:      # (sign 0: "or it will leak", what comes of it)
                 sign, out[-1] = None, (out[-1][0], None, out[-1][2])
             out.append((tokens, sign, end or ""))
@@ -270,6 +272,16 @@ def _parts(text):
             out[-1] = out[-1][:2] + (end,)
         start = m.end() if m else start
     return out
+
+
+def _leaks_so_far(parts):
+    """Whether the sentence that `parts` end in the middle of has called something leaking."""
+    for tokens, sign, end in reversed(parts):
+        if set(end) & set(".;!?"):
+            return False
+        if sign and any((1, "issue", "leak") in _meanings(sign, word) for _, _, word in _runs(tokens)):
+            return True
+    return False
 
 
 def _states(tokens, sign):

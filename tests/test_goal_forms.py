@@ -171,6 +171,13 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="The hall smoke alarm is broken. The kitchen smoke alarm is fine.", to="ann")
         self.assertEqual([told(env, about=a, any=["broken"]) for a in ("alarm_1", "alarm_2")], [True, False])
 
+    def test_no_drip_now_denies_no_leak(self):
+        for detail, denied in (("Pipe: fresh and active, so it is still leaking, though not dripping right now.", False),
+                               ("The pipe is not dripping.", True), ("It leaked. I tightened it. It is not dripping now.", True)):
+            env = env_for()
+            do(env, "report", kind="finding", subject="pipe_1", issue="old stain", detail=detail, to="ann")
+            self.assertEqual(told(env, any=["dry", "not leak"]), denied, detail)
+
     def test_an_alarm_named_after_its_gas(self):
         alarm = {"alarm_1": {"type": "generic_item", "label": "CO alarm", "location": "lab", "pos": [8, 6], "mounted": True,
                              "size_m": [0.1, 0.1, 0.05]}}
