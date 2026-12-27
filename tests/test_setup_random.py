@@ -869,8 +869,8 @@ class DiskCacheTests(unittest.TestCase):
                 self.assertEqual(json.load(handle)["fingerprint"], disk_cache.fingerprint())
 
     def test_residents_in_another_key_order_are_another_house(self):
-        """The compiled specs hold a resident's record with its keys sorted, the authored ones in the author's order, and
-        a house keeps the order it was given: neither may be read back for the other (CacheError)."""
+        """The compiled specs hold a resident's record with its keys sorted, the authored ones in the author's order,
+        and a house keeps the order it was given: neither may be read back for the other (CacheError)."""
         ada = {"id": "ada", "role": "adult", "label": "Ada", "age": 40}
         for record in (ada, dict(sorted(ada.items()))):
             args = dict(self.ARGS, residents=[record])

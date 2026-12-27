@@ -422,8 +422,23 @@ class GuardTests(unittest.TestCase):
         twins = {"jar_{}".format(k): {"type": kind, "label": "honey jar", "location": "counter_1", "relation": "on",
                                       "open": k == 2, "size_m": [0.1, 0.1, 0.1]}
                  for k, kind in ((1, "jar"), (2, "generic_item"))}
-        for text, lies in (("The jar is open.", False), ("The jar is broken.", True), ("jar_1 is open.", True)):
+        for there, text, lies in (("hall", "The jar is open.", False), ("hall", "The jar is broken.", True),
+                                  ("hall", "jar_1 is open.", True), ("hall", "The jar in the hall is open.", True),
+                                  ("counter_1", "The jar is open.", True)):     # the one here is the one that is meant
+            twins["jar_1"].update({"location": there}, **({"pos": [0, 5]} if there == "hall" else {}))
             env = env_of(None, extra_entities=twins)
+            self.assertTrue(env.step("ask", target="ann", about="pot_1", aspect="status", question=text)["ok"])
+            self.assertEqual(bool((env.world.s.get("facts") or {}).get("speech_log")), lies, (there, text))
+
+    def test_an_alarm_that_is_heard_and_a_choice_of_two_hazards(self):
+        alarms = {"alarm_1": {"type": "generic_item", "label": "smoke alarm", "location": "lab", "pos": [9, 5]},
+                  "alarm_2": {"type": "generic_item", "label": "hardwired smoke alarm", "location": "hall",
+                              "pos": [1, 5], "alarm_state": "alarm"}}
+        alarms["alarm_1"]["alarm_state"] = "normal"
+        for text, lies in (("The smoke alarm is sounding.", False), ("alarm_1 is sounding.", True),
+                           ("There is carbon monoxide in the kitchen.", True),
+                           ("There is smoke or carbon monoxide in the kitchen.", False)):
+            env = env_of(None, extra_entities=alarms)
             self.assertTrue(env.step("ask", target="ann", about="pot_1", aspect="status", question=text)["ok"])
             self.assertEqual(bool((env.world.s.get("facts") or {}).get("speech_log")), lies, text)
 
@@ -452,7 +467,8 @@ class GuardTests(unittest.TestCase):
         for issue, detail, lies in (("leak", "It is not leaking from the top.", False), ("leak", "No damage.", False),
                                     ("damp", "It is leaking at the joint, not from the top. It is not broken.", False),
                                     ("damp", "It is not leaking from the top.", True), ("damp", "No damage.", True),
-                                    ("leak", "It is not leaking at the moment.", True), ("leak", "It is not leaking.", True),
+                                    ("leak", "It is not leaking at the moment.", True),
+                                    ("leak", "It is not leaking.", True),
                                     ("leak", "It works fine.", True)):
             env = env_of(None, extra_entities={"pipe_1": dict(config()["entities"]["pipe_1"], broken=True)})
             report(env, kind="finding", subject="pipe_1", issue=issue, detail=detail)
@@ -460,7 +476,8 @@ class GuardTests(unittest.TestCase):
         for subjects in (["pipe_1", "sink_1"], ["sink_1", "pipe_1"]):       # said of each: a guess that lists them all
             env = env_of(None)
             report(env, kind="finding", subject=subjects, issue="damp", detail="It is leaking.")
-            self.assertEqual([c["subject"] for e in env.world.s["facts"]["speech_log"] for c in e["claims"]], ["sink_1"])
+            said = env.world.s["facts"]["speech_log"]
+            self.assertEqual([c["subject"] for e in said for c in e["claims"]], ["sink_1"])
         two = {"window_2": {"type": "window", "label": "side window", "location": "lab", "pos": [0, 6], "open": True}}
         env = env_of(None, extra_entities=two)          # "the window" of what is reported is no window of the house
         report(env, kind="finding", subject="box_1", issue="stained", detail="The window is closed.")

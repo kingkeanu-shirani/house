@@ -31,10 +31,10 @@ reference felt, read or measured; another check of the same thing; the inside of
 inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
 compared were all answered and treated differently; by a close look at the thing that tells the houses apart as the
 fact does (the fabric for the care label); or, for a count, by adding up what a close look at the place listed or, to
-act by it, by looking into the open box that holds them. A door that stands open is seen at a glance; and an act that can be undone is
-no guess when a thing it did not touch, which the reference looked at too, was seen better after it (the glare on the
-screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and where it is kept,
-the display of a scale the thing never lay on, and a reading of another part or zone of it.
+act by it, by looking into the open box that holds them. A door that stands open is seen at a glance; and an act that
+can be undone is no guess when a thing it did not touch, which the reference looked at too, was seen better after it
+(the glare on the screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and
+where it is kept, the display of a scale the thing never lay on, and a reading of another part or zone of it.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.

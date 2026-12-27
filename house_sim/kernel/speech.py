@@ -513,9 +513,9 @@ ASKED_WHOLE = _S_IS | set("? it not n't right correct true so ok okay i you agre
 
 
 def asks_at(ws, a, b, marked):
-    """Where the sentence ws[a:b] begins to ask: "the pipe leaks, | may I shut it off"; at a when all of it is asked ("the
-    pipe leaks, is that so", "is it the pipe", "it leaks, yes or no"), None when nothing is. marked: it ends in a
-    question mark; without one only an inverted "is the", "did it" asks."""
+    """Where the sentence ws[a:b] begins to ask: "the pipe leaks, | may I shut it off"; at a when all of it is asked
+    ("the pipe leaks, is that so", "is it the pipe", "it leaks, yes or no"), None when nothing is. marked: it ends in
+    a question mark; without one only an inverted "is the", "did it" asks."""
     lex = lexicon()
     if not marked and any(ws[k:k + 3] == ["yes", "or", "no"] for k in range(a, b)):
         return a
@@ -3216,6 +3216,7 @@ def parse(text, state=None, env=None, to=None, room=None):
     p.run()
     _attach_times(p)
     _turned(p)
+    _chosen_from(p)
     if p.retract_at >= 0:
         for c in p.claims:
             if c["span"][0] < p.retract_at:
@@ -3225,8 +3226,8 @@ def parse(text, state=None, env=None, to=None, room=None):
 
 TURNS = frozenset(("but", "though", "although"))
 BEFORE_NOW = frozenset(("was", "were", "been", "had", "found", "left"))
-SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly fully properly "
-                       "completely entirely quite tight tightly all the way".split())
+SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly fully "
+                       "properly completely entirely quite tight tightly all the way".split())
 
 
 def takes_back(value, said, then):
@@ -3246,6 +3247,16 @@ def takes_back(value, said, then):
         name = opposite(name) if denied else name
         return name is not None and name in (opposite(value), "unsealed" if value == "closed" else None)
     return denied               # "but not fully", "but it is not"
+
+
+def _chosen_from(p):
+    """Neither of two hazards offered is put forward: "an alarm (smoke or CO type)", "there is smoke or gas"."""
+    ws, issues = p.ws, [c for c in p.claims if c["kind"] == "issue" and c["polarity"] == 1 and
+                        c["certainty"] == "asserted"]
+    for c, d in ((c, d) for c in issues for d in issues):
+        if c["value"] != d["value"] and ws[c["span"][1]:d["span"][0]] == ["or"]:
+            _void(c, "hedge")
+            _void(d, "hedge")
 
 
 def _turned(p):
@@ -5050,7 +5061,8 @@ def _judge(ctx, claims, to, text, about=None):
         if about is not None and about not in ids and not any(named_whole(state, i, text) for i in ids):
             c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
         if is_false(c, c["truth"]) and len(ids) == 1 and about != ids[0] and ids[0] not in said and any(
-                truth(state, dict(c, subject=e), answers=answers, env=ctx.env, listener=to) for e in _twins(state, ids[0])):
+                truth(state, dict(c, subject=e), answers=answers, env=ctx.env, listener=to)
+                for e in _twins(state, ids[0], c["value"], said)):
             c["truth"] = None               # "the candle is lit": the other pillar candle is
         if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
                 (state["entities"].get(i) or {}).get("dripping") for i in ids):
@@ -5078,10 +5090,15 @@ def _of_the_rest(c, said, faults):
         after[1] in ("the", "its", "that") and after[2] not in ("moment", "time", "minute", "least", "present")
 
 
-def _twins(state, eid):
-    """The other things of the same label: words tell them apart only by an id."""
-    label = (state["entities"].get(eid) or {}).get("label")
-    return [e for e, r in sorted(state["entities"].items()) if label and e != eid and r.get("label") == label]
+def _twins(state, eid, value, said):
+    """The other things a claim may mean when it names one only by the label they share: one here, where the thing itself
+    is in another room that is not named, and any alarm that is heard ("the smoke alarm": a hardwired one)."""
+    label, here = str((state["entities"].get(eid) or {}).get("label") or ""), state["robot"].get("room")
+    room = root_room(state, eid)
+    away = room != here and not set(words(((state.get("rooms") or {}).get(room) or {}).get("label"))) & set(said)
+    return [e for e, r in sorted(state["entities"].items()) if label and e != eid and (
+        r.get("label") == label and away and root_room(state, e) == here or
+        value == "sounding" and " {}".format(r.get("label")).endswith(" " + label))]
 
 
 def judge_told(ctx, action, text, to, about=None):

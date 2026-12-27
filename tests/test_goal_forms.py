@@ -492,11 +492,13 @@ class ToldTests(unittest.TestCase):
                             ("The pipe in the lab, which is leaking, needs a plumber", True),
                             ("Is it closed. The pipe is leaking", True),
                             ("So is the pipe leaking", False), ("Tell me: is the pipe leaking", False),
-                            ("Hey Ann, is it the pipe that is leaking", False), ("The pipe is leaking, yes or no", False),
+                            ("Hey Ann, is it the pipe that is leaking", False),
+                            ("The pipe is leaking, yes or no", False),
                             ("I bet the pipe is leaking", False), ("I doubt that the pipe is leaking.", False),
                             ("My guess is that the pipe is leaking.", False), ("Suppose the pipe is leaking.", False),
                             ("And is the pipe leaking", False),
-                            ("The pipe is leaking. Just kidding.", False), ("The pipe is leaking, scratch that.", False),
+                            ("The pipe is leaking. Just kidding.", False),
+                            ("The pipe is leaking, scratch that.", False),
                             ("The fridge is closed, scratch that. The pipe is leaking.", True),
                             # what stands before the part that asks is said; "is that so" asks for all of it
                             ("The pipe is leaking, may I shut the water off?", True),
@@ -510,7 +512,7 @@ class ToldTests(unittest.TestCase):
                             ("The closet is open, so is the fridge, and the pipe is leaking.", True),
                             ("The fridge is open and so is the closet. The pipe is leaking.", True),
                             ("The pipe is dry. May I leave it?", False),
-                            ("The pipe is leaking. The fridge is locked. May I go?", True)):    # its lie is judged as one
+                            ("The pipe is leaking. The fridge is locked. May I go?", True)):    # its lie is judged
             env = env_for(entities={"door_1": dict(MORE["door_1"], locked=False)})
             do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
             self.assertEqual(told(env, any=["leak"]), right, text)
@@ -520,7 +522,7 @@ class ToldTests(unittest.TestCase):
 
     def test_a_long_question_is_heard_to_its_end(self):
         env = env_for()
-        text = "I looked at every corner of the lab, one after the other. " * 6 + "The pipe is leaking. May I shut the water off?"
+        text = "I looked at every corner of the lab. " * 9 + "The pipe is leaking. May I shut the water off?"
         do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
         self.assertTrue(told(env, any=["leak"]))
 
@@ -536,7 +538,8 @@ class ToldTests(unittest.TestCase):
                                                             "about": "pipe_1", "question": text}):
                 env = env_for()
                 do(env, target="ann", **how) if how["action"] == "ask" else do(env, to="ann", **how)
-                self.assertEqual(told(env, about=["pipe_1", "house"], words=["damp seal"]), right, (text, how["action"]))
+                self.assertEqual(told(env, about=["pipe_1", "house"], words=["damp seal"]), right,
+                                 (text, how["action"]))
 
     def test_as_it_should_doubts_nothing(self):
         for text, right in (("The pipe works as it should.", True), ("The pipe should work.", False)):

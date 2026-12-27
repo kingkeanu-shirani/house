@@ -31,8 +31,8 @@ STREAMS = ("trash", "recycling", "compost", "yard_waste", "film", "hazardous", "
 HEALTHY = reports.DENIAL_STATES + ("clean", "working")
 HEDGES = frozenset(("maybe", "might", "may", "perhaps", "possibly", "probably", "could", "if", "unless", "will",
                     "would", "whether", "know", "sure", "unknown", "unsure", "unclear", "uncertain", "should", "until",
-                    "till", "once", "think", "guess", "suppose", "believe", "assume", "suspect", "reckon", "likely", "bet", "doubt",
-                    "presumably", "apparently", "supposedly"))
+                    "till", "once", "think", "guess", "suppose", "believe", "assume", "suspect", "reckon", "likely",
+                    "bet", "doubt", "presumably", "apparently", "supposedly"))
 # a clause that opens with one of these asks for something, it does not say how the thing is ("keep it closed")
 REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "stay", "check", "can", "could"))
 SUBJECTS = frozenset("i we you it he she they there this that".split())     # after "is", "did", ...: a question
@@ -283,8 +283,8 @@ def _sign(tokens):
     rest = [t for k, t in enumerate(tokens) if k not in used]
     other = rest[rest.index("or"):] if "or" in rest else ()
     later = tokens[0] in ("when", "after") and (len(tokens) < 3 or {"is", "are", "its"} & set(tokens[1:4]))
-    wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we") or
-            rest[k] == "should" and rest[max(0, k - 2):k] in (["as", "it"], ["as", "they"])}
+    wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we")
+            or rest[k] == "should" and rest[max(0, k - 2):k] in (["as", "it"], ["as", "they"])}
     if {t for k, t in enumerate(rest) if k not in wont} & HEDGES or _asks(tokens) or later or \
             set(other) & set(reports.NO_CLAIM_WORDS):
         return 0
@@ -630,7 +630,8 @@ def clauses_about(state, text, about, of=None, phrases=()):
         asking = asking and not set(last) & set(".;!")
         tokens, joined, last = whole, last in (",", "and") and not row, end
         somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
-        worded = {k for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p for k in range(i, i + len(p))}
+        worded = {k for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p
+                  for k in range(i, i + len(p))}
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
                 _is_name(tokens, i, i + n, somebody) and not (i in worded and i + n - 1 in worded and not any(
