@@ -37,7 +37,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
-from ...kernel.plugins import SYSTEMS, after, hook
+from ...kernel.plugins import SYSTEMS, after, before, hook
 from ..core import add_soil, clear_contents_from, mark_contents_from
 from . import common as C
 
@@ -661,11 +661,7 @@ def refill_reservoir(ctx):
     elif fresh:
         clear_contents_from(w, target_id)     # an empty tank filled at the tap holds tap water only
     if fresh and add > RINSE_MIN_L:
-        m["water_age_h"] = 0.0
-        cont = dict(m.get("contamination") or {})
-        cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
-        m["contamination"] = cont
-        m.pop("_bacteria_lag_s", None)
+        _rinsed(m)
     elif not fresh:
         C.log(w, "topped_up_old_water", target=target_id, age_h=trec.get("water_age_h"))
     if overflow > 0.01:
@@ -738,6 +734,40 @@ def empty_reservoir(ctx):
         ctx.grant(tid, "inspect", ["liquid_l"])
         return "Emptied {} (about {:.2f} L poured out)".format(tid, round(liters * 4.0) / 4.0) if liters > 0.01 else "Emptied {} (nothing came out)".format(tid)
     return "Poured {:.2f} L out of {}".format(liters, tid)
+
+
+def _rinsed(m):
+    """The old water has run out of an (almost) empty tank, or fresh water into it: most of the film goes with it."""
+    m["water_age_h"] = 0.0
+    cont = dict(m.get("contamination") or {})
+    cont["bacteria"] = C.rnd(C.num(cont.get("bacteria")) * 0.3, 3)
+    m["contamination"] = cont
+    m.pop("_bacteria_lag_s", None)
+
+
+def _tank_levels(ctx):
+    entities = ctx.w.s["entities"]
+    named = [ctx.args.get(key) for key in ("target", "destination", "source")]
+    ctx.data["tanks"] = {e: (C.num(entities[e].get("liquid_l")), entities[e].get("contamination")) for e in named
+                         if isinstance(e, str) and e in entities and C.is_kind(entities[e], "humidifier_tank", "dehumidifier_bucket")}
+
+
+def _tank_changed(ctx, result):
+    """A tank emptied or filled with the plain liquid verbs is as fresh as after empty_reservoir and refill_reservoir."""
+    for tid, (had, film) in ctx.data["tanks"].items():
+        rec = ctx.w.ent(tid)
+        now = C.num(rec.get("liquid_l"))
+        if rec.get("contamination") != film or (had > RINSE_MIN_L) == (now > RINSE_MIN_L):
+            continue                    # one of these verbs did it through another, or it was neither emptied nor filled
+        m = ctx.w.mut(tid)
+        _rinsed(m)
+        if had > now:
+            m.pop("mineral_ppm", None)
+
+
+for _verb in ("pour", "empty", "fill", "refill", "transfer", "empty_into"):
+    before(_verb, order=60)(_tank_levels)
+    after(_verb, order=60)(_tank_changed)
 
 
 @after("open", order=61)

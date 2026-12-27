@@ -654,8 +654,10 @@ def rack_placed(ctx, result):
         if not rec.get("blocks_path"):
             ctx.w.mut(target)["blocks_path"] = True
         _update_rack_egress(ctx.w, target)
-    dest = ctx.w.ent(ctx.args.get("target")).get("location")
+    item = ctx.w.ent(ctx.args.get("target"))
+    dest = item.get("location")
     if dest in ctx.w.s["entities"] and ctx.w.ent(dest).get("drying_rack"):
+        _set_out(ctx.w, ctx.args["target"], item, dest)
         V.refresh_rack_view(ctx.w, dest)          # something laid or hung on a rack with plain place
     umbrella = ctx.args.get("target")
     urec = ctx.w.ent(umbrella)
@@ -663,6 +665,23 @@ def rack_placed(ctx, result):
         blocking = check_egress(ctx.w, umbrella)
         if blocking != bool(urec.get("blocks_egress")):
             ctx.w.mut(umbrella)["blocks_egress"] = blocking
+
+
+def _set_out(w, eid, rec, rack):
+    """Laid on a set-up rack's mesh or hung on its bars with plain place, a spread-out textile dries as hang_dry sets it
+    out; one put there folded is a pile."""
+    rrec = w.ent(rack)
+    if not M.is_textile(rec) or rec.get("folded") or not rrec.get("open") or rrec.get("tipped"):
+        return
+    lying = [c for c in w.children(rack) if c != eid and w.ent(c).get("drying_mode") == "flat"]
+    if rec.get("relation") == "hung":
+        mode = "hanger" if rec.get("on_hanger") else "hung"
+    elif len(lying) < int(rrec.get("flat_slots", 0)):
+        mode = "flat"
+    else:
+        return
+    m = w.mut(eid)
+    m["drying_mode"], m["_dried_on"] = mode, rack
 
 
 def rack_tip_check(w, rack):
@@ -746,6 +765,7 @@ def hang_dry(ctx):
     if drec.get("drying_rack"):
         require(drec.get("open"), "Unfold and lock the drying rack first (open it)")
         require(not drec.get("tipped"), "The rack has tipped over; set it up again")
+    require(not geometry.shuts_in(drec, "hung"), "Open it first")
     children = [c for c in w.children(dest)]
     hung = [c for c in children if w.ent(c).get("relation") == "hung"]
     flat = [c for c in children if w.ent(c).get("drying_mode") == "flat"]

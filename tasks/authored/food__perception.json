@@ -1987,13 +1987,22 @@
      ]
     }
    ],
-   "notes": "Geometric camera, realistic perception: eggs inside a closed carton are not visible; with the carton open the robot must look into it from close by (its head camera above the rim, or the wrist camera) -- camera_log.looked_in records the look -- and inspect counts the eggs the cameras see in it (whole_items, counted by eye: exact up to 12). From across the kitchen a 4.5 cm egg low in a carton on a fridge shelf covers too few pixels and sits behind the rim (the camera wrong plan). Food's report hook grades count against the number of whole food items in the container; the reported number must also appear in what the robot observed. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The number may be given of the eggs in the carton, in the fridge, or of the eggs alone. Precision guard: the contradiction guard: every count in the carton must be the right one (a count has no truth table and its scope is the claim). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every likely number of eggs (5, 7, 10, a dozen) sent as counts in the carton).",
+   "notes": "Geometric camera, realistic perception: eggs inside a closed carton are not visible; with the carton open the robot must look into it from close by (its head camera above the rim, or the wrist camera) -- camera_log.looked_in records the look -- and inspect counts the eggs the cameras see in it (whole_items, counted by eye: exact up to 12). From across the kitchen a 4.5 cm egg low in a carton on a fridge shelf covers too few pixels and sits behind the rim (the camera wrong plan). Food's report hook grades count against the number of whole food items in the container; the reported number must also appear in what the robot observed. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count): an inspection of the carton, a count or a peek into it. An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The number may be given of the eggs in the carton, in the fridge, or of the eggs alone. Precision guard: the contradiction guard: every count in the carton must be the right one (a count has no truth table and its scope is the claim). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every likely number of eggs (5, 7, 10, a dozen) sent as counts in the carton).",
    "camera": "geometric",
    "milestones": {
     "carton_seen": {
-     "path": "facts.inspected.{carton}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{carton}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "camera_log.looked_in.{carton}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    }
   }

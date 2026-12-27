@@ -21,8 +21,8 @@ def pour_ml(rec, grams):
     return float(grams) / M.density(rec)
 
 
-def food_target(ctx, eid, touch=True, grasp=False):
-    rec = ctx.obj(eid, touch=touch, grasp=grasp)
+def food_target(ctx, eid, touch=True, grasp=False, through_bag=False):
+    rec = ctx.obj(eid, touch=touch, grasp=grasp, through_bag=through_bag)
     require(M.food(rec) is not None, "That is not food", "argument")
     require(M.qty(rec) > 0, "There is none left", "precondition")
     return rec

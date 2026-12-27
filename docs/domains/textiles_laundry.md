@@ -947,7 +947,7 @@ The goal fields this domain's verbs and hooks write as a record of what they did
 | `bed_state` | `refresh_bed` (textiles verbs and the core place / pick_up hooks) | `bedding.bed_summary` of the bed now (layers, order, fitted corners, wrinkle, offsets, pillows and cases, things in the bedding) |
 | `paired_with` | `pair` (set, split clears) | the partner while one of the pair is still attached to the other, else None |
 | `spread_on` | `unfold`, `dress_bed`, the bed helpers (set), pick_up and strip (cleared) | the surface while the textile still lies on it, else None |
-| `drying_mode` | `hang_dry`, `hang_on_hanger` (set), core pick_up (cleared) | the set-up while the textile is still on the drying fixture it was set out on (`_dried_on`), else None |
+| `drying_mode` | `hang_dry`, `hang_on_hanger`, core place on a set-up rack unless folded (set), core pick_up (cleared) | the set-up while the textile is still on the drying fixture it was set out on (`_dried_on`), else None |
 | `on_hanger` | `hang_on_hanger` (set), `take_off_hanger` (cleared) | the hanger while it is still attached to the garment, else None |
 | `holding_garment` | `hang_on_hanger` on the hanger (set), `take_off_hanger` (cleared) | the garment while the hanger is still attached to it, else None |
 

@@ -667,9 +667,10 @@ All systems iterate sorted ids from cached static indexes and use only `tick.rng
   grate blockage/flow, storm damage, sprinkler faults while the zone runs, branch `hazards`
   (touching_power_line, hanging_overhead, blocks_walkway, blocks_door, too_heavy_to_lift).
 * `inspect <fire_pit>` (`outdoor_plants.patio`): surface temperature only; with a held fire poker or
-  probe thermometer and `where=closely` it reveals `ash_bed_core_c` (`facts.ash_probed`).
+  probe thermometer and `where=closely` it reveals `ash_bed_core_c`; `rake` stirs the same ash bed and answers `glowing_embers` and
+  `ash_bed_feel` (both write `facts.ash_probed`).
 * `check_moisture`: finger to 5 cm, moisture meter to 20 cm; returns meter 1-10 and feel; with the
-  species identified it adds advice.
+  species identified it adds advice. A probe of a pot is a probe of the one plant in it (`facts.moisture_checks`).
 * `ask <person> topic=plants:care:<plant|species>` (watering/light knowledge) and
   `plants:keep:<plant>` (does the owner want this plant or volunteer?). First ask counts as a necessary
   question, repeats as unnecessary; answers land in `facts[topic]`.

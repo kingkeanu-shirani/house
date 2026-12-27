@@ -284,6 +284,9 @@ person's id in the dark is refused with `realism.DARK_WHO`). Ids in all results 
 "something"); id lists (`combustibles_within_clearance`, `sunlit_windows`) come in handle order (the kernel's order for
 id-keyed things), never true-id order.
 
+A tank emptied or filled fresh with the plain liquid verbs (`empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into`) loses its
+film and its old water's age as with `empty_reservoir` and `refill_reservoir` (`moisture._rinsed`); topped-up old water does not.
+
 **Actions.** `refill_reservoir` reports the level reached ("Filled <tank> to the MAX line from <source>", or "Poured about
 1.25 L from <source> into <tank>") and grants inspect knowledge of the tank's `liquid_l`; `empty_reservoir` says "Emptied
 <tank> (about 0.50 L poured out)" (quarter litres). Their durations follow the poured amount to the quarter litre (an

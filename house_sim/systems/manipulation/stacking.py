@@ -37,8 +37,8 @@ from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
-from ...kernel.plugins import hook, system
-from ..core import check_discard, place_item, release_from_hands, shelf_index, support_failed, take_hold
+from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
+from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
 from .handling import after_placement, edge_margin, require_unoccupied
 from .motion import LEVEL, turned
@@ -660,7 +660,8 @@ def _prop_seen(w, prop, target, holds):
 @action("insert", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str", "angle_deg": "?number",
                           "force_n": {"type": "number", "default": 20.0, "min": 0.0, "max": 300.0}, "shelf": "?int"},
         duration=4.0, energy=0.01, category="physical",
-        inverse=lambda ctx, before: {"action": "extract", "target": ctx.args["target"], "method": "release"},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "extract", "target": ctx.args["target"], "method": "release"},
         doc="Insert a held object into a receptacle with fit, keying and seating: a knife into a block slot, a toothbrush into its holder, "
             "a book into a shelf row, a letter into an envelope, a dumbbell into its saddle, a RAM stick (orientation must match the notch, "
             "force to latch) or an M.2 drive (angle_deg ~30). Wrong keying jams; excessive force cracks; too little leaves it half-seated. "
@@ -675,8 +676,12 @@ def insert(ctx):
     if drec.get("prop_need"):
         return _prop(ctx, eid, dest, drec, rec)
     force = C.commanded_force(ctx, "force_n", 20.0)
-    name, info = _receptacle(w, dest, ctx.args.get("slot"), rec)
+    named = ctx.args.get("slot")
+    name, info = (None, None) if named in (drec.get("slots") or {}) else _receptacle(w, dest, named, rec)
     if info is None:
+        fitted = fit_instead(ctx, eid, dest, named)
+        if fitted is not None:
+            return fitted
         return _insert_into_row_or_container(ctx, eid, dest, drec, rec, force)
     require(not info.get("item"), "That slot is already occupied")
     require(_slot_accepts(info, rec), "It does not belong in that slot", "precondition")
@@ -793,6 +798,22 @@ def row_usage(w, shelf_owner, shelf):
     return used
 
 
+def place_hooks(ctx, eid, dest, relation, table, *result):
+    """The other domains' @before / @after hooks of core place, for a verb of this domain that puts eid there itself: a
+    can inserted into the recycling bin is as recycled as one placed in it. They see the core command."""
+    spec, args = ctx.spec, ctx.args
+    own = {label for _, label, _ in table.get(spec.name, ())}       # hooked to this verb as well: they run by themselves
+    placed = dict({key: args[key] for key in ("shelf", "orientation") if args.get(key) is not None},
+                  target=eid, destination=dest, relation=relation)
+    ctx.spec, ctx.args = ACTIONS["place"], placed
+    try:
+        for _, label, fn in table.get("place", ()):
+            if label not in own and not label.startswith("house_sim.systems.manipulation."):
+                fn(ctx, *result)
+    finally:
+        ctx.spec, ctx.args = spec, args
+
+
 def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
     w = ctx.w
     shelf = ctx.args.get("shelf")
@@ -816,10 +837,12 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         update_row_lean(w, dest, int(shelf))
         return "Inserted {} into the row{}".format(eid, " (tight)" if m.get("wedged") else "")
     require(drec.get("container") or drec.get("accepts_in"), "That has no opening to insert into", "precondition")
+    place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)
     place_item(ctx, eid, dest, "in", None, None, shelf)
     w.log_move(eid, "robot", dest)
     after_placement(ctx, eid)
+    place_hooks(ctx, eid, dest, "in", AFTER, "")
     return "Inserted {} into {}".format(eid, dest)
 
 
@@ -1137,6 +1160,7 @@ def pack(ctx):
     if cap > 0 and not rec.get("void_fill"):
         volume = used_volume(w, dest) + C.num(rec.get("volume_l"), 0.5)
         require(volume <= cap * (1.08 if drec.get("soft_sided") else 1.0) + 1e-9, "Not enough room inside", "precondition")
+    place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)
     m = w.mut(eid)
     for key in ("spos", "pos", "shelf", "held_hand", "xy_m", "stack_member", "nested"):
@@ -1153,6 +1177,7 @@ def pack(ctx):
     if rec.get("void_fill"):
         # loose fill that is no item of its own (void_fraction); an item of fill counts by its volume
         w.mut(dest)["void_fill_l"] = round(C.num(drec.get("void_fill_l")), 3)
+    place_hooks(ctx, eid, dest, "in", AFTER, "")
     voids = void_fraction(w, dest)
     if C.realistic(ctx):
         voids = C.qualitative_pct(voids, 0.05)    # a look into the box, not the packing model's exact fraction
@@ -1398,6 +1423,8 @@ def arrange(ctx):
             dpose = C.world_pose(w, dest)
             ix, iy = dpose[1], dpose[2]
         yaw = (C.bearing(ix, iy, target_pose[1], target_pose[2]) - offset - parent_yaw) % 360.0
+    relation = "in" if drec.get("container") else "on"
+    place_hooks(ctx, eid, dest, relation, BEFORE)
     _release_if_held(ctx, eid)
     if side == "on":
         if drec.get("portable") and not drec.get("surface"):
@@ -1417,11 +1444,12 @@ def arrange(ctx):
         require(isinstance(spos, list) and len(spos) == 2, "spos must be [x, y]", "argument")
         spot = geometry.surface_spot(w.s, dest, eid, want=spos)
         require(spot is not None, "That exact spot is occupied or off the edge", "precondition")
-    place_item(ctx, eid, dest, None, spos, None, None, ctx.args.get("orientation"))
+    place_item(ctx, eid, dest, relation, spos, None, None, ctx.args.get("orientation"))
     if yaw is not None:
         w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
     _set_down(ctx, eid)
     w.log_move(eid, "robot", dest)
+    place_hooks(ctx, eid, dest, relation, AFTER, "")
     return "Arranged {} on {} at {}".format(eid, dest, w.ent(eid).get("spos"))
 
 

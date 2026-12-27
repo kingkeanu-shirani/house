@@ -21,8 +21,8 @@ Models:
 from ...kernel import body as kbody
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import hook
-from ..core import release_from_hands
+from ...kernel.plugins import hook, run_hooks
+from ..core import fit_instead, release_from_hands
 from . import common as C
 from .wrapping import is_label
 
@@ -43,9 +43,11 @@ def _tags(rec):
 @action("attach", params={"target": "entity", "destination": "entity", "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 300.0},
                           "orientation": "?str", "where": "?str", "points": "?int", "layer": "?str:inner|outer"},
         duration=4.0, energy=0.01, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "detach", "target": ctx.args["target"], "release": True},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "detach", "target": ctx.args["target"], "release": True},
         doc="Join a held part to its mate with the designed connector (bayonet, click, hook, magnet, key ring, hose coupling, "
-            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched.")
+            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched. "
+            "A part a slot is made for is installed.")
 def attach(ctx):
     w = ctx.w
     eid, dest = ctx.args["target"], ctx.args["destination"]
@@ -57,9 +59,13 @@ def attach(ctx):
     if rec.get("grommets") and (drec.get("rings") or drec.get("hooks")):
         return _hang_on_rings(ctx, eid, dest, rec, drec)
     conn = rec.get("connector") or {}
-    require(conn, "It has no connector to attach with", "precondition")
     mates = set(conn.get("mates", []))
     accepts = set((drec.get("mount") or {}).get("accepts", [])) | _tags(drec)
+    if not mates & accepts:
+        fitted = fit_instead(ctx, eid, dest)
+        if fitted is not None:
+            return fitted
+    require(conn, "It has no connector to attach with", "precondition")
     require(mates & accepts, "Those parts are not compatible", "precondition")
     force = C.commanded_force(ctx, "force_n", 30.0)
     key = conn.get("key")
@@ -166,8 +172,10 @@ def detach(ctx):
     if rec.get("over_rim"):
         w.mut(eid)["over_rim"] = False
         return "Unhooked {} from the rim of {}".format(eid, rec.get("location"))
-    require(rec.get("relation") == "attached", "It is not attached to anything")
     base = rec.get("location")
+    if rec.get("relation") == "part" and rec.get("slot"):
+        return ctx.env.perform({"action": "uninstall", "target": base, "slot": rec["slot"], "hand": ctx.args.get("hand") or ""}, ctx)
+    require(rec.get("relation") == "attached", "It is not attached to anything")
     if rec.get("hung_points"):
         brec = w.ent(base)
         require(len(C.free_hands(w)) >= 1, "Free a hand first", "capability")
@@ -242,8 +250,17 @@ def _pull_test(w, args, env):
 # ----------------------------------------------------------------------------------
 # buttons, buckles, clasps, straps
 
+def _owners_strap(ctx, eid, shut):
+    """A strap another domain keeps the record of (an umbrella's tie, a cover's straps) is done up or undone by its
+    `strap` hook, whichever command was used. What that says, or None for any other thing."""
+    return next((said for said in run_hooks("strap", ctx, eid, shut) if said), None)
+
+
 def _fastener(rec, which):
-    fasteners = rec.get("fasteners") or {}
+    turned = rec.get("_fasteners") or {}            # screws, bolts and caps: tools_vehicles turns them, with a torque
+    fasteners = {name: f for name, f in (rec.get("fasteners") or {}).items() if name not in turned}
+    require(which not in turned and (fasteners or not rec.get("fasteners")),
+            "Its screws, bolts and caps are turned: use tighten or loosen", "precondition")
     require(fasteners, "It has no buttons, buckles or straps", "precondition")
     if which:
         require(which in fasteners, "It has no " + which, "argument")
@@ -266,6 +283,9 @@ def fasten(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         ctx.obj(dest, touch=True)
+        fitted = fit_instead(ctx, eid, dest)
+        if fitted is not None:
+            return fitted
         release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"], m["relation"] = dest, "attached"
@@ -275,6 +295,9 @@ def fasten(ctx):
         m["secure"] = where in ("handle", "strap", "ring", "loop")
         w.log_move(eid, "robot", dest)
         return "Strapped {} to the {} of {}".format(eid, where.replace("_", " "), dest)
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     name, info = _fastener(rec, ctx.args.get("which"))
     m = w.mut(eid)
     fasteners = m["fasteners"]
@@ -305,6 +328,9 @@ def unfasten(ctx):
         C.take_into_hand(ctx, eid)
         w.mut(eid).pop("fastened_at", None)
         return "Unstrapped " + eid
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     name, info = _fastener(rec, ctx.args.get("which"))
     m = w.mut(eid)
     m["fasteners"][name] = dict(info, engaged=False, closed_count=0, offset=0)
@@ -895,6 +921,9 @@ def velcro(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     overlap = C.num(ctx.args.get("overlap_frac"), 1.0)
     tension = ctx.args.get("tension")
     state = {"engaged": True, "overlap_frac": round(overlap, 2), "aligned": bool(ctx.args.get("aligned", True)), "tension": tension}
@@ -923,6 +952,9 @@ def unvelcro(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     state = dict(rec.get("velcro") or {})
     require(state.get("engaged"), "It is not fastened")
     if ctx.args.get("method") == "shear":
@@ -1017,6 +1049,9 @@ def tie(ctx):
         m["closure"] = closure
         m["open"] = False if rec.get("openable") else m.get("open")
         return "Tied {} closed with a {} knot{}".format(eid, knot.replace("_", " "), " around the bin rim" if closure.get("tied_to") else "")
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     # laces, cords, ribbons on the item itself
     m = w.mut(eid)
     m["knot"] = {"type": knot, "tight": ctx.args.get("tightness") == "tight", "releasable": releasable}
@@ -1045,6 +1080,9 @@ def untie(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     method = ctx.args["method"]
     tangle = rec.get("tangle") or {}
     if tangle and (C.num(tangle.get("crossings")) > 0 or C.num(tangle.get("knots")) > 0):

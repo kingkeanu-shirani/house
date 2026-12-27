@@ -620,14 +620,10 @@ def refresh_footwell(w, fw):
         w.mut(fw)["mat_state"] = state
 
 
-@before("install", order=94)
-def _car_door_for_mats(ctx):
-    w = ctx.w
-    dest = w.s["entities"].get(ctx.args.get("destination")) or {}
-    if dest.get("category") == "footwell":
-        car = car_of(w, ctx.args["destination"])
-        if car:
-            require(w.ent(car).get("open"), "Open the car door first", "precondition")
+@hook("part_inside")
+def _in_the_cabin(parent, part):
+    """Footwells and seats are behind the car's doors; its trunk, wheels and wipers are not."""
+    return bool(parent.get("vehicle_kind")) and part.get("category") in ("footwell", "car_rear_seat", "car_seat")
 
 
 @hook("part_installed")

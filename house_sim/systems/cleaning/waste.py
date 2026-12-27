@@ -13,7 +13,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import ACTIONS, after, before, hook
 from . import model as M
 from . import state as S
 
@@ -618,6 +618,11 @@ def empty_into(ctx):
     lid_open(ctx, target)
     if not held:
         tip_check(ctx, target, trec)
+    foods = [w.ent(c).get("food") for c in w.children(target) if w.ent(c).get("relation") == "in"]
+    if "transfer" in ACTIONS and foods and all(foods) and any(f.get("phase", "solid") != "solid" for f in foods) and \
+            not (S.is_waste_container(drec) or waste_container_of(w, dest) or S.has_drain(drec)) and drec.get("container"):
+        # soup, batter or rice tipped from one vessel into another: the food domain's transfer, as pour has it
+        return ctx.env.perform({"action": "transfer", "target": target, "destination": dest, "method": "pour"}, ctx)
     moved = []
     outcome = []
     from ...kernel.phys import liquids

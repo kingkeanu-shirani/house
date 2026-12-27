@@ -521,6 +521,7 @@ def press(ctx):
         return press_effect(ctx, eid, ctx.args.get("button"), 0.3)
     if rec.get("calls_action") and rec["calls_action"] in ACTIONS:
         raise ActionError("Use {} for that".format(rec["calls_action"]), "precondition")
+    require(not rec.get("pump"), "Its head is pressed down with pump", "precondition")
     raise ActionError("There is no button to press there", "precondition")
 
 
