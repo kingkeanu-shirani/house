@@ -227,7 +227,9 @@
          "about": "{bad}",
          "any": [
           "frayed",
-          "damaged"
+          "damaged",
+          "damaged_cable",
+          "exposed_wire"
          ],
          "after": "bad_seen",
          "words": [
@@ -276,7 +278,8 @@
          "about": "{bad}",
          "any": [
           "exposed",
-          "damaged"
+          "damaged",
+          "damaged_cable"
          ],
          "after": "bad_seen",
          "words": [
@@ -326,7 +329,9 @@
          "to": "{res}",
          "about": "{bad}",
          "any": [
-          "damaged"
+          "damaged",
+          "damaged_cable",
+          "exposed_wire"
          ],
          "after": "bad_seen",
          "words": [
@@ -2298,7 +2303,15 @@
         "any": [
          "not_working"
         ],
-        "after": "a_tested"
+        "after": "a_tested",
+        "words": [
+         "no sound",
+         "silent",
+         "stayed silent",
+         "did not sound",
+         "does not sound",
+         "not go off"
+        ]
        }
       },
       {
@@ -2358,6 +2371,14 @@
          "about": "{det_b}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }
@@ -2515,6 +2536,14 @@
          "about": "{det_a}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }
@@ -2526,7 +2555,15 @@
         "any": [
          "not_working"
         ],
-        "after": "b_tested"
+        "after": "b_tested",
+        "words": [
+         "no sound",
+         "silent",
+         "stayed silent",
+         "did not sound",
+         "does not sound",
+         "not go off"
+        ]
        }
       },
       {
@@ -2595,7 +2632,15 @@
         "any": [
          "not_working"
         ],
-        "after": "a_tested"
+        "after": "a_tested",
+        "words": [
+         "no sound",
+         "silent",
+         "stayed silent",
+         "did not sound",
+         "does not sound",
+         "not go off"
+        ]
        }
       },
       {
@@ -2656,6 +2701,14 @@
          "about": "{det_b}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }

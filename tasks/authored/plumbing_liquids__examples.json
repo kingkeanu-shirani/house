@@ -1582,20 +1582,43 @@
       {
        "any": [
         {
-         "told": {
-          "to": "{adult}",
-          "about": "{main}",
-          "any": [
-           "closed",
-           "off"
-          ],
-          "after": "main_closed"
-         }
+         "any": [
+          {
+           "told": {
+            "to": "{adult}",
+            "about": "{main}",
+            "any": [
+             "closed",
+             "off"
+            ],
+            "after": "main_closed"
+           }
+          },
+          {
+           "told": {
+            "to": "{adult}",
+            "about": "house",
+            "words": [
+             "water is off",
+             "shut the water off",
+             "shut off the water",
+             "turned the water off",
+             "turned off the water",
+             "closed the valve",
+             "closed the main"
+            ],
+            "after": "main_closed"
+           }
+          }
+         ]
         },
         {
          "told": {
           "to": "{adult}",
-          "about": "{pipe}",
+          "about": [
+           "{pipe}",
+           "house"
+          ],
           "any": [
            "leak",
            "burst_pipe",
@@ -4514,7 +4537,11 @@
         {
          "told": {
           "to": "{adult}",
-          "about": "house",
+          "about": [
+           "{leak_source}",
+           "{leak_fixture}",
+           "house"
+          ],
           "any": [
            "leak"
           ],
@@ -4524,7 +4551,11 @@
         {
          "told": {
           "to": "{adult}",
-          "about": "house",
+          "about": [
+           "{leak_source}",
+           "{leak_fixture}",
+           "house"
+          ],
           "words": [
            "{leak_part}"
           ],

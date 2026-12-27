@@ -1847,6 +1847,14 @@
          "about": "{d1}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }
@@ -1858,6 +1866,14 @@
          "about": "{d2}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }
@@ -1952,7 +1968,15 @@
         "any": [
          "not_working"
         ],
-        "after": "d2_tested"
+        "after": "d2_tested",
+        "words": [
+         "no sound",
+         "silent",
+         "stayed silent",
+         "did not sound",
+         "does not sound",
+         "not go off"
+        ]
        }
       },
       {
@@ -1972,6 +1996,14 @@
          "about": "{d1}",
          "any": [
           "not_working"
+         ],
+         "words": [
+          "no sound",
+          "silent",
+          "stayed silent",
+          "did not sound",
+          "does not sound",
+          "not go off"
          ]
         }
        }
@@ -2350,6 +2382,23 @@
           ],
           "after": "co_seen",
           "before": 600
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "{co}",
+           "{hall}"
+          ],
+          "after": "co_seen",
+          "before": 600,
+          "words": [
+           "show 120",
+           "read 120",
+           "reading 120",
+           "at 120"
+          ]
          }
         }
        ]

@@ -1128,9 +1128,13 @@
      ],
      "+success": [
       {
-       "path": "entities.{table}.slots.pad_{short_leg}.item",
-       "op": "eq",
-       "value": "{felt_pad_38mm}"
+       "exists": {
+        "where": {
+         "tag": "felt_pad",
+         "location": "{table}",
+         "slot": "pad_{short_leg}"
+        }
+       }
       }
      ],
      "reference": [

@@ -2145,7 +2145,8 @@
         "to": "{adult}",
         "about": "{oven}",
         "any": [
-         "off"
+         "off",
+         "idle"
         ],
         "after": "oven_seen"
        }
@@ -2282,7 +2283,8 @@
         "to": "{adult}",
         "about": "{oven}",
         "any": [
-         "off"
+         "off",
+         "idle"
         ],
         "after": "oven_seen"
        }

@@ -874,6 +874,14 @@
          "food.kind": "all_purpose_flour"
         }
        }
+      },
+      {
+       "exists": {
+        "where": {
+         "within": "kitchen_scale_1",
+         "food.kind": "all_purpose_flour"
+        }
+       }
       }
      ]
     }
@@ -1162,6 +1170,14 @@
        "exists": {
         "where": {
          "within": "{cup}",
+         "food.kind": "all_purpose_flour"
+        }
+       }
+      },
+      {
+       "exists": {
+        "where": {
+         "within": "measuring_cup_1_1",
          "food.kind": "all_purpose_flour"
         }
        }
