@@ -95,6 +95,7 @@ RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
 SUBSTEP_S = 30.0
 CLOCK_DIGITS = 3                    # time_s is kept to the millisecond (_substep rounds it)
+CLOCK_EPS = 1e-6                    # two times nearer than this are the same time (1.1 + 2.2 > 3.3)
 
 # writers of the engine's own windows (WP2; the systems' come from plugins.SYSTEM_WRITERS, default physical)
 W_SETUP = ("setup", "reset")
@@ -1482,7 +1483,7 @@ class HouseEnv:
         now = self.world.s["time_s"]
         times = [e.get("at_s") if not e.get("fired") else e.get("next_s") if e.get("repeat_s") else None
                  for e in self.world.s.get("events") or ()]
-        left = [t - now for t in times if t is not None and t > now]
+        left = [t - now for t in times if t is not None and t > now + CLOCK_EPS]
         return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
 
     def _fire_events(self):
@@ -1494,11 +1495,11 @@ class HouseEnv:
             due = False
             if "at_step" in event and state["steps"] >= event["at_step"]:
                 due = True
-            if "at_s" in event and state["time_s"] >= event["at_s"]:
+            if "at_s" in event and state["time_s"] >= event["at_s"] - CLOCK_EPS:
                 due = True
             if "when" in event and check(state, event["when"]):
                 due = True
-            if not due or (event.get("fired") and event.get("repeat_s") and state["time_s"] < event.get("next_s", 0)):
+            if not due or (event.get("fired") and event.get("repeat_s") and state["time_s"] < event.get("next_s", 0) - CLOCK_EPS):
                 continue
             if w._wtrack:
                 # a scheduled event of the task is volition (6.2: never charged to the robot)
@@ -1506,7 +1507,7 @@ class HouseEnv:
             events = w.sec("events")
             events[i]["fired"] = True
             if event.get("repeat_s"):
-                events[i]["next_s"] = state["time_s"] + event["repeat_s"]
+                events[i]["next_s"] = round(state["time_s"] + event["repeat_s"], CLOCK_DIGITS)
             changes = event.get("changes", {})
             gone = [path for path in changes if self._gone_path(state, path)]
             for path, value in changes.items():
