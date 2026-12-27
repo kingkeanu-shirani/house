@@ -1705,12 +1705,13 @@ def rake(ctx):
         return rake_by_hand(ctx, target, rec)
     tool = get_tool(ctx, caps, entity_param(ctx, "tool"), what="rake, broom or blower")
     trec = w.ent(tool)
-    if C.is_type(rec, "fire_pit"):
+    if Pt.holds_embers(rec):
+        core = Pt.probe_ash(w, target)
         m = w.mut(target)
         m["stirred"] = True
-        if float(rec.get("_ember_c", 21.0)) > 120:
-            m["temperature_c"] = round(max(float(rec.get("temperature_c", 21.0)), float(rec["_ember_c"]) * 0.6), 2)
-        return json.dumps({"glowing_embers": float(rec.get("_ember_c", 21.0)) > 120}, sort_keys=True)
+        if core > Pt.GLOWS_C:
+            m["temperature_c"] = round(max(float(rec.get("temperature_c", 21.0)), core * 0.6), 2)
+        return json.dumps({"glowing_embers": core > Pt.GLOWS_C, "ash_bed_feel": C.temp_feel(core)}, sort_keys=True)
     if C.is_type(rec, "lawn"):
         if ctx.args.get("level"):
             n = L.level_lawn(ctx, target, ctx.args.get("area"))

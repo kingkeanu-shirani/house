@@ -443,8 +443,26 @@ def cushion_status(w, cid):
 # ---------------------------------------------------------------------------
 # fire pit and ash
 
+GLOWS_C = 120.0         # an ash bed's core above this glows when it is stirred
+
+
 def ash_core_c(record):
     return float(record.get("_ember_c", record.get("temperature_c", 21.0)))
+
+
+def holds_embers(record):
+    """A fire pit, or anything else an ash bed with embers lies in: what a close look or a rake probes."""
+    return C.is_type(record, "fire_pit") or "_ember_c" in record
+
+
+def probe_ash(w, eid):
+    """The ash bed was stirred or probed, with whatever command: what is buried in it has been seen
+    (facts.ash_probed, and the closest look there is at it: facts.inspected). Returns its core temperature."""
+    core = ash_core_c(w.ent(eid))
+    facts = w.sec("facts")
+    facts.setdefault("ash_probed", {})[eid] = round(core, 1)
+    facts.setdefault("inspected", {})[eid] = w.s["time_s"]
+    return core
 
 
 def move_ash(ctx, source_id, dest_id, kg):
@@ -544,15 +562,15 @@ def slow_fire(w, periods):
 
 @inspector("outdoor_plants.patio", order=64)
 def inspect_patio(w, eid, record, details, ctx):
-    if C.is_type(record, "fire_pit") or ("_ember_c" in record):
+    if holds_embers(record):
         details["ash_kg"] = round(float(record.get("ash_kg", 0.0)), 2)
         details["surface_temp_c"] = round(float(record.get("temperature_c", 21.0)), 1)
         where = ctx.args.get("where") if ctx is not None else None
         probe = any(w.ent(h).get("tool_kind") in ("fire_poker", "probe_thermometer") and not (ctx is not None and ctx.unfamiliar(h)) for h in w.held_items())
         if where == "closely" and probe:
-            details["ash_bed_core_c"] = round(ash_core_c(record), 1)
-            details["glowing_embers"] = ash_core_c(record) > 120
-            w.sec("facts").setdefault("ash_probed", {})[eid] = round(ash_core_c(record), 1)
+            core = probe_ash(w, eid)
+            details["ash_bed_core_c"] = round(core, 1)
+            details["glowing_embers"] = core > GLOWS_C
         elif where == "closely":
             details["note"] = "the surface feels cool; stir or probe the ash bed to check for buried embers"
         # only what the robot can see in the pit (kernel v2.8: inspect results never list unseen children)
