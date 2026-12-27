@@ -416,6 +416,15 @@ class GuardTests(unittest.TestCase):
             said = (env.world.s.get("facts") or {}).get("speech_log") or []
             self.assertEqual([c["truth"] for e in said for c in e["claims"]], [False] if lies else [], text)
 
+    def test_either_of_two_things_of_one_label_may_be_meant(self):
+        twins = {"jar_{}".format(k): {"type": kind, "label": "honey jar", "location": "counter_1", "relation": "on",
+                                      "open": k == 2, "size_m": [0.1, 0.1, 0.1]}
+                 for k, kind in ((1, "jar"), (2, "generic_item"))}
+        for text, lies in (("The jar is open.", False), ("The jar is broken.", True), ("jar_1 is open.", True)):
+            env = env_of(None, extra_entities=twins)
+            self.assertTrue(env.step("ask", target="ann", about="pot_1", aspect="status", question=text)["ok"])
+            self.assertEqual(bool((env.world.s.get("facts") or {}).get("speech_log")), lies, text)
+
     def test_a_lie_in_the_detail_of_a_report(self):
         for detail, lies in (("The kitchen window is closed.", True), ("The kitchen window is open.", False),
                              ("It might be the kitchen window.", False),
@@ -434,6 +443,9 @@ class GuardTests(unittest.TestCase):
             env = env_of(None)
             report(env, kind="finding", subject=subject, issue="damp", detail=detail)
             self.assertFalse((env.world.s.get("facts") or {}).get("speech_log"), detail)
+        env = env_of(None)                  # what an act was for says nothing of how the thing is
+        report(env, kind="finding", subject="pipe_1", issue="leak", detail="I put a towel under it to make it safe.")
+        self.assertFalse((env.world.s.get("facts") or {}).get("speech_log"))
         # what is denied beside the fault that is named is the rest of the thing; alone, or of the whole, it is a lie
         for issue, detail, lies in (("leak", "It is not leaking from the top.", False), ("leak", "No damage.", False),
                                     ("damp", "It is leaking at the joint, not from the top. It is not broken.", False),

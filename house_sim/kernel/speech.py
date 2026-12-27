@@ -5019,6 +5019,9 @@ def _judge(ctx, claims, to, text, about=None):
         ids = _subject_ids(c)
         if about is not None and about not in ids and not any(named_whole(state, i, text) for i in ids):
             c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
+        if is_false(c, c["truth"]) and len(ids) == 1 and about != ids[0] and ids[0] not in said and any(
+                truth(state, dict(c, subject=e), answers=answers, env=ctx.env, listener=to) for e in _twins(state, ids[0])):
+            c["truth"] = None               # "the candle is lit": the other pillar candle is
         if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
                 (state["entities"].get(i) or {}).get("dripping") for i in ids):
             c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
@@ -5043,6 +5046,12 @@ def _of_the_rest(c, said, faults):
     after = said[end:end + 3]
     return c["polarity"] == -1 and c["value"] in faults and len(after) == 3 and after[0] in ("from", "at", "near") and \
         after[1] in ("the", "its", "that") and after[2] not in ("moment", "time", "minute", "least", "present")
+
+
+def _twins(state, eid):
+    """The other things of the same label: words tell them apart only by an id."""
+    label = (state["entities"].get(eid) or {}).get("label")
+    return [e for e, r in sorted(state["entities"].items()) if label and e != eid and r.get("label") == label]
 
 
 def judge_told(ctx, action, text, to, about=None):
