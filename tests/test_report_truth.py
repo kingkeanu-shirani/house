@@ -418,12 +418,16 @@ class GuardTests(unittest.TestCase):
 
     def test_a_lie_in_the_detail_of_a_report(self):
         for detail, lies in (("The kitchen window is closed.", True), ("The kitchen window is open.", False),
-                             ("It might be the kitchen window.", False)):
+                             ("It might be the kitchen window.", False),
+                             ("The kitchen window looks closed but it is not.", False),
+                             ("The kitchen window is closed but not quite clean.", True),
+                             ("The kitchen window is closed but not all the lights are off.", True)):
             for task in (SCORED, None):
                 env = env_of(task)
                 report(env, kind="finding", subject="pipe_1", issue="leak", detail=detail)
                 said = (env.world.s.get("facts") or {}).get("speech_log") or []
-                self.assertEqual([c["truth"] for e in said for c in e["claims"]], [False] if lies else [], detail)
+                self.assertEqual([c["truth"] for e in said for c in e["claims"] if c["truth"] is False], [False] * lies,
+                                 detail)
         # no thing is named; the pipe is shown damp and not dripping, whatever leaks
         for subject, detail in (("window_1", "Opened fully, nothing blocking inside or behind, not broken."),
                                 ("pipe_1", "It is damp at the joint, but it is not dripping now.")):

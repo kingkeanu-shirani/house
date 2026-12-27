@@ -3194,9 +3194,9 @@ def parse(text, state=None, env=None, to=None, room=None):
 
 
 TURNS = frozenset(("but", "though", "although"))
-NOT_QUITE = frozenset(("fully", "properly", "completely", "entirely", "quite", "tight", "tightly", "all"))
 BEFORE_NOW = frozenset(("was", "were", "been", "had", "found", "left"))
-SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly".split())
+SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly fully properly "
+                       "completely entirely quite tight tightly all the way".split())
 
 
 def takes_back(value, said, then):
@@ -3209,15 +3209,13 @@ def takes_back(value, said, then):
     denied = False
     for word in then:
         denied = denied or word in ("not", "n't")
-        if word in NOT_QUITE and denied:
-            return True
         if word in SAME_THING:
             continue
         issue = dialogue.vocabulary()["issues"].get(reports.issue_of(word)) or {}
         name = reports.state_of(word) or issue.get("state")
         name = opposite(name) if denied else name
         return name is not None and name in (opposite(value), "unsealed" if value == "closed" else None)
-    return False
+    return denied               # "but not fully", "but it is not"
 
 
 def _turned(p):

@@ -499,6 +499,10 @@ class ToldTests(unittest.TestCase):
         for text, closed in (("The fridge is closed but ajar.", False), ("The fridge is closed.", True),
                              ("The fridge looks shut, but it is not sealed.", False),
                              ("The fridge is closed but not fully.", False),
+                             ("The fridge is closed but not all the way.", False),
+                             ("The fridge looks closed but it is not.", False),
+                             ("The fridge is closed but not quite clean.", True),
+                             ("The fridge is closed but not all the lights are off.", True),
                              ("The fridge is closed, but the closet is open.", True)):
             env = env_for()
             do(env, "speak", text=text, to="ann")
