@@ -57,7 +57,9 @@ def house_address(rooms, connections):
 def generate_house(seed=0, disk=False, **opts):
     """disk: a house this process has not built yet may come from the disk cache and is kept there (disk_cache.py: a
     public seed's only)."""
-    key = json.dumps({"seed": seed, **{k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in opts.items()}}, sort_keys=True, default=str)
+    # arguments by name; a record inside them in its own key order, which the house keeps
+    key = json.dumps({"seed": seed, **{k: (sorted(v) if isinstance(v, (set, tuple)) else v)
+                                       for k, v in sorted(opts.items())}}, default=str)
     if key not in _CACHE:
         _CACHE[key] = _from_disk(seed, opts) if disk else _generate(seed, **opts)
         if len(_CACHE) > 64:

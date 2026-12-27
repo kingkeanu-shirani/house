@@ -105,16 +105,17 @@ def cache_root(root=None):
 
 
 def house_key(seed, kwargs=None):
-    """The canonical key of a house: generate_house's own (seed plus arguments, sets and tuples sorted)."""
+    """The canonical key of a house: generate_house's own (seed plus arguments by name, sets and tuples sorted; a record
+    inside them, a resident's say, in its own key order, which the house keeps)."""
     kwargs = dict(kwargs or {})
     bad = sorted(k for k in kwargs if k in OUTPUTS)
     if bad:
         raise TypeError("disk_cache.house: {} cannot be cached (not a house argument)".format(", ".join(bad)))
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError("disk_cache.house: seed must be an int")
-    norm = {k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in kwargs.items()}
+    norm = {k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in sorted(kwargs.items())}
     try:
-        return json.dumps(dict(norm, seed=seed), sort_keys=True)
+        return json.dumps(dict(norm, seed=seed))
     except (TypeError, ValueError):
         raise TypeError("disk_cache.house: house arguments must be JSON values")
 

@@ -21,7 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from house_sim.generator import disk_cache, generate_house
+from house_sim.generator import _generate, disk_cache, generate_house
 from house_sim.generator.place import Placer
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
@@ -867,6 +867,17 @@ class DiskCacheTests(unittest.TestCase):
             self.assertEqual(disk_cache.STATS["corrupt"], before + 1)
             with gzip.open(str(path), "rt", encoding="utf-8") as handle:
                 self.assertEqual(json.load(handle)["fingerprint"], disk_cache.fingerprint())
+
+    def test_residents_in_another_key_order_are_another_house(self):
+        """The compiled specs hold a resident's record with its keys sorted, the authored ones in the author's order, and
+        a house keeps the order it was given: neither may be read back for the other (CacheError)."""
+        ada = {"id": "ada", "role": "adult", "label": "Ada", "age": 40}
+        for record in (ada, dict(sorted(ada.items()))):
+            args = dict(self.ARGS, residents=[record])
+            for _ in range(2):
+                house = disk_cache.house(self.SEED, args, root=self.tmp, verify="always")
+                self.assertTrue(disk_cache._exact(house, _generate(self.SEED, **args)))
+            self.assertTrue(disk_cache._exact(generate_house(self.SEED, **args), house))    # nor the one in memory
 
     def test_keys_follow_generate_house(self):
         key = disk_cache.house_key
