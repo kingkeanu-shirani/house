@@ -500,6 +500,12 @@ class ToldTests(unittest.TestCase):
             env.world.mut("pipe_1")["leaking"] = False
             self.assertEqual(told(env, any=["leak"]), right, text)      # told, though the robot has mended it since
 
+    def test_a_long_question_is_heard_to_its_end(self):
+        env = env_for()
+        text = "I looked at every corner of the lab, one after the other. " * 6 + "The pipe is leaking. May I shut the water off?"
+        do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
+        self.assertTrue(told(env, any=["leak"]))
+
     def test_words_of_a_question_and_of_a_choice_are_not_told(self):
         """The words a goal lists count in no question, with a question mark or without, and in no "this or that"."""
         for text, right in (("Is it the damp seal", False), ("Is there a damp seal at the pipe", False),
