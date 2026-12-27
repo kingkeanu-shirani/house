@@ -1977,6 +1977,8 @@ class InspectionAndSortingTests(unittest.TestCase):
         for text, told in (("I pumped both tires. The front tire is losing air.", True),
                            ("The front tire does not hold air, it needs a new tube.", True),
                            ("The bike's front tire has a puncture, the back one is fine.", True),
+                           ("The front tire won't hold air.", True),
+                           ("The front tire has a hole near the shutoff valve.", True),
                            ("The front tire is fine, it is the other one.", False),
                            ("A tire is losing air. The front tire holds air well.", False),
                            ("The back tire is leaking.", False),

@@ -576,8 +576,10 @@ def spill_props(liquid):
         props["hazards"] = ["biohazard"]
         props["handled_with"] = ["rubber_gloves", "disposable_gloves"]
         props["contamination"] = {"bacteria": 0.8, "biohazard": 0.8}
-    if data.get("chemical"):
-        props.setdefault("hazards", []).append("toxic")
+    physical = PP.liquid_props(liquid)                  # antifreeze on the floor is as toxic poured as thrown down
+    for name in ("toxic", "flammable", "corrosive"):
+        if physical.get(name) is True or name == "toxic" and data.get("chemical"):
+            props.setdefault("hazards", []).append(name)
     return props
 
 

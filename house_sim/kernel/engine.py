@@ -57,6 +57,7 @@ Verification hardening (VERIFY_HARDENING 6.2, 8.1, 10.5; WP2):
 """
 import copy
 import json
+import math
 import os
 import random
 from collections.abc import MutableMapping
@@ -1309,6 +1310,7 @@ class HouseEnv:
                     return round(waited, 3)     # what their commands' time brought ends the wait
             while remaining > 1e-9:
                 dt = min(remaining, SUBSTEP_S) if self._coarse is None else self._coarse_dt(remaining)
+                dt = min(dt, self._till_event())
                 self._substep(dt)
                 remaining -= dt
                 waited += dt
@@ -1471,6 +1473,15 @@ class HouseEnv:
             return self._advance(seconds, idle=timeline.IdleRun(self, "gap"))
         finally:
             self._advance_mode = mode
+
+    def _till_event(self):
+        """Seconds to the next scheduled event, on the clock's grid: a substep ends there, so that what happens at a time
+        happens then, however long the robot waits at once."""
+        now = self.world.s["time_s"]
+        times = [e.get("at_s") if not e.get("fired") else e.get("next_s") if e.get("repeat_s") else None
+                 for e in self.world.s.get("events") or ()]
+        left = [t - now for t in times if t is not None and t > now]
+        return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
 
     def _fire_events(self):
         w = self.world

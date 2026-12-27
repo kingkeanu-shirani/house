@@ -118,7 +118,7 @@ def _door_events(ctx, target, rec, verb):
     if verb == "close":
         for pid in sorted(state.get("people", {})):
             if state["people"][pid].get("using_door") == target:
-                C.harm(w, "closed_door_on_person", who=pid, door=target)
+                C.harm(w, "closed_door_on_person", stat="safety_violations", who=pid, door=target)
     if verb == "open" and rec.get("exterior"):
         outside = [r for r in (rec.get("connects") or []) if C.outside(state, r)]
         for pid in sorted(state.get("people", {})):

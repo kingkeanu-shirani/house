@@ -504,6 +504,15 @@ class Toilets(unittest.TestCase):
         self.assertTrue(spill)
         self.assertIn("biohazard", ent(e, spill[0])["hazards"])
 
+    def test_a_poison_is_one_on_the_floor_too(self):
+        """Antifreeze poured out made a puddle like water; the same jug thrown down made a toxic one."""
+        from house_sim.systems.plumbing_liquids.common import make_spill
+        m = toilet_house()
+        for liquid, toxic in (("antifreeze", True), ("bleach", True), ("water", False)):
+            e = m.env()
+            eid = make_spill(e.world, sorted(e.world.s["rooms"])[0], liquid, 0.2, cell=[2, 2])
+            self.assertEqual("toxic" in (ent(e, eid).get("hazards") or ()), toxic, liquid)
+
     def test_flange_plunger_clears_cup_plunger_cannot_seal(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=3.5)
         e = m.env(room="bath", pos=[1, 1])

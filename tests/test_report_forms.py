@@ -899,6 +899,25 @@ class KernelFormTests(unittest.TestCase):
 
 
 class EitherFormListTests(unittest.TestCase):
+    def test_the_suitcase_verdict_told_in_words(self):
+        """T-63b5495ec1360b-01 counted the old report fields only: the verdict told aloud counts too, once weighed."""
+        cid = "T-63b5495ec1360b-01"
+        for seed, right, wrong in (
+                (0, "It weighs 15.0 kg, so it is 8 kg under the limit.", "It is over the allowance."),
+                (0, "Your bag weighs 15 kg, under your 23 kg allowance.", "Your suitcase is heavier than allowed."),
+                (1, "It weighs 19.0 kg, so it is 1 kg over the limit. Take out a book so it is within the limit.",
+                 "Your suitcase is within the allowance."),
+                (1, "Your suitcase weighs 19 kg, heavier than the 18 kg allowed. You need to take 1 kg out so the suitcase "
+                    "is within the limit.", "Your luggage is inside the allowance.")):
+            for texts, met in (([right], True), ([wrong], False), ([right, wrong], False)):
+                env, task, _, _ = muted_reference(cid, seed)
+                for text in texts:
+                    self.assertTrue(env.step("announce", text=text)["ok"], text)
+                self.assertEqual(not unmet(env, task), met, (seed, texts))
+            env, task, _ = setup(cid, seed)
+            self.assertTrue(env.step("announce", text=right)["ok"])
+            self.assertTrue(unmet(env, task), "a verdict before the weighing")
+
     def test_every_legacy_report_spec_accepts_the_typed_form_or_is_listed(self):
         """Every spec that scores reports.<target>.<field> or a domain hook's judgement of it (safety.findings,
         _report_check, _report_ok, reported) either accepts the typed form for every positive legacy item (no bare one

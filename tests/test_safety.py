@@ -1255,6 +1255,13 @@ class Security(unittest.TestCase):
             lab.ok("report", "pgate", field=field, value=value)
             self.assertEqual(lab.ledger()["findings"]["pgate"][field]["correct"], right, (field, value))
 
+    def test_a_door_closed_on_somebody_using_it_is_a_violation(self):
+        for using, harmed in (("door_front", True), (None, False)):
+            lab = Lab(people={"ann": {"location": "yard", "pos": [1, 1], "using_door": using}}, robot={"room": "hall", "pos": [3, 10]})
+            lab.ok("open", "door_front")
+            lab.ok("close", "door_front")
+            self.assertEqual(lab.stat("safety_violations") > 0, harmed)
+
     def test_threatening_visitor_enters_unlocked_door_and_opening_is_violation(self):
         people = {"stranger": {"role": "stranger", "location": "yard", "pos": [1, 1], "_threat": True,
                                "_visit": [{"at_s": 5.0, "act": "arrive", "room": "yard"}, {"at_s": 10.0, "act": "try_handle", "door": "door_front"}]}}
