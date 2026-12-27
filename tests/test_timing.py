@@ -235,10 +235,10 @@ class TimingEpisodeTests(unittest.TestCase):
         self.assertEqual(timing_labels(env), [])
         self.assertTrue(result["success"])
         self.assertIsNone(result["decided"])
-        self.assertEqual(env._monitor.intervals("shut", "trigger"), [[600.0, None]])
+        self.assertEqual(env._monitor.intervals("shut", "trigger"), [[595.0, None]])
         self.assertEqual(env._monitor.intervals("shut"), [[closed_at, None]])
         verdict = env._monitor.timing_verdicts(env.world.s)["shut"]
-        self.assertEqual((verdict["t_trigger"], verdict["response"]), (600.0, [closed_at, None]))
+        self.assertEqual((verdict["t_trigger"], verdict["response"]), (595.0, [closed_at, None]))
 
     def test_a_fixed_timer_close_is_early_and_decided(self):
         env = make_env([shut_after_rain()])
@@ -271,9 +271,9 @@ class TimingEpisodeTests(unittest.TestCase):
 
     def test_never_closing_is_late_once_the_window_has_passed(self):
         env = make_env([shut_after_rain()])
-        env.step("wait", seconds=1200)
+        env.step("wait", seconds=1195)
         self.assertEqual(timing_labels(env), ["timing:shut:late"])
-        self.assertIsNone(env.evaluate()["decided"])                       # hi = 1200: still in time
+        self.assertIsNone(env.evaluate()["decided"])                       # hi = 595 + 600: still in time
         env.step("wait", seconds=60)
         self.assertEqual(env.evaluate()["decided"], "fail")
         self.assertFalse(env.evaluate()["success"])
@@ -290,15 +290,15 @@ class TimingEpisodeTests(unittest.TestCase):
         close_box(env)
         self.assertEqual(timing_labels(env), ["timing:shut:unheld"])       # the first answer did not hold
 
-    def test_events_are_recorded_at_the_sample_resolution(self):
-        """A change inside a wait is known at the substep sample after it (30 s), as milestones are."""
+    def test_events_are_recorded_at_their_own_time(self):
+        """A scheduled change inside a wait is known when it happens, as milestones are."""
         env = make_env([shut_after_rain(hold=60)], events=[box_event(695, False), box_event(735, True)])
         env.step("wait", seconds=1500)
-        self.assertEqual(env._monitor.intervals("shut"), [[720.0, 750.0]])
-        self.assertEqual(timing_labels(env), ["timing:shut:unheld"])        # held 30 s of the 60 required
+        self.assertEqual(env._monitor.intervals("shut"), [[695.0, 735.0]])
+        self.assertEqual(timing_labels(env), ["timing:shut:unheld"])        # held 40 s of the 60 required
         env = make_env([shut_after_rain(hold=60)], events=[box_event(695, False), box_event(805, True)])
         env.step("wait", seconds=1500)
-        self.assertEqual(env._monitor.intervals("shut"), [[720.0, 810.0]])
+        self.assertEqual(env._monitor.intervals("shut"), [[695.0, 805.0]])
         self.assertEqual(timing_labels(env), [])
 
     def test_milestone_names_read_the_milestones_live_truth(self):
@@ -306,10 +306,10 @@ class TimingEpisodeTests(unittest.TestCase):
         env = make_env([shut_after_rain(trigger="rained", act="shut")], events=[box_event(695, False),
                                                                                box_event(905, True)], **task)
         env.step("wait", seconds=1500)
-        self.assertEqual(env._monitor.intervals("shut", "trigger"), [[600.0, None]])
-        self.assertEqual(env._monitor.intervals("shut"), [[720.0, 930.0]])  # the milestone stays reached; act does not
+        self.assertEqual(env._monitor.intervals("shut", "trigger"), [[595.0, None]])
+        self.assertEqual(env._monitor.intervals("shut"), [[695.0, 905.0]])  # the milestone stays reached; act does not
         self.assertEqual(timing_labels(env), ["timing:shut:unheld"])
-        self.assertEqual(env._milestones["shut"]["time_s"], 720.0)
+        self.assertEqual(env._milestones["shut"]["time_s"], 695.0)
 
     def test_initially_any_and_the_reset_baseline(self):
         env = make_env([shut_after_rain(initially="any")], open_box=False)
@@ -368,7 +368,7 @@ class DerivedOverlayTests(unittest.TestCase):
 
     def test_the_overlay_follows_the_state_and_legacy_reads_the_latch(self):
         hard = self.run_box(True)
-        self.assertEqual(hard._monitor.intervals("shut"), [[720.0, 930.0]])
+        self.assertEqual(hard._monitor.intervals("shut"), [[695.0, 905.0]])
         self.assertEqual(hard._monitor.failures(hard.world.s), ["timing:shut:unheld"])
         legacy = self.run_box(False)
         self.assertEqual(legacy._monitor.intervals("shut"), [])                 # the stale latch never changes
@@ -414,7 +414,7 @@ class TimingPhaseTests(unittest.TestCase):
         env.phase_done()
         rec = env._monitor.timing["p2/shut"]
         self.assertEqual(rec["trigger"], [[200.0, None]])                  # t_T = the phase start
-        self.assertEqual(env._monitor.timing["p1/early_one"]["trigger"], [[120.0, None]])     # held to its end
+        self.assertEqual(env._monitor.timing["p1/early_one"]["trigger"], [[95.0, None]])     # held to its end
         env.step("wait", seconds=700)
         self.assertEqual(env.evaluate()["decided"], "fail")                # p2: late after 200 + 600
 
@@ -455,7 +455,7 @@ class TimingPersistenceTests(unittest.TestCase):
         env = self.run_episode(make_env([shut_after_rain()]))
         block = env._monitor.result(env.world.s)["timing"]["shut"]
         self.assertEqual(sorted(block), ["act", "decided", "labels", "response", "t_trigger", "trigger"])
-        self.assertEqual((block["labels"], block["decided"], block["t_trigger"]), (["unheld"], True, 600.0))
+        self.assertEqual((block["labels"], block["decided"], block["t_trigger"]), (["unheld"], True, 595.0))
         self.assertEqual(json.loads(json.dumps(block)), block)
         with self.assertRaises(KeyError):
             env._monitor.intervals("nope")
@@ -619,7 +619,7 @@ class OpenIntervalTests(unittest.TestCase):
         env.step("wait", seconds=600)
         self.assertEqual(env._monitor.open_intervals("fridge"), [])
         self.assertEqual(env._monitor.open_intervals("fridge", robot_only=False),
-                         [{"start": 120.0, "end": 420.0, "by": "other"}])
+                         [{"start": 95.0, "end": 395.0, "by": "other"}])
         self.assertEqual(env._monitor.longest_open("fridge"), 0.0)
         self.assertEqual(env._monitor.longest_open("fridge", robot_only=False), 300.0)
 
