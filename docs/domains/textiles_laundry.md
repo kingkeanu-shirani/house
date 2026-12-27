@@ -246,7 +246,8 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   dusk/spring; airing for 3 h clears musty smells. Damp items bunched/enclosed for 8 h sour (`musty`, `odor`), 24 h
   grow mildew (damage). Dripping laundry indoors (hung, pinned, draped or spread above the floor - not a heap
   lying on it or kicked under furniture) wets floor cells (water damage on wood/carpet, judged from the floor entity
-  `floor_<room>`'s material, `model.floor_material`; electrical hazard over devices). Damp mats on wood floors for 4 h damage the floor. Hanger risks play out over time (slip off,
+  `floor_<room>`'s material, `model.floor_material`; electrical hazard over devices). Damp mats on wood floors for 4 h damage the floor.
+  Wet laundry the robot laid on a bed, its bedding or an upholstered seat for 1 h leaves `water_damage` there (a towel under it protects). Hanger risks play out over time (slip off,
   shoulder bumps, hanger bends, hem on floor). A heat source is active (`model.heater_active`) when lit or burning
   (no power needed), a radiator above 45 C, or switched on - and then a corded or battery heater (`plug_required`,
   `hardwired`, a `circuit`, `battery_powered`) only with power (kernel `physics.is_powered`: unplugged, grid outage,

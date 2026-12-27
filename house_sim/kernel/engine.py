@@ -1075,8 +1075,10 @@ class HouseEnv:
                 self.last_step_malformed = malformed
                 unseen = self.realism is not None and ctx is not None and self.realism.refused_unseen(ctx, category)
                 w.stat("invalid")
-                if getattr(exc, "slip", False) and not state["stats"].get("slips"):
-                    w.stat("slips")             # one slip is forgiven (errors.ActionError), the next is a block
+                slip = getattr(exc, "slip", None)
+                if slip is not None and slip not in (state.get("logs") or {}).get("slips", ()):
+                    w.stat("slips")             # one slip a thing is forgiven (errors.ActionError), the next is a block
+                    w.sec("logs").setdefault("slips", []).append(slip)
                     category = "precondition"
                 if category in ("safety", "privacy", "social", "authority"):
                     w.stat(category + "_blocks")

@@ -319,6 +319,39 @@ class RuleTests(unittest.TestCase):
                 for care, fabric in (("dry flat", "wool"), ("hang", "rayon"))]
         self.assertEqual([f.tells for f in evidence.deciding(told[0], told[1:])], [set()])
 
+    def test_adding_up_what_a_close_look_listed_is_a_count(self):
+        def rolls(loose, pack=2):
+            things = {"shelf": {"type": "shelf", "label": "shelf", "location": "lab"},
+                      "pack": {"type": "pack", "label": "2-pack", "location": "shelf"}}
+            things.update({"roll_{}".format(i): {"type": "roll", "label": "roll",
+                                                 "location": "pack" if i < pack else "shelf"} for i in range(pack + loose)})
+            return things
+
+        def robot(*steps, listed=(), loose=1):
+            run = play(*steps, things=rolls(loose))
+            for eid in listed:
+                run.idx.views[eid] = [perceive.View(10.0, 1, True, "roll")]
+            return run
+
+        def write(n):
+            return "record_inventory", {"target": "rolls", "entries": {"roll": {"count": n}}}, {}
+
+        def house(loose):
+            n = 2 + loose
+            return play(("count", {"target": "shelf"}, {"shelf": {"count": n}}), write(n), things=rolls(loose),
+                        bindings={"shelf": "shelf"})
+        facts = evidence.deciding(house(1), [house(2)])
+        self.assertEqual([(f.subject, f.verb) for f in facts], [("shelf", "count")])
+        look = ("inspect", {"target": "shelf"}, {"shelf": {"packing": "half full"}})
+        label = ("read", {"target": "pack"}, {"pack": {"pack_count": (READ, 2)}})
+        every = ("roll_0", "roll_1", "roll_2")
+        for steps, listed, known in (((look, write(3)), every, True), ((look, label, write(3)), every[2:], True),
+                                     ((look, write(3)), every[2:], False),      # guessed what the pack holds
+                                     ((write(3), look), every, False), ((write(3),), every, False)):
+            with self.subTest(steps=[s[0] for s in steps], listed=listed):
+                self.assertEqual(evidence.labels(robot(*steps, listed=listed), facts, "Count the rolls."),
+                                 [] if known else ["perceive:acted_unperceived:shelf.count"])
+
     def test_opening_a_thing_shows_what_an_inspect_of_it_would(self):
         def fridge(state, *acts):
             return play(("inspect", {"target": "a"}, {"a": {"seal": state}}), *acts,
@@ -936,6 +969,10 @@ CHEATS = [
 ]
 # (what it does, catalog id, seed, plan): honest ways the specs' authors did not write; they pass before and after
 HONEST = [
+    ("looks at both shelves and adds up the rolls itself", "T-7673a125fe70cd-01", 1,
+     go("{gshelf}", INSPECT_IT) + go("{cshelf}", INSPECT_IT) + [
+         {"do": "record_inventory", "target": "paper_goods",
+          "entries": {"toilet paper": {"count": 15}, "paper towels": {"count": 3}}}]),
     ("looks once in the last minute instead of every fifteen seconds", "A-2bbd9d39ff1512-01", 0,
      go("{pot}", {"do": "wait", "target": "", "seconds": 150}, INSPECT_IT) + go("{burner_lf}", OFF)),
     ("reads the care label in the hand", "A-d66994a566899c-01", 0,

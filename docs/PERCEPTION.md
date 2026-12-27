@@ -324,7 +324,8 @@ observation channels are re-ordered by handle the same way.
   "Robot body").
 * Route planning (core move/approach/walk_to with `avoid`) uses only the hazards the robot perceives: nothing in a
   dark room, anyone who looks like lying down (asleep or awake) for `sleeping`/`person_down`/`lying`, no seated
-  sleeper's or concealed agent's ring, no invisible floor hazard.
+  sleeper's or concealed agent's ring, no invisible floor hazard. A glass or mirror panel the robot has inspected is a
+  wall to every plan, whatever `avoid` says; one it still takes for an opening it walks into.
 * The clock the agent sees reads whole seconds (`time_s`, the calendar view, timestamps in observer channels and
   messages), and the computed parts of a step's duration last whole seconds in the realistic world itself, so a
   duration that depends on a hidden quantity cannot be measured below a second (not even by offsetting the clock with

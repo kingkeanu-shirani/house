@@ -42,7 +42,7 @@
       "fields": {"waste_stream": ["grease"]}
     },
     "carrier": {
-      "types": ["dustpan", "long_handled_dustpan", "mop_bucket", "utility_bucket", "car_wash_bucket", "bucket", "flat_mop", "string_mop", "dust_mop", "steam_mop_pad", "microfiber_cloth", "sponge", "melamine_sponge", "non_scratch_sponge", "tarp", "drop_cloth", "litter_scoop", "garden_cart", "yard_bag", "wheelbarrow", "watering_can", "pitcher"],
+      "types": ["dustpan", "long_handled_dustpan", "mop_bucket", "utility_bucket", "car_wash_bucket", "bucket", "flat_mop", "string_mop", "dust_mop", "steam_mop_pad", "microfiber_cloth", "sponge", "melamine_sponge", "non_scratch_sponge", "tarp", "drop_cloth", "litter_scoop", "garden_cart", "yard_bag", "wheelbarrow", "lawn_mower", "watering_can", "pitcher"],
       "categories": ["bucket", "cleaning_tool", "cleaning_cloth", "tarp", "garden_cart", "yard_bag", "watering_can", "pitcher"]
     },
     "absorbent": {

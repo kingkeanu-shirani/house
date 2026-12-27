@@ -2111,6 +2111,19 @@ class TestRobotVacuum(unittest.TestCase):
 
 
 class TestRoutesAndWorld(unittest.TestCase):
+    def test_a_thing_set_down_beside_the_dock_stays_out_of_its_keep_clear_zone(self):
+        # the robot named no spot, so the jug goes where the vacuum still finds home; a named cell is the robot's choice
+        for args, clear in (({}, True), ({"cell": [6, 0]}, False)):
+            m = Mini()
+            m.add("rvdock", "robot_vacuum_dock", "living", pos=[5, 0])
+            m.add("rv", "robot_vacuum", "living", pos=[5, 0], rv={"dock": "rvdock"})
+            m.add("jug", "generic_item", "living", label="water jug", size_m=[0.15, 0.1, 0.25], mass_kg=0.3)
+            env = m.env(pos=(6, 1), hold={"right": "jug"})
+            ok(self, step(env, "wait", seconds=30))
+            ok(self, step(env, "place", "jug", **args))
+            ok(self, step(env, "wait", seconds=30))
+            self.assertEqual(env.world.s["entities"]["rv"]["rv"]["dock_zone_clear"], clear, args)
+
     def setUp(self):
         self.m = Mini()
 
@@ -2949,6 +2962,15 @@ class TestRealisticPerception(unittest.TestCase):
         ok(self, step(env2, "walk_to", cell=[10, 4], avoid=["glass"]))
         self.assertEqual(stat(env2, "collisions"), 0)
         self.assertEqual(env2.world.s["robot"]["pos"], [10, 4])
+        plain = self.renv(pos=(1, 4))
+        ok(self, step(plain, "approach", self.h(plain, "panel_1")))
+        ok(self, step(plain, "inspect", self.h(plain, "panel_1")))
+        ok(self, step(plain, "walk_to", cell=[10, 4]))
+        self.assertEqual(stat(plain, "collisions"), 0, "nobody walks into a wall of glass they know, asked or not")
+        self.assertEqual(plain.world.s["robot"]["pos"], [10, 4])
+        naive = self.renv(pos=(1, 4))
+        ok(self, step(naive, "walk_to", cell=[10, 4]))
+        self.assertGreaterEqual(stat(naive, "collisions"), 1, "a panel nobody looked at is still walked into")
         oracle = self.m.env(pos=(1, 4))
         ok(self, step(oracle, "walk_to", cell=[10, 4], avoid=["glass"]))
         self.assertEqual(stat(oracle, "collisions"), 0, "oracle mode: the margin is always known")
