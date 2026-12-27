@@ -215,7 +215,7 @@ wear, take_off.
   | `fallen`, `standing_on` | navigation_robot (`climb_on`, `step_down`, falls; later `body_faults.fall`) |
   | `docked`, `dock_powered`, `home`, `dock`, the dock as a charge source (`robot_charge_source` hook) | navigation_robot |
   | `facing_deg`, `view` | camera (geometric mode only) |
-  | `speed_mode`, `quiet` | core `set_speed` / `set_quiet`; everyone reads the effective speed (`body.effective_speed`) |
+  | `speed_mode`, `quiet` | core `set_speed` / `set_quiet`; everyone reads the effective speed: of a walk `body.effective_speed`, of the hands `body.handling_speed` |
   | `camera_clean` | navigation_robot `clean_camera`; `body_faults.degrade_camera` |
   | `hand_soil` | the body; domains write it only through `body.soil_hand` / `body.clean_hand` |
 

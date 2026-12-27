@@ -627,7 +627,7 @@ class SpeedTests(CoreTestCase):
                    core.CANNOT_MOVE, "capability")
         stool = {"stool": {"label": "step stool", "location": "hall", "pos": [0, 0], "standing_height_m": 0.4}}
         self.check(make({"standing_on": "stool"}, camera="geometric", entities=stool),
-                   {"action": "face", "target": "north"}, "Step down first", "safety")
+                   {"action": "face", "target": "north"}, "Step down first", "precondition")
         lost = {"fault_state": {"localization_lost": {"kind": "localization_lost"}}}
         self.ok(make(lost, camera="geometric"), "face", "north")             # turning in place needs no pose
         self.check(make({"actuator_ok": False}, camera="geometric", entities=box),

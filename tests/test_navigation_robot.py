@@ -360,6 +360,82 @@ class TestFloorContacts(unittest.TestCase):
         car = env.world.s["entities"]["car"]
         self.assertEqual((car["location"], car["relation"]), ("sofa", "under"))
 
+    def _in_the_way(self, rid, cell, perception=None, m=None, **kw):
+        """A pair of shoes on that cell, in the walk of the robot."""
+        m = m or Mini()
+        m.add("shoes", "generic_item", rid, pos=list(cell), label="pair of shoes", size_m=[0.28, 0.2, 0.1], mass_kg=0.8)
+        env = m.env(pos=(3, 3), perception=perception, **kw)
+        env.observe()
+        return env
+
+    def test_a_kick_is_told_in_the_answer_of_every_verb_that_walks(self):
+        """A-04b40946bea880-01: go_to kicked a pair of shoes under an armchair and answered only "Arrived at ..."."""
+        door = Mini().c["connections"]["c_lh"]["cells"]["living"]
+        way = geometry.find_path(Mini().env(pos=(3, 3)).world.s, "living", [3, 3], [door])
+        for perception in (None, "realistic"):
+            for verb, args, kw, cell in (("step", ("s",), {}, (3, 4)), ("walk_to", (), {"cell": [3, 7]}, (3, 5)),
+                                         ("move", ("hall",), {}, way[1]), ("go_to", ("hall",), {}, way[1])):
+                with self.subTest(perception=perception, verb=verb):
+                    env = self._in_the_way("living", cell, perception)
+                    told = ok(self, step(env, verb, *args, **kw))["message"]
+                    self.assertNotEqual(env.world.s["entities"]["shoes"].get("pos"), list(cell))
+                    name = env.realism.handles.by_id["shoes"] if perception else "shoes"
+                    self.assertIn(name + " was knocked aside", told)            # out of sight from the hall, but known
+
+    def test_what_was_knocked_is_named_only_when_the_robot_knew_it(self):
+        env = self._in_the_way("hall", (1, 6), "realistic", self.m)             # it has never been in the hall
+        self.assertNotIn("shoes", env.realism.handles.by_id)
+        told = ok(self, step(env, "go_to", "bath"))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"]["displaced"])
+        self.assertIn("something was knocked aside", told)
+        # moved since the robot last saw them: what its foot met there is news to it
+        env = self._in_the_way("living", (3, 6), "realistic")
+        env.world.s["entities"]["shoes"]["pos"] = [5, 1]
+        env.realism.observe = lambda: {}
+        told = ok(self, step(env, "go_to", "hall"))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"]["displaced"])
+        self.assertIn("something was knocked aside", told)
+
+    def test_the_answer_never_says_where_it_went(self):
+        self.m.add("sofa", "sofa", "living", pos=[3, 6])
+        env = self._in_the_way("living", (3, 5), "realistic", self.m)
+        ok(self, step(env, "step", "s"))
+        told = ok(self, step(env, "step", "s"))["message"]
+        self.assertEqual(env.world.s["entities"]["shoes"]["location"], "sofa")
+        self.assertEqual(told, "Stepped to [3, 5] | {} was knocked aside".format(env.realism.handles.by_id["shoes"]))
+        self.assertNotIn(env.realism.handles.by_id["shoes"], env.observe()["visible_entities"])
+
+    def test_a_walk_that_knocks_nothing_says_nothing(self):
+        env = self._in_the_way("living", (9, 8), "realistic")
+        for command in (("step", "s"), ("go_to", "hall")):
+            self.assertNotIn("knocked", ok(self, step(env, *command))["message"])
+
+    def test_a_door_pushed_into_the_shoes_and_a_cord_at_the_foot_are_told_too(self):
+        rid, cells = geometry.door_swing(self.m.env().world.s, "door_front")[:2]
+        env = self._in_the_way("living", sorted(cells)[0], "realistic", self.m)
+        ok(self, step(env, "approach", env.realism.handles.handle("door_front")))
+        told = ok(self, step(env, "open", env.realism.handles.handle("door_front")))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"].get("displaced"))
+        self.assertIn("{} was knocked aside".format(env.realism.handles.by_id["shoes"]), told)
+        for size in ([0.25, 0.25, 0.3], [0.05, 0.05, 1.2]):
+            for verb in ("open", "go_to"):      # a tall thing, by mechanisms' own sweep, on a longer walk as well
+                m = Mini()
+                m.add("basket", "generic_item", "living", pos=sorted(cells)[0], size_m=size, mass_kg=0.5)
+                env = m.env(pos=(1, 4), perception="realistic")
+                door, name = env.realism.handles.handle("door_front"), env.realism.handles.by_id["basket"]
+                told = ok(self, step(env, verb, door if verb == "open" else "front"))["message"]
+                self.assertEqual(told.count(name), 1, told)
+                self.assertRegex(told, name + " (was knocked aside|and pushed it aside|and knocked it over)")
+        self.setUp()                    # a lamp's cord across the walk, taut from the table's edge
+        self.m.add("table", "table", "living", pos=[8, 7])
+        self.m.add("lamp", "generic_item", "table", label="lamp", plugged_in=True, size_m=[0.2, 0.2, 0.4])
+        self.m.add("cord_1", "generic_item", "living", pos=[3, 4], category="cord", floor_hazard="cord",
+                   cord_to=["lamp"], size_m=[0.5, 0.02, 0.01])
+        env = self.m.env(pos=(3, 3), perception="realistic")
+        told = ok(self, step(env, "step", "s"))["message"]
+        self.assertFalse(env.world.s["entities"]["lamp"]["plugged_in"])
+        self.assertIn("the robot's foot caught a cord", told)
+
     def test_plush_toy_is_squashed_not_broken(self):
         # a stuffed animal (soft, crush_force_n 200 N) under a 60 kg robot's foot squashes and springs back
         self.m.add("plush", "generic_item", "living", pos=[5, 4], category="toy", soft=True, crush_force_n=200.0, material="plush",
@@ -1236,7 +1312,7 @@ class TestBodyEnergy(unittest.TestCase):
         self.assertEqual(step(broken, "step", "e")["message"], "Robot cannot move")
         perched = self.m.env(pos=(3, 3), standing_on="robot_dock_1")
         r = step(perched, "step", "e")
-        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "safety"))
+        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "precondition"))
         flat = self.m.env(pos=(3, 3), battery=0.0)
         r = step(flat, "step", "e")
         self.assertEqual((r["ok"], r["message"]), (False, body.POWER_OFF_TEXT))

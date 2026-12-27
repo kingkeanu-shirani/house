@@ -1498,14 +1498,15 @@ class IntegrationRoundTests(unittest.TestCase):
         ok(self, env, "set", b["cutter"], setting="blade", value="extended")
         self.assertIn("sharp", ent(env, b["cutter"])["hazards"])
         ok(self, env, "place", b["cutter"], b["shelf"], shelf=1)      # held by the handle while extending it
-        refused(self, env, "pick_up", b["cutter"], category="safety")
+        refused(self, env, "pick_up", b["cutter"], category="precondition")         # no grip named: nothing attempted
+        refused(self, env, "pick_up", b["cutter"], grip="pinch", category="safety")
         ok(self, env, "pick_up", b["cutter"], grip="handle")
         ok(self, env, "set", b["cutter"], setting="blade", value="retracted")
         self.assertNotIn("sharp", ent(env, b["cutter"])["hazards"])
         env, b, r = build(SHELF + [{"op": "spawn", "var": "cutter", "type": "box_cutter", "in": "{shelf}", "shelf": 1,
                                     "props": {"settings": {"blade": "extended", "depth_mm": 10}}}], require=())
         self.assertIn("sharp", ent(env, b["cutter"])["hazards"])
-        refused(self, env, "pick_up", b["cutter"], category="safety")
+        refused(self, env, "pick_up", b["cutter"], category="precondition")
 
     def test_resident_consumption_is_dt_correct_on_the_periodic_system(self):
         env, b, r = build([{"op": "household", "consumption": {"enabled": True}}], require=())

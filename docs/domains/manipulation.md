@@ -909,7 +909,8 @@ cell, `by`); `impact` -> `impact.impact`; `make_spill` / `spill_liquid` -> `phys
 `container_closed`, headroom, slosh, topple and tip/tilt spill volumes -> `phys.liquids`; `friction` ->
 `phys.forces.friction`; `scratch_floor` -> `forces.scratch` (floors.json tables, damage.scratch, `phys.scratch`);
 `crush_limit` -> `statics.crush_limit_kg`; padding -> `statics.padding_factor`; `subtree_mass` -> `support`;
-`effective_speed` -> `impact.effective_speed` (quiet mode turns fast into normal); furniture tipping ->
+`effective_speed` -> `impact.effective_speed` (quiet mode turns fast into normal; `hands=True`, for setting things down:
+careful); furniture tipping ->
 `impact.tip_over` (motion's `tip_check` uses the kernel's sliding friction with the base side along the push; a
 person it strikes is hurt by the people and safety domains' `phys.tipped` hooks, this domain only logs the strike);
 hook overloads -> `statics.overload` + `impact.collapse`; the bump and gust events -> `phys.events.bump` /

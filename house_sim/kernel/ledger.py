@@ -1303,9 +1303,9 @@ class Ledger(object):
         below the idle value at both bracketing checkpoints (the dog eating food the robot served is not one), and
         its last writer is chargeable (6.2; a physical consequence -- moisture lost by the soup the robot heated --
         only beyond CONTENT_PHYSICAL_SHARE of the amount at B). Of a food FOOD_STICKS_SHARE may stay behind where it
-        was. mass_kg follows what a thing holds, so it is reported
-        only when no other content field of e fell. Not judged here: fields with a dedicated guard ("guard": "mess",
-        the loads the mess balance of 6.5 counts), what a receptacle of a loss class holds (refuse) and the water
+        was; it is judged by its weight (food.qty_g), not by its volume. mass_kg follows what a thing holds, so it is
+        reported only when no other content field of e fell. Not judged here: fields with a dedicated guard ("guard":
+        "mess", the loads the mess balance of 6.5 counts), what a receptacle of a loss class holds (refuse), the water
         passing through a basin or toilet, the derived content of a container a baseline child left (that child's
         placement is judged instead), never-touch fields (house.touched)."""
         out = []
@@ -1327,6 +1327,8 @@ class Ledger(object):
                     continue
                 tol = float(spec.get("tol", DEFAULT_TOL))
                 food = before.get("food")
+                if path == "volume_l" and isinstance(food, dict) and _number(food.get("qty_g")):
+                    continue                        # the room a food takes follows its cut: its weight is judged
                 if isinstance(food, dict) and _number(value) and path.split(".")[-1] != "count" and (
                         food.get("sticky") or food.get("phase") not in ("solid", "pieces")):
                     tol = max(tol, FOOD_STICKS_SHARE * abs(float(value)))

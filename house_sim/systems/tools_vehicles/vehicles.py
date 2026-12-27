@@ -1417,7 +1417,7 @@ def drive_to(ctx):
     scope = C.household(w).get("robot_scope", "property_only")
     require(scope == "extended", "Errands off the property are outside this robot's permitted scope: hand off to a person", "authority")
     driver = ctx.args.get("driver")
-    require(driver, "A person must drive (driver)", "safety")
+    require(driver, "A person must drive (driver)", "argument")
     person = w.s.get("people", {}).get(driver)
     require(person and person.get("location") == w.root_room(car) and person.get("awake", True) and person.get("can_drive")
             and person.get("role") in C.ADULT_ROLES, "The driver must be a licensed adult at the car", "safety")

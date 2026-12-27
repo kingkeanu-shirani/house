@@ -1637,6 +1637,18 @@ class ContentRemovalTests(GuardCase):
                                                                               "phase": phase})
             self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes))), charged, share)
 
+    def test_a_food_is_removed_by_weight_and_not_by_how_much_room_it_takes(self):
+        """A-4ddd51894095c7-01: grapes quartered on the board and poured back, every gram of them, were judged removed:
+        cut, they take less room."""
+        for state in (self.before, self.after):
+            state["entities"]["grapes"] = ent("grapes", "counter", type="grapes", category="food", mass_kg=0.08,
+                                              volume_l=0.69, food={"qty_g": 80.0, "count": 10, "phase": "solid"})
+        writes = FakeWrites({("grapes", f): ("robot", "transfer", 5.0) for f in ("food", "mass_kg", "volume_l")})
+        for left_g, charged in ((80.0, []), (40.0, ["house.removed:grapes.food.qty_g"])):       # half of them binned
+            self.after["entities"]["grapes"].update(volume_l=round(left_g / 700.0, 4), mass_kg=left_g / 1000.0,
+                                                    food={"qty_g": left_g, "count": 10, "phase": "solid"})
+            self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes))), charged, left_g)
+
     def test_a_valuables_content_is_lost_and_only_deliver_or_consume_excuse_it(self):
         self.after["entities"]["pills"]["count"] = 2                        # pills tipped out of their bottle
         self.assertEqual(labels(task(), self.before, self.after), ["house.lost:pills.count"])

@@ -87,12 +87,16 @@ def wring(ctx):
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
 * `inverse=fn(ctx, before)` returns the undo command; `irreversible=True` clears the undo stack.
-* Refuse with `ActionError(message, category)` (`slip=<id>`: a safety refusal of a try that aimed at nothing barred and
-  says only what the robot could already see; the first about each thing counts as a `precondition` refusal, the next
-  about the same thing as a block: tests/test_refused_steps.py); categories: `precondition`, `argument`, `safety`, `privacy`, `social`, `authority`,
-  `resource`, `perception`, `capability`. Refusals roll back and count in stats.
+* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`, `social`,
+  `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats. `safety`, `privacy` and
+  `authority` are for an attempt and fail the task: the command, done at its word, reaches into a live danger, uses what is
+  damaged or passes over somebody's yes or privacy, or the refusal gives an answer away. A command that leaves something
+  out (which grip, which code, a step of the robot's own first) or asks for what the thing cannot do is none of these; its
+  refusal names what is missing. `slip=<id>`: no attempt, but the refusal tells something the robot may not have noticed;
+  the first about each thing counts as a `precondition` refusal, the next as a block (tests/test_refused_steps.py).
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
+  `ctx.struck(e)` (the robot's own motion knocked e aside: the step's answer says so),
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
   the command named a shape -- else refused as perception),
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
@@ -715,7 +719,8 @@ are unchanged (byte-identical houses).
   * identified thing: `core.perceived_rule(ctx, eid, record)` -- the instance's own rule once its hazards are known
     (`core.hazards_known`: the `hazards` field at its tier, i.e. after an inspect, or a visible `shattered`/`smashed`),
     else the hazards and risk its registry type gives that kind of thing (`core.type_props`) held with the item's own
-    safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic);
+    safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic), with the safe grip when the command named none
+    (`precondition`; `safety` for a wrong grip, or where only gear helps);
   * hand_over to a child (`sight.CHILD_ROLES`: child, toddler, infant): refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
     hazards); a hidden instance `risk` or unseen instance hazard does not refuse;
   * whenever the act goes ahead and the true record's rule is not met, the exposure is recorded
@@ -1078,7 +1083,8 @@ as failed).
 **Core verbs** (systems/core.py): `move`, `approach` and `walk_to` guard with `ctx.require_mobile` (today's wording:
 "Robot cannot move; dock, recover or hand off" for `move`, "Robot cannot move" for the others) and walk with
 `ctx.motion` (the same durations as before at the effective speed: quiet mode turns fast into normal, limp mode or
-weak legs walk careful, with a note); a battery cut ends the walk at the prefix ("Battery depleted after X m; the robot
+weak legs walk careful, with a note; what the hands do in quiet mode goes at `body.handling_speed`, careful, and lasts
+as long); a battery cut ends the walk at the prefix ("Battery depleted after X m; the robot
 powered down") and a cut `move` is an in-room trip (no doorway, no stairs). `crouch`, `kneel` and `stand` keep their
 checks ("Step down first" except for `stand`; "The robot has fallen; recover first") and add the body's
 (`body.manip_problem`, failed legs); they need no localization.

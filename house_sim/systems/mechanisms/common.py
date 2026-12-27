@@ -15,7 +15,7 @@ State conventions (see docs/domains/mechanisms.md):
 """
 import copy
 
-from ...kernel import geometry
+from ...kernel import body, geometry
 from ...kernel.predicates import root_room as room_of
 from ...kernel.util import clamp, is_outdoor  # noqa: F401  (re-exported)
 from ...kernel.util import geometric, num, robot_acting
@@ -253,7 +253,6 @@ def body_limit(state, name, default):
     """A whole-body force or torque limit of the robot's profile (kernel v3.0 body.limit: push_n, pull_n, wrist_nm);
     `default` for a state the body cannot read."""
     try:
-        from ...kernel import body
         return float(body.limit(state, name))
     except (KeyError, TypeError, ValueError, AttributeError):
         return float(default)
@@ -279,7 +278,6 @@ def clamp_note(ctx, level, newtons, how="pull"):
 def grip_limit(state):
     """The strongest working hand's power-grip cap (kernel v3.0 body.grip_limit_n; 0 when no arm works)."""
     try:
-        from ...kernel import body
         return max(float(body.grip_limit_n(state, hand, "power")) for hand in body.HANDS)
     except (KeyError, TypeError, ValueError, AttributeError):
         return 150.0
@@ -986,7 +984,8 @@ def fall_item(w, eid, room, cell, height_m, cause):
 
 
 def speed(w):
-    return w.robot.get("speed_mode", "normal")
+    """The pace the robot's hands work a mechanism at (quiet mode eases everything)."""
+    return body.handling_speed(w.s)
 
 
 def describe_agent(state, group, aid):
@@ -1067,9 +1066,13 @@ def closer_delay_s(rec):
     return num(KIND_DEFAULTS.get(kind_of(rec), {}).get("closer_s"), DOOR_CLOSER_S)
 
 
-def tell(ctx, text):
-    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes)."""
-    ctx.note(text)
+def tell(ctx, text, moved=None):
+    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes). moved: the thing a door
+    pushed or knocked over, which the answer tells also when a longer walk opened the door (Ctx.struck)."""
+    if moved is None:
+        ctx.note(text)
+    else:
+        ctx.struck(moved, text)
     w = ctx.w
     sec = w.sec("mechanisms")
     notes = sec.setdefault("notes", [])

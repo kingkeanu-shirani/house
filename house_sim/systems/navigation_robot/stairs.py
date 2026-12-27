@@ -186,6 +186,7 @@ def cross_stairs(trip):
             m["pos"] = list(conn.get("cells", {}).get(bottom, [0, 0]))
             w.log_move(eid, a, bottom)
         m["displaced"] = True
+        trip.ctx.struck(eid)
     if causes:
         at = conn.get("cells", {}).get(bottom, [0, 0])
         # it comes down about half the flight (what it holds drops from the carry height plus that)

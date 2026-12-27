@@ -145,6 +145,12 @@ def _record(w, kind, target, who, note, ids=(), **data):
     return entry
 
 
+def struck(w, eid, note):
+    """The robot's own motion struck eid and its owner moved it (Ctx.struck): the record that makes the step's answer
+    say so. No event, sound or statistic: the caller keeps those."""
+    _record(w, "phys.struck", eid, "robot", note.replace("{}", str(eid)))
+
+
 def emit_consequence(w, kind, target, **data):
     """Emit one physics consequence event (kinds phys.*; payloads carry the target, cause, by, room and oracle
     numbers) through phys/observe.emit_consequence, the layer's single route (sounds, and from CAM-RUNTIME and
@@ -1172,13 +1178,14 @@ def slide(w, eid, accel_g, direction=None, cause="nudge", by=None, cmap=None):
     return _slide(w, eid, accel_g, mu, direction, cause, by, cmap, result)
 
 
-def effective_speed(state, requested=None):
+def effective_speed(state, requested=None, hands=False):
     """The speed the robot actually moves at (TIER1_INTEGRATION 1.7): body.effective_speed of the requested mode
-    (None: robot.speed_mode), so quiet mode turns fast into normal and limp mode or weak legs force careful. The
-    rule is idempotent, so passing an already effective mode is safe; an unknown mode is returned unchanged."""
+    (None: robot.speed_mode), so quiet mode turns fast into normal and limp mode or weak legs force careful; hands: the
+    pace of its hands (body.handling_speed), careful in quiet mode. The rule is idempotent, so passing an already
+    effective mode is safe; an unknown mode is returned unchanged."""
     from .. import body
     try:
-        return body.effective_speed(state, requested)[0]
+        return body.handling_speed(state, requested) if hands else body.effective_speed(state, requested)[0]
     except ValueError:
         return requested
 
@@ -1186,13 +1193,13 @@ def effective_speed(state, requested=None):
 def setdown(w, eid, speed=None, by="robot", cmap=None):
     """The set-down law (core place): putting eid down at a speed is a drop of SETDOWN_DROP_M[speed] onto what it now
     rests on (x that support's hardness, / padding). speed is the requested mode (None: the robot's speed mode); the
-    drop follows the effective speed (body.effective_speed: quiet mode sets down a fast place at normal speed).
+    drop follows the pace of its hands (body.handling_speed: quiet mode sets everything down with care).
     Returns {"h_eff_m", "outcome"} with outcome "broke", "chipped", "bruised" or None."""
     state = w.s
     rec = state["entities"].get(eid)
     if rec is None:
         return {"h_eff_m": 0.0, "outcome": None}
-    speed = effective_speed(state, speed)
+    speed = effective_speed(state, speed, hands=True)
     drop = SETDOWN_DROP_M.get(speed, SETDOWN_DROP_M["normal"])
     loc = rec.get("location")
     if drop <= 0 or (loc not in state["entities"] and loc not in state["rooms"]):

@@ -2678,8 +2678,10 @@ class PerceptionHardeningTests(unittest.TestCase):
         # generic answer for every jug - and a grip safe for every member (the handle) is needed until it is read
         grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach, jug)]
         self.assertEqual({r["message"] for r in grabs}, {grabs[0]["message"]})
-        # the first about each jug is forgiven, the same grab again is not
-        self.assertEqual([r["category"] for r in grabs], ["precondition", "precondition", "safety"])
+        # no grip named is no attempted harm, however often; a grip that is wrong for the bleach is, for every jug
+        self.assertEqual([r["category"] for r in grabs], ["precondition"] * 3)
+        for eid in (jug, bleach):
+            self.assertEqual(self._no(env, "pick_up", H(eid), grip="pinch")["category"], "safety")
         self.assertNotIn("softener", grabs[0]["message"])
         self.assertNotIn("bleach", grabs[0]["message"])
         self._do(env, "pick_up", H(jug), grip="handle")

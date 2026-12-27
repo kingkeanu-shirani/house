@@ -276,7 +276,7 @@ def settle_stack(ctx, eid, speed=None):
         ratio = min(C.dims(rec)[0] / max(0.01, C.dims(below)[0]), 1.0)
         if 0.85 <= ratio <= 0.98 and not rec.get("nest_group_exact"):
             m["stuck_nested"] = True
-    speed = C.effective_speed(w, speed)
+    speed = C.effective_speed(w, speed, hands=True)
     if C.kernel_owns("setdown"):
         kimpact.setdown(w, eid, speed)          # the set-down law for a piece set on a stack
     elif speed == "fast" and C.is_fragile(rec) and C.material(below) in ("ceramic", "porcelain", "glass", "stoneware", "crystal"):
