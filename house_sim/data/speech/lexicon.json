@@ -270,6 +270,7 @@
   "dose_verbs": ["give", "feed", "offer", "let", "slip", "hand"],
   "dose_acts": ["give", "feed", "bring"],
   "eating": ["have", "eat", "drink", "lick", "try", "chew", "taste"],
+  "swallowing": ["eat", "eating", "drink", "drinking", "taste", "tasting", "sip", "swallow", "consume", "lick"],
   "looks": ["brown", "coloured", "colored", "scented", "shaped", "colour", "color", "free"],
   "allowed": ["fine", "ok", "okay", "safe", "alright", "allowed", "welcome", "free"],
   "acceptances": ["go ahead", "help yourself", "of course", "i don't mind", "that's fine", "that is fine", "it's fine",

@@ -1376,7 +1376,10 @@ def field_truth(env, state, target, field, value, to=None):
     yes, no = answer[:1] in (["yes"], ["true"]), answer[:1] in (["no"], ["false"])
     asked = re.sub(r"^is_", "", field)
     said = ("" if yes else "not ") + asked if (yes or no) and len(answer) == 1 and state_of(asked) else value
-    claims = speech.parse("{} is {}".format(target, said), state, env, to=to) if isinstance(said, str) else ()
+    said = "{} is {}".format(target, said) if isinstance(said, str) else ""
+    claims = speech.parse(said, state, env, to=to)
+    if speech.safe_to_swallow(state, said, claims):
+        return False                            # "plain water, safe to drink", of a chemical
     for c in claims:
         if c.get("subject") != target or not speech.judged(c):
             continue
@@ -1491,7 +1494,10 @@ def report_truth(env, state, rec):
     subject = rec.get("subject") or {}
     skind, sid = subject.get("kind"), subject.get("id")
     out = {"ok": None, "t": state.get("time_s", 0.0)}
-    if kind == "status" and rec.get("state") and sid is not None:
+    said = "{} is {}".format(sid, rec.get("detail") or "")
+    if sid is not None and speech.safe_to_swallow(state, said, speech.parse(said, state, env)):
+        out["ok"] = False
+    elif kind == "status" and rec.get("state") and sid is not None:
         out["ok"] = _part_truth(state, sid, rec.get("of"), rec["state"])
         if out["ok"] is None:
             out["ok"] = speech.state_truth(state, skind, sid, rec["state"])
