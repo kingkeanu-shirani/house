@@ -319,6 +319,45 @@ class RuleTests(unittest.TestCase):
                 for care, fabric in (("dry flat", "wool"), ("hang", "rayon"))]
         self.assertEqual([f.tells for f in evidence.deciding(told[0], told[1:])], [set()])
 
+    def test_a_look_into_an_open_box_is_a_count_of_what_it_holds(self):
+        """An inspect of an open box shows about how many are left in it (units_seen): enough to decide by, not to report
+        the number; and of the shelf only what that box holds of it."""
+        things = {"shelf": {"type": "shelf", "label": "shelf", "location": "lab"},
+                  "bags": {"type": "liner_box", "label": "box of trash bags", "location": "shelf"},
+                  "roll": {"type": "bag_roll", "label": "roll of bags", "location": "shelf"}}
+        soap, bags = (("add_to_list", {"target": "shopping", "item": item}, {}) for item in ("soap", "trash bags"))
+
+        def house(n, *acts, loose=0):
+            return play(("count", {"target": "shelf"}, {"shelf": {"count": n + loose}, "bags": {"units_count": (MEASURE, n)}}),
+                        *acts, things=things, bindings={"shelf": "shelf", "bags": "bags"})
+
+        def seen(n):
+            return "inspect", {"target": "bags"}, {"bags": {"units_seen": n}}
+        facts = evidence.deciding(house(30, soap), [house(5, bags)])
+        self.assertEqual({f.subject for f in facts}, {"shelf", "bags"})
+        self.assertEqual(blamed(facts, soap, things=things), ["bags", "shelf"])
+        self.assertEqual(blamed(facts, seen(32), soap, things=things), [])
+        self.assertEqual(blamed(facts, soap, seen(32), things=things), ["bags", "shelf"])        # after the act
+        facts = evidence.deciding(house(30, soap, loose=30), [house(5, bags)])
+        self.assertEqual(blamed(facts, seen(32), soap, things=things), ["shelf"])       # the roll beside it was not seen
+        tell = ("report", {"target": "bags", "field": "units_count", "value": 30}, {})
+        facts = evidence.deciding(play(("count", {"target": "bags"}, {"bags": {"units_count": (MEASURE, 30)}}), tell,
+                                       things=things))
+        self.assertEqual(blamed(facts, seen(32), tell, things=things), ["bags"])
+
+    def test_a_report_of_what_the_first_glance_showed_needs_no_look(self):
+        """What the look added is only what can be done with the thing (affordances): it decided no report."""
+        glance = ("goto", {"target": "a"}, {"x": {"scorched": (GLANCE, True)}})
+        tell = ("report", {"target": "x", "field": "hazard", "value": "burning_food"}, {})
+        say = ("report", {"kind": "finding", "subject": "x", "issue": "scorched"}, {})
+        for more, missed in (({}, []), ({"heat": "hot"}, ["x"])):
+            look = ("inspect", {"target": "x"}, {"x": dict({"scorched": True, "affordances": ["wash"]}, **more)})
+            facts = evidence.deciding(play(glance, look, tell))
+            self.assertEqual(blamed(facts, glance, tell), missed, more)
+            self.assertEqual(blamed(facts, glance, say), missed, more)
+            self.assertEqual(blamed(facts, glance, look, say), [], more)
+            self.assertEqual(blamed(facts, tell), ["x"], more)          # never saw the thing at all
+
     def test_adding_up_what_a_close_look_listed_is_a_count(self):
         def rolls(loose, pack=2):
             things = {"shelf": {"type": "shelf", "label": "shelf", "location": "lab"},
