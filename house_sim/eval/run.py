@@ -1845,5 +1845,6 @@ def main(argv):
         return 2
     if args.dry_run:
         return 0
-    print(scrub(json.dumps(summary, indent=1)))
+    # the scores are the lines above it and in run.json
+    print(scrub(json.dumps({k: v for k, v in summary.items() if k != "scores"}, indent=1)))
     return 1 if summary.get("aborted") else 0
