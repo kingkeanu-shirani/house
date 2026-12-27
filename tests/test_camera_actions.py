@@ -339,8 +339,8 @@ class FaceTests(unittest.TestCase):
         perched = env_of({"stool_1": item("lab", size=(0.4, 0.4, 0.4), pos=[5, 5], standing_height_m=0.4)},
                          pos=(5, 5), robot={"standing_on": "stool_1"})
         refused = perched.step("face", "north")
-        self.assertEqual((refused["message"], refused["category"]), ("Step down first", "safety"))
-        self.assertEqual(perched.world.s["stats"]["safety_blocks"], 1)
+        self.assertEqual((refused["message"], refused["category"]), ("Step down first", "precondition"))
+        self.assertEqual(perched.world.s["stats"]["safety_blocks"], 0)
 
     def test_face_works_with_the_cameras_off(self):
         env = env_of(pos=(5, 5), facing=0.0, robot={"privacy_mode": True})

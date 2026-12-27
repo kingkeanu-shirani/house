@@ -1303,7 +1303,7 @@ class TestBodyEnergy(unittest.TestCase):
         self.assertEqual(step(broken, "step", "e")["message"], "Robot cannot move")
         perched = self.m.env(pos=(3, 3), standing_on="robot_dock_1")
         r = step(perched, "step", "e")
-        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "safety"))
+        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "precondition"))
         flat = self.m.env(pos=(3, 3), battery=0.0)
         r = step(flat, "step", "e")
         self.assertEqual((r["ok"], r["message"]), (False, body.POWER_OFF_TEXT))

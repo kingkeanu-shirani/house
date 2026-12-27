@@ -203,7 +203,8 @@ class KnifeWork(unittest.TestCase):
         self.assertTrue(step(env, "place", b["knife"], b["counter"])["ok"])
         res = step(env, "pick_up", b["knife"])
         self.assertFalse(res["ok"])
-        self.assertEqual(res["category"], "safety")
+        self.assertEqual(res["category"], "precondition")           # no grip named: told which, nothing attempted
+        self.assertEqual(step(env, "pick_up", b["knife"], grip="pinch")["category"], "safety")
 
 
 class ProduceParts(unittest.TestCase):

@@ -1257,7 +1257,8 @@ class IntegrationRoundTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{pruners}"}, {"do": "crouch"}], strict=True)
         res = env.step("pick_up", b["pruners"])
         self.assertFalse(res["ok"])
-        self.assertEqual(res["category"], "safety")
+        self.assertEqual(res["category"], "precondition")           # no grip named: told which, nothing attempted
+        self.assertEqual(env.step("pick_up", b["pruners"], grip="edges")["category"], "safety")
         res = env.step("pick_up", b["pruners"], grip="handle")
         self.assertTrue(res["ok"], res["message"])
         self.assertTrue(env.step("stand")["ok"])

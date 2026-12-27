@@ -76,7 +76,7 @@ def _guard_common(ctx, verb, need_hands=1):
     # adjacency first: that someone is asleep is noticed at arm's length (as an inspect would), not from across the room
     require(_adjacent(state, pid), "Approach them first", "precondition")
     require(not S.asleep(p), "They are asleep", "social")
-    require(not state["robot"].get("standing_on"), "Step down first", "safety")
+    require(not state["robot"].get("standing_on"), "Step down first", "precondition")
     require(state["robot"].get("actuator_ok", True) and not state["robot"].get("fallen"), "Actuator fault; get human help", "capability")
     require(hands_free_count(w) >= need_hands, "Free {} hand{} first".format("both" if need_hands == 2 else "a", "s" if need_hands == 2 else ""), "capability")
     require(p.get("consent", True) and consented(state, pid, verb),

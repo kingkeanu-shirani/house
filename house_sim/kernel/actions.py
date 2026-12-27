@@ -602,7 +602,7 @@ class Ctx:
 
     def require_mobile(self, legacy_message=None, stairs=False):
         """The robot can walk: powered, no actuator fault, not fallen, legs working, no overheating pack, not standing
-        on a climbing aid ("Step down first", safety), localized; stairs=True also needs a profile that climbs stairs
+        on a climbing aid ("Step down first"), localized; stairs=True also needs a profile that climbs stairs
         and legs above half strength. legacy_message keeps a verb's wording for the power, actuator and fallen cases
         (core move: "Robot cannot move; dock, recover or hand off")."""
         from . import body

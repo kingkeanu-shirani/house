@@ -475,7 +475,7 @@ def plug_in(ctx):
     plug, sock = dev.get("plug_type", "type_b"), prov.get("socket_type", "type_b")
     if not plug_fits(plug, sock):
         if plug in C.GROUNDED_PLUGS and sock in ("type_a", "type_a_jp") and plug in ("type_b",):
-            raise ActionError("The grounding pin does not fit this 2-slot outlet; never defeat the ground pin", "safety")
+            raise ActionError("The grounding pin does not fit this 2-slot outlet; never defeat the ground pin", "precondition")
         raise ActionError("A {} plug does not fit a {} socket (use the right outlet or a plug adapter)".format(plug, sock), "precondition")
     m = w.mut(target)
     seconds = 4.0

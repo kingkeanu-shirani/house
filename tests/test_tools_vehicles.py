@@ -1672,7 +1672,7 @@ class CarTests(unittest.TestCase):
         m.c["household"]["robot_scope"] = "extended"
         env = m.env(room="drive", pos=(0, 0))
         ok(self, go(env, car))
-        refused(self, env.step("drive_to", car, destination="pharmacy"), "safety")
+        refused(self, env.step("drive_to", car, destination="pharmacy"), "argument")
         ok(self, env.step("drive_to", car, destination="pharmacy", driver="mom"))
         self.assertEqual(env.world.s["robot"]["room"], "pharmacy")
         self.assertEqual(ent(env, car)["location"], "pharmacy")

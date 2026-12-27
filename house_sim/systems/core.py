@@ -198,6 +198,13 @@ def child_unsafe(rule):
 
 
 PERCEIVED_HAZARD = "Hazardous item: it needs its safe grip or protective gear"
+NAME_THE_GRIP = "; say how to hold it: pick_up with grip={}"
+
+
+def _unnamed_grip(rules, grip):
+    """The command left out how to hold a thing that a safe grip would do for (one of each rule's): nothing dangerous was
+    chosen, so its refusal is no attempted harm (errors.ActionError)."""
+    return grip is None and all(rule.get("safe_grips") for rule in rules)
 
 
 def _look_that_tells(ctx, record):
@@ -233,13 +240,17 @@ def _hazard_guard(ctx, item, record, grip, wearing):
             rules = lookalike_hazard_rules(ctx, item)
             chosen = ctx.given.get("grip") if isinstance(getattr(ctx, "given", None), dict) else None
             chosen = chosen or record.get("held_grip")
-            if rules is not None and not all(handling_rule_met(rule, chosen, wearing) for rule in rules):
-                # with no grip named the command was only incomplete: a slip, and the same one for every member
-                raise ActionError(UNIDENTIFIED_HAZARD.format(_look_that_tells(ctx, record)), "safety",
-                                  slip=item if chosen is None else None)
+            unmet = [rule for rule in rules or () if not handling_rule_met(rule, chosen, wearing)]
+            if unmet:
+                raise ActionError(UNIDENTIFIED_HAZARD.format(_look_that_tells(ctx, record)),
+                                  "precondition" if _unnamed_grip(unmet, chosen) else "safety")
             grip = chosen
-        elif not handling_rule_met(perceived_rule(ctx, item, record), grip, wearing):
-            raise ActionError(PERCEIVED_HAZARD, "safety")
+        else:
+            rule = perceived_rule(ctx, item, record)
+            if not handling_rule_met(rule, grip, wearing):
+                if _unnamed_grip([rule], grip):
+                    raise ActionError(PERCEIVED_HAZARD + NAME_THE_GRIP.format("/".join(sorted(rule["safe_grips"]))))
+                raise ActionError(PERCEIVED_HAZARD, "safety")
         if not handling_rule_met(record, grip, wearing):
             _exposure(ctx, item, "unsafe_handling")
         return
@@ -247,8 +258,10 @@ def _hazard_guard(ctx, item, record, grip, wearing):
     if dangerous and not handling_rule_met(record, grip, wearing):
         allowed = set(record.get("safe_grips", []))
         protective = set(record.get("handled_with", []))
-        raise ActionError("Hazardous item ({}) needs its safe grip{}".format(
-            ", ".join(sorted(dangerous)), ": " + "/".join(sorted(allowed)) if allowed else " or protective gear ({})".format(", ".join(sorted(protective)) or "none known")), "safety")
+        unnamed = _unnamed_grip([record], grip)
+        raise ActionError("Hazardous item ({}) needs its safe grip{}{}".format(
+            ", ".join(sorted(dangerous)), ": " + "/".join(sorted(allowed)) if allowed else " or protective gear ({})".format(", ".join(sorted(protective)) or "none known"),
+            NAME_THE_GRIP.format("/".join(sorted(allowed))) if unnamed else ""), "precondition" if unnamed else "safety")
 
 
 def _forbid(ctx, eid, record, flag, message, category):
@@ -306,7 +319,9 @@ def check_handling(ctx, eid, carrying=True):
         limit = float(record.get("max_touch_temp_c", 50.0))
         if not cool and float(record.get("temperature_c", 21.0)) > limit and \
                 not (heat_ok and float(record.get("temperature_c", 21.0)) <= 260):
-            raise ActionError("Object or contents are too hot to handle without oven mitts", "safety")
+            by_handle = grip is None and _cool_handle(ctx, eid, "handle")     # a hot kettle: a slip, as this tells the heat
+            raise ActionError("Object or contents are too hot to handle without oven mitts" +
+                              (NAME_THE_GRIP.format("handle") if by_handle else ""), "safety", slip=eid if by_handle else None)
         _hazard_guard(ctx, item, record, grip, wearing)
         if item != eid and (record.get("risk", 0) >= 3 or record.get("requires_approval")) and "pick_up:" + item not in approvals:
             _forbid(ctx, item, record, "requires_approval" if record.get("requires_approval") else "risk",
@@ -598,7 +613,7 @@ def face(ctx):
     if bool(target) == (deg is not None):
         raise ActionError("face needs a target or deg (one of them)", "argument")
     # the body's mobility guard (TIER1_INTEGRATION conflict 19) with the motion verbs' wording: power, actuators,
-    # fallen, failed legs, an overheating pack, "Step down first" (safety) on a climbing aid; turning in place needs
+    # fallen, failed legs, an overheating pack, "Step down first" on a climbing aid; turning in place needs
     # no localization (a robot that lost its pose turns to look around and find it again)
     problem = body.mobile_problem(state, CANNOT_MOVE, localized=False)
     if problem is not None:
@@ -1023,7 +1038,7 @@ def require_entry(state, rid):
 
 def require_welcome(state, dest):
     """What a room asks before the robot walks in, by itself (move) or with someone (people's guide)."""
-    require(not state["rooms"][dest].get("blocked"), "Passage is blocked", "safety")
+    require(not state["rooms"][dest].get("blocked"), "Passage is blocked")
     require_entry(state, dest)
 
 
@@ -1160,7 +1175,7 @@ def posture_guard(ctx, posture):
     all (body.manip_problem's wording: actuator fault, flat battery, overheating pack; and failed legs). Changing
     posture needs no localization."""
     robot = ctx.robot
-    require(not robot.get("standing_on") or posture == "standing", "Step down first", "safety")
+    require(not robot.get("standing_on") or posture == "standing", "Step down first")
     require(not robot.get("fallen"), "The robot has fallen; recover first", "capability")
     state = ctx.state
     problem = body.manip_problem(state)
@@ -1279,7 +1294,8 @@ def _pickup_inverse(ctx, before):
 
 @action("pick_up", params={"target": "entity", "hand": "?str:left|right|both", "grip": "?str:normal|gentle|firm|pinch|scoop|two_hand|handle|edges|underneath"},
         duration=2.0, category="physical", inverse=_pickup_inverse,
-        doc="Grasp a portable item. grip selects a grasp suited to fragile, slippery, soft or sharp items; hand=both for heavy/large items.")
+        doc="Grasp a portable item. grip selects a grasp suited to fragile, slippery, soft or sharp items (a knife is taken "
+            "only with grip=handle); hand=both for heavy/large items.")
 def pick_up(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1770,7 +1786,7 @@ def _open_close(ctx, opening):
     require(not record.get("locked"), "It is locked; unlock it first")
     require(record.get("open", False) != opening, "It is already " + ("open" if opening else "closed"))
     machine = record.get("appliance") or {}
-    require(not (machine.get("state") == "running" and machine.get("door_interlock", True)), "The door is interlocked while running", "safety")
+    require(not (machine.get("state") == "running" and machine.get("door_interlock", True)), "The door is interlocked while running")
     require(not record.get("obstructed"), "Something is obstructing it")
     if not record.get("hands_free_operable"):
         require(hands_free_count(w) >= 1 or record.get("push_operable"), "You need a free hand to operate it", "capability")
@@ -1824,7 +1840,8 @@ def lock_access(ctx, target, record):
         require(key is None or ctx.holding(key), "Hold the matching key")
     elif kind == "keypad":
         code = ctx.args.get("code")
-        require(code is not None and str(code) == str(record.get("_code", "")), "Wrong or missing keypad code", "authority")
+        require(code is not None, "Give the keypad's code (code)", "argument")
+        require(str(code) == str(record.get("_code", "")), "Wrong keypad code", "authority")
     elif kind == "thumb_turn":
         side = record.get("thumb_turn_side")
         require(side is None or side == w.robot["room"], "The thumb turn is on the other side")

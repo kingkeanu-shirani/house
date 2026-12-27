@@ -265,8 +265,8 @@ def shovel_snow(ctx, eid, tool_id, destination, layer_cm=None):
     if not powered and load > push_limit_kg(w.s):
         effect = _snow_overload(eid)
         effect(w)
-        raise body.BodyRefusal("The snow is too heavy to push in one pass; take it off in thinner layers", "safety",
-                               (effect,))
+        raise body.BodyRefusal("The snow is too heavy to push in one pass; take it off in thinner layers (layer_cm)",
+                               "capability" if layer_cm is None else "safety", (effect,))
     if tool.get("metal_edge") and (material in ("composite", "composite_deck", "pavers", "wood") or young):
         m = w.mut(eid)
         m["scratched"] = True

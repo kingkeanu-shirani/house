@@ -1113,7 +1113,7 @@ class Sensors(PhysicsFakes):
         state["robot"].update(actuator_ok=True, fallen=True)
         self.assertEqual(body.manip_problem(state), ("The robot has fallen; recover first", "capability"))
         state["robot"].update(fallen=False, standing_on="stool")
-        self.assertEqual(body.mobile_problem(state), ("Step down first", "safety"))
+        self.assertEqual(body.mobile_problem(state), ("Step down first", "precondition"))
         state["robot"].update(standing_on=None, localized=False)
         self.assertEqual(body.mobile_problem(state), (body.LOCALIZATION_TEXT, "capability"))
         state["robot"]["localized"] = True

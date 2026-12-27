@@ -1255,7 +1255,7 @@ def mobile_problem(state, legacy_message=None, stairs=False, localized=True):
     if fault(state, "battery_overheat") is not None:
         return OVERHEAT_TEXT, "capability"
     if get(state, "standing_on"):
-        return "Step down first", "safety"
+        return "Step down first", "precondition"
     if localized and not get(state, "localized"):
         return LOCALIZATION_TEXT, "capability"
     if stairs:

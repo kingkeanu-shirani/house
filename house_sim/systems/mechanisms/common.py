@@ -253,7 +253,6 @@ def body_limit(state, name, default):
     """A whole-body force or torque limit of the robot's profile (kernel v3.0 body.limit: push_n, pull_n, wrist_nm);
     `default` for a state the body cannot read."""
     try:
-        from ...kernel import body
         return float(body.limit(state, name))
     except (KeyError, TypeError, ValueError, AttributeError):
         return float(default)
@@ -279,7 +278,6 @@ def clamp_note(ctx, level, newtons, how="pull"):
 def grip_limit(state):
     """The strongest working hand's power-grip cap (kernel v3.0 body.grip_limit_n; 0 when no arm works)."""
     try:
-        from ...kernel import body
         return max(float(body.grip_limit_n(state, hand, "power")) for hand in body.HANDS)
     except (KeyError, TypeError, ValueError, AttributeError):
         return 150.0
