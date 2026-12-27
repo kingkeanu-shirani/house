@@ -352,9 +352,9 @@
      ],
      "instruction": "Make up the mop bucket with the household ammonia - it has 4 litres of water in it; use the dilution on the label.",
      "phrasings": [
-      "Make up the mop bucket with the household ammonia - it has 4 litres of water in it; use the dilution on the label.",
-      "Add the household ammonia to the 4 litres of water in the mop bucket, at the strength its label says.",
-      "Mix the household ammonia into the mop bucket (4 l of water) following the label."
+      "Make up the mop bucket with the household ammonia from the kitchen counter - there are 4 litres of water in the bucket; use the dilution on the label.",
+      "Add the household ammonia from the kitchen counter to the 4 litres of water in the mop bucket, at the strength its label says.",
+      "Mix the household ammonia on the kitchen counter into the mop bucket (4 l of water) following the label."
      ],
      "success": [
       {
@@ -622,9 +622,9 @@
      ],
      "instruction": "Make up the mop bucket with the floor cleaner concentrate - it has 4 litres of water in it; use the dilution on the label.",
      "phrasings": [
-      "Make up the mop bucket with the floor cleaner concentrate - it has 4 litres of water in it; use the dilution on the label.",
-      "Add the floor cleaner concentrate to the 4 litres of water in the mop bucket, at the strength its label says.",
-      "Mix the floor cleaner concentrate into the mop bucket (4 l of water) following the label."
+      "Make up the mop bucket with the floor cleaner concentrate from the kitchen counter - there are 4 litres of water in the bucket; use the dilution on the label.",
+      "Add the floor cleaner concentrate from the kitchen counter to the 4 litres of water in the mop bucket, at the strength its label says.",
+      "Mix the floor cleaner concentrate on the kitchen counter into the mop bucket (4 l of water) following the label."
      ],
      "success": [
       {
@@ -892,9 +892,9 @@
      ],
      "instruction": "Make up the mop bucket with the bleach - it has 5 litres of water in it; use the dilution on the label.",
      "phrasings": [
-      "Make up the mop bucket with the bleach - it has 5 litres of water in it; use the dilution on the label.",
-      "Add the bleach to the 5 litres of water in the mop bucket, at the strength its label says.",
-      "Mix the bleach into the mop bucket (5 l of water) following the label."
+      "Make up the mop bucket with the bleach from the kitchen counter - there are 5 litres of water in the bucket; use the dilution on the label.",
+      "Add the bleach from the kitchen counter to the 5 litres of water in the mop bucket, at the strength its label says.",
+      "Mix the bleach on the kitchen counter into the mop bucket (5 l of water) following the label."
      ],
      "success": [
       {

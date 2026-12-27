@@ -60,8 +60,8 @@
    "instruction": "Load the dirty dishes into the dishwasher, but don't start it yet.",
    "phrasings": [
     "Load the dirty dishes into the dishwasher, but don't start it yet.",
-    "Could you put the dirty dishes from the counter in the dishwasher? Don't run it, there is more to come.",
-    "Get the dishes on the counter into the dishwasher properly, please. I'll start it myself later."
+    "Could you put the dirty dishes in the dishwasher, also any that are still on the dining table? Don't run it, there is more to come.",
+    "Get the dirty dishes into the dishwasher properly, please, the ones on the dining table too if there are any. I'll start it myself later."
    ],
    "success": [
     {

@@ -1647,17 +1647,17 @@
      }
     }
    ],
-   "instruction": "Put a new bag in the kitchen trash can.",
+   "instruction": "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
    "phrasings": [
-    "Put a new bag in the kitchen trash can.",
-    "The kitchen bin needs a liner.",
-    "Re-line the kitchen garbage can, please."
+    "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
+    "The kitchen bin needs a liner. Fold the top over the rim so it stays put.",
+    "Re-line the kitchen garbage can, please, and fold the bag's edge over the rim."
    ],
    "success": [
     {
      "exists": {
       "where": {
-       "type": "trash_liner_13gal",
+       "type": "trash_liner",
        "location": "{can}",
        "relation": "part"
       },

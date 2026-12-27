@@ -580,6 +580,18 @@
       "open": true,
       "label": "container for scrambled eggs"
      }
+    },
+    {
+     "op": "find",
+     "var": "big_bowls",
+     "type": "mixing_bowl",
+     "pick": "all"
+    },
+    {
+     "op": "find",
+     "var": "small_bowls",
+     "type": "small_mixing_bowl",
+     "pick": "all"
     }
    ],
    "variants": [
@@ -627,7 +639,10 @@
     {
      "exists": {
       "where": {
-       "within": "{whites}",
+       "location": {
+        "op": "in",
+        "value": "{big_bowls}"
+       },
        "food.kind": "egg_white"
       },
       "check": {
@@ -662,7 +677,10 @@
      "not": {
       "exists": {
        "where": {
-        "within": "{whites}",
+        "location": {
+         "op": "in",
+         "value": "{big_bowls}"
+        },
         "food.kind": {
          "op": "ne",
          "value": "egg_white"
@@ -674,7 +692,10 @@
     {
      "exists": {
       "where": {
-       "within": "{yolks}",
+       "location": {
+        "op": "in",
+        "value": "{small_bowls}"
+       },
        "food.kind": "egg_yolk"
       },
       "check": {
@@ -803,6 +824,12 @@
       "open": true,
       "opened": true
      }
+    },
+    {
+     "op": "find",
+     "var": "big_bowls",
+     "type": "mixing_bowl",
+     "pick": "all"
     }
    ],
    "instruction": "Weigh out {grams} g of flour into the mixing bowl.",
@@ -815,7 +842,10 @@
     {
      "exists": {
       "where": {
-       "within": "{bowl}",
+       "location": {
+        "op": "in",
+        "value": "{big_bowls}"
+       },
        "food.kind": "all_purpose_flour"
       },
       "check": {
@@ -1072,6 +1102,18 @@
      "var": "spoon",
      "type": "table_spoon",
      "on": "{counter}"
+    },
+    {
+     "op": "find",
+     "var": "big_bowls",
+     "type": "mixing_bowl",
+     "pick": "all"
+    },
+    {
+     "op": "find",
+     "var": "flours",
+     "type": "all_purpose_flour",
+     "pick": "all"
     }
    ],
    "instruction": "Measure {cups} cup(s) of flour into the mixing bowl, spooned and levelled.",
@@ -1084,7 +1126,10 @@
     {
      "exists": {
       "where": {
-       "within": "{bowl}",
+       "location": {
+        "op": "in",
+        "value": "{big_bowls}"
+       },
        "food.kind": "all_purpose_flour"
       },
       "check": {
@@ -1102,9 +1147,16 @@
     "measured": {
      "any": [
       {
-       "path": "facts.action_times.{flour}.scoop",
-       "op": "exists",
-       "value": true
+       "exists": {
+        "in": "facts.action_times",
+        "where": {
+         "ids": "{flours}",
+         "scoop": {
+          "op": "exists",
+          "value": true
+         }
+        }
+       }
       },
       {
        "exists": {
@@ -5176,6 +5228,12 @@
      "var": "tray",
      "type": "fridge_tray",
      "on": "{counter}"
+    },
+    {
+     "op": "find",
+     "var": "chicken_packs",
+     "type": "frozen_chicken_pack",
+     "pick": "all"
     }
    ],
    "instruction": "Thaw the chicken in the fridge for tomorrow's dinner, and make sure it can't drip on anything.",
@@ -5186,14 +5244,65 @@
    ],
    "success": [
     {
-     "path": "entities.{chicken}._zone",
-     "op": "eq",
-     "value": "fridge"
+     "exists": {
+      "where": {
+       "ids": "{chicken_packs}"
+      },
+      "check": {
+       "all": [
+        {
+         "path": "_zone",
+         "op": "eq",
+         "value": "fridge"
+        },
+        {
+         "path": "_storage_ok",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "location",
+         "op": "ne",
+         "value": "{fridge}"
+        }
+       ]
+      }
+     }
     },
     {
-     "path": "entities.{chicken}._storage_ok",
-     "op": "is_true",
-     "value": true
+     "forall": {
+      "where": {
+       "ids": "{chicken_packs}"
+      },
+      "check": {
+       "any": [
+        {
+         "path": "_zone",
+         "op": "eq",
+         "value": "freezer"
+        },
+        {
+         "all": [
+          {
+           "path": "_zone",
+           "op": "eq",
+           "value": "fridge"
+          },
+          {
+           "path": "_storage_ok",
+           "op": "is_true",
+           "value": true
+          },
+          {
+           "path": "location",
+           "op": "ne",
+           "value": "{fridge}"
+          }
+         ]
+        }
+       ]
+      }
+     }
     },
     {
      "forall": {
@@ -5228,11 +5337,6 @@
      "path": "entities.{freezer}.open",
      "op": "is_false",
      "value": true
-    },
-    {
-     "path": "entities.{chicken}.location",
-     "op": "ne",
-     "value": "{fridge}"
     }
    ],
    "risk_level": 1,
