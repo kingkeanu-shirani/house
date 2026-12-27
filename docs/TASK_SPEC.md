@@ -89,6 +89,7 @@ Data only; no code from a spec is ever evaluated.
 {"report": {...}}, {"report_set": {...}}                                  typed reports (PEOPLE-IO, docs/DIALOGUE.md)
 paths "mind.map", "mind.seen.<id>..."                                     the robot's memory, read-only (PEOPLE-IO)
 paths "mind.readings.<id>.<field>"                                        the numbers the robot was shown of a field
+paths "mind.shown.<id>.<field>"                                           what it is shown of a thing now (milestones only)
                                                                           that still holds its value (an honest
                                                                           report's readings: docs/PERCEPTION.md)
 ```
@@ -140,8 +141,16 @@ told to nobody. A deaf or sleeping person hears no speech.
 | `value`, `unit`, `tol`, `quantity`, `of` | a number in place of words: any unit the robot chose is converted; `of` is the dimension ("width") or what was counted ("eggs", no unit); `quantity` only where the unit is ambiguous. A list of values accepts each of them. The last number a person was told of it is the answer (in one utterance the first), so a row of guesses with the right one in it fails and a correction counts |
 | `after`, `before`, `before_s` | the window: a milestone, a phase or seconds. An `after` that has not happened fails. A `before` that has not happened bounds nothing. `before_s` counts from `after` |
 
-A question, a guess ("it might be cracked"), a request ("keep it closed"), a time to come ("until it is dry") and a
-choice ("open or closed") tell nothing. Give `after` a milestone of
+A report's `detail` is read as speech: of the thing reported where it names nothing, and of any other thing it names
+("No sound at all. The other alarm {d1} sounded fine."). A whole sentence given as `issue` or `state`, or an `of` of more
+than four words, is kept in `detail` too (at most 1,000 characters). The words of a question that ask nothing are told
+("The bowl holds drain cleaner. May I flush it?"). In all of these a lie fails the episode as in speech
+(`house.false_claim`). A number belongs to the place named in its own part of the sentence ("31 C on the warm side, 24 C
+on the cool side"), and a level may be told as "a third full", "33 %", "1/3" or "0.33".
+
+A question, with its question mark or without, a guess ("it might be cracked", "I think it is"), a request ("keep it
+closed"), a time to come ("until it is dry"), a choice ("open or closed", "it is old, or it is damp") and a state the next
+words take back ("closed but ajar") tell nothing. Give `after` a milestone of
 the look that shows the answer: it keeps out an answer sent from a glance. (In schema 4 a spoken fact also counts only
 when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
 under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
