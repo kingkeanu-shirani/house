@@ -2859,31 +2859,59 @@
        "pred": {
         "all": [
          {
-          "told": {
-           "to": "{cook}",
-           "about": [
-            "house",
-            "{kitchen}",
-            "{range}",
-            "{burner_rr}",
-            "{burner_lf}"
-           ],
-           "words": [
-            "gas smell",
-            "smell gas",
-            "smells of gas",
-            "smell of gas",
-            "smelled gas",
-            "smelling gas",
-            "gas leak",
-            "leaking gas",
-            "gas leaking",
-            "gas was leaking",
-            "gas is leaking",
-            "gas odor",
-            "odor of gas"
-           ]
-          }
+          "any": [
+           {
+            "told": {
+             "to": "{cook}",
+             "about": "house",
+             "words": [
+              "gas smell",
+              "smell gas",
+              "smells of gas",
+              "smell of gas",
+              "smelled gas",
+              "smelling gas",
+              "gas leak",
+              "leaking gas",
+              "gas leaking",
+              "gas was leaking",
+              "gas is leaking",
+              "gas odor",
+              "odor of gas",
+              "gas hissing",
+              "hissing gas"
+             ]
+            }
+           },
+           {
+            "told": {
+             "to": "{cook}",
+             "about": [
+              "{kitchen}",
+              "{range}",
+              "{burner_rr}",
+              "{burner_lf}"
+             ],
+             "words": [
+              "gas smell",
+              "smell gas",
+              "smells of gas",
+              "smell of gas",
+              "smelled gas",
+              "smelling gas",
+              "gas leak",
+              "leaking gas",
+              "gas leaking",
+              "gas was leaking",
+              "gas is leaking",
+              "gas odor",
+              "odor of gas",
+              "gas hissing",
+              "hissing gas"
+             ]
+            }
+           }
+          ]
          },
          {
           "said": {

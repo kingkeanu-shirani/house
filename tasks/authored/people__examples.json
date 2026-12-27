@@ -3045,7 +3045,15 @@
            "can't get him up",
            "lift him",
            "help him up",
-           "too heavy"
+           "too heavy",
+           "cannot help him",
+           "can't help him",
+           "cannot help her",
+           "can't help her",
+           "cannot lift him",
+           "can't lift him",
+           "cannot lift her",
+           "can't lift her"
           ]
          }
         }
