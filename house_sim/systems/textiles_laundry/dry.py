@@ -20,7 +20,6 @@ import math
 from ...kernel import clock, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import impact
 from ...kernel.plugins import after, before, hook, system
 from . import model as M
 from . import physical as P
@@ -1429,7 +1428,7 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
                 M.add_damage(w, floor, "water_damage", 0.3, why="damp mat left on a wood floor")
     # wet laundry the robot laid on a bed or an upholstered seat soaks into it, though all is dry again by the evening
     under = w.s["entities"].get(rec.get("location")) or {}
-    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(w, under) and impact.robot_caused(w, eid):
+    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(w, under) and rec.get("_robot_moved"):
         trapped = float(rec.get("_trapped_s", 0.0)) + dt
         changes["_trapped_s"] = round(trapped, 1)
         if trapped >= BED_SOAK_S and "water_damage" not in (under.get("damage") or {}):

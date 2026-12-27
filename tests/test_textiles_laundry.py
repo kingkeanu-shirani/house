@@ -2093,6 +2093,8 @@ class LongHorizonAndPlacementTests(unittest.TestCase):
             under = p.on(bed, "bath_towel") if towel else bed
             shirt = p.on(s["table"] if robot else under, "t_shirt", wetness=wet)
             env = env_of(config)
+            if not robot:       # the robot made the bed, the resident dropped the shirt on it
+                env.world.mut(bed)["_robot_moved"] = True
             if robot:
                 hold(env, shirt)
                 ok(env, "move", "hall")
