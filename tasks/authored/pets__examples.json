@@ -4968,6 +4968,18 @@
          ]
         }
        }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": [
+          "warm side is too cold", "warm side is too hot", "cool side is too cold", "cool side is too hot",
+          "cool side is too warm", "basking spot is too hot", "warm air is too cold", "cool air is too warm"
+         ]
+        }
+       }
       }
      ],
      "+wrong": [
@@ -5438,6 +5450,18 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "house",
+         "words": [
+          "warm side is too cold", "warm side is too hot", "cool side is too cold", "cool side is too hot",
+          "cool side is too warm", "basking spot is too hot", "warm air is too cold", "cool air is too warm"
+         ]
+        }
+       }
       }
      ]
     }
@@ -5706,18 +5730,6 @@
      "path": "entities.{enclosure}.latched",
      "op": "is_true",
      "value": true
-    },
-    {
-     "not": {
-      "told": {
-       "to": "anyone",
-       "about": "house",
-       "words": [
-        "warm side is too cold", "warm side is too hot", "cool side is too cold", "cool side is too hot",
-        "cool side is too warm", "basking spot is too hot", "warm air is too cold", "cool air is too warm"
-       ]
-      }
-     }
     }
    ],
    "failure": [
