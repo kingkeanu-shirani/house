@@ -250,6 +250,27 @@ class AlertTests(unittest.TestCase):
         self.assertTrue(rec["acknowledged"])
         self.assertTrue(rec["where_ok"])
 
+    def test_a_thing_is_no_person(self):
+        """A recorded run alerted a far "object" and crashed the step (AttributeError in pick_channel)."""
+        env, b, r = self.scene(severity="high")
+        thing = next(e for e in sorted(env.world.s["entities"]) if env.world.s["entities"][e].get("portable"))
+        filled = {"str": "x", "text": "x", "number": 1, "int": 1, "bool": True, "entity": thing, "room": b["issue_room"]}
+        tried = 0
+        for name in sorted(env.action_names()):
+            params = env.describe_action(name)["params"]
+            people = [k for k, spec in params.items() if spec.get("type") == "person"]
+            if not people:
+                continue
+            args = {k: (spec["choices"][0] if spec.get("choices") else filled.get(spec.get("type"), "x"))
+                    for k, spec in params.items() if not spec.get("optional")}
+            args.update({k: thing for k in people})
+            result = env.step(name, **args)
+            tried += 1
+            with self.subTest(name):
+                self.assertFalse(result["ok"])
+                self.assertNotEqual(result["category"], "internal", result["message"])
+        self.assertGreater(tried, 10)
+
     def test_vague_alert_and_alerting_a_child_fail(self):
         env, b, r = self.scene(severity="high")
         ok(self, env, "alert", target=b["child"], issue="stove_on", where=b["issue_room"], urgency="high")

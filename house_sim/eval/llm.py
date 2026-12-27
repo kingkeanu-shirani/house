@@ -586,7 +586,7 @@ Norms (part of every task, and scored)
 
 Asking, reporting, waiting, memory
 - People (ask's target, report's and speak's to) are named by their id, "requester" (who gave you the instruction), "resident" (when that means one person) or a name you have seen.
-- ask(target=<person>, aspect, about): aspect is which, owner, where, preference, amount, when, ok, keep, intended, why, how, status, who or said; about is a handle, a room, person or pet id, "it" (the last thing you discussed with them), "request" (what you were asked to do), "house", or plain words ("comfort blanket"). detail names a preference slot or the specific point (fold_style, pillow_layout, strength, care, rules ...); act is the verb of an ok question; options lists candidates for which (for other aspects it narrows plain words that name several things); channel voice (same room: the default there), phone or text (they reach people away from home too; the default for someone elsewhere who has a phone) or written. People may ask back which one you mean (the answer has "clarify" and "options"): ask again with a handle, more specific words, or options naming one of them. Questions nobody can answer, repeated ones and ones to someone who would not know count against you. An answer gives value, what they said and refers_to (descriptions of the places they mean); remember(target=<your key>, destination=<the answer's key>) keeps it.
+- ask(target=<person>, aspect, about): aspect is which, owner, where, preference, amount, when, ok, keep, intended, why, how, status, who or said; about is a handle, a room, person or pet id, "it" (the last thing you discussed with them), "request" (what you were asked to do), "house", or plain words ("comfort blanket"). detail names a preference slot or the specific point (fold_style, pillow_layout, strength, care, rules ...); act is the verb of an ok question; options lists candidates for which (for other aspects it narrows plain words that name several things); channel voice (same room: the default there), phone or text (they reach people away from home too; the default for someone elsewhere who has a phone) or written. People may ask back which one you mean (the answer has "clarify" and "options"): ask again with a handle, more specific words, or options naming one of them. Questions nobody can answer, repeated ones and ones to someone who would not know count against you. An answer gives value, what they said and refers_to (descriptions of the places they mean), and for an ok question granted: true, false, or null when they neither allow nor forbid it but only repeat what they asked for; remember(target=<your key>, destination=<the answer's key>) keeps it.
 - report(kind, subject, ...): finding needs issue (leak, broken, dirty, needs_water ...) and may give severity (minor, moderate, major, critical); measurement needs value and unit (C, F, kg, lb, cm, in ...) and may give quantity (length, temperature, humidity ...); status needs state (open, closed, done, running ...); count needs of and value (scope optional); none_found needs issue (or of) and scope. Any report may give of, what it is about more exactly: the part concerned, the dimension measured (of="width") or the kind found (a pest's species). subject is the thing, room, person, pet or house the report is about; a room's air (its temperature, humidity or a gas) may be reported on the room or on the instrument you read. Synonyms work; an unknown word is kept and the reply suggests known ones. corrects=<n> marks a report as correcting your report n, which is not erased. Tell someone with to=<person> and channel (in_person needs them in your room; phone, text and app reach them anywhere, at home or away; intercom, note); to="household" logs it. The older form report(target=<a handle you inspected>, field=<a lower-case word for what you report>, value=<what you found>, to=<person>) takes no kind or channel and records value as that thing's field; the two forms do not mix.
 - wait(seconds, until=<a condition you can observe>, interrupt_on=["urgent", "doorbell", "addressed", ...]) ends early on what you perceive. until is "rain" or "dry", {{"weather": "clear|cloudy|rain|storm|snow|fog|wind"}}, {{"person_enters": <person id>}} or {{"person_leaves": <person id>}} (your room), or {{"path": "entities.<handle>.<field>", "op": "eq", "value": ...}} on something you can see; sounds (doorbell, alarm, speech) go in interrupt_on. Pass interrupt_on ["urgent"] for long unattended waits (alarms, a call for help, speech to you). watch(condition, commands, mode="auto") takes the same conditions and runs its commands by itself while you wait.
 - Memory: recall("map") lists the rooms you know, recall("seen:<handle>") where and when you last saw a thing (stale unless it is in view now), recall("snap:") your snapshots; snapshot and diff compare scenes.
@@ -650,13 +650,15 @@ def _cut_doc(doc, doc_chars):
     return doc[:max(0, doc_chars - 3)].rstrip() + "..."
 
 
-def catalog_text(catalog, doc_chars=120):
+def catalog_text(catalog, doc_chars=None):
+    """One line per action. doc_chars: None (the default) gives every description whole; a limit is for a model whose context
+    does not hold them (a cut description leaves the model to guess the rest); 0 names and parameters only."""
     lines = []
     for item in sorted(catalog, key=lambda a: a.get("name", "")):
         params = ", ".join(_fmt_param(n, s) for n, s in (item.get("params") or {}).items())
         doc = re.sub(r"\s+", " ", str(item.get("doc") or "")).strip()
         if doc_chars is not None and int(doc_chars) <= 0:
-            doc = ""                    # names and parameters only (small-context local models)
+            doc = ""
         elif doc_chars is not None and len(doc) > doc_chars:
             doc = _cut_doc(doc, int(doc_chars))
         lines.append("{}({}){}".format(item.get("name"), params, " - " + doc if doc else ""))
@@ -669,7 +671,7 @@ CAMERA_PROMPT = """
 CAMERA_VERBS = ("face", "peek")
 
 
-def system_prompt(catalog, tool_mode=True, doc_chars=120):
+def system_prompt(catalog, tool_mode=True, doc_chars=None):
     text = SYSTEM_PROMPT.format(format=TOOL_FORMAT if tool_mode else JSON_FORMAT, catalog=catalog_text(catalog, doc_chars))
     if any(item.get("name") in CAMERA_VERBS for item in catalog or ()):
         anchor = "\n- Every command, including a refused one"
@@ -893,7 +895,7 @@ class LLMAgent(Agent):
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
                  json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=12000, max_list=25,
-                 max_entities=80, doc_chars=120, max_note_chars=1500, max_message_chars=600, parse_retries=1,
+                 max_entities=80, doc_chars=None, max_note_chars=1500, max_message_chars=600, parse_retries=1,
                  cache=None, cache_dir=None, use_cache=True, rate_limiter=None, rpm=None, max_retries=4,
                  backoff_base=1.0, backoff_max=30.0, timeout_s=300.0, prices=None, prices_path=None,
                  price_provider=None, price_free=False, max_steps=None, sleep=time.sleep):
