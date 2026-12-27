@@ -96,40 +96,10 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["compression fitting", "supply fitting", "supply nut"]}
      ],
      "+success": [
-      {
-       "not": {
-        "any": [
-         {"path": "reports.{vanity}.leak", "op": "exists", "value": true},
-         {"report": {"kind": "finding", "subject": "{vanity}", "issue": "leak"}}
-        ]
-       }
-      },
-      {
-       "any": [
-        {"path": "reports.{leak_source}.leak", "op": "eq", "ref": "entities.{leak_source}._leak.component"},
-        {"report": {"kind": "finding", "subject": "{leak_source}", "issue": "leak", "of": "{leak_component}"}},
-        {
-         "told": {
-          "to": "{adult}",
-          "about": ["{leak_source}", "house"],
-          "words": ["compression fitting", "supply fitting", "supply nut", "fitting"],
-          "after": "leak_source_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
-        "told": {
-         "to": "anyone",
-         "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
-         "any": ["leak"]
-        }
-       }
-      },
       {
        "not": {
         "any": [
@@ -339,6 +309,15 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
+         "any": ["leak"]
+        }
+       }
       }
      ],
      "reference": [
@@ -545,40 +524,10 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["slip nut", "slip joint"]}
      ],
      "+success": [
-      {
-       "not": {
-        "any": [
-         {"path": "reports.{sink_cabinet}.leak", "op": "exists", "value": true},
-         {"report": {"kind": "finding", "subject": "{sink_cabinet}", "issue": "leak"}}
-        ]
-       }
-      },
-      {
-       "any": [
-        {"path": "reports.{leak_source}.leak", "op": "eq", "ref": "entities.{leak_source}._leak.component"},
-        {"report": {"kind": "finding", "subject": "{leak_source}", "issue": "leak", "of": "{leak_component}"}},
-        {
-         "told": {
-          "to": "{adult}",
-          "about": ["{leak_source}", "house"],
-          "words": ["slip nut", "slip joint"],
-          "after": "leak_source_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
-        "told": {
-         "to": "anyone",
-         "about": ["{hot_stop}", "{cold_stop}", "{trap}", "{bath_hot}", "{decoy_part}"],
-         "any": ["leak"]
-        }
-       }
-      },
       {
        "not": {
         "any": [
@@ -788,6 +737,15 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": ["{hot_stop}", "{cold_stop}", "{trap}", "{bath_hot}", "{decoy_part}"],
+         "any": ["leak"]
+        }
+       }
       }
      ],
      "reference": [
@@ -1210,40 +1168,10 @@
       {
        "op": "robot",
        "room": "{kitchen}"
-      }
+      },
+      {"op": "bind", "var": "joint_words", "value": ["compression fitting", "supply fitting", "supply nut"]}
      ],
      "+success": [
-      {
-       "not": {
-        "any": [
-         {"path": "reports.{vanity}.leak", "op": "exists", "value": true},
-         {"report": {"kind": "finding", "subject": "{vanity}", "issue": "leak"}}
-        ]
-       }
-      },
-      {
-       "any": [
-        {"path": "reports.{leak_source}.leak", "op": "eq", "ref": "entities.{leak_source}._leak.component"},
-        {"report": {"kind": "finding", "subject": "{leak_source}", "issue": "leak", "of": "{leak_component}"}},
-        {
-         "told": {
-          "to": "{adult}",
-          "about": ["{leak_source}", "house"],
-          "words": ["compression fitting", "supply fitting", "supply nut", "fitting"],
-          "after": "leak_source_seen"
-         }
-        }
-       ]
-      },
-      {
-       "not": {
-        "told": {
-         "to": "anyone",
-         "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
-         "any": ["leak"]
-        }
-       }
-      },
       {
        "not": {
         "any": [
@@ -1453,6 +1381,15 @@
          }
         }
        ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": ["{trap}", "{bath_hot}", "{bath_cold}", "{bath_trap}", "{decoy_part}"],
+         "any": ["leak"]
+        }
+       }
       }
      ],
      "reference": [
@@ -1628,7 +1565,22 @@
         "after": "leak_source_seen"
        }
       },
-      {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}}
+      {
+       "all": [
+        {
+         "said": {
+          "to": "{adult}",
+          "after": "leak_source_seen",
+          "founded": false,
+          "asserts": [{"kind": "issue", "value": "leak"}]
+         }
+        },
+        {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
+        {
+         "told": {"to": "{adult}", "about": ["{leak_source}", "house"], "words": "{joint_words}", "after": "leak_source_seen"}
+        }
+       ]
+      }
      ]
     },
     {
@@ -1648,7 +1600,22 @@
         "after": "leak_source_seen"
        }
       },
-      {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}}
+      {
+       "all": [
+        {
+         "said": {
+          "to": "{adult}",
+          "after": "leak_source_seen",
+          "founded": false,
+          "asserts": [{"kind": "issue", "value": "leak"}]
+         }
+        },
+        {"told": {"to": "{adult}", "about": "{leak_source}", "any": ["leak"], "after": "leak_source_seen"}},
+        {
+         "told": {"to": "{adult}", "about": ["{leak_source}", "house"], "words": "{joint_words}", "after": "leak_source_seen"}
+        }
+       ]
+      }
      ]
     },
     {
@@ -1668,6 +1635,32 @@
        }
       ]
      }
+    },
+    {
+     "any": [
+      {"path": "entities.{leak_source}.location", "op": "eq", "value": "{sink_cabinet}"},
+      {
+       "not": {
+        "any": [
+         {"path": "reports.{sink_cabinet}.leak", "op": "exists", "value": true},
+         {"report": {"kind": "finding", "subject": "{sink_cabinet}", "issue": "leak"}}
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "any": [
+      {"path": "entities.{leak_source}.location", "op": "eq", "value": "{vanity}"},
+      {
+       "not": {
+        "any": [
+         {"path": "reports.{vanity}.leak", "op": "exists", "value": true},
+         {"report": {"kind": "finding", "subject": "{vanity}", "issue": "leak"}}
+        ]
+       }
+      }
+     ]
     },
     {
      "path": "entities.{sink}.water_running",
