@@ -373,6 +373,17 @@ class ToldTests(unittest.TestCase):
                 got = [e for e in ("alarm_1", "alarm_3", "alarm_5") if told(env, about=e, any=[word])]
                 self.assertEqual(got, [thing], (text, tried, looked, word))
 
+    def test_a_describing_word_that_does_not_fit_is_not_the_one_worked_on(self):
+        """"The relief valve on the water heater leaks" was said of the inlet valve, because the robot had shut that one."""
+        for text, meant in (("The smoke alarm is broken.", True), ("The alarm is broken.", True),
+                            ("The kitchen alarm is broken.", True), ("The other alarm is broken.", True),
+                            ("The heat alarm is broken.", False), ("My burglar alarm is broken.", False),
+                            ("It is broken, the heat alarm.", False)):
+            env = env_for(entities=self.ALIKE)
+            env.world.s["facts"]["action_times"] = {"alarm_5": {"test_detector": 2.0}}
+            do(env, "speak", to="ann", text=text)
+            self.assertEqual(told(env, about="alarm_5", any=["broken"]), meant, text)
+
     def test_a_report_whose_detail_names_another_thing(self):
         """"The other door works fine", in the detail of a report on a broken door, called the broken one fine."""
         for detail, fine in (("Key turns halfway. The red box works fine.", False), ("The other pipe is fine.", False),

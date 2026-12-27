@@ -439,6 +439,8 @@ class RequesterKnowsTheirRequestTests(unittest.TestCase):
         env = task_env("Put the green book away", entities=ents)
         result, data = ask(env, "ann", aspect="where", about="book_3")
         self.assertEqual(data["value"]["id"], "bed_1")
+        room = env.world.s["rooms"][data["value"]["room"]]["label"].lower()
+        self.assertEqual(data["said"], "On the bed, {}.".format(room))      # it was "id: bed_1; label: bed; location: ..."
         self.assertEqual(stats(env)[:2], (1, 0))
         self.assertEqual(ask(env, "kim", aspect="where", about="book_3")[1]["said"], "Wherever it usually goes.")
         child = task_env("Put the green book away", entities=ents, extra={"requester": "kim"})

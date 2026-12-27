@@ -52,6 +52,8 @@ NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
 PAIR = frozenset(("both", "neither"))
 GOING = frozenset(("approach", "go_to"))
+DETERMINERS = frozenset(("the", "a", "an", "this", "that", "my", "your", "our", "his", "her", "their"))
+PLACING = frozenset("other same left right upper lower top bottom front back rear inner outer old new small big only".split())
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}
 # no thing's name where they stand so: a verb ("he can't stand up"), how a thing is ("it is not safe to eat"), a part of
 # somebody ("his front right leg")
@@ -500,7 +502,10 @@ def _in_utterance(state, text, claims, about, wanted):
         elif claim.get("kind") == "quantity" and not ids:           # "it is 58 cm wide", said to who asked
             hit = True
         elif claim.get("ambiguous"):                                # the one of them the robot has looked at
-            known = [i for i in ids if i in seen] or [i for i in ids if i in tried]
+            names, at = {name for i in ids for name in _names(state, i)}, (claim.get("span") or (0,))[0]
+            named = sorted((k for k, t in enumerate(tokens) if t in names), key=lambda k: (k > at, abs(k - at)))
+            fits = _fitting(state, tried, tokens, named[0]) if named else tried
+            known = [i for i in ids if i in seen] or [i for i in ids if i in fits]
             hit = len(known) == 1 and known[0] in about
         elif claim.get("kind") == "none_found" and claim.get("subject_kind") in ("house", "room"):
             hit = any(a not in claim.get("but", ()) and (claim["subject_kind"] == "house" or root_room(state, a) in ids)
@@ -565,10 +570,11 @@ def clauses_about(state, text, about):
             if size < -1 and not any(_canonical(name)):     # "the carbon monoxide alarm is fine" names no gas
                 tokens = tokens[:start] + tokens[start - size:]
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms
-            known = seen, {} if (ALL_OF - PAIR) & set(tokens) else tried, pair
-            group = _meant(state, index, name, rooms, known)
+            some = {} if (ALL_OF - PAIR) & set(whole) else tried
+            group = _meant(state, index, name, rooms, (seen, _fitting(state, some, whole, start), pair))
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
-            named = {e for run in runs for e in _meant(state, index, run[3], rooms, known)}
+            named = {e for run in runs for e in _meant(state, index, run[3], rooms,
+                                                       (seen, _fitting(state, some, whole, run[1]), pair))}
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
@@ -612,6 +618,19 @@ def _known(state):
     acts = (facts.get("action_times") or {}).items()
     return facts.get("inspected") or {}, {e: min(t for a, t in times.items() if a not in GOING)
                                           for e, times in acts if set(times) - GOING}
+
+
+def _fitting(state, tried, tokens, start):
+    """Those of the things worked on that the word before a name can describe: "the relief valve" is not the inlet valve
+    because the robot shut that one. A word for a place or an order describes anything."""
+    word = tokens[start - 1] if start > 1 and tokens[start - 2] in DETERMINERS else ""
+    if not word or word in PLACING or word in ORDINALS or any(
+            word in _name(str(room.get("label") or "")).split("_") for room in (state.get("rooms") or {}).values()):
+        return tried
+
+    def words(record):
+        return "_".join(_name(str(record.get(key) or "")) for key in ("label", "type")).split("_")
+    return {e: t for e, t in tried.items() if word in words((state.get("entities") or {}).get(e) or {})}
 
 
 def _meant(state, index, name, rooms, known):

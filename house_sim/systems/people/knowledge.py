@@ -171,7 +171,13 @@ def where(env, w, pid, topic, ctx):
         now = C.minute_of_day(state)
         night = now >= C.hm("21:00") or now < C.hm("07:00")
         dest = habit.get("night" if night else "day") or dest
-    value = _describe(state, dest) if dest in state["entities"] else {"room": dest}
+    room = str(state["rooms"].get(C.room_of(state, dest) if dest in state["entities"] else dest, {}).get("label") or "").lower()
+    if dest in state["entities"]:
+        value, place = _describe(state, dest), state["entities"][dest]
+        value["said"] = "{} the {}{}.".format("In" if place.get("container") and not place.get("surface") else "On",
+                                              value["label"], ", " + room if room else "")
+    else:
+        value = {"room": dest, "said": "In the {}.".format(room or "usual room")}
     w.sec("facts")[topic] = copy.deepcopy(value)
     return {"topic": topic, "value": value, "by": pid}
 

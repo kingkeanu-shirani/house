@@ -154,6 +154,25 @@ class KeptTests(CacheCase):
         self.assertFalse((self.tmp / "runs").exists())
 
 
+class PruneTests(unittest.TestCase):
+    def test_two_processes_may_clear_the_same_old_houses(self):
+        """A run in four processes after a code change: each clears the old folder, and the slower one met a file already gone."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for n, name in enumerate(("aaaa", "bbbb", "cccc")):
+                (Path(tmp) / name).mkdir()
+                for i in range(3):
+                    (Path(tmp) / name / "{}_x.json.gz".format(i)).write_bytes(b"old")
+                os.utime(str(Path(tmp) / name), (n, n))
+            unlink = Path.unlink
+
+            def other_first(path, *args, **kwargs):
+                unlink(path)
+                return unlink(path, *args, **kwargs)
+            with mock.patch.object(Path, "unlink", other_first):
+                self.assertEqual(sorted(disk_cache.prune(keep=2, root=tmp)), ["aaaa", "bbbb"])
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["cccc"])
+
+
 class NoVerdictTests(unittest.TestCase):
     def test_a_realistic_step_works_out_no_verdict_and_ends_the_same(self):
         load_domains()
