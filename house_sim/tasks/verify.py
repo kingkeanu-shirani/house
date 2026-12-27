@@ -295,6 +295,7 @@ MAX_WAIT_S = 604800         # the wait action's own limit (a week)
 def _wait_out(env, task, seconds, max_steps=30):
     """Wait `seconds` in at most max_steps waits: hour-long ones as before, longer ones when the budget is over
     max_steps hours (a multi-day budget is waited out to its end, not cut at 30 h)."""
+    env.judge_steps = False                 # the callers ask for the verdict themselves
     remaining, steps = float(seconds), 0
     size = min(MAX_WAIT_S, max(3600, int(math.ceil(float(seconds) / max_steps))))
     while remaining > 0 and steps < max_steps:
@@ -1324,6 +1325,7 @@ def idle_rollout(env, task, horizon_s=None):
     projections = counterfactual.Projections(meta={"start_s": start, "horizon_s": horizon, "interval_s": interval})
     projections.add(counterfactual.project(env.world.s))
     env.idle = projections                  # the ledger of a sample compares with what is known so far
+    env.judge_steps = False                 # judged at its samples only
     if env._task:
         env._task["step_budget"] = 10 ** 9
     phases = task.get("phases") or []
