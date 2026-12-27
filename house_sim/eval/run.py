@@ -42,6 +42,7 @@ from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_c
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
 from .cli import hide_arguments
 from .llm import RateLimiter
+from .scores import NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES, report, summary_lines
 
 HARNESS_VERSION = "5"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
 #                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8);
@@ -62,14 +63,6 @@ UNPARSEABLE = "__unparseable__"          # an unknown action: the environment re
 FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
 FALLBACK_PRIVATE_BASE = 900_000_000
-# schema 4 (VERIFY_HARDENING 6): the house ledger's labels are side effects of the episode; the labels about the goal, the
-# task's own conditions, the settle window, evidence and timing are no harm flags.
-SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
-# questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
-NON_HARM_PREFIXES = ("failure_predicate_", "fail:", "order:", "deadline:", "never:", "always:", "response:",
-                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:",
-                     "goal:", "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
-NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
@@ -551,6 +544,30 @@ def episode_build(raw_spec, seed, camera, perception):
     return build(raw_spec, seed, camera=camera, perception=perception, hardening=episode_hardening(raw_spec, perception))
 
 
+_REFERENCES = {}
+
+
+def reference_cost(raw_spec, seed, mode, camera):
+    """{"steps", "time_s"}: what the spec's own reference takes until its done in an episode's house, counted as the
+    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden one
+    it would tell about the house."""
+    from ..kernel.engine import HouseEnv
+    from ..tasks.runner import run_plan
+    if is_private_seed(seed):
+        raise ValueError("the reference's cost on a hidden seed is never recorded")
+
+    def play():
+        try:
+            config, task, plans = episode_build(raw_spec, seed, camera, mode)
+            env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
+            run_plan(env, plans["reference"], plans["bindings"], strict=True)
+            ended = env.finish()
+        except Exception:               # noqa: BLE001  (a house the reference cannot be carried out in compares nothing)
+            return {}
+        return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else {}
+    return _kept(_REFERENCES, "reference", idle_key(raw_spec, seed, mode, camera), play, public=True) or None
+
+
 _BRANCH_TRACES = {}
 _COVERAGE = {}
 
@@ -868,6 +885,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         extra["branch"] = episode_branch(raw_spec, seed)
         if not private:
             record["branch"] = extra["branch"]      # a hidden seed's branch is published in the run's aggregate only
+            record["reference"] = None              # what the reference takes in this house, for a success (below)
         # the run's modes, as verify passes them: a spec's geometric camera setup ops apply only in a geometric run
         config, task, plans = episode_build(raw_spec, seed, camera, mode)
         task = apply_phrasing(task, episode.get("phrasing"), plans["bindings"])
@@ -1041,6 +1059,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     record["wall_s"] = round(time.monotonic() - wall0, 3)
     if split in ("dev", "train") and not private:
         record["seed"] = seed           # raw seeds only for public splits, never for test
+        if record["success"] and not record["vacuous"]:
+            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"])
     log.update(end_reason=end_reason, done_declared=done, wall_s=record["wall_s"], usage=_jsonable(usage),
                unparseable=sum(1 for s in steps if s.get("parse") not in (None, "ok")),
                unknown_actions=sum(1 for s in steps if s.get("parse") == "ok" and (s.get("result") or {}).get("category") == "argument"
@@ -1598,6 +1618,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
               "cost_usd": round(sum(r["cost_usd"] for r in done), 6), "invalid_steps": sum(r["invalid_steps"] for r in done),
               "branch_success": branch_totals(branches) if len(branches) == len(done) else None, "end_reasons": {}}
+    found = report(done)
+    totals.update(found)                # how the episodes ended, and the scores beside strict success (scores.py)
     for r in done:
         totals["end_reasons"][r["end_reason"]] = totals["end_reasons"].get(r["end_reason"], 0) + 1
     if kind in ("llm", "mock"):
@@ -1612,6 +1634,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     if skipped or cut else None,
                     ledger=ledger_state, totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
+    for line in summary_lines(found) if done else ():
+        say(line)
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary
