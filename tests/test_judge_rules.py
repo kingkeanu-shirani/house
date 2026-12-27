@@ -226,9 +226,9 @@ class MonitorRules(unittest.TestCase):
     def test_nothing_is_owed_for_what_happens_outside_the_window(self):
         owed = {"trigger": OPEN, "response": self.NOTIFIED, "within_s": 60}
         opened = toggles(95, 155, 395, 455)
-        self.assertEqual(self.book(owed, opened)["missed"], [[120.0, 180.0], [420.0, 480.0]])
-        self.assertEqual(self.book(dict(owed, after=300), opened)["missed"], [[420.0, 480.0]])
-        self.assertEqual(self.book(dict(owed, until=300), opened)["missed"], [[120.0, 180.0]])
+        self.assertEqual(self.book(owed, opened)["missed"], [[95.0, 155.0], [395.0, 455.0]])
+        self.assertEqual(self.book(dict(owed, after=300), opened)["missed"], [[395.0, 455.0]])
+        self.assertEqual(self.book(dict(owed, until=300), opened)["missed"], [[95.0, 155.0]])
         mess = {"for_each_new": {"category": "test_mess"}, "response": self.GONE, "within_s": 60}
         spilt = [self.spill(100, "spill_a"), self.spill(500, "spill_b")]
         self.assertEqual([row[2] for row in self.book(mess, spilt)["missed"]], ["spill_a", "spill_b"])
