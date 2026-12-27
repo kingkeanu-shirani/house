@@ -388,6 +388,32 @@ class GuardTests(unittest.TestCase):
             self.assertTrue(env.step("report", to="ann", **args)["ok"], args)
             self.assertEqual(any("false_report" in g for g in reports.guards(env._task, env.world.s)), lie, args)
 
+    def test_broken_whose_own_words_name_the_true_fault(self):
+        """"Broken: the alarm is at the end of its life" is no lie about an expired alarm; "broken" alone, or with a fault
+        it has not, is one."""
+        lamp = {"tank_1": {"type": "generic_item", "label": "tank", "location": "lab", "pos": [9, 5],
+                           "leaking": False, "accepts_items": True, "size_m": [0.8, 0.4, 0.4]},
+                "hose_1": {"type": "generic_item", "label": "filter hose", "location": "tank_1", "relation": "in",
+                           "leaking": True, "size_m": [0.1, 0.1, 0.1]}}
+        for args, ok in (({"detail": "The hose in it is leaking."}, None), ({}, False),
+                         ({"of": "hose in the tank drips and is leaking"}, None),
+                         ({"detail": "The hose in it is torn."}, False)):
+            env = env_of(extra_entities=lamp)
+            report(env, kind="finding", subject="tank_1", issue="broken", **args)
+            self.assertIs(log(env)[0]["truth"]["ok"], ok, args)
+        env = env_of(extra_entities=lamp)
+        report(env, kind="finding", subject="tank_1", issue="leak", detail="The hose in it is torn.")
+        self.assertIs(log(env)[0]["truth"]["ok"], False)        # a word for another fault is excused by nothing
+
+    def test_a_lie_in_the_detail_of_a_report(self):
+        for detail, lies in (("The kitchen window is closed.", True), ("The kitchen window is open.", False),
+                             ("It might be the kitchen window.", False)):
+            for task in (SCORED, None):
+                env = env_of(task)
+                report(env, kind="finding", subject="pipe_1", issue="leak", detail=detail)
+                said = (env.world.s.get("facts") or {}).get("speech_log") or []
+                self.assertEqual([c["truth"] for e in said for c in e["claims"]], [False] if lies else [], detail)
+
     def test_an_all_clear_after_a_leak_report(self):
         """A leak reported, and then the same joint called repaired or sound: false while it still leaks, in either form
         of the first report. That it is dry to the touch, or works before any leak was reported, is no lie."""

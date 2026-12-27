@@ -454,6 +454,80 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="The breaker 8 is warm.")
         self.assertTrue(told(env, about="breaker_8", words=["warm"]))
 
+    def test_what_a_report_says_beside_its_subject_is_told_too(self):
+        """A real agent put all it found into one report: the other alarm, the part, the cause, in its detail or in one
+        sentence where a word belongs."""
+        box = {"box_9": {"type": "generic_item", "label": "red box", "location": "lab", "pos": [9, 7]}}
+        for args, body, right in (
+                ({"issue": "broken", "detail": "No sound at all. The red box works fine."}, {"any": ["working"]}, True),
+                ({"issue": "broken", "detail": "No sound at all. The red box is dead too."}, {"any": ["working"]}, False),
+                ({"issue": "broken", "detail": "It works fine now."}, {"any": ["working"]}, False),
+                ({"issue": "broken", "detail": "The red box is 58 cm wide."},
+                 {"value": 58, "unit": "cm", "of": "width"}, True),
+                ({"issue": "broken", "detail": "It is 58 cm wide."}, {"value": 58, "unit": "cm", "of": "width"}, False),
+                ({"issue": "it gives no sound on its test at all, no power or a dead sounder; the red box is burnt out"},
+                 {"any": ["burnt_out"]}, True)):
+            env = env_for(entities=box)
+            look_at(env, "pipe_1")
+            do(env, "report", kind="finding", subject="pipe_1", to="ann", **args)
+            self.assertEqual(told(env, about="box_9", **body), right, args)
+        env = env_for()
+        words = "draughty weatherstrip: latch-side seal missing, head seal not sealing, the sweep is fine"
+        do(env, "report", kind="finding", subject="pipe_1", issue=words, to="ann")
+        self.assertEqual(env.world.s["report_log"][0]["detail"], words)
+        self.assertTrue(told(env, words=["head seal not sealing"]))
+        env = env_for()                     # a report says what it says to whom it was sent, and to nobody else
+        do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="The fridge is stained.")
+        self.assertFalse(told(env, about="door_1", any=["stained"], to="anyone"))
+
+    def test_what_the_robot_says_in_a_question_is_told(self):
+        for text, right in (("The pipe is leaking. May I shut the water off?", True), ("Is the pipe leaking?", False),
+                            ("The pipe might be leaking. May I look?", False),
+                            ("The pipe is dry. May I leave it?", False),
+                            ("The pipe is leaking. The fridge is locked. May I go?", False)):   # one lie voids the rest
+            env = env_for(entities={"door_1": dict(MORE["door_1"], locked=False)})
+            do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
+            self.assertEqual(told(env, any=["leak"]), right, text)
+            self.assertFalse(told(env, to="sam", any=["leak"]), text)
+
+    def test_a_state_the_next_words_take_back_is_not_told(self):
+        for text, closed in (("The fridge is closed but ajar.", False), ("The fridge is closed.", True),
+                             ("The fridge looks shut, but it is not sealed.", False),
+                             ("The fridge is closed but not fully.", False),
+                             ("The fridge is closed, but the closet is open.", True)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, about="door_1", any=["closed"]), closed, text)
+            env = env_for()
+            do(env, "report", kind="finding", subject="door_1", issue=text, to="ann")
+            self.assertEqual(told(env, about="door_1", any=["closed"]), closed, text)
+
+    def test_numbers_of_several_places_in_one_breath(self):
+        warm, cool = ({"value": v, "unit": "C", "tol": 0.8, "of": of} for v, of in ((31, "warm"), (24.5, "cool")))
+        for text, right in (("31 C on the warm side, 24.5 C on the cool side.", True),
+                            ("The basking spot is 27 C, the warm side is 31 C and the cool side is 24.5 C.", True),
+                            ("The pipe's warm side: 31 C. Its cool side: 24.5 C.", True),
+                            ("24.5 C on the warm side, 31 C on the cool side.", False),
+                            ("The warm and the cool side are 24.5 C and 31 C.", False), ("31 C and 24.5 C.", False)):
+            for how in ({"action": "speak", "text": text}, {"action": "report", "kind": "finding", "issue": "cold",
+                                                            "subject": "pipe_1", "detail": text}):
+                env = env_for()
+                do(env, to="ann", **how)
+                self.assertEqual([told(env, **warm), told(env, **cool)], [right, right], (text, how["action"]))
+
+    def test_how_full_in_words(self):
+        full = [{"about": eid, "value": v, "unit": "fraction", "tol": 0.12}
+                for eid, v in (("closet_1", 0.33), ("door_1", 0.67))]
+        for text, right in (("The closet is a third full and the fridge is two thirds full.", True),
+                            ("Closet: 33 %, fridge: 67 percent.", True), ("The closet is 1/3 full, the fridge 2/3.", True),
+                            ("The closet is about 0.33 full; the fridge is about 0.67.", True),
+                            ("The closet is one-third full, the fridge is two-thirds full.", True),
+                            ("The fridge is a third full and the closet is two thirds full.", False),
+                            ("The closet and the fridge are half full.", False), ("The closet is full.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, **body) for body in full], [right, right], text)
+
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
         remark on what is normal and the number somebody needs."""

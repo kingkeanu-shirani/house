@@ -3183,11 +3183,37 @@ def parse(text, state=None, env=None, to=None, room=None):
     p = _Parse(str(text or ""), state, env, to, room)
     p.run()
     _attach_times(p)
+    _turned(p)
     if p.retract_at >= 0:
         for c in p.claims:
             if c["span"][0] < p.retract_at:
                 _void(c, "retracted")
     return p.claims
+
+
+TURNS = frozenset(("but", "though", "although"))
+NOT_QUITE = frozenset(("fully", "properly", "completely", "entirely", "quite", "tight", "tightly", "all"))
+
+
+def takes_back(value, then):
+    """Whether the states of what follows a "but" take back that a thing is `value`: "closed but ajar", "it looks shut,
+    but it is not sealed" call nothing closed."""
+    return opposite(value) in then or value == "closed" and "unsealed" in then
+
+
+def _turned(p):
+    ws = p.ws
+    for c in p.claims:
+        if c["kind"] != "state" or c["polarity"] != 1 or c["certainty"] != "asserted":
+            continue
+        end = next((i for i in range(c["span"][1], len(ws)) if ws[i] in _PUNCT_CLAUSE), len(ws))
+        turn = next((i for i in range(c["span"][1], end) if ws[i] in TURNS), None)
+        if turn is None:
+            continue
+        then = {d["value"] for d in p.claims if d["kind"] == "state" and d["polarity"] == 1 and
+                turn < d["span"][0] < end and _subject_ids(d) == _subject_ids(c)}
+        if takes_back(c["value"], then) or ws[turn + 1:turn + 2] == ["not"] and set(ws[turn + 2:turn + 3]) & NOT_QUITE:
+            _void(c, "retracted")
 
 
 def _attach_times(p):

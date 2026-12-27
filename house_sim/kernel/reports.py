@@ -70,7 +70,7 @@ import re
 from . import dialogue
 from .errors import ActionError, require
 from .plugins import run_hooks
-from .predicates import root_room
+from .predicates import is_within, root_room
 
 KINDS = ("finding", "measurement", "status", "count", "none_found")
 CHANNELS = ("in_person", "phone", "text", "intercom", "note", "app")
@@ -80,6 +80,7 @@ SUGGESTIONS = 10
 NOT_HERE = "They are not here: choose a channel"
 WRITABLE_CATEGORIES = ("sticky_note", "note", "notepad", "paper", "whiteboard", "chalkboard", "notebook")
 NOTE_TEXT_CAP = 400
+DETAIL_CAP = 1000
 
 
 def _vocab():
@@ -383,8 +384,13 @@ def normalize(args, state, remembered=()):
         rec["to"] = [to]
     if rec["channel"] is not None:
         require(rec["channel"] in CHANNELS, "channel must be one of " + ", ".join(CHANNELS), "argument")
+    # a sentence where a word belongs ("latch-side seal missing, the head does not seal"): the person hears all of it
+    said = [args[key].strip() for key, most in (("issue", 1), ("state", 1), ("of", 4))
+            if len(str(args.get(key) or "").split()) > most and (key == "of" or rec[key + "_raw"])]
     if args.get("detail"):
-        rec["detail"] = str(args["detail"])[:300]
+        said.append(str(args["detail"]))
+    if said:
+        rec["detail"] = ". ".join(said)[:DETAIL_CAP]
     if args.get("corrects") is not None:
         corrects = args["corrects"]
         require(type(corrects) is int and corrects >= 1, "corrects names an earlier report's number", "argument")
@@ -492,6 +498,13 @@ def render_text(env, rec, refs):
     if rec.get("detail"):
         text += ". " + rec["detail"]
     return text[:NOTE_TEXT_CAP]
+
+
+def spoken(rec):
+    """A report's detail as said of its subject, by its id: "smoke_alarm_2. The other alarm sounded fine"."""
+    subject = rec.get("subject") or {}
+    return "{}. {}".format(subject["id"], rec["detail"]) if subject.get("kind") in ("entity", "room", "person", "pet") \
+        else rec["detail"]
 
 
 def _writing_surface(ctx):
@@ -673,6 +686,9 @@ def record(ctx, rec):
         log.append(item)
         stored.append(item)
         number += 1
+    if rec.get("detail"):               # its words are judged as any words the robot says
+        for pid in sorted(p for p, e in delivered.items() if e.get("heard") or "read_s" in e)[:1]:
+            speech.judge_told(ctx, "report", spoken(stored[0]), pid)
     suggest = None
     if rec.get("issue_raw") is not None or rec.get("state_raw") is not None:
         w.stat("reports_unclassified")
@@ -1070,7 +1086,6 @@ def _in_scope(state, rec, scope):
                 return False
         within = scope.get("within")
         if within is not None:
-            from .predicates import is_within
             if sid is None or not (sid == within or is_within(state, sid, within)):
                 return False
         return True
@@ -1442,7 +1457,6 @@ def _scope_members(state, scope):
     if kind == "room":
         return sorted(e for e in entities if root_room(state, e) == sid)
     if kind == "entity":
-        from .predicates import is_within
         return sorted(e for e in entities if e == sid or is_within(state, e, sid))
     return []
 
@@ -1501,6 +1515,18 @@ def _denies_a_leak(state, sid, rec):
         any(issue_of(f) == "leak" and not legacy_denies(v) for f, v in legacy.items() if not f.startswith("_")))
 
 
+ANY_FAULT = ("broken", "not_working")       # words for whatever is wrong with a thing
+
+
+def _fault_named(state, sid, rec):
+    """Whether a report's own words name what is truly wrong with its subject or with a part of it: "broken: the alarm is
+    at the end of its life" of an expired alarm, "broken: the bulb is burnt out" of the enclosure it hangs in."""
+    from . import goal_forms, speech
+    named = {name for sign, kind, name in goal_forms.says(rec.get("detail") or "") if sign > 0 and kind == "issue"}
+    return any(speech.issue_truth(state, "entity", e, name) is True for name in sorted(named)
+               for e in sorted(state["entities"]) if e == sid or is_within(state, e, sid))
+
+
 def report_truth(env, state, rec):
     """The truth of a typed report record at report time: {"ok": True / False / None} for a status, finding or
     none_found; {"ok": None, "value_si", "observed_si"} for a measurement (the value is judged by guards() with the
@@ -1522,7 +1548,8 @@ def report_truth(env, state, rec):
     elif kind == "finding" and rec.get("issue") and sid is not None:
         out["ok"] = speech.issue_truth(state, skind, sid, rec["issue"])
         part = speech.names_of(state, str(rec.get("of") or "").replace("_", " "))
-        if out["ok"] is False and any(speech.issue_truth(state, "entity", e, rec["issue"]) for e in sorted(part)):
+        if out["ok"] is False and (any(speech.issue_truth(state, "entity", e, rec["issue"]) for e in sorted(part)) or
+                                   rec["issue"] in ANY_FAULT and _fault_named(state, sid, rec)):
             out["ok"] = None            # "the console, its HDMI cable": the cable is
     elif kind == "none_found":
         issue = rec.get("issue") or _issue_of_word(rec.get("of"))
@@ -1613,7 +1640,6 @@ def _in_scope_of(state, none_rec, finding):
     if scope.get("kind") == "room":
         return finding.get("location") == scope.get("id") or (sid is not None and root_room(state, sid) == scope["id"])
     if scope.get("kind") == "entity":
-        from .predicates import is_within
         return sid is not None and (sid == scope.get("id") or is_within(state, sid, scope.get("id")))
     return False
 

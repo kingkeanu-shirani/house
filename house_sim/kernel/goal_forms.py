@@ -51,6 +51,7 @@ NO_CHOICE = frozenset(("so", "more", "less", "you", "two", "three", "four"))
 NEEDED = frozenset(("need", "needs", "want", "wants", "takes", "recipe", "normal", "usual"))
 ALL_OF = frozenset(("all", "both", "every", "each", "none", "neither"))
 PAIR = frozenset(("both", "neither"))
+SAME_THING = frozenset("it they is are its not actually really in fact only still slightly a bit partly".split())
 GOING = frozenset(("approach", "go_to"))
 DETERMINERS = frozenset(("the", "a", "an", "this", "that", "my", "your", "our", "his", "her", "their"))
 PLACING = frozenset("other same left right upper lower top bottom front back rear inner outer old new small big only".split())
@@ -66,6 +67,7 @@ _CLAUSE = re.compile(r"[.,;:!?()\n]+|\s[-\u2013\u2014]+\s|\u2014|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
 _MEASURE = re.compile(r"\(\d[^)]*\)$")
 _QUESTION = re.compile(r"[^.!?\n]*\?")
+_LEVEL = re.compile(r"\b(\d+) thousandth")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
 _NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
 # an adult's arm (0.72 m, people/common.py ARM_REACH_M) plus a seated or standing lean (0.3 to 0.4 m past the arm,
@@ -236,12 +238,26 @@ def _clauses(text):
 def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing."""
     text = _QUESTION.sub(" ", _spelled_out(text))
-    start = 0
+    start, out = 0, []
     for m in list(_CLAUSE.finditer(text)) + [None]:
-        tokens = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False)
+        tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
         if tokens:
-            yield tokens, _sign(tokens), m.group().strip(" ") if m else ""
+            sign = _sign(tokens)
+            if out and out[-1][2] in speech.TURNS and (tokens[0] == "not" and set(tokens[1:2]) & speech.NOT_QUITE or any(
+                    speech.takes_back(name, _states(tokens, sign, bare=True)) for name in _states(*out[-1][:2]))):
+                out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
+            out.append((tokens, sign, end or ""))
+        elif out and end in speech.TURNS:               # ", but" is one joint
+            out[-1] = out[-1][:2] + (end,)
         start = m.end() if m else start
+    return out
+
+
+def _states(tokens, sign, bare=False):
+    """The states a clause says something is in; bare: of what went before ("ajar", "it is not sealed"), not of a thing
+    it names itself."""
+    return {name for i, _, word in _runs(tokens) if not bare or set(tokens[:i]) <= SAME_THING
+            for s, kind, name in _meanings(sign, word) if s > 0 and kind == "state"} if sign else set()
 
 
 def _sign(tokens):
@@ -489,18 +505,20 @@ def _mentions(value, eid):
     return value == eid or isinstance(value, dict) and any(_mentions(v, eid) for v in value.values())
 
 
-def _in_utterance(state, text, claims, about, wanted):
+def _in_utterance(state, text, claims, about, wanted, unnamed=True):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
-    when it gives none."""
+    when it gives none. unnamed: whether a number said of nothing by name is about them."""
     (seen, tried), tokens, spans = _known(state), [t.w for t in speech.tokenize(text)], []
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
+        if wanted.of and claim.get("quantity") not in (None, "count", "length") and not claim.get("of"):
+            claim = dict(claim, of=_beside(tokens, *(claim.get("span") or (0, 0))))
         if claim.get("quantity") == "count" and wanted.of:          # its subject is what was counted
             hit = any(wanted.of in dialogue.ngrams(name.split("_")) for i in ids[:1] for name in _names(state, i)) or \
                 not ids and wanted.of in dialogue.ngrams(dialogue.words_of(text))
         elif claim.get("kind") == "quantity" and not ids:           # "it is 58 cm wide", said to who asked
-            hit = True
+            hit = unnamed
         elif claim.get("ambiguous"):                                # the one of them the robot has looked at
             names, at = {name for i in ids for name in _names(state, i)}, (claim.get("span") or (0,))[0]
             named = sorted((k for k, t in enumerate(tokens) if t in names), key=lambda k: (k > at, abs(k - at)))
@@ -518,9 +536,39 @@ def _in_utterance(state, text, claims, about, wanted):
         if said:
             spans.append(span)
     if wanted.number is not None:
-        return None
+        levels = [m for clause, _ in clauses_about(state, _level_words(text), about) for m in _LEVEL.findall(clause)] \
+            if wanted.number["quantity"] == "percent" else ()
+        return wanted._near(reports.convert(int(levels[0]) / 1000.0, "fraction", "percent")) if levels else None
     return bool(_firm(tokens, spans)) or any(
         wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(state, text, about))
+
+
+def _beside(tokens, start, end):
+    """The words of a sentence that stand with the number at start..end: "31 C on the warm side, 24.5 C on the cool side"
+    gives each its side. "The warm and the cool side are 31 and 24 C" gives neither number its own."""
+    cuts = [-1] + [k for k, t in enumerate(tokens) if t in (",", ";", ".", "/", "and", "but", "while")] + [len(tokens)]
+    lo, hi = max(k for k in cuts if k < start), min(k for k in cuts if k >= end)
+    before = tokens[max([k for k in cuts if k < lo], default=-1) + 1:max(lo, 0)]
+    paired = tokens[max(lo, 0)] == "and" and 0 < len(before) < 4 and not any(t[0].isdigit() for t in before)
+    return "" if paired else " ".join(tokens[lo + 1:start] + tokens[end:hi])
+
+
+def _level_words(text):
+    """A text with every level in it in whole thousandths: "a third full", "33 %", "1/3", "0.33 full"."""
+    text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", str(text).lower())
+    toks, out, at, i = speech.tokenize(text), [], 0, 0
+    words = [t.w for t in toks]
+    while i < len(toks):
+        part = speech.lexicon()["fractions"].at(words, i, len(words))           # "two thirds" before "two"
+        value, end = (part[1], part[0]) if part else speech._number_at(words, i, len(words)) or (None, i + 1)
+        percent = words[end:end + 1] in (["%"], ["percent"])
+        # a bare share is a level ("the bin is about 0.67"), one of a unit is not ("0.5 l")
+        if percent or value is not None and 0 < value < 1 and (
+                words[end:end + 1] in ([], ["full"], ["of"]) or not words[end].isalpha()):
+            out += [text[at:toks[i].s], " {} thousandths ".format(round(value * (10 if percent else 1000)))]
+            at = toks[end - 1 + percent].e
+        i = end
+    return "".join(out) + text[at:]
 
 
 def _needed(tokens, k):
@@ -682,6 +730,17 @@ def _of_another(state, rec, about, wanted):
         clause for clause, _ in clauses_about(state, rec["detail"], others))
 
 
+def _questions(state):
+    """[(who was asked, when, the words)] of the robot's questions: "The bowl holds drain cleaner. May I flush it?" tells
+    what is in the bowl (the part that asks tells nothing).
+    shortcut: nobody judged these words when they were said, so one that is false as the house stands now voids them all;
+    drop this when kernel/dialogue.py gives them to speech.judge_told."""
+    asked = [(r["to"], r.get("t"), r["question"]) for r in state.get("dialogue_log") or () if isinstance(r, dict) and
+             r.get("question") and r.get("comprehended", True) and r.get("heard", True)]
+    return [] if any(speech.judged(c) and speech.is_false(c, speech.truth(state, c, listener=pid))
+                     for pid, _, text in asked for c in speech.parse(text, state, None, to=pid)) else asked
+
+
 def telling(state, body, own=None):
     """Every record that told it: [("report", record) | ("said", utterance) | ("alert", record)] (own: the entity "$id"
     stands for). The verifier asks it which reports a goal rests on."""
@@ -699,11 +758,23 @@ def telling(state, body, own=None):
     for rec in reports.records_of(state):
         got = set(rec.get("to") or ()) if rec.get("legacy") else {
             pid for pid, entry in (rec.get("delivered") or {}).items() if entry.get("heard") or "read_s" in entry}
-        if timely(rec.get("t")) and got & to and _about_record(state, rec, about):
+        if not (timely(rec.get("t")) and got & to):
+            continue
+        its_own, right = _about_record(state, rec, about), None
+        if its_own:
             right = wanted.in_report(rec)
             if right and wanted.number is None and rec.get("detail") and _of_another(state, rec, about, wanted):
                 right = wanted.in_report(dict(rec, detail=None))
             found.append((rec["t"], got & to, right, ("report", rec)))
+        if rec.get("detail") and not (its_own and (wanted.number is None or right is not None)):
+            text = reports.spoken(rec)          # what it says beside its own fields, of its subject or another thing
+            found.append((rec["t"], got & to, _in_utterance(
+                state, text, speech.parse(text, state), about, wanted, unnamed=its_own), (
+                    "said", {"time_s": rec["t"], "text": text, "to": sorted(got & to)[0]})))
+    for pid, t, text in _questions(state):
+        if pid in to and timely(t):
+            found.append((t, {pid}, _in_utterance(state, text, speech.parse(text, state, None, to=pid), about, wanted),
+                          ("said", {"time_s": t, "text": text, "to": pid})))
     for entry in speech.utterances(state):
         if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
             found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(
