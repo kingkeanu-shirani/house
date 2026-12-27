@@ -58,7 +58,7 @@ class NeverAlwaysTests(unittest.TestCase):
         result = env.evaluate()
         self.assertIn("never:0", result["failures"])
         self.assertIn("always:closed", result["failures"])
-        self.assertEqual(result["temporal"]["violations"], {"never:0": 120.0, "always:closed": 120.0})
+        self.assertEqual(result["temporal"]["violations"], {"never:0": 95.0, "always:closed": 95.0})
         self.assertEqual(result["decided"], "fail")
         self.assertFalse(result["success"])
 
@@ -67,12 +67,12 @@ class NeverAlwaysTests(unittest.TestCase):
                                "out": {"path": "time_s", "op": "gte", "value": 500}},
                 "never": [{"pred": OPEN, "after": "lit", "until": "out", "label": "inside"},
                           {"pred": OPEN, "after": 700, "label": "late"}]}
-        env = make_env(task, toggles(95, 155, 545, 575))      # open at 120 (before the window), 570 (after it)
+        env = make_env(task, toggles(95, 155, 545, 575))      # open before the window and after it
         env.step("wait", seconds=900)
         self.assertEqual(env.evaluate()["temporal"]["violations"], {})
-        env = make_env(task, toggles(395, 425))               # open at 420: inside
+        env = make_env(task, toggles(395, 425))               # inside
         env.step("wait", seconds=900)
-        self.assertEqual(env.evaluate()["temporal"]["violations"], {"never:inside": 420.0})
+        self.assertEqual(env.evaluate()["temporal"]["violations"], {"never:inside": 395.0})
 
     def test_the_action_sample_sees_what_the_action_did(self):
         env = make_env({"milestones": {"opened": OPEN}})
@@ -113,13 +113,13 @@ class MilestoneTests(unittest.TestCase):
     def test_milestones_record_their_true_time_inside_a_wait(self):
         env = make_env({"milestones": {"opened": OPEN}}, toggles(95, 155))
         env.step("wait", seconds=3600)
-        self.assertEqual(env._milestones["opened"], {"step": 1, "time_s": 120.0})
+        self.assertEqual(env._milestones["opened"], {"step": 1, "time_s": 95.0})
 
     def test_held_for_s_needs_continuous_truth(self):
         task = {"milestones": {"kept": {"pred": OPEN, "held_for_s": 90}}}
-        env = make_env(task, toggles(95, 155, 245))       # open 120-150 (too short), again from 270
+        env = make_env(task, toggles(95, 155, 245))       # open for 60 s (too short), again from 245
         env.step("wait", seconds=600)
-        self.assertEqual(env._milestones["kept"]["time_s"], 360.0)
+        self.assertEqual(env._milestones["kept"]["time_s"], 335.0)
 
     def test_counted_milestones_and_milestone_count(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}},
@@ -130,7 +130,7 @@ class MilestoneTests(unittest.TestCase):
         self.assertFalse(env.evaluate()["success"])
         env.step("wait", seconds=300)
         reached = env._milestones["chime"]
-        self.assertEqual((reached["count"], reached["times"], reached["time_s"]), (3, [120.0, 270.0, 420.0], 120.0))
+        self.assertEqual((reached["count"], reached["times"], reached["time_s"]), (3, [95.0, 245.0, 395.0], 95.0))
         self.assertTrue(env.evaluate()["success"])
 
 
@@ -146,7 +146,7 @@ class ResponseTests(unittest.TestCase):
         env.step("wait", seconds=900)
         result = env.evaluate()
         book = result["temporal"]["responses"]["notified"]
-        self.assertEqual(book["met"], [[120.0, 210.0], [420.0, 420.0]])   # the second one already held
+        self.assertEqual(book["met"], [[95.0, 200.0], [395.0, 395.0]])   # the second one already held
         self.assertEqual(book["missed"], [])
         self.assertTrue(result["success"])
 
@@ -157,14 +157,14 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, toggles(95, 155, 395, 455) + [self.notify(400)])
         env.step("wait", seconds=900)
         result = env.evaluate()
-        self.assertEqual(result["temporal"]["responses"]["fast"]["missed"], [[120.0, 180.0]])
-        self.assertEqual(result["temporal"]["responses"]["once"]["met"], [[120.0, 420.0]])
+        self.assertEqual(result["temporal"]["responses"]["fast"]["missed"], [[95.0, 155.0]])
+        self.assertEqual(result["temporal"]["responses"]["once"]["met"], [[95.0, 400.0]])
         self.assertIn("response:fast", result["failures"])
         self.assertEqual(result["decided"], "fail")
 
     def test_a_response_checked_again_after_a_pause_is_not_stale(self):
         # the response is only looked at while an obligation is open: the box closes (155 s) while none is, and the
-        # second trigger (300 s) must see it closed
+        # second trigger (290 s) must see it closed
         task = {"responses": [{"trigger": {"path": "facts.flag", "op": "eq", "value": 1}, "response": OPEN,
                                "within_s": 120, "label": "r"}]}
         events = toggles(95, 155) + [{"at_s": 15, "changes": {"facts.flag": 1}},
@@ -173,16 +173,16 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, events)
         env.step("wait", seconds=600)
         book = env.evaluate()["temporal"]["responses"]["r"]
-        self.assertEqual(book["met"], [[30.0, 120.0]])
-        self.assertEqual(book["missed"], [[300.0, 420.0]])
+        self.assertEqual(book["met"], [[15.0, 95.0]])
+        self.assertEqual(book["missed"], [[290.0, 410.0]])
 
     def test_a_response_first_seen_after_its_deadline_is_missed(self):
         task = {"responses": [{"trigger": OPEN, "response": {"path": "facts.notified", "op": "gte", "value": 0},
                                "within_s": 60, "label": "late"}]}
-        env = make_env(task, toggles(95) + [self.notify(185)])         # due at 180, seen at 210
+        env = make_env(task, toggles(95) + [self.notify(185)])         # due at 155
         env.step("wait", seconds=300)
         book = env.evaluate()["temporal"]["responses"]["late"]
-        self.assertEqual((book["met"], book["missed"]), ([], [[120.0, 180.0]]))
+        self.assertEqual((book["met"], book["missed"]), ([], [[95.0, 155.0]]))
 
     def test_an_open_obligation_blocks_success_without_deciding(self):
         task = {"responses": [{"trigger": OPEN, "response": {"path": "facts.notified", "op": "gte", "value": 0},
@@ -202,8 +202,8 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, events)
         env.step("wait", seconds=1200)
         book = env.evaluate()["temporal"]["responses"]["spills"]
-        self.assertEqual(book["met"], [[60.0, 210.0, "spill_a"]])
-        self.assertEqual(book["missed"], [[420.0, 720.0, "spill_b"]])
+        self.assertEqual(book["met"], [[50.0, 200.0, "spill_a"]])
+        self.assertEqual(book["missed"], [[400.0, 700.0, "spill_b"]])
 
 
 class DeadlineTests(unittest.TestCase):
@@ -224,9 +224,9 @@ class DeadlineTests(unittest.TestCase):
         self.assertNotIn("deadline:opened", result["failures"])
 
     def test_numeric_deadlines_keep_their_legacy_meaning(self):
-        env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 100}}, toggles(95))
+        env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 90}}, toggles(95))
         env.step("wait", seconds=300)
-        self.assertIn("deadline:opened", env.evaluate()["failures"])      # reached at 120 > 100
+        self.assertIn("deadline:opened", env.evaluate()["failures"])      # reached at 95 > 90
         env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 150}}, toggles(95))
         env.step("wait", seconds=300)
         self.assertNotIn("deadline:opened", env.evaluate()["failures"])   # the old end-of-step sampling said 300
