@@ -32,6 +32,7 @@ HEAT_PUMP_TEMPS = {"no_heat": None, "low": 42.0, "medium": 48.0, "high": 55.0}
 DRYER_RATE = {"no_heat": 0.0015, "low": 0.0065, "medium": 0.009, "high": 0.012}   # wetness per minute
 DRYNESS_TARGET = {"damp": 0.12, "normal": 0.04, "very_dry": 0.02}
 CORE_WICK_S = 6 * 3600.0   # thick regions: moisture wicks to the surface with this time constant
+BED_SOAK_S = 3600.0     # wet laundry on a bed this long has wetted more than the cover (putting it down for a moment has not)
 MODE_RATE = {"hung": 1.0, "pinned": 1.0, "flat": 0.7, "spread": 0.8, "draped": 0.45, "bunched": 0.08,
              "enclosed": 0.02, "held": 0.15, "worn": 0.3, "appliance": 0.02}
 RAIN = {"rain", "storm", "thunderstorm", "drizzle", "showers", "snow", "sleet", "hail"}
@@ -1425,6 +1426,15 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
             floor = "floor_" + rec["location"]
             if trapped >= 4 * 3600 and w.has(floor) and "water_damage" not in (w.ent(floor).get("damage") or {}):
                 M.add_damage(w, floor, "water_damage", 0.3, why="damp mat left on a wood floor")
+    # wet laundry the robot laid on a bed or an upholstered seat soaks into it, though all is dry again by the evening
+    under = w.s["entities"].get(rec.get("location")) or {}
+    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(w, under) and rec.get("_robot_moved"):
+        trapped = float(rec.get("_trapped_s", 0.0)) + dt
+        changes["_trapped_s"] = round(trapped, 1)
+        if trapped >= BED_SOAK_S and "water_damage" not in (under.get("damage") or {}):
+            M.add_damage(w, rec["location"], "water_damage", 0.1, why="wet laundry left lying on it")
+    elif rec.get("_trapped_s") and not rec.get("mat"):
+        changes["_trapped_s"] = 0.0         # taken up again: the next place starts from nothing
     if exposed and mode in ("hung", "pinned", "draped", "flat", "spread"):
         weather = w.s.get("weather") or {}
         if day <= 0.05:
@@ -1465,6 +1475,15 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
     # heat sources
     if heaters:
         _heat_exposure(w, eid, w.ent(eid), heaters, dt)
+
+
+def _soaks(w, rec):
+    """Padding that takes up water and dries slowly: a bed and the bedding made up on it (a sheet in a heap of washing
+    is only wet), an upholstered seat or its cushion."""
+    if rec.get("category") == "bedding":
+        return _soaks(w, w.s["entities"].get(rec.get("location")) or {})
+    return rec.get("category") == "bed" or bool(rec.get("upholstered")) or \
+        M.is_kind(rec, "sofa_cushion", "seat_cushion")
 
 
 def _is_electrical(rec):

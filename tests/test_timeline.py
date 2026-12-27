@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import generate_house
 from house_sim.kernel import body, plugins, timeline
@@ -234,6 +235,25 @@ class WaitTests(unittest.TestCase):
             happened = [(e["kind"], e["time_s"]) for e in env.world.s["event_log"] if e.get("kind") in ("bang", "tick")]
             self.assertEqual([h for h in happened if h[1] <= 20][:4],
                              [("bang", 8.25), ("tick", 11.0), ("tick", 15.0), ("tick", 19.0)], wait)
+
+    def test_an_event_a_hair_after_the_clock_never_stops_it(self):
+        """1.1 + 2.2 is 3.3000000000000003: at 3.3 the next substep was 0 s long, for ever (A-d9e7a4d5d112d2-01: the check of
+        one spec had run for eight hours)."""
+        substep, steps = HouseEnv._substep, []
+
+        def counted(env, dt):
+            steps.append(dt)
+            self.assertGreater(dt, 0)
+            self.assertLess(len(steps), 1000)
+            return substep(env, dt)
+        for events, times in (([{"at_s": 1.1, "kind": "tick", "repeat_s": 2.2}], [1.1, 3.3, 5.5, 7.7, 9.9]),
+                              ([{"at_s": 3.0000000000000004, "kind": "tick"}], [3.0]),
+                              ([{"at_s": 2.00041, "kind": "tick"}], [2.001])):
+            env = env_of(events=events)
+            del steps[:]
+            with mock.patch.object(HouseEnv, "_substep", counted):
+                env.step("wait", seconds=10)
+            self.assertEqual([e["time_s"] for e in env.world.s["event_log"] if e.get("kind") == "tick"], times)
 
     def test_until_already_true_ends_at_once(self):
         env = env_of()

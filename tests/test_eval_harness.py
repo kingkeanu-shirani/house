@@ -1264,6 +1264,23 @@ class TestBookedCost(Temp):
 
 
 class TestPromptingAndPrices(unittest.TestCase):
+    def test_the_agent_is_told_who_asked(self):
+        """The prompt promises it, and the recorded runs' observations did not say it: a child asked for the water."""
+        prompts, spec = [], next(r for r in R.load_specs() if r["catalog_id"] == "T-c12fbedcf2888d-01")
+
+        def look(url, headers, body):
+            prompts.append(body["messages"][0]["content"])
+            return L.anthropic_response({"action": "look"} if len(prompts) % 2 else {"action": "done"})
+        with tempfile.TemporaryDirectory() as tmp:
+            R.run("mock", "dev", [spec], Path(tmp) / "run", verify="none", seeds=[0, 1, 2, 3], emit=None, use_cache=False,
+                  transport=L.FakeTransport(look))
+        askers = set()
+        for prompt in prompts:
+            seen = json.JSONDecoder().raw_decode(prompt.split("OBSERVATION (JSON):\n")[1])[0]
+            self.assertTrue(seen["request"]["from"] and seen["request"]["from_label"], seen.get("request"))
+            askers.add(seen["request"]["from"])
+        self.assertEqual(askers, {"resident_1", "child_1"})
+
     def test_the_prompt_says_how_every_action_works(self):
         """The recorded runs' prompt cut 304 of 425 descriptions at 120 characters ("... with a held towel, rag, paper t...")."""
         from house_sim.eval.gym_env import HouseTaskEnv

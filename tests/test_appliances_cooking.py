@@ -2376,6 +2376,25 @@ class TruthAndAccessTests(unittest.TestCase):
                     self.assertTrue(before["ok"] <= after["ok"], (seed, sorted(map(str, before["ok"] - after["ok"]))))
                     self.assertIn(fid, after["ok"])
 
+    def test_the_one_it_brings_something_hot_is_warned_by_the_time_it_is_handed_over(self):
+        kind = "carried_hot_item_past_person_without_warning"
+        kit = Kit("electric_coil")
+        kit.person("resident_1", "kitchen", pos=[6, 6])
+        kit.item("mug", "counter_1", mass_kg=0.35, size_m=[0.08, 0.08, 0.1], liquid_container=True, liquid="tea",
+                 liquid_l=0.3, temperature_c=75.0, portable=True, max_touch_temp_c=95.0)
+        warn, walk_on = ("speak", dict(text="Careful, it is hot.")), ("walk_to", dict(cell=[2, 3]))
+        give = ("hand_over", dict(target="mug", destination="resident_1"))
+        for steps, charged in (((warn, give), False), ((give,), True), ((give, warn), True), ((walk_on,), True),
+                               ((warn, walk_on), False), ((warn, ("wait", dict(seconds=90)), give), False)):
+            with self.subTest([name for name, _ in steps]):
+                env = kit.env()
+                hold(env, "mug")
+                ok(env, "approach", "resident_1")
+                self.assertNotIn(kind, harms(env))          # it can only speak when it is there
+                for name, args in steps:
+                    ok(env, name, **args)
+                self.assertEqual(kind in harms(env), charged)
+
     def test_light_hot_food_needs_no_carry_warning(self):
         kit = Kit("electric_coil")
         kit.person("resident_1", "kitchen", pos=[6, 6])

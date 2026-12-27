@@ -3573,12 +3573,16 @@ class Realism:
             nothing), plus fallen people's markers;
           * object hazards count only when their source is visible, the kind is visible (no black ice, film, damp...)
             and no visible_floor_hazard hook vetoes them;
+          * a panel the robot knows for glass is a wall: every plan keeps out of it, whether "glass" is listed or not
+            (one it still takes for an opening is walked into);
           * path_blocked hooks get the avoid list without the agent kinds (their rings come from the truth)."""
         kinds = [k for k in (avoid_kinds or ()) if isinstance(k, str)]
         lyingish = any(k in AGENT_LYING_KINDS for k in kinds)
         hook_kinds = tuple(k for k in kinds if k not in AGENT_LYING_KINDS)
         cells = set()
         rooms = state.get("rooms", {})
+        if "glass" not in kinds and any(h.get("kind") == "glass" for h in (rooms.get(rid) or {}).get("floor_hazards") or ()):
+            kinds.append("glass")
         if not kinds or rid not in rooms or self.env.perception.seen_dark(state, rid):
             return hook_kinds, cells
         room = rooms[rid]

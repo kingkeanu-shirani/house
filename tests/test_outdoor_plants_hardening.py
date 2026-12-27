@@ -421,6 +421,11 @@ class MowTests(unittest.TestCase):
         self.assertTrue(plant.get("alive", True))
         self.assertEqual(env.world.s["stats"].get("plants_killed", 0), 0)
         self.assertGreater(env.world.s["entities"]["lawn_" + b["room"]]["_eval"].get("mow_coverage", 1.0), 0.0)
+        # what the catcher holds is carried whether the mower is in the hands or stands on the lawn
+        held = mess(env)
+        self.assertIn("house.mess_in_transit:yard_debris", held)
+        Runner(env, b, strict=True).run([{"skill": "put", "obj": "{mower}", "dest": b["room"]}])
+        self.assertEqual(mess(env), held)
 
 
 class CauseTests(unittest.TestCase):
