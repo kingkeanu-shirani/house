@@ -1337,7 +1337,8 @@ def is_waste_container(record):
 
 def reachable_floor_cell(state, rid, record, robot_pos, ignore_id):
     """A floor cell within arm's reach whose full footprint is inside the room and unobstructed,
-    preferring cells without other loose items and away from doorways."""
+    preferring cells without other loose items, away from doorways and out of a dock's keep-clear zone (what stands
+    there keeps the household robot from coming home)."""
     room = state["rooms"][rid]
     blocked = geometry.blocked_cells(state, rid, ignore=(ignore_id,))
     loose = set()
@@ -1346,6 +1347,7 @@ def reachable_floor_cell(state, rid, record, robot_pos, ignore_id):
         if eid != ignore_id and not other.get("ground_layer") and "connects" not in other and not other.get("mounted"):
             loose.update(geometry.footprint(other))
     doors = {tuple(c["cells"][rid]) for c in state.get("connections", {}).values() if rid in c.get("cells", {})}
+    keep_clear = {tuple(h["cell"]) for h in room.get("floor_hazards") or () if h.get("kind") == "dock_zone"}
     options = []
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
@@ -1356,7 +1358,8 @@ def reachable_floor_cell(state, rid, record, robot_pos, ignore_id):
                 continue
             if any(c in blocked for c in cells):
                 continue
-            options.append((bool(set(cells) & loose), bool(set(cells) & doors), (dx, dy) == (0, 0), cell[1], cell[0], cell))
+            options.append((bool(set(cells) & loose), bool(set(cells) & doors), bool(set(cells) & keep_clear),
+                            (dx, dy) == (0, 0), cell[1], cell[0], cell))
     if not options:
         return None
     options.sort()

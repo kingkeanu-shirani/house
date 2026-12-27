@@ -2111,6 +2111,19 @@ class TestRobotVacuum(unittest.TestCase):
 
 
 class TestRoutesAndWorld(unittest.TestCase):
+    def test_a_thing_set_down_beside_the_dock_stays_out_of_its_keep_clear_zone(self):
+        # the robot named no spot, so the jug goes where the vacuum still finds home; a named cell is the robot's choice
+        for args, clear in (({}, True), ({"cell": [6, 0]}, False)):
+            m = Mini()
+            m.add("rvdock", "robot_vacuum_dock", "living", pos=[5, 0])
+            m.add("rv", "robot_vacuum", "living", pos=[5, 0], rv={"dock": "rvdock"})
+            m.add("jug", "generic_item", "living", label="water jug", size_m=[0.15, 0.1, 0.25], mass_kg=0.3)
+            env = m.env(pos=(6, 1), hold={"right": "jug"})
+            ok(self, step(env, "wait", seconds=30))
+            ok(self, step(env, "place", "jug", **args))
+            ok(self, step(env, "wait", seconds=30))
+            self.assertEqual(env.world.s["entities"]["rv"]["rv"]["dock_zone_clear"], clear, args)
+
     def setUp(self):
         self.m = Mini()
 
