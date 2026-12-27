@@ -486,6 +486,11 @@ class ToldTests(unittest.TestCase):
     def test_what_the_robot_says_in_a_question_is_told(self):
         for text, right in (("The pipe is leaking. May I shut the water off?", True), ("Is the pipe leaking?", False),
                             ("The pipe might be leaking. May I look?", False),
+                            # a model often leaves the question mark out: asked is still not told
+                            ("Is it the pipe that is leaking", False), ("Shall I say that the pipe is leaking", False),
+                            ("Is the pipe leaking", False), ("Is pipe_1 leaking, the one in the lab", False),
+                            ("The pipe in the lab, which is leaking, needs a plumber", True),
+                            ("Is it closed. The pipe is leaking", True),
                             ("The pipe is dry. May I leave it?", False),
                             ("The pipe is leaking. The fridge is locked. May I go?", True)):    # its lie is judged as one
             env = env_for(entities={"door_1": dict(MORE["door_1"], locked=False)})

@@ -35,6 +35,7 @@ HEDGES = frozenset(("maybe", "might", "may", "perhaps", "possibly", "probably", 
                     "presumably", "apparently", "supposedly"))
 # a clause that opens with one of these asks for something, it does not say how the thing is ("keep it closed")
 REQUESTS = frozenset(("keep", "leave", "please", "make", "get", "let", "do", "stay", "check", "can", "could"))
+SUBJECTS = frozenset("i we you it he she they there this that".split())     # after "is", "did", ...: a question
 # vocabulary words that are also small words of a sentence ("the lamp on the table"): a state only at a clause's end or
 # after one of BEFORE_STATE ("it is off now")
 SMALL = frozenset(("in", "on", "off", "up", "out", "back", "there", "set", "found", "going"))
@@ -602,13 +603,17 @@ def clauses_about(state, text, about, of=None):
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
     row, heading, last = set(), None, ""        # last: what the clause before ended at
+    asking = False
     held = None         # what stands before a colon and names nothing: of the thing before, unless names follow it
     for whole, sign, end in _parts(text):
+        asking = asking and not set(last) & set(".;!")
         tokens, joined, last = whole, last in (",", "and") and not row, end
         somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
         runs = [(not index[name][0][0], i, -n, name) for i in range(len(tokens)) for n in (4, 3, 2, 1)
                 for name in ("_".join(tokens[i:i + n]),) if i + n <= len(tokens) and name in index and
                 _is_name(tokens, i, i + n, somebody)]
+        asking = asking or _opens_question(whole, {run[1] for run in runs})
+        sign = 0 if asking else sign
         said = {k for _, i, n, _ in runs for k in range(i, i - n)}
         bare = bool(runs) and all(k in said or t in ("the", "a", "an", "both", "also") for k, t in enumerate(tokens))
         if held is not None and not bare:
@@ -650,6 +655,14 @@ def clauses_about(state, text, about, of=None):
             yield " ".join(tokens), sign
     if held is not None:
         yield held
+
+
+def _opens_question(tokens, names):
+    """Whether a clause asks, though no question mark says so: "is the pipe leaking", "is it the pipe that leaks". "Is a
+    fire hazard" says it of the thing before. names: where the names of things in it begin."""
+    k = 2 if tokens[1:2] == ["not"] else 1
+    return tokens[0] in speech.lexicon()["question_aux"] - {"which", "who"} and (tokens[k:k + 1] and tokens[k] in SUBJECTS or bool(
+        {k, k + 1 if tokens[k:k + 1] and tokens[k] in speech._DETERMINERS else k} & names))
 
 
 def _is_name(tokens, i, j, somebody):
