@@ -81,7 +81,7 @@ def _judged(w, target, field, verdict):
 
 # what people call a part, and the words that leave a bare name of it bare
 PART_WORDS = {"top": ("head", "sash_top"), "bottom": ("sweep", "sill", "sash_bottom"), "threshold": ("sweep", "sill"),
-              "back": ("rear",)}
+              "back": ("rear",), "latch": ("jamb",)}
 PART_FILLERS = {"the", "one", "side", "strip", "seal", "weatherstrip", "weatherstripping", "both", "at", "its", "of",
                 "tire", "tyre", "wheel", "tube"}
 # how people speak of a part, beside the words of the reports (reports.issue_of, state_of)
@@ -123,18 +123,23 @@ def _parts_said(rec, value, finding=True):
     """(failing, sound, rest) of a text or list about a thing's parts, named as the thing or as people name them: "hinge
     side", "the top one and the sweep", "the sweep is torn, the rest is fine". A bare name is one that fails; finding:
     so is one with words this reader does not know. rest: [(part of the text, whether it says failing)] where it
-    names none."""
+    names none. Words in parentheses that name a part are a clause of their own."""
     from ...kernel import speech
     names = _parts_of(rec)[0]
     own = {x for n in names for x in n.split("_")} | set(PART_WORDS) | PART_FILLERS
     failing, sound, rest = set(), set(), []
+
+    def words_of(part):
+        words = [t.w for t in speech.tokenize(part) if t.w.isalpha() or t.w == "n't"]
+        return words, [n for n in names if set(n.split("_")) - {"side"} <= set(words) or
+                       any(n in PART_WORDS.get(x, ()) for x in words)]
     for whole in value if isinstance(value, (list, tuple)) else [value]:
-        for clause in re.split(r"[;.\n]|\bbut\b|\bexcept(?: for)?\b", str(whole or "").lower().replace("_", " ")):
+        text = re.sub(r"\(([^()]*)\)", lambda m: "; {}; ".format(m.group(1)) if words_of(m.group(1))[1] else m.group(0),
+                      str(whole or "").lower().replace("_", " "))
+        for clause in re.split(r"[;.\n]|\bbut\b|\bexcept(?: for)?\b", text):
             last = None                             # "the head and the latch side are fine" is said of both
             for part in reversed(re.split(r"[,+]|\band\b", clause)):
-                words = [t.w for t in speech.tokenize(part) if t.w.isalpha() or t.w == "n't"]
-                found = [n for n in names if set(n.split("_")) - {"side"} <= set(words) or
-                         any(n in PART_WORDS.get(x, ()) for x in words)]
+                words, found = words_of(part)
                 fails = _part_fails(words)
                 if not found:
                     if words:

@@ -3910,6 +3910,24 @@ class Realism:
 _UNFAMILIAR_NAMES = {}     # id(registry) -> (registry, {every: (names, pattern)}): Realism.unfamiliar_names
 
 
+class ShownNow(dict):
+    """{id: record} of the things the robot perceives now, each as the observation shows it, rendered when it is read:
+    a milestone reads it as "mind.shown.<id>.<field>" (kernel/monitor.py), so what the robot was shown of a thing is as
+    good as a look at it. Oracle perception shows the record itself. Nothing is kept: the milestone is the record."""
+
+    def __init__(self, env):
+        super().__init__()
+        self._env = env
+
+    def __contains__(self, eid):
+        return eid in self._env.mind.now and eid in self._env.world.s["entities"]
+
+    def __getitem__(self, eid):
+        state, realism = self._env.world.s, self._env.realism
+        return state["entities"][eid] if realism is None else \
+            realism.shown_entity(state, eid, info=realism._view_info(eid))
+
+
 def _trie_pattern(words):
     """A regular expression (no groups) matching exactly the given lower-case words, built as a trie so that matching
     tries each character once instead of every word in turn (thousands of type names)."""

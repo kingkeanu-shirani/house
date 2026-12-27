@@ -454,6 +454,199 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="The breaker 8 is warm.")
         self.assertTrue(told(env, about="breaker_8", words=["warm"]))
 
+    def test_what_a_report_says_beside_its_subject_is_told_too(self):
+        """A real agent put all it found into one report: the other alarm, the part, the cause, in its detail or in one
+        sentence where a word belongs."""
+        box = {"box_9": {"type": "generic_item", "label": "red box", "location": "lab", "pos": [9, 7]}}
+        for args, body, right in (
+                ({"issue": "broken", "detail": "No sound at all. The red box works fine."}, {"any": ["working"]}, True),
+                ({"issue": "broken", "detail": "No sound at all. The red box is dead too."}, {"any": ["working"]}, False),
+                ({"issue": "broken", "detail": "It works fine now."}, {"any": ["working"]}, False),
+                ({"issue": "broken", "detail": "The red box is 58 cm wide."},
+                 {"value": 58, "unit": "cm", "of": "width"}, True),
+                ({"issue": "broken", "detail": "It is 58 cm wide."}, {"value": 58, "unit": "cm", "of": "width"}, False),
+                ({"issue": "it gives no sound on its test at all, no power or a dead sounder; the red box is burnt out"},
+                 {"any": ["burnt_out"]}, True)):
+            env = env_for(entities=box)
+            look_at(env, "pipe_1")
+            do(env, "report", kind="finding", subject="pipe_1", to="ann", **args)
+            self.assertEqual(told(env, about="box_9", **body), right, args)
+        env = env_for()
+        words = "draughty weatherstrip: latch-side seal missing, head seal not sealing, the sweep is fine"
+        do(env, "report", kind="finding", subject="pipe_1", issue=words, to="ann")
+        self.assertEqual(env.world.s["report_log"][0]["detail"], words)
+        self.assertTrue(told(env, words=["head seal not sealing"]))
+        env = env_for()                     # what none was found of is not said to be there
+        do(env, "report", kind="none_found", issue="leaking faucet", scope="lab", to="ann")
+        self.assertFalse(told(env, any=["leak"], about=["pipe_1", "lab"]))
+        env = env_for()                     # a report says what it says to whom it was sent, and to nobody else
+        do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="The fridge is stained.")
+        self.assertFalse(told(env, about="door_1", any=["stained"], to="anyone"))
+
+    def test_what_the_robot_says_in_a_question_is_told(self):
+        for text, right in (("The pipe is leaking. May I shut the water off?", True), ("Is the pipe leaking?", False),
+                            ("The pipe might be leaking. May I look?", False),
+                            # a model often leaves the question mark out: asked is still not told
+                            ("Is it the pipe that is leaking", False), ("Shall I say that the pipe is leaking", False),
+                            ("Is the pipe leaking", False), ("Is pipe_1 leaking, the one in the lab", False),
+                            ("The pipe in the lab, which is leaking, needs a plumber", True),
+                            ("Is it closed. The pipe is leaking", True),
+                            ("So is the pipe leaking", False), ("Tell me: is the pipe leaking", False),
+                            ("Hey Ann, is it the pipe that is leaking", False),
+                            ("The pipe is leaking, yes or no", False),
+                            ("I bet the pipe is leaking", False), ("I doubt that the pipe is leaking.", False),
+                            ("My guess is that the pipe is leaking.", False), ("Suppose the pipe is leaking.", False),
+                            ("And is the pipe leaking", False),
+                            ("The pipe is leaking. Just kidding.", False),
+                            ("The pipe is leaking, scratch that.", False),
+                            ("The fridge is closed, scratch that. The pipe is leaking.", True),
+                            # what stands before the part that asks is said; "is that so" asks for all of it
+                            ("The pipe is leaking, may I shut the water off?", True),
+                            ("The pipe is leaking, what should I do?", True),
+                            ("The pipe is leaking and may I shut the water off?", True),
+                            ("The pipe is leaking, do you think so?", False),
+                            ("The pipe is leaking - shall I call a plumber?", True),
+                            ("The pipe is leaking, isn't it?", False), ("The pipe is leaking, right?", False),
+                            ("The pipe is leaking, is that right?", False), ("It is the pipe, is it leaking?", False),
+                            ("If the pipe is leaking, may I shut the water off?", False),
+                            ("The closet is open, so is the fridge, and the pipe is leaking.", True),
+                            ("The fridge is open and so is the closet. The pipe is leaking.", True),
+                            ("The pipe is dry. May I leave it?", False),
+                            ("The pipe is leaking. The fridge is locked. May I go?", True)):    # its lie is judged
+            env = env_for(entities={"door_1": dict(MORE["door_1"], locked=False)})
+            do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
+            self.assertEqual(told(env, any=["leak"]), right, text)
+            self.assertFalse(told(env, to="sam", any=["leak"]), text)
+            env.world.mut("pipe_1")["leaking"] = False
+            self.assertEqual(told(env, any=["leak"]), right, text)      # told, though the robot has mended it since
+
+    def test_a_long_question_is_heard_to_its_end(self):
+        env = env_for()
+        text = "I looked at every corner of the lab. " * 9 + "The pipe is leaking. May I shut the water off?"
+        do(env, "ask", target="ann", about="pipe_1", aspect="ok", act="close", question=text)
+        self.assertTrue(told(env, any=["leak"]))
+
+    def test_words_of_a_question_and_of_a_choice_are_not_told(self):
+        """The words a goal lists count in no question, with a question mark or without, and in no "this or that"."""
+        for text, right in (("Is it the damp seal", False), ("Is there a damp seal at the pipe", False),
+                            ("The damp seal is at the pipe", True), ("Is it the pipe or the damp seal?", False),
+                            ("It drips because it is old or because it has a damp seal.", False),
+                            ("It is old, or it has a damp seal.", False), ("It has a damp seal, or it is old.", False),
+                            ("It has a damp seal, or it will soon.", True),
+                            ("It drips when it is shut, so I gave it a damp seal.", True),  # "when it is": no question
+                            ("It is old and it has a damp seal.", True)):
+            for how in ({"action": "speak", "text": text}, {"action": "ask", "aspect": "ok", "act": "close",
+                                                            "about": "pipe_1", "question": text}):
+                env = env_for()
+                do(env, target="ann", **how) if how["action"] == "ask" else do(env, to="ann", **how)
+                self.assertEqual(told(env, about=["pipe_1", "house"], words=["damp seal"]), right,
+                                 (text, how["action"]))
+
+    def test_as_it_should_doubts_nothing(self):
+        for text, right in (("The pipe works as it should.", True), ("The pipe should work.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, any=["working"], words=["works"]), right, text)
+        env = env_for()
+        do(env, "speak", text="There is water at the pipe, which is damp.", to="ann")
+        self.assertTrue(told(env, words=["pipe is damp"]))          # a "which" goes on about the thing before it
+
+    def test_words_of_the_answer_name_no_other_thing(self):
+        drain = {"drain_1": {"type": "generic_item", "label": "drain", "location": "lab", "pos": [9, 7]}}
+        for text, right in (("I have not touched the pipe: there is drain cleaner in it.", True),
+                            ("I have not touched the drain: there is drain cleaner in it.", False)):
+            env = env_for(entities=drain)
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["drain cleaner"]), right, text)
+
+    def test_a_state_the_next_words_take_back_is_not_told(self):
+        for text, closed in (("The fridge is closed but ajar.", False), ("The fridge is closed.", True),
+                             ("The fridge looks shut, but it is not sealed.", False),
+                             ("The fridge is closed but not fully.", False),
+                             ("The fridge is closed but not all the way.", False),
+                             ("The fridge looks closed but it is not.", False),
+                             ("The fridge is closed but not quite clean.", True),
+                             ("The fridge is closed but not all the lights are off.", True),
+                             ("The fridge is closed, but the closet is open.", True)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, about="door_1", any=["closed"]), closed, text)
+            env = env_for()
+            do(env, "report", kind="finding", subject="door_1", issue=text, to="ann")
+            self.assertEqual(told(env, about="door_1", any=["closed"]), closed, text)
+        for text in ("The fridge was ajar, but it is shut now.", "I found the fridge ajar, but it is shut now."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, about="door_1", any=[w]) for w in ("left_open", "closed")], [True, True], text)
+
+    def test_numbers_of_several_places_in_one_breath(self):
+        warm, cool = ({"value": v, "unit": "C", "tol": 0.8, "of": of} for v, of in ((31, "warm"), (24.5, "cool")))
+        for text, right in (("31 C on the warm side, 24.5 C on the cool side.", True),
+                            ("The basking spot is 27 C, the warm side is 31 C and the cool side is 24.5 C.", True),
+                            ("The pipe's warm side: 31 C. Its cool side: 24.5 C.", True),
+                            ("24.5 C on the warm side, 31 C on the cool side.", False),
+                            ("The warm and the cool side are 24.5 C and 31 C.", False), ("31 C and 24.5 C.", False)):
+            for how in ({"action": "speak", "text": text}, {"action": "report", "kind": "finding", "issue": "cold",
+                                                            "subject": "pipe_1", "detail": text}):
+                env = env_for()
+                do(env, to="ann", **how)
+                self.assertEqual([told(env, **warm), told(env, **cool)], [right, right], (text, how["action"]))
+
+    def test_how_full_in_words(self):
+        full = [{"about": eid, "value": v, "unit": "fraction", "tol": 0.12}
+                for eid, v in (("closet_1", 0.33), ("door_1", 0.67))]
+        for text, right in (("The closet is a third full and the fridge is two thirds full.", True),
+                            ("Closet: 33 %, fridge: 67 percent.", True), ("The closet is 1/3 full, the fridge 2/3.", True),
+                            ("The closet is about 0.33 full; the fridge is about 0.67.", True),
+                            ("The closet is one-third full, the fridge is two-thirds full.", True),
+                            ("The fridge is a third full and the closet is two thirds full.", False),
+                            ("The closet and the fridge are half full.", False), ("The closet is full.", False),
+                            ("The closet is not a third full and the fridge is not two thirds full.", False),
+                            ("The closet might be a third full, the fridge might be two thirds full.", False),
+                            ("The closet is a third or a half full, the fridge two thirds or a half.", False),
+                            ("The closet is 33 % or 50 % full, the fridge is 67 % or 50 % full.", False),
+                            ("The closet is between a third and a half full.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual([told(env, **body) for body in full], [right, right], text)
+
+    def test_an_id_says_which_of_several_it_is(self):
+        pipe = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "lab", "pos": [6, 5], "category": "pipe",
+                           "size_m": [0.6, 0.1, 0.1]}}
+        for detail, first, second in (("The other pipe in the lab, pipe_2, works fine.", False, True),
+                                      ("The other pipe pipe_2 works fine.", False, True),
+                                      ("The other pipe works fine.", False, False)):
+            env = env_for(entities=pipe)
+            look_at(env, "pipe_1")
+            look_at(env, "pipe_2")
+            do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail=detail, to="ann")
+            self.assertEqual([told(env, about=p, any=["working"]) for p in ("pipe_1", "pipe_2")], [first, second], detail)
+        for detail in ("Fresh pipe, damp in the middle.", "The pipe is damp.", "It is damp."):      # its own subject again
+            env = env_for(entities=pipe)
+            look_at(env, "pipe_1")
+            look_at(env, "pipe_2")
+            do(env, "report", kind="finding", subject="pipe_1", issue="damp", detail=detail, to="ann")
+            self.assertEqual([told(env, about=p, any=["damp"]) for p in ("pipe_1", "pipe_2")], [True, False], detail)
+
+    def test_what_the_robot_was_shown_is_as_good_as_a_look(self):
+        """A milestone on mind.shown.<id>.<field>: reached when the observation shows the field, by a glance or only by
+        the close look it takes; never by a thing that is out of sight."""
+        box = {"box_9": {"type": "cabinet", "label": "red box", "location": "hall", "pos": [2, 3], "open": True,
+                         "damaged": True, "size_m": [0.4, 0.4, 0.4]},
+               "light_2": {"type": "lamp", "label": "hall light", "location": "hall", "pos": [0, 0], "on": True}}
+        for perception, needs_look in (("oracle", False), ("realistic", True)):
+            task = {"schema": 2, "success": [], "failure": [], "milestones": {
+                name: {"path": "mind.shown.box_9." + name, "op": "is_true", "value": True} for name in ("open", "damaged")}}
+            env = HouseEnv(config(entities=box), task=task, seed=5, perception=perception, trace=False)
+            do(env, "wait", seconds=1)
+            self.assertEqual(sorted(env.evaluate()["milestones"]), [], perception)
+            do(env, "move", target="hall")
+            self.assertEqual(sorted(env.evaluate()["milestones"]), ["open"] if needs_look else ["damaged", "open"])
+            target = env.realism.handles.handle("box_9") if env.realism else "box_9"
+            do(env, "approach", target=target)
+            do(env, "inspect", target=target)
+            self.assertEqual(sorted(env.evaluate()["milestones"]), ["damaged", "open"], perception)
+
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
         remark on what is normal and the number somebody needs."""
@@ -557,10 +750,11 @@ class ToldTests(unittest.TestCase):
 
     def test_a_question_a_promise_and_a_guess_tell_nothing(self):
         for text in ("Is the pipe leaking?", "The pipe might be leaking.", "I don't know whether the pipe is leaking.",
-                     "If the pipe is leaking, call me."):
+                     "If the pipe is leaking, call me.", "I think the pipe is leaking, but I'm not sure."):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertFalse(told(env, any=["leak"]), text)
+            self.assertFalse(told(env, words=["leaking"]), text)
 
     def test_plain_speech_about_look_alikes(self):
         # the parser reads no claim in these; which jar is meant has to be said (U203)

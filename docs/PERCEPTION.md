@@ -159,6 +159,14 @@ passes, while a leak finding on it fails (label 16), because an active leak show
 (`leak` on the part; `leak_evidence` for an old one). If realism ever slips a domain's own percept like `leak`, such a
 spec would need a record of that slip.
 
+**What the robot is shown.** While the monitor samples, `mind.shown.<id>.<field>` is a field of a thing as the
+observation shows it at that moment (`realism.ShownNow`; under oracle perception the record itself), and nothing for a
+thing the robot does not perceive now. It is kept nowhere, so it is read in a milestone only: `"src_seen": {"any":
+[{"path": "facts.inspected.{src}", "op": "exists", "value": true}, {"path": "mind.shown.{src}.scorched", "op":
+"is_true"}]}`. Use it where a glance shows what the answer says; where only a close look does, keep
+`facts.inspected`. Of the 54 specs that asked for an inspect, a glance shows it in two: T-e95dd4ba6e8734-01 (the
+scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
+
 ## Detection, look-alikes, novel objects, reflections
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,

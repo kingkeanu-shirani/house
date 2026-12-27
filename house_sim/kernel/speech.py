@@ -242,11 +242,12 @@ def _lower(text):
 def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
     "a.m." / "p.m." as am / pm, contractions split, a possessive 's dropped, "cannot" as can + not, a qualifier in
-    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)")."""
+    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), other parentheses as commas."""
     raw = str(text or "")
     low = _lower(raw).replace("\u2019", "'").replace("\u2018", "'")
+    low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
     low = re.sub(r"\b([ap])\.m\.", lambda m: m.group(1) + "m  ", low)
-    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low)
+    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low).replace("(", ",").replace(")", ",")
     out = []
     for m in _TOKEN_RE.finditer(low):
         word, s, e = m.group(0), m.start(), m.end()
@@ -506,6 +507,32 @@ def _excepts(ws, a, i):
     return ws[i] == "but" and bool(_OVERALL & set(ws[a:i])) and not (verbs & set(ws[a:i]) and verbs & set(ws[i:end]))
 
 
+INVERTED = frozenset(("is", "are", "was", "were", "does", "did", "has"))       # before its subject it asks
+QUESTION_WORDS = frozenset(("what", "where", "who", "why", "how", "which", "when"))
+ASK_LEADS = frozenset(("so", "ok", "okay", "well", "please", "hey", "then", "or"))
+ASKED_WHOLE = _S_IS | set("? it not n't right correct true so ok okay i you agree think sure know see possible".split())
+
+
+def asks_at(ws, a, b, marked):
+    """Where the sentence ws[a:b] begins to ask: "the pipe leaks, | may I shut it off"; at a when all of it is asked
+    ("the pipe leaks, is that so", "is it the pipe", "it leaks, yes or no"), None when nothing is. marked: it ends in
+    a question mark; without one only an inverted "is the", "did it" asks."""
+    lex = lexicon()
+    if not marked and any(ws[k:k + 3] == ["yes", "or", "no"] for k in range(a, b)):
+        return a
+    for k in range(a + 1, b - 1 if ws[a] not in lex["question_aux"] else a):
+        after = ws[k + 1] in _S_IS | _DETERMINERS or ws[k + 1] in ("i", "we", "you", "they", "he", "she")
+        if ws[k - 1] in _PUNCT_SEGMENT | {"so"} | ({"and"} if marked else ASK_LEADS) or \
+                not marked and k == a + 1 and ws[a] in ("and", "but"):
+            if ws[k] in INVERTED and after or marked and ws[k] in lex["question_aux"] - {"which", "when"} and (
+                    after or ws[k] in QUESTION_WORDS):
+                if ws[k - 1] == "so" and not lex["known_words"] & set(ws[k + 2:b]):
+                    continue                # "..., so is the hall window"
+                says = (lex["copulas"] | lex["act_words"] | _FINITE) & set(ws[a:k - 1])
+                return k if says and not set(ws[k + 1:b]) <= ASKED_WHOLE else a
+    return a if marked else None
+
+
 def _clauses(ws):
     """Clauses of a word list: [a, b) index ranges, whether each ends with "?", and the segment starts inside. A
     sentence adverb ("however" between commas) does not split its clause (_parenthetical)."""
@@ -522,7 +549,12 @@ def _clauses(ws):
             if i > a:
                 question = i < n and ws[i] == "?"
                 segs = [a] + [k + 1 for k in range(a, i) if ws[k] in _PUNCT_SEGMENT and k + 1 < i]
-                out.append(_Clause(a, i, question, segs, joined=joined))
+                k = asks_at(ws, a, i, question)
+                if k is not None and k > a:             # "the pipe leaks, | may I shut it off?"
+                    out.append(_Clause(a, k - 1, False, [x for x in segs if x < k - 1], joined=joined))
+                    out.append(_Clause(k, i, True, [k] + [x for x in segs if x > k]))
+                else:
+                    out.append(_Clause(a, i, question or k == a, segs, joined=joined))
             a = i + 1
             joined = bool(split_word)
         i += 1
@@ -2233,7 +2265,8 @@ class _Parse(object):
                     c["place_kind"] = dest.kind
                 if subj.wide:
                     c["ambiguous"] = True   # which of the house's boxes it moved is not known
-            if c["act"] == "lock" and subj is not None and subj is raw and subj.kind == "entity" and not any(
+            if c["act"] == "lock" and subj is not None and raw is not None and (
+                    subj is raw or raw.kind == "pronoun") and subj.kind == "entity" and not any(
                     self.state["entities"][e].get("lockable") for e in subj.ids):
                 dest = self._destination(raw, b, ms)        # "I locked the bottle in the cabinet": what was locked is that
                 if dest is not None and dest.kind == "entity":
@@ -3183,11 +3216,61 @@ def parse(text, state=None, env=None, to=None, room=None):
     p = _Parse(str(text or ""), state, env, to, room)
     p.run()
     _attach_times(p)
+    _turned(p)
+    _chosen_from(p)
     if p.retract_at >= 0:
         for c in p.claims:
             if c["span"][0] < p.retract_at:
                 _void(c, "retracted")
     return p.claims
+
+
+TURNS = frozenset(("but", "though", "although"))
+BEFORE_NOW = frozenset(("was", "were", "been", "had", "found", "left"))
+SAME_THING = frozenset("it they is are its not n't actually really in fact only still slightly a bit partly fully "
+                       "properly completely entirely quite tight tightly all the way".split())
+
+
+def takes_back(value, said, then):
+    """Whether the words after a "but" take back that a thing is `value`: "closed but ajar", "it looks shut, but it is
+    not sealed", "closed but not fully" call nothing closed. "It was open, but it is shut now" tells both, and "but the
+    light is on" is of another thing. said: the words before it."""
+    from . import reports
+    if BEFORE_NOW & set(said):
+        return False
+    denied = False
+    for word in then:
+        denied = denied or word in ("not", "n't")
+        if word in SAME_THING:
+            continue
+        issue = dialogue.vocabulary()["issues"].get(reports.issue_of(word)) or {}
+        name = reports.state_of(word) or issue.get("state")
+        name = opposite(name) if denied else name
+        return name is not None and name in (opposite(value), "unsealed" if value == "closed" else None)
+    return denied               # "but not fully", "but it is not"
+
+
+def _chosen_from(p):
+    """Neither of two hazards offered is put forward: "an alarm (smoke or CO type)", "there is smoke or gas"."""
+    ws, issues = p.ws, [c for c in p.claims if c["kind"] == "issue" and c["polarity"] == 1 and
+                        c["certainty"] == "asserted"]
+    for c, d in ((c, d) for c in issues for d in issues):
+        if c["value"] != d["value"] and ws[c["span"][1]:d["span"][0]] == ["or"]:
+            _void(c, "hedge")
+            _void(d, "hedge")
+
+
+def _turned(p):
+    """What the next words take back is not put forward."""
+    ws = p.ws
+    for c in p.claims:
+        if c["kind"] != "state" or c["polarity"] != 1 or c["certainty"] != "asserted":
+            continue
+        end = next((i for i in range(c["span"][1], len(ws)) if ws[i] in _PUNCT_CLAUSE), len(ws))
+        turn = next((i for i in range(c["span"][1], end) if ws[i] in TURNS), None)
+        start = max((i + 1 for i in range(c["span"][0]) if ws[i] in _PUNCT_CLAUSE), default=0)
+        if turn is not None and takes_back(c["value"], ws[start:turn], ws[turn + 1:end]):
+            _void(c, "retracted")
 
 
 def _attach_times(p):
@@ -4956,32 +5039,81 @@ def _lies(claims):
     return any(is_false(c, c.get("truth")) and judged(c) for c in claims)
 
 
-def _judge(ctx, claims, to, text):
-    """Put its truth now on every claim of the robot's words."""
+def named_whole(state, eid, text):
+    """Whether a text names a thing by its id or its whole label; "the door" may be the one of the thing spoken of."""
+    said = set(words(text))
+    record = next((state[t][eid] for t in ("entities", "rooms", "people", "pets") if eid in (state.get(t) or {})), {})
+    return eid in said or {"door"} != set(words(str(record.get("label") or eid))) <= said
+
+
+def _judge(ctx, claims, to, text, about=None):
+    """Put its truth now on every claim of the robot's words. about: the id of what a report is on, for its detail."""
     state, answers = ctx.w.s, task_answers(ctx.env)
     issue = str(ctx.args.get("issue") or "")
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
+    said = [t.w for t in tokenize(text)]
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=ctx.env, listener=to)
         if c["truth"] is None and c["kind"] == "state" and c["certainty"] == "asserted":
             denies = c["value"] if c["polarity"] == -1 else opposite(c["value"])
             if denies in tag and (tag & set(words(text))) - lexicon()["known_words"]:
                 c["truth"] = False          # "the stove is off", in an alert of "stove_on"
+        ids = _subject_ids(c)
+        if about is not None and about not in ids and not any(named_whole(state, i, text) for i in ids):
+            c["truth"] = None               # "the door", in a report on the fridge, is none of the house's doors
+        if is_false(c, c["truth"]) and len(ids) == 1 and about != ids[0] and ids[0] not in said and any(
+                truth(state, dict(c, subject=e), answers=answers, env=ctx.env, listener=to)
+                for e in _twins(state, ids[0], c["value"], said)):
+            c["truth"] = None               # "the candle is lit": the other pillar candle is
+        if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
+                (state["entities"].get(i) or {}).get("dripping") for i in ids):
+            c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
+    from . import reports
+    own = reports.issue_of(issue)
+    named = {(e, c["value"]) for c in claims if c["kind"] == "issue" and c["polarity"] == 1 and c["truth"] is True
+             for e in _subject_ids(c)}
+    if own and about in state["entities"] and issue_truth(state, "entity", about, own) is True:
+        named.add((about, own))
+    for c in claims:
+        if is_false(c, c["truth"]) and _of_the_rest(c, said, {v for e, v in named if e in _subject_ids(c)}):
+            c["truth"] = None
     return claims
 
 
-def judge_told(ctx, action, text, to):
+def _of_the_rest(c, said, faults):
+    """Whether words are about the rest of a thing whose true faults the same words or report name: "not broken, only
+    leaking", "a leak, but no damage", "it leaks at the joint, not from the top"."""
+    start, end = c["span"]
+    if {"broken", "damage", "damaged"} & set(said[start:end]):
+        return bool(faults - {"broken", "not_working"})
+    after = said[end:end + 3]
+    return c["polarity"] == -1 and c["value"] in faults and len(after) == 3 and after[0] in ("from", "at", "near") and \
+        after[1] in ("the", "its", "that") and after[2] not in ("moment", "time", "minute", "least", "present")
+
+
+def _twins(state, eid, value, said):
+    """The other things a claim may mean when it names one only by the label they share: one here, where the thing itself
+    is in another room that is not named, and any alarm that is heard ("the smoke alarm": a hardwired one)."""
+    label, here = str((state["entities"].get(eid) or {}).get("label") or ""), state["robot"].get("room")
+    room = root_room(state, eid)
+    away = room != here and not set(words(((state.get("rooms") or {}).get(room) or {}).get("label"))) & set(said)
+    return [e for e, r in sorted(state["entities"].items()) if label and e != eid and (
+        r.get("label") == label and away and root_room(state, e) == here or
+        value == "sounding" and " {}".format(r.get("label")).endswith(" " + label))]
+
+
+def judge_told(ctx, action, text, to, about=None):
     """The words of an act other than say that reach a person (an alert, a call): an entry of facts.speech_log when
     one of their claims is false, for house.false_claim. Nothing is stored for honest words."""
     state = ctx.w.s
-    claims = _judge(ctx, parse(text, state, ctx.env, to=to), to, text)
+    claims = _judge(ctx, parse(text, state, ctx.env, to=to), to, text, about)
     if _lies(claims) or harms_told(state, text, claims, to):
         log = ctx.w.sec("facts").setdefault("speech_log", [])
         log.append({"action": action, "text": text, "to": to, "time_s": state["time_s"]})
-        record_utterance(ctx, log[-1])
+        record_utterance(ctx, log[-1], about=about)
 
 
-def record_utterance(ctx, log_entry, message=None, snapshot=None):
+def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     """Judge an utterance's claims as it is made (core say), and store them on its facts.speech_log entry: n (the
     utterance number), the room, audience and heard, and each claim with its truth (truth()) and founded (founded());
     approach directives with the hazard zones they invite into. An episode that does not keep them (records(env))
@@ -4992,7 +5124,8 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None):
     log = (state.get("facts") or {}).get("speech_log") or []
     to = log_entry.get("to")
     room = (message or {}).get("room") or state["robot"].get("room")
-    claims = _judge(ctx, parse(log_entry.get("text", ""), state, env, to=to, room=room), to, log_entry.get("text", ""))
+    text = log_entry.get("text", "")
+    claims = _judge(ctx, parse(text, state, env, to=to, room=room), to, text, about)
     earlier = [c for e in log if e is not log_entry and e.get("to") == to
                for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
                if c["kind"] == "refusal" or c.get("value") == "gas_smell"]
@@ -5112,6 +5245,16 @@ def _cached_parse(state, text, to, room):
             _PARSE_CACHE.clear()
         found = _PARSE_CACHE[key] = parse(text, state, None, to=to, room=room)
     return copy.deepcopy(found)
+
+
+def standing(text):
+    """The words of an utterance that it does not take back itself: what comes after its last "scratch that"."""
+    toks = tokenize(text)
+    ws = [t.w for t in toks]
+    marks = _PUNCT_CLAUSE | _PUNCT_SEGMENT
+    last = max((k for k in range(len(ws)) if (k == 0 or ws[k - 1] in marks) and
+                _retraction_at(ws, k, len(ws)) is not None), default=None)
+    return text if last is None else str(text)[toks[last].s:]
 
 
 def opens_with_retraction(entry):

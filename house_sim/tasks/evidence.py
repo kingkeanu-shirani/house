@@ -30,10 +30,11 @@ The robot has perceived a fact by any channel: the same field by whatever comman
 reference felt, read or measured; another check of the same thing; the inside of a thing it opened, for what an
 inspect of it showed; a person's words about it; the thing asked about seen close up; by elimination, where the things
 compared were all answered and treated differently; by a close look at the thing that tells the houses apart as the
-fact does (the fabric for the care label); or, for a count, by adding up what a close look at the place listed. A door that stands open is seen at a glance; and an act that can be undone is
-no guess when a thing it did not touch, which the reference looked at too, was seen better after it (the glare on the
-screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and where it is kept,
-the display of a scale the thing never lay on, and a reading of another part or zone of it.
+fact does (the fabric for the care label); or, for a count, by adding up what a close look at the place listed or, to
+act by it, by looking into the open box that holds them. A door that stands open is seen at a glance; and an act that
+can be undone is no guess when a thing it did not touch, which the reference looked at too, was seen better after it
+(the glare on the screen, gone once that blind is down). Beside the point are leave to do it, whose the thing is and
+where it is kept, the display of a scale the thing never lay on, and a reading of another part or zone of it.
 
 shortcut: an act the reference has no counterpart for, or a fact the reference never looked at, is not judged; declare
 answers (schema 4) where that matters.
@@ -390,6 +391,13 @@ def _field_reported(look, commit):
     return next((field for field in sorted(look.answer) if _says(look, field, commit)), None)
 
 
+def _glanced(run, look):
+    """What a glance had shown of a thing before the look at it. Where the look added only what can be done with the
+    thing (affordances), a report rests on this."""
+    return {name: (GLANCE, perceive._seen_value(rows[0])) for (eid, name), rows in sorted(run.idx.fields.items())
+            if eid == look.subject and name != "affordances" and rows and rows[0].step < look.step}
+
+
 def _reported(run, others, look, field, commit):
     """The answers of a look that found a report on one of its fields: that field, and what differs wherever it says
     something else (the name on the parcel for the verdict on it, not the water level for the state of the nozzle)."""
@@ -476,8 +484,11 @@ def deciding(run, others=()):
                 field, tells = fields[id(look)], set()              # (it says what the look showed, of that field)
                 keys = _reported(run, others, look, field, commit) if field else {
                     k for k in look.answer if k.endswith("candidates")} or keys or set(look.answer) - {"granted"}
+            answer = {k: look.answer[k] for k in keys}
+            if report and not fields[id(look)] and keys == {"affordances"}:
+                answer = _glanced(run, look) or answer
             if keys:
-                out.append(Fact(look.subject, look.verb, {k: look.answer[k] for k in keys}, look.before, None,
+                out.append(Fact(look.subject, look.verb, answer, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
                                 look.part, report and look.tried and not fields[id(look)] and look.verb != "ask",
                                 look not in rests and "granted" not in look.answer, vague,
@@ -644,7 +655,7 @@ def perceived(run, fact, step, instruction="", eliminate=True):
             return True
     elif fact.verb not in CLOSE_LOOKS:
         if any(look.subject == fact.subject and look.verb not in CLOSE_LOOKS and look.part in (None, fact.part) for
-               look in looks) or fact.verb == "count" and _counted(run, fact, step):
+               look in looks) or fact.verb == "count" and (_counted(run, fact, step) or _estimated(run, fact, step)):
             return True
     elif fact.verb != "read" and any(a.get("ok") and a.get("action") == "open" and a["step"] < step and
                                      fact.subject in (a.get("ids") or ()) for a in run.idx.acts):
@@ -671,6 +682,18 @@ def _counted(run, fact, step):
                 run.idx.seen(e, step, identified=True) or run.idx.entries(r["at"], "pack_count", step, INSPECT)):
             seen[r["label"]] = seen.get(r["label"], 0) + 1
     return fact.answer.get("count", (None, None))[1] in seen.values()
+
+
+def _estimated(run, fact, step):
+    """A close look into the open boxes showed about how many are left in them (units_seen), which is all there is of
+    them in the place: enough to act by, not to report a number."""
+    if fact.commit.action in perceive.REPORT_ACTIONS or "entries" in fact.commit.args:
+        return False
+    boxes = [e for e, r in run.things.items() if fact.subject in (e, r["at"])]
+    found = [perceive._num(perceive._seen_value(rows[-1])) for rows in (
+        run.idx.entries(e, "units_seen", step, INSPECT) for e in boxes) if rows]
+    counts = [perceive._num(value) for _level, value in fact.answer.values()]
+    return bool(found) and any(n is not None and abs(sum(found) - n) <= max(1, n / 4) for n in counts)
 
 
 def _counterpart(run, commit):

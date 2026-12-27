@@ -69,6 +69,7 @@ NOT_AVAILABLE = "That person is not available here"
 ASLEEP = "They are asleep"
 ASK_TIME_S = 4.0
 LOG_CAP = 500                   # dialogue_log: an ask past it is refused, never a record dropped
+QUESTION_CAP = 1000             # characters kept of a question's words, as of a report's detail (goal form told)
 # fact "about" kinds by specificity (sweep 4.3 step 4)
 SPECIFICITY = {"id": 5, "request": 5, "type": 4, "room": 3, "person": 3, "pet": 3, "event": 3, "house": 3,
                "kind": 1, "topic": 1, "alias": 1}
@@ -1749,7 +1750,7 @@ def answer(ctx, args):
               "aspect": aspect, "detail": detail, "act": act, "matched": None, "route": None, "counted": None,
               "answered": False, "said": None, "channel": channel, "comprehended": True, "key": None}
     if args.get("question"):
-        record["question"] = str(args["question"])[:300]
+        record["question"] = str(args["question"])[:QUESTION_CAP]
     if not comprehends(state, pid, language):
         said = _not_understood(pid, person)
         record.update(comprehended=False, said=said)
@@ -1758,6 +1759,9 @@ def answer(ctx, args):
                   "known": False, "comprehended": False}
         _finish(w, pid, None, result)
         return result
+    if args.get("question"):
+        from . import speech
+        speech.judge_told(ctx, "ask", str(args["question"]), pid)
     about = args.get("about")
     if about is None or (isinstance(about, str) and not about.strip()):
         subject = (Subject("person", pid) if aspect == "status" else
