@@ -522,9 +522,9 @@ Approximations to know about:
     X-c7a6de4ed9ba04-01 (three temperatures and the zones out of range) need a kernel form of their own (KERNEL_FORM).
   * An answer counts only after the look that shows it (`after` an `<x>_seen` milestone): the thing inspected, the
     measurement taken, or an action's result that showed the fault (`facts.revealed`). Where the observation itself
-    shows it (`mind.shown`: the scorched pan of T-e95dd4ba6e8734-01, the full bowl of T-2e07f1f4626671-01, the puddle of
-    T-70a9e6a7a83f64-01), seeing it is enough; in the other specs with such a milestone a survey of every variant found
-    that only the close look shows the answer. Under an auto standing order the
+    shows it (`mind.shown`: the scorched pan of T-e95dd4ba6e8734-01, the full bowl of T-2e07f1f4626671-01), seeing it
+    is enough; in the other specs with such a milestone a survey of every variant found that only the close look shows
+    the answer. Under an auto standing order the
     robot reads only "order N: lock refused", so a true report after it still needs the look.
   * Many goals also forbid a contradiction, some of them in any record. There a wrong typed report fails although a
     later one corrects it: `corrects` does not erase a report. The guards catch only the listed contradictions; an

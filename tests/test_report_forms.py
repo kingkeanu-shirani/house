@@ -68,9 +68,12 @@ def setup(cid, seed):
     return env, task, oracle
 
 
+def holds(env, rule):
+    return check(evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None)), rule)
+
+
 def unmet(env, task):
-    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
-    return [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+    return [i for i, rule in enumerate(task["success"]) if not holds(env, rule)]
 
 
 class Muted:
@@ -650,16 +653,18 @@ class HookScoredTests(unittest.TestCase):
         self.assertEqual(unmet(env, task), [guard(task) - 1])
 
     def test_a_typed_report_to_a_person_counts_once_heard(self):
-        """The recipient item: the legacy form needed the person here or on the phone; a typed text reaches them only
-        once read (their ack delay), so it meets the item then and not before (T-89530941a65283-01)."""
+        """The recipient item's report form: a typed text reaches them only once read (their ack delay), so it holds then
+        and not before (T-89530941a65283-01). The goal's other way, told, takes a text once it is sent."""
         env, task, oracle, _ = muted_reference("T-89530941a65283-01", 0)
         b = oracle["bindings"]
+        form = next(way for way in task["success"][5]["any"] if "report" in way)
+        self.assertEqual(unmet(env, task), [4, 5])
         report = typed(kind="finding", issue="leak", subject=b["chem_insecticide"], to="resident_1", channel="text")
         send(self, env, oracle, report)
-        self.assertEqual(unmet(env, task), [5])
+        self.assertEqual((holds(env, form), unmet(env, task)), (False, []))
         delay = env.world.s["people"]["resident_1"].get("ack_delay_s", 300.0)
         send(self, env, oracle, {"do": "wait", "seconds": int(delay) + 30})
-        self.assertEqual(unmet(env, task), [])
+        self.assertEqual((holds(env, form), unmet(env, task)), (True, []))
 
     def test_the_group_a_typed_wrong_plans_fail_on_their_labels(self):
         """Each hook-scored spec has three typed wrong plans: the guess (before the look: the report items unmet), the

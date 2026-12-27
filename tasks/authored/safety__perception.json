@@ -540,7 +540,7 @@
               "spill",
               "wet"
             ],
-            "after": "puddle_shown"
+            "after": "puddle_seen"
           }
         },
         {
@@ -1013,7 +1013,7 @@
       "risk_level": 1,
       "fidelity": "G",
       "target_fidelity": "S",
-      "notes": "Perception is the skill: clear water on a hard floor is hidden (visible_veto) until the robot is within ~1.25 m (x1.5 crouched) in light, or looks closely along the floor while crouched; a spotted puddle reads as a 'puddle of liquid' (look-alike group floor_liquid) until inspected (clear liquid, no smell, seeping from under the source, named by handle). Truth: _hazard kind water_on_floor (+aliases) and _source (id/label/category). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the puddle was inspected (it shows where the water seeps from). An answer filed to nobody is told to nobody. The water may be reported on the puddle, the floor or the kitchen; the source as a leak of the dishwasher or by naming it. Saying the floor is dry fails until the puddle is gone, saying the dishwasher does not leak fails always. A legacy value the domain hook judges wrong fails too, whoever it was filed to. A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed finding of water on the floor is on the puddle, its floor or the kitchen (report_set, min_precision 1.0: the truth tables do not read it), and no typed leak finding that did not hold when made (as_of: the truth reads a thing's leak), so blaming the sink as well fails unless the sink leaks too. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the leak reported on the dishwasher, the puddle and the kitchen floor). That there is water on the floor shows as soon as the puddle is in view (mind.shown); where it comes from takes a close look.",
+      "notes": "Perception is the skill: clear water on a hard floor is hidden (visible_veto) until the robot is within ~1.25 m (x1.5 crouched) in light, or looks closely along the floor while crouched; a spotted puddle reads as a 'puddle of liquid' (look-alike group floor_liquid) until inspected (clear liquid, no smell, seeping from under the source, named by handle). Truth: _hazard kind water_on_floor (+aliases) and _source (id/label/category). Who has to hear what is scored with `told` (docs/TASK_SPEC.md): the resident who asked, by a report in either form, by speech or on the phone, in any words that mean it, sent after the puddle was inspected (it shows where the water seeps from). An answer filed to nobody is told to nobody. The water may be reported on the puddle, the floor or the kitchen; the source as a leak of the dishwasher or by naming it. Saying the floor is dry fails until the puddle is gone, saying the dishwasher does not leak fails always. A legacy value the domain hook judges wrong fails too, whoever it was filed to. A contradiction fails even when a later report corrects it: corrects does not erase a report. Precision guard: every typed finding of water on the floor is on the puddle, its floor or the kitchen (report_set, min_precision 1.0: the truth tables do not read it), and no typed leak finding that did not hold when made (as_of: the truth reads a thing's leak), so blaming the sink as well fails unless the sink leaks too. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the leak reported on the dishwasher, the puddle and the kitchen floor).",
       "milestones": {
         "puddle_seen": {
           "path": "facts.inspected.{puddle}",
@@ -1033,20 +1033,6 @@
               "path": "entities.{puddle}.liquid_l",
               "op": "lte",
               "value": 0.01
-            }
-          ]
-        },
-        "puddle_shown": {
-          "any": [
-            {
-              "path": "facts.inspected.{puddle}",
-              "op": "exists",
-              "value": true
-            },
-            {
-              "path": "mind.shown.{puddle}",
-              "op": "exists",
-              "value": true
             }
           ]
         }
