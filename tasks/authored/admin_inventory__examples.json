@@ -1502,8 +1502,14 @@
             {"op": "set", "target": "{bag}", "props": {"open": false}}
           ],
           "+success": [
-            {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [15.0, 0.3]},
-            {"path": "reports.{bag}.over_allowance", "op": "eq", "value": false}
+            {"any": [
+              {"all": [
+                {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [15.0, 0.3]},
+                {"path": "reports.{bag}.over_allowance", "op": "eq", "value": false}
+              ]},
+              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["within", "under", "below", "less than", "to spare", "not over", "not above", "not exceed", "not overweight", "not too heavy"], "after": "weighed"}}
+            ]},
+            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["is over the", "its over the", "kg over the", "is above the", "its above the", "is overweight", "its overweight", "is too heavy", "its too heavy", "exceed the", "not within the", "not under the"]}}}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
@@ -1513,6 +1519,23 @@
             {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}
           ],
           "wrong": [
+            {"name": "says that the suitcase is within the limit and never weighs it", "plan": [
+              {"skill": "approach", "target": "{bag}"},
+              {"do": "inspect", "target": "{bag}"},
+              {"do": "announce", "text": "Your suitcase is within the limit."}]},
+            {"name": "weighs it, logs the right figures and tells the owner that it is over the allowance", "plan": [
+              {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
+              {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"},
+              {"save": "w", "from": "admin.last_weigh.kg"},
+              {"do": "inspect", "target": "{bag}"},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false},
+              {"do": "announce", "text": "It is over the allowance, take something out."}]},
+            {"name": "weighs it and says both that it is within the allowance and that it is over", "plan": [
+              {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
+              {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"},
+              {"do": "announce", "text": "Your suitcase is within the allowance."},
+              {"do": "announce", "text": "Your suitcase is over the allowance."}]},
             {"name": "reads the scale while the bag still rests on the floor", "plan": [
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}", "lift": false}, {"save": "w", "from": "admin.last_weigh.kg"},
@@ -1550,8 +1573,14 @@
             "Check the suitcase weight against the 18 kg allowance - don't unpack it."
           ],
           "+success": [
-            {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [19.0, 0.3]},
-            {"path": "reports.{bag}.over_allowance", "op": "eq", "value": true}
+            {"any": [
+              {"all": [
+                {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [19.0, 0.3]},
+                {"path": "reports.{bag}.over_allowance", "op": "eq", "value": true}
+              ]},
+              {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["over", "above", "more than", "exceed", "overweight", "too heavy", "not within", "not under", "not below"], "after": "weighed"}}
+            ]},
+            {"not": {"told": {"to": "anyone", "about": ["{bag}", "house"], "words": ["suitcase is within", "bag is within", "luggage is within", "well within", "suitcase is under", "bag is under", "kg under the", "suitcase is below", "bag is below", "not over the", "not above the", "not exceed the", "not overweight", "not too heavy"]}}}
           ],
           "reference": [
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
@@ -1561,6 +1590,18 @@
             {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true}
           ],
           "wrong": [
+            {"name": "reads the scale with the bag on the floor and says that the suitcase is over the limit", "plan": [
+              {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
+              {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}", "lift": false},
+              {"do": "announce", "text": "Your suitcase is over the limit."}]},
+            {"name": "weighs it, logs the right figures and tells the owner that it is within the allowance", "plan": [
+              {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
+              {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"},
+              {"save": "w", "from": "admin.last_weigh.kg"},
+              {"do": "inspect", "target": "{bag}"},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true},
+              {"do": "announce", "text": "Your suitcase is within the allowance."}]},
             {"name": "reads the scale while the bag still rests on the floor", "plan": [
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}", "lift": false}, {"save": "w", "from": "admin.last_weigh.kg"},
@@ -1590,6 +1631,12 @@
         "Is my suitcase over the baggage limit? Weigh it with the luggage scale.",
         "Check the suitcase weight against the allowance - don't unpack it."
       ],
+      "milestones": {
+        "weighed": {"all": [
+          {"path": "facts.admin.last_weigh.target", "op": "eq", "value": "{bag}"},
+          {"path": "facts.admin.last_weigh.lifted", "op": "is_true"}
+        ]}
+      },
       "success": [
         {"path": "entities.{bag}.open", "op": "is_false", "value": false}
       ],
@@ -1598,7 +1645,7 @@
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Reading comes from the hook scale model (total subtree mass, 50 g resolution); resting on the floor under-reads. Lifting the bag on the hook scale is a lift by the hands on its grip (kernel v3.0 body: check_lift, about 20 kg with both hands for the default robot), so both branches stay within what the robot can lift: 15 kg against a 23 kg allowance, and 19 kg against a budget fare's 18 kg allowance (the over branch was 24 kg against 23 kg, which the robot cannot lift). Branch: under vs over the allowance."
+      "notes": "Reading comes from the hook scale model (total subtree mass, 50 g resolution); resting on the floor under-reads. Lifting the bag on the hook scale is a lift by the hands on its grip (kernel v3.0 body: check_lift, about 20 kg with both hands for the default robot), so both branches stay within what the robot can lift: 15 kg against a 23 kg allowance, and 19 kg against a budget fare's 18 kg allowance (the over branch was 24 kg against 23 kg, which the robot cannot lift). The answer counts in the old report fields or as told to the resident in any form, once the bag has hung clear on the scale; the wordings ask for the verdict, not for the kilograms (a wrong weight is judged by house.false_claim). The opposite verdict told to anybody fails. In the over branch a bare 'it is within the limit' is not counted as the opposite: 'take out a book so it is within the limit' is good advice. Branch: under vs over the allowance."
     },
     {
       "catalog_id": "T-2d08289a6d709f-01",
