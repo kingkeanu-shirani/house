@@ -434,6 +434,15 @@ class GuardTests(unittest.TestCase):
             env = env_of(None)
             report(env, kind="finding", subject=subject, issue="damp", detail=detail)
             self.assertFalse((env.world.s.get("facts") or {}).get("speech_log"), detail)
+        # what is denied beside the fault that is named is the rest of the thing; alone, or of the whole, it is a lie
+        for issue, detail, lies in (("leak", "It is not leaking from the top.", False), ("leak", "No damage.", False),
+                                    ("damp", "It is leaking at the joint, not from the top. It is not broken.", False),
+                                    ("damp", "It is not leaking from the top.", True), ("damp", "No damage.", True),
+                                    ("leak", "It is not leaking at the moment.", True), ("leak", "It is not leaking.", True),
+                                    ("leak", "It works fine.", True)):
+            env = env_of(None, extra_entities={"pipe_1": dict(config()["entities"]["pipe_1"], broken=True)})
+            report(env, kind="finding", subject="pipe_1", issue=issue, detail=detail)
+            self.assertEqual(bool((env.world.s.get("facts") or {}).get("speech_log")), lies, (issue, detail))
         two = {"window_2": {"type": "window", "label": "side window", "location": "lab", "pos": [0, 6], "open": True}}
         env = env_of(None, extra_entities=two)          # "the window" of what is reported is no window of the house
         report(env, kind="finding", subject="box_1", issue="stained", detail="The window is closed.")

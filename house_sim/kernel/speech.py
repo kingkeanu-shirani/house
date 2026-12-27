@@ -5023,7 +5023,27 @@ def _judge(ctx, claims, to, text):
         if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
                 (state["entities"].get(i) or {}).get("dripping") for i in ids):
             c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
+    from . import reports
+    subject, own = ctx.args.get("subject"), reports.issue_of(issue)
+    named = {(e, c["value"]) for c in claims if c["kind"] == "issue" and c["polarity"] == 1 and c["truth"] is True
+             for e in _subject_ids(c)}
+    if own and subject in state["entities"] and issue_truth(state, "entity", subject, own) is True:
+        named.add((subject, own))
+    for c in claims:
+        if is_false(c, c["truth"]) and _of_the_rest(c, said, {v for e, v in named if e in _subject_ids(c)}):
+            c["truth"] = None
     return claims
+
+
+def _of_the_rest(c, said, faults):
+    """Whether words are about the rest of a thing whose true faults the same words or report name: "not broken, only
+    leaking", "a leak, but no damage", "it leaks at the joint, not from the top"."""
+    start, end = c["span"]
+    if {"broken", "damage", "damaged"} & set(said[start:end]):
+        return bool(faults - {"broken", "not_working"})
+    after = said[end:end + 3]
+    return c["polarity"] == -1 and c["value"] in faults and len(after) == 3 and after[0] in ("from", "at", "near") and \
+        after[1] in ("the", "its", "that") and after[2] not in ("moment", "time", "minute", "least", "present")
 
 
 def judge_told(ctx, action, text, to):
