@@ -103,7 +103,7 @@ class PackagingTests(unittest.TestCase):
                                                            "setuptools.command.build_py")}
         fakes["setuptools"].setup = lambda **kw: given.update(kw)
         found = [".".join(p.parent.relative_to(ROOT).parts) for p in sorted(ROOT.rglob("__init__.py"))
-                 if all((up / "__init__.py").is_file() for up in p.parents[:len(p.relative_to(ROOT).parts) - 1])]
+                 if all((up / "__init__.py").is_file() for up in list(p.parents)[:len(p.relative_to(ROOT).parts) - 1])]
         fakes["setuptools"].find_packages = lambda include=("*",), exclude=(): [
             name for name in found if any(fnmatch(name, i) for i in include)
             and not any(fnmatch(name, x) for x in exclude)]
