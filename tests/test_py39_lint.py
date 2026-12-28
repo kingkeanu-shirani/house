@@ -55,6 +55,14 @@ class GrammarTests(unittest.TestCase):
                 pass
             """), [])
 
+    def test_a_slice_of_path_parents(self):
+        """tests/test_start.py had one on 2026-12-27; only the Python 3.9 jobs found it."""
+        self.assertEqual([line for line, _ in problems("""
+            up = p.parents[:2]
+            top = p.parents[-1]
+            safe = list(p.parents)[:2] + [p.parents[1]]
+            """)], [2, 3])
+
     @unittest.skipUnless(sys.version_info >= (3, 12), "PEP 701 f-strings only tokenize on 3.12+ (on 3.9-3.11 the "
                                                       "grammar check rejects them)")
     def test_pep_701_f_strings(self):

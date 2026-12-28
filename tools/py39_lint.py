@@ -611,6 +611,10 @@ def lint_source(source, path="<source>"):
                     (isinstance(node.value, ast.Name) and node.value.id in counters) or
                     (isinstance(node.value, ast.Call) and call_key(node.value.func) == "Counter")):
                 problems.append(Problem(path, line, COUNTER_METHODS[node.attr]))
+        elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and \
+                node.value.attr == "parents" and (isinstance(node.slice, ast.Slice) or isinstance(
+                    node.slice, ast.UnaryOp) and isinstance(node.slice.op, ast.USub)):
+            problems.append(Problem(path, line, "a slice or a negative index of Path.parents is 3.10+"))
         elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in NEWER_BUILTINS and \
                 node.id not in imported:
             problems.append(Problem(path, line, "{} is {}+".format(node.id, NEWER_BUILTINS[node.id])))
