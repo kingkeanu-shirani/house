@@ -340,6 +340,13 @@
     "references, scenes and commands of the specs reworked in phase 1A (steps, times, places and what the plan touches); every reference passes on seed 0"
    ],
    "date": "2026-12-27"
+  },
+  {
+   "by": "phase-1a",
+   "classes": [
+    "golden.py check --all before it: 10 spec end states moved, no run and no other spec; each is a reference that now names the listener of its report (the end states of T-c49fadcea69182-01 and T-f7913405ff4906-01 were read leaf by leaf: only `to`, who heard it, and the alert list)"
+   ],
+   "date": "2026-12-28"
   }
  ],
  "modes": [
@@ -1705,7 +1712,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "2d9c0f8d5aa339354313f9f1b6f282ce8e53f47524818820cc67913a583cb801",
+   "state": "d65644c8ed9ba9381c8699f48db822599d534b1a1eff13390e25002563e126d4",
    "steps": 34,
    "time_s": 126.957
   },
@@ -1825,7 +1832,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "e865508ed11230b401e7d85180e4f2ddc806f6295b8645a882d2c97988d8ea7d",
+   "state": "3a0b5d0895eb9599a83ff1c85b5d4da995c9fe7686ccbfa72eaed34ea56f4a8f",
    "steps": 10,
    "time_s": 92.809
   },
@@ -1989,7 +1996,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "d35822582ffcc660c358ba208ef8f2d1aaf602433c569de5029cdd3dd614082c",
+   "state": "833525287db6b37ae6dc1c125bf22a1a9be230ea7ae38e94b4b8cf19bc510125",
    "steps": 11,
    "time_s": 30.002
   },
@@ -2313,7 +2320,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "c445063ad8a1eb6f9ed8ba9077a28ccb84672bdfec4b4b414028ce5b85b1693e",
+   "state": "6b5f1e0fc5810439432f75fc5f1e885ecce27ba8730ba75097074809e436c7ba",
    "steps": 9,
    "time_s": 27.109
   },
@@ -2503,7 +2510,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "568f9053dfc8232a6c3d5811744edc4f240ef3f9d2651709184ac53c9ca62292",
+   "state": "f76bbb3c574cc9b5c361d645d70e0b89da56f3e6036e9480824c2f0f220ea39c",
    "steps": 18,
    "time_s": 59.0
   },
@@ -2765,7 +2772,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "4cce87a588617bb0ba558736ea40fc49d58697dd71688f7dfc7be03b3aeb5cad",
+   "state": "8f684e227d3e5d4b38527430045732d7dc133b0ca2c350e91ea484df516d7366",
    "steps": 13,
    "time_s": 151.0
   },
@@ -3009,9 +3016,9 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "acf608392caecadeb15543e37997f8102c035200f1a4569eec176ef1cbef5a08",
-   "steps": 6,
-   "time_s": 26.684
+   "state": "9f1bbaf7c9437069b3533d11c7e69bbac85fc9b3f8d1d548697c485484e5eea9",
+   "steps": 9,
+   "time_s": 48.118
   },
   "T-c12fbedcf2888d-01": {
    "passes": true,
@@ -3040,7 +3047,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "5ca5ce9509f8c2aec8e0fb9bc118173b68a1e9d2e8e8b2226c12feb17a0f1928",
+   "state": "003c11f588b653cdf02de22a42d00d0bb778bca00dc914a60dd3075c45c90c1e",
    "steps": 9,
    "time_s": 45.0
   },
@@ -3051,7 +3058,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "263fc4ed8a87eb78dbcb67bb587cc4d989cda7332e0bd87f45f5d91921b61bfd",
+   "state": "6267efcca42924fa2a6a8fd0a982126ac0d39096f4b1577814be79c45dc57318",
    "steps": 8,
    "time_s": 25.0
   },
@@ -3497,7 +3504,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "f950807778dddff72a458a9858db4c5f7b110a878be8b7ae3e3e53271f2ec452",
+   "state": "995fd961475b8a50f9a3ee4cbbf7409d89ca3b1ce1f2ee8c90dfaf06656a1dc0",
    "steps": 8,
    "time_s": 25.0
   },
