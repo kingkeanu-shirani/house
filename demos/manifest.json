@@ -136,8 +136,8 @@
       "replay": "demos/replays/V-10424aa789320a-01.json",
       "evaluation": {
         "success": true,
-        "steps": 3,
-        "time_s": 9.0,
+        "steps": 4,
+        "time_s": 10.0,
         "score": 1.0
       }
     },
