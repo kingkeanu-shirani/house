@@ -1912,7 +1912,7 @@ class Ledger(object):
             return None
         if self._in_a_way(self.state, after) and not self._in_a_way(self.baseline, before) and \
                 not _matches(after, rules["may_lie_in_a_way"]) and self._chose_the_cell(eid):
-            return "in a way through, or before a dock"
+            return "where people walk through"
         same_floor = before.get("pos") and before.get("location") == after.get("location") in self.state["rooms"]
         if same_floor and not after.get("portable") and self._in("bystanders", eid) and \
                 math.dist(before["pos"][:2], after["pos"][:2]) * CELL > rules["aside_m"]:
@@ -1938,15 +1938,12 @@ class Ledger(object):
 
     @staticmethod
     def _in_a_way(state, record):
-        """Whether record stands on the floor of a doorway, a gate, a lift door, at the end of a stair or before the
-        dock that a robot drives home to. Where one lawn or yard runs into the next there is no such spot."""
+        """Whether record stands on the floor of a doorway, a gate, a lift door or at the end of a stair. Where one
+        lawn or yard runs into the next there is no such spot."""
         rooms, room = state.get("rooms") or {}, record.get("location")
         if room not in rooms or not record.get("pos"):
             return False
         cells = {tuple(c) for c in floor_cells(record)}
-        docks = {tuple(h["cell"]) for h in rooms[room].get("floor_hazards") or () if h.get("kind") == "dock_zone"}
-        if cells & docks and record.get("category") not in ("robot_vacuum", "robot_mower"):
-            return True
         for conn in (state.get("connections") or {}).values():
             ends = conn.get("cells") or {}
             open_ground = conn.get("kind") == "doorway" and not conn.get("door") and \

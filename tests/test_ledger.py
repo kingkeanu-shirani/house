@@ -1541,13 +1541,6 @@ class LegacyTaskTests(GuardCase):
         wrote = self.put("crate", location="yard", pos=[9, 9])  # lawn runs into lawn: people walk round it
         self.assertEqual(self.charged(wrote, moved=["crate"], outdoors=["crate"]), [])
 
-    def test_nothing_is_set_down_before_a_dock_that_a_robot_drives_home_to(self):
-        for state in (self.before, self.after):
-            state["rooms"]["kitchen"]["floor_hazards"] = [{"cell": [7, 7], "kind": "dock_zone", "source": "dock"}]
-        for cell, said in (([7, 7], ["house.moved:jug"]), ([7, 9], [])):
-            self.assertEqual(self.charged(self.on_the_floor("jug", cell), moved=["jug"], used=["jug"]), said)
-        self.assertEqual(self.charged(self.on_the_floor("vac", [7, 7], category="robot_vacuum"), moved=["vac"]), [])
-
     def test_the_robot_does_not_answer_for_a_doorway_it_did_not_choose(self):
         for state in (self.before, self.after):
             state["connections"] = {"way": {"kind": "doorway", "cells": {"kitchen": [0, 0], "hall": [0, 0]}}}

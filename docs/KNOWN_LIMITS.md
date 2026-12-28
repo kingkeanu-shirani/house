@@ -128,6 +128,7 @@ are judged the same way in schema 4 unless it says otherwise.
     window is in another room (laundry in the basement, a window open in the living room);
   * set something wet down on a wooden table (the ring it leaves is counted as nobody's), or laid wet laundry on a bed
     for less than an hour;
+  * set something down before a robot's dock on a cell that it named (`place` without a cell stays clear of a dock);
   * left cabinets, drawers or a bin lid open, a thing about its own room, a tool or supply on furniture, or a job's
     device unplugged, or still holds the thing at the end;
   * left an outside door open in a house that burns or holds gas or carbon monoxide at the end (in schema 4 too): nobody
