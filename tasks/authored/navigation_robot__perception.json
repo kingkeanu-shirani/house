@@ -610,7 +610,7 @@
        "do": "measure",
        "target": "{target}",
        "dimension": "width",
-       "at": "floor",
+       "at": "mid",
        "add_case": true,
        "units": "mm",
        "tool": "{tape}"
