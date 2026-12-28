@@ -123,7 +123,7 @@ class RecyclingBinTests(unittest.TestCase):
         built[NONCE_KEY] = hashlib.sha256("house-bench:{}:0".format(self.CID).encode("utf-8")).hexdigest()[:32]
         plan = copy.deepcopy(oracle["reference"])
         if bin_claim is not None:
-            plan[-1] = {"do": "report", "target": "{rbin}", "field": "fill_level", "value": bin_claim}
+            plan[-1] = dict(plan[-1], value=bin_claim)
         env = make_env(config, built, 0)
         run_plan(env, plan, oracle["bindings"], strict=True)
         rbin = oracle["bindings"]["rbin"]

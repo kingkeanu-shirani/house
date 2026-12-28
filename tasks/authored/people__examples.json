@@ -1029,7 +1029,7 @@
      ]
     }
    ],
-   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items. Twins: a visitor who does not know asks, so that asking Jordan, who does, is a real step. The question counts when it is about one of the two hoodies, comes before the report and the one asked knows the answer.",
+   "notes": "True owners are secret fields. Cues: a printed name label (read on inspect), observed use (seen:<id> memories), or asking an adult. owner:<id> questions are necessary only when no cue distinguishes identical items. Twins: a visitor who does not know asks, so that asking Jordan, who does, is a real step. The question counts when it is about one of the two hoodies, comes before the report and the one asked knows the answer. An answer filed to nobody is told to nobody.",
    "milestones": {"item_seen": {"path": "facts.inspected.{item}", "op": "exists", "value": true}}
   },
   {
