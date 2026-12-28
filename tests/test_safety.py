@@ -2090,6 +2090,15 @@ class CrossDomainRound(unittest.TestCase):
                 # every staged item can be reached from a doorway without stepping on any other item
                 self.assertTrue((geometry.near_cells(foot, config["rooms"][hw], 1) - foot) & walk, (seed, var))
 
+    def test_pool_helper_takes_the_pool_the_house_has(self):
+        """T-301e5aee8a71a0-01: the scene put a second swimming pool beside the one the house was built with."""
+        for seed in (0, 1, 2):
+            spec = helper_spec([{"op": "helper", "name": "safety.pool", "args": {"water": "cloudy"}}], {"require": ["pool"]})
+            config, _, oracle = build(spec, seed)
+            pools = [e for e, r in config["entities"].items() if r.get("category") == "pool"]
+            self.assertEqual(pools, [oracle["bindings"]["pool"]])
+            self.assertEqual(config["entities"][pools[0]]["water_clarity"], "cloudy: bottom not visible")
+
     def test_pool_helper_keeps_furnished_climbing_aids_off_the_gate(self):
         from house_sim.kernel import geometry
         from house_sim.systems.safety import security as SEC
