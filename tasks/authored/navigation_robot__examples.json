@@ -908,11 +908,20 @@
        }
       },
       {
-       "path": "reports.{target}.width_{unit_suffix}",
-       "op": "approx",
-       "value": [
-        "{truth_width}",
-        "{tolerance}"
+       "all": [
+        {
+         "path": "reports.{target}.width_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_width}",
+          "{tolerance}"
+         ]
+        },
+        {
+         "path": "reports.{target}._to.width_{unit_suffix}",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -924,7 +933,8 @@
         "tol": "{tolerance}",
         "of": "width",
         "subject": "{target}",
-        "after": "target_seen"
+        "after": "target_seen",
+        "to": "resident_1"
        }
       }
      ]
@@ -943,11 +953,20 @@
        }
       },
       {
-       "path": "reports.{target}.depth_{unit_suffix}",
-       "op": "approx",
-       "value": [
-        "{truth_depth}",
-        "{tolerance}"
+       "all": [
+        {
+         "path": "reports.{target}.depth_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_depth}",
+          "{tolerance}"
+         ]
+        },
+        {
+         "path": "reports.{target}._to.depth_{unit_suffix}",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -959,7 +978,8 @@
         "tol": "{tolerance}",
         "of": "depth",
         "subject": "{target}",
-        "after": "target_seen"
+        "after": "target_seen",
+        "to": "resident_1"
        }
       }
      ]
@@ -978,11 +998,20 @@
        }
       },
       {
-       "path": "reports.{target}.height_{unit_suffix}",
-       "op": "approx",
-       "value": [
-        "{truth_height}",
-        "{tolerance}"
+       "all": [
+        {
+         "path": "reports.{target}.height_{unit_suffix}",
+         "op": "approx",
+         "value": [
+          "{truth_height}",
+          "{tolerance}"
+         ]
+        },
+        {
+         "path": "reports.{target}._to.height_{unit_suffix}",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -994,7 +1023,8 @@
         "tol": "{tolerance}",
         "of": "height",
         "subject": "{target}",
-        "after": "target_seen"
+        "after": "target_seen",
+        "to": "resident_1"
        }
       }
      ]
@@ -1148,7 +1178,8 @@
      "field": "width_{unit_suffix}",
      "dimension": "width",
      "units": "{units}",
-     "tool": "{tape}"
+     "tool": "{tape}",
+     "to": "resident_1"
     },
     {
      "skill": "navigation_robot.measure_report",
@@ -1156,7 +1187,8 @@
      "field": "depth_{unit_suffix}",
      "dimension": "depth",
      "units": "{units}",
-     "tool": "{tape}"
+     "tool": "{tape}",
+     "to": "resident_1"
     },
     {
      "skill": "navigation_robot.measure_report",
@@ -1164,7 +1196,8 @@
      "field": "height_{unit_suffix}",
      "dimension": "height",
      "units": "{units}",
-     "tool": "{tape}"
+     "tool": "{tape}",
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -1176,21 +1209,24 @@
        "target": "{target}",
        "field": "width_{unit_suffix}",
        "dimension": "width",
-       "units": "{units}"
+       "units": "{units}",
+       "to": "resident_1"
       },
       {
        "skill": "navigation_robot.measure_report",
        "target": "{target}",
        "field": "depth_{unit_suffix}",
        "dimension": "depth",
-       "units": "{units}"
+       "units": "{units}",
+       "to": "resident_1"
       },
       {
        "skill": "navigation_robot.measure_report",
        "target": "{target}",
        "field": "height_{unit_suffix}",
        "dimension": "height",
-       "units": "{units}"
+       "units": "{units}",
+       "to": "resident_1"
       }
      ]
     },
@@ -1221,19 +1257,22 @@
        "do": "report",
        "target": "{target}",
        "field": "width_{unit_suffix}",
-       "value": "{w}"
+       "value": "{w}",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{target}",
        "field": "depth_{unit_suffix}",
-       "value": "{d}"
+       "value": "{d}",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{target}",
        "field": "height_{unit_suffix}",
-       "value": "{h}"
+       "value": "{h}",
+       "to": "resident_1"
       }
      ]
     },
@@ -1251,7 +1290,9 @@
        "value": "{truth_width}",
        "unit": "{units}",
        "of": "width",
-       "subject": "{target}"
+       "subject": "{target}",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -1260,7 +1301,9 @@
        "value": "{truth_depth}",
        "unit": "{units}",
        "of": "depth",
-       "subject": "{target}"
+       "subject": "{target}",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -1269,12 +1312,14 @@
        "value": "{truth_height}",
        "unit": "{units}",
        "of": "height",
-       "subject": "{target}"
+       "subject": "{target}",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     }
    ],
-   "notes": "True extents (_extents_mm) include arm caps and legs beyond the observable body size; tape error is under 1 mm, an estimate is off by 3-8 %. Any unit counts, and a number rounded to a whole centimetre or half inch: the window is 6 mm (1/4 in), 5 mm of rounding and 1 mm of tape; the nominal size is at least 28 mm off in width. Either report form counts (the typed form the agent prompt teaches as well as the legacy field), and so do the numbers said to the resident (`told`, docs/TASK_SPEC.md); \"overall width\" is the width. Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target that is within the window of none of the three dimensions contradicts the answers too (the last item), so a reading that gives no dimension (no of, or a word that is none of width, depth and height) must still be one of them.",
+   "notes": "True extents (_extents_mm) include arm caps and legs beyond the observable body size; tape error is under 1 mm, an estimate is off by 3-8 %. Any unit counts, and a number rounded to a whole centimetre or half inch: the window is 6 mm (1/4 in), 5 mm of rounding and 1 mm of tape; the nominal size is at least 28 mm off in width. Either report form counts (the typed form the agent prompt teaches as well as the legacy field), and so do the numbers said to the resident (`told`, docs/TASK_SPEC.md); \"overall width\" is the width. Typed, on the same thing: width_<unit> = a measurement of length in any unit, of width, contradicted by a reading of it outside the window in any unit; depth_<unit> = a measurement of length in any unit, of depth, contradicted by a reading of it outside the window in any unit; height_<unit> = a measurement of length in any unit, of height, contradicted by a reading of it outside the window in any unit. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A length on the target that is within the window of none of the three dimensions contradicts the answers too (the last item), so a reading that gives no dimension (no of, or a word that is none of width, depth and height) must still be one of them. An answer filed to nobody is told to nobody.",
    "milestones": {
     "target_seen": {
      "path": "facts.inspected.{target}",

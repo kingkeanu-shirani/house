@@ -123,10 +123,8 @@ def send(test, env, oracle, *steps):
 
 
 def typed(**kw):
-    step = dict({"do": "report"}, **kw)
-    if step.get("to"):
-        step.setdefault("channel", "phone")
-    return step
+    """A typed report to the person who asked (without `to` it would tell nobody), by phone."""
+    return dict({"do": "report", "to": "resident_1", "channel": "phone"}, **kw)
 
 
 # a domain report hook's judgement of the legacy triple: safety's findings, food's _report_check, tools_vehicles'
@@ -147,6 +145,31 @@ def _legacy_atom(node):
         if isinstance(check, dict) and isinstance(check.get("path"), str) and HOOK_CHECK.match(check["path"]):
             return True
     return False
+
+
+def _legacy_item(node):
+    """A legacy report item, alone or in an all with the item that says whom it was told."""
+    return _legacy_atom(node) or isinstance(node, dict) and any(_legacy_atom(c) for c in node.get("all") or ())
+
+
+def told_nobody(node):
+    """The conditions of a goal that a report without a listener meets (`told` needs somebody who heard it)."""
+    if isinstance(node, list):              # all of them: one that names the listener speaks for the others
+        found = [f for item in node for f in told_nobody(item)]
+        return [] if any(re.search(r'"(told|to)": |\._to\.|\.to"', json.dumps(item)) and not told_nobody(item)
+                         for item in node) else found
+    if not isinstance(node, dict):
+        return []
+    if "any" in node:
+        guard = any(list(c) == ["not"] for c in node["any"]) and '"told"' not in json.dumps(node)
+        return [] if guard else [f for option in node["any"] for f in told_nobody(option)]
+    if "all" in node:
+        return told_nobody(node["all"])
+    typed_report = node.get("report") or node.get("report_set")
+    # (a report_set that needs none, min_recall 0, only says that what was reported is right)
+    bare = typed_report and not typed_report.get("to") and typed_report.get("min_recall") != 0.0 or _legacy_atom(node) and not re.search(
+        r"\._to\.|\.to$", node.get("path") or "")
+    return [node] if bare else []
 
 
 def _plain_reports(node, out):
@@ -399,7 +422,7 @@ class TypedFormCountsTests(unittest.TestCase):
                 env, task, oracle, _ = muted_reference("T-3c0e5bb4fb4063-01", seed)
                 b = oracle["bindings"]
                 send(self, env, oracle, typed(kind="status", subject=b["pit"], state=right, to="resident_1"),
-                     *[typed(kind="status", subject=b["pit"], state=w) for w in extra])
+                     *[typed(kind="status", subject=b["pit"], state=w, to="household") for w in extra])
                 self.assertEqual(unmet(env, task), [] if want == [] else [guard(task)], (seed, extra))
 
     def test_a_true_status_after_the_fix_is_no_contradiction(self):
@@ -619,8 +642,8 @@ class HookScoredTests(unittest.TestCase):
                                                             to="resident_1")]),
                 ("X-befab43585cde3-01", 2, lambda b: [typed(kind="finding", issue="pests", subject=[
                     b["droppings"], b["trap_snap"], b["trap_2"]])]),
-                ("T-3b0290e7f718c7-01", 41, lambda b: [typed(kind="count", of="egg", scope=b["carton"], value=v)
-                                                       for v in (5, 7, 10, 12)])):
+                ("T-3b0290e7f718c7-01", 41, lambda b: [typed(kind="count", of="egg", scope=b["carton"], value=v,
+                                                             to="household") for v in (5, 7, 10, 12)])):
             env, task, oracle, _ = muted_reference(cid, seed)
             b = oracle["bindings"]
             send(self, env, oracle, *typed_twins(task))
@@ -904,6 +927,17 @@ class KernelFormTests(unittest.TestCase):
 
 
 class EitherFormListTests(unittest.TestCase):
+    def test_no_goal_takes_a_report_that_tells_nobody(self):
+        """A report without `to` is only logged and says so. A goal that wants something reported wants somebody to hear
+        it; one whose request only asks to note a thing would be listed here with that request (none does today)."""
+        found = {}
+        for cid, spec in specs().items():
+            for part in [spec] + (spec.get("variants") or []):
+                for rule in (part.get("success") or []) + (part.get("+success") or []):
+                    for bare in told_nobody(rule):
+                        found.setdefault(cid, []).append(json.dumps(bare)[:90])
+        self.assertEqual(found, {})
+
     def test_the_suitcase_verdict_told_in_words(self):
         """T-63b5495ec1360b-01 counted the old report fields only: the verdict told aloud counts too, once weighed."""
         cid = "T-63b5495ec1360b-01"
@@ -940,10 +974,10 @@ class EitherFormListTests(unittest.TestCase):
                     bare.setdefault(cid, []).append(node.get("path") or json.dumps(node, sort_keys=True)[:100])
                     return
                 branches = node.get("any")
-                if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
+                if isinstance(branches, list) and any(_legacy_item(c) for c in branches):
                     # a typed branch, or a not (a guard: "if a legacy report was sent, it is right") covers the item
                     typed_branch = any('"report"' in json.dumps(c) or '"report_set"' in json.dumps(c) or
-                                       (isinstance(c, dict) and "not" in c) for c in branches if not _legacy_atom(c))
+                                       (isinstance(c, dict) and "not" in c) for c in branches if not _legacy_item(c))
                     for c in branches:
                         walk(cid, c, covered or typed_branch)
                     return

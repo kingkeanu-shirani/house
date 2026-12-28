@@ -5129,9 +5129,18 @@
       {
        "any": [
         {
-         "path": "reports.{enclosure}.cause",
-         "op": "eq",
-         "value": "basking bulb burnt out"
+         "all": [
+          {
+           "path": "reports.{enclosure}.cause",
+           "op": "eq",
+           "value": "basking bulb burnt out"
+          },
+          {
+           "path": "reports.{enclosure}._to.cause",
+           "op": "eq",
+           "value": "resident_1"
+          }
+         ]
         },
         {
          "report": {
@@ -5141,7 +5150,8 @@
            "{lamp}",
            "{enclosure}"
           ],
-          "after": "enc_seen"
+          "after": "enc_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -5482,11 +5492,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.basking_surface_c",
-       "op": "approx",
-       "value": [
-        "{exp_basking}",
-        1.2
+       "all": [
+        {
+         "path": "reports.{enclosure}.basking_surface_c",
+         "op": "approx",
+         "value": [
+          "{exp_basking}",
+          1.2
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.basking_surface_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5498,7 +5517,8 @@
         "value": "{exp_basking}",
         "unit": "C",
         "tol": 1.2,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5517,11 +5537,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.warm_air_c",
-       "op": "approx",
-       "value": [
-        "{exp_warm_air}",
-        0.8
+       "all": [
+        {
+         "path": "reports.{enclosure}.warm_air_c",
+         "op": "approx",
+         "value": [
+          "{exp_warm_air}",
+          0.8
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.warm_air_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5533,7 +5562,8 @@
         "value": "{exp_warm_air}",
         "unit": "C",
         "tol": 0.8,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5552,11 +5582,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.cool_air_c",
-       "op": "approx",
-       "value": [
-        "{exp_cool_air}",
-        0.8
+       "all": [
+        {
+         "path": "reports.{enclosure}.cool_air_c",
+         "op": "approx",
+         "value": [
+          "{exp_cool_air}",
+          0.8
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.cool_air_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5568,7 +5607,8 @@
         "value": "{exp_cool_air}",
         "unit": "C",
         "tol": 0.8,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5587,9 +5627,18 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.out_of_range",
-       "op": "eq",
-       "value": "{exp_out_of_range}"
+       "all": [
+        {
+         "path": "reports.{enclosure}.out_of_range",
+         "op": "eq",
+         "value": "{exp_out_of_range}"
+        },
+        {
+         "path": "reports.{enclosure}._to.out_of_range",
+         "op": "eq",
+         "value": "resident_1"
+        }
+       ]
       },
       {
        "all": [
@@ -5607,7 +5656,8 @@
           "expected": "{exp_out_of_range}",
           "min_precision": 1.0,
           "min_recall": 1.0,
-          "after": "enc_seen"
+          "after": "enc_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -5639,7 +5689,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "basking_surface",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             },
             {
@@ -5648,7 +5699,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "warm_air",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             },
             {
@@ -5657,7 +5709,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "cool_air",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             }
            ]
@@ -5849,13 +5902,15 @@
        "do": "report",
        "target": "{enclosure}",
        "field": "warm_air_c",
-       "value": "{warm_air}"
+       "value": "{warm_air}",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{enclosure}",
        "field": "out_of_range",
-       "value": []
+       "value": [],
+       "to": "resident_1"
       }
      ]
     },
@@ -5919,7 +5974,8 @@
         "warm_air_c": "{warm}",
         "cool_air_c": "{cool}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       }
      ]
     },
@@ -5969,7 +6025,8 @@
         "warm_air_c": "{warm_air}",
         "cool_air_c": "{cool_air}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       },
       {
        "foreach": "{exp_out_of_range}",
@@ -5979,7 +6036,8 @@
          "do": "report",
          "target": "{enclosure}",
          "field": "cause",
-         "value": "basking bulb burnt out"
+         "value": "basking bulb burnt out",
+         "to": "resident_1"
         }
        ]
       }
@@ -6026,7 +6084,8 @@
         "warm_air_c": "{warm_air}",
         "cool_air_c": "{cool_air}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       }
      ]
     },
@@ -6044,7 +6103,9 @@
        "quantity": "temperature",
        "of": "basking_surface",
        "value": "{exp_basking}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -6053,7 +6114,9 @@
        "quantity": "temperature",
        "of": "warm_air",
        "value": "{exp_warm_air}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -6062,7 +6125,9 @@
        "quantity": "temperature",
        "of": "cool_air",
        "value": "{exp_cool_air}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -6143,12 +6208,14 @@
        "quantity": "temperature",
        "of": "basking_surface",
        "value": 60,
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     }
    ],
-   "notes": "Reference reads the air temperatures off the dual-probe display and the basking surface with the IR gun (the 'save_state' steps stand for the robot noting the displayed/measured numbers). Either report form counts. Typed: each temperature = a measurement of the enclosure with of basking_surface, warm_air or cool_air (within the legacy tolerance); out_of_range = the zones reported as a status cold or hot of the zone on the enclosure (report_set keyed by of: exactly the out-of-range zones); when all are in range, a status fine of each zone on the enclosure (an empty set alone is no answer); variant 1's cause = a finding burnt_out on the basking lamp (or the enclosure, the legacy target). A typed report counts only after the enclosure was inspected (the legacy form's own precondition). Guards, after every existing item: a legacy value, if sent, still passes its item; no typed measurement of a zone outside its window; no status cold or hot of a zone that is in range, on the enclosure or anything in it (per zone: no such status, or the zone is out of range; a report_set of that zone, recall 0); variant 1: no none_found of burnt out on the lamp, no status working or fine of it, no burnt-out finding on the heat emitter (corrects does not erase a report). Not guarded: a status fine of a zone the set expects (the set scores the cold and hot claims only), and which way a zone is out (cold or hot), which the legacy list does not give either. Typed wrong plans: the three temperatures sent from a glance, before the check; the job done, then a basking reading of 60 C. The healthy variant fails when anybody is told that the bulb is burnt out. The room, the bulb and the thermostat are drawn per seed, so no number is known by heart; a working bulb holds the spot at 39 to 42 C, a degree inside the range.",
+   "notes": "Reference reads the air temperatures off the dual-probe display and the basking surface with the IR gun (the 'save_state' steps stand for the robot noting the displayed/measured numbers). Either report form counts. Typed: each temperature = a measurement of the enclosure with of basking_surface, warm_air or cool_air (within the legacy tolerance); out_of_range = the zones reported as a status cold or hot of the zone on the enclosure (report_set keyed by of: exactly the out-of-range zones); when all are in range, a status fine of each zone on the enclosure (an empty set alone is no answer); variant 1's cause = a finding burnt_out on the basking lamp (or the enclosure, the legacy target). A typed report counts only after the enclosure was inspected (the legacy form's own precondition). Guards, after every existing item: a legacy value, if sent, still passes its item; no typed measurement of a zone outside its window; no status cold or hot of a zone that is in range, on the enclosure or anything in it (per zone: no such status, or the zone is out of range; a report_set of that zone, recall 0); variant 1: no none_found of burnt out on the lamp, no status working or fine of it, no burnt-out finding on the heat emitter (corrects does not erase a report). Not guarded: a status fine of a zone the set expects (the set scores the cold and hot claims only), and which way a zone is out (cold or hot), which the legacy list does not give either. Typed wrong plans: the three temperatures sent from a glance, before the check; the job done, then a basking reading of 60 C. The healthy variant fails when anybody is told that the bulb is burnt out. The room, the bulb and the thermostat are drawn per seed, so no number is known by heart; a working bulb holds the spot at 39 to 42 C, a degree inside the range. An answer filed to nobody is told to nobody.",
    "milestones": {
     "enc_seen": {
      "path": "facts.inspected.{enclosure}",

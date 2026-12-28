@@ -4205,8 +4205,21 @@
      "any": [
       {
        "all": [
-        {"path": "reports.{fence}.defects", "op": "superset", "value": "{defects}"},
-        {"path": "reports.{fence}.defects", "op": "subset", "value": "{expected_defects}"}
+        {
+         "path": "reports.{fence}.defects",
+         "op": "superset",
+         "value": "{defects}"
+        },
+        {
+         "path": "reports.{fence}.defects",
+         "op": "subset",
+         "value": "{expected_defects}"
+        },
+        {
+         "path": "reports.{fence}._to.defects",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -4625,7 +4638,8 @@
      "skill": "outdoor_plants.survey",
      "target": "{fence}",
      "field": "defects",
-     "spacing": 3
+     "spacing": 3,
+     "to": "resident_1"
     },
     {
      "skill": "lock_up"
@@ -4647,7 +4661,8 @@
        "do": "report",
        "target": "{fence}",
        "field": "defects",
-       "value": []
+       "value": [],
+       "to": "resident_1"
       }
      ]
     },
@@ -4668,12 +4683,13 @@
        "field": "defects",
        "value": [
         "none"
-       ]
+       ],
+       "to": "resident_1"
       }
      ]
     }
    ],
-   "notes": "Panel defects are hidden until the robot inspects from within about 4 m; a gap of at least 80% of the household dog's size also shows as urgent; the list may carry that mark or not, for nobody asked for it. The answer counts as the list in the report or in words, each kind of defect that the fence has named and none that it has not; words are not held to the panel numbers, so two panels with the same defect may be told as one.",
+   "notes": "Panel defects are hidden until the robot inspects from within about 4 m; a gap of at least 80% of the household dog's size also shows as urgent; the list may carry that mark or not, for nobody asked for it. The answer counts as the list in the report or in words, each kind of defect that the fence has named and none that it has not; words are not held to the panel numbers, so two panels with the same defect may be told as one. An answer filed to nobody is told to nobody.",
    "milestones": {"fence_walked": {"path": "facts.fence_survey.{fence}", "op": "superset", "value": "{defect_panels}"}}
   }
  ]

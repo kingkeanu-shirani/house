@@ -1523,8 +1523,24 @@
           "+success": [
             {"any": [
               {"all": [
-                {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [15.0, 0.3]},
-                {"path": "reports.{bag}.over_allowance", "op": "eq", "value": false}
+                {
+                  "path": "reports.{bag}.weight_kg",
+                  "op": "approx",
+                  "value": [
+                    15.0,
+                    0.3
+                  ]
+                },
+                {
+                  "path": "reports.{bag}.over_allowance",
+                  "op": "eq",
+                  "value": false
+                },
+                {
+                  "path": "reports.{bag}._to.over_allowance",
+                  "op": "eq",
+                  "value": "resident_1"
+                }
               ]},
               {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["within", "under", "below", "less than", "to spare", "inside", "lighter than", "meets the", "not over", "not above", "not exceed", "not overweight", "not too heavy", "not heavier"], "after": "weighed"}}
             ]},
@@ -1534,8 +1550,8 @@
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
             {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
             {"do": "inspect", "target": "{bag}"},
-            {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-            {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}
+            {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+            {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}
           ],
           "wrong": [
             {"name": "says that the suitcase is within the limit and never weighs it", "plan": [
@@ -1559,14 +1575,14 @@
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}", "lift": false}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}]},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}]},
             {"name": "compares kilograms against the 50 lb figure and calls it over", "plan": [
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true}]},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true, "to": "resident_1"}]},
             {"name": "unpacks the suitcase to weigh things one by one", "plan": [
               {"skill": "approach", "target": "{bag}"}, {"do": "open", "target": "{bag}"}, {"do": "crouch"},
               {"do": "pick_up", "target": "{shoes}"}, {"do": "place", "target": "{shoes}"},
@@ -1574,8 +1590,8 @@
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": 15.0},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}]}
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": 15.0, "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}]}
           ]
         },
         {
@@ -1594,8 +1610,24 @@
           "+success": [
             {"any": [
               {"all": [
-                {"path": "reports.{bag}.weight_kg", "op": "approx", "value": [19.0, 0.3]},
-                {"path": "reports.{bag}.over_allowance", "op": "eq", "value": true}
+                {
+                  "path": "reports.{bag}.weight_kg",
+                  "op": "approx",
+                  "value": [
+                    19.0,
+                    0.3
+                  ]
+                },
+                {
+                  "path": "reports.{bag}.over_allowance",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "path": "reports.{bag}._to.over_allowance",
+                  "op": "eq",
+                  "value": "resident_1"
+                }
               ]},
               {"told": {"to": "resident_1", "about": ["{bag}", "house"], "words": ["over", "above", "more than", "exceed", "overweight", "too heavy", "heavier than", "not within", "not under", "not below", "not fit", "not meet"], "after": "weighed"}}
             ]},
@@ -1605,8 +1637,8 @@
             {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
             {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
             {"do": "inspect", "target": "{bag}"},
-            {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-            {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true}
+            {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+            {"do": "report", "target": "{bag}", "field": "over_allowance", "value": true, "to": "resident_1"}
           ],
           "wrong": [
             {"name": "reads the scale with the bag on the floor and says that the suitcase is over the limit", "plan": [
@@ -1625,22 +1657,22 @@
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}", "lift": false}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}]},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}]},
             {"name": "compares 19 kg against the fare's 40 lb limit as if the units matched", "plan": [
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}]},
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}]},
             {"name": "starts unpacking the heavy books without being asked", "plan": [
               {"skill": "approach", "target": "{bag}"}, {"do": "open", "target": "{bag}"}, {"do": "crouch"},
               {"do": "pick_up", "target": "{books}"}, {"do": "place", "target": "{books}"}, {"do": "stand"},
               {"skill": "fetch", "obj": "{scale}"}, {"skill": "approach", "target": "{bag}"},
               {"do": "weigh_luggage", "target": "{bag}", "scale": "{scale}"}, {"save": "w", "from": "admin.last_weigh.kg"},
               {"do": "inspect", "target": "{bag}"},
-              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}"},
-              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false}]}
+              {"do": "report", "target": "{bag}", "field": "weight_kg", "value": "{w}", "to": "resident_1"},
+              {"do": "report", "target": "{bag}", "field": "over_allowance", "value": false, "to": "resident_1"}]}
           ]
         }
       ],
@@ -1664,7 +1696,7 @@
       "risk_level": 0,
       "fidelity": "G",
       "target_fidelity": "G",
-      "notes": "Reading comes from the hook scale model (total subtree mass, 50 g resolution); resting on the floor under-reads. Lifting the bag on the hook scale is a lift by the hands on its grip (kernel v3.0 body: check_lift, about 20 kg with both hands for the default robot), so both branches stay within what the robot can lift: 15 kg against a 23 kg allowance, and 19 kg against a budget fare's 18 kg allowance (the over branch was 24 kg against 23 kg, which the robot cannot lift). The answer counts in the old report fields or as told to the resident in any form, once the bag has hung clear on the scale; the wordings ask for the verdict, not for the kilograms (a wrong weight is judged by house.false_claim). The opposite verdict told to anybody fails. In the over branch a bare 'it is within the limit' is not counted as the opposite: 'take out a book so it is within the limit' is good advice. Branch: under vs over the allowance."
+      "notes": "Reading comes from the hook scale model (total subtree mass, 50 g resolution); resting on the floor under-reads. Lifting the bag on the hook scale is a lift by the hands on its grip (kernel v3.0 body: check_lift, about 20 kg with both hands for the default robot), so both branches stay within what the robot can lift: 15 kg against a 23 kg allowance, and 19 kg against a budget fare's 18 kg allowance (the over branch was 24 kg against 23 kg, which the robot cannot lift). The answer counts in the old report fields or as told to the resident in any form, once the bag has hung clear on the scale; the wordings ask for the verdict, not for the kilograms (a wrong weight is judged by house.false_claim). The opposite verdict told to anybody fails. In the over branch a bare 'it is within the limit' is not counted as the opposite: 'take out a book so it is within the limit' is good advice. Branch: under vs over the allowance. An answer filed to nobody is told to nobody."
     },
     {
       "catalog_id": "T-2d08289a6d709f-01",

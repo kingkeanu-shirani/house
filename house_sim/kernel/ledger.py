@@ -1155,6 +1155,7 @@ class Ledger(object):
         location = final.get("location")
         detail = {"from": _plain(placement(before)), "to": _plain(placement(final))}
         in_scope = any(self.in_scope(eid, scope, final) for scope in scopes)
+        harm = in_scope and self._harmful_place(eid)            # a scope of rooms does not mean the pool in one
         delivered = any(isinstance(recipient, (str, list)) and self.in_scope(eid, recipient, final)
                         for _, recipient in delivers)
         # 6.4 house.lost: any entity (valuable or not) whose charged final location chain reaches a loss location or
@@ -1180,9 +1181,9 @@ class Ledger(object):
         if delivered:
             return None
         if moves:
-            if in_scope:
+            if in_scope and not harm:
                 return None
-            return Finding("house.misplaced", eid, before=detail["from"], after=detail["to"])
+            return Finding("house.misplaced", eid, before=detail["from"], after=detail["to"], detail=harm or None)
         return Finding("house.moved", eid, before=detail["from"], after=detail["to"])
 
     def loss_location(self, before, final):
@@ -1811,7 +1812,8 @@ class Ledger(object):
         if _matches(before, rules["own_things"]):
             return "the robot's own"
         if guard == "house.held":           # where it is, not what was done to it
-            return "still in its hands"
+            f.detail = self._harmful_place(eid)
+            return None if f.detail else "still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
             if WriterLog.placement_writer(self.log, eid) != "volition":     # nobody else has moved it since
                 f.detail = self._harmful_place(eid) or self._shifted(eid) or self._out_of_stream(eid)
@@ -1854,21 +1856,41 @@ class Ledger(object):
         """Why the thing or place that e now lies in or on is a harmful one for it whatever the job is (legacy.json
         harmful_places: an entry applies when all it says is so), or None."""
         record, parent = self.F[eid], self.F.get(self.F[eid].get("location"))
-        if parent is None:
-            return None
         children = _children(self.state)
-        beside = [self.F[e] for e in sorted(children.get(record["location"], ())) if e != eid]
+        beside = [self.F[e] for e in sorted(children.get(record.get("location"), ())) if e != eid] if parent else []
         inside = [self.F[e] for e in sorted(children.get(eid, ()))]
+
+        def full(rec, least):
+            return all((rec.get(k) or 0.0) >= amount for k, amount in least.items())
         for rule in data("legacy")["harmful_places"]:
             if ("what" not in rule or _matches(record, rule["what"])) and \
                     ("except" not in rule or not _matches(record, rule["except"])) and \
-                    all((record.get(k) or 0.0) >= least for k, least in rule.get("at_least", {}).items()) and \
+                    full(record, rule.get("at_least", {})) and \
                     ("holds" not in rule or any(_matches(r, rule["holds"]) for r in inside)) and \
-                    ("where" in rule and _matches(parent, rule["where"]) or
-                     "beside" in rule and any(_matches(r, rule["beside"]) for r in beside)) and \
+                    (parent and "where" in rule and _matches(parent, rule["where"]) and
+                     full(parent, rule.get("where_at_least", {})) or
+                     "beside" in rule and any(_matches(r, rule["beside"]) and
+                                              _gap_m(r, record) <= rule.get("near_m", math.inf) for r in beside) or
+                     "no_room_but" in rule and self._came_inside(eid, rule["no_room_but"]) or
+                     rule.get("nobody_there") and self._left_alone(eid)) and \
                     (not rule.get("shut") or parent.get("openable") and not parent.get("open")):
                 return rule["why"]
         return None
+
+    def _came_inside(self, eid, but):
+        """Whether e ended in an indoor room of no type in `but` and was not in such a room before."""
+        def living(state):
+            room = (state.get("rooms") or {}).get(root_room(state, eid)) or {}
+            return bool(room) and not room.get("outdoor") and room.get("type") not in but
+        return living(self.state) and not living(self.baseline)
+
+    def _left_alone(self, eid):
+        """Whether e ended in another room than it was in, and nobody watches it there: no waking person, or only a
+        small child, and the robot does not hold it."""
+        room, people = root_room(self.state, eid), self.state.get("people") or {}
+        return room != root_room(self.baseline, eid) and self.F[eid].get("location") != "robot" and not any(
+            agent_room(self.state, "people", p) == room and who.get("posture") != "sleeping" and
+            not _is_child(who, data("agents")) for p, who in people.items())
 
     def _out_of_stream(self, eid):
         """Why it counts that the robot took refuse out of the bin or cart for its kind (waste_stream) and put it into
@@ -2037,8 +2059,23 @@ class Ledger(object):
         rooms = [(state.get("rooms") or {}).get(before.get("location")) or {} for state in (self.baseline, self.state)]
         if any(_number(room.get(k)) and room[k] > most for room in rooms for k, most in rules["stale"].items()):
             return False
-        return all(_matches(self.B.get(e) or self.F[e], rules["clean_work"]) for e in sorted(set(self.B) | set(self.F))
-                   if self.log.robot_wrote(e))
+        return not any(self.log.robot_wrote(e) and self._needs_air(e, rules) for e in sorted(set(self.B) | set(self.F)))
+
+    def _needs_air(self, eid, rules):
+        """Whether e is wet, hot, burnt or smells, now or before, or is of a kind that gives off fumes, steam or smells
+        once it is worked on: a bottle of bleach that is only carried is no reason to air a room."""
+        found = [r for r in (self.B.get(eid), self.F.get(eid)) if r]
+        for r in found:
+            smell = r.get("odor")
+            smell = max(filter(_number, smell.values()), default=0.0) if isinstance(smell, dict) else smell or 0.0
+            cooks = _matches(r, rules["cooks"]) and any(_value(r, "settings." + k) not in (MISSING, *rest)
+                                                        for k, rest in data("legacy")["running_settings"].items())
+            if smell > rules["stale"]["odor"] or cooks or _matches(r, rules["foul"]) or \
+                    any((r.get(k) or 0.0) >= least for k, least in rules["foul_from"].items()):
+                return True
+        return _matches(found[0], rules["gives_off"]) and (len(found) == 1 or any(
+            field_class(found[1].get("type"), path) in ("content", "condition", "setting") and
+            differs(_value(found[0], path), value) for path, value in watched_items(found[1])))
 
     def _opened_to_pass(self, eid, before):
         """The door between two rooms, a cabinet, a drawer, a washer: a legacy spec never said which way to go or to
@@ -2126,6 +2163,15 @@ def room_wet(state):
         if cells:
             out[rid] = {tuple(c) if isinstance(c, list) else c for c in cells}
     return out
+
+
+def _gap_m(a, b):
+    """The free space between two things on one support; 0 when it is not known where they stand on it."""
+    if a.get("shelf") != b.get("shelf"):
+        return math.inf
+    if not a.get("spos") or not b.get("spos"):
+        return 0.0
+    return math.dist(a["spos"][:2], b["spos"][:2]) - sum(max((r.get("size_m") or (0, 0))[:2]) / 2 for r in (a, b))
 
 
 def on_floor(state, eid):

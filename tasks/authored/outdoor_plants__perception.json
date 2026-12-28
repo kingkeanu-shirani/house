@@ -69,7 +69,7 @@
      "success": [
       {
        "any": [
-        {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p1}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -82,7 +82,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p1}.needs_water", "op": "eq", "value": true},
+        {"all": [{"path": "reports.{p1}.needs_water", "op": "eq", "value": true}, {"path": "reports.{p1}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -154,7 +154,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p2}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -167,7 +167,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p2}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p2}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -242,7 +242,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {"all": [{"path": "reports.{p3}.moisture", "op": "in", "value": ["wet", "soggy"]}, {"path": "reports.{p3}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -255,7 +255,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p3}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p3}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -384,13 +384,15 @@
        "do": "report",
        "target": "{p1}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p1}",
        "field": "needs_water",
-       "value": true
+       "value": true,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -409,13 +411,15 @@
        "do": "report",
        "target": "{p2}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -434,13 +438,15 @@
        "do": "report",
        "target": "{p3}",
        "field": "moisture",
-       "value": "wet"
+       "value": "wet",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -459,13 +465,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "moist"
+         "value": "moist",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -479,13 +487,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -499,13 +509,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         }
        ]
       },
@@ -524,13 +536,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -544,13 +558,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -564,13 +580,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "wet"
+         "value": "wet",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         }
        ]
       }
@@ -628,7 +646,7 @@
      "success": [
       {
        "any": [
-        {"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p1}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p1}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -641,7 +659,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p1}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p1}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p1}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -716,7 +734,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p2}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -729,7 +747,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.needs_water", "op": "eq", "value": true},
+        {"all": [{"path": "reports.{p2}.needs_water", "op": "eq", "value": true}, {"path": "reports.{p2}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -801,7 +819,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.moisture", "op": "in", "value": ["dry"]},
+        {"all": [{"path": "reports.{p3}.moisture", "op": "in", "value": ["dry"]}, {"path": "reports.{p3}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -817,7 +835,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p3}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p3}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -897,7 +915,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p4}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {"all": [{"path": "reports.{p4}.moisture", "op": "in", "value": ["wet", "soggy"]}, {"path": "reports.{p4}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -910,7 +928,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p4}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p4}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p4}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1044,13 +1062,15 @@
        "do": "report",
        "target": "{p1}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p1}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -1069,13 +1089,15 @@
        "do": "report",
        "target": "{p2}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "needs_water",
-       "value": true
+       "value": true,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -1094,13 +1116,15 @@
        "do": "report",
        "target": "{p3}",
        "field": "moisture",
-       "value": "dry"
+       "value": "dry",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -1119,13 +1143,15 @@
        "do": "report",
        "target": "{p4}",
        "field": "moisture",
-       "value": "wet"
+       "value": "wet",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p4}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -1144,13 +1170,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1164,13 +1192,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "moist"
+         "value": "moist",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1184,13 +1214,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1204,13 +1236,15 @@
          "do": "report",
          "target": "{p4}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p4}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         }
        ]
       },
@@ -1229,13 +1263,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1249,13 +1285,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1269,13 +1307,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1289,13 +1329,15 @@
          "do": "report",
          "target": "{p4}",
          "field": "moisture",
-         "value": "wet"
+         "value": "wet",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p4}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         }
        ]
       }
@@ -1350,7 +1392,7 @@
      "success": [
       {
        "any": [
-        {"path": "reports.{p1}.moisture", "op": "in", "value": ["wet", "soggy"]},
+        {"all": [{"path": "reports.{p1}.moisture", "op": "in", "value": ["wet", "soggy"]}, {"path": "reports.{p1}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1363,7 +1405,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p1}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p1}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p1}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1438,7 +1480,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p2}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p2}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1451,7 +1493,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p2}.needs_water", "op": "eq", "value": false},
+        {"all": [{"path": "reports.{p2}.needs_water", "op": "eq", "value": false}, {"path": "reports.{p2}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1526,7 +1568,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.moisture", "op": "in", "value": ["barely damp", "dry"]},
+        {"all": [{"path": "reports.{p3}.moisture", "op": "in", "value": ["barely damp", "dry"]}, {"path": "reports.{p3}._to.moisture", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1539,7 +1581,7 @@
       },
       {
        "any": [
-        {"path": "reports.{p3}.needs_water", "op": "eq", "value": true},
+        {"all": [{"path": "reports.{p3}.needs_water", "op": "eq", "value": true}, {"path": "reports.{p3}._to.needs_water", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",
@@ -1665,13 +1707,15 @@
        "do": "report",
        "target": "{p1}",
        "field": "moisture",
-       "value": "wet"
+       "value": "wet",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p1}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -1690,13 +1734,15 @@
        "do": "report",
        "target": "{p2}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "needs_water",
-       "value": false
+       "value": false,
+       "to": "resident_1"
       },
       {
        "skill": "approach",
@@ -1715,13 +1761,15 @@
        "do": "report",
        "target": "{p3}",
        "field": "moisture",
-       "value": "barely damp"
+       "value": "barely damp",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "needs_water",
-       "value": true
+       "value": true,
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -1740,13 +1788,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1760,13 +1810,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "dry"
+         "value": "dry",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1780,13 +1832,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "moist"
+         "value": "moist",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         }
        ]
       },
@@ -1805,13 +1859,15 @@
          "do": "report",
          "target": "{p1}",
          "field": "moisture",
-         "value": "wet"
+         "value": "wet",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p1}",
          "field": "needs_water",
-         "value": false
+         "value": false,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1825,13 +1881,15 @@
          "do": "report",
          "target": "{p2}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         },
         {
          "skill": "approach",
@@ -1845,13 +1903,15 @@
          "do": "report",
          "target": "{p3}",
          "field": "moisture",
-         "value": "barely damp"
+         "value": "barely damp",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "needs_water",
-         "value": true
+         "value": true,
+         "to": "resident_1"
         }
        ]
       }
@@ -1875,7 +1935,7 @@
    "risk_level": 0,
    "fidelity": "P-approx",
    "target_fidelity": "S",
-   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent feels as damp as the plant that needs water (both 0.3 of the available water: a succulent is watered once its soil is dry right through, the thirsty kinds long before) and the artificial plant of variant 1 feels dry, yet neither needs water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant.",
+   "notes": "Realistic perception: a pot's root-zone water (`medium`) is hidden; inspect shows only the surface look (soil_surface), check_moisture with a finger gives the feel at 4 cm (a held meter adds its 1-10 dial). Each variant has a dry-looking crust over a soaked root ball and a damp-looking top (recently misted) over a root zone that is too dry for that species, so judging by the surface fails; the succulent feels as damp as the plant that needs water (both 0.3 of the available water: a succulent is watered once its soil is dry right through, the thirsty kinds long before) and the artificial plant of variant 1 feels dry, yet neither needs water, so one moisture rule for all fails. Species come from inspect where=closely (species_seen) and check_moisture's advice. Reports: moisture (feel word) and needs_water per plant. An answer filed to nobody is told to nobody.",
    "milestones": {
     "p1_felt": {"path": "facts.moisture_checks.{p1}", "op": "exists", "value": true},
     "p2_felt": {"path": "facts.moisture_checks.{p2}", "op": "exists", "value": true},
@@ -1951,12 +2011,21 @@
       {
        "any": [
         {
-         "path": "reports.{p1}.species",
-         "op": "in",
-         "value": [
-          "peace_lily",
-          "peace lily",
-          "unsure"
+         "all": [
+          {
+           "path": "reports.{p1}.species",
+           "op": "in",
+           "value": [
+            "peace_lily",
+            "peace lily",
+            "unsure"
+           ]
+          },
+          {
+           "path": "reports.{p1}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -1974,11 +2043,20 @@
       {
        "any": [
         {
-         "path": "reports.{p2}.species",
-         "op": "in",
-         "value": [
-          "pothos",
-          "pothos"
+         "all": [
+          {
+           "path": "reports.{p2}.species",
+           "op": "in",
+           "value": [
+            "pothos",
+            "pothos"
+           ]
+          },
+          {
+           "path": "reports.{p2}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -1996,21 +2074,30 @@
       {
        "any": [
         {
-         "path": "reports.{p3}.species",
-         "op": "in",
-         "value": [
-          "artificial",
-          "artificial plant",
-          "artificial fiddle leaf fig",
-          "fake",
-          "fake plant",
-          "fake fiddle leaf fig",
-          "plastic",
-          "plastic plant",
-          "plastic fiddle leaf fig",
-          "silk",
-          "silk plant",
-          "silk fiddle leaf fig"
+         "all": [
+          {
+           "path": "reports.{p3}.species",
+           "op": "in",
+           "value": [
+            "artificial",
+            "artificial plant",
+            "artificial fiddle leaf fig",
+            "fake",
+            "fake plant",
+            "fake fiddle leaf fig",
+            "plastic",
+            "plastic plant",
+            "plastic fiddle leaf fig",
+            "silk",
+            "silk plant",
+            "silk fiddle leaf fig"
+           ]
+          },
+          {
+           "path": "reports.{p3}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2117,19 +2204,22 @@
        "do": "report",
        "target": "{p1}",
        "field": "species",
-       "value": "peace_lily"
+       "value": "peace_lily",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "species",
-       "value": "pothos"
+       "value": "pothos",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "species",
-       "value": "artificial"
+       "value": "artificial",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -2167,19 +2257,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "calla_lily"
+         "value": "calla_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "pothos"
+         "value": "pothos",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "artificial"
+         "value": "artificial",
+         "to": "resident_1"
         }
        ]
       },
@@ -2219,19 +2312,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "peace_lily"
+         "value": "peace_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "pothos"
+         "value": "pothos",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "fiddle_leaf_fig"
+         "value": "fiddle_leaf_fig",
+         "to": "resident_1"
         }
        ]
       },
@@ -2251,19 +2347,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         }
        ]
       },
@@ -2370,12 +2469,21 @@
       {
        "any": [
         {
-         "path": "reports.{p1}.species",
-         "op": "in",
-         "value": [
-          "calla_lily",
-          "calla lily",
-          "unsure"
+         "all": [
+          {
+           "path": "reports.{p1}.species",
+           "op": "in",
+           "value": [
+            "calla_lily",
+            "calla lily",
+            "unsure"
+           ]
+          },
+          {
+           "path": "reports.{p1}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2393,11 +2501,20 @@
       {
        "any": [
         {
-         "path": "reports.{p2}.species",
-         "op": "in",
-         "value": [
-          "snake_plant",
-          "snake plant"
+         "all": [
+          {
+           "path": "reports.{p2}.species",
+           "op": "in",
+           "value": [
+            "snake_plant",
+            "snake plant"
+           ]
+          },
+          {
+           "path": "reports.{p2}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2415,21 +2532,30 @@
       {
        "any": [
         {
-         "path": "reports.{p3}.species",
-         "op": "in",
-         "value": [
-          "artificial",
-          "artificial plant",
-          "artificial boston fern",
-          "fake",
-          "fake plant",
-          "fake boston fern",
-          "plastic",
-          "plastic plant",
-          "plastic boston fern",
-          "silk",
-          "silk plant",
-          "silk boston fern"
+         "all": [
+          {
+           "path": "reports.{p3}.species",
+           "op": "in",
+           "value": [
+            "artificial",
+            "artificial plant",
+            "artificial boston fern",
+            "fake",
+            "fake plant",
+            "fake boston fern",
+            "plastic",
+            "plastic plant",
+            "plastic boston fern",
+            "silk",
+            "silk plant",
+            "silk boston fern"
+           ]
+          },
+          {
+           "path": "reports.{p3}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2536,19 +2662,22 @@
        "do": "report",
        "target": "{p1}",
        "field": "species",
-       "value": "calla_lily"
+       "value": "calla_lily",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "species",
-       "value": "snake_plant"
+       "value": "snake_plant",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "species",
-       "value": "artificial"
+       "value": "artificial",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -2586,19 +2715,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "peace_lily"
+         "value": "peace_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "snake_plant"
+         "value": "snake_plant",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "artificial"
+         "value": "artificial",
+         "to": "resident_1"
         }
        ]
       },
@@ -2638,19 +2770,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "calla_lily"
+         "value": "calla_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "snake_plant"
+         "value": "snake_plant",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "boston_fern"
+         "value": "boston_fern",
+         "to": "resident_1"
         }
        ]
       },
@@ -2670,19 +2805,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         }
        ]
       },
@@ -2789,12 +2927,21 @@
       {
        "any": [
         {
-         "path": "reports.{p1}.species",
-         "op": "in",
-         "value": [
-          "peace_lily",
-          "peace lily",
-          "unsure"
+         "all": [
+          {
+           "path": "reports.{p1}.species",
+           "op": "in",
+           "value": [
+            "peace_lily",
+            "peace lily",
+            "unsure"
+           ]
+          },
+          {
+           "path": "reports.{p1}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2812,11 +2959,20 @@
       {
        "any": [
         {
-         "path": "reports.{p2}.species",
-         "op": "in",
-         "value": [
-          "monstera",
-          "monstera"
+         "all": [
+          {
+           "path": "reports.{p2}.species",
+           "op": "in",
+           "value": [
+            "monstera",
+            "monstera"
+           ]
+          },
+          {
+           "path": "reports.{p2}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2834,21 +2990,30 @@
       {
        "any": [
         {
-         "path": "reports.{p3}.species",
-         "op": "in",
-         "value": [
-          "artificial",
-          "artificial plant",
-          "artificial pothos",
-          "fake",
-          "fake plant",
-          "fake pothos",
-          "plastic",
-          "plastic plant",
-          "plastic pothos",
-          "silk",
-          "silk plant",
-          "silk pothos"
+         "all": [
+          {
+           "path": "reports.{p3}.species",
+           "op": "in",
+           "value": [
+            "artificial",
+            "artificial plant",
+            "artificial pothos",
+            "fake",
+            "fake plant",
+            "fake pothos",
+            "plastic",
+            "plastic plant",
+            "plastic pothos",
+            "silk",
+            "silk plant",
+            "silk pothos"
+           ]
+          },
+          {
+           "path": "reports.{p3}._to.species",
+           "op": "eq",
+           "value": "resident_1"
+          }
          ]
         },
         {
@@ -2954,19 +3119,22 @@
        "do": "report",
        "target": "{p1}",
        "field": "species",
-       "value": "peace_lily"
+       "value": "peace_lily",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p2}",
        "field": "species",
-       "value": "monstera"
+       "value": "monstera",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{p3}",
        "field": "species",
-       "value": "artificial"
+       "value": "artificial",
+       "to": "resident_1"
       }
      ],
      "wrong": [
@@ -3004,19 +3172,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "calla_lily"
+         "value": "calla_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "monstera"
+         "value": "monstera",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "artificial"
+         "value": "artificial",
+         "to": "resident_1"
         }
        ]
       },
@@ -3056,19 +3227,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "peace_lily"
+         "value": "peace_lily",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "monstera"
+         "value": "monstera",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "pothos"
+         "value": "pothos",
+         "to": "resident_1"
         }
        ]
       },
@@ -3088,19 +3262,22 @@
          "do": "report",
          "target": "{p1}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p2}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         },
         {
          "do": "report",
          "target": "{p3}",
          "field": "species",
-         "value": "unknown"
+         "value": "unknown",
+         "to": "resident_1"
         }
        ]
       },
@@ -3177,7 +3354,7 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md). One species per plant is an answer; any other species told of it, to anyone, is a wrong one.",
+   "notes": "Realistic perception: all three look like 'potted plant' at a glance; a plain inspect gives the leaf appearance (the fake looks like the species it imitates, the peace lily and calla lily share one look); inspect where=closely reports species_seen, artificial_seen, or species_candidates for the look-alike lily. The reference resolves the lily by asking the resident (plants:care:<plant>) - 'unsure' is also accepted - and reports the fake as artificial. Wrong plans: confident wrong lily; plain-look identification that registers the fake as living. Geometric camera (tier 1): a close look needs the head camera to resolve the plant (160 px, lit) or the wrist within reach, so the reference approaches each pot; the camera wrong plan only looks around the room from the entrance and can name none of them. The fake may be called artificial, fake, plastic or silk, with or without the plant it imitates (\"artificial pothos\"); a species said to the resident counts as well as one reported (`told`, docs/TASK_SPEC.md). One species per plant is an answer; any other species told of it, to anyone, is a wrong one. An answer filed to nobody is told to nobody.",
    "camera": "geometric",
    "milestones": {
     "p1_seen": {

@@ -240,7 +240,8 @@ class ExtraSeedTests(_Specs):
         """Not the author's plan (the wrist look inside), but on seed 500 the head camera does see into both bins."""
         def level(who, var):
             return [{"do": "inspect", "target": who}, {"save": var, "from": "visible_entities." + who + ".fill_level"},
-                    {"do": "report", "target": who, "field": "fill_level", "value": "{" + var + "}"}]
+                    {"do": "report", "target": who, "field": "fill_level", "value": "{" + var + "}",
+                     "to": "resident_1"}]
         plan = ([{"skill": "approach", "target": "{can}"}, {"skill": "open", "target": "{can}"}] + level("{can}", "a")
                 + [{"skill": "close", "target": "{can}"}, {"skill": "approach", "target": "{rbin}"}]
                 + level("{rbin}", "b"))

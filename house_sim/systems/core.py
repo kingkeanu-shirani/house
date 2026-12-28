@@ -923,14 +923,18 @@ REPORT_DOC = ("Report (kind finding/measurement/status/count/none_found; subject
               "report may give of, what it is about more exactly: the part concerned, the dimension measured (width, "
               "height) or the kind found (a pest's species). subject: a handle (or a list), room, person, pet or "
               "house; a room's air (its temperature, humidity or a gas) may be reported on the room or on the "
-              "instrument read. to: a person or household; channel: in_person "
+              "instrument read. to: a person, or household to log it; without to it is only logged too and nobody is "
+              "told; channel: in_person "
               "(default, they must be here), phone, text, intercom, note (hold a note or stand at a whiteboard) or app. "
               "Words are matched to a vocabulary (synonyms allowed); an unknown word is kept and suggestions are "
               "listed. corrects: the number of an earlier report this one corrects (the earlier one is not erased). "
               "Legacy form, without kind: target (a "
               "handle you inspected), field (a lower-case word for what you report), value, to (someone here, or by "
-              "phone); it records value as that thing's field. corrects=1 with it marks the one correction of "
+              "phone; without it nobody is told); it records value as that thing's field. corrects=1 with it marks the one correction of "
               "an earlier report of the same field.")
+
+
+ONLY_LOGGED = "nobody was told, this is only logged; name the person with to=<person>"
 
 
 @action("report", params={"target": "?target", "field": "?str", "value": "?any", "to": "?person",
@@ -955,10 +959,11 @@ def report(ctx):
         require(ctx.person_here(to) or (w.robot.get("network", True) and w.s["people"].get(to, {}).get("has_phone")), "That person cannot hear you", "precondition")
     store = w.sec("reports")
     record = store.get(target) or {}
+    answer = "Reported {}.{}".format(target, field) + ("" if to else " ({})".format(ONLY_LOGGED))
     if not reports.judge_field(ctx, record, target, field, ctx.args["value"], to):
         ctx.data["said_nothing"] = True         # "Beep." is heard, but it reports nothing (the domains' hooks read this)
         w.emit("report", target=target, field=field, to=to)
-        return "Reported {}.{}".format(target, field)
+        return answer
     store[target] = record
     reports.keep_earlier(w.s, record, target, field)
     record[field] = copy.deepcopy(ctx.args["value"])
@@ -975,7 +980,7 @@ def report(ctx):
         w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]), **marked)
     else:
         w.emit("report", target=target, field=field, to=to)
-    return "Reported {}.{}".format(target, field)
+    return answer
 
 
 def _typed_report(ctx):
@@ -1006,6 +1011,8 @@ def _typed_report(ctx):
     if rec.get("to"):
         message["to"] = list(first.get("to") or rec["to"])
         message["channel"] = out["channel"]
+    if out["note"] is None and not set(rec.get("to") or ()) - {reports.HOUSEHOLD}:
+        message["only_logged"] = ONLY_LOGGED
     if out["note"] is not None:
         message["written_on"] = out["note"]
     if rec.get("corrects") is not None:
