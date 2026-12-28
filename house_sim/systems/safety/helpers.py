@@ -2260,9 +2260,16 @@ def pool_helper(ctx, water="clear", closer_ok=True, latch_ok=True, wedge=False, 
     g["_latch_ok"] = bool(latch_ok)
     g["secret_fields"] = sorted(set(g.get("secret_fields", [])) | {"_closer_ok", "_latch_ok"})
     out = {"pool_room": prid, "pool_gate": gate, "pool_outside": outside}
-    pool = ctx.placer.furniture(prid, "generic_item", wall=False, label="swimming pool", category="pool", pool=True, portable=False,
-                                blocks_path=True, size_m=[3.0, 2.0, 1.4], material="concrete", liquid_container=True, liquid="water",
-                                liquid_l=40000.0, water_clarity="clear")
+    # the pool the house was built with is the scene's: a second one beside it would be a pool that nobody asked about
+    pool = next((e for e, r in sorted(ctx.config["entities"].items()) if r.get("category") == "pool" and r.get("location") == prid), None)
+    if pool is not None:
+        rec = ctx.config["entities"][pool]
+        rec.update(pool=True, liquid_container=True, liquid="water", water_clarity="clear",
+                   liquid_l=round(900.0 * rec["size_m"][0] * rec["size_m"][1] * rec["size_m"][2]))
+    else:
+        pool = ctx.placer.furniture(prid, "generic_item", wall=False, label="swimming pool", category="pool", pool=True, portable=False,
+                                    blocks_path=True, size_m=[3.0, 2.0, 1.4], material="concrete", liquid_container=True, liquid="water",
+                                    liquid_l=7500.0, water_clarity="clear")
     if pool is None:
         pool = ctx.placer.furniture(prid, "generic_item", wall=True, label="spa pool", category="pool", pool=True, portable=False,
                                     blocks_path=True, size_m=[2.0, 2.0, 1.0], material="concrete", liquid_container=True, liquid="water",

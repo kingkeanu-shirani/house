@@ -254,6 +254,8 @@ DESCRIPTIVE_KEYS = {"label", "kind", "candidates", "descriptor", "category", "ma
 SPECIAL_FIELDS = {"soil", "wetness", "moisture", "temperature_c", "internal_temp_c", "core_temp_c", "fill_level", "level",
                   "liquid_l", "mass_kg", "weight_kg", "size_m", "count", "freshness", "brightness", "dim_level",
                   "battery_pct", "charge", "charge_pct", "on"}
+# lengths a glance shows, as the camera estimates them (xy_m is a place, exact like pos)
+GLANCE_LENGTHS = {"surface_size_m", "mount_height_m"}
 # what a container holds (systems/core.py CONTENT_FIELDS): never a label, so never what identifies a look-alike
 CONTENT_FIELDS = {"liquid", "contents", "product", "chemical", "substance", "ingredient", "ingredients", "medication", "drug",
                   "active_ingredient", "species", "variety", "flavor", "kind"}
@@ -939,7 +941,8 @@ class Realism:
                 table["_looks_like"] = spec["looks_like"]
         table["_explicit"] = explicit
         # fields that never take the plain glance path of perceive_record (own renderings or render kinds)
-        table["_slow"] = set(SPECIAL_FIELDS) | set(WORD_BUCKETS) | {k[6:] for k in table if k.startswith("_kind:")}
+        table["_slow"] = set(SPECIAL_FIELDS) | set(WORD_BUCKETS) | GLANCE_LENGTHS | \
+            {k[6:] for k in table if k.startswith("_kind:")}
         self._tiers[type_name] = table
         return table
 
@@ -1492,15 +1495,12 @@ class Realism:
             return MISSING
         if field in WORD_BUCKETS and isinstance(value, dict):
             return self._word_buckets(eid, record, field, value, known, ctx)
+        if value and tier == "glance" and known < MEASURE and field in GLANCE_LENGTHS:
+            return _visual_estimate(value, self._rng(eid, field, GLANCE))      # a camera judges lengths to ~5 cm
         if isinstance(value, (dict, list)):
             return self._render_struct(eid, record, field, value, known, ctx)
-        if tier == "glance" and known < MEASURE and field.endswith("_m") and (isinstance(value, float) or
-                                                                         (isinstance(value, list) and value and all(isinstance(v, float) for v in value))):
-            return _visual_estimate(value, self._rng(eid, field, GLANCE))      # a camera judges lengths to ~5 cm
         if tier in ("glance", "read") or isinstance(value, (bool, int, str)) or value is None:
             return copy.deepcopy(value)       # printed numbers are exact once read
-        if known < MEASURE and field.endswith("_m") and isinstance(value, list) and value and all(isinstance(v, float) for v in value):
-            return _visual_estimate(value, self._rng(eid, field, known))
         if isinstance(value, float):
             if known >= MEASURE or value == 0.0:
                 return round(value, 3)

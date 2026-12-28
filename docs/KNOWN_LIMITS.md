@@ -23,9 +23,9 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   reference passes in every mode the spec runs; idle and every wrong plan, each encoded cheat included, fail for
   their expected label: gates G1 and G2), which is not the full grade and does not make them DONE.
 * Demonstrations (`python -m house_sim --demo`, `demos/manifest.json`): the repository carries 5 sample demos, each a
-  reference run on seed 701. They were recorded with an earlier action list, so `--replay` refuses all five today
-  ("Replay action definitions differ"). `--demo` after `--verify` rebuilds one per catalog section and lists the
-  sections without one and the reference plans that fail on that seed.
+  reference run on seed 701, recorded on 2026-12-27. `--replay` accepts a replay only with the action list it was recorded
+  with, so a later change to any action makes it refuse them ("Replay action definitions differ"). `--demo` after `--verify`
+  rebuilds one per catalog section and lists the sections without one and the reference plans that fail on that seed.
 * DONE means verified inside the simulated distribution of the spec: five seeds of procedurally generated houses, the
   spec's own perception mode (oracle for most), its scripted residents and events. Five seeds do not cover every home,
   object or interpretation, and a label match plus a successful script is not evidence of semantic understanding.

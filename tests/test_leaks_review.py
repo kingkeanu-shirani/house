@@ -832,6 +832,18 @@ class RenderingTests(unittest.TestCase):
         shown = env.observe()["visible_entities"]
         self.assertEqual(shown[env.realism.handles.by_id["pail_1"]]["level"], "half")
 
+    def test_a_surface_and_a_mounting_height_are_camera_estimates(self):
+        """They were copied from the state, so a rack's surface gave the footprint its size_m only estimates."""
+        for camera_mode in ("room", "geometric"):
+            env = env_of({"rack_1": wall_thing(2, height=1.33, size=(0.83, 0.31, 0.5), surface=True, label="rack",
+                                               surface_size_m=[0.83, 0.31])}, camera_mode=camera_mode)
+            shown = env.observe()["visible_entities"][env.realism.handles.by_id["rack_1"]]
+            for value, true in zip(shown["surface_size_m"] + [shown["mount_height_m"]], (0.83, 0.31, 1.33)):
+                self.assertAlmostEqual(value * 20, round(value * 20), places=6)     # whole multiples of 5 cm
+                self.assertLess(abs(value - true), 0.3 * true + 0.05)
+            again = env.observe()["visible_entities"][env.realism.handles.by_id["rack_1"]]
+            self.assertEqual(again["surface_size_m"], shown["surface_size_m"])      # one fixed error per thing
+
     def test_a_dark_shape_has_no_hazard_kind(self):
         for perception in ("oracle", "realistic"):
             for robot, light in (({}, False), ({"privacy_mode": True}, True)):
