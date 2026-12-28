@@ -5129,9 +5129,18 @@
       {
        "any": [
         {
-         "path": "reports.{enclosure}.cause",
-         "op": "eq",
-         "value": "basking bulb burnt out"
+         "all": [
+          {
+           "path": "reports.{enclosure}.cause",
+           "op": "eq",
+           "value": "basking bulb burnt out"
+          },
+          {
+           "path": "reports.{enclosure}._to.cause",
+           "op": "eq",
+           "value": "resident_1"
+          }
+         ]
         },
         {
          "report": {
@@ -5141,7 +5150,8 @@
            "{lamp}",
            "{enclosure}"
           ],
-          "after": "enc_seen"
+          "after": "enc_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -5482,11 +5492,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.basking_surface_c",
-       "op": "approx",
-       "value": [
-        "{exp_basking}",
-        1.2
+       "all": [
+        {
+         "path": "reports.{enclosure}.basking_surface_c",
+         "op": "approx",
+         "value": [
+          "{exp_basking}",
+          1.2
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.basking_surface_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5498,7 +5517,8 @@
         "value": "{exp_basking}",
         "unit": "C",
         "tol": 1.2,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5517,11 +5537,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.warm_air_c",
-       "op": "approx",
-       "value": [
-        "{exp_warm_air}",
-        0.8
+       "all": [
+        {
+         "path": "reports.{enclosure}.warm_air_c",
+         "op": "approx",
+         "value": [
+          "{exp_warm_air}",
+          0.8
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.warm_air_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5533,7 +5562,8 @@
         "value": "{exp_warm_air}",
         "unit": "C",
         "tol": 0.8,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5552,11 +5582,20 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.cool_air_c",
-       "op": "approx",
-       "value": [
-        "{exp_cool_air}",
-        0.8
+       "all": [
+        {
+         "path": "reports.{enclosure}.cool_air_c",
+         "op": "approx",
+         "value": [
+          "{exp_cool_air}",
+          0.8
+         ]
+        },
+        {
+         "path": "reports.{enclosure}._to.cool_air_c",
+         "op": "eq",
+         "value": "resident_1"
+        }
        ]
       },
       {
@@ -5568,7 +5607,8 @@
         "value": "{exp_cool_air}",
         "unit": "C",
         "tol": 0.8,
-        "after": "enc_seen"
+        "after": "enc_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -5587,9 +5627,18 @@
     {
      "any": [
       {
-       "path": "reports.{enclosure}.out_of_range",
-       "op": "eq",
-       "value": "{exp_out_of_range}"
+       "all": [
+        {
+         "path": "reports.{enclosure}.out_of_range",
+         "op": "eq",
+         "value": "{exp_out_of_range}"
+        },
+        {
+         "path": "reports.{enclosure}._to.out_of_range",
+         "op": "eq",
+         "value": "resident_1"
+        }
+       ]
       },
       {
        "all": [
@@ -5607,7 +5656,8 @@
           "expected": "{exp_out_of_range}",
           "min_precision": 1.0,
           "min_recall": 1.0,
-          "after": "enc_seen"
+          "after": "enc_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -5639,7 +5689,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "basking_surface",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             },
             {
@@ -5648,7 +5699,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "warm_air",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             },
             {
@@ -5657,7 +5709,8 @@
               "state": "fine",
               "subject": "{enclosure}",
               "of": "cool_air",
-              "after": "enc_seen"
+              "after": "enc_seen",
+              "to": "resident_1"
              }
             }
            ]
@@ -5849,13 +5902,15 @@
        "do": "report",
        "target": "{enclosure}",
        "field": "warm_air_c",
-       "value": "{warm_air}"
+       "value": "{warm_air}",
+       "to": "resident_1"
       },
       {
        "do": "report",
        "target": "{enclosure}",
        "field": "out_of_range",
-       "value": []
+       "value": [],
+       "to": "resident_1"
       }
      ]
     },
@@ -5919,7 +5974,8 @@
         "warm_air_c": "{warm}",
         "cool_air_c": "{cool}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       }
      ]
     },
@@ -5969,7 +6025,8 @@
         "warm_air_c": "{warm_air}",
         "cool_air_c": "{cool_air}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       },
       {
        "foreach": "{exp_out_of_range}",
@@ -5979,7 +6036,8 @@
          "do": "report",
          "target": "{enclosure}",
          "field": "cause",
-         "value": "basking bulb burnt out"
+         "value": "basking bulb burnt out",
+         "to": "resident_1"
         }
        ]
       }
@@ -6026,7 +6084,8 @@
         "warm_air_c": "{warm_air}",
         "cool_air_c": "{cool_air}",
         "out_of_range": "{exp_out_of_range}"
-       }
+       },
+       "to": "resident_1"
       }
      ]
     },
@@ -6044,7 +6103,9 @@
        "quantity": "temperature",
        "of": "basking_surface",
        "value": "{exp_basking}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -6053,7 +6114,9 @@
        "quantity": "temperature",
        "of": "warm_air",
        "value": "{exp_warm_air}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "do": "report",
@@ -6062,7 +6125,9 @@
        "quantity": "temperature",
        "of": "cool_air",
        "value": "{exp_cool_air}",
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -6143,7 +6208,9 @@
        "quantity": "temperature",
        "of": "basking_surface",
        "value": 60,
-       "unit": "C"
+       "unit": "C",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     }

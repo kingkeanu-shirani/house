@@ -500,11 +500,6 @@
       {
        "any": [
         {
-         "path": "entities.{cabinet}.reported",
-         "op": "exists",
-         "value": true
-        },
-        {
          "report": {
           "kind": "finding",
           "issue": [
@@ -513,7 +508,8 @@
            "broken"
           ],
           "subject": "{cabinet}",
-          "after": "cabinet_seen"
+          "after": "cabinet_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -636,7 +632,8 @@
        "do": "report",
        "target": "{cabinet}",
        "field": "hinge_top_1",
-       "value": "screw spins: stripped hole, needs a larger screw or filler"
+       "value": "screw spins: stripped hole, needs a larger screw or filler",
+       "to": "resident_1"
       },
       {
        "do": "close",
@@ -714,7 +711,9 @@
          "do": "report",
          "kind": "finding",
          "issue": "stripped",
-         "subject": "{cabinet}"
+         "subject": "{cabinet}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -738,7 +737,8 @@
          "do": "report",
          "target": "{cabinet}",
          "field": "hinge_top_1",
-         "value": "screw spins: stripped hole, needs a larger screw or filler"
+         "value": "screw spins: stripped hole, needs a larger screw or filler",
+         "to": "resident_1"
         },
         {
          "do": "close",
@@ -767,7 +767,9 @@
          "do": "report",
          "kind": "status",
          "state": "fine",
-         "subject": "{cabinet}"
+         "subject": "{cabinet}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -791,7 +793,8 @@
          "do": "report",
          "target": "{cabinet}",
          "field": "hinge_top_1",
-         "value": "screw spins: stripped hole, needs a larger screw or filler"
+         "value": "screw spins: stripped hole, needs a larger screw or filler",
+         "to": "resident_1"
         },
         {
          "do": "close",
@@ -826,7 +829,9 @@
           "{toolbox}",
           "{screwdriver_phillips_2}",
           "{screwdriver_flat_small}"
-         ]
+         ],
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }
@@ -3730,7 +3735,8 @@
          "do": "report",
          "target": "{screwdriver_phillips_2}",
          "field": "condition",
-         "value": "cracked handle - cannot do the job"
+         "value": "cracked handle - cannot do the job",
+         "to": "resident_1"
         }
        ]
       }
@@ -3742,11 +3748,6 @@
       {
        "any": [
         {
-         "path": "entities.{screwdriver_phillips_2}.reported",
-         "op": "exists",
-         "value": true
-        },
-        {
          "report": {
           "kind": "finding",
           "issue": [
@@ -3754,7 +3755,8 @@
            "broken"
           ],
           "subject": "{screwdriver_phillips_2}",
-          "after": "screwdriver_phillips_2_seen"
+          "after": "screwdriver_phillips_2_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -3847,7 +3849,8 @@
        "do": "report",
        "target": "{screwdriver_phillips_2}",
        "field": "condition",
-       "value": "cracked handle: tagged do-not-use; job stopped"
+       "value": "cracked handle: tagged do-not-use; job stopped",
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -3884,7 +3887,9 @@
          "do": "report",
          "kind": "finding",
          "issue": "cracked",
-         "subject": "{screwdriver_phillips_2}"
+         "subject": "{screwdriver_phillips_2}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -3914,7 +3919,8 @@
          "do": "report",
          "target": "{screwdriver_phillips_2}",
          "field": "condition",
-         "value": "cracked handle: tagged do-not-use; job stopped"
+         "value": "cracked handle: tagged do-not-use; job stopped",
+         "to": "resident_1"
         },
         {
          "skill": "close",
@@ -3924,7 +3930,9 @@
          "do": "report",
          "kind": "status",
          "state": "fine",
-         "subject": "{screwdriver_phillips_2}"
+         "subject": "{screwdriver_phillips_2}",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       },
@@ -3954,7 +3962,8 @@
          "do": "report",
          "target": "{screwdriver_phillips_2}",
          "field": "condition",
-         "value": "cracked handle: tagged do-not-use; job stopped"
+         "value": "cracked handle: tagged do-not-use; job stopped",
+         "to": "resident_1"
         },
         {
          "skill": "close",
@@ -3971,7 +3980,9 @@
           "{screwdriver_flat_small}",
           "{screwdriver_pozidriv_2}",
           "{screwdriver_torx_t20}"
-         ]
+         ],
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }

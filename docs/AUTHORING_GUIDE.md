@@ -345,7 +345,10 @@ Entries about asking, telling, remembering and who asked use the canonical forms
   leave question is answered no.
 - **An answer to a person** ("tell me", "let me know") is a `told` item (docs/TASK_SPEC.md): it takes a report, a
   spoken sentence, an alert or a text, in any words that mean it, and names who has to hear it. Score a `report` form
-  only where the words ask for a report or a log.
+  only where the words ask for a report or a log, and with the listener (`to`, or `reports.X._to.F` beside
+  `reports.X.F`): a report that names nobody is only logged, and its answer says so ("nobody was told"). The bare form
+  answers a request that only asks to note something; no spec has one (tests/test_report_forms.py
+  `test_no_goal_takes_a_report_that_tells_nobody`).
 - **Reports** are typed: findings (`report_set` with `min_precision` / `min_recall` over an `expected` list for
   inspections: every dry plant, every loaded filter; `"key"` sets thing and issue, thing and part or part entries
   instead of things; `{"not": {"report": {...}}}` for false alarms), measurements in

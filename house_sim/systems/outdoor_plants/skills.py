@@ -125,7 +125,7 @@ def uncover(r, cover, store=None):
 
 
 @skill("outdoor_plants.survey")
-def survey(r, target, field=None, spacing=4, key=None):
+def survey(r, target, field=None, spacing=4, key=None, to=None):
     """Walk the target's room on a grid of spots, inspect from each; report the union of findings."""
     state = r.state
     room = C.room_of(r.env.world, target)
@@ -177,7 +177,7 @@ def survey(r, target, field=None, spacing=4, key=None):
                 findings.add(item)
     result = sorted(findings)
     if field:
-        r.do("report", target=target, field=field, value=result)
+        r.do("report", target=target, field=field, value=result, **({"to": to} if to else {}))
     return result
 
 

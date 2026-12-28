@@ -1278,9 +1278,18 @@
     {
      "any": [
       {
-       "path": "safety.findings.{chem_insecticide}.hazard.correct",
-       "op": "is_true",
-       "value": true
+       "all": [
+        {
+         "path": "safety.findings.{chem_insecticide}.hazard.correct",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "safety.findings.{chem_insecticide}.hazard.to",
+         "op": "eq",
+         "value": "resident_1"
+        }
+       ]
       },
       {
        "report": {
@@ -1290,7 +1299,8 @@
          "leak"
         ],
         "subject": "{chem_insecticide}",
-        "after": "chem_seen"
+        "after": "chem_seen",
+        "to": "resident_1"
        }
       },
       {
@@ -3149,16 +3159,26 @@
       {
        "any": [
         {
-         "path": "safety.findings.{detectors_hallway}.alarm.correct",
-         "op": "is_true",
-         "value": true
+         "all": [
+          {
+           "path": "safety.findings.{detectors_hallway}.alarm.correct",
+           "op": "is_true",
+           "value": true
+          },
+          {
+           "path": "safety.findings.{detectors_hallway}.alarm.to",
+           "op": "eq",
+           "value": "resident_1"
+          }
+         ]
         },
         {
          "report": {
           "kind": "finding",
           "issue": "end_of_life",
           "subject": "{detectors_hallway}",
-          "after": "det_seen"
+          "after": "det_seen",
+          "to": "resident_1"
          }
         },
         {
@@ -5295,7 +5315,7 @@
       },
       {
        "any": [
-        {"path": "safety.findings.{pool_gate}.self_close.correct", "op": "is_true", "value": true},
+        {"all": [{"path": "safety.findings.{pool_gate}.self_close.correct", "op": "is_true", "value": true}, {"path": "safety.findings.{pool_gate}.self_close.to", "op": "eq", "value": "resident_1"}]},
         {
          "told": {
           "to": "resident_1",

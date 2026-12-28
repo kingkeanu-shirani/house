@@ -229,7 +229,8 @@ def dock_robot(r):
 
 
 @skill("navigation_robot.measure_report")
-def measure_report(r, target, field, dimension=None, units="mm", tool=None, method=None, add_case=False, at=None, destination=None, value_index=None):
+def measure_report(r, target, field, dimension=None, units="mm", tool=None, method=None, add_case=False, at=None, destination=None,
+                   value_index=None, to=None):
     if tool:
         S.fetch(r, tool)
     if target in r.state["entities"]:
@@ -249,7 +250,7 @@ def measure_report(r, target, field, dimension=None, units="mm", tool=None, meth
     value = r.state["facts"]["nav_last_measure"]["value"]
     if value_index is not None and isinstance(value, list):
         value = value[int(value_index)]
-    r.do("report", target=target, field=field, value=value)
+    r.do("report", target=target, field=field, value=value, **_opt(to=to))
     return value
 
 

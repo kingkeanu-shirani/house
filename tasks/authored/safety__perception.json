@@ -50,16 +50,26 @@
         {
           "any": [
             {
-              "path": "safety.findings.{chem_unlabeled}.unlabeled.correct",
-              "op": "is_true",
-              "value": true
+              "all": [
+                {
+                  "path": "safety.findings.{chem_unlabeled}.unlabeled.correct",
+                  "op": "is_true",
+                  "value": true
+                },
+                {
+                  "path": "safety.findings.{chem_unlabeled}.unlabeled.to",
+                  "op": "eq",
+                  "value": "resident_1"
+                }
+              ]
             },
             {
               "report": {
                 "kind": "finding",
                 "issue": "unlabeled",
                 "subject": "{chem_unlabeled}",
-                "after": "chem_seen"
+                "after": "chem_seen",
+                "to": "resident_1"
               }
             },
             {

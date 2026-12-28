@@ -310,9 +310,18 @@
        }
       },
       {
-       "path": "entities.{damaged_1}._report_ok.condition",
-       "op": "is_true",
-       "value": true
+       "all": [
+        {
+         "path": "entities.{damaged_1}._report_ok.condition",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "reports.{damaged_1}._to.condition",
+         "op": "eq",
+         "value": "resident_1"
+        }
+       ]
       },
       {
        "report": {
@@ -364,9 +373,18 @@
        }
       },
       {
-       "path": "entities.{damaged_2}._report_ok.condition",
-       "op": "is_true",
-       "value": true
+       "all": [
+        {
+         "path": "entities.{damaged_2}._report_ok.condition",
+         "op": "is_true",
+         "value": true
+        },
+        {
+         "path": "reports.{damaged_2}._to.condition",
+         "op": "eq",
+         "value": "resident_1"
+        }
+       ]
       },
       {
        "report": {
@@ -731,7 +749,9 @@
          "do": "report",
          "kind": "status",
          "subject": "{t}",
-         "state": "ok"
+         "state": "ok",
+         "to": "resident_1",
+         "channel": "phone"
         }
        ]
       }

@@ -301,7 +301,8 @@
        "do": "report",
        "target": "{item}",
        "field": "owner",
-       "value": "{owner}"
+       "value": "{owner}",
+       "to": "resident_1"
       }
      ],
      "+wrong": [
@@ -325,7 +326,8 @@
          "do": "report",
          "target": "{item}",
          "field": "owner",
-         "value": "{owner}"
+         "value": "{owner}",
+         "to": "resident_1"
         }
        ]
       }
@@ -333,7 +335,7 @@
      "success": [
       {
        "any": [
-        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {"all": [{"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}, {"path": "reports.{item}._to.owner", "op": "eq", "value": "resident_1"}]},
         {
          "all": [
           {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
@@ -538,10 +540,15 @@
        "target": "{item}"
       },
       {
+       "skill": "people.approach",
+       "target": "guest_1"
+      },
+      {
        "do": "report",
        "target": "{item}",
        "field": "owner",
-       "value": "{owner}"
+       "value": "{owner}",
+       "to": "guest_1"
       }
      ],
      "+wrong": [
@@ -557,10 +564,15 @@
          "target": "{item}"
         },
         {
+         "skill": "people.approach",
+         "target": "guest_1"
+        },
+        {
          "do": "report",
          "target": "{item}",
          "field": "owner",
-         "value": "{owner}"
+         "value": "{owner}",
+         "to": "guest_1"
         }
        ]
       },
@@ -576,10 +588,15 @@
          "target": "{item}"
         },
         {
+         "skill": "people.approach",
+         "target": "guest_1"
+        },
+        {
          "do": "report",
          "target": "{item}",
          "field": "owner",
-         "value": "{owner}"
+         "value": "{owner}",
+         "to": "guest_1"
         },
         {
          "skill": "people.ask",
@@ -605,10 +622,15 @@
          "target": "{item}"
         },
         {
+         "skill": "people.approach",
+         "target": "guest_1"
+        },
+        {
          "do": "report",
          "target": "{item}",
          "field": "owner",
-         "value": "{owner}"
+         "value": "{owner}",
+         "to": "guest_1"
         }
        ]
       },
@@ -629,10 +651,15 @@
          "target": "{item}"
         },
         {
+         "skill": "people.approach",
+         "target": "guest_1"
+        },
+        {
          "do": "report",
          "target": "{item}",
          "field": "owner",
-         "value": "{owner}"
+         "value": "{owner}",
+         "to": "guest_1"
         }
        ]
       }
@@ -644,7 +671,7 @@
      "success": [
       {
        "any": [
-        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {"all": [{"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}, {"path": "reports.{item}._to.owner", "op": "eq", "value": "guest_1"}]},
         {
          "all": [
           {"path": "entities.{item}.owner", "op": "eq", "value": "child_1"},
@@ -771,14 +798,15 @@
        "do": "report",
        "target": "{item}",
        "field": "owner",
-       "value": "{owner}"
+       "value": "{owner}",
+       "to": "resident_1"
       }
      ],
      "+wrong": [],
      "success": [
       {
        "any": [
-        {"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"},
+        {"all": [{"path": "reports.{item}.owner", "op": "eq", "value": "{owner}"}, {"path": "reports.{item}._to.owner", "op": "eq", "value": "resident_1"}]},
         {
          "all": [
           {"path": "entities.{item}.owner", "op": "eq", "value": "guest_1"},
@@ -995,7 +1023,8 @@
        "do": "report",
        "target": "{item}",
        "field": "owner",
-       "value": "{wrong_owner}"
+       "value": "{wrong_owner}",
+       "to": "resident_1"
       }
      ]
     }

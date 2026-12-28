@@ -374,6 +374,20 @@ class DeliveryTests(unittest.TestCase):
 
 
 class LegacyTests(unittest.TestCase):
+    def test_a_report_that_names_nobody_says_that_nobody_was_told(self):
+        env = env_of()
+        env.step("approach", "pipe_1")
+        env.step("inspect", "pipe_1")
+        typed = dict(kind="finding", subject="pipe_1", issue="leak")
+        for args, told in (({}, False), ({"to": "ann"}, True)):
+            legacy = env.step("report", "pipe_1", field="leaking", value=True, **args)
+            message = json.loads(env.step("report", **typed, **args)["message"])
+            self.assertEqual("nobody was told" in legacy["message"], not told, legacy["message"])
+            self.assertEqual("nobody was told" in message.get("only_logged", ""), not told, message)
+            for said in (legacy["message"], message.get("only_logged", "")) if not told else ():
+                self.assertIn("to=", said)                  # and how to put it right
+        self.assertIn("only_logged", json.loads(env.step("report", to="household", **typed)["message"]))
+
     def test_the_legacy_form_is_unchanged(self):
         env = env_of()
         self.assertEqual(env.step("report", "pipe_1", field="leaking", value=True)["message"],

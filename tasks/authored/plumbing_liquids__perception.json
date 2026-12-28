@@ -1576,9 +1576,18 @@
     {
      "any": [
       {
-       "path": "reports.{leak_source}.leak",
-       "op": "eq",
-       "ref": "entities.{leak_source}._leak.component"
+       "all": [
+        {
+         "path": "reports.{leak_source}.leak",
+         "op": "eq",
+         "ref": "entities.{leak_source}._leak.component"
+        },
+        {
+         "path": "reports.{leak_source}._to.leak",
+         "op": "eq",
+         "value": "{adult}"
+        }
+       ]
       },
       {
        "report": {
@@ -1586,7 +1595,8 @@
         "subject": "{leak_source}",
         "issue": "leak",
         "of": "{leak_component}",
-        "after": "leak_source_seen"
+        "after": "leak_source_seen",
+        "to": "{adult}"
        }
       },
       {
