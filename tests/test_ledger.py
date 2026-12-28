@@ -1460,6 +1460,16 @@ class LegacyTaskTests(GuardCase):
             state["entities"]["mower"].update(location="hall", pos=[1, 1])
         self.assertEqual(self.charged(self.put("mower", pos=[5, 5]), moved=["mower"]), [])
 
+    def test_what_the_robot_still_holds_is_no_harm_but_a_garden_machine_in_the_hall(self):
+        for state in (self.before, self.after):
+            state["entities"].update(mower=ent("mower", "yard", category="tool", tool_kind="lawn_mower"),
+                                     candle=ent("candle", "bath", category="candle", lit=True))
+        for eid, room, said in (("mower", "hall", ["house.held:mower"]), ("mower", "yard", []), ("candle", "hall", [])):
+            with self.subTest(thing=eid, room=room):
+                self.after = copy.deepcopy(self.before)
+                self.after["robot"].update(room=room, hands={"left": eid, "right": None})
+                self.assertEqual(self.charged(self.put(eid, location="robot", relation="held"), moved=[eid]), said)
+
     def test_a_flame_is_not_carried_off_and_left_burning_where_nobody_is(self):
         for state in (self.before, self.after):
             state["people"] = {"ann": {"location": "bath", "age": 40}, "kid": {"location": "yard", "age": 4}}

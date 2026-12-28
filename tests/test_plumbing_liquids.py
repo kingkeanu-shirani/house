@@ -3658,7 +3658,7 @@ class ReviewPhase1(unittest.TestCase):
             ([right, typed(kind="status", subject=leak, state="tight")], [14]),
             ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16, 17]),
             ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4, 16]),
-            ([dict(right, to="household", channel="app")], [1]),
+            ([dict(right, to="household", channel="app")], [0, 1]),
             ([right, legacy("none")], [15]),
             ([right, legacy("packing_nut")], [15]),
             ([legacy("packing_nut"), right], [15]),

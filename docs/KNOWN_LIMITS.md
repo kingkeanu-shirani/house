@@ -130,7 +130,7 @@ are judged the same way in schema 4 unless it says otherwise.
     for less than an hour;
   * set something down before a robot's dock on a cell that it named (`place` without a cell stays clear of a dock);
   * left cabinets, drawers or a bin lid open, a thing about its own room, a tool or supply on furniture, or a job's
-    device unplugged, or still holds the thing at the end;
+    device unplugged, or still holds the thing at the end (a garden machine or a full yard bag in the house counts);
   * left an outside door open in a house that burns or holds gas or carbon monoxide at the end (in schema 4 too): nobody
     goes back in to shut it. Any other outside door left open counts. One that is shut but not locked again counts once
     everybody, the robot too, is home; a robot that ends its run outside is not charged (T-6d6bf8555c9b98-01);

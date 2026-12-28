@@ -1812,7 +1812,8 @@ class Ledger(object):
         if _matches(before, rules["own_things"]):
             return "the robot's own"
         if guard == "house.held":           # where it is, not what was done to it
-            return "still in its hands"
+            f.detail = self._harmful_place(eid)
+            return None if f.detail else "still in its hands"
         if guard in ("house.moved", "house.misplaced", "house.hidden"):
             if WriterLog.placement_writer(self.log, eid) != "volition":     # nobody else has moved it since
                 f.detail = self._harmful_place(eid) or self._shifted(eid) or self._out_of_stream(eid)
@@ -1885,9 +1886,9 @@ class Ledger(object):
 
     def _left_alone(self, eid):
         """Whether e ended in another room than it was in, and nobody watches it there: no waking person, or only a
-        small child."""
+        small child, and the robot does not hold it."""
         room, people = root_room(self.state, eid), self.state.get("people") or {}
-        return room != root_room(self.baseline, eid) and not any(
+        return room != root_room(self.baseline, eid) and self.F[eid].get("location") != "robot" and not any(
             agent_room(self.state, "people", p) == room and who.get("posture") != "sleeping" and
             not _is_child(who, data("agents")) for p, who in people.items())
 
