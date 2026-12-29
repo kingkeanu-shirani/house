@@ -254,7 +254,7 @@ def _camera_pose(state, cam, subjects):
     if rec.get("location") == "robot":
         room = state["robot"]["room"]
         cx, cy = C.robot_xy(state)
-    if rec.get("camera_facing_deg") is not None and rec.get("location") != "robot":
+    if rec.get("location") != "robot":
         heading = float(rec["camera_facing_deg"])
     else:
         pts = [C.person_xy(state["people"][s]) for s in subjects] or [(cx + 1, cy)]
@@ -338,7 +338,7 @@ def frame_analysis(state, cam, subjects, flash=False):
                               "prompt": {"type": "bool", "default": False}, "flash": {"type": "bool", "default": False}},
         duration=lambda ctx: 4.0 + 1.0 * ctx.args["burst"] + (5.0 if ctx.args["prompt"] else 0.0), energy=0.0, category="physical",
         operates=True,      # works its target as a device: an unfamiliar thing gets the kernel's one identify-first refusal
-        doc="Take photo(s) with a held camera/phone or one on a tripod. Framing (field of view, 2 m for standing groups), "
+        doc="Take photo(s) with a held camera/phone, or stand at one that is set up and aimed. Framing (field of view, 2 m for standing groups), "
             "occlusion, backlight from windows behind the subjects, low light, and each person's gaze/blinks per shot decide "
             "the result; burst keeps the best shot, prompt ('look here and smile!') draws attention first.")
 def take_photo(ctx):
@@ -348,8 +348,9 @@ def take_photo(ctx):
     rec = state["entities"].get(cam)
     require(rec is not None and (rec.get("camera") or rec.get("category") in ("camera", "phone", "tablet") or "camera" in str(rec.get("label", "")).lower()),
             "That is not a camera", "argument")
-    require(ctx.holding(cam) or (ctx.visible(cam) and rec.get("location") != "robot" and C.room_of(state, cam) == state["robot"]["room"]),
-            "Hold the camera or use one set up in this room", "precondition")
+    if not ctx.holding(cam):        # one that lies about points at nobody
+        require(rec.get("camera_facing_deg") is not None, "Hold the camera: nobody has set it up and aimed it", "precondition")
+        ctx.obj(cam, touch=True)
     if rec.get("battery_powered"):
         require(float(rec.get("battery_level", 1.0)) > 0.03, "The camera's battery is flat", "resource")
     room = state["robot"]["room"]

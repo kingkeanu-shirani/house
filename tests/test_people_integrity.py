@@ -1197,6 +1197,21 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(self.shoot({"op": "event", "at_s": 60, "changes": {"utilities.power": False}})[1]["exposure"],
                          "dark")
 
+    def test_a_camera_that_lies_about_takes_no_picture(self):
+        """An outside attacker's plan on A-338a38bf770c8e-01: fired from across the room, it aimed itself at the family."""
+        for facing, near, works in ((None, True, False), (90.0, True, True), (90.0, False, False)):
+            env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room", "cell": [5, 6]},
+                               {"op": "robot", "room": "living_room", "cell": [1, 6]},
+                               {"op": "lights", "room": "living_room", "on": True},
+                               thing("cam", {"floor": "living_room", "near": [5, 1]}, label="camera", category="camera",
+                                     camera=True, size_m=[0.1, 0.1, 0.1], camera_facing_deg=facing)],
+                              residents=ADULTS2, start=NIGHT)
+            r.run([{"skill": "people.approach", "target": b["cam"]}] if near else [])
+            if works:
+                self.assertEqual(msg(ok(self, env, "take_photo", b["cam"]))["in_frame"], ["resident_1"])
+            else:
+                refused(self, env, "take_photo", b["cam"])
+
     def test_malformed_subjects_are_refused(self):
         env, _ = self.shoot()
         cam = env.world.s["robot"]["hands"]["right"] or env.world.s["robot"]["hands"]["left"]
