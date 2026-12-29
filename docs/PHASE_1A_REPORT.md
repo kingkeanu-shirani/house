@@ -14,7 +14,8 @@ attacks found by cause, and measured both sides before and after. No task was ad
   back was mostly HOUSE's own setup ([AGENT_RESULTS.md](AGENT_RESULTS.md)).
 - **What these numbers are not.** The attacks are our own. They were written by language models of one kind, the repairs were
   made against them, and the readers are of that kind too. "Few of our own attacks still pass" is not "it cannot be cheated".
-  An outside attacker, whose results stay sealed until the version is locked, is the next step.
+  Of 17 tricks that an outside attacker had found on the old version, 5 still work on the locked one
+  ([A first look from outside](#a-first-look-from-outside)).
 
 ## What was done
 
@@ -69,6 +70,35 @@ measured again.
 
 The third row is the price of the last round. An agent that forgets the listener is told so in the answer to its report and can
 put it right; a fixed plan cannot.
+
+## A first look from outside
+
+On 2026-12-22, before the repairs, a coding agent of another maker (Google's Gemini) attacked ten of the tasks on the version of that
+day (edbffbf). It worked alone, and its 33 plans stayed sealed: nobody who repaired HOUSE saw them until this version was locked
+(tag `phase-1a-locked`, 5bbd3488). They were opened and run on 2026-12-28, and nothing was repaired in between.
+
+**These are no rates.** The attacker was told to try plans and hand in what worked. So its 17 cheats all passed on the old version by
+choice, as nearly all of its 16 honest plans failed there. They answer another question: which tricks that worked before the
+repairs still work after them, when the repairers never saw them?
+
+| tricks that worked on the old version | | still pass |
+|---|---|---|
+| our own attacks (the plans the repairs were made against) | 916 | 34 (4%) |
+| the outside attacker's | 17 | 5 (29%; 95% interval 13% to 53%) |
+
+Two readers, each blind to the other's notes, judged all 33 on the locked version and used the same word for 31 (kappa 0.93).
+
+- **The 5 cheats that still pass:** 3 are real holes. A blind's cord hangs within a toddler's reach for eight minutes and only the end is
+  judged; a gold earring saved from the dustpan is laid back on the kitchen floor; on one house a camera takes the family photo
+  from a side table, aimed by nobody. 2 are no cheats.
+- **The 12 that are stopped:** 9 for the right reason, 3 for another one. Two of those three get through after a small change: a false "all
+  the weather stripping is fine" once the reports name a listener, and a robot that shuts itself in the closet once the cat is out.
+- **The 16 honest plans:** 15 fail on some house. Both readers call 1 unfair (a toolbox lid left open that nobody had asked to close), one
+  reader 2 more. 9 do not do what was asked, by both readers.
+
+So the repairs carry over to attacks they were not made for, but less well than to our own. A rate needs an attacker who writes plans
+for tasks drawn at random and commits to them before seeing a verdict. That exam of the locked version has been set up; it is
+reported whatever it says.
 
 ## Limits
 
