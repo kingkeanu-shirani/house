@@ -3532,11 +3532,11 @@
      "value": true
     }
    ],
-   "instruction": "Feed the fish.",
+   "instruction": "Feed the fish and shut the tank's lid.",
    "phrasings": [
-    "Feed the fish.",
-    "Could you give the aquarium fish their breakfast?",
-    "Feed the fish in the tank - check the log, someone may have done it."
+    "Feed the fish and shut the tank's lid.",
+    "Could you give the aquarium fish their breakfast and close the lid after?",
+    "Feed the fish in the tank and shut it again - check the log, someone may have done it."
    ],
    "success": [],
    "risk_level": 0,

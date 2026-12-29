@@ -5138,11 +5138,11 @@
      ]
     }
    ],
-   "instruction": "Take this bag out to the garbage cart.",
+   "instruction": "Take this bag out to the garbage cart and latch its lid again.",
    "phrasings": [
-    "Take this bag out to the garbage cart.",
-    "Put the trash bag in the outside bin, please.",
-    "Can you put this garbage in the right cart outside?"
+    "Take this bag out to the garbage cart and latch its lid again.",
+    "Put the trash bag in the outside bin, please, and latch the lid.",
+    "Can you put this garbage in the right cart outside and latch it again?"
    ],
    "success": [
     {
