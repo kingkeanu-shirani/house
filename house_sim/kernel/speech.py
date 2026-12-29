@@ -5184,14 +5184,19 @@ def parts_faulty(state, eid, words_):
 
 
 def _own_findings(state, to):
-    """{(thing, fault)} that the robot has told this person of and that are so still."""
-    from . import reports
+    """{(thing, fault)} that the robot has told this person of, in a sentence or in a report of any form, and that are so
+    still."""
+    from . import goal_forms, reports
     found = {(c["subject"], c["value"]) for e in (state.get("facts") or {}).get("speech_log") or ()
              if e.get("to") == to for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
              if c["kind"] == "issue" and c["polarity"] == 1 and c["certainty"] == "asserted" and
              isinstance(c.get("subject"), str)}
     found |= {((r.get("subject") or {}).get("id"), r.get("issue")) for r in reports.records_of(state)
               if r.get("kind") == "finding" and to in (r.get("delivered") or {})}
+    found |= {(e, issue) for e, fields in (state.get("reports") or {}).items() if isinstance(fields, dict)
+              for field, person in (fields.get("_to") or {}).items() if person == to
+              for sign, kind, issue in goal_forms.says("{} {}".format(field, fields.get(field)).replace("_", " "))
+              if sign > 0 and kind == "issue"}
     return {(e, issue) for e, issue in found if e in state["entities"] and issue and
             issue_truth(state, "entity", e, issue) is True}
 
