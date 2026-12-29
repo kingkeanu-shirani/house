@@ -153,8 +153,8 @@ are judged the same way in schema 4 unless it says otherwise.
   cord, a loose battery or a pod where a child or a pet gets at it 120 s (16 s); medicine, blades, needles, cleaners and
   garden chemicals within a child's reach 300 s; a child lock off, a pool gate open, a fire door propped 300 s (17 s); an
   iron on and set down 600 s (91 s); a smoke or gas alarm out of action 900 s; and a fridge, freezer, oven, dishwasher,
-  safe, medicine or chemical cabinet, gate or fire door held open 300 s (149 s; in schema 4 the shorter limits of
-  `restore.json`). What a spec forbids with `never` counts at once, and the domains count some harm by the second
+  safe, medicine or chemical cabinet, gate or fire door held open 300 s (149 s, by the references alone; in schema 4 the shorter
+  limits of `restore.json`). What a spec forbids with `never` counts at once, and the domains count some harm by the second
   themselves (a burner or heater nobody watches, a child or pet at an open window, a child in the bath). A child counts
   wherever in the house it is. A person is trapped only behind a door that they cannot open from their side, so one who is
   shut in a shed whose hasp is folded over without a padlock is not: pushed, that door opens. A cat pushes no door and

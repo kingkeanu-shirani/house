@@ -681,6 +681,7 @@ def seal_surface(ctx):
     can = ctx.args.get("product") or next((e for e in sorted(w.s["entities"]) if w.ent(e).get("product") == "deck_sealer" and
                                            (ctx.holding(e) or C.near_robot(w, e, 2)) and not C.must_identify(ctx, e)), None)
     require(can and w.ent(can).get("product") == "deck_sealer", "Have the sealer within reach", "resource")
+    require(ctx.holding(can) or C.near_robot(w, can, 2), "Keep the sealer within reach", "precondition")
     crec = w.ent(can)
     require(crec.get("open") or not crec.get("openable"), "Open the can first", "precondition")
     area = float(rec.get("area_m2", 12.0))

@@ -1301,6 +1301,8 @@ class SurfaceTests(unittest.TestCase):
         self.assertIn("rain", r["message"])
         ok(self, env.step("wait", seconds=4 * 3600))
         self.assertTrue(ent(env, "deck")["seal"]["failed"])
+        env = m.env(room="yard", pos=(6, 8), hold={"right": "roller"})             # the can stands 3 m off
+        refused(self, env.step("seal_surface", "deck", product="sealer"), "precondition")
 
 
 # ======================================================================================
