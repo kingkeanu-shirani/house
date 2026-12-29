@@ -106,6 +106,19 @@ def _toilet_supply(ctx, eid, rec, closing, force, method):
     return ("Closed the toilet's supply stop" if closing else "Opened the toilet's supply stop"), 4.0
 
 
+def _work_valve(ctx, eid, closing, force):
+    """One valve by the command's fraction (opening) or turns and direction: (message, seconds)."""
+    fraction = None if closing else ctx.args.get("fraction")
+    if fraction is None:
+        turns, direction = ctx.args.get("turns"), ctx.args.get("direction")
+        return turn_valve(ctx, eid, closing, turns=turns, force=force, direction=direction)
+    rec = ctx.w.ent(eid)
+    pos = S.valve_position(rec)
+    if float(fraction) <= pos:
+        return "It is already at least that far open", 1.5
+    return turn_valve(ctx, eid, False, turns=(float(fraction) - pos) * S.close_valve_turns(rec), force=force)
+
+
 def _operate(ctx, closing):
     w = ctx.w
     eid = ctx.args["target"]
@@ -117,17 +130,7 @@ def _operate(ctx, closing):
         ctx.data["seconds"] = seconds
         return msg
     if rec.get("valve_kind"):
-        if not closing and ctx.args.get("fraction") is not None:
-            pos = S.valve_position(rec)
-            want = float(ctx.args["fraction"])
-            if want <= pos:
-                ctx.data["seconds"] = 1.5
-                return "It is already at least that far open"
-            turns = (want - pos) * S.close_valve_turns(rec)
-            msg, seconds = turn_valve(ctx, eid, False, turns=turns, force=force)
-        else:
-            msg, seconds = turn_valve(ctx, eid, closing, turns=ctx.args.get("turns"), force=force, direction=ctx.args.get("direction"))
-        ctx.data["seconds"] = seconds
+        msg, ctx.data["seconds"] = _work_valve(ctx, eid, closing, force)
         return msg
     if F.fkind(rec) == "spigot" and not _fixture_valves(w, eid):
         from ..core import apply_setting
@@ -142,7 +145,7 @@ def _operate(ctx, closing):
         vrec = w.ent(vid)
         require(ctx.visible(vid), "Its stop valves are not visible: open the cabinet or panel first", "perception")
         ctx.obj(vid, touch=True)
-        msg, seconds = turn_valve(ctx, vid, closing, force=force)
+        msg, seconds = _work_valve(ctx, vid, closing, force)
         # realistic perception: which stop is the hot one is not known from turning both (inspect traces the lines)
         out.append(msg if V.realistic(ctx) else "{} {}".format(vrec.get("line", ""), msg).strip())
         total += seconds

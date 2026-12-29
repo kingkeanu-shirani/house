@@ -10,7 +10,7 @@ import re
 import sys
 
 from ...kernel import body as kbody
-from ...kernel import camera, geometry
+from ...kernel import camera, geometry, physics
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import lawbook
 from ...kernel.plugins import hook
@@ -21,6 +21,7 @@ CHILD_REACH_M = 1.4      # standing reach of a 4-6 year old incl. tiptoe/climbin
 ADULT_ROLES = ("adult", "elderly", "parent", "contractor", "worker")
 YOUNG_ROLES = ("child", "infant", "toddler")
 CELL = geometry.CELL
+SUM_DIGITS = 9           # a time system's running sum keeps what a one-second step adds (as kernel/body.py)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -363,6 +364,14 @@ def wheel_group(rec, key):
     return {k: v for k, v in group.items() if isinstance(v, dict)}
 
 
+CAR_KINDS = ("car", "ev")
+
+
+def is_car(rec):
+    """A car of any drive (`vehicle_kind` "car", or "ev" for an electric one), not a bicycle."""
+    return bool(rec) and rec.get("vehicle_kind") in CAR_KINDS
+
+
 def is_kind(rec, *names):
     if not rec:
         return False
@@ -446,6 +455,26 @@ def anchor_cells(w, eid):
         if rec.get("pos"):
             cells = geometry.footprint(rec) or [tuple(rec["pos"])]
     return room, cells or []
+
+
+TAKES_HOLES = frozenset(("wood", "painted_wood", "hardwood", "softwood", "plywood", "pine", "oak", "cedar", "redwood",
+                         "bamboo", "mdf", "particleboard", "hardboard", "melamine", "laminate", "drywall", "plaster",
+                         "cork", "wicker", "cardboard"))
+
+
+def hole_harm(rec):
+    """What a nail or a drill bit does to a thing it is driven into: None for a wall, a wooden or painted panel (also
+    one of no stated material) and a workpiece (clamped, or part of a kit); "shattered" for glass, clamped or not (a
+    window, a mirror, a screen); "punctured" for anything else (an appliance, electronics, metal, plastic, ceramic)."""
+    category, material = rec.get("category"), str(rec.get("material") or "wood")
+    if category in ("wall", "wall_surface") or rec.get("wall_material"):
+        return None
+    if material.startswith("glass") or category in ("window", "mirror", "tv", "monitor"):
+        return "shattered"
+    if rec.get("clamped") or rec.get("assembly"):
+        return None
+    sound = (material in TAKES_HOLES or rec.get("paintable")) and not rec.get("electronic") and category != "appliance"
+    return None if sound else "punctured"
 
 
 def center_xy(cells):
@@ -748,6 +777,13 @@ def drain_battery(w, tool_id, fraction):
         m["battery_level"] = rnd(max(0.0, float(m.get("battery_level", 1.0)) - fraction))
 
 
+def require_plugged(w, tool_id):
+    """A corded tool runs only plugged into a live outlet."""
+    rec = w.ent(tool_id)
+    if rec.get("plug_required"):
+        require(rec.get("plugged_in") and physics.is_powered(w, tool_id), "Plug the tool in first", "resource")
+
+
 def power_tool_gate(ctx, tool_id, work_cell=None):
     """Rules every powered tool use passes (T-134f308427df77):
 
@@ -764,9 +800,7 @@ def power_tool_gate(ctx, tool_id, work_cell=None):
     require(approved or adults_present(w), "Power tools need an adult present or explicit approval (ask for permission:use:{})".format(tool_id), "safety")
     if (rec.get("slots") or {}).get("battery") is not None or rec.get("battery_powered"):
         require(battery_charge(w, tool_id) > 0.03, "The tool's battery is missing or flat; install a charged pack", "resource")
-    if rec.get("plug_required"):
-        from ...kernel import physics
-        require(rec.get("plugged_in") and physics.is_powered(w, tool_id), "Plug the tool in first", "resource")
+    require_plugged(w, tool_id)
     if float(rec.get("wetness", 0.0)) > 0.2:
         w.stat("electrical_hazard")
         log(w, "wet_power_tool", tool=tool_id)
@@ -904,11 +938,6 @@ def is_vent(rec):
 
 def is_crib(rec):
     return bool(rec) and (rec.get("type") == "crib" or "crib" in (rec.get("is_a") or []) or rec.get("category") == "crib")
-
-
-def hot_bulb(rec):
-    bulb = str(rec.get("bulb_type", "") or "")
-    return rec.get("category") == "light" and rec.get("on") and any(k in bulb for k in ("incandescent", "halogen"))
 
 
 def is_fan(rec):

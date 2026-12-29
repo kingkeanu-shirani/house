@@ -1099,8 +1099,15 @@ class CrushCollapseTearTests(PhysCase):
         w.set_scalar("time_s", 700.0)
         fired = impact.PROCESS_HANDLERS["creep"](w, "shelf", {"slot": ["shelf", 2]})
         self.assertEqual([r["kind"] for r in fired][-1], "phys.collapse")
-        self.assertEqual(s["entities"]["shelf"]["collapsed_shelves"], [2])
-        self.assertEqual((s["entities"]["books"]["location"], s["entities"]["books"]["shelf"]), ("shelf", 1))
+        self.assertEqual(s["entities"]["shelf"]["collapsed_shelves"], [0, 1, 2])       # each is as weak as the first
+        self.assertEqual(s["entities"]["books"]["location"], "room")
+        strong = house()
+        put(strong, "shelf", "bookshelf", "room", pos=[2, 0], _phys_staged=True, phys_creep_s=700.0)
+        put(strong, "books", "book", "shelf", relation="in", shelf=2, mass_kg=27.0)
+        with mock.patch.object(support, "rating", lambda state, sid, slot: 25.0 if slot == ("shelf", 2) else 30.0):
+            impact.creep_fire(self.world(strong), "shelf", {"slot": ["shelf", 2]})
+        self.assertEqual(strong["entities"]["shelf"]["collapsed_shelves"], [2])          # a stronger one holds the load
+        self.assertEqual((strong["entities"]["books"]["location"], strong["entities"]["books"]["shelf"]), ("shelf", 1))
         unloaded = house()
         put(unloaded, "shelf", "bookshelf", "room", pos=[2, 0], _phys_staged=True, phys_creep_s=700.0)
         put(unloaded, "books", "book", "shelf", relation="in", shelf=2, mass_kg=20.0)    # unloaded in time
@@ -1350,8 +1357,8 @@ class TipKnockSetdownTests(PhysCase):
         self.assertIsNone(egg_on_stone("fast", wrapped={"coverage": 1.0, "padding_mm": 3.0})["outcome"])
 
     def test_setdown_drops_at_the_effective_speed(self):
-        """TIER1_INTEGRATION 1.7: the set-down drop consumes body.effective_speed (quiet: fast becomes normal; limp
-        or weak legs: careful), with the robot's speed mode when no speed is given."""
+        """TIER1_INTEGRATION 1.7: the set-down drop consumes body.handling_speed (quiet mode, limp or weak legs:
+        careful), with the robot's speed mode when no speed is given."""
         def egg_on_stone(speed=None, **robot):
             s = house()
             s["robot"].update(robot)
@@ -1359,8 +1366,8 @@ class TipKnockSetdownTests(PhysCase):
             put(s, "egg", "book", "counter", relation="on", material="eggshell", size_m=[0.045, 0.045, 0.06])
             return impact.setdown(self.world(s), "egg", speed=speed)
         self.assertEqual(egg_on_stone(speed_mode="fast")["outcome"], "broke")             # the robot's own mode
-        self.assertEqual(egg_on_stone(speed_mode="fast", quiet=True), {"h_eff_m": 0.02, "outcome": None})
-        self.assertEqual(egg_on_stone("fast", quiet=True), {"h_eff_m": 0.02, "outcome": None})
+        self.assertEqual(egg_on_stone(speed_mode="fast", quiet=True), {"h_eff_m": 0.0, "outcome": None})
+        self.assertEqual(egg_on_stone("fast", quiet=True), {"h_eff_m": 0.0, "outcome": None})
         self.assertEqual(egg_on_stone("fast", legs_health=0.5), {"h_eff_m": 0.0, "outcome": None})   # limp: careful
         self.assertEqual(impact.effective_speed(house(), "sideways"), "sideways")          # unknown: as asked
 

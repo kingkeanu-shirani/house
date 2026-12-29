@@ -86,7 +86,8 @@ def _needle(ctx, needle=None):
                                  "knot": {"type": "bool", "default": True}, "doubled": {"type": "bool", "default": False},
                                  "threader": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 20.0), energy=0.003, category="physical",
-        doc="Thread the held needle from a thread spool (length_cm working length, knot the end, doubled for strength). "
+        doc="Thread the held needle from a thread spool (length_cm working length, knot the end, doubled for "
+            "strength); what is left of an earlier thread comes out. "
             "Aiming a thread at a needle's eye needs about 0.5 mm of positioning: hold a needle threader in the other "
             "hand (it opens the target to a few mm) unless the hand is that precise. A frayed thread end will not pass a "
             "fine needle's eye - trim it (trim_thread on the spool) or use the threader.")
@@ -95,14 +96,14 @@ def thread_needle(ctx):
     needle = ctx.args["target"]
     require(ctx.holding(needle) and w.ent(needle).get("needle"), "Hold the needle first", "capability")
     nrec = w.ent(needle)
-    require(not nrec.get("threaded"), "The needle is already threaded")
     spool = ctx.args["thread"]
     srec = ctx.obj(spool, touch=True)
     require(srec.get("thread_spool"), "That is not a spool of thread", "argument")
-    require(float(srec.get("length_m", 50.0)) * 100.0 >= ctx.args["length_cm"], "Not enough thread left", "resource")
-    threader = ctx.args.get("threader") or _held_tool(ctx, "tool_kind", "needle_threader")
-    if threader:
-        require(ctx.holding(threader), "Hold the threader", "capability")
+    taken_m = float(ctx.args["length_cm"]) * (2 if ctx.args["doubled"] else 1) / 100.0
+    require(float(srec.get("length_m", 50.0)) >= taken_m, "Not enough thread left", "resource")
+    named = ctx.args.get("threader")
+    threader = _held_tool(ctx, "tool_kind", "needle_threader", named)
+    require(threader or not named, "Hold a needle threader", "capability")
     fine = float(nrec.get("eye_mm", 1.0)) < 1.0
     if srec.get("frayed") and fine and not threader:
         raise ActionError("The frayed thread end will not pass the fine needle's eye; trim a fresh angled end or use a threader")
@@ -111,7 +112,7 @@ def thread_needle(ctx):
     m["threaded"] = {"color": srec.get("color"), "length_cm": float(ctx.args["length_cm"]), "knot": bool(ctx.args["knot"]),
                      "doubled": bool(ctx.args["doubled"]), "spool": spool}
     sm = w.mut(spool)
-    sm["length_m"] = round(float(sm.get("length_m", 50.0)) - ctx.args["length_cm"] * (2 if ctx.args["doubled"] else 1) / 100.0, 3)
+    sm["length_m"] = round(float(sm.get("length_m", 50.0)) - taken_m, 3)
     ctx.data["seconds"] = 25.0 if (srec.get("frayed") and threader) else (15.0 if threader else 20.0)
     return "Threaded {} with {} thread ({} cm{})".format(needle, srec.get("color"), int(ctx.args["length_cm"]), ", knotted" if ctx.args["knot"] else "")
 
@@ -143,7 +144,7 @@ def sew_button(ctx):
     require(slot in buttons, "No button slot named {}".format(slot) if ctx.realistic else
             "No button slot named {}; slots: {}".format(slot, ", ".join(sorted(buttons))), "argument")   # realistic: inspect lists them
     info = buttons[slot]
-    require(info.get("state") in ("missing", "loose"), "That button is already secure")
+    require(info.get("state") in ("missing", "loose", "sewn_badly"), "That button is already secure")
     needle = _needle(ctx, ctx.args.get("needle"))
     threaded = w.ent(needle).get("threaded")
     require(threaded, "Thread the needle first")
@@ -250,6 +251,10 @@ def repair_seam(ctx):
     return "Closed the {} seam on {}{}".format(name, target, "" if holds else " - too little overlap, it will reopen")
 
 
+def _cuts_thread(rec):
+    return "cut_thread" in (rec.get("affordances") or []) or rec.get("tool_kind") in ("snips", "scissors")
+
+
 @action("trim_thread", params={"target": "entity", "thread": "?str", "method": {"type": "str", "default": "snip", "choices": ["snip", "pull", "secure"]},
                                "tool": "?entity"},
         duration=8.0, energy=0.002, category="physical",
@@ -263,8 +268,9 @@ def trim_thread(ctx):
     method = ctx.args["method"]
     tool = ctx.args.get("tool")
     if method == "snip":
-        tool = tool or next((h for h in M.held_known(ctx) if "cut_thread" in (w.ent(h).get("affordances") or [])), None)
-        require(tool and ctx.holding(tool), "Hold thread snips or small scissors", "capability")
+        candidates = [tool] if tool else M.held_known(ctx)
+        tool = next((h for h in candidates if ctx.holding(h) and _cuts_thread(w.ent(h))), None)
+        require(tool, "Hold thread snips or small scissors", "capability")
     if rec.get("thread_spool"):
         require(method == "snip", "Snip the end to get a fresh one")
         w.mut(target)["frayed"] = False

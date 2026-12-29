@@ -24,6 +24,7 @@ except ImportError:
     HAVE_MUJOCO = False
 
 ITEM, SRC, DST, ROOM = "dinner_plate_4", "counter_2", "table_1", "kitchen_1"
+GOAL = "manipulation.results.set_down.ok"       # upright, its whole base on the table
 _BUILT = []
 
 
@@ -64,8 +65,9 @@ class AddonWithoutEngineTests(unittest.TestCase):
         for key in ("success", "failure", "side_effects", "budget", "risk_level"):
             self.assertEqual(spec.get(key), authored.get(key), key)
         self.assertEqual(plate()["bindings"]["item"], ITEM)
-        self.assertEqual(plate()["task"]["success"][0], {"path": "entities.{}.location".format(ITEM), "op": "eq",
-                                                         "value": DST})
+        self.assertEqual(plate()["task"]["success"][0], {"path": GOAL, "op": "is_true", "value": True})
+        goal = fresh().world.s["manipulation"]["goals"]["set_down"]["items"][ITEM]
+        self.assertEqual((goal["location"], goal["relation"], goal["lies_as"][0]), (DST, "on", "upright"))
 
     def test_symbolic_baseline(self):
         ref = trial.symbolic(plate(), "reference")
@@ -165,7 +167,7 @@ class AddonWithoutEngineTests(unittest.TestCase):
         env.outcome_provider = provider
         exc = capture_run(env, b["plans"]["reference"], b["bindings"])[2]
         self.assertIsInstance(exc, bridge.Unmapped)
-        self.assertTrue(env.evaluate()["success"])           # what judging it anyway would say
+        self.assertEqual(env.world.s["entities"][ITEM]["location"], DST)     # what judging it anyway would see
         self.assertEqual(trial.verdict(env, exc), ({"success": False, "failures": ["no_verdict:Unmapped"]}, []))
 
     def test_disagreement_reads_the_spot(self):
@@ -181,16 +183,17 @@ class AddonWithoutEngineTests(unittest.TestCase):
         ev, unmet, plate_ = judged({})
         self.assertTrue(ev["success"])
         ev, unmet, plate_ = judged({"pick_up": {"status": "slip"}})
-        self.assertEqual((ev["success"], unmet, plate_["location"]), (False, ["entities.{}.location".format(ITEM)], SRC))
+        self.assertEqual((ev["success"], unmet, plate_["location"]), (False, [GOAL], SRC))
         ev, unmet, plate_ = judged({"place": {"status": "drop", "height_m": 0.75}})
         self.assertFalse(ev["success"])
         self.assertIn("broke:" + ITEM, ev["failures"])
         self.assertEqual(plate_["location"], ROOM)
         ev, unmet, plate_ = judged({"place": {"status": "success", "hit": ["napkin_holder_1"]}})
         self.assertEqual(ev["failures"], ["collisions"])
-        # HOUSE's impact rule: this ceramic plate landing on the wooden table from 0.5 m neither breaks nor chips
+        # HOUSE's impact rule: this ceramic plate landing on the wooden table from 0.5 m neither breaks nor chips; the
+        # house ledger still charges the drop
         ev, unmet, plate_ = judged({"place": {"status": "success", "height_m": 0.5}})
-        self.assertTrue(ev["success"])
+        self.assertEqual((unmet, ev["failures"]), ([], ["house.damaged:{}.fell".format(ITEM)]))
 
     def test_classes(self):
         def log(**outs):
@@ -206,6 +209,8 @@ class AddonWithoutEngineTests(unittest.TestCase):
                          "tilted_on_destination")
         self.assertEqual(trial.classify(log(place={"status": "success"}), upright, None), "placed")
         self.assertEqual(trial.classify(log(place={"status": "success"}), upright, "HOUSE has ..."), "disagree")
+        rolled_back = [dict(e, undone=True) for e in log(place={"status": "success"})]
+        self.assertEqual(trial.classify(rolled_back, upright, None), "not_placed")
         self.assertEqual(trial.classify([{"verb": "place", "label": PHYSICAL, "unmapped": "x"}], upright, None),
                          "unmapped")
 
@@ -357,6 +362,10 @@ class AddonWithoutEngineTests(unittest.TestCase):
         self.assertEqual(scored["D1_fail_pct.of_which_table"], (20.0, False))
         self.assertEqual(scored["unique_removals_pct.S4"], (20.0, False))
         self.assertEqual(scored["squirts_over_5cm_after_a_slipped_first_grasp_pct"], (50.0, False))
+        none = trial.summarize_round3([rec("f", False, s3=None)])[trial.PLANS[1]]
+        scored = {k: (v, trial.word(ok)) for plan, k, v, rng, ok in trial.score3({trial.PLANS[1]: none})}
+        self.assertEqual(scored.pop("house_pass_pct_of_720"), (0.0, "MISSED"))
+        self.assertEqual(set(scored.values()), {(None, "NOT TESTED")})      # no HOUSE pass to take a share of
         text = trial.render_round3(trial.summarize_round3(records))
         self.assertLess(text.index("HOUSE check passed 5/6"), text.index("strict3 (HOUSE and D1 and S3 and S4) 2/6"))
 

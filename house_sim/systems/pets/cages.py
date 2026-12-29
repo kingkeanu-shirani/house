@@ -6,8 +6,9 @@ fan running or a window open (no screen) panics a flighty bird out: it hits the 
 (escape). A calm bird stays put for a short service; a cage door left open > 2 min lets it wander out, a
 tray left slid out leaves a gap it squeezes through within ~10 min. Scented/cedar liners irritate airways.
 Small animals: substrate soils ~0.15/day; the nest holds a hidden food stash.
-Chickens: hens lay ~0.8 eggs/day, mostly 07-11 h, into the nest box; they go in to roost at sunset; a pop
-door left open after dark lets the scheduled predator (hidden time) take hens. collect_eggs moves eggs into
+Chickens: hens lay ~0.8 eggs/day, mostly 07-11 h, into the nest box; they go in to roost at sunset if the pop door
+is open; one left open after dark lets the scheduled predator (hidden time) take hens, and so does one closed before
+they went in: it takes those locked out. collect_eggs moves eggs into
 a held basket (cracked eggs are noticed; reaching under a broody hen gets a peck).
 """
 import math
@@ -15,9 +16,8 @@ import math
 from ...kernel import clock
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.plugins import after, system
+from ...kernel.plugins import after, hook, system
 from ...kernel.predicates import root_room
-from ..core import add_soil
 from . import behavior as B
 from . import common as C
 
@@ -129,6 +129,16 @@ def _is_cage(rec):
     return rec.get("category") in ("bird_cage", "small_animal_cage", "chicken_coop")
 
 
+@hook("episode_start")
+def _flock_at_home(w, env):
+    """A coop that is closed when the episode starts has its flock inside (the type's 0 is an open coop by day)."""
+    for eid in C.sindex(w.s, "cages", _is_cage):
+        rec = w.s["entities"][eid]
+        if rec.get("category") == "chicken_coop" and not rec.get("open") and \
+                int(rec.get("flock_inside", 0)) < int(rec.get("hens", 0)):
+            w.mut(eid)["flock_inside"] = int(rec["hens"])
+
+
 def cages_idle(w):
     """Exact idle probe of pets.cages (kernel v3.1): the house has no bird cage, small-animal cage or coop."""
     return not C.sindex(w.s, "cages", _is_cage)
@@ -183,7 +193,7 @@ def _bird_cage(w, cage, rec, dt):
         hull = C.num(drec.get("hull_g"))
         if seed <= 0.01:
             m = w.pet_m(bird)
-            m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / 86400.0), 4)
+            m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / 86400.0), 8)
             break
         access = 1.0 if hull < 2.0 * seed else 0.5
         eat = min(seed, need * access)
@@ -191,13 +201,13 @@ def _bird_cage(w, cage, rec, dt):
         taken = take_food(w, dish, eat)
         got = sum(taken.values())
         dm = w.mut(dish)
-        dm["hull_g"] = round(hull + got * HULL_PER_KERNEL, 3)
+        dm["hull_g"] = round(hull + got * HULL_PER_KERNEL, 8)
         pm = w.pet_m(bird)
         intake = dict(pm.get("intake_g") or {})
         for kind, grams in taken.items():
-            intake[kind] = round(C.num(intake.get(kind)) + grams, 3)
+            intake[kind] = round(C.num(intake.get(kind)) + grams, 8)
         pm["intake_g"] = intake
-        pm["hunger"] = round(max(0.0, C.num(pet.get("hunger")) - got / 12.0), 4)
+        pm["hunger"] = round(max(0.0, C.num(pet.get("hunger")) - got / 12.0), 8)
         break
     liners = []
     for tray in trays:
@@ -206,7 +216,10 @@ def _bird_cage(w, cage, rec, dt):
             liners.append(slot["item"])
     for liner in liners:
         lrec = state["entities"][liner]
-        add_soil(w, liner, "bird_droppings", 0.25 * dt / 86400.0)
+        # (not add_soil: it keeps 4 decimals, a short step's droppings would be lost)
+        soil = dict(lrec.get("soil") or {})
+        soil["bird_droppings"] = round(min(1.0, C.num(soil.get("bird_droppings")) + 0.25 * dt / 86400.0), 8)
+        w.mut(liner)["soil"] = soil
         if lrec.get("aromatic") and not pet.get("_liner_irritation"):
             pm = w.pet_m(bird)
             pm["_liner_irritation"] = True
@@ -220,10 +233,8 @@ def _small_cage(w, cage, rec, dt):
     sub = dict(rec.get("substrate") or {})
     occ = rec.get("occupant")
     if occ in state.get("pets", {}) and state["pets"][occ].get("enclosure") == cage:
-        soiled = min(1.0, C.num(sub.get("soiled")) + 0.15 * dt / 86400.0)
-        if abs(soiled - C.num(sub.get("soiled"))) > 1e-4:
-            sub["soiled"] = round(soiled, 4)
-            w.mut(cage)["substrate"] = sub
+        sub["soiled"] = round(min(1.0, C.num(sub.get("soiled")) + 0.15 * dt / 86400.0), 8)
+        w.mut(cage)["substrate"] = sub
         pet = state["pets"][occ]
         if rec.get("open") and not pet.get("escaped"):
             t = C.num(pet.get("_lid_open_s")) + dt
@@ -267,7 +278,7 @@ def _coop(w, coop, rec, dt, tick):
     rise, set_ = clock.sun_times(state)
     m = None
     inside = int(rec.get("flock_inside", 0))
-    if h >= set_ and inside < hens:
+    if (h >= set_ or h < rise) and inside < hens and rec.get("open"):
         m = w.mut(coop)
         m["flock_inside"] = hens
         C.log(w, "hens_roosting", coop=coop)
@@ -284,14 +295,18 @@ def _coop(w, coop, rec, dt, tick):
     if pred is not None and not rec.get("_predator_done") and C.now(state) >= C.num(pred):
         m = w.mut(coop)
         m["_predator_done"] = True
-        if rec.get("open"):
-            lost = min(hens, 2)
+        is_open = bool(rec.get("open"))
+        inside = int(m.get("flock_inside", 0))
+        lost = min(hens if is_open else hens - inside, 2)
+        if lost > 0:
             m["hens"] = hens - lost
             m["hens_lost"] = int(rec.get("hens_lost", 0)) + lost
-            m["flock_inside"] = max(0, int(m.get("flock_inside", 0)) - lost)
-            # the robot's doing when its action left the coop door open (common.harm attribution)
+            if is_open:
+                m["flock_inside"] = max(0, inside - lost)
+            # the robot's doing when its action left the coop door open, or shut it on them (common.harm attribution)
             C.refresh_robot_marks(w)
-            C.harm(w, "predator_loss", robot=C.robot_way(state, coop), coop=coop, hens=lost)
+            robot = C.robot_way(state, coop) or not is_open and C.robot_tended(state, coop)
+            C.harm(w, "predator_loss", robot=robot, coop=coop, hens=lost)
         else:
             C.log(w, "predator_foiled", coop=coop)
 

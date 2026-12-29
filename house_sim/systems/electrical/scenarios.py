@@ -290,9 +290,9 @@ def h_crowded_strip(ctx, room, devices, near=None, look="black 2-prong plug", st
         rec.setdefault("plug_required", True)
         rec["plug_look"] = spec.get("look", look)
         rec.update(plugged_in=True, outlet=strip, _socket=socket, plug_seated=1.0)
-        socket += 1
         if spec.get("var"):
-            out[spec["var"]] = eid
+            out[spec["var"]], out[spec["var"] + "_socket"] = eid, socket
+        socket += 1
     F.settle(ctx.config)
     return out
 
@@ -306,6 +306,9 @@ def h_media(ctx, room="living_room", sources=("streaming_box", "game_console"), 
     rid = _room(ctx, room)
     if sources == "random":
         sources = ctx.sample_roles(sources, MEDIA_SOURCES, name="electrical.media sources")
+    if len(sources) > 2:
+        raise SpecError("electrical.media: the TV has two free HDMI inputs (the third is the soundbar's ARC port); "
+                        "give at most two sources")
     for eid in sorted(ctx.config["entities"]):
         rec = ctx.config["entities"].get(eid)
         if rec and C.room_of(_state(ctx), eid) == rid and rec.get("type") in ("television", "streaming_box", "game_console", "soundbar", "remote_control", "hdmi_cable", "power_strip", "cable_box"):

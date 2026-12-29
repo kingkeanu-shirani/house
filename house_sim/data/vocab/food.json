@@ -1,6 +1,7 @@
 {
  "about": "food's report words (adoption request food 1): spoilage, damage and allergen findings and ripeness, with the record fields that show them (appearance carries mold, slime and insects).",
  "issues": {
+  "expiring_soon": {"class": "supply", "synonyms": ["expires_soon", "expire_soon", "about_to_expire", "nearly_expired", "almost_expired", "near_expiry", "nearing_expiration", "use_soon"], "evidence": [{"field": "date_label"}, {"field": "food_label"}]},
   "freezer_burn": {"class": "supply", "synonyms": ["freezer_burned", "freezer_burnt"], "evidence": [{"field": "appearance"}]},
   "bruised": {"class": "condition", "synonyms": ["bruise", "bruises", "bruising"], "evidence": [{"field": "appearance"}, {"field": "damage"}]},
   "bulging": {"class": "safety", "synonyms": ["bulging_can", "swollen_can", "domed_lid"], "evidence": [{"field": "appearance"}]},

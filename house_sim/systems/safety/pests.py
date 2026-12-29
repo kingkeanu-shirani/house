@@ -8,13 +8,13 @@ Actions:
   check_trap   target=<trap> [reset]: see and log catches; reset re-arms (gloves to handle a dead catch)
   relocate_pest target=<spider/insect> (hold a bug catcher: capture) ... then destination=<outdoor room> while there: release
 Rules with consequences:
-  * lethal traps/bait stations a pet or child can reach get sprung by them (pet injury after ~30 min in the room; the
-    toddler explorer handles them) -> injury
+  * lethal traps/bait stations a pet or child can reach get sprung by them (after ~30 min in the room with a loose pet
+    that reaches as high as the trap, not a caged one or a fish; the toddler explorer handles them) -> injury
   * handling a venomous spider -> safety violation; disturbing a nest -> stings to everyone in the room
   * mice: armed traps on the floor along walls in the activity room catch ~0.35 per trap per night (22:00-05:00);
     live catches must be released far from the house within a day
-  * ant trails stay active while the pheromone (> 0.3) and a food source remain; wiping the trail with soapy water or
-    vinegar (cleaning's wipe on the trail's surface) removes the pheromone
+  * ant trails stay active while the pheromone (> 0.3) and a food source remain: without food the pheromone fades (half
+    in 2 days); wiping the trail with soapy water or vinegar (cleaning's wipe on the trail's surface) removes it
   * fruit flies breed on overripe produce; vinegar traps catch ~10 %/h
   * outdoor containers holding water for 4+ days breed mosquito larvae (_mosquito_larvae)
 """
@@ -55,8 +55,6 @@ def set_trap(ctx):
     require(ctx.holding(eid), "Hold the trap first")
     rec = w.ent(eid)
     require(is_trap(rec), "That is not a trap", "argument")
-    if rec.get("hazards") and "pinch" in rec.get("hazards", []):
-        pass
     release_from_hands(w, eid)
     dest = place_item(ctx, eid, ctx.args.get("destination"), None, None, ctx.args.get("cell"), ctx.args.get("shelf"))
     m = w.mut(eid)
@@ -297,9 +295,9 @@ def pest_system(w, dt, tick):
     state = C.bind_world(w).s
     pests = C.sindex(state, "pests", _is_pest)
     traps = C.sindex(state, "traps", _is_trap)
+    _standing_water(w, C.now(state))
     if not pests and not traps:
         return
-    _standing_water(w, C.now(state), dt)
     rng = tick.rng("safety.pests")
     night = _night(state)
     now = C.now(state)
@@ -340,7 +338,9 @@ def pest_system(w, dt, tick):
             else:
                 target_count = 0
             new = int(round(count + (target_count - count) * min(1.0, dt / 1800.0)))
-            new_pher = pher * (0.5 ** (dt / 172800.0)) if new < 10 else min(1.0, pher + 0.0)
+            if new == count != target_count:
+                new += 1 if target_count > count else -1        # the last few come and go too
+            new_pher = pher if food and new >= 10 else pher * (0.5 ** (dt / 172800.0))
             if new != count or abs(new_pher - pher) > 1e-4:
                 m = w.mut(pid)
                 m["count"] = new
@@ -349,16 +349,17 @@ def pest_system(w, dt, tick):
                     sighting(w, pid, "ants_appeared", "a trail of ants", 0.3)
         elif rec.get("type") == "fruit_fly_swarm":
             count = int(rec.get("count", 0))
-            catch = 0
-            for tid in traps:
-                trec = state["entities"][tid]
-                if trec.get("armed") and trec.get("target_pest") == "fruit_fly" and C.root_room(state, tid) == rid:
-                    catch += int(count * 0.1 * dt / 3600.0 + 0.5) if count > 0 else 0
-            ripe = any(float(state["entities"][e].get("freshness", 1.0)) < 0.4 and C.root_room(state, e) == rid
-                       for e in C.sindex(state, "foods", C.is_food))
-            new = max(0, count - catch + (int(count * 0.05 * dt / 3600.0 + 0.5) if ripe else 0))
-            if new != count:
-                w.mut(pid)["count"] = new
+            set_here = [t for t in traps if state["entities"][t].get("armed") and C.root_room(state, t) == rid
+                        and state["entities"][t].get("target_pest") == "fruit_fly"]
+            per_hour = -0.1 * len(set_here)
+            if any(float(state["entities"][e].get("freshness", 1.0)) < 0.4 and C.root_room(state, e) == rid
+                   for e in C.sindex(state, "foods", C.is_food)):
+                per_hour += 0.05
+            if count > 0 and per_hour:
+                due = float(rec.get("_due", 0.0)) + count * per_hour * dt / 3600.0      # carries the fraction of a fly
+                m = w.mut(pid)
+                m["count"] = max(0, count + int(due))
+                m["_due"] = round(due - int(due), 4)
     for tid in traps:
         trec = state["entities"][tid]
         if trec.get("armed") and trec.get("lethal"):
@@ -369,8 +370,8 @@ def pest_system(w, dt, tick):
         if not trec.get("armed") or not trec.get("lethal") or trec.get("_pet_sprung"):
             continue
         rid = C.root_room(state, tid)
-        pets_here = [p for p in C.pets_in(state, rid)]
-        if not pets_here or not CH.pet_can_reach(state, tid):
+        pets_here = [p for p in C.pets_in(state, rid) if CH.pet_can_reach(state, tid, [p])]
+        if not pets_here:
             continue
         exposure = float(trec.get("_pet_exposure_s", 0.0)) + dt
         tm = w.mut(tid)
@@ -381,13 +382,9 @@ def pest_system(w, dt, tick):
             C.harm(w, "pet_hurt_by_trap" if not trec.get("toxic_bait") else "pet_ate_bait", stat="injury", trap=tid, pet=pets_here[0])
 
 
-def _standing_water(w, now, dt=0.0):
-    """Outdoor containers holding water breed mosquito larvae after 4 days (checked about once an hour)."""
+def _standing_water(w, now):
+    """Outdoor containers holding water breed mosquito larvae after 4 days."""
     state = w.s
-    last = C.ledger_r(state).get("standing_check_s")
-    if last is not None and now - float(last) < 3600.0:
-        return
-    C.ledger(w)["standing_check_s"] = now
     for eid in C.sindex(state, "water_holders", _holds_water):
         rec = state["entities"][eid]
         if not rec.get("liquid_container") or rec.get("liquid") != "water" or float(rec.get("liquid_l", 0.0) or 0.0) < 0.05:

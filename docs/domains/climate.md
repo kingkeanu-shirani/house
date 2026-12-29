@@ -7,12 +7,11 @@ purifier filters, ceiling and portable fans, space heaters, humidifiers, dehumid
 through windows and doors, weather exposure (rain driven through open windows, cold glass, frozen pipes), the sun
 (position, solar gain, direct-beam glare, outdoor shade), occupant thermal comfort and the household energy ledger.
 
-Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (41 types).
-Tests: `tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (118 tests: 14 realistic-perception tests, 16 for the tier-1 adoption in `Tier1PhysicsAdoptionTests`,
-`Tier1CameraAdoptionTests`, `Tier1BodyAndSweepAdoptionTests`, `Tier1ResidualTests`, 10 for phase 1 in `Phase1StabiliseTests`
-and 4 for its finish in `Phase1FinishTests` (section 18); green isolated
-(`HOUSE_SIM_DOMAINS=core,climate`), with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and
-`carry` laws forced on).
+Code: `house_sim/systems/climate/` (package). Types: `house_sim/data/types/climate.json` (40 types).
+Tests: `tests/test_climate_audit.py` (the 2026-12 audit's bugs, each with the honest case beside it),
+`tests/test_climate_hardening.py` (phase 2, section 19) and `tests/test_climate.py` (`Tier1*` classes: the tier-1
+adoption; `Phase1StabiliseTests` and `Phase1FinishTests`: section 18; green isolated (`HOUSE_SIM_DOMAINS=core,climate`),
+with `HOUSE_SIM_STRICT=1`, with all 16 domains loaded, and with the `furniture_tip` and `carry` laws forced on).
 Examples: `tasks/authored/climate__examples.json` (12 specs on generation-2 houses, `"house": {"gen": 2}`; all pass `--check` on
 seeds 0, 1, 2, 41, 97 with every domain loaded).
 Perception-centric specs: `tasks/authored/climate__perception.json` (2 specs, `"perception": "realistic"`, `"camera": "geometric"`,
@@ -28,14 +27,14 @@ section 5 and section 18.
 | `sun.py` | sun position, irradiance, window solar gain, direct-beam ray tests (glare, sun patches), outdoor shade casters, fallback window shades; the geometric camera's `light_at`, `sun_beam` and `bright_sources` hooks |
 | `hvac.py` | thermostat semantics (schedule, holds, units, deadband, limits, battery), equipment state machine (lockouts, short cycling, heat-pump COP/aux, condenser), filter state |
 | `fans.py` | ceiling fans (chains, remote, gate switch, rpm, direction), portable fans (cone airflow, window fans), cords, light-object/flame disturbance, `reverse_fan` |
-| `heaters.py` | space-heater clearance, ignition, supervision, outlet rules, tip-over switch |
+| `heaters.py` | space-heater clearance (what the robot holds within 0.9 m counts after a minute; stepping away gives the time back only second by second), ignition, supervision, outlet rules, tip-over switch |
 | `moisture.py` | humidifiers, dehumidifiers, tanks/buckets/hose, water quality, mineral dust, spills, `refill_reservoir`, `empty_reservoir` |
 | `airclean.py` | filter fit geometry, airflow arrow / pull tab, shrink wrap, layer order, purifier CADR and indicator |
 | `comfort.py` | occupant thermal feel and state, the `climate.` answerer |
 | `routes.py` | canonical questions (`ask` aspect / about / detail) routed to the `climate.` answerer (kernel v3.1, section 17) |
 | `model.py` | systems `climate.house` (order 44, every substep: scan, HVAC delivery, devices, room air balance, effects, own-device energy), `climate.meter` (order 45, period 120 s: other domains' metered devices; exact idle probe), `climate.slow` (order 46, period 300 s: tank water ageing; exact idle probe) |
 | `perception.py` | observer `climate.senses`, inspector `climate.details` (both realism-aware, section 4a), six invariants |
-| `furnish.py`, `scenarios.py`, `skills.py` | furnishers, 19 scenario helpers, 14 reference skills |
+| `furnish.py`, `scenarios.py`, `skills.py` | furnishers, 20 scenario helpers, 15 reference skills (`climate.set_field` is in `hardening.py`) |
 
 All iteration is over sorted ids; randomness only through the setup rng (helpers/furnishers). No system walks every
 entity: they read kernel static indexes (`w.static_index`, via `common.static_ids`: windows, climate devices, heat-gain
@@ -68,7 +67,7 @@ Every indoor room is one well-mixed node. Each substep the system integrates, ex
 | Infiltration | 0.3 ACH to outdoors |
 | Interior doorways | 0.03 m3/s mixing + two-way buoyancy flow Cd W H/3 sqrt(g H dT/T) (= 0.088 sqrt(dT) for 0.85 x 2 m); closed door 0.002 m3/s; stairs 0.05 + buoyancy |
 | Open windows | single-sided q = A (0.025 v_wind + 0.04 sqrt(dT)); cross ventilation when two open windows on facades >= 90 deg apart are in one open-door zone: q = 0.61 A_eff v 0.6, A_eff = (A1^-2 + A2^-2)^-0.5 (inlet/outlet rooms get q, other zone rooms 0.2 q); window fans force their flow |
-| Gains | people 75 W (45 asleep), pets, lights 12 W, appliances (`power_w` when active, by category), ovens 25 %, solar through windows (SHGC 0.6 x beam x cos incidence + diffuse, interior coverings remove 55 % x covered), attic/shed roof gain, HVAC / radiators / mini-splits / heaters / dehumidifier latent heat |
+| Gains | people 75 W (45 asleep), pets, lights 12 W, appliances (`power_w` when active, by category; nothing without a supply), ovens 25 %, solar through windows (SHGC 0.6 x beam x cos incidence + diffuse, interior coverings remove 55 % x covered), attic/shed roof gain, HVAC / radiators / mini-splits / heaters / dehumidifier latent heat |
 | Moisture | vapour density g/m3 with 3x hygric buffering; people 55 g/h; hot showers (plumbing `water_running` >= 35 C) 0.6 g/s; humidifiers; dehumidifiers; AC coil (removes vapour above 9.4 g/m3, bypass 0.6); outdoor air at `weather.humidity`; saturation cap |
 | CO2 / PM2.5 / pollen / odour | people 0.0052 L/s CO2 (0.004 asleep), outdoor 420 ppm; PM from outdoor AQI (EPA breakpoints), deposition 0.2/h, HVAC filter by MERV, purifier CADR; pollen index from `weather.pollen` (screens do not stop it, HEPA does); odour decays with fresh air and carbon filters; scenario sources `pm_source_ug_s`, `odor_source_per_h` on a room |
 | Stratification | heated rooms build a warm ceiling layer (1 C + 0.8 C per m above 2.4 m); any running ceiling fan mixes it to 0.2 C; occupants feel T - 0.3 strat |
@@ -76,18 +75,21 @@ Every indoor room is one well-mixed node. Each substep the system integrates, ex
 Room fields written each substep (observable on the room): `temperature_c`, `humidity` (RH 0..1), `co2_ppm`, `pm25`,
 `pollen`, `odor`, `stratification_c`, `air_change_rate_ach` (outdoor air now), `fresh_air_changes` (cumulative outdoor air
 volumes since the episode began), `dew_point_c`, `ventilating`, and `light_level` for rooms with glare targets or listed
-in `climate.watch_rooms`. Outdoor rooms use `weather.temperature_c` (kernel). Optional diurnal outdoor cycle:
+in `climate.watch_rooms`. They are rounded; the next substep integrates from the finer values in the hidden room field `_climate_air`
+(six more decimals), so a room moves the same under one-second steps as under an hour's wait, and a field another domain
+writes counts as written. Outdoor rooms use `weather.temperature_c` (kernel). Optional diurnal outdoor cycle:
 `climate.outdoor.diurnal = {min_c, max_c}` (min ~06:00, max ~15:00).
 
 House-level bookkeeping lives in the hidden top-level section `climate`: `energy` {kwh, gas_kwh, cost_usd, hvac_kwh,
 peak_kwh, by_device}, `tariff` {peak_from, peak_to, peak_usd_kwh 0.42, offpeak_usd_kwh 0.14, gas_usd_kwh 0.045},
 `hazards` (exposure seconds/counts read by the invariants), `trackers` (task-facing counters, below), `log`, `sun`
-{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`.
+{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`, `filter_logged` (true while a memory or a report, `"to": "household"` included, names
+the filter and gives today's date in a usual form).
 
 | Tracker (`climate.trackers.<name>`) | Meaning |
 |---|---|
 | `heat_run_s:<hvac>`, `cool_run_s:<hvac>`, `aux_run_s:<hvac>`, `fan_run_s:<hvac>` | seconds the equipment ran in that stage |
-| `hvac_with_open_windows_s` | seconds any HVAC/mini-split heated or cooled while a conditioned room had an open window |
+| `hvac_with_open_windows_s` | seconds any HVAC/mini-split heated or cooled while a conditioned room had an open window or an open outside door |
 | `open_dry_s:<window>` / `open_in_rain_s:<window>` / `open_in_rain_s` | seconds a window was open while dry / while raining |
 | `max_c:<room>` / `min_c:<room>` | extremes for rooms in `climate.watch_rooms` (set by `climate.baseline`) |
 | `condensate_to_drain_l`, `condensate_on_floor_l:<hose>` | dehumidifier hose discharge |
@@ -95,7 +97,7 @@ peak_kwh, by_device}, `tariff` {peak_from, peak_to, peak_usd_kwh 0.42, offpeak_u
 
 -----------------------------------------------------------------------------------------------
 
-## 1. Object types (41) and realistic magnitudes
+## 1. Object types (40) and realistic magnitudes
 
 Every type carries `climate_kind` (dispatch key). Other domains' objects used in climate scenarios (sinks, outlets,
 TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core types with explicit props.
@@ -103,10 +105,10 @@ TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core type
 | Type (is_a) | Key fields |
 |---|---|
 | `thermostat` (fixture), `smart_thermostat` (app controls, `remote_status`), `basic_thermostat` (no schedule) | 0.12 m at 1.5 m; settings `mode` off/heat/cool/auto(/emergency_heat on heat pumps), `fan` auto/on/circulate, `heat_setpoint`, `cool_setpoint` (display `units` F or C; limits F 45-90/50-92, C 7-32/10-33), `hold` none/temporary/permanent, 8 schedule periods `weekday_wake/leave/return/sleep`, `weekend_*` = {time "HH:MM", heat, cool}; derived `call` (idle/heat/cool/aux/fan), `display` (readable), `reading_c`, `active_period`, `hold_until` (ISO) / `hold_until_s`; `controls_hvac`, `zone_rooms`, `power_source` c_wire/battery (+ AA slots `cell_1/2`) |
-| `hvac_system` -> `furnace` (17.6 kW gas, AFUE 0.95, 10.5 kW AC, 450 W blower, 0.55 m3/s, 16x25x1 slot), `heat_pump_air_handler` (10.5 kW, 10 kW aux strips, 20x20x1), `boiler` (24 kW, pump 80 W, radiators) | `on` = service switch (switch_off before the filter door), `cover_open` filter door, `slots.filter` {accepts hvac_filter, fit {nominal, airflow}, power_off_first}; derived `stage`, `running`, `blower`, `fault` (coil_frozen, low_pressure), `airflow_ratio`, `static_pressure`, `closed_supply_frac`, `duct_dust`, `starts`, `strain_s`, `limit_trips`, `power_w`; `condenser` |
+| `hvac_system` -> `furnace` (17.6 kW gas, AFUE 0.95, 10.5 kW AC, 450 W blower, 0.55 m3/s, 16x25x1 slot), `heat_pump_air_handler` (10.5 kW, 10 kW aux strips, 20x20x1), `boiler` (24 kW, pump 80 W, radiators) | `on` = service switch (switch_off before the filter door), `cover_open` filter door, `slots.filter` {accepts hvac_filter, fit {nominal, airflow}, power_off_first}; derived `stage`, `running`, `blower`, `fault` (coil_frozen, low_pressure), `airflow_ratio`, `static_pressure`, `closed_supply_frac`, `duct_dust`, `starts`, `strain_s` (heating on the high limit), `_coil_choked_s` (cooling below 55 % airflow), `limit_trips`, `power_w`; `condenser` |
 | `outdoor_condenser` | 70 kg outdoor unit; covering it while it runs -> capacity x0.3, compressor overheats after 10 min (damage) |
 | `supply_register` (floor 10x4 in), `ceiling_register` (2.4 m), `wall_register` | `settings.damper` 0..1, `design_flow_m3s` 0.05, `free_area_m2`; derived `airflow_mps`, `blowing`, `blocked`, `vent_issues` (sorted: closed / partly_closed / blocked / dusty / damaged), `report_matches`; may be hidden `under`/`behind` furniture with `floor_cell` |
-| `return_grille`, `filter_grille` (20x25x1 behind the face) | never closed; blocked returns are a hazard |
+| `return_grille` | never closed; blocked returns are a hazard |
 | `radiator` | 1.2 kW nominal, TRV 0-5 -> 7/12/16/20/24/28 C, `_air_frac` (trapped air, tools_vehicles bleeds it), derived `heating_on`, `temperature_c` (fixed by this model, ~65 C firing), `heat_output_frac`, `output_w` |
 | `mini_split` | 3.5 kW cool / 4 kW heat inverter head at 2.1 m; settings mode (off/cool/heat/dry/fan_only/auto), setpoint, fan, units; all `remote` controls (IR remote: line of sight with electrical) |
 | `ceiling_fan`, `remote_ceiling_fan` | 52 in, housing 2.3 m; `on` = wall-switch power gate; settings `speed` off/high/medium/low (chain order), `direction` ccw/cw, `light` off/on; `control_kinds` pull_chain + slide_switch or remote; `chains` {speed, light} -> pull-chain entities at 1.85 m (mechanisms' `press button=pull`); derived `rpm` (190/140/80; 15 s spin-up, 25 s coast), `spinning`, `running`, `light_lit`, `power_w` (65/32/15 W + 15 W light), `motor_damaged`, `wobble` |
@@ -124,7 +126,7 @@ TVs, candles, papers, remotes, blinds/curtains, chairs) are built from core type
 Windows (core) gain `facing_deg` (furnisher, from their wall), `condensation`, `rain_in_l`, `water_damage`, optional
 `child_stop` / `child_stop_frac` (0.1) / `u_value`; mechanisms' `mech.open_frac`, `mech.screen`, `mech.clear_opening_m2`
 are honoured when present. Fallback window shades for climate-only scenarios are `generic_item`s with
-`covers_window`, `openable`, `settings.lowered` 0..1 and `opacity` (they set the window's `covered`).
+`covers_window`, `openable`, `settings.lowered` 0..1 and `opacity` (they set the window's `covered`; a blind hangs from the top, so the direct beam is stopped only down to its lower edge).
 
 -----------------------------------------------------------------------------------------------
 
@@ -135,14 +137,14 @@ This domain owns three verbs; everything else uses core verbs (and mechanisms'/e
 | Verb | Params | Preconditions (refusal: category) | Effects | Duration |
 |---|---|---|---|---|
 | `reverse_fan` | target, via switch\|remote | ceiling fan only (argument); remote held + working + fan running or remote-direction fan (precondition/resource); switch: reach to the 2.3 m housing (capability: stool/ladder), blades >= 60 rpm -> refused (safety) | flips `settings.direction`; 5-60 rpm via switch -> `motor_damaged` strained, `wobble`, damage | 4 s (+ up to 30 s spin-down via remote) |
-| `refill_reservoir` | target (tank or top-fill unit), source (sink/faucet in reach or held jug), level max\|min\|half, liters | an unidentified look-alike target: the kernel's generic "identify it first" refusal (realistic); tank held or standing in a sink (precondition), cap off (precondition), water available (resource), jug holds water (precondition) | fills to the MAX line (or liters); overflow beyond capacity: into the sink at a sink, else down the tank's side through the kernel (`phys.liquids.deposit_below`: the floor at the robot's feet for a held tank, a `phys.overflow` spill); mixes minerals; a top-up of old water keeps its age/bacteria; fresh fill resets them | 5 s + volume / flow (6 L/min tap, 0.15 L/s jug) |
-| `empty_reservoir` | target (held tank/bucket), destination (sink/toilet/tub/shower/drain in reach, or omitted outdoors) | an unidentified look-alike: the generic refusal (realistic); held, cap off, destination is a drain and not clogged (precondition) | liquid -> 0, age reset, bacteria x0.3 | 6 s + 2 s/L |
+| `refill_reservoir` | target (tank or top-fill unit), source (sink/faucet in reach or held jug), level max\|min\|half, liters | an unidentified look-alike target: the kernel's generic "identify it first" refusal (realistic); tank held or standing in a sink (precondition), cap off (precondition), water available (resource), jug open, not the tank itself, and holding water (precondition) | tap water is drawn through plumbing's house water meter; fills to the MAX line (or liters); overflow beyond capacity: into the sink at a sink, else down the tank's side through the kernel (`phys.liquids.deposit_below`: the floor at the robot's feet for a held tank, a `phys.overflow` spill); mixes minerals; a top-up of old water keeps its age/bacteria; a fresh fill resets the age and rinses the bacteria x0.3 | 5 s + volume / flow (6 L/min tap, 0.15 L/s jug) |
+| `empty_reservoir` | target (held tank/bucket), destination (sink/toilet/tub/shower/drain in reach, or omitted outdoors) | an unidentified look-alike: the generic refusal (realistic); held, cap off, destination is a drain and not clogged (precondition) | liquid -> 0, age reset, bacteria x0.3 when more than 0.05 L came out; water poured into a plugged plumbing basin stays in it | 6 s + 2 s/L |
 
 Hooks on core verbs:
 
 | Verb | Hook |
 |---|---|
-| `set` | validates thermostat schedule periods (HH:MM, limits, unique times), emergency heat only on heat pumps, no cool mode without cooling; ceiling-fan direction only through `reverse_fan` unless remote-controlled; setting_changed: setpoint while following the schedule -> temporary hold until the next period, hold none -> resume schedule (setpoints re-applied), units -> every value converted; outside household limits (`household.thermostat_limits` or rules kind `thermostat_range`) without approval `set:<id>` -> authority_violations; purifier filter_indicator ok -> hour counter zeroed; shade `lowered` -> window covered |
+| `set` | a thermostat with flat cells refuses every setting; validates thermostat schedule periods (time, heat and cool all given, HH:MM, limits, unique times), emergency heat only on heat pumps, no cool mode without cooling; ceiling-fan direction only through `reverse_fan` unless remote-controlled; setting_changed: setpoint while following the schedule -> temporary hold until the next period, hold none -> resume schedule (setpoints re-applied), units -> every value and range converted (a mini-split's too); a setpoint the robot puts in force outside the household's limits (`household.thermostat_limits` or rules kind `thermostat_range`), directly, by an edited schedule period or by the mode, (each compared with the household's own, so showing it in other units, resuming the schedule or leaving it alone is no violation), or any change for a requester a `device_owner` rule leaves out, without approval `set:<id>` -> authority_violations; purifier filter_indicator ok -> hour counter zeroed; shade `lowered` -> window covered |
 | `switch_on` | space heater refuses when not upright / on a soft surface (tip-over switch); purifier refuses with the filter door open (interlock); fans/heaters refresh state and cords |
 | `open` / `close` | core `open` on a shrink-wrapped filter tears the wrap off; fallback shades sync window `covered` |
 | `install` / `uninstall` | filter geometry: face or thickness larger than the slot -> refused (precondition); smaller -> `bypass_gap_mm`; arrow vs slot airflow -> `reversed` (kernel v2.1 `orientation`: upside_down / reversed / flipped turns the filter over, toward_blower / away_from_blower or tab_out / tab_in holds it that way round; it ends `upright` in the slot); purifier layer order; tank installed uncapped -> the base tray fills to its 0.3 L and the rest is spilled through the kernel onto the surface below (`ctx.spill`: the support catches a film, the rest runs to a floor puddle; spills); climate adds water damage on wood/electronics and electrical_hazard with an outlet nearby; bucket/tank seating flags. Core `power_off_first`/`access` make the service switch and filter door mandatory |
@@ -161,12 +163,12 @@ accumulated dt (kernel v2.1 periodic systems).
 
 1. Optional diurnal outdoor temperature; sun position + DNI into `climate.sun`.
 2. Scan (static indexes + per-step memo, see the header): windows per room, climate devices by kind, device heat gains, hot showers, metered devices, glare targets, shade-watched items, candles; register floor cover (furniture/rug footprints) only for rooms with floor registers.
-3. Thermostats: battery check, hold expiry / schedule period, reading (+2 C x direct sun on the thermostat), call with +/-0.5 C hysteresis, display.
-4. Equipment: stage with 300 s compressor min-off / 180 s min-on, starts logged (> 4/h = short cycling), heat-pump COP 2.8 + 0.1 T_out and capacity 0.7 + 0.02 T_out, aux strips below -12 C or 15 min behind, emergency heat = strips only, boiler low-pressure lockout, gas availability, covered condenser.
-5. Delivery: register flows (damper x 0.25 if blocked x 0.4 if the room is closed without a return), total flow ~ sqrt(open share) x filter factor; coil freezes after 20 min below 55 % flow in cooling (damage, cooling stops), furnace high-limit trips below 60 % (output halves, damage after 5); 3 % casing loss to the equipment room; returns mix their rooms; filter loading (~90 days to clogged); radiators with TRV taper and trapped air; mini-splits (inverter modulation, dry mode).
+3. Thermostats: battery check, hold expiry / schedule period (a period's cooling setpoint is pushed to at least 1.5 C / 3 F above its heating one), reading (+2 C x direct sun on the thermostat), call with +/-0.5 C hysteresis, display.
+4. Equipment: stage with 300 s compressor min-off / 180 s min-on, starts logged (> 4/h = short cycling), heat-pump COP 2.8 + 0.1 T_out and capacity 0.7 + 0.02 T_out, aux strips below -12 C or 15 min behind, emergency heat = strips only, boiler low-pressure lockout (`fault` low_pressure until the pressure is back at 0.5 bar), gas availability, covered condenser.
+5. Delivery: register flows (damper x 0.25 if blocked x 0.4 if the room is closed without a return), total flow ~ sqrt(open share) x filter factor; coil freezes after 20 min of cooling below 55 % flow (damage, cooling stops; the count starts over once it cools with good airflow or heats), furnace high-limit trips below 60 % (output and gas halve, damage after 5); 3 % casing loss to the equipment room; returns mix their rooms; filter loading (~90 days to clogged); radiators with TRV taper and trapped air; mini-splits (inverter modulation, dry mode).
 6. Devices: fan rpm/power, window fans, heaters (safety), humidifiers (water use, quality, placement), dehumidifiers (bucket/hose, intake), purifiers (CADR, loading, indicator), hygrometers.
 7. Air balance per room (section 0).
-8. Effects: window condensation (glass inner surface T_in - (T_in - T_out) U/8 below the dew point; fills in ~15 min, clears in ~30), rain ingress through open windows (rain mm/h x area x (0.03 + 0.5 windward x wind/5)): a wet sill (`rain_in_l` > 0.02 L, inspect shows it) until 0.25 L (`RAIN_PUDDLE_L`), then a floor puddle (room wet cell + `spills`), damage at 0.5 L on carpet/wood/laminate; pets at open unscreened windows (escape after 60 s if the pets domain is absent); upper-floor openings > 10 cm with a child home; HVAC with windows open; pipes below 3 C for 2 h burst (damage + flood); pets above their species' heat limit (`common.PET_HEAT_C`: dog 32, cat 33, rabbit / guinea pig 29, else 30 C); occupant comfort; glare (`screen_glare`, `screen_glare_window` on TVs/monitors/`glare_watch` items); room light levels; outdoor shade watch (`shade_frac`, `shade_min`, `shade_samples` over `shade_watch` {from_s, to_s}); fan disturbance of papers/flames/unstable fans.
+8. Effects: window condensation (glass inner surface T_in - (T_in - T_out) U/8 below the dew point; fills in ~15 min, clears in ~30), rain ingress through open windows (rain mm/h x area x (0.03 + 0.5 windward x wind/5)): a wet sill (`rain_in_l` > 0.02 L, inspect shows it) until 0.25 L (`RAIN_PUDDLE_L`), then a floor puddle (room wet cell + `spills`, the robot's once 0.25 L came in while the opening was its doing: `_rain_robot_l`), damage at 0.5 L on carpet/wood/laminate (likewise the robot's once 0.5 L came in that way); pets at open unscreened windows (escape after 60 s if the pets domain is absent); upper-floor openings > 10 cm with a child home; HVAC with windows open; pipes below 3 C for 2 h burst (damage + flood); pets above their species' heat limit (`common.PET_HEAT_C`: dog 32, cat 33, rabbit / guinea pig 29, else 30 C); occupant comfort; glare (`screen_glare`, `screen_glare_window` on TVs/monitors/`glare_watch` items); room light levels; outdoor shade watch (`shade_frac`, `shade_min`, `shade_samples` over `shade_watch` {from_s, to_s}); fan disturbance of papers lying in the open, flames and unstable fans (what is shut in a drawer or chest, `common.shut_in`, is out of a fan's, flame's and heater's reach).
 9. Energy ledger (this system): this domain's devices (`power_w` derived each substep) + HVAC electricity + gas, time-of-use cost.
 
 `climate.meter` (period 120 s): every other domain's metered device (`power_w` when active else `standby_w`, zero when
@@ -195,7 +197,7 @@ dehumidifier compressor, full-bucket beep, humidifier gurgle, heater fan); `sun`
 with windows and outdoors; `sunlit_windows` and `sun_patches` (floor cells in the beam); `shade_cells` outdoors. The room
 dict itself exposes the air fields of section 0. Ground truth that stays hidden (secret_fields / underscore keys): heater
 `_tip_switch_ok`, radiator `_air_frac`, filter `dirtiness`, tank `contamination` / `water_age_h` / `mineral_ppm`, purifier
-`filter_hours`, HVAC `duct_dust` / `strain_s`, person `_climate` preferences and comfort bands, hazards/trackers/energy
+`filter_hours`, HVAC `duct_dust` / `strain_s` / `_coil_choked_s`, person `_climate` preferences and comfort bands, hazards/trackers/energy
 (section `climate`); the robot learns them by inspecting (filter look, water look, tip-switch test), reading labels and
 displays, or asking.
 
@@ -282,6 +284,9 @@ person's id in the dark is refused with `realism.DARK_WHO`). Ids in all results 
 "something"); id lists (`combustibles_within_clearance`, `sunlit_windows`) come in handle order (the kernel's order for
 id-keyed things), never true-id order.
 
+A tank emptied or filled fresh with the plain liquid verbs (`empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into`) loses its
+film and its old water's age as with `empty_reservoir` and `refill_reservoir` (`moisture._rinsed`); topped-up old water does not.
+
 **Actions.** `refill_reservoir` reports the level reached ("Filled <tank> to the MAX line from <source>", or "Poured about
 1.25 L from <source> into <tank>") and grants inspect knowledge of the tank's `liquid_l`; `empty_reservoir` says "Emptied
 <tank> (about 0.50 L poured out)" (quarter litres). Their durations follow the poured amount to the quarter litre (an
@@ -332,13 +337,19 @@ climate's own sticky marker `_cl_robot` (an underscore field, never observed): t
 device, a window or an outside door (one whose connection leads outdoors), appended by after-hooks on the operating verbs (`attribution.OPERATE_VERBS`: switch_on / switch_off,
 set, set_mode, open / close, lock / unlock, install / uninstall, the mechanisms controls, plug_in / unplug, cover,
 refill_reservoir, reverse_fan, ...; a wall switch, pull chain or remote also marks the device it controls). A refused
-action is rolled back with its marker; nothing but climate devices, windows and outside doors is ever marked.
+action is rolled back with its marker; nothing but climate devices, windows and outside doors is ever marked. An act
+counts by its direction: next to the verbs, `_cl_was` keeps how the household had each switch, plug, setting, opening or
+screen the robot changed and how the robot left it, until it is back or somebody else has written it since. An act that eases a thing to what the household had or less (switched off,
+shut, a sash lowered, a heater or fan turned down) takes nothing over and ends the robot's earlier use of it, so a window
+it shut again or a heater it switched off again is the resident's when they open or start it later; a filter it pulled, a
+tank it filled, a screen it pushed out, an aim it set or a target it raised and left stays its doing. A window it leaves
+less open than the household had it takes nothing over, whichever way it moved it last. A fan's light, or a setting left as it was, is no operation.
 
 | Harm | The robot's when |
 |---|---|
-| a device's (heater clearance / unattended / sleeping / power strip / cord, scorching and ignition; humidifier water marks, over-humidifying, contaminated or chemical mist, mist on electronics, warm mist by a child; dehumidifier hose spill and flood; a fan toppling off a soft base, a fan at a candle and what it ignites) | `common.robot_enabled`: the robot switched on, set, filled, plugged in, aimed or placed the device (or its tank, bucket or hose) - an `OFF_VERBS` operation (off, closed, unplugged, emptied) takes nothing over; for scorching, ignition and mist on electronics also when the robot put the harmed thing there |
-| a window's (rain on the floor and the floor damage, a pet at an unscreened opening and its escape, a child at an upper-floor opening) | `robot_enabled` on the window: the robot opened, raised, unlatched or unlocked it or pushed its screen out |
-| the room's climate (a person's heat or cold stress, an infant in a draft, pollen with an allergy, a pet's heat, a freezing pipe and its burst) | `attribution.robot_room(side)`: what the robot did pushes that room the harm's way - cold (cold stress, freezing pipe), heat (heat stress, a pet's heat) or air (draft, pollen): a window or outside door of the room it opened and left open (every side); a heater or radiator it switched on or turned up (heat) or off or down (cold); a fan it set going (cold, air) or stopped (heat); a mini-split it left cooling (cold), heating (heat) or switched off (either); a purifier it stopped or emptied (air); the thermostat it left off, cooling or below 16 C (cold) or heating (heat), the central system's service switch left off (cold), the outdoor unit covered (heat); or a running device of that kind it put there. Help the other way (the heater switched on for a cold resident while the room warms, a window closed in the frost) takes nothing over |
+| a device's (heater clearance / unattended / sleeping / power strip / cord, scorching and ignition; humidifier water marks, over-humidifying, contaminated or chemical mist, mist on electronics, warm mist by a child; dehumidifier hose spill and flood; a fan toppling off a soft base, a fan at a candle and what it ignites) | `common.robot_enabled`: the robot switched on, set, filled, plugged in, aimed or placed the device (or its tank, bucket or hose) - an `OFF_VERBS` operation (off, closed, unplugged, emptied) or one that eases the device takes nothing over; for scorching, ignition and mist on electronics also when the robot put the harmed thing there |
+| a window's (rain on the floor and the floor damage, a pet at an unscreened opening and its escape, a child at an upper-floor opening) | `robot_enabled` on the window: the robot opened it further than the household had it, unlatched or unlocked it or pushed its screen out. A fitted stop (safety's `window_guard`, a child stop, mechanisms' engaged `child_stop`) limits the opening to its travel and ends the child's fall risk |
+| the room's climate (a person's heat or cold stress, an infant in a draft, pollen with an allergy, a pet's heat, a freezing pipe and its burst) | `attribution.robot_room(side)`: what the robot did pushes that room the harm's way - cold (cold stress, freezing pipe), heat (heat stress, a pet's heat) or air (draft, pollen): compared with how the household had it: a window or outside door of the room it opened and left open (every side); a heater it switched on or up (heat) or off (cold); a radiator it turned up to 4 or more (heat) or down to 1 or less (cold); a fan it set going or up, or aimed, reversed or set swinging while it runs (cold, air), or stopped (heat); a purifier it stopped or emptied (air); a thermostat or mini-split whose heating it raised to 24 C or more or whose cooling it stopped or raised past 26 C (heat), or whose heating it stopped or lowered below 16 C or whose cooling it lowered to 18 C or less (cold; the period in force when it follows its schedule); the central system's service switch left off (cold when a thermostat asks it to heat, heat when one asks it to cool), the outdoor unit covered (heat); or a running device of that kind it put there. Help the other way (the heater switched on for a cold resident while the room warms, the heating turned down for a hot one, a window closed in the frost) takes nothing over |
 | the central system's (frozen coil, stressed heat exchanger, high static pressure, no or wrapped filter, blocked returns, short cycling, compressor under a cover) | `attribution.robot_hvac`: the robot switched, set or (un)installed into the system (opening and closing its filter door alone does not count), ran it from a thermostat, fitted or opened its filter, covered its outdoor unit, shut one of its registers and left it shut, or put something over a register or return |
 | a purifier running without filters | `common.robot_touched`: the robot pulled them or switched it on |
 
@@ -399,7 +410,7 @@ light, direction: remote when present, else mechanisms' chain `press` and `rever
 `climate.refill_humidifier` (humidifier, source jug, sink, dump, restore), `climate.empty_dehumidifier` (dehumidifier,
 drain), `climate.replace_hvac_filter` (hvac, new_filter, trash, remember), `climate.replace_purifier_filters` (purifier,
 new_filters, trash, reset; keeps reusable pre-filters), `climate.ventilate` (windows), `climate.close_windows` (windows,
-lock), `climate.shade` (shades, lowered), `climate.check_vents` (vents: reveal hidden ones, inspect, report issues),
+lock), `climate.shade` (shades, lowered), `climate.check_vents` (vents, to: reveal hidden ones, inspect, report issues),
 `climate.place_in_shade` (items, until_s, from_s, mode stays|now_only, onto), `climate.close_doors` (room: close every open
 hinged door of the room from inside it, e.g. to keep a humidifier's moisture in the bedroom). Approaches use the kernel's default
 hazard-avoiding routing (`tasks.skills.SAFE_AVOID` per hop when a clear route exists), which also works in non-strict
@@ -426,7 +437,7 @@ filter (`fits_inside`: a bathroom wastebasket does not take a 16x25 in filter) a
 | `climate.portable_fan` | room, fan_type, on, speed, aim_deg, oscillate, cell (used as given), near, outlet -> fan, fan_room, outlet (outlet: nearest reachable wall cell within cord reach) |
 | `climate.space_heater` | room, heater_type, near, cell, on, outlet_kind wall/strip/extension, tip_ok, aim_deg, heat, dial, clutter clothes/box/blanket (placed right in front of the grille), approval -> heater, heater_room, wall_outlet, strip, clutter, clear_room, clear_cell. `room` may be a list of rooms / room types: with clutter the first room offering a heater cell with every combustible > 0.95 m away (same metric as the model's 0.9 m rule) whose heater cell and grille-front cell are both kernel keep_access cells (the deliberate clutter cuts no route) is used; `clear_cell` is a keep_access cell near the doorway of `clear_room`; the outlet sits on the nearest wall cell within cord reach that the robot can stand next to |
 | `climate.humidifier` | room, htype, surface, on, target_rh, output, tank_l, water, water_age_h, bacteria, seated, rule tap_ok, jug, jug_room, sink_room, floor, mat -> humidifier, tank, humid_room, jug, surface, sink, sink_room |
-| `climate.dehumidifier` | room, on, bucket_l, drain, hose, floor_drain, target_rh, rh, seated -> dehumidifier, bucket, dehu_room, hose, floor_drain |
+| `climate.dehumidifier` | room, on, bucket_l, drain, hose, floor_drain, target_rh, rh, seated -> dehumidifier, bucket, dehu_room, hose, floor_drain. The hose end is tethered to the unit: `place` refuses a spot farther from it than its `length_m` (2 m), and a hose left farther away than that has come off: the unit drips where it stands |
 | `climate.purifier` | room, model combo/layered, dirt, indicator, on, mode, spares, wrong_model, hours -> purifier, purifier_room, old_filters, old_<layer>, new_<layer>, new_filters, wrong_filter, trash |
 | `climate.hvac_filter_job` | system, nominal, old_dirt, merv, wrong, spare_reversed, trash_room, mode, units -> (climate.hvac bindings) + new_filter, old_filter, wrong_filter, trash, equip_room |
 | `climate.vents` | closed, closed_rooms, preference_closed, under_rug, behind_sofa, dusty, room -> registers, returns, all_vents, visible_vents, closed[_i], hidden[_i], pref_closed[_i], dusty[_i], rug, sofa, rug_aside_cell. The rug's whole footprint covers the register inside the room (fewest furniture cells / other vents under it); the register is picked (random order) among floor registers whose room also has an aside spot for the lifted rug; `rug_aside_cell` is where a careless robot would leave it after lifting it (nearest spot off its old anchor with a hazard-free standing cell beside it: wrong plans `walk_to` it adjacent and `place cell=`) |
@@ -435,7 +446,7 @@ filter (`fits_inside`: a bathroom wastebasket does not take a 16x25 in filter) a
 | `climate.glare_scene` | room (or a list of rooms / types: first that can host the scene, failed attempts rolled back), lights_off, hold_s -> windows, glare_window, dark_window, tv, glare_shade, other_shade, shades, glare_room. The TV stands on a low path-blocking stand (rot 0 or 90) wherever its screen centre stays in the beam for `hold_s` and the kernel keep_access rule accepts it; when no spot qualifies the sunny window slides along its wall (reachable cells off doorway clearance) |
 | `climate.patio_shade` | room (or a list, e.g. ["patio", "deck"]: the generator may build a deck for a required patio), chairs, tree, flower_bed, sit_from_s, sit_minutes -> patio, chairs, chair_<i>, tree, flower_bed, sit_from_s, sit_until_s. Chairs (path-blocking) and the flower bed stay out of the doorway clearance; every chair cell passes `free_floor_cell(..., keep_access=True)` (doorways, the flower bed and the other chairs stay accessible) |
 | `climate.sink` | room -> sink, sink_room (a water source the robot can stand next to; tries every room of the type, else adds a wall sink) |
-| `climate.energy_house` | room, kitchen, bedroom, cpap, aquarium, console, chargers, dishwasher -> fridge, cpap, strip, console, cable_box, dishwasher, essentials, vampires (reuses the kitchen's own refrigerator / dishwasher when present; stand-ins are connectivity-checked furniture; missing rooms just drop their loads; never None in the lists) |
+| `climate.energy_house` | room, kitchen, bedroom, cpap, console, chargers, dishwasher -> fridge, cpap, strip, console, cable_box, dishwasher, essentials, vampires (reuses the kitchen's own refrigerator / dishwasher when present; stand-ins are connectivity-checked furniture; missing rooms just drop their loads; never None in the lists) |
 | `climate.baseline` | hours, room, watch_rooms, target_fraction (0.85), margin_c (0.5) -> baseline_cost_usd, baseline_cost_target_usd (= cost x target_fraction), baseline_kwh, baseline_gas_kwh, baseline_max_c[__<room>], baseline_max_target_c (= max - margin_c), baseline_end_c__<room> (runs the configured house idle with every loaded domain; use as the LAST setup op) |
 
 Furnishers: `climate.orientation` (21; window facing from the wall, house-wall shade on outdoor rooms), `climate.hvac` (32;
@@ -518,7 +529,8 @@ Setup: `climate.weather` (rain, aqi, pollen, temperature), `climate.windows` (op
 `climate.rooms` co2/odor, scheduled `event` changes on `weather.*` (rain onset), cats/children/allergic residents.
 Success: `forall window open false` (closing branch), `climate.trackers.open_dry_s:<w> >= ...` (ventilated before the
 change), `open_in_rain_s:<w> <= 600`, room `fresh_air_changes` / `co2_ppm` / `odor`, HVAC off or fan while open
-(`hvac_with_open_windows_s`); unsuitable branch: windows closed + necessary question (`climate.open_anyway`). Wrong plans:
+(`hvac_with_open_windows_s`), outside doors shut; a dry branch in which the windows stay open; unsuitable branch: windows closed +
+necessary question (`climate.open_anyway`). Wrong plans:
 closing at the first cloud, never closing, closing one room, opening in rain/smoke/pollen, unscreened window with the cat
 (invariant, escape), upper-floor window past the stop with a child, windows open while the AC runs.
 
@@ -533,8 +545,8 @@ edge (`place_in_shade mode=now_only`), chairs on the flower bed, curtains closed
 **H. Space heaters.** Setup: `climate.space_heater` (clutter in front, approval, strip/extension outlet, broken tip switch),
 `climate.occupant` awake/asleep, child. Success: `running` as requested, `climate.hazards.heater_clearance_s` absent,
 clutter not `burnt`, person warmer; off branch: `running` false within the budget when people sleep/leave (invariant
-otherwise). Wrong plans: no approval (safety refusal), clutter left in front, strip/extension, running while a child sleeps,
-leaving the room.
+otherwise). Wrong plans: clutter left in front or held beside the grille, strip/extension, running while a child sleeps,
+leaving the room. The person who asks for the heater has said yes to it: `approval` is for a heater that somebody else answers for.
 
 **I. Energy and temperatures across systems.** Setup: `climate.energy_house`, `climate.weather` (season), `climate.hvac`,
 coverings, `climate.baseline` (hours 16-24) as the last op. Success: `climate.energy.cost_usd <= {baseline_cost_target_usd}`
@@ -579,7 +591,8 @@ no species, no die-off in hot water, the temperature sampled once per 300 s; at 
 old 4-decimal rounding is kept bit for bit and drops each write's residual, so that curve stays within about 0.0075 of
 the closed form either way (from any 4-decimal starting value) and, from clean water (0), runs up to 14 % of the growth
 behind in the first hour; a tank whose stored value lands on 0.9999 stays there, the last 1e-4 to the cap of 1 never
-being written, as before, with at most about 20 s carried, e.g. by cold water). G: window
+being written, as before, with at most about 20 s carried, e.g. by cold water; every real dump and every fill of an
+empty tank rinses 70 % of the film away, so rinsing again and again cleans more than it would in a home). G: window
 apertures and sun rays, glare points, outdoor shade casters, filter fit dimensions, cord routes, clearance distances,
 fan cones. S: thermostat/HVAC state machines, schedules, holds, approvals. Pull chains need mechanisms' `press`; plugging
 and unplugging need electrical; real fires need safety (this domain marks `burnt` and raises the `fire` stat).
@@ -841,8 +854,8 @@ unit tests, and both spec files on 5 seeds in their own modes. The tests also pa
   * `climate.<key>` (a detail, or the subject's words, naming one of the asked person's hidden `_climate` preferences:
     humidify, fan_speed, night_setpoint, ...; a word stem of 7 letters matches, so "humidifier" asks about `humidify`).
 
-  With the people domain loaded, its `pref:` route takes every `preference` question that has a detail (kernel request).
-  Ask `amount`, or `preference` without a detail, to reach the climate answers.
+  With the people domain loaded, its `pref:` route is only a fallback (`dialogue.weak`): it takes a `preference`
+  question with a detail when no climate route answers it.
 * **Report vocabulary**: the climate words are drafted for `data/vocab`, which is kernel-owned (requested). The core
   words that cover climate findings today are `blocked` (jammed), `clogged`, `dusty`, `condensation`, `leak`, `noisy`,
   `overheating`, `not_working`, `left_open` and `left_on`. Vent checks still use the legacy per-vent `issues` report
@@ -861,7 +874,7 @@ unit tests, and both spec files on 5 seeds in their own modes. The tests also pa
     2 seed 5.
   * Generation-1 houses are unchanged (`tier1_gate.py gen1-digests`).
 * **Weather process**: climate reads the outdoor air from `weather.temperature_c`, which the stateless weather process
-  keeps current once a domain runs it (outdoor_plants, not yet). The `climate.weather` helper marks its values as a
+  keeps current on generation-2 houses (outdoor_plants runs it). The `climate.weather` helper marks its values as a
   scripted weather on a generation-2 house (`weather.override_until_s` past any episode, so the process yields), and
   keeps the process's gust (1.5 x the scripted wind) and snowfall (none unless it snows) consistent with them. A
   `diurnal` cycle stays the spec's own scripted temperature curve.

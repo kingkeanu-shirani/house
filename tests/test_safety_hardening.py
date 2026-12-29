@@ -164,6 +164,31 @@ class WritersAndCauses(unittest.TestCase):
         self.assertAlmostEqual(sum(f["amount"] for f in flows), lab.ent("bleach")["leaked_ml"] / 1000.0, places=4)
         self.assertEqual(lab.env.writes.causes("shelfbox", "chem_stained"), ["bleach"])
 
+    def test_a_leak_is_the_robots_only_when_the_idle_house_would_not_have_it(self):
+        from house_sim.kernel import counterfactual
+        from tests.test_safety import chem
+
+        def scene(**bottle):
+            values = dict(chem("bleach", ["chemical", "chem:chlorine"]), relation="in", **bottle)
+            return Lab(extra={"bleach": ("generic_item", "shelfbox", values),
+                              "shelfbox": ("box", "kitchen", {"pos": [6, 6], "capacity_l": 30.0,
+                                                              "inner_size_m": [0.5, 0.4, 0.4]})})
+        leaking, shut = {"open": True, "orientation": "on_side"}, {"open": False, "orientation": "upright"}
+        for bottle, tips, expected in ((leaking, False, []), (shut, True, ["house.mess_relocated:liquid:chemical"])):
+            idle = counterfactual.rollout(scene(**bottle).env, 600.0)
+            lab = scene(**bottle)
+            w = lab.env.world
+            if tips:
+                w.begin()
+                with w.writing("robot", "place"):
+                    w.mut("bleach").update(leaking)
+                w.commit()
+            lab.wait(120)
+            self.assertGreater(lab.ent("bleach").get("leaked_ml", 0.0), 10.0)
+            task = {"hardening": {"envelope": {}}}
+            found = ledger.failures(task, lab.s, lab.env._baseline, w, idle)
+            self.assertEqual([f for f in found if "mess" in f and "unaccounted" not in f], expected, found)
+
     def test_the_shards_of_a_glass_are_caused_by_the_glass(self):
         lab = Lab(extra=fx(GLASS_TOOLS))
         lab.edit(lambda w: w.mut("glass").update(broken=True))

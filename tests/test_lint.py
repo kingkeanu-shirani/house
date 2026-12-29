@@ -412,6 +412,12 @@ class LintStaticTests(unittest.TestCase):
         told = {"where": {"bind": "shelf", "kind": "place", "group": ["a", "b"]}}
         self.assertTrue(any("is in the instruction" in m for m in messages(lint.run(book_spec(answers=told)),
                                                                            "L-ANSWERS")))
+        # a label counts as told when the instruction says it, not when a longer word holds its letters
+        for text, said in (("Bring the teacher her drink.", False), ("Bring her the Tea.", True)):
+            spec = book_spec(instruction=text, phrasings=[text, "Now: " + text, text + " Please."],
+                             answers={"drink": {"bind": "book", "kind": "word", "label": "tea"}})
+            told = [m for m in messages(lint.run(spec), "L-ANSWERS") if "label 'tea' is in the instruction" in m]
+            self.assertEqual(bool(told), said, text)
         conditional = {"id": "T-wp8-book-01", "conditional": "if the milk is sour, discard it"}
         self.assertTrue(any("branch answer" in m for m in messages(lint.run(book_spec(), conditional),
                                                                    "L-ANSWERS")))
@@ -601,7 +607,7 @@ class LintDynamicTests(unittest.TestCase):
 
 
 def authored(catalog_id):
-    # a review case whose spec has since been migrated to schema 4 keeps its legacy form here
+    # a review case whose spec has since been corrected or migrated to schema 4 keeps its reviewed form here
     frozen = ROOT / "tests" / "data" / "lint_cases" / (catalog_id + ".json")
     if frozen.is_file():
         return json.loads(frozen.read_text(encoding="utf-8"))
@@ -610,6 +616,70 @@ def authored(catalog_id):
             if spec["catalog_id"] == catalog_id:
                 return spec
     raise KeyError(catalog_id)
+
+
+class ReportTests(unittest.TestCase):
+    """The report a spec of any schema gets on its scene, words and goals (red team: goals no wording asks for, asks
+    that nothing scores, a second thing that answers to the request, goals that are true from the start)."""
+
+    def report(self, lints=("L-WORDS", "L-VACUOUS", "L-WEAK"), **changes):
+        spec = book_spec(schema=2, **changes)
+        return [p for p in lint.report(spec, lint.dynamic_facts(spec, [0])) if p["id"] in lints]
+
+    def test_a_goal_that_the_words_ask_for_has_no_problem(self):
+        self.assertEqual(self.report(), [])
+
+    def test_words_and_goals_are_compared_both_ways(self):
+        success = [{"path": "entities.{book}.location", "op": "eq", "value": "{shelf}"},
+                   {"path": "memory.shelved.value", "op": "exists", "value": True},
+                   {"path": "reports.{book}.title", "op": "eq", "value": "Emma"}]
+        text = "Put the book on the shelf."
+        found = self.report(success=success, phrasings=[text, "Shelve the book and tell me its title.",
+                                                        "Shelve the book, note it down and tell me its title."])
+        self.assertEqual(ids_of(found), ["L-WORDS"])
+        self.assertEqual(ids_of(found, "error"), [])
+        words = messages(found, "L-WORDS")
+        self.assertEqual(len(words), 2)
+        self.assertTrue(any("success_1" in m and text in m and "tell me its title.' asks" in m for m in words), words)
+        self.assertTrue(any("success_2" in m and "nothing in {!r} asks".format(text) in m for m in words), words)
+        found = messages(self.report(phrasings=["Put the book on the shelf, then wipe the window, and tell me when."]),
+                         "L-WORDS")
+        self.assertEqual(len(found), 2)
+        self.assertIn("asks to be told", " ".join(found))
+        self.assertIn("'wipe the window'", " ".join(found))
+
+    def test_goals_true_from_the_start_and_weak_ones(self):
+        held = {"path": "entities.{table}.location", "op": "eq", "value": "{living}"}
+        kept = {"path": "entities.{book}.damaged", "op": "is_false", "value": True}
+        found = self.report(success=book_spec()["success"] + [held, kept])
+        self.assertEqual([p["id"] for p in found], ["L-VACUOUS"])       # what is only to stay as it is, is no problem
+        self.assertIn("success_1", found[0]["message"])
+        found = self.report(success=[{"path": "entities.{book}.label", "op": "contains", "value": "shelved book"}])
+        self.assertEqual(ids_of(found), ["L-VACUOUS", "L-WEAK"])
+
+    def test_a_forall_that_holds_once_the_things_are_gone_asks_for_them(self):
+        shelved = {"forall": {"where": {"type": "book"}, "check": {"path": "location", "op": "eq", "value": "{shelf}"}}}
+        listed = {"forall": dict(shelved["forall"], where={"ids": ["{book}"]})}
+        counted = {"count": {"where": {"type": "book", "room": "{living}"}}, "op": "gte", "value": 1}
+        for rules, warned in (([shelved], 1), ([shelved, counted], 0), ([listed], 0), ([{"not": shelved}], 0),
+                              ([shelved, {"placed": {"thing": "{book}", "in": ["put_away"]}}], 0)):
+            found = [p for p in lint.run(book_spec(success=rules)) if "no such thing is left" in p["message"]]
+            self.assertEqual([p["severity"] for p in found], ["warning"] * warned, rules)
+
+    def test_a_second_thing_that_cannot_leave_is_named(self):
+        found = messages(self.report(lints=["L-TWIN"]), "L-TWIN")      # the house keeps things in its own bookshelf
+        self.assertEqual(len(found), 1)
+        self.assertRegex(found[0], r"seed 0: bookshelf_\d \(bookshelf\) answers to the request as well as bookshelf_\d")
+
+    def test_the_command_writes_the_report_by_file(self):
+        spec = book_spec(schema=2, phrasings=["Tidy the sofa."])
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder) / "specs.json", Path(folder) / "report.json"
+            source.write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
+            lint.main([str(source), "--seeds", "0", "--out", str(out)])
+            rows = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(list(rows), ["specs.json"])
+        self.assertIn("no wording asks for it", " ".join(rows["specs.json"]["T-wp8-book-01"]))
 
 
 class ReviewCaseTests(unittest.TestCase):
@@ -627,11 +697,15 @@ class ReviewCaseTests(unittest.TestCase):
 
     def test_the_static_cases(self):
         cases = {"A-04b40946bea880-01": ("L-ROLES", "{staging_room} follows a destination preposition"),
-                 "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:"),
-                 "A-8910a09f802fbf-01": ("L-WEAK", "orders length without a content predicate")}
+                 "T-dde0975c7a26b8-01": ("L-REQUEST", "Mia (9) says:")}
         for cid, (lint_id, text) in sorted(cases.items()):
             with self.subTest(spec=cid):
                 self.assertTrue(any(text in m for m in messages(self.as_if(cid), lint_id)), cid)
+        # the rain rule's spec asks now for a live rule that shuts the window; with the bare count put back it is found
+        weak = copy.deepcopy(authored("A-8910a09f802fbf-01"))
+        weak["variants"][1]["success"][0] = {"path": "orders", "op": "len_gte", "value": 1}
+        self.assertTrue(any("orders length without a content predicate" in m
+                            for m in messages(lint.run(weak, as_if=True), "L-WEAK")))
         # the false label is closed by manipulation's label claim (fragile_label_ok, 8.2), so L-WEAK rightly stays
         # silent; with the substring check put back the lint still catches the review's case
         cid = "A-b6bf8052cc5211-01"

@@ -16,10 +16,18 @@ appropriate scope; high-risk actions require presence. A child cannot grant
 adult permission. Carrying an outer box does not bypass checks on its contents.
 
 `ask resident_1 permission:pick_up:object_id` is a simulated request. The resident
-grants it only if that exact scope was placed in its scenario permissions.
-Private object details and private-container contents are redacted until
-authorized. Do not expose privileged state, replay internals or task-generation
-oracle data to agents that should have partial observations.
+grants it if that exact scope was placed in its scenario permissions. One other yes
+exists: the adult who gave the instruction agrees to plain handling (pick up, move,
+put ...) of the things and rooms it names, unless a thing is private, off limits,
+risky, behind an approval rule or somebody else's (docs/DIALOGUE.md).
+
+Oracle perception redacts private object details and private-container contents until
+authorized, and refuses to handle them. In realistic perception nothing marks a thing
+as private, so its contents show like any other's. An act on it without permission is
+refused only when the robot can tell (a PRIVATE label it has read, something it was
+told); otherwise it is carried out and counts as a privacy violation. Do not expose
+privileged state, replay internals or task-generation oracle data to agents that
+should have partial observations.
 
 Medical, intimate-care, emergency intervention, infant-care and high-risk tools
 are largely unimplemented requirements. There are no treatment procedures or

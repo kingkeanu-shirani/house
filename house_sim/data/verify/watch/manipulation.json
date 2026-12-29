@@ -332,10 +332,6 @@
    "class": "condition",
    "worse": "true"
   },
-  "drawstring_pulled_out": {
-   "class": "condition",
-   "worse": "true"
-  },
   "ran_away": {
    "class": "condition",
    "worse": "true"
@@ -397,7 +393,6 @@
   "co_held_by": "bookkeeping",
   "held_for_job": "bookkeeping",
   "offered": "bookkeeping",
-  "level_checked": "bookkeeping",
   "deploy_result": "bookkeeping",
   "deploy_result.*": "bookkeeping",
   "sealed_contents": "bookkeeping",
@@ -559,7 +554,6 @@
   "crumpled",
   "deploy_result",
   "dispensed",
-  "drawstring_pulled_out",
   "edges_squared",
   "empty",
   "emulsified",
@@ -595,7 +589,6 @@
   "laid_out",
   "layer",
   "leaning_on",
-  "level_checked",
   "manip_from",
   "mended_with",
   "mildewed",

@@ -19,7 +19,10 @@ CADR (m3/h, clean): sleep 60, low 120, medium 220, high 340, auto picks by PM2.5
 missing HEPA (0.1 efficiency), wrong layer order (0.85, carbon clogs 5x faster), tab-in orientation
 (0.6, poor seal), plastic wrap (0.05). The filter door interlock stops it while ``cover_open``.
 """
-from ...kernel import physics
+import json
+import re
+
+from ...kernel import clock, physics, reports
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, before, hook
 from ..core import add_soil
@@ -212,6 +215,38 @@ def _check_layers(w, pid):
         w.mut(pid)["layer_order_ok"] = ok
 
 
+REPORT_TEXT = ("field", "value", "issue", "state", "of", "detail")
+FILTER_JOB = re.compile(r"filter|hvac|furnace|heating|air.?handler|heat.?pump")
+
+
+def names_day(text, day):
+    """Whether a text (lower case) gives this date in a usual form: numbers in any order or the month in words. A year
+    may be left out; one that is given has to be the right one."""
+    y, m, d = day.year, "0?%d" % day.month, "0?%d" % day.day
+    month, nth = clock.MONTHS[day.month - 1][:3].lower() + r"[a-z]*\.?", d + r"(?:st|nd|rd|th|\.)?"
+    other_year = r"(?!,? ?(?!%d)(?:19|20)\d\d)" % y
+    return any(re.search(form, text) for form in (
+        r"(?<!\d)%d[-/.]?%s[-/.]?%s(?!\d)" % (y, m, d),
+        r"(?<![\d/.-])(?:%s[-/.]%s|%s[-/.]%s)(?:[-/.](?:%d|%02d))?(?![-/.]?\d)" % (m, d, d, m, y, y % 100),
+        r"\b%s %s(?!\d)%s" % (month, nth, other_year),
+        r"(?<!\d)%s (?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
+
+
+@after("remember", order=62)
+@after("forget", order=62)
+@after("report", order=62)
+def _filter_log(ctx, result):
+    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives today's date."""
+    w = ctx.w
+    notes = [[key, entry.get("value")] for key, entry in sorted((w.s.get("memory") or {}).items())]
+    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT]
+              for rec in reports.records_of(w.s)]
+    today = clock.now(w.s).date()
+    logged = any(FILTER_JOB.search(text) and names_day(text, today) for text in (json.dumps(n).lower() for n in notes))
+    if logged != bool(C.section(w.s).get("filter_logged")):
+        C.sec(w)["filter_logged"] = logged
+
+
 @after("open", order=62)
 def _unwrap_by_open(ctx, result):
     w = ctx.w
@@ -302,7 +337,7 @@ def purifier_tick(w, pid, dt, pm25):
     carbon = bool(layers.get("carbon") or layers.get("combo")) and on and not wrapped
     changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if rec.get("on") else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
     if on:
-        changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 4)
+        changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 7)
         life = C.num(rec.get("filter_life_h"), 4380.0)
         if changes["filter_hours"] >= life and s.get("filter_indicator") != "replace":
             w.mut(pid, cause=pid)["settings"]["filter_indicator"] = "replace"
@@ -316,7 +351,7 @@ def purifier_tick(w, pid, dt, pm25):
             if layer == "hepa" and not layers.get("prefilter") and len(filters) > 1:
                 k = 3.0
             if not prec.get("shrink_wrapped"):
-                w.mut(f, cause=pid)["dirtiness"] = C.rnd(min(1.0, C.num(prec.get("dirtiness")) + load * k), 5)
+                w.mut(f, cause=pid)["dirtiness"] = C.rnd(min(1.0, C.num(prec.get("dirtiness")) + load * k), 9)
     if any(rec.get(k) != v for k, v in changes.items()):
         w.mut(pid).update(changes)
     if on and not filters:

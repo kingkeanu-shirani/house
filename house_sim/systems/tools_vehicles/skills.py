@@ -304,6 +304,7 @@ def approach(r, target):
         raise _err("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room)
+    base.stand_to_reach(r, target)
     if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
         return
     see_first(r, target)
@@ -666,10 +667,11 @@ def fix_wobble(r, table, cause, wrench=None, pad=None, leg=None):
 
 
 @skill("tools_vehicles.assemble_kit")
-def assemble_kit(r, assembly, tool, box=None, skip_cams=False, flip=None, order=None, anchor_tool=None, wall=None, ask=None, stop_before=None,
-                 cam_torque=None):
+def assemble_kit(r, assembly, tool, skip_cams=False, flip=None, order=None, anchor_tool=None, wall=None, ask=None,
+                 stop_before=None, cam_torque=None, finder=None, stud_m=None):
     """Build a flat-pack kit: for each manual step fetch the matching panel, attach it (finished face as wanted unless flipped),
-    then tighten that slot's cams with the screwdriver (unless skip_cams). anchor_tool (a drill) + ask (a person) do the anti-tip step."""
+    then tighten that slot's cams with the screwdriver (unless skip_cams). anchor_tool (a drill) + ask (a person) do the anti-tip step
+    at stud_m along the wall, after a stud finder held against it (finder) has shown the stud."""
     a = r.state["entities"][assembly]["assembly"]
     steps = order or a["manual"]
     for slot in steps:
@@ -681,9 +683,16 @@ def assemble_kit(r, assembly, tool, box=None, skip_cams=False, flip=None, order=
             if ask:
                 base.ask(r, ask, "permission:drill:" + (wall or ""))
             free_hands(r, 2)
+            if finder:
+                get_tool(r, finder)
+                approach(r, wall)
+                r.do("switch_on", target=finder)
+                r.do("inspect", target=wall, where="closely")
+                r.do("switch_off", target=finder)
+                set_down(r, finder)
             get_tool(r, anchor_tool)
             approach(r, assembly)
-            r.do("drill", target=assembly, tool=anchor_tool, purpose="anti_tip")
+            r.do("drill", target=assembly, tool=anchor_tool, purpose="anti_tip", offset_m=stud_m)
             set_down(r, anchor_tool)
             r.do("assemble", target=assembly, slot="anti_tip")
             continue
@@ -694,9 +703,8 @@ def assemble_kit(r, assembly, tool, box=None, skip_cams=False, flip=None, order=
         for eid in sorted(r.state["entities"]):
             rec = r.state["entities"][eid]
             if rec.get("part_type") == info["part_type"] and rec.get("location") not in (assembly,) and rec.get("slot") is None:
-                if box is None or rec.get("location") in (box, "robot") or r.state["entities"].get(rec.get("location"), {}).get("location") == r.state["robot"]["room"] or True:
-                    part = eid
-                    break
+                part = eid
+                break
         if part is None:
             raise _err("No part for " + slot)
         free_hands(r, 2)
@@ -795,7 +803,7 @@ def lock_car(r, car, fob):
 
 
 @skill("tools_vehicles.install_mat")
-def install_mat(r, mat, footwell, car=None, loose=False):
+def install_mat(r, mat, footwell, loose=False):
     keep = tuple(h for h in _held(r) if r.state["entities"][h].get("type") == "car_key_fob")
     free_hands(r, 1, keep=keep)
     ensure_holding(r, mat, keep=keep)
@@ -807,12 +815,13 @@ def install_mat(r, mat, footwell, car=None, loose=False):
 
 
 @skill("tools_vehicles.replace_undersink_filter")
-def replace_undersink_filter(r, housing, cabinet, faucet, old, new, trash, shut_valve=True, lock=True, flush_s=420, date=None):
+def replace_undersink_filter(r, housing, cabinet, faucet, old, new, trash, shut_valve=True, relieve=True, lock=True, flush_s=420, date=None):
     approach(r, cabinet)
     if not r.state["entities"][cabinet].get("open"):
         r.do("open", target=cabinet)
     if shut_valve:
         r.do("set", target=housing, setting="supply_valve", value="closed")
+    if shut_valve and relieve:
         r.do("switch_on", target=faucet)
         r.do("switch_off", target=faucet)
     free_hands(r, 2)

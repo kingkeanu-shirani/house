@@ -1,0 +1,12 @@
+# the Dockerfile copies named folders only; these are what must not come along inside them
+**/__pycache__
+catalog/analysis
+**/.house_ai
+**/split_key
+**/verifier_key
+**/episode_nonce.key
+**/*.key
+**/test_manifest.json
+**/test_phrasings.json
+**/*__PRIVATE*
+**/private_results

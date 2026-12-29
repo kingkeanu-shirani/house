@@ -77,16 +77,9 @@ class _Recorder(object):
 
 
 def _writer_class(env, eid, field, run, action):
-    writes = getattr(env, "writes", None)
-    if writes is not None and hasattr(writes, "get"):
-        found = writes.get((eid, field))
-        if found is not None:
-            cls = found[0] if isinstance(found, (list, tuple)) else found
-            cause = None
-            causes = getattr(env, "write_causes", None)
-            if causes is not None and hasattr(causes, "get"):
-                cause = causes.get((eid, field))
-            return cls, cause
+    found = env.writes.get((eid, field))
+    if found is not None:
+        return found[0], env.writes.causes(eid, field)
     if run == "idle" or action in WAIT_ACTIONS or action is None:
         return "physical?", None
     return "robot?", None

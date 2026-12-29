@@ -15,7 +15,8 @@ docs/design/TIER1_EMBODIMENT.md sections 3-5, with the binding changes of TIER1_
 * Limits: derated lift capacity (check_lift), grasp size classes, positioning precision, force caps, hand soil. The
   hands bear a held item's subtree mass times its load_share (a co-carried end, a towed cart); a load that outgrows
   the hand's capacity after the lift strains it and above 1.5 x slips out at settlement (the safety net).
-* Speed: effective_speed (quiet, limp), speed_problem (set_speed), careful_seconds (the careful-timing rule).
+* Speed: effective_speed (walking: quiet, limp), handling_speed (the hands: careful in quiet mode), speed_problem
+  (set_speed), careful_seconds (the careful-timing rule).
 * Sensors (TIER1_INTEGRATION 1.3): imaging, depth, hearing and speech are derived on every call, never stored;
   relocalize() is how a lost pose comes back.
 
@@ -84,6 +85,7 @@ ENERGY_TEXT = "Not enough battery left to finish this; dock or swap the battery 
 OVERLOAD_TEXT = "Object and contents exceed carrying capacity; get help or slide it"
 WEAK_ARM_TEXT = "The {} arm could not take the load (actuator weakness detected)"
 LIMP_LIFT_TEXT = "The battery is too low for a lift this heavy; charge first"
+WEAK_LEGS_LIFT_TEXT = "Weak legs: a lift this heavy is not safe now"
 QUIET_TEXT = "Quiet mode is on: that is too loud now"
 OVERHEAT_TEXT = "Battery overheating; let it cool"
 LOCALIZATION_TEXT = "Localization lost: look around in a lit room or request remote help"
@@ -819,9 +821,8 @@ def hand_drop_m(state):
     """Height (m) a held item falls from when the hands let go: the profile's carry hand height scaled with the
     posture's eye height (crouching, kneeling and sitting hold things lower; lying, after a fall, lowest), plus the
     standing height of the climbing aid the robot stands on."""
-    table = profile(state)["eye_height_m"]
-    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
-    hand = float(profile(state)["carry"]["hand_z_m"]) * float(table[key]) / float(table["standing"])
+    standing = float(profile(state)["eye_height_m"]["standing"])
+    hand = float(profile(state)["carry"]["hand_z_m"]) * _posture_eye_m(state) / standing
     if get(state, "standing_on"):
         hand += aid_height_m(state)
     return round(hand, 3)
@@ -902,7 +903,8 @@ def check_lift(w, eid, hands, mass=None):
             raise _refuse(w, WEAK_ARM_TEXT.format(side), "capability",
                           (_overload_effect(eid, mass / max(cap, EPS), "arm_weak_" + side),), grants)
         if limp(state) and mass <= believed / DERATE["limp"] + EPS:
-            raise _refuse(w, LIMP_LIFT_TEXT, "capability")
+            weak_legs = float(get(state, "legs_health")) <= LEGS_LIMP + EPS
+            raise _refuse(w, WEAK_LEGS_LIFT_TEXT if weak_legs else LIMP_LIFT_TEXT, "capability")
     ratio = max(mass / max(cap, EPS), (carried + mass) / max(limit_kg, EPS))
     raise _refuse(w, OVERLOAD_TEXT, "safety", (_overload_effect(eid, ratio),), grants)
 
@@ -1027,6 +1029,12 @@ def effective_speed(state, requested):
     return mode, None
 
 
+def handling_speed(state, requested=None):
+    """The pace of the robot's hands (shutting a door, a drawer or a lid, setting a thing down) for a requested mode:
+    effective_speed's, and careful in quiet mode, which takes the time careful handling takes (careful_seconds)."""
+    return "careful" if get(state, "quiet") else effective_speed(state, requested)[0]
+
+
 def stopping_distance_m(state, mode=None, mu=None):
     """Distance (m) to stop from walking speed: reaction time plus braking at min(decel, 0.5 mu g)."""
     p = profile(state)
@@ -1061,12 +1069,22 @@ def aid_height_m(state):
     return float((record or {}).get("standing_height_m", AID_HEIGHT_M))
 
 
+def _posture_eye_m(state):
+    """The profile's eye height above the feet for the posture (lying when fallen)."""
+    table = profile(state)["eye_height_m"]
+    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
+    return float(table[key])
+
+
+def posture_drop_m(state):
+    """How much lower than standing the posture holds the robot's head and shoulders (m)."""
+    return float(profile(state)["eye_height_m"]["standing"]) - _posture_eye_m(state)
+
+
 def eye_height_m(state):
     """Head-camera height (m): the profile's eye height for the posture (lying when fallen) plus the standing height
     of the climbing aid the robot stands on."""
-    table = profile(state)["eye_height_m"]
-    key = "lying" if get(state, "fallen") else (get(state, "posture") if get(state, "posture") in table else "standing")
-    height = float(table[key])
+    height = _posture_eye_m(state)
     if get(state, "standing_on"):
         height += aid_height_m(state)
     return height
@@ -1237,7 +1255,7 @@ def mobile_problem(state, legacy_message=None, stairs=False, localized=True):
     if fault(state, "battery_overheat") is not None:
         return OVERHEAT_TEXT, "capability"
     if get(state, "standing_on"):
-        return "Step down first", "safety"
+        return "Step down first", "precondition"
     if localized and not get(state, "localized"):
         return LOCALIZATION_TEXT, "capability"
     if stairs:
@@ -1345,7 +1363,8 @@ def relocalize(w, how="look"):
 
 
 def careful_seconds(state, spec, seconds, nested_s=0.0):
-    """The careful-speed rule (TIER1_EMBODIMENT 4.9, migration M5): with robot.speed_mode careful a physical action's
+    """The careful-speed rule (TIER1_EMBODIMENT 4.9, migration M5): with robot.speed_mode careful, or in quiet mode
+    (which eases what the hands do: handling_speed), a physical action's
     own seconds -- its duration less the seconds of its nested leaves, each of which already took its own -- last
     CAREFUL_FACTOR times longer. Actions whose duration already comes from the walking speed (ActionSpec.timing
     "speed": core move, approach and walk_to, navigation's step, go_to, follow, lead and patrol) are skipped, so a
@@ -1354,7 +1373,8 @@ def careful_seconds(state, spec, seconds, nested_s=0.0):
     30 s blend) is not stretched either: careful speed slows motions, not the time the user asked for."""
     seconds = float(seconds)
     if getattr(spec, "category", None) != "physical" or \
-            getattr(spec, "timing", "fixed") in ("speed", "commanded") or get(state, "speed_mode") != "careful":
+            getattr(spec, "timing", "fixed") in ("speed", "commanded") or \
+            get(state, "speed_mode") != "careful" and not get(state, "quiet"):
         return seconds
     nested = min(seconds, max(0.0, float(nested_s)))
     return nested + (seconds - nested) * CAREFUL_FACTOR
@@ -1815,7 +1835,8 @@ def ev_network(w, args, env=None):
     """Event effect robot.network {ok, until_s}: the network goes down (network_down, restored at until_s) or up."""
     from . import body_faults
     if args.get("ok", False):
-        body_faults.clear_fault(w, "network_down", "event")
+        if not body_faults.clear_fault(w, "network_down", "event"):
+            set_network(w, True, "event")           # down without a fault record (robot.network in the config)
     else:
         body_faults.add_fault(w, "network_down", until_s=args.get("until_s"), source="event")
     return True

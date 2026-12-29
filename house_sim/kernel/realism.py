@@ -254,6 +254,8 @@ DESCRIPTIVE_KEYS = {"label", "kind", "candidates", "descriptor", "category", "ma
 SPECIAL_FIELDS = {"soil", "wetness", "moisture", "temperature_c", "internal_temp_c", "core_temp_c", "fill_level", "level",
                   "liquid_l", "mass_kg", "weight_kg", "size_m", "count", "freshness", "brightness", "dim_level",
                   "battery_pct", "charge", "charge_pct", "on"}
+# lengths a glance shows, as the camera estimates them (xy_m is a place, exact like pos)
+GLANCE_LENGTHS = {"surface_size_m", "mount_height_m"}
 # what a container holds (systems/core.py CONTENT_FIELDS): never a label, so never what identifies a look-alike
 CONTENT_FIELDS = {"liquid", "contents", "product", "chemical", "substance", "ingredient", "ingredients", "medication", "drug",
                   "active_ingredient", "species", "variety", "flavor", "kind"}
@@ -753,7 +755,8 @@ class Realism:
         self.gone = {}
         self._step_gone = {}       # records destroyed by the step in progress (their message still names them)
         self._agent_text = ()      # the agent's own free-text arguments of the step in progress (as converted)
-        self._named = set()        # ids the agent named by handle in the step in progress (echoed as those handles)
+        self._shown_words = set()  # id-like words the messages showed, no entity's id (a part "panel_11", a label "loose_rail")
+        self._named = set()        # ids the agent named by handle, or struck knowingly (felt), in the step in progress
         self._shapes_named = {}    # ... and the people and pets it addressed by a shape's handle {id: that handle}
         self._names = {}           # look-alike group -> true names of its member types (message substitution)
         # darkness: people/pets in the robot's dark room are shapes keyed by a handle that changes with every dark
@@ -938,7 +941,8 @@ class Realism:
                 table["_looks_like"] = spec["looks_like"]
         table["_explicit"] = explicit
         # fields that never take the plain glance path of perceive_record (own renderings or render kinds)
-        table["_slow"] = set(SPECIAL_FIELDS) | set(WORD_BUCKETS) | {k[6:] for k in table if k.startswith("_kind:")}
+        table["_slow"] = set(SPECIAL_FIELDS) | set(WORD_BUCKETS) | GLANCE_LENGTHS | \
+            {k[6:] for k in table if k.startswith("_kind:")}
         self._tiers[type_name] = table
         return table
 
@@ -1491,15 +1495,12 @@ class Realism:
             return MISSING
         if field in WORD_BUCKETS and isinstance(value, dict):
             return self._word_buckets(eid, record, field, value, known, ctx)
+        if value and tier == "glance" and known < MEASURE and field in GLANCE_LENGTHS:
+            return _visual_estimate(value, self._rng(eid, field, GLANCE))      # a camera judges lengths to ~5 cm
         if isinstance(value, (dict, list)):
             return self._render_struct(eid, record, field, value, known, ctx)
-        if tier == "glance" and known < MEASURE and field.endswith("_m") and (isinstance(value, float) or
-                                                                         (isinstance(value, list) and value and all(isinstance(v, float) for v in value))):
-            return _visual_estimate(value, self._rng(eid, field, GLANCE))      # a camera judges lengths to ~5 cm
         if tier in ("glance", "read") or isinstance(value, (bool, int, str)) or value is None:
             return copy.deepcopy(value)       # printed numbers are exact once read
-        if known < MEASURE and field.endswith("_m") and isinstance(value, list) and value and all(isinstance(v, float) for v in value):
-            return _visual_estimate(value, self._rng(eid, field, known))
         if isinstance(value, float):
             if known >= MEASURE or value == 0.0:
                 return round(value, 3)
@@ -2279,6 +2280,16 @@ class Realism:
         if kept:
             self.version += 1
 
+    def felt(self, eid):
+        """The robot's own motion struck eid. When it knew that this lay there (where the thing was as the step began is
+        where the robot last saw it: mind.seen), the step's message names it, in view or not; else it stays "something"
+        unless in view."""
+        from .mind import BELIEF_FIELDS
+        belief = (getattr(getattr(self.env, "mind", None), "seen", None) or {}).get(eid)
+        before = self.env.world._journal.get(("entities", eid)) or self.env.world.s["entities"].get(eid)
+        if belief and isinstance(before, dict) and all(belief.get(k) == before.get(k) for k in BELIEF_FIELDS):
+            self._named.add(eid)
+
     def keep_print(self, values):
         """The step's result shows these strings as printed on an unfamiliar thing (core read): outbound_message leaves
         the thing's own true names in them as they are (like the agent's own words), so the print never comes back
@@ -2592,6 +2603,8 @@ class Realism:
         dishwasher_1_basket, letter_6) and, in free text (text parameters), every id-like word (an underscore or a
         digit: main_water_valve, m9), unless it names a part of the command's own target (a slot "layer_2") -- so
         guessing ids neither works nor tells anything (the echo of the agent's own text is the same either way).
+        A word an earlier message showed stays as well: a defect "loose_rail" of a "panel_11" said back is that defect
+        of that panel.
         Handles resolve only when this episode issued them (_resolve_handle). Rooms, people and
         pets keep their ids, but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
         addressed by their shape handle. That holds for every parameter (about, subject, options, a predicate path...),
@@ -2643,7 +2656,8 @@ class Realism:
             lowered = ((len(state["entities"]), len(self._ever)), {e.lower() for e in state["entities"]} | {e.lower() for e in self._ever})
             self._lower_ids = lowered
         entities = lowered[1]
-        names = set()             # names of parts of the command's own targets (slot "layer_2", key "burner_1")
+        # names of parts of the command's own targets (slot "layer_2", key "burner_1"), and words shown earlier
+        names = self._shown_words - entities
         # the key words of the targets' records (a slot "battery_1" of a remote the robot cannot tell from the other
         # remotes): kept in non-text parameters only, where an action naming a part acts on it anyway; free text keeps
         # only `names`, what the robot can know of the target (phase-1 red team)
@@ -2695,7 +2709,7 @@ class Realism:
         out = {key: conv(value, True) for key, value in raw.items() if key in entity_keys}
         for value in out.values():
             if isinstance(value, str) and value in state["entities"]:
-                names |= self._target_part_names(state, value) - entities
+                names = names | self._target_part_names(state, value) - entities
                 struct_names |= _record_key_words(state["entities"][value]) - entities
         out.update({key: conv(value, False, key in text_keys, memory and key == "target")
                     for key, value in raw.items() if key not in entity_keys})
@@ -2857,6 +2871,15 @@ class Realism:
         return out
 
     def outbound_message(self, message, involved=()):
+        """_translated, with the id-like words it shows kept for inbound -- not those the command itself typed."""
+        out = self._translated(message, involved)
+        if isinstance(out, str):
+            typed = {w.lower() for text in self._agent_text for w in TOKEN_RE.findall(text)}
+            self._shown_words |= {w.lower() for w in TOKEN_RE.findall(out)
+                                  if _id_like(w) and not HANDLE_RE.match(w)} - typed
+        return out
+
+    def _translated(self, message, involved):
         """Translate a result message token by token: ids of things the robot perceives now or that the command
         named become handles, other entity ids become "something"; true labels of unresolved look-alikes or
         unfamiliar things named in the command become their descriptor."""
@@ -3573,12 +3596,16 @@ class Realism:
             nothing), plus fallen people's markers;
           * object hazards count only when their source is visible, the kind is visible (no black ice, film, damp...)
             and no visible_floor_hazard hook vetoes them;
+          * a panel the robot knows for glass is a wall: every plan keeps out of it, whether "glass" is listed or not
+            (one it still takes for an opening is walked into);
           * path_blocked hooks get the avoid list without the agent kinds (their rings come from the truth)."""
         kinds = [k for k in (avoid_kinds or ()) if isinstance(k, str)]
         lyingish = any(k in AGENT_LYING_KINDS for k in kinds)
         hook_kinds = tuple(k for k in kinds if k not in AGENT_LYING_KINDS)
         cells = set()
         rooms = state.get("rooms", {})
+        if "glass" not in kinds and any(h.get("kind") == "glass" for h in (rooms.get(rid) or {}).get("floor_hazards") or ()):
+            kinds.append("glass")
         if not kinds or rid not in rooms or self.env.perception.seen_dark(state, rid):
             return hook_kinds, cells
         room = rooms[rid]
@@ -3828,6 +3855,8 @@ class Realism:
             out["dark"] = {"spell": self._spell, "view": list(self._last_view) if self._last_view is not None else None}
         if getattr(self, "_agent_said", None):
             out["said"] = list(self._agent_said)
+        if self._shown_words:
+            out["shown"] = sorted(self._shown_words)
         if self._geo_spell or self._geo_keyed:
             out["geo"] = {"spell": dict(sorted(self._geo_spell.items())), "keyed": sorted(self._geo_keyed),
                           "named": sorted(self._geo_named)}
@@ -3884,6 +3913,7 @@ class Realism:
         self._spell = int(dark.get("spell") or 0)
         self._last_view = tuple(dark["view"]) if dark.get("view") else None
         self._agent_said = list((data or {}).get("said") or [])
+        self._shown_words = set((data or {}).get("shown") or ())
         geo = (data or {}).get("geo") or {}
         self._geo_spell = {str(k): int(v) for k, v in (geo.get("spell") or {}).items()}
         self._geo_keyed = set(geo.get("keyed") or ())
@@ -3904,6 +3934,24 @@ class Realism:
 
 
 _UNFAMILIAR_NAMES = {}     # id(registry) -> (registry, {every: (names, pattern)}): Realism.unfamiliar_names
+
+
+class ShownNow(dict):
+    """{id: record} of the things the robot perceives now, each as the observation shows it, rendered when it is read:
+    a milestone reads it as "mind.shown.<id>.<field>" (kernel/monitor.py), so what the robot was shown of a thing is as
+    good as a look at it. Oracle perception shows the record itself. Nothing is kept: the milestone is the record."""
+
+    def __init__(self, env):
+        super().__init__()
+        self._env = env
+
+    def __contains__(self, eid):
+        return eid in self._env.mind.now and eid in self._env.world.s["entities"]
+
+    def __getitem__(self, eid):
+        state, realism = self._env.world.s, self._env.realism
+        return state["entities"][eid] if realism is None else \
+            realism.shown_entity(state, eid, info=realism._view_info(eid))
 
 
 def _trie_pattern(words):

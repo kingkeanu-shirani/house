@@ -24,7 +24,8 @@ Each present person gets ``people.<id>.climate`` = {"feel_c", "state", "airflow_
 Answerer ``climate.`` topics (read the person's hidden ``_climate`` dict, else derived state):
   climate.feel             how they feel now ("a bit too warm", ...)            (always answerable)
   climate.direction        "warmer" / "cooler" / "fine"
-  climate.target           preferred temperature in the household's units (comfort band middle or _climate.target_c)
+  climate.target           preferred temperature in the household's units (a ``target`` given in _climate, else the
+                           comfort band's middle)
   climate.<key>            any key of the person's ``_climate`` dict (humidify, fan_speed, days, sit_minutes,
                            trip_days, night_setpoint, ok_to_lower_thermostat, ...)
 A question is necessary the first time when its answer is not already in memory/facts and the topic is not
@@ -129,10 +130,11 @@ def _known(w, pid, topic):
     asked = facts.get("asked") or {}
     if (pid + ":" + topic) in asked:
         return True
-    if topic in facts:
-        return True
+    if topic in facts and not any(k.endswith(":" + topic) for k in asked):
+        return True             # the task gave it; what somebody else answered is only their own preference
     key = topic.split(".", 1)[1] if "." in topic else topic
-    return any(k.endswith(key) or k == topic for k in memory)
+    others = tuple(p + sep for p in sorted(w.s.get("people") or {}) if p != pid for sep in ":.")
+    return any((k in (key, topic) or k.endswith(("." + key, ":" + key))) and not k.startswith(others) for k in memory)
 
 
 @answerer("climate.")

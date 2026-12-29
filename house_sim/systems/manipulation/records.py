@@ -36,7 +36,7 @@ from ...kernel.predicates import MISSING
 from . import common as C
 
 # placement records on the moved thing itself (a pair: the field, and the fields that go with it)
-STACK_FIELDS = ("stack_member", "nested", "stack_offset_m")
+STACK_FIELDS = ("stack_member", "nested", "stack_offset_m", "stacked_wet_since_s")
 INSERT_FIELDS = ("inserted", "slot", "seated")
 PACK_FIELDS = ("pack_seq", "pack_z_m", "pack_on")
 COVER_TARGET_FIELDS = ("cover_sealed", "ventilation_blocked", "moisture_trap_since_s")
@@ -229,6 +229,33 @@ def _clear_own(w, eid, before):
             m.pop(field, None)
 
 
+def uncovered(w, target, cover):
+    """The cover came off target, whoever took it (uncover, another verb, the wind): it covers, seals and airs nothing
+    any more, and the moisture clock it started stops."""
+    rec, crec = w.ent(target), w.ent(cover)
+    m = w.mut(target)
+    m["covered_by"] = None
+    m["covered"] = False
+    m["cover_coverage"] = 0.0
+    if rec.get("cover_sealed") or crec.get("lid_fit") is not None or crec.get("fits"):
+        m["sealed"] = False
+    for field in COVER_TARGET_FIELDS:
+        m.pop(field, None)
+    if crec.get("covering") == target:
+        w.mut(cover).pop("covering", None)
+
+
+def unwrapped(w, eid):
+    """The wrap came off eid, whoever took it: food film or foil covers and seals only while it is on (what covered or
+    sealed the item before it was wrapped still does)."""
+    m = w.mut(eid)
+    m["wrapped"] = None
+    under = m.pop("_under_film", None)
+    if under is not None:
+        m["covered"] = bool(m.get("covered") and under[0])
+        m["sealed"] = bool(m.get("sealed") and under[1])
+
+
 def _release_parent(w, eid, before):
     """eid left the thing it was on / in / attached to (before["location"]): that thing forgets it."""
     ents = w.s["entities"]
@@ -238,17 +265,7 @@ def _release_parent(w, eid, before):
     prec = ents[parent]
     # a cover laid over the parent
     if prec.get("covered_by") == eid and before.get("covering") == parent:
-        pm = w.mut(parent)
-        pm["covered_by"] = None
-        pm["covered"] = False
-        pm["cover_coverage"] = 0.0
-        for field in COVER_TARGET_FIELDS:
-            pm.pop(field, None)
-        crec = ents[eid]
-        if crec.get("lid_fit") is not None or crec.get("fits"):
-            pm["sealed"] = False
-        if crec.get("covering") == parent:
-            w.mut(eid).pop("covering", None)
+        uncovered(w, parent, eid)
         C.prune_watch(w)
     # a clip closing or binding the parent
     if before.get("clipped_to") == parent:
@@ -266,7 +283,7 @@ def _release_parent(w, eid, before):
     # a sheet the parent is wrapped in
     wrapped = prec.get("wrapped")
     if before.get("used_as_wrap") and isinstance(wrapped, dict) and wrapped.get("by") == eid:
-        w.mut(parent)["wrapped"] = None
+        unwrapped(w, parent)
         w.mut(eid).pop("used_as_wrap", None)
         C.end_containment(w, parent, by="robot" if (getattr(w, "writer", None) or ("",))[0] == "robot" else None)
     # a cap fitted on the parent

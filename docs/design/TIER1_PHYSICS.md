@@ -1,8 +1,8 @@
 # Tier 1: Basic physics (K-PHYS, kernel v3.0)
 
-Status: implementable spec, judged and merged from the design inputs. Nothing here is implemented yet.
-Constraints: Python 3.9 stdlib only, deterministic, replayable, journaled through `World`, cheap enough for
-multi-day waits. Fidelity of everything in this document is **P-approx** (lumped statics, thresholds and closed-form
+Status: implementable spec, judged and merged from the design inputs. Written before the code: docs/KERNEL_API.md says
+what was built. Constraints: Python 3.9 stdlib only, deterministic, replayable, journaled through `World`, cheap enough
+for multi-day waits. Fidelity of everything in this document is **P-approx** (lumped statics, thresholds and closed-form
 rates) unless a row says S (symbolic) or G (geometric).
 
 ## 0. Judgment

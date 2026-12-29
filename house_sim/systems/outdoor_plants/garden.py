@@ -14,13 +14,14 @@ Fidelity G/P-approx:
 * Germination depends on sowing depth (light-germinating seeds must stay at the
   surface), moisture and soil temperature; seeds wash out under a strong jet.
 """
+import copy
 import math
 
 from ...kernel.errors import require
 from ...kernel.plugins import after, inspector, system
 from . import common as C
 from . import plants as P
-from .species import medium_params, profile, rwc
+from .species import medium_params, profile, rwc, theta_for
 
 MULCH_CELL = 0.25
 RUNOFF = {"trickle": 0.0, "gentle": 0.1, "full": 0.45, "mist": 0.0, "can": 0.05, "rose": 0.0}
@@ -38,6 +39,15 @@ def bed_area(bed):
     return float(size[0]) * float(size[1])
 
 
+def bed_box(bed, area=None):
+    """The part [x0, y0, x1, y1] (m) of the bed that an area argument covers (default: the whole bed)."""
+    sw, sd = (float(v) for v in (bed.get("surface_size_m") or bed.get("size_m") or [3.0, 1.0])[:2])
+    x0, y0, x1, y1 = C.numbers(area or [0.0, 0.0, sw, sd], 4, "area")
+    box = [max(0.0, min(x0, x1)), max(0.0, min(y0, y1)), min(sw, max(x0, x1)), min(sd, max(y0, y1))]
+    require(box[0] < box[2] and box[1] < box[3], "That area is off the bed", "argument")
+    return box
+
+
 def plants_on(w, bed_id, include_weeds=True):
     result = []
     for child in C.kids_of_type(w, bed_id, "plant"):
@@ -47,7 +57,8 @@ def plants_on(w, bed_id, include_weeds=True):
     return result
 
 
-def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil"):
+def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil", natural=False):
+    """natural=True for rain: what a full bed sheds is no runoff of anybody's watering."""
     bed = w.s["entities"][bed_id]
     medium = bed.get("medium") or {}
     kind = medium.get("kind", "garden_soil")
@@ -70,7 +81,8 @@ def add_water_to_bed(w, bed_id, liters, flow="gentle", at="soil"):
     top_gain = absorbed / max(1.0, soil_l * 0.15)
     md["moisture_top"] = round(min(params["sat"], max(md["moisture"], float(md.get("moisture_top", theta)) + top_gain)), 4)
     if runoff > 0.05:
-        C.stat(w, "runoff_l", round(runoff, 2))
+        if not natural:
+            C.stat(w, "runoff_l", round(runoff, 2))
         rid = C.room_of(w, bed_id)
         _wet_hardscape(w, rid, runoff)
         C.note(w, "runoff", source=bed_id, liters=round(runoff, 2))
@@ -168,6 +180,21 @@ def bed_status(w, bed_id):
     values["weeds"] = len(weeds)
     values["fragments"] = len(bed.get("_fragments", []))
     C.set_status(w, bed_id, **values)
+
+
+BOTTOM_TRAY_DEPTH_M = 0.03          # water a seed tray's bottom tray holds under the cells
+
+
+def add_bottom_water(w, tray, liters):
+    """Water into a seed tray's bottom tray; what it does not hold runs over the rim. Returns the liters spilled."""
+    rec = w.s["entities"][tray]
+    size = rec.get("size_m") or [0.28, 0.54, 0.06]
+    cap = float(size[0]) * float(size[1]) * BOTTOM_TRAY_DEPTH_M * 1000.0 if rec.get("bottom_tray", True) else 0.0
+    have = float(rec.get("bottom_water_l", 0.0)) + liters
+    w.mut(tray)["bottom_water_l"] = round(min(cap, have), 4)
+    over = max(0.0, have - cap)
+    P._spill_below(w, tray, over)
+    return over
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +327,7 @@ def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     caps = set(tool_rec.get("capabilities", [])) | {tool_rec.get("tool_kind")}
     require(("dig" in caps) or (not big and "dig_small" in caps), "That hole needs a spade or shovel" if big else "Hold a digging tool (trowel, dibber, spade)", "capability")
     sw, sd = (host.get("surface_size_m") or (host.get("size_m") or [3.0, 1.0])[:2])[:2]
-    x, y = float(spos[0]), float(spos[1])
+    x, y = C.numbers(spos, 2, "spos")
     require(0 <= x <= float(sw) and 0 <= y <= float(sd), "That spot is off the bed", "argument")
     medium = host.get("medium") or {}
     r = rwc(float(medium.get("moisture", 0.2)), medium.get("kind", "garden_soil"))
@@ -395,10 +422,23 @@ def plant_into(ctx, plant_id, host_id, hole_id, spos_center, crown_offset_cm, re
     release_from_hands(w, plant_id)
     fw, fd = C.footprint_m(record)
     m = w.mut(plant_id)
-    m["location"], m["relation"] = host_id, "on"
-    m["spos"] = [round(float(spos_center[0]) - fw / 2.0, 3), round(float(spos_center[1]) - fd / 2.0, 3)]
-    for key in ("pos", "held_hand", "shelf"):
+    for key in ("pos", "spos", "held_hand", "shelf"):
         m.pop(key, None)
+    m["relation"] = "on"
+    sun = host.get("sun", "full")
+    if C.is_type(host, "lawn"):                 # in the yard itself: its own root zone, as wet as the turf around it
+        from . import lawn
+        grid, i = host["grid"], lawn.idx(host["grid"], *hole["patch"])
+        m["location"], m["pos"] = host["location"], list(hole["pos"])
+        theta = round(theta_for(min(1.0, float(grid["moisture"][i])), "garden_soil"), 4)
+        m["medium"] = {"kind": "garden_soil", "soil_l": hole["excavated_l"], "moisture": theta, "moisture_top": theta,
+                       "compaction": 0.3,
+                       "depth_cm": hole["depth_cm"]}
+        shade = float(grid["shade"][i])
+        sun = "full" if shade < 0.25 else "part" if shade < 0.6 else "shade"
+    else:
+        m["location"] = host_id
+        m["spos"] = [round(float(spos_center[0]) - fw / 2.0, 3), round(float(spos_center[1]) - fd / 2.0, 3)]
     m["rooted"], m["portable"] = True, False
     m["planted_s"] = w.s.get("time_s", 0.0)
     m["crown_offset_cm"] = round(float(crown_offset_cm), 2)
@@ -416,8 +456,8 @@ def plant_into(ctx, plant_id, host_id, hole_id, spos_center, crown_offset_cm, re
         C.stat(w, "left_in_pot")
     status = {"crown_offset_cm": m["crown_offset_cm"], "hole_width_ratio": round(width_ratio, 2)}
     want = {"full": 0.0, "part": 0.45, "shade": 0.75}.get(p.get("sun", "part"), 0.4)
-    have = {"full": 0.0, "part": 0.45, "shade": 0.75}.get(host.get("sun", "full"), 0.0)
-    status["sun_match"] = abs(want - have) <= 0.45 and not (p.get("sun") == "shade" and host.get("sun") == "full") and not (p.get("sun") == "full" and host.get("sun") == "shade")
+    have = {"full": 0.0, "part": 0.45, "shade": 0.75}.get(sun, 0.0)
+    status["sun_match"] = abs(want - have) <= 0.45 and {p.get("sun"), sun} != {"shade", "full"}
     C.set_status(w, plant_id, **status)
     if crown_offset_cm < -2.0 and not p.get("plant_deeper"):
         C.set_status(w, plant_id, crown_buried=True)
@@ -444,12 +484,16 @@ def plant_into(ctx, plant_id, host_id, hole_id, spos_center, crown_offset_cm, re
 def spacing_check(w, pid, host_id):
     record = w.s["entities"][pid]
     want = float(P.prof(record).get("spacing_cm", 30)) / 100.0
-    here = plant_xy_on_bed(w, pid)
+    in_yard = record.get("location") != host_id             # in a lawn: measured from the yard's other plants
+    where = C.center_m if in_yard else plant_xy_on_bed
+    here = where(w, pid)
     worst = None
-    for other in plants_on(w, host_id):
-        if other == pid or w.s["entities"][other].get("role") == "weed":
+    for other in P.plants_in_world(w, room=C.room_of(w, pid)) if in_yard else plants_on(w, host_id):
+        orec = w.s["entities"][other]
+        potted = C.is_type(w.s["entities"].get(orec.get("location")) or {}, "plant_pot") or not orec.get("rooted", True)
+        if other == pid or orec.get("role") == "weed" or in_yard and potted:
             continue
-        d = C.dist(here, plant_xy_on_bed(w, other))
+        d = C.dist(here, where(w, other))
         worst = d if worst is None else min(worst, d)
     crowded = worst is not None and worst < want * 0.8
     C.set_status(w, pid, spacing_m=None if worst is None else round(worst, 3), crowded=crowded)
@@ -463,13 +507,13 @@ def frost_risk_check(w, pid):
     if not p.get("frost_tender"):
         return
     _, peak = weather.forecast_window(w, 72, "frost")
-    lows = [float(item.get("low_c", 99)) for item in (w.s.get("weather", {}).get("forecast") or [])
+    lows = [float(item.get("low_c", 99)) for item in weather.forecast_items(w.s)
             if float(item.get("t_s", 0)) <= float(w.s.get("time_s", 0)) + 72 * 3600]
     if (lows and min(lows) < float(p.get("hardy_c", 1.0)) + 1.0) or peak > 0:
         C.set_status(w, pid, planted_before_frost=True)
 
 
-def fill_around(ctx, plant_id, hole_id, layered=True, mound=False):
+def fill_around(ctx, plant_id, hole_id, layered=True, mound=False, source=None):
     w = ctx.w
     record = w.ent(plant_id)
     need = 0.0
@@ -479,6 +523,8 @@ def fill_around(ctx, plant_id, hole_id, layered=True, mound=False):
         root_r = float(record.get("root_ball_cm", 12.0)) / 200.0
         need = math.pi * max(0.0, r * r - root_r * root_r) * float(hole.get("depth_cm", 20)) / 100.0 * 1000.0
         got = take_spoil(w, hole_id, need)
+        if got < need * 0.9 and source:
+            got += draw_material(ctx, source, need - got, ("garden_soil", "topsoil"))
         if got < need * 0.7:
             C.set_status(w, plant_id, underfilled=True)
         destroy_hole(w, hole_id)
@@ -544,12 +590,13 @@ def settle_after_watering(w, pid):
     if record.get("settled") or not record.get("planted_s") and record.get("planted_s") != 0:
         return
     m = w.mut(pid)
-    sink = float(record.get("settle_cm", 0.0)) + float(record.get("air_pockets", 0.0)) * 8.0
+    air = float(record.get("air_pockets", 0.0))
+    sink = float(record.get("settle_cm", 0.0)) + air * 8.0
     m["crown_offset_cm"] = round(float(record.get("crown_offset_cm", 0.0)) - sink, 2)
     m["settled"] = True
     m["air_pockets"] = 0.0
     values = {"crown_offset_cm": m["crown_offset_cm"], "watered_in": True}
-    if float(record.get("air_pockets", 0.0)) > 0.2:
+    if air > 0.2:
         values["roots_exposed"] = True
     if m["crown_offset_cm"] < -2.0:
         values["crown_buried"] = True
@@ -615,7 +662,7 @@ def sow(ctx, packet_id, dest_id, depth_cm, spacing_cm, per_station, row_y_m, cel
         lm["row"] = record.get("row") if record.get("row") is not None else record.get("row_y_m")
         if C.is_type(dest, "seed_tray"):
             pitch = float((dest.get("surface_size_m") or [0.27, 0.54])[1]) / max(1, int(dest.get("rows", 6)))
-            lm["spos"] = [0.0, round(min(float((dest.get("surface_size_m") or [0.27, 0.54])[1]) - 0.12, pitch * record["row"]), 3)]
+            lm["spos"] = [0.0, round(pitch * record["row"], 3)]
         else:
             lm["spos"] = [0.0, round(float(record.get("row_y_m", 0.0)), 3)]
     sowing_status(w, dest_id)
@@ -634,7 +681,8 @@ def label_row_of(w, dest_id, label_id):
 
 
 def sowing_status(w, dest_id):
-    """Match labels to sowing rows: label_ok when every sown row has exactly one label naming its variety."""
+    """Match labels to sowing rows: label_ok when every sown row has exactly one label naming its variety. A pot has no
+    rows: a sowing there takes any label in the pot that names it."""
     dest = w.s["entities"].get(dest_id)
     if dest is None:
         return
@@ -645,15 +693,18 @@ def sowing_status(w, dest_id):
     ok_rows, bad = 0, 0
     for sowing in sowings:
         key = sowing.get("row") if sowing.get("row") is not None else sowing.get("row_y_m")
+        variety = str(sowing.get("variety") or sowing.get("crop") or "").lower()
         matching = []
         for lid in labels:
             pos = label_row_of(w, dest_id, lid)
-            same = pos == key if isinstance(key, int) else abs(float(pos) - float(key)) <= 0.15
+            if key is None:
+                same = variety in str(w.s["entities"][lid].get("label_text", "")).lower()
+            else:
+                same = pos == key if isinstance(key, int) else abs(float(pos) - float(key)) <= 0.15
             if same:
                 matching.append(lid)
         texts = [str(w.s["entities"][l].get("label_text", "")).lower() for l in matching]
         legible = all(w.s["entities"][l].get("ink", "waterproof") == "waterproof" or not w.s["entities"][l].get("smeared") for l in matching)
-        variety = str(sowing.get("variety") or sowing.get("crop") or "").lower()
         if len(matching) == 1 and variety and variety in texts[0] and legible:
             ok_rows += 1
         else:
@@ -705,10 +756,12 @@ def thin(ctx, dest_id, method, keep):
         per = int(sowing.get("per_cell_now", 1))
         if per <= 1:
             continue
-        removed += (per - 1) * int(sowing.get("stations", 1))
+        up = int(sowing.get("seedlings", 0))
+        kept = min(up, int(sowing.get("stations", 1)))
+        removed += up - kept
         sowing["per_cell_now"] = 1
         sowing["thinned"] = True
-        sowing["seedlings"] = int(sowing.get("stations", 1))
+        sowing["seedlings"] = kept
         if method == "pull":
             sowing["keepers_disturbed"] = True
             sowing["seedlings"] = int(round(sowing["seedlings"] * 0.7))
@@ -725,6 +778,7 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
     w = ctx.w
     source = w.ent(source_id)
     dest = w.ent(dest_id)
+    base = C.numbers(spos, 2, "spos") if spos else [0.2, float((dest.get("size_m") or [3.0, 1.0])[1]) / 2.0]
     rid = C.room_of(w, dest_id)
     outdoors = C.is_outdoor_room(w, rid) if rid else False
     if C.is_type(source, "seedling"):
@@ -736,11 +790,14 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
         candidates = None
     crop = source.get("species") if candidates else sow_rec.get("crop")
     p = profile(crop)
-    hardened = float(source.get("hardened_days", 0.0)) >= 7.0
+    grew_in = source.get("location") if candidates else source_id
+    grew = w.s["entities"].get(grew_in) or {}                       # a potted seedling hardens off in its pot
+    days_out = max(float(rec.get("hardened_days", 0.0)) for rec in (source, grew))
+    if C.is_type(grew, "garden_bed") and C.is_outdoor_room(w, C.room_of(w, source_id)):
+        days_out = max(days_out, 7.0)                               # it lives outside already
+    hardened = days_out >= 7.0
     created = []
-    n = max(1, int(count or 1))
-    if candidates is None:
-        n = min(n, int(sow_rec.get("seedlings", 0)))
+    n = 1 if candidates else min(max(1, int(count or 1)), int(sow_rec.get("seedlings", 0)))
     for i in range(n):
         if candidates:
             sid = candidates[0]
@@ -754,13 +811,14 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             m["location"], m["relation"] = dest_id, "in"
             for key in ("spos", "pos", "held_hand"):
                 m.pop(key, None)
+            carry_hardening(w, grew_in, dest_id)
+            m["hardened_days"] = days_out
         else:
             require(C.is_type(dest, "garden_bed"), "Transplant into a pot or a bed", "argument")
-            base = spos or [0.2, float((dest.get("size_m") or [3.0, 1.0])[1]) / 2.0]
-            x = float(base[0]) + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
+            x = base[0] + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
             m["location"], m["relation"] = dest_id, "on"
             fw, fd = C.footprint_m(m)
-            m["spos"] = [round(x - fw / 2.0, 3), round(float(base[1]) - fd / 2.0, 3)]
+            m["spos"] = [round(x - fw / 2.0, 3), round(base[1] - fd / 2.0, 3)]
             m.pop("pos", None)
         m["rooted"], m["portable"] = True, False
         m["planted_s"] = w.s.get("time_s", 0.0)
@@ -852,6 +910,18 @@ def destroy_with_children(w, eid):
         w.destroy(eid)
 
 
+def require_collector(ctx, collect):
+    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open.
+    Returns "in" or "on"."""
+    crec = ctx.w.ent(collect)
+    require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
+            "Collect debris into a bag, bucket, tarp or bin", "argument")
+    require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
+    require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
+            "precondition")
+    return "in" if crec.get("container") else "on"
+
+
 def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     """Put plant debris (aggregate entity) into collect container, a free hand, or drop it. src: the mess location key it
     came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5)."""
@@ -870,11 +940,7 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     if flags.get("toxic"):
         props["tags"] = sorted(set(props.get("tags") or ()) | {"chemical_soaked"})    # cut poison ivy: its oil ends in a waste container
     if collect:
-        crec = w.ent(collect)
-        require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")), "Collect debris into a bag, bucket, tarp or bin", "argument")
-        require(not crec.get("openable") or crec.get("open"), "Open it first")
-        require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach", "precondition")
-        rel = "in" if crec.get("container") else "on"
+        rel = require_collector(ctx, collect)
         props["relation"] = rel
         eid = C.spawn(w, "plant_debris", collect, eid=w.new_id("plant_debris"), **props)
         if rel == "on":
@@ -1000,6 +1066,7 @@ def cover_bed(w, cover_id, bed_id):
     m = w.mut(cover_id)
     m["covers"] = bed_id
     m["deployed"] = True
+    C.mark_robot(w, cover_id, "covering")       # what the plants suffer under it is the robot's
     bm = w.mut(bed_id)
     bm["covered_by"] = cover_id
     if cover.get("cover_kind") == "plastic":
@@ -1016,6 +1083,7 @@ def uncover_bed(w, cover_id):
     m.pop("covers", None)
     m["deployed"] = False
     m["pinned"] = False
+    C.drop_robot(w, cover_id, "covering")
     if bed_id and bed_id in w.s["entities"] and w.s["entities"][bed_id].get("covered_by") == cover_id:
         bm = w.mut(bed_id)
         bm.pop("covered_by", None)
@@ -1034,15 +1102,15 @@ def cover_effects(w, bed_id, days):
     kind = crec.get("cover_kind")
     for pid in plants_on(w, bed_id):
         if kind == "plastic" and t < 0.5:
-            P.harm(w, pid, 0.3 * min(1.0, days * 4), "frozen where plastic touched the leaves")
+            P.harm(w, pid, 0.3 * min(1.0, days * 4), "frozen where plastic touched the leaves", cause=cover)
         if kind in ("frost_cloth", "plastic") and sun > 0.5 and t > 16:
             hot = 0.5 if kind == "plastic" else 0.1
-            P.harm(w, pid, hot * days, "cooked under a cover in sun")
+            P.harm(w, pid, hot * days, "cooked under a cover in sun", cause=cover)
         if kind == "shade_cloth":
             m = w.mut(pid)
             m["_shaded_d"] = round(float(m.get("_shaded_d", 0.0)) + days * (1.0 if sun > 0.3 else 0.0), 4)
             if float(m["_shaded_d"]) > 2.0 and not P.prof(m).get("shade_ok"):
-                P.harm(w, pid, 0.02 * days, "left shaded for days: leggy")
+                P.harm(w, pid, 0.02 * days, "left shaded for days: leggy", cause=cover)
 
 
 # ---------------------------------------------------------------------------
@@ -1144,7 +1212,8 @@ def _after_place_garden(ctx, result):
         drec = w.s["entities"][dest]
         if record.get("category") == "plant_cover" and C.is_type(drec, "garden_bed"):
             cover_bed(w, target, dest)
-        if C.is_type(record, "plant_label") and (C.is_type(drec, "seed_tray") or C.is_type(drec, "garden_bed")):
+        if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in
+                                                    ("seed_tray", "garden_bed", "plant_pot")):
             sowing_status(w, dest)
         if (record.get("produce") or record.get("food")) and drec.get("container"):
             bruise_check(w, dest, target)
@@ -1205,7 +1274,7 @@ def slow_garden(w, periods):
         md["moisture_top"] = round(max(params["wilt"] * 0.3, min(new_theta + 0.05, float(md.get("moisture_top", theta)) - 2.5 * (theta - new_theta) - 0.02 * days)), 4)
         if outdoor and rain_mm > 0 and C.rain_exposed(w, bed_id) > 0:
             intercept = min(rain_mm, mulch_cm * 0.2)
-            add_water_to_bed(w, bed_id, (rain_mm - intercept) * area, flow="trickle")
+            add_water_to_bed(w, bed_id, (rain_mm - intercept) * area, flow="trickle", natural=True)
         cover_effects(w, bed_id, days)
         regrow_step(w, bed_id, days)
         germinate_step(w, bed_id, days)
@@ -1244,6 +1313,15 @@ def _has_seedlings(w, cid, rec, holders=None):
     if holders is not None:
         return cid in holders
     return bool(C.kids_of_type(w, cid, ["seedling", "nursery_plant"]))
+
+
+def carry_hardening(w, old_id, new_id):
+    """The days outdoors are the plant's, kept on what it grows in: they go along into another pot, which has none of
+    its own (an earlier plant's days harden nothing)."""
+    old, new = w.s["entities"].get(old_id) or {}, w.mut(new_id)
+    for key, none in (("_harden_log", {}), ("hardened_days", 0.0)):
+        if key in old or key in new:
+            new[key] = copy.deepcopy(old.get(key, none))
 
 
 def harden_step(w, days, t_air, sun):
@@ -1380,7 +1458,7 @@ def draw_material(ctx, source, liters, kinds=None):
                 total += draw_material(ctx, child, liters - total, kinds) if total < liters else 0.0
         return total
     C.require_identified(ctx, source)          # before anything that depends on what the bag holds
-    require(product is not None, "That is not a bag or pile of material", "argument")
+    require(isinstance(rec.get("product"), dict), "That is not a bag or pile of material", "argument")
     if kinds is not None:
         require(product.get("kind") in kinds, ("That bag does not hold {}".format("/".join(kinds)) if C.realistic(ctx) else
                                                "That bag holds {}, not {}".format(product.get("kind"), "/".join(kinds))), "precondition")

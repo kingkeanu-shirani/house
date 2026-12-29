@@ -669,6 +669,7 @@ class ReadingTests(unittest.TestCase):
         perceive.enable(env)
         handle = env.realism.handles.handle
         ok(self, env.step("loosen", handle("bike"), fastener="front_cap"))
+        ok(self, env.step("loosen", handle("bike"), fastener="front_valve_nut"))      # shut, no air reaches the gauge
         r = ok(self, env.step("check_tire", handle("bike"), part="front", tool=handle("gauge")))
         data = json.loads(r["message"])
         self.assertIn(" bar", data["result"])
@@ -682,6 +683,7 @@ class ReadingTests(unittest.TestCase):
         m = bike_mini()
         env = m.env(room="garage", pos=(2, 1), hold={"right": "gauge"})
         ok(self, env.step("loosen", "bike", fastener="front_cap"))
+        ok(self, env.step("loosen", "bike", fastener="front_valve_nut"))
         self.assertIn(" bar (", ok(self, env.step("check_tire", "bike", part="front", tool="gauge"))["message"])
 
     def test_a_level_on_a_table_gives_angle_readings(self):
@@ -901,6 +903,26 @@ class SeededPlacementTests(unittest.TestCase):
         for name in out["failing"]:
             target, segment = name.split(":", 1)
             self.assertIn(segment, out["failing_by_target"][target])
+        self.assertEqual(sorted(out["failing_targets"] + out["sound_targets"]), sorted(out["seal_targets"]))
+
+    def test_a_sliding_door_has_no_hinge_side(self):
+        from house_sim.systems.tools_vehicles.scenarios import door_seals
+        ctx = self.ctx(2)
+        ents = ctx.config["entities"]
+        for target in door_seals(ctx, failing=1, include_windows=False)["seal_targets"]:
+            self.assertEqual("hinge_side" in ents[target]["_seal"]["segments"], ents[target]["type"] != "sliding_door")
+
+    def test_a_full_bench_makes_room_for_the_tools_to_check(self):
+        """What the request calls the tools on the bench lies there: none ends on the floor when the bench is full."""
+        from house_sim.systems.tools_vehicles.scenarios import _bench, tool_inspection
+        ctx = self.ctx(2)
+        room, bench = _bench(ctx, None, ("garage", "basement", "kitchen", "office", "dining_room"))
+        while ctx.placer.on(bench, "generic_item", size_m=[0.2, 0.2, 0.1], label="clutter") is not None:
+            pass
+        out = tool_inspection(ctx, room=room)
+        ents = ctx.config["entities"]
+        self.assertEqual({ents[e]["location"] for e in out["tools"] + [out["quarantine_bin"]]}, {out["bench"]})
+        self.assertEqual((len(out["tools"]), len(out["damaged"])), (6, 2))
 
 
 if __name__ == "__main__":

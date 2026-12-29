@@ -13,13 +13,14 @@ these routes, tried after the kernel's people routes in registration order:
         naming one of the asked person's hidden climate preferences (people.<id>._climate: humidify,
         fan_speed, trip_days, night_setpoint, ok_to_lower_thermostat, open_anyway, close_more_vents,
         sit_minutes, days ...), or a subject whose words all belong to such a key                      climate.<key>
+    ok with an act that runs the device such a preference is about ("may I switch the humidifier on?")  climate.<key>
 
 A route returns a topic only for questions the answerer really answers (it counts its own necessary / unnecessary
 question statistics, as before). The people routes come first: with the people domain loaded a `preference` question
 with a detail is its `pref:` route (ask `amount`, or `preference` without a detail, for the temperature), `status`
 about the asked person is its `wellbeing` route (ask about the temperature or the room instead), `which` about words
-is its `which:` route, `when` about anything is its `schedule:` route, and an `ok` question with an act is the kernel's
-permission route.
+is its `which:` route, `when` about anything is its `schedule:` route, and any other `ok` question with an act is the
+kernel's permission route.
 """
 from ...kernel import dialogue
 from ...kernel.util import subject_entity as _entity
@@ -105,6 +106,24 @@ def route_hidden(state, pid, subject, aspect, detail, act):
     return None
 
 
+RUN_ACTS = {"switch_on", "turn_on", "power_on", "start", "run", "use", "operate", "fill", "refill"}
+
+
+def route_wish(state, pid, subject, aspect, detail, act):
+    """ok with an act on a device ("may I switch the humidifier on?"): the person's own wish about it, where they have
+    one. The act has to be what the wish is about: running a device whose use it names (humidify), or a word of the
+    wish itself (close, of close_more_vents). Authored permissions answer for themselves."""
+    if not act or detail != act or subject is None or \
+            "{}:{}".format(act, subject.id) in (state["people"][pid].get("permissions") or ()):
+        return None
+    topic = route_hidden(state, pid, subject, aspect, None, None)
+    if topic is None:
+        return None
+    wish = dialogue.words_of(topic[len("climate."):], stop=False)
+    of_device = act in RUN_ACTS and all(any(_same_stem(w, k) for w in _words(state, subject)) for k in wish)
+    return topic if of_device or set(wish) & set(act.split("_")) else None
+
+
 STEM_MIN = 7        # "humidifier" and "humidify" share "humidif": the same preference
 
 
@@ -123,3 +142,4 @@ dialogue.route("climate.feel", ("status", "how"), route_feel)
 dialogue.route("climate.target", ("preference", "amount"), route_target)
 dialogue.route("climate.hidden", ("keep", "intended", "amount", "which", "how", "why", "status", "preference", "ok",
                                   "when", "where"), route_hidden)
+dialogue.route("climate.wish", ("ok",), route_wish, before="kernel.permission")

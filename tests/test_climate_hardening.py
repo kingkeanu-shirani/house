@@ -868,14 +868,12 @@ class ScenarioHelpers(unittest.TestCase):
 
     def test_which_spare_filter_is_placed_first_says_nothing_about_which_fits(self):
         ops = [{"op": "helper", "name": "climate.hvac_filter_job", "args": {"system": "furnace_ac", "nominal": "16x25x1", "wrong": "20x20x1"}}]
-        firsts = set()
-        for seed in range(8):
-            b = self.bindings(ops, seed)
-            firsts.add(self.rank(b["new_filter"]) < self.rank(b["wrong_filter"]))
-        self.assertEqual(firsts, {True, False})
-        for seed in range(3):       # older specs: the given order, no draw
-            b = self.bindings(ops, seed, schema=2)
-            self.assertLess(self.rank(b["new_filter"]), self.rank(b["wrong_filter"]))
+        for schema in (2, 4):
+            firsts = set()
+            for seed in range(8):
+                b = self.bindings(ops, seed, schema=schema)
+                firsts.add(self.rank(b["new_filter"]) < self.rank(b["wrong_filter"]))
+            self.assertEqual(firsts, {True, False}, schema)
 
     def test_the_purifier_spares_keep_their_roles_in_any_order(self):
         ops = [{"op": "room", "var": "r", "type": "master_bedroom"},

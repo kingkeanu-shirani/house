@@ -213,25 +213,27 @@ def mix_in(w, eid, liters, temp_c, liquid):
 
 # ----- the kernel thermal system's step -----------------------------------------------------------------------------
 
-def _ambient_at(state, loc, temps, indoor, rooms_of):
-    """(target, coupling, live parent) of anything located at loc: kernel physics._source walked once per location.
+def _ambient_at(state, entity, temps, indoor, rooms_of):
+    """(target, coupling, live parent) of entity: kernel physics._source, walked once per location and relation.
     An internal_temp_c source or room air gives a fixed target (live None); a conducting or insulated parent gives
     its id, whose temperature_c the caller reads when it needs it (it may change during the pass)."""
     entities = state["entities"]
-    pid = loc
-    parent = entities.get(loc)
+    outside = _kernel().rests_outside
+    pid = loc = entity.get("location")
+    child, parent = entity, entities.get(loc)
     depth = 0
     while parent is not None and depth < 8:
-        if parent.get("internal_temp_c") is not None:
+        inside = not outside(child, parent)
+        if inside and parent.get("internal_temp_c") is not None:
             return float(parent["internal_temp_c"]), float(parent.get("heat_coupling", 1.0)), None
         if parent.get("conducts_heat"):
             return None, float(parent.get("heat_coupling", 1.5)), pid
-        if parent.get("insulated"):
+        if inside and parent.get("insulated"):
             return None, 0.15, pid
         if not (parent.get("container") or parent.get("accepts_items")):
             break
         pid = parent.get("location")
-        parent = entities.get(pid)
+        child, parent = parent, entities.get(pid)
         depth += 1
     return temps.get(_root_of(state, loc, rooms_of), indoor), 1.0, None
 
@@ -294,10 +296,10 @@ def thermal_step(w, dt, tick=None, mut=None, setter=None):
         if "temperature_c" not in entity or entity.get("fixed_temperature") or entity.get("thermal_owner") or \
                 entity.get("_phys_phase"):
             continue
-        loc = entity.get("location")
-        ambient = ambients.get(loc)
+        place = (entity.get("location"), entity.get("relation") == "on")
+        ambient = ambients.get(place)
         if ambient is None:
-            ambient = ambients[loc] = _ambient_at(state, loc, temps, indoor, rooms_of)
+            ambient = ambients[place] = _ambient_at(state, entity, temps, indoor, rooms_of)
         target, coupling, live = ambient
         if live is not None:
             target = float(entities[live].get("temperature_c", 21.0))
@@ -604,7 +606,7 @@ def shock_exposure(state, eid):
     if parent is None:
         return None
     temp = num(rec.get("temperature_c"), 21.0)
-    if parent.get("internal_temp_c") is not None:
+    if parent.get("internal_temp_c") is not None and not _kernel().rests_outside(rec, parent):
         inside = num(parent["internal_temp_c"])
         return inside, COUPLING_OVEN if inside > temp else COUPLING_FREEZER
     relation = rec.get("relation", "on")

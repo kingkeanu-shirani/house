@@ -53,6 +53,7 @@ from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
 from .cli import hide_arguments
+from .compact import cut_text
 
 FORMATS = ("sft", "pairs_trajectory", "pairs_step", "critique")
 PAIR_FORMATS = ("pairs_trajectory", "pairs_step")
@@ -899,8 +900,7 @@ def mask_ids(text, ids=(), plain=()):
 
 
 def _short(text, limit=240):
-    text = " ".join(str(text).split())
-    return text if len(text) <= limit else text[:limit - 3] + "..."
+    return cut_text(" ".join(str(text).split()), limit)
 
 
 def _run_job(job):
@@ -984,8 +984,8 @@ def _run_job(job):
         name = item.get("name") or "wrong_{}".format(index)
         wrong = _run_episode(spec, config, task, seed, item.get("plan", []), oracle["bindings"], False, obs_mode)
         out["warnings"].update(wrong["warnings"])
-        if wrong["error"]:
-            skip("wrong plan did not run: " + wrong["error"], name)
+        if wrong["error"] or wrong["plan_error"]:       # it stopped before its mistake: it shows none
+            skip("wrong plan did not run: " + (wrong["error"] or wrong["plan_error"]), name)
             continue
         if wrong["success"]:
             skip("wrong plan succeeds on this seed", name)

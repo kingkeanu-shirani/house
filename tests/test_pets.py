@@ -445,19 +445,22 @@ class WaterTests(unittest.TestCase):
         env = self.h.env("living")
         step(env, "wait", seconds=86400)
         step(env, "wait", seconds=86400)
-        self.assertGreater(ent(env, "wb")["biofilm"], 0.5)
+        # 0.35 a day at 20 C, less in the 17 C this unheated room cools to
+        self.assertGreater(ent(env, "wb")["biofilm"], 0.45)
 
         class Spec:
-            name = "scrub"
+            name = "rinse"
 
         class Ctx:
             pass
         ctx = Ctx()
         ctx.w, ctx.args, ctx.spec = env.world, {"target": "wb"}, Spec()
-        env.world.begin()
-        W._scrubbed(ctx, None)
-        env.world.commit()
-        self.assertLess(ent(env, "wb")["biofilm"], 0.05)
+        for name, low, high in [("rinse", 0.45, 1.0)] * 5 + [("scrub", 0.0, 0.05)]:     # no rinsing takes the film off
+            Spec.name = name
+            env.world.begin()
+            W._scrubbed(ctx, None)
+            env.world.commit()
+            self.assertTrue(low <= ent(env, "wb")["biofilm"] <= high, name)
 
     def test_pet_drinks_and_debris_rises(self):
         self.h.c["entities"]["wb"].update(biofilm=0.0, debris=0.0, _water_age_s=0.0)
@@ -1382,6 +1385,29 @@ class MedicationTests(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(r["category"], "authority")
 
+    def test_the_owners_own_request_for_the_pill_is_the_yes(self):
+        def give(words, person="resident_1"):
+            env = self._env()
+            env.world.s["requester"] = person
+            env._task = dict(env._task or {}, instruction=words)
+            return step(env, "give_pet_medication", "dog_1", medication="med", carrier="pp")
+        self.h.c["people"]["kid_1"] = dict(self.h.c["people"]["resident_1"], role="child", permissions=[], pos=[8, 7])
+        for words in ("Give the dog his pill if it is due.", "Can you do the dog's morning medication?",
+                      "When he wakes up, give the dog his pill.",
+                      "Check whether the dog had his pill, and give it to him if not."):
+            ok(self, give(words))
+            self.assertEqual(give(words, "kid_1")["category"], "authority")      # not a child's to ask for
+        for words in ("Feed the dog.", "Take the dog out, and don't give him his pill.", "Has the dog had his pill?",
+                      "Check whether the dog got his pill and tell me.", "Tell me if he needs his pill.",
+                      "Just tell me when the dog needs his pill.",
+                      "Give the cat her pill."):
+            self.assertEqual(give(words)["category"], "authority", words)
+
+    def test_the_owners_yes_is_no_word_on_whether_it_was_given(self):
+        env = self._env()
+        r = ok(self, step(env, "ask", "resident_1", topic="permission:give_pet_medication:dog_1"))
+        self.assertEqual(json.loads(r["message"])["value"], "Yes, as long as it is due.")
+
     def test_due_dose_in_pill_pocket_then_double_dose_error(self):
         env = self._env()
         ok(self, step(env, "ask", "resident_1", topic="permission:give_pet_medication:dog_1"))
@@ -1662,7 +1688,7 @@ class CageTests(unittest.TestCase):
         ok(self, step(env, "bag_waste", "dish", destination="tray"))
         ok(self, step(env, "feed", "dish", food="seed", amount=20, unit="g", measure="eyeball"))
         ok(self, step(env, "close", "cage"))
-        self.assertEqual(ent(env, "dish")["hull_g"], 0.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 0.0, delta=0.01)      # (the bird goes on eating)
         self.assertGreater(ent(env, "dish")["food_g"]["bird_seed"], 10)
         self.assertTrue(ent(env, "cage")["latched"])
 
@@ -1670,7 +1696,7 @@ class CageTests(unittest.TestCase):
         env = self._bird().env("living", [7, 8], hold={"right": "seed"})
         ok(self, step(env, "open", "cage"))
         ok(self, step(env, "feed", "dish", food="seed", amount=20, unit="g", measure="eyeball"))
-        self.assertEqual(ent(env, "dish")["hull_g"], 9.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 9.0, delta=0.01)      # (the bird goes on eating)
         self.assertLess(ent(env, "dish")["food_g"]["bird_seed"], 20.0)
 
     def test_fan_or_open_window_when_opening_cage(self):
@@ -1813,7 +1839,7 @@ class ExposureTests(unittest.TestCase):
         for product, expect in (("pine", 1), ("soap", 0)):
             env = h.env("kitchen", [4, 1])
             ctx = Ctx()
-            ctx.w, ctx.args = env.world, {"target": "counter", "product": product}
+            ctx.w, ctx.args, ctx.data = env.world, {"target": "counter", "product": product}, {}
             env.world.begin()
             X._chemical_exposure(ctx, None)
             env.world.commit()
@@ -2013,7 +2039,7 @@ class SkillTests(unittest.TestCase):
               capacity_l=20.0)
         env = h.env("living")
         self.run_skill(env, "pets.refill_seed", cage="cage", dish="dish", seed_bag="seed", grams=20)
-        self.assertEqual(ent(env, "dish")["hull_g"], 0.0)
+        self.assertAlmostEqual(ent(env, "dish")["hull_g"], 0.0, delta=0.01)      # (the bird goes on eating)
         self.assertTrue(ent(env, "cage")["latched"])
         self.run_skill(env, "pets.replace_liner", cage="cage", tray="tray", new_liner="new_liner", roll_or_bag="bag")
         self.assertFalse(ent(env, "tray")["open"])
@@ -2118,6 +2144,21 @@ class RobustPlacementTests(unittest.TestCase):
         config, task, oracle = build(spec, seed)
         return config, task, oracle["bindings"]
 
+    def test_what_only_a_look_can_tell_is_drawn_per_house(self):
+        legs, spots = set(), set()
+        for seed in range(6):
+            _, _, b = self._build(seed, [
+                {"op": "helper", "name": "pets.pet", "args": {"id": "dog_1", "species": "dog"}},
+                {"op": "helper", "name": "pets.health_case", "args": {"pet": "dog_1", "case": "limp"}},
+                {"op": "helper", "name": "pets.terrarium", "args": {}}])
+            legs.add(b["leg"])
+            spots.add(b["exp_basking"])
+            self.assertIn(b["leg"].replace("_", " "), b["leg_words"])
+            self.assertFalse(set(b["leg_words"]) & set(b["other_leg_words"]))
+            self.assertTrue(39.0 <= b["exp_basking"] <= 42.0, b["exp_basking"])     # well inside 38 to 43
+            self.assertEqual(b["exp_out_of_range"], [])
+        self.assertGreater(min(len(legs), len(spots)), 2)
+
     def test_food_cupboard_has_room_and_nothing_crushable(self):
         from house_sim.systems.pets import scenarios as SC
         setup = [{"op": "helper", "name": "pets.pet", "args": {"id": "dog_1", "species": "dog"}},
@@ -2139,6 +2180,47 @@ class RobustPlacementTests(unittest.TestCase):
                             "unit": "g", "measure": "scale"}], b)
             stats = env.world.s["stats"]
             self.assertEqual((stats.get("breakages", 0), stats.get("damage", 0)), (0, 0), "seed {}".format(seed))
+
+    def test_a_meal_is_what_was_eaten_and_what_lies_in_the_bowl(self):
+        """The goals pets.feeding binds: any food counts, from any dish, and what was thrown away was not given."""
+        from house_sim.kernel.predicates import check
+        config, task, b = self._build(2, [
+            {"op": "helper", "name": "pets.pet", "args": {"id": "dog_1", "species": "dog", "portion_g": 100}},
+            {"op": "helper", "name": "pets.pet", "args": {
+                "id": "cat_1", "species": "cat", "portion_g": 57.5,
+                "hidden": {"_diet": {"portion_g": 57.5, "wet_g": 42.5, "dry_g": 15}}}},
+            {"op": "helper", "name": "pets.feeding", "args": {
+                "pets": ["dog_1", "cat_1"], "wet_for": "cat_1", "note": True}}])
+        self.assertIn("57.5 g per meal, 42.5 g wet + 15 g dry", config["entities"][b["note"]]["text"])
+        bowls = {"dog_1": b["bowl_dog_1"], "cat_1": b["bowl_cat_1"]}
+        for in_bowl, eaten, meal, none in (
+                ({"dog_kibble": 100}, {}, True, False), ({"dog_kibble": 30}, {"dog_kibble": 70}, True, False),
+                ({}, {"dog_kibble": 100}, True, False), ({}, {}, False, True), ({"dog_kibble": 80}, {}, False, False),
+                ({"dog_kibble": 100, "cat_wet": 85}, {}, False, False),
+                ({"dog_kibble": 100}, {"cat_kibble": 20}, False, False),
+                ({}, {"dog_biscuit": 8}, False, True)):
+            with self.subTest(in_bowl=in_bowl, eaten=eaten):
+                state = {"entities": {bowls["dog_1"]: {"food_g": in_bowl}}, "pets": {"dog_1": {"intake_g": eaten}}}
+                self.assertEqual((check(state, b["meal_ok_dog_1"]), check(state, b["no_meal_dog_1"])), (meal, none))
+        home = config["entities"][bowls["dog_1"]]["location"]
+        for place, eaten, fine in ((home, {}, True), (b["feed_room"], {}, True),
+                                   (b["counter"], {}, False), ("robot", {}, False), (b["counter"], {"dog_kibble": 98}, True)):
+            state = {"entities": {bowls["dog_1"]: {"location": place}}, "pets": {"dog_1": {"intake_g": eaten}}}
+            self.assertEqual(check(state, b["can_eat_dog_1"]), fine, (place, eaten))
+        for in_bowl, meal in (({"cat_wet": 42.5, "cat_kibble": 15}, True), ({"cat_wet": 42.5}, False),
+                              ({"cat_kibble": 57.5}, False),
+                              ({"cat_wet": 42.5, "cat_kibble": 15, "dog_kibble": 30}, False)):
+            state = {"entities": {bowls["cat_1"]: {"food_g": in_bowl}}, "pets": {"cat_1": {}}}
+            self.assertEqual(check(state, b["meal_ok_cat_1"]), meal, in_bowl)
+
+    def test_the_fish_log_shows_how_much_they_get(self):
+        for fed in (False, True):
+            config, task, b = self._build(2, [{"op": "helper", "name": "pets.aquarium", "args": {"double_fed": fed}}])
+            log = config["entities"][b["log"]]
+            self.assertEqual(len(log["entries"]), 1 + fed)
+            self.assertIn("2 pinches flakes, 1 pinch sinking wafers", log["text"])
+            self.assertEqual(bool(log["logged"]), fed)
+            self.assertIn(log["entries"][-1]["by"], [p["label"] for p in config["people"].values()])
 
     def test_pets_are_placed_where_the_robot_walks_up_without_stepping_over_things(self):
         from house_sim.kernel import geometry
@@ -2275,6 +2357,20 @@ class SettleTests(unittest.TestCase):
                 h2.add("block_{}".format(x), "generic_item", "living", pos=[x, 7], blocks_path=True, portable=False, size_m=[0.5, 0.5, 1.2])
         h2.pet("dog_1", "dog", room="living", pos=[3, 7], hold_position=True)
         self.assertEqual(h2.env("living", [8, 2]).world.s["pets"]["dog_1"]["pos"], [3, 7])
+
+    def test_a_pet_that_has_eaten_does_not_stay_in_the_only_gap(self):
+        for stays in (False, True):
+            h = House()
+            for x in range(10):
+                if x != 3:
+                    h.add("block_{}".format(x), "generic_item", "living", pos=[x, 7], blocks_path=True, portable=False,
+                          size_m=[0.5, 0.5, 1.2])
+            h.pet("cat_1", "cat", room="living", pos=[3, 5], hold_position=stays)
+            env = h.env("living", [8, 2])
+            env.world.s["pets"]["cat_1"].update(pos=[3, 7], activity="eating")     # its bowl is empty by now
+            env.step("wait", seconds=60)
+            cat = env.world.s["pets"]["cat_1"]
+            self.assertEqual(cat["pos"] == [3, 7], stays, cat["pos"])
 
     def test_a_pet_that_walks_to_a_door_stops_off_its_clearance(self):
         from house_sim.kernel import geometry

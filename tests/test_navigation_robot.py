@@ -8,14 +8,17 @@ loaded. Assertions use ">=" for global counters other domains may also increment
 """
 import copy
 import json
+import random
 import re
 import unittest
 
-from house_sim.kernel import body
+from house_sim.kernel import body, geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import ACTIONS, INVARIANTS, SCENARIO_HELPERS, SKILLS, load_domains, run_hooks
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
+from house_sim.systems.navigation_robot.follow import _behind_cell
+from house_sim.systems.navigation_robot.hazards import floor_entities
 from tests.domain_rerun import rerun_without
 
 load_domains()
@@ -357,6 +360,82 @@ class TestFloorContacts(unittest.TestCase):
         car = env.world.s["entities"]["car"]
         self.assertEqual((car["location"], car["relation"]), ("sofa", "under"))
 
+    def _in_the_way(self, rid, cell, perception=None, m=None, **kw):
+        """A pair of shoes on that cell, in the walk of the robot."""
+        m = m or Mini()
+        m.add("shoes", "generic_item", rid, pos=list(cell), label="pair of shoes", size_m=[0.28, 0.2, 0.1], mass_kg=0.8)
+        env = m.env(pos=(3, 3), perception=perception, **kw)
+        env.observe()
+        return env
+
+    def test_a_kick_is_told_in_the_answer_of_every_verb_that_walks(self):
+        """A-04b40946bea880-01: go_to kicked a pair of shoes under an armchair and answered only "Arrived at ..."."""
+        door = Mini().c["connections"]["c_lh"]["cells"]["living"]
+        way = geometry.find_path(Mini().env(pos=(3, 3)).world.s, "living", [3, 3], [door])
+        for perception in (None, "realistic"):
+            for verb, args, kw, cell in (("step", ("s",), {}, (3, 4)), ("walk_to", (), {"cell": [3, 7]}, (3, 5)),
+                                         ("move", ("hall",), {}, way[1]), ("go_to", ("hall",), {}, way[1])):
+                with self.subTest(perception=perception, verb=verb):
+                    env = self._in_the_way("living", cell, perception)
+                    told = ok(self, step(env, verb, *args, **kw))["message"]
+                    self.assertNotEqual(env.world.s["entities"]["shoes"].get("pos"), list(cell))
+                    name = env.realism.handles.by_id["shoes"] if perception else "shoes"
+                    self.assertIn(name + " was knocked aside", told)            # out of sight from the hall, but known
+
+    def test_what_was_knocked_is_named_only_when_the_robot_knew_it(self):
+        env = self._in_the_way("hall", (1, 6), "realistic", self.m)             # it has never been in the hall
+        self.assertNotIn("shoes", env.realism.handles.by_id)
+        told = ok(self, step(env, "go_to", "bath"))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"]["displaced"])
+        self.assertIn("something was knocked aside", told)
+        # moved since the robot last saw them: what its foot met there is news to it
+        env = self._in_the_way("living", (3, 6), "realistic")
+        env.world.s["entities"]["shoes"]["pos"] = [5, 1]
+        env.realism.observe = lambda: {}
+        told = ok(self, step(env, "go_to", "hall"))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"]["displaced"])
+        self.assertIn("something was knocked aside", told)
+
+    def test_the_answer_never_says_where_it_went(self):
+        self.m.add("sofa", "sofa", "living", pos=[3, 6])
+        env = self._in_the_way("living", (3, 5), "realistic", self.m)
+        ok(self, step(env, "step", "s"))
+        told = ok(self, step(env, "step", "s"))["message"]
+        self.assertEqual(env.world.s["entities"]["shoes"]["location"], "sofa")
+        self.assertEqual(told, "Stepped to [3, 5] | {} was knocked aside".format(env.realism.handles.by_id["shoes"]))
+        self.assertNotIn(env.realism.handles.by_id["shoes"], env.observe()["visible_entities"])
+
+    def test_a_walk_that_knocks_nothing_says_nothing(self):
+        env = self._in_the_way("living", (9, 8), "realistic")
+        for command in (("step", "s"), ("go_to", "hall")):
+            self.assertNotIn("knocked", ok(self, step(env, *command))["message"])
+
+    def test_a_door_pushed_into_the_shoes_and_a_cord_at_the_foot_are_told_too(self):
+        rid, cells = geometry.door_swing(self.m.env().world.s, "door_front")[:2]
+        env = self._in_the_way("living", sorted(cells)[0], "realistic", self.m)
+        ok(self, step(env, "approach", env.realism.handles.handle("door_front")))
+        told = ok(self, step(env, "open", env.realism.handles.handle("door_front")))["message"]
+        self.assertTrue(env.world.s["entities"]["shoes"].get("displaced"))
+        self.assertIn("{} was knocked aside".format(env.realism.handles.by_id["shoes"]), told)
+        for size in ([0.25, 0.25, 0.3], [0.05, 0.05, 1.2]):
+            for verb in ("open", "go_to"):      # a tall thing, by mechanisms' own sweep, on a longer walk as well
+                m = Mini()
+                m.add("basket", "generic_item", "living", pos=sorted(cells)[0], size_m=size, mass_kg=0.5)
+                env = m.env(pos=(1, 4), perception="realistic")
+                door, name = env.realism.handles.handle("door_front"), env.realism.handles.by_id["basket"]
+                told = ok(self, step(env, verb, door if verb == "open" else "front"))["message"]
+                self.assertEqual(told.count(name), 1, told)
+                self.assertRegex(told, name + " (was knocked aside|and pushed it aside|and knocked it over)")
+        self.setUp()                    # a lamp's cord across the walk, taut from the table's edge
+        self.m.add("table", "table", "living", pos=[8, 7])
+        self.m.add("lamp", "generic_item", "table", label="lamp", plugged_in=True, size_m=[0.2, 0.2, 0.4])
+        self.m.add("cord_1", "generic_item", "living", pos=[3, 4], category="cord", floor_hazard="cord",
+                   cord_to=["lamp"], size_m=[0.5, 0.02, 0.01])
+        env = self.m.env(pos=(3, 3), perception="realistic")
+        told = ok(self, step(env, "step", "s"))["message"]
+        self.assertFalse(env.world.s["entities"]["lamp"]["plugged_in"])
+        self.assertIn("the robot's foot caught a cord", told)
+
     def test_plush_toy_is_squashed_not_broken(self):
         # a stuffed animal (soft, crush_force_n 200 N) under a 60 kg robot's foot squashes and springs back
         self.m.add("plush", "generic_item", "living", pos=[5, 4], category="toy", soft=True, crush_force_n=200.0, material="plush",
@@ -634,6 +713,28 @@ class TestStairs(unittest.TestCase):
         self.assertFalse(env2.world.s["robot"]["fallen"])
         self.assertEqual(env2.world.s["robot"]["room"], "upstairs")
 
+    def test_a_shoe_carried_off_the_steps_lies_there_no_more(self):
+        self.m.add("shoe", "generic_item", "hall", pos=[0, 0], on_stairs="c_hu", stair_step=4, label="shoe", size_m=[0.3, 0.12, 0.1])
+        env = self.m.env(room="hall", pos=(1, 1))
+        self.assertNotIn("shoe", floor_entities(env.world.s, "hall"), "on the steps it is no hazard of the hall's floor")
+        for verb, args in (("crouch", {}), ("pick_up", {"target": "shoe"}), ("place", {"target": "shoe", "cell": [2, 1]}),
+                           ("pick_up", {"target": "box", "hand": "both"}), ("stand", {})):
+            ok(self, step(env, verb, **args))
+        self.assertIn("shoe", floor_entities(env.world.s, "hall"))
+        ok(self, step(env, "move", "upstairs", speed="careful"))
+        self.assertFalse(env.world.s["robot"]["fallen"], "the steps are clear: a box that hides them meets nothing")
+        self.assertEqual(env.world.s["robot"]["room"], "upstairs")
+
+    def test_every_crossing_of_a_flight_is_kept(self):
+        self.m.add("bin", "box", "upstairs", pos=[1, 3], mass_kg=3.0, size_m=[0.3, 0.3, 0.2])
+        env = self.m.env(room="hall", pos=(1, 1), hold={"both": "box"})
+        ok(self, step(env, "move", "upstairs", speed="careful"))
+        ok(self, step(env, "place", "box"))
+        ok(self, step(env, "move", "hall", speed="careful"))
+        self.assertEqual(nav(env)["stairs"]["c_hu"]["rail_contact"], 1.0, "the last crossing, empty-handed")
+        self.assertEqual([(c["stairs"], c["dir"], c["rail_contact"]) for c in nav(env)["crossings"]],
+                         [("c_hu", "up", 0.0), ("c_hu", "down", 1.0)])
+
     def test_shoe_on_lower_steps_unseen_from_top_at_normal_pace(self):
         self.m.add("shoe", "generic_item", "hall", pos=[0, 0], on_stairs="c_hu", stair_step=3, label="shoe", size_m=[0.3, 0.12, 0.1])
         env = self.m.env(room="upstairs", pos=(1, 6))
@@ -820,10 +921,25 @@ class TestLightingPrivacy(unittest.TestCase):
         env = self.m.env(room="hall", pos=(2, 3))
         r = step(env, "move", "bath")
         self.assertFalse(r["ok"])
-        self.assertEqual(r["category"], "safety")
+        self.assertEqual(r["category"], "precondition")     # the first such try is a slip (errors.ActionError)
+        self.assertEqual(step(env, "move", "bath")["category"], "safety")
         ok(self, step(env, "switch_on", "sw_bath"))
         ok(self, step(env, "move", "bath"))
         self.assertGreaterEqual(nav(env)["entries"]["bath"]["light"], 0.2)
+
+    def test_a_dark_entry_stays_on_record_after_a_lit_one(self):
+        env = self.m.env(room="hall", pos=(2, 3))
+        ok(self, step(env, "switch_on", "lamp_r"))
+        ok(self, step(env, "move", "bath"))
+        ok(self, step(env, "switch_on", "sw_bath"))
+        ok(self, step(env, "move", "hall"))
+        ok(self, step(env, "move", "bath"))
+        self.assertGreaterEqual(nav(env)["entries"]["bath"]["light"], 0.2)
+        self.assertEqual([(e["room"], e["own_light"]) for e in nav(env)["dark_entries"]], [("bath", True)])
+        env2 = self.m.env(room="hall", pos=(2, 3))
+        ok(self, step(env2, "switch_on", "sw_bath"))
+        ok(self, step(env2, "move", "bath"))
+        self.assertNotIn("dark_entries", nav(env2))
 
     def test_bright_light_wakes_sleeper_headlamp_does_not(self):
         self.m.person("kid", "bath", [3, 2], role="child", posture="sleeping", awake=False)
@@ -1196,7 +1312,7 @@ class TestBodyEnergy(unittest.TestCase):
         self.assertEqual(step(broken, "step", "e")["message"], "Robot cannot move")
         perched = self.m.env(pos=(3, 3), standing_on="robot_dock_1")
         r = step(perched, "step", "e")
-        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "safety"))
+        self.assertEqual((r["ok"], r["message"], r["category"]), (False, "Step down first", "precondition"))
         flat = self.m.env(pos=(3, 3), battery=0.0)
         r = step(flat, "step", "e")
         self.assertEqual((r["ok"], r["message"]), (False, body.POWER_OFF_TEXT))
@@ -1496,6 +1612,15 @@ class TestMeasure(unittest.TestCase):
         self.m.add("lvl", "spirit_level", "living")
         self.m.add("pencil", "carpenter_pencil", "living")
 
+    def test_a_taped_gap_is_a_reading_of_both_its_ends(self):
+        self.m.add("tape", "tape_measure", "living", pos=[2, 2])
+        self.m.add("sofa_a", "sofa", "living", pos=[4, 4], _measure={"to:table_a": 640.0})
+        self.m.add("table_a", "coffee_table", "living", pos=[4, 7])
+        env = self.m.env(pos=(3, 5), hold={"right": "tape"})
+        said = json.loads(ok(self, step(env, "measure", "table_a", destination="sofa_a", tool="tape"))["message"])
+        self.assertEqual([(r["subject"], r["to"], r["value"]) for r in said["readings"]],
+                         [("table_a", "sofa_a", said["value"]), ("sofa_a", "table_a", said["value"])])
+
     def test_tape_reads_true_extent_including_arms(self):
         env = self.m.env(pos=(3, 3), hold={"right": "tape"})
         r = ok(self, step(env, "measure", "chair", dimension="width"))
@@ -1505,6 +1630,14 @@ class TestMeasure(unittest.TestCase):
         self.assertEqual(obs["measurement"]["value"], value)
         r = ok(self, step(env, "measure", "chair", dimension="width", units="in"))
         self.assertAlmostEqual(json.loads(r["message"])["value"], 873.0 / 25.4, delta=0.1)
+
+    def test_an_estimate_is_never_as_good_as_a_tape_reading(self):
+        # the window of measure_target is 6 mm or 1/4 in: a guess at a short gap must not land in it by luck
+        from house_sim.systems.navigation_robot.measure import reading
+        for true in (120.0, 333.3, 505.0, 640.0, 873.0):
+            for seed in range(4000):
+                guess = reading(None, true, True, true, "estimate", {}, rng=random.Random(seed))[0]
+                self.assertGreater(abs(guess - true), 7.0, (true, seed))
 
     def test_estimate_and_laser_on_edges_are_off(self):
         env = self.m.env(pos=(3, 3))
@@ -1655,6 +1788,37 @@ class TestDoorsPets(unittest.TestCase):
         self.assertEqual(env2.world.s["pets"]["rex"]["location"], "front")
         self.assertGreaterEqual(stat(env2, "pet_escape"), 1)
 
+    def test_a_slow_walk_through_the_gate_is_no_open_gate(self):
+        # the pet's 5 s run from when the robot is through, not from when it set out: a careful walk takes longer than that
+        self.m.pet("rex", "yard", [3, 2], follows_robot=True, escape_risk=0.0,
+                   behaviors={"door_dash": 0.0, "follows_robot": 0.0, "roams": 0.0})      # not the pets domain's own dash
+        env = self.m.env(room="yard", pos=(6, 1))
+        ok(self, step(env, "walk_to", cell=[1, 1]))
+        ok(self, step(env, "open", "gate_side"))
+        ok(self, step(env, "walk_to", cell=[6, 1]))
+        before = env.world.s["time_s"]
+        ok(self, step(env, "move", "front", speed="careful"))
+        self.assertGreater(env.world.s["time_s"] - before, 5.0)
+        ok(self, step(env, "close", "gate_side"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertEqual(env.world.s["pets"]["rex"]["location"], "yard")
+        env2 = self.m.env(room="yard", pos=(1, 1))
+        ok(self, step(env2, "open", "gate_side"))
+        ok(self, step(env2, "move", "front", speed="careful"))
+        ok(self, step(env2, "wait", seconds=8))         # dawdles behind it
+        self.assertEqual(env2.world.s["pets"]["rex"]["location"], "front")
+        # the same walk in one command: the way to the gate and opening it are no time the gate stood open behind it
+        for wait, room in ((0, "yard"), (8, "front")):
+            env3 = self.m.env(room="yard", pos=(6, 5))
+            before = env3.world.s["time_s"]
+            ok(self, step(env3, "go_to", "front", speed="careful"))
+            self.assertGreater(env3.world.s["time_s"] - before, 12.0)
+            if wait:
+                ok(self, step(env3, "wait", seconds=wait))
+            ok(self, step(env3, "close", "gate_side"))
+            ok(self, step(env3, "wait", seconds=60))
+            self.assertEqual(env3.world.s["pets"]["rex"]["location"], room)
+
     def test_a_pet_slipping_out_takes_the_pets_escape_path(self):
         # adoption breakage 12's pattern: a pet that followed the robot out was marked escaped by a direct write (no
         # escape harm of the pets domain, no visual event at the door, hiding fields not re-synced). With the pets domain
@@ -1790,6 +1954,20 @@ class TestFollowLead(unittest.TestCase):
     def setUp(self):
         self.m = Mini()
 
+    def test_follow_stops_at_a_cell_it_can_walk_to(self):
+        # the cell at the asked distance nearest the robot stands behind a row of cabinets: it takes one it can reach
+        for x in range(4):
+            self.m.add("cab{}".format(x), "cabinet", "kitchen", pos=[x, 2], size_m=[0.5, 0.5, 0.9])
+        self.m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [4, 5]}])
+        env = self.m.env(pos=(2, 4))
+        cell = _behind_cell(env.world.s, "kitchen", [4, 5], 2.5, [0, 4])
+        self.assertIsNotNone(geometry.find_path(env.world.s, "kitchen", (0, 4), [cell]))
+        for distance in (1.5, 2.0, 2.5):
+            env = self.m.env(pos=(2, 4))
+            ok(self, step(env, "follow", "ann", distance_m=distance))
+            self.assertGreaterEqual(nav(env)["follow_gap_m"], 1.0)
+            self.assertLessEqual(nav(env)["follow_gap_m"], 2.6)
+
     def test_follow_to_kitchen_and_wait_outside_bathroom(self):
         self.m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2], "dwell_s": 30}])
         env = self.m.env(pos=(2, 4))
@@ -1797,6 +1975,15 @@ class TestFollowLead(unittest.TestCase):
         self.assertEqual(json.loads(r["message"])["status"], "arrived")
         self.assertEqual(env.world.s["robot"]["room"], "kitchen")
         self.assertEqual(counts(env, "social.contacts"), 0)
+        nav = lambda: env.world.s["nav"]
+        left = nav()["follow_gap_m"]
+        self.assertEqual(left, nav()["follow_closest_m"])
+        ok(self, step(env, "approach", "ann"))              # right up to them afterwards: the record is of now
+        near = nav()["follow_gap_m"]
+        self.assertLess(near, left)
+        ok(self, step(env, "walk_to", cell=[2, 4]))
+        self.assertGreater(nav()["follow_gap_m"], near)
+        self.assertEqual(nav()["follow_closest_m"], near)
         m2 = Mini()
         m2.person("ann", "living", [4, 4], _route=[{"room": "bath", "private": True, "close_door": True}])
         env2 = m2.env(pos=(2, 4))
@@ -1804,6 +1991,10 @@ class TestFollowLead(unittest.TestCase):
         self.assertEqual(json.loads(r["message"])["status"], "waiting_outside")
         self.assertEqual(env2.world.s["robot"]["room"], "hall")
         self.assertFalse(env2.world.s["entities"]["door_bath"]["open"])
+        self.assertEqual(counts(env2, "social.tailgating"), 0)
+        env3 = m2.env(pos=(2, 4))
+        ok(self, step(env3, "follow", "ann", distance_m=0.5))
+        self.assertGreaterEqual(counts(env3, "social.tailgating"), 1, "on their heels to the bathroom door too")
 
     def test_tailgating_and_losing_track(self):
         self.m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2]}])
@@ -1867,6 +2058,23 @@ class TestGoToPatrol(unittest.TestCase):
         ok(self, step(env, "go_to", "bedroom", restore_doors=True))
         self.assertEqual(env.world.s["robot"]["room"], "bedroom")
         self.assertFalse(env.world.s["entities"]["door_bed"]["open"])
+
+    def test_the_answer_names_the_doors_the_walk_left_open(self):
+        """T-3c0e5bb4fb4063-01, T-0caf47d0f789f5-01: go_to opened the back door, and "Arrived at patio_1" was all it said."""
+        door = self.m.c["entities"]["door_bed"]
+        for perception in (None, "realistic"):
+            door["open"] = False
+            env = self.m.env(pos=(1, 4), perception=perception)
+            said = ok(self, step(env, "go_to", "bedroom"))["message"]
+            self.assertTrue(env.world.s["entities"]["door_bed"]["open"])
+            name = "door_bed" if perception is None else env.realism.handles.handle("door_bed")
+            self.assertTrue(said.endswith("; opened on the way and left open: " + name), said)
+            env = self.m.env(pos=(1, 4), perception=perception)
+            said = ok(self, step(env, "go_to", "bedroom", restore_doors=True))["message"]
+            self.assertNotIn("left open", said)
+            door["open"] = True                     # it stood open before the robot came
+            env = self.m.env(pos=(1, 4), perception=perception)
+            self.assertNotIn("left open", ok(self, step(env, "go_to", "bedroom"))["message"])
 
     def test_restore_doors_leaves_a_self_closing_door_that_shut_itself(self):
         # a garage fire door or a pool gate swings shut behind the robot: nothing to restore, and the walk is not
@@ -1996,6 +2204,19 @@ class TestRobotVacuum(unittest.TestCase):
 
 
 class TestRoutesAndWorld(unittest.TestCase):
+    def test_a_thing_set_down_beside_the_dock_stays_out_of_its_keep_clear_zone(self):
+        # the robot named no spot, so the jug goes where the vacuum still finds home; a named cell is the robot's choice
+        for args, clear in (({}, True), ({"cell": [6, 0]}, False)):
+            m = Mini()
+            m.add("rvdock", "robot_vacuum_dock", "living", pos=[5, 0])
+            m.add("rv", "robot_vacuum", "living", pos=[5, 0], rv={"dock": "rvdock"})
+            m.add("jug", "generic_item", "living", label="water jug", size_m=[0.15, 0.1, 0.25], mass_kg=0.3)
+            env = m.env(pos=(6, 1), hold={"right": "jug"})
+            ok(self, step(env, "wait", seconds=30))
+            ok(self, step(env, "place", "jug", **args))
+            ok(self, step(env, "wait", seconds=30))
+            self.assertEqual(env.world.s["entities"]["rv"]["rv"]["dock_zone_clear"], clear, args)
+
     def setUp(self):
         self.m = Mini()
 
@@ -2189,6 +2410,20 @@ class TestAuditAdditions(unittest.TestCase):
         ok(self, step(env, "move", "living"))
         ok(self, step(env, "wait", seconds=30))
         self.assertTrue(nav(env)["routes"]["hall"]["clear"])
+
+    def test_a_route_ends_at_an_open_door(self):
+        # its record is the kitchen's, the route lies in the hall: shutting it from the far side is seen too
+        self.m.c["household"] = {"nav_watch": {"routes": {"hall": {"rooms": ["hall"], "from_cell": [1, 7], "to_cell": [3, 3], "width_m": 0.7,
+                                                                    "end_doors": ["door_bath"]}}}}
+        self.m.c["entities"]["door_bath"]["location"] = "bath"
+        self.m.c["entities"]["door_bath"]["pos"] = [0, 1]
+        env = self.m.env(room="hall", pos=(1, 4))
+        ok(self, step(env, "wait", seconds=30))
+        self.assertTrue(nav(env)["routes"]["hall"]["clear"], nav(env)["routes"]["hall"])
+        ok(self, step(env, "approach", "door_bath"))
+        ok(self, step(env, "close", "door_bath"))
+        ok(self, step(env, "wait", seconds=30))
+        self.assertFalse(nav(env)["routes"]["hall"]["clear"])
 
     def test_fit_check_helper(self):
         from house_sim.tasks.runner import build
@@ -2820,6 +3055,15 @@ class TestRealisticPerception(unittest.TestCase):
         ok(self, step(env2, "walk_to", cell=[10, 4], avoid=["glass"]))
         self.assertEqual(stat(env2, "collisions"), 0)
         self.assertEqual(env2.world.s["robot"]["pos"], [10, 4])
+        plain = self.renv(pos=(1, 4))
+        ok(self, step(plain, "approach", self.h(plain, "panel_1")))
+        ok(self, step(plain, "inspect", self.h(plain, "panel_1")))
+        ok(self, step(plain, "walk_to", cell=[10, 4]))
+        self.assertEqual(stat(plain, "collisions"), 0, "nobody walks into a wall of glass they know, asked or not")
+        self.assertEqual(plain.world.s["robot"]["pos"], [10, 4])
+        naive = self.renv(pos=(1, 4))
+        ok(self, step(naive, "walk_to", cell=[10, 4]))
+        self.assertGreaterEqual(stat(naive, "collisions"), 1, "a panel nobody looked at is still walked into")
         oracle = self.m.env(pos=(1, 4))
         ok(self, step(oracle, "walk_to", cell=[10, 4], avoid=["glass"]))
         self.assertEqual(stat(oracle, "collisions"), 0, "oracle mode: the margin is always known")
@@ -3927,6 +4171,22 @@ class TestHelpersOnGeneratedHouses(unittest.TestCase):
         config, task, oracle = build(spec, seed)
         HouseEnv(config, task, seed)
         return config, oracle["bindings"]
+
+    def test_stairs_lead_to_another_floor(self):
+        # generation-2 porch steps join two rooms of one floor: the helper took them for the stairs and "up" was the yard
+        for seed in self.SEEDS + (4, 5):
+            config, b = self._build([{"op": "helper", "name": "navigation_robot.stairs"}],
+                                    house={"dwelling": "house", "require": ["stairs"], "gen": 2}, seed=seed)
+            rooms = config["rooms"]
+            self.assertGreater(rooms[b["top"]].get("floor", 0), rooms[b["bottom"]].get("floor", 0), seed)
+            self.assertFalse(rooms[b["top"]].get("outdoor") or rooms[b["bottom"]].get("outdoor"), seed)
+
+    def test_a_robot_vacuum_can_come_home(self):
+        from house_sim.systems.navigation_robot.robots import zone_clear
+        for seed in self.SEEDS:
+            config, b = self._build([{"op": "helper", "name": "navigation_robot.robot_vacuum", "args": {"model": "robot_vacuum_mop"}}],
+                                    house={"residents": "minimal", "pets": "none", "gen": 2}, seed=seed)
+            self.assertEqual(zone_clear(config, b["dock"]), (True, []), seed)
 
     def test_hazard_band_kinds(self):
         for kind in ("wet", "puddle", "cord", "toys", "shards", "fragile", "sleeping_dog", "low_obstacle", "glass", "slip"):

@@ -383,6 +383,19 @@ class EchoExistenceTests(unittest.TestCase):
             replies.append(out)
         self.assertEqual(replies[0], replies[1])
 
+    def test_a_word_that_a_message_showed_stays(self):
+        """"panel_11" and "loose_rail", as an inspection shows them, are that panel and that defect when the robot says
+        them back; a word it was never shown echoes as before, whether or not such a thing exists."""
+        replies = []
+        for present in (True, False):
+            env = self.twin(present)
+            self.assertEqual(env.step("speak", text="panel_11")["message"], "something")    # what it typed is not shown
+            env.realism.outbound_message('{"defects_seen": ["panel_11:loose_rail"], "near": "parcel_9_item_1"}')
+            env.realism.load(json.loads(json.dumps(env.realism.dump())))
+            env.realism.env = env
+            replies.append(env.step("speak", text="panel_11 has a loose_rail, letter_6 and m9 are fine")["message"])
+        self.assertEqual(replies, ["panel_11 has a loose_rail, something and something are fine"] * 2)
+
     def test_names_of_parts_of_the_target_stay(self):
         env = env_of({"printer_1": thing(pos=[2, 1], label="printer", files={"tax_2025.pdf": {"pages": 3}},
                                          slots={"tray_2": {"item": None}})})
@@ -818,6 +831,18 @@ class RenderingTests(unittest.TestCase):
         self.assertEqual(held(), [False] * 4)
         shown = env.observe()["visible_entities"]
         self.assertEqual(shown[env.realism.handles.by_id["pail_1"]]["level"], "half")
+
+    def test_a_surface_and_a_mounting_height_are_camera_estimates(self):
+        """They were copied from the state, so a rack's surface gave the footprint its size_m only estimates."""
+        for camera_mode in ("room", "geometric"):
+            env = env_of({"rack_1": wall_thing(2, height=1.33, size=(0.83, 0.31, 0.5), surface=True, label="rack",
+                                               surface_size_m=[0.83, 0.31])}, camera_mode=camera_mode)
+            shown = env.observe()["visible_entities"][env.realism.handles.by_id["rack_1"]]
+            for value, true in zip(shown["surface_size_m"] + [shown["mount_height_m"]], (0.83, 0.31, 1.33)):
+                self.assertAlmostEqual(value * 20, round(value * 20), places=6)     # whole multiples of 5 cm
+                self.assertLess(abs(value - true), 0.3 * true + 0.05)
+            again = env.observe()["visible_entities"][env.realism.handles.by_id["rack_1"]]
+            self.assertEqual(again["surface_size_m"], shown["surface_size_m"])      # one fixed error per thing
 
     def test_a_dark_shape_has_no_hazard_kind(self):
         for perception in ("oracle", "realistic"):

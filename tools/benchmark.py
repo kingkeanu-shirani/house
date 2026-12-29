@@ -173,7 +173,7 @@ def episode_main(case_path, out_path, traced):
         first = {}
     case = json.loads(Path(case_path).read_text(encoding="utf-8"))
     from house_sim.eval.agents import make_agent
-    from house_sim.eval.run import run_episode
+    from house_sim.eval import run
     from house_sim.kernel import engine, realism
 
     walls, cpus, depth = [], [], [0]
@@ -200,12 +200,22 @@ def episode_main(case_path, out_path, traced):
             depth[0] -= 1
 
     engine.HouseEnv.step = timed_step
+    original_vacuous = run.episode_vacuous
+
+    def untimed_vacuous(*args, **kwargs):
+        # the idle robot the harness runs beside the episode looks like the agent's environment and is none
+        depth[0] += 1
+        try:
+            return original_vacuous(*args, **kwargs)
+        finally:
+            depth[0] -= 1
+    run.episode_vacuous = untimed_vacuous
     original_observe = engine.HouseEnv.observe
 
     def first_observe(self, *args, **kwargs):
         # the harness observes once before the agent's first act: the nonce is read there too, so an episode the agent
         # ends before any step (a random agent's first pick is "done") is still checked against the case's nonce
-        if not self.trace and self.observe_on_step:
+        if not depth[0] and not self.trace and self.observe_on_step:
             first.setdefault("nonce", realism.episode_nonce(self))
             engine.HouseEnv.observe = original_observe      # once read, out of the way: steps are timed unwrapped
         return original_observe(self, *args, **kwargs)
@@ -215,7 +225,7 @@ def episode_main(case_path, out_path, traced):
                realism.NONCE_KEY: case["nonce"]}
     agent = make_agent(case["agent"], seed=case["seed"])
     start = time.perf_counter()
-    record = run_episode(case["record"], episode, agent, caps={"max_steps": case["max_steps"]})
+    record = run.run_episode(case["record"], episode, agent, caps={"max_steps": case["max_steps"]})
     info = agent.info() or {}
     # home and nonce: checked by the parent, never written to the result (the home path names the user)
     out = {"steps": record["steps"], "timed_steps": len(walls), "success": record["success"],

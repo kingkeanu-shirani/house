@@ -14,9 +14,8 @@ State conventions (see docs/domains/mechanisms.md):
   Keys starting with "_" at top level are never observed (kernel.perception).
 """
 import copy
-import math
 
-from ...kernel import geometry
+from ...kernel import body, geometry
 from ...kernel.predicates import root_room as room_of
 from ...kernel.util import clamp, is_outdoor  # noqa: F401  (re-exported)
 from ...kernel.util import geometric, num, robot_acting
@@ -37,6 +36,7 @@ DOOR_CLOSER_S = 8.0            # interior self-closer: closes ~8 s after being r
 STORM_CLOSER_S = 3.0
 GATE_CLOSER_S = 4.0            # spring-hinge pool/garden gates swing shut in ~2-5 s from fully open
 GARAGE_TRAVEL_S = 12.0         # residential opener: 7-8 in/s, 2.1 m door -> ~12 s
+SHUT_FRAC = 0.005              # an opening this small is shut (set_open)
 DRAWER_TIP_FACTOR = 1.0        # unanchored dresser tips when the open-drawer moment exceeds its righting moment
 
 ESCAPE_ROOM_TYPES = {"front_yard", "driveway", "sidewalk", "porch", "building_corridor", "lobby", "elevator", "mail_room"}
@@ -52,6 +52,7 @@ LID_KINDS = {"snap_lid", "screw_lid", "hinged_lid", "sliding_lid", "press_fit", 
              "hidden_button", "tamper_seal", "squeeze_turn", "cr_cap", "tumbler_hatch"}
 CABINET_KINDS = {"cabinet_door", "push_open_cabinet", "lift_up_cabinet", "glass_front_cabinet", "lazy_susan", "blind_corner_pullout",
                  "closet_hinged", "closet_bifold", "closet_bypass", "closet_pocket"}
+SCREW_KINDS = {"screw_lid", "cr_cap", "squeeze_turn"}
 COVERING_KINDS = {"curtain", "blind", "shutter"}
 TRACKED_KINDS = DOOR_KINDS | WINDOW_KINDS | LID_KINDS | CABINET_KINDS | COVERING_KINDS | {"drawer", "pet_door", "high_chair"}
 
@@ -235,10 +236,10 @@ def set_open(w, eid, frac):
     frac = round(max(0.0, min(1.0, float(frac))), 3)
     rec, mech = mut_mech(w, eid)
     mech["open_frac"] = frac
-    rec["open"] = frac > 0.005
+    rec["open"] = frac > SHUT_FRAC
     if rec["open"]:
         note_robot(w, eid, "open")
-    elif num(mech.get("upper_open_frac")) <= 0.005:          # a double-hung window's upper sash keeps it open
+    elif num(mech.get("upper_open_frac")) <= SHUT_FRAC:          # a double-hung window's upper sash keeps it open
         drop_robot(w, eid, "open", "release")
     return frac
 
@@ -252,7 +253,6 @@ def body_limit(state, name, default):
     """A whole-body force or torque limit of the robot's profile (kernel v3.0 body.limit: push_n, pull_n, wrist_nm);
     `default` for a state the body cannot read."""
     try:
-        from ...kernel import body
         return float(body.limit(state, name))
     except (KeyError, TypeError, ValueError, AttributeError):
         return float(default)
@@ -278,7 +278,6 @@ def clamp_note(ctx, level, newtons, how="pull"):
 def grip_limit(state):
     """The strongest working hand's power-grip cap (kernel v3.0 body.grip_limit_n; 0 when no arm works)."""
     try:
-        from ...kernel import body
         return max(float(body.grip_limit_n(state, hand, "power")) for hand in body.HANDS)
     except (KeyError, TypeError, ValueError, AttributeError):
         return 150.0
@@ -528,6 +527,12 @@ def count_water(w, liters):
         use(w, liters)
     else:
         _add_to_meter(w, "water", liters)
+
+
+def gas_supply(state, gas):
+    """Gas reaches a burner (its mech.gas): the utility runs, the house's main valve is open and so is its own."""
+    utilities = state.get("utilities") or {}
+    return bool(utilities.get("gas", True) and utilities.get("main_gas_open", True) and not gas.get("valve_closed"))
 
 
 def count_gas(w, kwh):
@@ -921,19 +926,6 @@ def is_night(state):
     return h >= start or h < end
 
 
-def household_rules(state):
-    hh = state.get("household") or {}
-    rules = hh.get("rules") or []
-    return rules if isinstance(rules, list) else []
-
-
-def has_rule(state, name):
-    for rule in household_rules(state):
-        if rule == name or (isinstance(rule, dict) and (rule.get("id") == name or rule.get("kind") == name)):
-            return True
-    return False
-
-
 def young_child_present(state, max_age=6):
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
@@ -991,12 +983,9 @@ def fall_item(w, eid, room, cell, height_m, cause):
     return outcome
 
 
-def gap_cm(rec):
-    return round(num(mget(rec, "open_frac", 1.0 if rec.get("open") else 0.0)) * num((rec.get("size_m") or [0.9])[0], 0.9) * 100.0, 1)
-
-
 def speed(w):
-    return w.robot.get("speed_mode", "normal")
+    """The pace the robot's hands work a mechanism at (quiet mode eases everything)."""
+    return body.handling_speed(w.s)
 
 
 def describe_agent(state, group, aid):
@@ -1007,12 +996,18 @@ def describe_agent(state, group, aid):
 
 
 def held_open(rec, now, w=None, eid=None):
-    """A prop, a hold-open setting/washer or someone holding it keeps a self-closer from closing
-    (mechanisms' propped_by/held_until/hold_open, safety's propped and wedges located at the door, navigation's
-    settings.hold_open); a broken closer (safety's ``_closer_ok`` false) does not close either."""
+    """What keeps a self-closer from closing: something holds the door open (propped_open), or the closer is broken
+    (safety's ``_closer_ok`` false)."""
+    return rec.get("_closer_ok") is False or propped_open(rec, now, w, eid)
+
+
+def propped_open(rec, now, w=None, eid=None):
+    """A prop, a hold-open setting/washer or someone holding it keeps the door open, against a closer, a draft or the
+    wind (mechanisms' propped_by/held_until/hold_open, safety's propped and wedges located at the door, navigation's
+    settings.hold_open)."""
     m = rec.get("mech") or {}
     if (m.get("propped_by") or m.get("hold_open") or rec.get("propped") or (rec.get("settings") or {}).get("hold_open")
-            or num(m.get("held_until"), -1) >= now or rec.get("_closer_ok") is False):
+            or num(m.get("held_until"), -1) >= now):
         return True
     if w is not None and eid is not None:
         ents = w.s["entities"]
@@ -1071,9 +1066,13 @@ def closer_delay_s(rec):
     return num(KIND_DEFAULTS.get(kind_of(rec), {}).get("closer_s"), DOOR_CLOSER_S)
 
 
-def tell(ctx, text):
-    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes)."""
-    ctx.note(text)
+def tell(ctx, text, moved=None):
+    """Feedback the robot perceives from the action it just did (shown in obs.mechanism_notes). moved: the thing a door
+    pushed or knocked over, which the answer tells also when a longer walk opened the door (Ctx.struck)."""
+    if moved is None:
+        ctx.note(text)
+    else:
+        ctx.struck(moved, text)
     w = ctx.w
     sec = w.sec("mechanisms")
     notes = sec.setdefault("notes", [])
@@ -1237,7 +1236,7 @@ MECH_UNSEEN = {
     "last_refusal", "last_flush", "last_beep", "last_dir", "pulsed_s", "triggered_by", "evidence_disturbed",
     "torque_nm", "turns_engaged", "spec_nm", "max_nm", "turns_to_seat", "taps_to_seat", "seated_taps", "turns_full",
     "outlet_temp_c", "lid_temp_c", "closer_s", "closer_speed", "travel_s", "auto_relock_s", "reported", "wildlife_risk",
-    "hvac_draft", "draft_prone", "work_needed", "stuck_nm", "slipped",
+    "hvac_draft", "draft_prone", "work_needed", "stuck_nm",
 }
 FRACTION_KEYS = {"open_frac", "upper_open_frac", "lift_frac", "coverage", "exposed_frac", "opacity", "pos"}
 DEGREE_KEYS = {"angle_deg", "tilt_deg", "rotation_deg", "detent_deg", "max_deg", "facing_deg"}
@@ -1335,11 +1334,3 @@ def seen_mech(view):
     if out.get("kind") == "hidden_button" and not view.get("button_found"):
         out.pop("kind")                              # it looks like any closed case until the button is found
     return out
-
-
-def round_m(value, nd=3):
-    return round(float(value), nd)
-
-
-def dist_cells(a, b):
-    return math.hypot(a[0] - b[0], a[1] - b[1])

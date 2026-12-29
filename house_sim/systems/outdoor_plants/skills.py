@@ -1,6 +1,6 @@
 """Reference skills for outdoor_plants specs (privileged routing; state changes only via runner.do).
 
-  outdoor_plants.fetch_kind(kind, hand=None)             fetch the nearest entity of a tool_kind/type
+  outdoor_plants.fetch_kind(kind, hand=None)             fetch the first portable entity (by id) of a tool_kind/type
   outdoor_plants.care_check(plant)                        inspect closely + check_moisture; returns advice
   outdoor_plants.water_plants(plants, can)                check every plant, water only those that need it
   outdoor_plants.put_all(items, dest)                     move each item into/onto dest (opening it first)
@@ -9,7 +9,7 @@
   outdoor_plants.uncover(cover, store=None)               lift a cover by its edges, then store it
   outdoor_plants.survey(target, field, spacing=4)         walk the room and inspect target from a grid of spots (geometric camera:
                                                           look around, rows=2, at each spot first); report findings
-  outdoor_plants.mow_lawn(lawn, mower, deck_mm, person)   ask approval, fetch mower, set deck, mow, return mower
+  outdoor_plants.mow_lawn(lawn, mower, deck_mm, person)   ask approval, set the deck, take the mower to the lawn, mow
   outdoor_plants.dispose(item, dest)                      put held/loose debris into a bin
 """
 import json
@@ -125,7 +125,7 @@ def uncover(r, cover, store=None):
 
 
 @skill("outdoor_plants.survey")
-def survey(r, target, field=None, spacing=4, key=None):
+def survey(r, target, field=None, spacing=4, key=None, to=None):
     """Walk the target's room on a grid of spots, inspect from each; report the union of findings."""
     state = r.state
     room = C.room_of(r.env.world, target)
@@ -177,7 +177,7 @@ def survey(r, target, field=None, spacing=4, key=None):
                 findings.add(item)
     result = sorted(findings)
     if field:
-        r.do("report", target=target, field=field, value=result)
+        r.do("report", target=target, field=field, value=result, **({"to": to} if to else {}))
     return result
 
 
@@ -186,8 +186,6 @@ def mow_lawn(r, lawn, mower, deck_mm=65, person="resident_1", area="lawn"):
     core_skills.ask(r, person, "permission:use:" + mower)
     core_skills.drop_all(r)
     core_skills.approach(r, mower)
-    if r.state["robot"].get("posture") == "standing":
-        pass
     r.do("set", target=mower, setting="deck_mm", value=deck_mm)
     r.do("pick_up", target=mower, hand="both")
     core_skills.go_room(r, C.room_of(r.env.world, lawn))

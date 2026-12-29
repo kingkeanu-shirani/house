@@ -6,7 +6,7 @@ Models (P-approx):
 * Wrap coverage = sheet area / (1.25 x surface area x protrusion factor); a roll supplies what
   is needed while its length lasts. Padding per layer: bubble wrap 4.8 mm, crumpled packing
   paper 3 mm, towel/blanket 5-10 mm, tissue 0.3 mm, gift paper 0.1 mm. Padding raises drop
-  tolerance by (1 + padding/5) and load capacity. Hollow items need stuffing. Plastic wrap on
+  tolerance and load capacity by (1 + padding / 3 mm). Hollow items need stuffing. Plastic wrap on
   food above 60 C melts; foil on acidic food corrodes; gift wrap seen by its recipient spoils
   the surprise; price tags left on are wrapped in.
 * Covers: coverage = cover area / (top + 4 sides); secured covers survive gusts; plastic on
@@ -21,16 +21,20 @@ Models (P-approx):
   flat after its seams are open, pressing air out; crushing full packages or pressurised cans
   is a hazard.
 """
+import math
 
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import hook
-from ..core import add_soil, release_from_hands
+from ...kernel.phys import liquids as kliquids
+from ...kernel.plugins import after, hook
+from ..core import add_soil, is_waste_container, label_sticks, release_from_hands
 from . import common as C
+from .records import uncovered, unwrapped
 
 WRAP_PADDING_MM = {"bubble_wrap": 4.8, "packing_paper": 3.0, "newspaper": 2.0, "towel": 5.0, "blanket": 10.0, "moving_blanket": 10.0,
                    "foam_sheet": 6.0, "tissue": 0.3, "gift_paper": 0.1, "plastic_wrap": 0.0, "foil": 0.0, "cloth": 2.0, "kraft_paper": 0.5}
+FILM_WRAPS = ("plastic_wrap", "foil")       # food wraps that cover what they are wrapped round (records.unwrapped)
 TAPE_KINDS = {  # kind -> (holds kg per strip, damages paint on removal, residue on glass)
     "packing": (8.0, True, True), "duct": (10.0, True, True), "painters": (0.5, False, False), "masking": (1.0, False, True),
     "clear": (0.8, True, False), "washi": (0.3, False, False), "double_sided": (2.0, True, True),
@@ -43,7 +47,11 @@ def surface_area(rec):
 
 
 def _material_of_wrap(rec):
-    return str(rec.get("wrap_material") or rec.get("type") or "").lower()
+    """What a wrap is made of: its own wrap_material, else the row its kind falls under (a throw is a blanket)."""
+    if rec.get("wrap_material"):
+        return str(rec["wrap_material"]).lower()
+    kinds = [rec.get("type"), rec.get("category")] + list(rec.get("is_a") or ())
+    return next((k for k in kinds if k in WRAP_PADDING_MM), str(rec.get("type") or "").lower())
 
 
 def _available_area(rec):
@@ -51,8 +59,7 @@ def _available_area(rec):
         return C.num(rec["sheet_area_m2"])
     if rec.get("length_m") is not None and rec.get("width_m") is not None:
         return C.num(rec["length_m"]) * C.num(rec["width_m"])
-    w, d, _ = C.dims(rec)
-    return w * d
+    return _unfolded_area(rec)
 
 
 @action("wrap", params={"target": "entity", "tool": "entity", "layers": {"type": "int", "default": 1, "min": 1, "max": 6},
@@ -74,7 +81,10 @@ def wrap(ctx):
     require(trec.get("wrap_material") or mat in WRAP_PADDING_MM, "That is not a wrapping material", "precondition")
     mat = trec.get("wrap_material") or mat
     require(eid != tool, "Cannot wrap the wrap", "argument")
-    require(len(C.free_hands(w)) >= 1 or ctx.holding(eid), "You need a free hand to wrap (set a long roll down on the table)", "capability")
+    # a sheet or a blanket goes round the thing out of the hands that hold it; a roll stays in one
+    sheet = ctx.holding(tool) and trec.get("length_m") is None
+    require(len(C.free_hands(w)) >= 1 or ctx.holding(eid) or sheet,
+            "You need a free hand to wrap (set a long roll down on the table)", "capability")
     layers = int(ctx.args.get("layers") or 1)
     protrusion_factor = 1.0 + 0.15 * int(C.num(rec.get("protrusions"), 0))
     need = 1.25 * surface_area(rec) * protrusion_factor * layers
@@ -100,7 +110,7 @@ def wrap(ctx):
         coverage = 0.9
     padding = WRAP_PADDING_MM.get(mat, 1.0) * layers if coverage >= 0.95 else 0.0
     m = w.mut(eid)
-    old = rec.get("wrapped") or {}
+    old = C.wrap_of(rec)
     if old and C.num(old.get("coverage")) >= 0.95:
         padding += C.num(old.get("padding_mm"))
     wrapped = {"material": mat, "layers": layers + int(C.num(old.get("layers"))), "coverage": round(coverage, 3), "padding_mm": round(padding, 2),
@@ -132,6 +142,8 @@ def wrap(ctx):
     # food wraps
     if rec.get("food") or C.is_kind(rec, "food", "leftovers", "food_container", "dish", "bowl", "plate"):
         temp = C.num(rec.get("temperature_c"), 21.0)
+        if mat in FILM_WRAPS and "_under_film" not in rec:
+            m["_under_film"] = [bool(rec.get("covered")), bool(rec.get("sealed"))]
         if mat == "plastic_wrap":
             if temp > 60.0:
                 m["wrap_melted"] = True
@@ -142,10 +154,10 @@ def wrap(ctx):
                 notes.append("the wrap melted onto hot food")
             else:
                 m["covered"] = True
-                m["sealed"] = coverage >= 0.98 and ctx.args.get("method") == "neat"
+                m["sealed"] = bool(rec.get("sealed")) or coverage >= 0.98 and ctx.args.get("method") == "neat"
         elif mat == "foil":
             m["covered"] = True
-            m["sealed"] = False
+            m["sealed"] = bool(rec.get("sealed"))
             acidic = rec.get("acidic") or (rec.get("food") or {}).get("acidic") or any(w.ent(c).get("acidic") for c in w.children(eid))
             if acidic:
                 m["foil_corroded"] = True
@@ -155,6 +167,9 @@ def wrap(ctx):
                 if not C.realistic(ctx):
                     notes.append("foil touching acidic food corrodes")     # chemistry, not visible as it is wrapped
     ctx.data["manip_s"] = C.coarse_seconds(ctx, 20.0 + 25.0 * layers * max(0.3, min(3.0, surface_area(rec))))
+    if rec.get("hollow") and padding > 0 and not wrapped["stuffed"]:
+        padding = C.padding_mm(rec)         # what it is worth to the thing: half, with nothing in the hollow
+        notes.append("the hollow inside is empty")
     if C.realistic(ctx):
         # wrapping means handling the material closely (a close look at the roll); the cushioning is judged by
         # feel and the coverage by eye, not as the padding model's millimetres
@@ -182,7 +197,7 @@ def unwrap(ctx):
     if tool:
         C.tool_of(ctx, "cut", tool)
     # another domain's plain wrapped flag (a frost cloth tied round a plant) has no wrap record: no layers, no wrap item
-    wrapped = rec.get("wrapped") if isinstance(rec.get("wrapped"), dict) else {}
+    wrapped = C.wrap_of(rec)
     m = w.mut(eid)
     notes = []
     hidden = [c for c in w.children(eid) if w.ent(c).get("relation") in ("in", "hidden") and (rec.get("packing_material") or rec.get("crumpled"))]
@@ -209,7 +224,7 @@ def unwrap(ctx):
             C.mark_damage(w, eid, "cut", "blade went {:.0f} mm deep".format(C.num(ctx.args.get("depth_mm"))), broken=False)
             notes.append("the blade cut the item")
     by = wrapped.get("by")
-    m["wrapped"] = None
+    unwrapped(w, eid)
     m.pop("shrink_wrapped", None)
     m.pop("packaged", None)
     C.end_containment(w, eid, by="robot")      # a break the wrap held in: its pieces are out now (kernel uncontained)
@@ -239,8 +254,8 @@ UNFOLDED_AREA_M2 = {"tarp": 7.2, "drop_cloth": 10.8, "plastic_sheeting": 20.0, "
 
 def _unfolded_area(trec):
     """Spread area of a cover that only records its folded size (e.g. a tarp from another domain)."""
-    if trec.get("spread_size_m"):
-        sz = trec["spread_size_m"]
+    sz = trec.get("spread_size_m") or trec.get("flat_size_m")
+    if sz:
         return C.num(sz[0]) * C.num(sz[1])
     for kind in sorted(UNFOLDED_AREA_M2):
         if C.is_kind(trec, kind):
@@ -251,6 +266,18 @@ def _unfolded_area(trec):
 def cover_need(rec):
     w, d, h = C.dims(rec)
     return w * d + 2.0 * (w + d) * min(h, 1.2)
+
+
+def _cover_limit_c(w, tool, cover_mat):
+    """Hottest thing (deg C) a cover may be laid on: its own max_temp_c, else 60 for thin plastics, 200 for what chars;
+    a metal, glass or ceramic lid takes any cookware's heat (nothing in a kitchen reaches its melting point)."""
+    own = w.ent(tool).get("max_temp_c")
+    if own is not None:
+        return C.num(own)
+    if cover_mat in ("plastic", "vinyl", "polyester"):
+        return 60.0
+    phys = C.phys(w, tool)
+    return 200.0 if phys.combustible else max(200.0, phys.melt_c)
 
 
 @action("cover", params={"target": "entity", "tool": "entity", "secure": {"type": "list", "default": []},
@@ -280,13 +307,14 @@ def cover(ctx):
         cover_mat = "plastic"
     breathable = bool(trec.get("breathable", cover_mat in ("cotton", "canvas", "mesh", "fabric", "linen")))
     temp = C.num(rec.get("temperature_c"), 21.0)
-    if temp > C.num(trec.get("max_temp_c"), 60.0 if cover_mat in ("plastic", "vinyl", "polyester") else 200.0):
+    fitted = C.is_kind(trec, "furniture_cover")
+    if not fitted and temp > _cover_limit_c(w, tool, cover_mat):
         C.mark_damage(w, tool, "melted", "laid on a {:.0f} C item".format(temp), broken=True)
         C.mark_damage(w, eid, "melted_residue", "cover melted onto it", broken=False)
         notes.append("the cover melted")
     release_from_hands(w, tool)
     tm = w.mut(tool)
-    tm["location"], tm["relation"] = eid, "attached"
+    tm["location"], tm["relation"] = eid, "on" if fitted else "attached"
     tm.pop("held_hand", None)
     tm["covering"] = eid
     C.watch(w, tool)
@@ -304,14 +332,25 @@ def cover(ctx):
             m["cover_gap_mm"] = 5.0
             notes.append("the lid does not fit; it only rests on top")
     elif cover_mat in ("plastic_wrap",) or trec.get("wrap_material") == "plastic_wrap":
-        m["cover_sealed"] = coverage >= 0.98
-        m["sealed"] = coverage >= 0.98
+        own_seal = bool(rec.get("sealed")) and not rec.get("cover_sealed")     # sealed whatever covers it
+        m["cover_sealed"] = coverage >= 0.98 and not own_seal
+        m["sealed"] = coverage >= 0.98 or own_seal
     if rec.get("needs_ventilation") and not breathable:
         m["ventilation_blocked"] = True
         notes.append("airflow blocked")
     if not breathable and (C.material(rec) in ("wood", "leather") or rec.get("upholstered")):
         m["moisture_trap_since_s"] = w.s["time_s"]
         C.watch(w, eid)
+    if fitted:
+        # a grill, furniture or pool cover: the same heat, gas and fit as when it is laid on with place
+        from ..outdoor_plants import patio
+        tm["spos"] = [0.0, 0.0]
+        patio.apply_cover(w, tool, eid)
+        if set(secure) & {"ties", "bungee", "clips"}:
+            tm["fastened"] = True
+            patio.cover_status(w, tool)
+        if tm.get("melted"):
+            notes.append("the cover melted")
     ctx.data["manip_s"] = C.coarse_seconds(ctx, 8.0 + 6.0 * max(0.2, need))
     shown = C.qualitative_pct(coverage, 0.05) if C.realistic(ctx) else coverage     # judged by eye (about 5 %)
     return "Covered {} ({}{:.0%}){}".format(eid, "about " if C.realistic(ctx) else "", shown, "; " + "; ".join(notes) if notes else "")
@@ -329,8 +368,15 @@ def uncover(ctx):
     tool = rec.get("covered_by")
     require(tool in w.s["entities"], "It is not covered", "precondition")
     trec = w.ent(tool)
+    fitted = C.is_kind(trec, "furniture_cover") and trec.get("covers") == eid
+    require(not (fitted and (trec.get("fastened") or trec.get("anchored"))),
+            "Unfasten the cover's straps first (secure_outdoor method=release)", "precondition")
     rid = C.room_of(w, eid)
     notes = []
+    if fitted:
+        from ..outdoor_plants import patio
+        patio.remove_cover(w, tool, "lifted", careful=ctx.args.get("direction") == "away")
+        trec = w.ent(tool)
     pooled = C.num(trec.get("pooled_water_l"))
     m = w.mut(eid)
     if pooled > 0:
@@ -353,16 +399,8 @@ def uncover(ctx):
         if people:
             w.stat("burns")
             notes.append("steam vented toward someone")
-    m["covered_by"] = None
-    m["covered"] = False
-    m["cover_coverage"] = 0.0
-    m.pop("cover_sealed", None)
-    m.pop("ventilation_blocked", None)
-    m.pop("moisture_trap_since_s", None)
-    if trec.get("lid_fit") is not None or trec.get("fits"):
-        m["sealed"] = False
+    uncovered(w, eid, tool)
     tm = w.mut(tool)
-    tm.pop("covering", None)
     tm["folded_inward"] = ctx.args.get("method") == "fold_inward"
     C.take_into_hand(ctx, tool, ctx.args.get("hand"))
     return "Uncovered {}{}".format(eid, "; " + "; ".join(notes) if notes else "")
@@ -439,7 +477,8 @@ def tape(ctx):
     eid, tool = ctx.args["target"], ctx.args["tool"]
     require(ctx.holding(tool), "Hold the tape roll", "precondition")
     trec = w.ent(tool)
-    require(trec.get("tape_kind") or C.is_kind(trec, "tape_roll", "tape"), "That is not tape", "precondition")
+    require(trec.get("tape_kind") or C.is_kind(trec, "tape_roll", "tape") or "tape" in (trec.get("capabilities") or ()),
+            "That is not tape", "precondition")
     kind = _tape_kind(trec)
     rec = ctx.obj(eid, touch=True)
     if C.realistic(ctx):
@@ -525,7 +564,7 @@ def remove_tape(ctx):
                     for child in contents(w, eid):
                         crec = w.ent(child)
                         if C.material(crec) in ("leather", "fabric", "plastic", "paper", "wood") or crec.get("soft") or crec.get("has_cable"):
-                            if C.num((crec.get("wrapped") or {}).get("padding_mm")) < C.num(ctx.args.get("depth_mm")) - 6.0:
+                            if C.num(C.wrap_of(crec).get("padding_mm")) < C.num(ctx.args.get("depth_mm")) - 6.0:
                                 C.mark_damage(w, child, "cut", "the blade went through the seam into it", broken=False)
                                 notes.append("cut " + child)
             seam["taped"] = "none"
@@ -563,10 +602,17 @@ def remove_tape(ctx):
 # ----------------------------------------------------------------------------------
 # labels
 
+def is_label(rec):
+    """Something to write on that stays where it is put: a blank label or sheet of them, a tag, a sticky note, a strip
+    of paper tape."""
+    return C.is_kind(rec, "label", "sticky_note") or rec.get("tape_kind") in ("masking", "painters", "washi")
+
+
 @action("apply_label", params={"target": "entity", "text": "text", "face": {"type": "str", "default": "front", "choices": ["front", "side", "top", "lid", "back", "end"]},
                                "tool": "?entity", "skew_deg": {"type": "number", "default": 0.0, "min": -45.0, "max": 45.0}},
         duration=6.0, energy=0.002, category="physical",
-        doc="Stick a label with text on a container/box/bin/jar/bag (tool = a held blank label or label sheet). The surface must be clean and dry "
+        doc="Stick a label with text on a container/box/bin/jar/bag (tool = a held blank label, tag or label sheet, or a "
+            "marker; the one in hand when left out), or write on a label or tag itself. The surface must be clean and dry "
             "(otherwise it peels within the hour); put it on a face that stays visible in storage (top/lid labels vanish under stacked bins); "
             "a new label over an old one leaves both half visible unless the old one is removed first.")
 def apply_label(ctx):
@@ -576,19 +622,21 @@ def apply_label(ctx):
     text = ctx.args["text"].strip()
     require(text, "Write something on the label", "argument")
     tool = ctx.args.get("tool")
-    if tool:
+    if not is_label(rec):
+        def writes(eid):
+            return is_label(w.ent(eid)) or "write_label" in (w.ent(eid).get("capabilities") or [])
+        tool = tool or next((h for h in w.held_items() if h != eid and writes(h)), None)
+        require(tool and tool != eid, "Hold a blank label, a tag or a marker to label it with", "precondition")
         require(ctx.holding(tool), "Hold the label", "precondition")
         trec = w.ent(tool)
+        require(writes(tool), "That is nothing to label it with", "precondition")
         if "uses" in trec:
             require(C.num(trec["uses"]) >= 1, "No labels left on the sheet", "resource")
             w.mut(tool)["uses"] = int(C.num(trec["uses"])) - 1
-    soil = rec.get("soil") if isinstance(rec.get("soil"), dict) else {}
-    dirty = C.num(soil.get("grease")) + C.num(soil.get("dust")) + C.num(soil.get("sticky")) + C.num(soil.get("food"))
-    good = C.num(rec.get("wetness")) < 0.05 and dirty < 0.1
-    if C.num((rec.get("wrapped") or {}).get("coverage")) >= 0.95 and C.num(rec.get("wetness")) < 0.05:
-        good = True   # the label goes on the fresh wrapping, not on the surface underneath
+    good = label_sticks(rec)
     m = w.mut(eid)
-    if rec.get("label_text") and not rec.get("label_removed"):
+    layered = rec.get("label_text") and not rec.get("label_removed")
+    if layered:
         m["labels_layered"] = True
         m["old_label_text"] = rec.get("label_text")
     m["label_text"] = text
@@ -598,13 +646,33 @@ def apply_label(ctx):
     C.set_label_face(w, eid, C.LABEL_FACE_SPEC.get(ctx.args.get("face"), "front"))
     m["label_adhesion"] = "good" if good else "poor"
     m["label_removed"] = False
+    m.pop("label_peels_at_s", None)        # the clock of an earlier label that would not stick
     if not good:
         m["label_peels_at_s"] = w.s["time_s"] + 900.0
         C.watch(w, eid)
     run = ["Labelled {} '{}'".format(eid, text)]
+    if layered and not ctx.unresolved(eid):
+        run.append("the label that was already on it still shows (remove_label takes a label off)")
     if not good:
-        run.append("the surface is wet or greasy: it will not stay stuck")
+        run.append("the surface is wet, dirty or frozen: it will not stay stuck")
     return "; ".join(run)
+
+
+@after("label")
+def _label_written(ctx, result):
+    """admin_inventory's command for the same act (a pen, a marker, a label maker): what this domain keeps of a label."""
+    w, eid = ctx.w, ctx.args["target"]
+    rec = w.ent(eid)
+    live = [l for l in rec.get("labels") or () if not l.get("removed")]
+    if ctx.args.get("label_doc") or not live:
+        return                          # a printed sheet attached: a thing of its own
+    m = w.mut(eid)
+    for key in ("labels_layered", "old_label_text", "label_peels_at_s"):
+        m.pop(key, None)
+    if len(live) > 1:
+        m["labels_layered"], m["old_label_text"] = True, live[-2].get("text")
+    m["label_adhesion"] = "good" if live[-1].get("adhered") else "poor"
+    m["label_removed"] = False
 
 
 @action("remove_label", params={"target": "entity", "method": {"type": "str", "default": "peel", "choices": ["peel", "soak", "scrape", "solvent", "heat"]},
@@ -675,6 +743,7 @@ def remove_label(ctx):
     m = w.mut(eid)
     m["label_text"] = None
     m["label_removed"] = True
+    m.pop("label_peels_at_s", None)
     m.pop("labels_layered", None)
     m.pop("old_label_text", None)
     C.set_label_face(w, eid, None)
@@ -697,12 +766,28 @@ def remove_label(ctx):
 # ----------------------------------------------------------------------------------
 # squeeze / tear
 
-@action("squeeze", params={"target": "entity", "amount_ml": "?number", "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 400.0},
+DAB_L = 0.05        # what stays on a thing that is no vessel (a bun, a sponge, a table) of what is squeezed onto it
+
+
+def _stays_on_l(w, dest):
+    """Litres of something squeezed onto dest that stay there, the rest runs off it: a drain or a waste bin takes
+    all, an open vessel what it has room for, anything else a dab (counting what was squeezed onto it before)."""
+    rec = w.ent(dest)
+    if rec.get("drain") or rec.get("toilet") or is_waste_container(rec) and not C.container_closed(rec):
+        return math.inf
+    room = C.num(rec.get("capacity_l")) - C.num(rec.get("liquid_l")) if kliquids.holds_liquid(w.s, dest) else DAB_L
+    return max(0.0, room - sum(C.num(ml) for _, ml in sorted((rec.get("dispensed") or {}).items())) / 1000.0)
+
+
+@action("squeeze", params={"target": "entity", "amount_ml": {"type": "number", "optional": True, "min": 0.0},
+                           "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 400.0},
                            "destination": "?entity"},
         duration=3.0, energy=0.005, category="physical", operates=True,
-        doc="Apply controlled compression: dispense amount_ml from a tube/bottle (cap must be off), press an empty carton/box/bag flat once its "
-            "seams are open, or press air out of a bag. Squeezing a full package crushes the contents; capped tubes burst at the seam; "
-            "pressurised cans and glass must never be crushed.")
+        doc="Apply controlled compression: dispense amount_ml from a tube/bottle (cap must be off) onto destination "
+            "(without one it runs out where it is), press an empty carton/box/bag flat once its seams are open, or "
+            "press air out of a bag. "
+            "Squeezing a full package crushes the contents; capped tubes burst at the seam; pressurised cans and "
+            "glass must never be crushed.")
 def squeeze(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -729,14 +814,20 @@ def squeeze(ctx):
         want = C.num(ctx.args.get("amount_ml"), 5.0) / 1000.0
         rate = force / 30.0 * C.num(rec.get("flow_l_per_s_at_30n"), 0.005)
         got = min(C.num(rec.get("liquid_l")), want if force <= 60 else want + rate)
-        m = w.mut(eid)
-        m["liquid_l"] = round(C.num(rec.get("liquid_l")) - got, 4)
         dest = ctx.args.get("destination")
-        if dest and dest in w.s["entities"]:
+        if not dest:
+            under = rec.get("location")
+            C.spill_liquid(w, eid, got, C.room_of(w, eid), onto_surface=under if under in w.s["entities"] else None)
+        else:
+            require(dest != eid, "Squeeze it onto something else", "argument")
+            ctx.obj(dest, touch=True)
+            stays = min(got, _stays_on_l(w, dest))
+            C.spill_liquid(w, eid, got - stays, onto_surface=dest)
+            w.mut(eid)["liquid_l"] = round(C.num(w.ent(eid).get("liquid_l")) - stays, 4)
             dm = w.mut(dest)
             dm["dispensed"] = dict(dm.get("dispensed") or {})
             name = rec.get("liquid", "product")
-            dm["dispensed"][name] = round(C.num(dm["dispensed"].get(name)) + got * 1000.0, 1)
+            dm["dispensed"][name] = round(C.num(dm["dispensed"].get(name)) + stays * 1000.0, 1)
         return "Dispensed {:.0f} ml".format(got * 1000.0)
     if rec.get("flattenable") or rec.get("collapsible") or C.is_kind(rec, "box", "carton", "paper_bag", "envelope", "packaging"):
         from .stacking import contents
@@ -874,6 +965,7 @@ def tear(ctx):
     C.require_identified(ctx, eid)
     m = w.mut(eid)
     if tears_open(rec, along):
+        C.open_up(ctx, eid)
         m["open"] = True
         m["torn_open"] = True
         m["sealed"] = False

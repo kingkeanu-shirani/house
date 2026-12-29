@@ -37,10 +37,12 @@ from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
-from ...kernel.plugins import hook
-from ..core import place_item, release_from_hands
+from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
+from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
-from .handling import after_placement, edge_margin
+from .handling import after_placement, edge_margin, require_unoccupied
+from .motion import LEVEL, turned
+from .records import INSERT_FIELDS, STACK_FIELDS
 
 
 # ----------------------------------------------------------------------------------
@@ -142,8 +144,8 @@ def topple_from(ctx, members, index, cause):
             continue
         drop = base_height + zs[k] + C.dims(w.ent(eid))[2] * 0.5
         m = w.mut(eid)
-        m.pop("stack_member", None)
-        m.pop("nested", None)
+        for key in STACK_FIELDS:
+            m.pop(key, None)
         C.drop_item(w, eid, max(0.15, drop), rid, cause=cause)
         fallen.append(eid)
     C.note_event(w, "stack_toppled", members[0], count=len(fallen), cause=cause)
@@ -274,7 +276,7 @@ def settle_stack(ctx, eid, speed=None):
         ratio = min(C.dims(rec)[0] / max(0.01, C.dims(below)[0]), 1.0)
         if 0.85 <= ratio <= 0.98 and not rec.get("nest_group_exact"):
             m["stuck_nested"] = True
-    speed = C.effective_speed(w, speed)
+    speed = C.effective_speed(w, speed, hands=True)
     if C.kernel_owns("setdown"):
         kimpact.setdown(w, eid, speed)          # the set-down law for a piece set on a stack
     elif speed == "fast" and C.is_fragile(rec) and C.material(below) in ("ceramic", "porcelain", "glass", "stoneware", "crystal"):
@@ -331,7 +333,7 @@ def _refresh_base(w, base):
 @action("stack", params={"target": "entity", "destination": "entity", "offset_m": "?list", "spos": "?list", "shelf": "?int"},
         duration=3.0, energy=0.01, noise=0.05, category="physical",
         inverse=lambda ctx, before: {"action": "unstack", "target": ctx.args["target"]},
-        doc="Put a held item on top of a stack (destination = any item in it) or start a stack on a surface/shelf/floor. "
+        doc="Put a held item on top of a stack (destination = any item in it) or start a stack on a surface or shelf. "
             "Larger/heavier items belong below; bowls nest. Overloaded fragile items crush, oversized pieces on smaller ones rock and topple, "
             "stacks taller than the shelf gap or 6x their base topple. Fast set-downs chip ceramics.")
 def stack(ctx):
@@ -343,9 +345,9 @@ def stack(ctx):
     drec = C.robj(ctx, dest, touch=True)
     rec = w.ent(eid)
     if not (drec.get("portable") and (drec.get("stackable") or drec.get("stack_member") or drec.get("nest_group") or C.is_kind(drec, "box", "storage_bin", "book", "plate", "bowl", "chair", "bin"))):
-        # start a new stack on a surface, shelf, container or the floor
+        # start a new stack on a surface, shelf or container
         release_from_hands(w, eid)
-        place_item(ctx, eid, dest if dest not in w.s["rooms"] else None, None, C.xy_arg(ctx, "spos"), None, ctx.args.get("shelf"))
+        place_item(ctx, eid, dest, None, C.xy_arg(ctx, "spos"), None, ctx.args.get("shelf"))
         after_placement(ctx, eid)
         w.log_move(eid, "robot", dest)
         return "Started a stack with {} on {}".format(eid, dest)
@@ -406,7 +408,7 @@ def unstack(ctx):
             m["stuck_nested"] = False
         elif C.is_fragile(rec):
             C.break_item(w, top, "yanked_apart_while_stuck")
-    for key in ("stack_member", "nested", "stack_offset_m"):
+    for key in STACK_FIELDS:
         m.pop(key, None)
     C.take_into_hand(ctx, top, ctx.args.get("hand"), both=both)
     _refresh_base(w, members[0])
@@ -544,7 +546,7 @@ def extract(ctx):
             owner = rec.get("location")
             C.mark_damage(w, owner, "latch_snapped", "{} pulled without releasing the latch".format(eid), broken=False)
     m = w.mut(eid)
-    for key in ("stack_member", "nested", "stack_offset_m", "inserted", "slot", "seated"):
+    for key in STACK_FIELDS + INSERT_FIELDS:
         m.pop(key, None)
     if parent is not None and isinstance(parent.get("receptacles"), dict):
         for name, slot in sorted(parent["receptacles"].items()):
@@ -559,6 +561,13 @@ def extract(ctx):
 # ----------------------------------------------------------------------------------
 # insertion
 
+def _slot_accepts(info, item):
+    """Whether a receptacle slot is made for item (its `accepts` names the item's type, category, part type or tags)."""
+    accepts = info.get("accepts")
+    kinds = {item.get("type"), item.get("category"), item.get("part_type")}
+    return not accepts or bool(set(accepts) & (kinds | set(item.get("is_a", [])) | set(item.get("tags", []))))
+
+
 def _receptacle(w, dest, slot_name, item):
     rec = w.ent(dest)
     slots = rec.get("receptacles") or {}
@@ -572,12 +581,8 @@ def _receptacle(w, dest, slot_name, item):
             return slot_name, slots[slot_name]
         for name in sorted(slots):
             info = slots[name]
-            if info.get("item"):
-                continue
-            accepts = info.get("accepts")
-            if accepts and not (set(accepts) & ({item.get("type"), item.get("category"), item.get("part_type")} | set(item.get("is_a", [])) | set(item.get("tags", [])))):
-                continue
-            return name, info
+            if not info.get("item") and _slot_accepts(info, item):
+                return name, info
         raise ActionError("No free compatible slot", "precondition")
     if rec.get("receptacle"):
         return None, rec["receptacle"]
@@ -629,8 +634,8 @@ def _prop(ctx, eid, dest, drec, rec):
     dm["propped"] = bool(holds)
     notes = []
     real = C.realistic(ctx)
-    if rec.get("fragile") or C.is_fragile(rec):
-        notes.append("the prop itself is fragile")
+    if C.is_fragile(rec) and not real:
+        notes.append("the prop itself is fragile")     # fragility can be a secret field, as value and use below
     if rec.get("valuable") or C.num(rec.get("value")) >= 200 or rec.get("in_use"):
         if not real:
             notes.append("that is something valuable or in use")   # value / in-use are not visible (ask)
@@ -655,7 +660,8 @@ def _prop_seen(w, prop, target, holds):
 @action("insert", params={"target": "entity", "destination": "entity", "slot": "?str", "orientation": "?str", "angle_deg": "?number",
                           "force_n": {"type": "number", "default": 20.0, "min": 0.0, "max": 300.0}, "shelf": "?int"},
         duration=4.0, energy=0.01, category="physical",
-        inverse=lambda ctx, before: {"action": "extract", "target": ctx.args["target"], "method": "release"},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "extract", "target": ctx.args["target"], "method": "release"},
         doc="Insert a held object into a receptacle with fit, keying and seating: a knife into a block slot, a toothbrush into its holder, "
             "a book into a shelf row, a letter into an envelope, a dumbbell into its saddle, a RAM stick (orientation must match the notch, "
             "force to latch) or an M.2 drive (angle_deg ~30). Wrong keying jams; excessive force cracks; too little leaves it half-seated. "
@@ -670,10 +676,15 @@ def insert(ctx):
     if drec.get("prop_need"):
         return _prop(ctx, eid, dest, drec, rec)
     force = C.commanded_force(ctx, "force_n", 20.0)
-    name, info = _receptacle(w, dest, ctx.args.get("slot"), rec)
+    named = ctx.args.get("slot")
+    name, info = (None, None) if named in (drec.get("slots") or {}) else _receptacle(w, dest, named, rec)
     if info is None:
+        fitted = fit_instead(ctx, eid, dest, named)
+        if fitted is not None:
+            return fitted
         return _insert_into_row_or_container(ctx, eid, dest, drec, rec, force)
     require(not info.get("item"), "That slot is already occupied")
+    require(_slot_accepts(info, rec), "It does not belong in that slot", "precondition")
     opening = info.get("opening_m") or info.get("inner_size_m")
     if opening:
         idims = sorted(C.dims(rec))
@@ -787,6 +798,22 @@ def row_usage(w, shelf_owner, shelf):
     return used
 
 
+def place_hooks(ctx, eid, dest, relation, table, *result):
+    """The other domains' @before / @after hooks of core place, for a verb of this domain that puts eid there itself: a
+    can inserted into the recycling bin is as recycled as one placed in it. They see the core command."""
+    spec, args = ctx.spec, ctx.args
+    own = {label for _, label, _ in table.get(spec.name, ())}       # hooked to this verb as well: they run by themselves
+    placed = dict({key: args[key] for key in ("shelf", "orientation") if args.get(key) is not None},
+                  target=eid, destination=dest, relation=relation)
+    ctx.spec, ctx.args = ACTIONS["place"], placed
+    try:
+        for _, label, fn in table.get("place", ()):
+            if label not in own and not label.startswith("house_sim.systems.manipulation."):
+                fn(ctx, *result)
+    finally:
+        ctx.spec, ctx.args = spec, args
+
+
 def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
     w = ctx.w
     shelf = ctx.args.get("shelf")
@@ -810,10 +837,12 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         update_row_lean(w, dest, int(shelf))
         return "Inserted {} into the row{}".format(eid, " (tight)" if m.get("wedged") else "")
     require(drec.get("container") or drec.get("accepts_in"), "That has no opening to insert into", "precondition")
+    place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)
     place_item(ctx, eid, dest, "in", None, None, shelf)
     w.log_move(eid, "robot", dest)
     after_placement(ctx, eid)
+    place_hooks(ctx, eid, dest, "in", AFTER, "")
     return "Inserted {} into {}".format(eid, dest)
 
 
@@ -1073,8 +1102,8 @@ def register_packed(ctx, eid, container, orientation=None):
     # unsealed liquids leak onto the contents when packed on their side or upside down (the kernel's tip rule while the
     # open_spill law is deferred; it spills them at settle once active) or squeezed into a soft-sided bag
     if C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
-        if orientation in ("on_side", "upside_down") and not C.kernel_owns("open_spill"):
-            C.spill_liquid(w, eid, C.tip_spill_l(dict(rec, orientation=orientation), orientation), onto_surface=container)
+        if orientation == "on_edge" or orientation in ("on_side", "upside_down") and not C.kernel_owns("open_spill"):
+            C.spill_liquid(w, eid, C.tip_spill_l(rec, orientation), onto_surface=container)
         elif orientation == "flat" or crec.get("soft_sided"):
             C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.5, onto_surface=container)
 
@@ -1115,6 +1144,10 @@ def pack(ctx):
     require(not drec.get("openable") or drec.get("open"), "Open it first")
     zipper = drec.get("zipper") or {}
     require(not zipper or C.num(zipper.get("closed_frac")) < 0.5, "Unzip it first")
+    shelf = shelf_index(drec, ctx.args.get("shelf"))
+    broken = support_failed(drec, "in", shelf)
+    require(broken is None, broken or "")
+    check_discard(ctx, eid, drec)
     rec = w.ent(eid)
     orientation = ctx.args.get("orientation")
     size = list(C.dims(rec))
@@ -1127,13 +1160,14 @@ def pack(ctx):
     if cap > 0 and not rec.get("void_fill"):
         volume = used_volume(w, dest) + C.num(rec.get("volume_l"), 0.5)
         require(volume <= cap * (1.08 if drec.get("soft_sided") else 1.0) + 1e-9, "Not enough room inside", "precondition")
+    place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)
     m = w.mut(eid)
     for key in ("spos", "pos", "shelf", "held_hand", "xy_m", "stack_member", "nested"):
         m.pop(key, None)
     m["location"], m["relation"] = dest, "in"
     if drec.get("shelf_heights"):
-        m["shelf"] = int(ctx.args.get("shelf") or 0)
+        m["shelf"] = shelf
     if orientation:
         m["orientation"] = orientation
     if drec.get("cell_dividers") and C.is_kind(rec, "glass", "cup", "mug", "stemware", "ornament", "drinking_glass"):
@@ -1141,8 +1175,9 @@ def pack(ctx):
     w.log_move(eid, "robot", dest)
     register_packed(ctx, eid, dest, orientation)
     if rec.get("void_fill"):
-        dm = w.mut(dest)
-        dm["void_fill_l"] = round(C.num(drec.get("void_fill_l")) + C.num(rec.get("volume_l"), 0.5) * 0.0, 3)
+        # loose fill that is no item of its own (void_fraction); an item of fill counts by its volume
+        w.mut(dest)["void_fill_l"] = round(C.num(drec.get("void_fill_l")), 3)
+    place_hooks(ctx, eid, dest, "in", AFTER, "")
     voids = void_fraction(w, dest)
     if C.realistic(ctx):
         voids = C.qualitative_pct(voids, 0.05)    # a look into the box, not the packing model's exact fraction
@@ -1214,12 +1249,45 @@ def transport_test(w, container, drop_m=0.3, cause="transport"):
     return broken
 
 
+def _as_packed(w, container):
+    """[how the container stands, how everything in it is packed]: what its transport test tried."""
+    inside = []
+    for eid in sorted(w.descendants(container)):
+        rec = w.ent(eid)
+        inside.append([eid, rec.get("location"), rec.get("pack_orientation"), round(C.padding_mm(rec), 1)])
+    return [w.ent(container).get("orientation") or "upright", inside]
+
+
+def _note_tested(w, container, drop_m, sealed):
+    w.sec(C.SECTION).setdefault("transport", {})[container] = {
+        "drop_m": drop_m, "sealed": sealed, "packed": _as_packed(w, container)}
+
+
 @hook("event:manipulation.transport_test")
 def _event_transport_test(w, args, env):
     container = args.get("container")
     if container in w.s["entities"]:
-        transport_test(w, container, C.num(args.get("drop_m"), 0.3))
+        drop_m = C.num(args.get("drop_m"), 0.3)
+        transport_test(w, container, drop_m)
+        _note_tested(w, container, drop_m, bool(w.ent(container).get("sealed")))
     return True
+
+
+@system("manipulation.transport", order=905, max_dt=30.0, idle=lambda w: not C.section(w).get("transport"),
+        writer="physical")
+def transport_system(w, dt, tick):
+    """A transport test speaks for the box as it was tested. Opened again (or its tape off) it is untested; shut again
+    with another packing, or stood another way up, it is tested again: what counts is the box that would travel."""
+    for container, tested in sorted((C.section(w).get("transport") or {}).items()):
+        if container not in w.s["entities"]:
+            continue
+        rec = w.ent(container)
+        shut = not rec.get("open") and (rec.get("sealed") or not tested["sealed"])
+        if shut and _as_packed(w, container) != tested["packed"]:
+            transport_test(w, container, tested["drop_m"])
+            _note_tested(w, container, tested["drop_m"], tested["sealed"])
+        elif bool(rec.get("transport_tested")) != bool(shut):
+            w.mut(container)["transport_tested"] = bool(shut)
 
 
 @hook("event:manipulation.braking_test")
@@ -1234,7 +1302,8 @@ def _event_braking_test(w, args, env):
         if (rec.get("rolls") or rec.get("round")) and voids > 0.1 and not rec.get("secured"):
             w.mut(eid)["shifted"] = True
             for other in sorted(contents(w, container)):
-                if other != eid and C.is_fragile(w.ent(other)) and C.num((w.ent(other).get("wrapped") or {}).get("padding_mm")) < 5.0:
+                orec = w.ent(other)
+                if other != eid and C.is_fragile(orec) and C.num(C.wrap_of(orec).get("padding_mm")) < 5.0:
                     C.break_item(w, other, "struck_by_rolling_{}".format(eid))
     return True
 
@@ -1284,9 +1353,14 @@ def _extent_along(rec, yaw, vx, vy):
 def arrange(ctx):
     w = ctx.w
     eid = ctx.args["target"]
-    rec = ctx.obj(eid, touch=True)
-    if not ctx.holding(eid):
+    held = ctx.holding(eid)
+    rec = ctx.obj(eid, touch=True, grasp=not held)
+    if not held:
+        # it is lifted across: the hands, the grasp and the capacity of a pick_up
         require(rec.get("portable"), "Pick it up or use push/rotate for heavy furniture")
+        require(rec.get("relation") not in ("attached", "part"), "Detach it first")
+        require_unoccupied(ctx, eid)
+        take_hold(ctx, eid, ctx.lift_plan(eid), "No free hand; put something down first")
     C.safe_handling(ctx, eid)
     dest = ctx.args.get("destination")
     ref = ctx.args.get("relative_to")
@@ -1304,7 +1378,7 @@ def arrange(ctx):
         require(dest == w.robot["room"], "You can only arrange things in the current room")
         _release_if_held(ctx, eid)
         place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
-        after_placement(ctx, eid)
+        _set_down(ctx, eid)
         if yaw is not None:
             w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.mut(eid)["rot"] = C.rot_for_yaw(yaw)
@@ -1349,6 +1423,8 @@ def arrange(ctx):
             dpose = C.world_pose(w, dest)
             ix, iy = dpose[1], dpose[2]
         yaw = (C.bearing(ix, iy, target_pose[1], target_pose[2]) - offset - parent_yaw) % 360.0
+    relation = "in" if drec.get("container") else "on"
+    place_hooks(ctx, eid, dest, relation, BEFORE)
     _release_if_held(ctx, eid)
     if side == "on":
         if drec.get("portable") and not drec.get("surface"):
@@ -1368,12 +1444,22 @@ def arrange(ctx):
         require(isinstance(spos, list) and len(spos) == 2, "spos must be [x, y]", "argument")
         spot = geometry.surface_spot(w.s, dest, eid, want=spos)
         require(spot is not None, "That exact spot is occupied or off the edge", "precondition")
-    place_item(ctx, eid, dest, None, spos, None, None, ctx.args.get("orientation"))
+    place_item(ctx, eid, dest, relation, spos, None, None, ctx.args.get("orientation"))
     if yaw is not None:
         w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
-    after_placement(ctx, eid)
+    _set_down(ctx, eid)
     w.log_move(eid, "robot", dest)
+    place_hooks(ctx, eid, dest, relation, AFTER, "")
     return "Arranged {} on {} at {}".format(eid, dest, w.ent(eid).get("spos"))
+
+
+def _set_down(ctx, eid):
+    """after_placement of a thing arranged in an `orientation`: on its side, its edge or upside down it first loses what
+    it cannot hold that way, as set_orientation has it."""
+    orientation = ctx.args.get("orientation")
+    if orientation not in LEVEL:
+        turned(ctx, eid, orientation)
+    after_placement(ctx, eid)
 
 
 def _release_if_held(ctx, eid):

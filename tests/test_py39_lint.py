@@ -55,6 +55,14 @@ class GrammarTests(unittest.TestCase):
                 pass
             """), [])
 
+    def test_a_slice_of_path_parents(self):
+        """tests/test_start.py had one on 2026-12-27; only the Python 3.9 jobs found it."""
+        self.assertEqual([line for line, _ in problems("""
+            up = p.parents[:2]
+            top = p.parents[-1]
+            safe = list(p.parents)[:2] + [p.parents[1]]
+            """)], [2, 3])
+
     @unittest.skipUnless(sys.version_info >= (3, 12), "PEP 701 f-strings only tokenize on 3.12+ (on 3.9-3.11 the "
                                                       "grammar check rejects them)")
     def test_pep_701_f_strings(self):
@@ -226,6 +234,9 @@ class CloseOutGapTests(unittest.TestCase):
                 ("import re\nr = re.compile('(?>a)b')\n", "atomic"),
                 ("import re as rx\nr = rx.match('a*+b', 's')\n", "possessive"),
                 ("import re\nr = re.search('a{2,3}+', 's')\n", "possessive"),
+                ("import re\nr = re.search('a{,3}+', 's')\n", "possessive"),
+                ("import re\nr = re.search('a{2,}+', 's')\n", "possessive"),
+                ("import re\nr = re.search('a{2}+', 's')\n", "possessive"),
                 ("import os\nj = os.path.isjunction('a')\n", "os.path.isjunction"),
                 ("from pathlib import Path\nroot = Path('a')\nfor x in root.walk():\n    pass\n", "Path.walk"),
                 ("from pathlib import Path\nsub = Path('a') / 'b'\nr = sub.relative_to('c', walk_up=True)\n",
@@ -238,6 +249,8 @@ class CloseOutGapTests(unittest.TestCase):
         self.assertClean("import os, ast\nfor x in os.walk('a'):\n    pass\nfor n in ast.walk(t):\n    pass\n"
                          "b = (5).to_bytes(2, 'big')\nn = int.from_bytes(b'a', 'big')\ns = totals.total()\n"
                          "import re\nr = re.compile(r'a+b*[+*]\\+(?:c)?')\nf = open('a', encoding='utf-8')\n"
+                         # a brace that closes no {m,n} is a literal
+                         "r = re.compile(r'{[^}]+}+a{}+b{2}}+')\n"
                          "import traceback\ntraceback.print_exception(t, e, tb)\n"
                          "from datetime import datetime\nd = datetime.fromisoformat('2026-01-01T00:00:00+00:00')\n")
 

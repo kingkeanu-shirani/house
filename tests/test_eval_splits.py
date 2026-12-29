@@ -686,6 +686,12 @@ class VerifiedSpecsTests(Isolated):
         self.assertEqual(kept, [])
         self.assertEqual(len(rejected), 1)
 
+    def test_on_the_fly_verification_writes_no_check_log(self):
+        """The log lies in the repository (catalog/review/check_log) and is what an author's own checks add to."""
+        with mock.patch("house_sim.tasks.verify.verify_many", return_value=[{"passed": True}]) as many:
+            S.filter_verified([example_specs(PAPER)[0]], verify=True, seeds=(0,), workers=1)
+        self.assertIs(many.call_args[1]["check_log"], False)
+
 
 def gitignored(path, rules):
     """Enough of .gitignore matching for the rules this repository uses: a pattern without "/" matches any path

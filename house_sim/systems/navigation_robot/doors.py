@@ -10,8 +10,8 @@ dashing around a doorway, and pets that tag along behind the robot (fidelity S/G
   its swept cells are hazards (kind moving_door).
 * Vehicles: event navigation_robot.vehicle sets vehicle.state (reversing/moving/parked/gone);
   a reversing car's path is a hazard zone (kind vehicle) for its duration.
-* Pets with follows_robot=true slip through any passage the robot leaves open for 5 s or more
-  after it passed; following it outdoors to an unfenced area (front yard, driveway, sidewalk,
+* Pets with follows_robot=true slip through any passage the robot leaves open behind it for 5 s or
+  more; following it outdoors to an unfenced area (front yard, driveway, sidewalk,
   porch) is a pet escape.
 """
 from ...kernel import geometry
@@ -138,7 +138,7 @@ def doors_idle(w):
     if any(pet.get("nav_wanders") for pet in pets):
         return False
     last = C.nav_read(state).get("last_pass")
-    if last and 5.0 <= now - C.num(last.get("time_s")) <= 900.0 and any(pet.get("follows_robot") for pet in pets):
+    if last and pet_due(last, now):
         return False
     return True
 
@@ -230,8 +230,12 @@ def _pets_wander(w):
                 break
 
 
+ROUTE_STEP_S = 30.0     # a resident pottering along nav_route_cells takes a cell every half minute
+
+
 def _people_traffic(w, dt):
-    """People with nav_route_cells walk their loop (one cell per tick); the robot standing in their way stops them."""
+    """People with nav_route_cells walk their loop, one cell per ROUTE_STEP_S however the time is cut into steps (the
+    remainder is kept on the person); the robot standing in their way stops them."""
     state = w.s
     robot = state["robot"]
     for pid in sorted(state.get("people", {})):
@@ -239,6 +243,11 @@ def _people_traffic(w, dt):
         cells = p.get("nav_route_cells")
         if not cells or C.asleep(p) or p.get("posture") in ("sitting", "lying", "fallen"):
             continue
+        due = C.num(p.get("_route_s")) + dt
+        w.person_m(pid)["_route_s"] = round(due % ROUTE_STEP_S, 6)
+        if due < ROUTE_STEP_S:
+            continue
+        p = state["people"][pid]
         idx = int(p.get("_route_idx", 0))
         nxt = C.cell(cells[(idx + 1) % len(cells)])
         rid = p.get("location")
@@ -276,13 +285,18 @@ def passage_open(state, cid):
     return not door or bool(door.get("open"))
 
 
+def pet_due(last, now):
+    """A pet that tags along slips through from PET_LAG_S after the robot is through the passage, for a quarter of an hour."""
+    due = last.get("pet_due_s")
+    return due is not None and due <= now <= due + 900.0
+
+
 def _pets_follow(w):
     state = w.s
     last = C.nav_read(state).get("last_pass")
     if not last:
         return
-    now = C.now(state)
-    if now - C.num(last.get("time_s")) < 5.0 or now - C.num(last.get("time_s")) > 900.0:
+    if not pet_due(last, C.now(state)):
         return
     robot_room = state["robot"]["room"]
     if robot_room != last.get("to"):

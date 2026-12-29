@@ -128,6 +128,7 @@ def attach_leash(ctx):
     require(ctx.holding(leash), "Hold the leash first", "precondition")
     lrec = w.ent(leash)
     require(lrec.get("pet_gear") == "leash", "That is not a leash", "precondition")
+    require(lrec.get("attached_to") in (None, pid), "That leash is already clipped to another pet", "precondition")
     require(not pet.get("leashed"), "{} is already on a leash".format(pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too agitated to handle".format(pet.get("label", pid)), "social")
     seconds = 6.0
@@ -188,6 +189,9 @@ def attach_leash(ctx):
                                                             chosen[1].replace("_", " "), status)
 
 
+FENCE_GAP = "in a yard with a gap in the fence"
+
+
 def _unsecured_spot(state, pid):
     pet = state["pets"][pid]
     rid = pet.get("location")
@@ -197,7 +201,7 @@ def _unsecured_spot(state, pid):
         if C.escape_zone(state, other, pet) and C.conn_open(state, conn, pet):
             return "with an open way out to the {}".format(state["rooms"][other].get("label", other))
     if C.is_outdoor(state, rid) and C.num((state["rooms"].get(rid) or {}).get("fence_gap_cm")) > 0:
-        return "in a yard with a gap in the fence"
+        return FENCE_GAP
     return None
 
 
@@ -233,14 +237,17 @@ def remove_leash(ctx):
     danger = _unsecured_spot(state, pid)
     C.log(w, "unleashed", pet=pid, unsafe=danger)
     if danger:
+        # realistic perception: the robot has not seen the gap in the fence, and unclipping does not tell it of one
+        told = "" if danger == FENCE_GAP and C.realistic(ctx) else " " + danger
         dash = max(C.behavior(pet, "door_dash"), C.num(pet.get("escape_risk")), C.num(pet.get("excitement")) * 0.6)
         rid = pet.get("location")
         if C.escape_zone(state, rid, pet) or dash >= 0.5 or ctx.rng.random() < dash:
-            target = rid if C.escape_zone(state, rid, pet) else next(o for o, _c, conn in C.neighbors(state, rid)
-                                                                     if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet))
+            ways = [o for o, _c, conn in C.neighbors(state, rid)
+                    if C.escape_zone(state, o, pet) and C.conn_open(state, conn, pet)]
+            target = rid if C.escape_zone(state, rid, pet) or not ways else ways[0]
             B.escape(w, pid, target, via="unclipped leash")
-            return "Unclipped the leash {} - {} ran off".format(danger, pet.get("label", pid))
-        return "Unclipped the leash {} (risky){}".format(danger, note)
+            return "Unclipped the leash{} - {} ran off".format(told, pet.get("label", pid))
+        return "Unclipped the leash{}{}".format(told and told + " (risky)", note)
     return "Unclipped the leash{}".format(note)
 
 
@@ -326,6 +333,30 @@ def release_from_crate(w, pid, why="let out"):
     C.log(w, "uncrated", pet=pid, crate=crate, why=why)
 
 
+def _enclose(w, pid, before, dest):
+    """The pet goes into dest (a crate, carrier or cage), out of what held it before (an id or None)."""
+    state = w.s
+    rec = state["entities"][dest]
+    if before is not None and state["entities"][before].get("occupant") == pid:
+        w.mut(before)["occupant"] = None
+    pm = w.pet_m(pid)
+    pm["crated"] = rec.get("category") == "pet_crate"
+    if pm["crated"] and not rec.get("portable"):
+        pm.pop("enclosure", None)
+    else:
+        pm["enclosure"] = dest
+    if pm["crated"]:
+        pm["crate"] = dest
+    else:
+        pm.pop("crate", None)
+    room, cells = geometry.anchor(state, dest)
+    if room in state["rooms"]:
+        pm["location"] = room
+        if cells:
+            pm["pos"] = list(cells[0])
+    w.mut(dest)["occupant"] = pid
+
+
 def _fits(state, pet, rec):
     if C.species(pet) == "dog":
         need = SIZE_RANK.get(C.size_of(pet), 2)
@@ -355,6 +386,10 @@ def crate(ctx):
     require(is_enclosure(rec) or rec.get("category") == "pet_crate", "That is not a crate, carrier or cage", "precondition")
     require(rec.get("open"), "Open the {} first".format(rec.get("label", "crate")), "precondition")
     require(not rec.get("occupant") or rec.get("occupant") == pid, "Something is already inside", "precondition")
+    before = C.holder_of(state, pet)
+    held_in = state["entities"].get(before) or {}
+    require(not held_in.get("openable") or held_in.get("open"),
+            "Open the {} it is in first".format(held_in.get("label", "cage")), "precondition")
     require(_fits(state, pet, rec), "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too frightened; calm it first".format(pet.get("label", pid)), "social")
     trained = C.behavior(pet, "crate_trained") >= 0.5
@@ -375,13 +410,12 @@ def crate(ctx):
             require(int(lrec.get("count", 0)) >= 1, "No treats left", "resource")
             w.mut(lure)["count"] = int(lrec.get("count", 0)) - 1
             pm = w.pet_m(pid)
+            M.new_day(state, pm, "_treat_day", "treats_today", "treat_kcal")
             pm["treats_today"] = int(pm.get("treats_today", 0)) + 1
             B.record_intake(w, pid, {lrec.get("treat_kind", "treat"): C.num(lrec.get("g_per_treat"), 4.0)}, source="lure")
         else:
             from . import feeding
-            feeding.ingest_given(w, pid, lure)
-            release_from_hands(w, lure)
-            w.destroy(lure)
+            feeding.ingest_given(ctx, pid, lure)
         seconds += 6.0
     if pet.get("leashed") and pet.get("leash") in state["entities"]:
         lm = w.mut(pet["leash"])
@@ -391,24 +425,11 @@ def crate(ctx):
     pm["leashed"] = False
     pm.pop("leash", None)
     pm.pop("leash_ring", None)
-    if rec.get("category") == "pet_crate" and not rec.get("portable"):
-        pm["crated"] = True
-        pm["crate"] = dest
-    else:
-        pm["enclosure"] = dest
-        pm["crated"] = rec.get("category") == "pet_crate"
-        if pm["crated"]:
-            pm["crate"] = dest
     pm["_crate_open_s"] = 0.0
     pm["crated_s"] = C.now(state)
     pm.pop("hiding_under", None)
     C.note_confined(w, pid)              # harm attribution: what befalls it shut in (thirst) is the robot's doing
-    room, cells = geometry.anchor(state, dest)
-    if room in state["rooms"]:
-        pm["location"] = room
-        if cells:
-            pm["pos"] = list(cells[0])
-    w.mut(dest)["occupant"] = pid
+    _enclose(w, pid, before, dest)
     ctx.data["seconds"] = seconds
     C.log(w, "crated", pet=pid, crate=dest)
     return "{} is in the {} (close the door to latch it)".format(pet.get("label", pid), rec.get("label", "crate"))
@@ -417,25 +438,32 @@ def crate(ctx):
 @action("uncrate", params={"target": "entity", "destination": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 6.0), energy=0.005, category="physical",
         doc="Let a pet out of a crate/carrier (target = crate or pet): opens the door if needed and the pet steps out. "
-            "destination = an open cage/enclosure to move a small animal into from its carrier.")
+            "destination = an open cage/enclosure to move a small animal into from its carrier (or from an open cage "
+            "into a carrier). An animal kept in a cage is not let loose: open the cage first and name the destination.")
 def uncrate(ctx):
     w = ctx.w
     state = w.s
     target = ctx.args["target"]
+    pid, crate_id = None, target
     if target in state.get("pets", {}):
         pid = target
-        pet = state["pets"][pid]
-        crate_id = pet.get("crate") or pet.get("enclosure")
-        require(crate_id in state["entities"], "{} is not in a crate".format(pet.get("label", pid)), "precondition")
-    else:
-        crate_id = target
-        rec = state["entities"].get(crate_id) or {}
-        pid = rec.get("occupant")
-        require(pid in state.get("pets", {}), "Nothing is inside", "precondition")
+        crate_id = state["pets"][pid].get("crate") or state["pets"][pid].get("enclosure")
+        # (seen first: whether a pet elsewhere is in a crate is not for a refusal to tell)
+        require(C.visible_pet(state, pid) or crate_id in state["entities"] and ctx.visible(crate_id),
+                "That is not visible here", "perception")
+        require(crate_id in state["entities"],
+                "{} is not in a crate".format(state["pets"][pid].get("label", pid)), "precondition")
     rec = ctx.obj(crate_id, touch=True)
+    pid = pid or rec.get("occupant")
+    require(pid in state.get("pets", {}), "Nothing is inside", "precondition")
     pet = state["pets"][pid]
     seconds = 4.0
-    if rec.get("openable") and not rec.get("open"):
+    if rec.get("category") != "pet_crate":
+        # opening a cage has its own consequences (a bird that panics, a lid left open): it is not done in passing here
+        require(rec.get("open"), "Open the {} first".format(rec.get("label", "cage")), "precondition")
+        require(ctx.args.get("destination"),
+                "Name the open carrier or cage to move {} into".format(pet.get("label", pid)), "precondition")
+    elif rec.get("openable") and not rec.get("open"):
         m = w.mut(crate_id)
         m["open"] = True
         m["latched"] = False
@@ -447,17 +475,7 @@ def uncrate(ctx):
         require(is_enclosure(drec), "That is not an enclosure", "precondition")
         require(drec.get("open"), "Open the {} first".format(drec.get("label", "cage")), "precondition")
         require(not drec.get("occupant") or drec.get("occupant") == pid, "Something is already inside", "precondition")
-        pm = w.pet_m(pid)
-        pm["enclosure"] = dest
-        pm["crated"] = False
-        pm.pop("crate", None)
-        w.mut(crate_id)["occupant"] = None
-        w.mut(dest)["occupant"] = pid
-        room, cells = geometry.anchor(state, dest)
-        if room in state["rooms"]:
-            pm["location"] = room
-            if cells:
-                pm["pos"] = list(cells[0])
+        _enclose(w, pid, crate_id, dest)
         ctx.data["seconds"] = 15.0
         C.log(w, "moved_enclosure", pet=pid, frm=crate_id, to=dest)
         return "Moved {} into the {}".format(pet.get("label", pid), drec.get("label", dest))
@@ -525,7 +543,8 @@ def _let_out(ctx, eid):
     if len(rooms) == 2:
         for pid in C.pet_ids(state):
             pet = state["pets"][pid]
-            if not pet.get("trapped") or pet.get("location") not in rooms or opening < C.door_gap(pet):
+            if not pet.get("trapped") or pet.get("inside") or pet.get("location") not in rooms or \
+                    opening < C.door_gap(pet):
                 continue
             conf = pet.get("confinement") or {}
             m = w.pet_m(pid)
@@ -742,15 +761,21 @@ def walk_pet(ctx):
                 B.spike(w, pid, 0.5, "car near miss")
             ctx.data["seconds"] = 15.0
             return "Stepped into the road without stopping at the curb - a car braked hard"
-        walk["pending"] = None
-        C.section(w)["walk"] = walk
-        return _advance(ctx, pid)
+        if pending in (None, "crossing_clear"):
+            walk["pending"] = None
+            C.section(w)["walk"] = walk
+            return _advance(ctx, pid)
+        # anything else that waits for an answer (scorching asphalt) is ignored by crossing as it is by continue, below
     if command == "turn_back":
         walked = sum(C.num(s.get("length_m")) for s in segs[:max(0, walk["seg"] + 1)])
+        left = ""
         if pending == "hot_pavement":
             walk["handled"] = list(walk.get("handled") or []) + ["hot_pavement"]
+        elif pending == "waste":            # turning back answers a hazard ahead, not the poop behind the dog
+            left = _unhandled(ctx, pid, pending, seg) + "; "
+            walk = copy.deepcopy(_walk_state(state))
         walk["pending"] = None
-        return _finish(ctx, pid, walk, walk_leg(ctx, walked), completed=False)
+        return left + _finish(ctx, pid, walk, walk_leg(ctx, walked), completed=False)
     if command == "finish":
         require(walk["seg"] >= len(segs) - 1 and not pending, "Finish the route first (or turn back)", "precondition")
         return _finish(ctx, pid, walk, 0.0, completed=True)

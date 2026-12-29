@@ -295,7 +295,11 @@ details summary { cursor: pointer; color: var(--muted); }
   function $(id) { return document.getElementById(id); }
   function esc(v) { return String(v === undefined || v === null ? "" : v).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
   function fmt(v) { if (v === undefined || v === null) return ""; if (typeof v === "object") return JSON.stringify(v); return String(v); }
-  function trunc(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function trunc(s, n) {     // between words, so that no id is halved; a lone word (a label on the plan) may be cut
+    s = String(s || ""); if (s.length <= n) return s;
+    var words = /^([\s\S]*)[\s;|"()[\]{}]/.exec(s.slice(0, n));
+    return (words && words[1] ? words[1] : s.slice(0, n - 1)) + "…";
+  }
   function n2(v) { return v === undefined || v === null ? "?" : (+v).toFixed(2); }
   // frames after a divergence that kept re-running show the current simulator, not the episode's true state
   function rerunAt(f) { return META.diverged_at !== undefined && META.recorded_from === undefined && f >= META.diverged_at; }
@@ -602,7 +606,7 @@ details summary { cursor: pointer; color: var(--muted); }
     var rows = [["handle", "<code>" + esc(key) + "</code>"]];
     Object.keys(e).sort().forEach(function (k) { if (k.charAt(0) !== "_" && k !== "label") rows.push([k, esc(trunc(fmt(e[k]), 120))]); });
     var html = "<h3>" + esc(e.label || key) + "</h3>" + kv(rows), kids = Object.keys(ents).filter(function (k) { return ents[k].location === key; });
-    if (kids.length) html += '<div class="muted sub">Seen on/in it:</div><ul class="plain">' + kids.slice(0, 18).map(function (k) { return "<li>" + esc(ents[k].label || k) + ' <span class="muted">' + esc(ents[k].relation || "") + " <code>" + esc(k) + "</code></span></li>"; }).join("") + "</ul>";
+    if (kids.length) html += '<div class="muted sub">Seen on/in it:</div><ul class="plain">' + kids.slice(0, 18).map(function (k) { return "<li>" + esc(ents[k].label || k) + ' <span class="muted">' + esc(ents[k].relation || "") + " <code>" + esc(k) + "</code></span></li>"; }).join("") + (kids.length > 18 ? "<li class=\"muted\">+" + (kids.length - 18) + " more</li>" : "") + "</ul>";
     return html;
   }
   function agentHtml(id, a) {

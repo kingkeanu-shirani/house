@@ -525,6 +525,7 @@ class HeldoutStageTests(unittest.TestCase):
 
 
 class CacheTests(unittest.TestCase):
+    @mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"})          # off in the suite (tests/__init__.py)
     def test_a_machine_failure_is_not_stored(self):
         load_domains()
         folder = tempfile.mkdtemp(prefix="gates_cache_")
@@ -548,6 +549,18 @@ class SpecKeyTests(unittest.TestCase):
             spec_mod.expand(book_spec(**{"+failrue": held}))
         legacy = dict(legacy_spec(), variants=[{"+failure": []}, {"+failrue": held}])
         self.assertIn("variant 1: unknown keys +failrue", spec_mod.check_structure(legacy))
+
+
+class LegacyBudgetTests(unittest.TestCase):
+    def test_a_budget_that_leaves_the_robot_no_search_is_named(self):
+        spec = legacy_spec()
+        roomy = verify._verify_legacy(spec, (0,))
+        self.assertNotIn("budget_warnings", roomy)
+        steps = roomy["trials"][0]["reference_steps"]
+        tight = verify._verify_legacy(dict(spec, budget={"steps": steps + 1, "time_s": 36000}), (0,))
+        self.assertTrue(tight["passed"])                        # a warning for the author, no failure
+        self.assertEqual(len(tight["budget_warnings"]), 1)
+        self.assertIn("the reference takes {} of {} steps".format(steps, steps + 1), tight["budget_warnings"][0])
 
 
 class SelectorTests(unittest.TestCase):

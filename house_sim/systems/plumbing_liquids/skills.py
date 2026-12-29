@@ -129,6 +129,7 @@ def goto(r, target):
         raise _err("Cannot locate " + target)
     if room != state["robot"]["room"]:
         go_room(r, room)
+    base.stand_to_reach(r, target)
     state = r.state
     if target in state["entities"] and geometry.reach_problem(state, target) is None:
         return
@@ -204,13 +205,6 @@ def _fetch(r, obj, **kw):
     if low:
         _stand(r)
     return obj
-
-
-def _free_hands(r, keep=()):
-    for eid in _held(r):
-        if eid in keep:
-            continue
-        r.do("place", target=eid)
 
 
 def _outlet_temp(r, fixture):

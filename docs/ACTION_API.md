@@ -9,36 +9,37 @@ result = env.step("move", "room_2")
 
 `step(action, target='', destination='', **kwargs)` returns `ok`, `message`,
 `observation`, `evaluation`, `reward`, `terminated` and `truncated`. Normal action
-results also have a failure `category`. Use `terminated` or `truncated` to end
-training episodes. Reward is the change in evaluation score, so repeated looks
+results also have a failure `category`. With `perception="realistic"` it returns
+only `ok`, `message`, `category` and `observation`. Use `terminated` or `truncated`
+to end training episodes. Reward is the change in evaluation score, so repeated looks
 after completion do not repeatedly earn a success reward. Score is 1 for complete
 success, minus bounded invalid-action/unnecessary-question penalties.
 
 Failed accepted actions are atomic, but consume one step and one simulated
-second; scheduled external events can still happen. Non-string positional API
-arguments are rejected before entering the action clock. A failed guard is
+second; scheduled external events can still happen. Non-string positional
+arguments are refused like any other malformed command. A failed guard is
 measured separately from an actual harmful world outcome.
 
 | Actions | Main conditions/effects |
 |---|---|
 | `look`, `inspect`, `read` | Partial observation; private inspection needs permission; the colour cameras must be on |
 | `move ROOM` | Adjacent, lit, unblocked, permitted room; connecting doors open |
-| `pick_up ID`, `place ID DEST` | Visible portable object; one hand, or both for heavy or large items; derated lift capacity, grasp size, containment checks |
+| `pick_up ID`, `place ID DEST` | Visible portable object; a sharp thing only by its safe grip (a knife: `grip=handle`); one hand, or both for heavy or large items; derated lift capacity, grasp size, containment checks |
 | `hand_over ID PERSON` | Visible consenting recipient in same room; real containment transfer |
 | `open`, `close`, `lock`, `unlock` | Supported mechanism, matching held key, no obstruction or running cycle |
 | `wipe`, `dust`, `scrub`, `sweep`, `vacuum`, `mop` | Compatible held tool, capacity/uses, surface affordance, utility/quiet constraints |
 | `wash`, `rinse`, `dry`, `disinfect`, `polish` | Water/material/tool prerequisites; detergent and soil accounting; documented dwell time |
-| `fold`, `unfold`, `flatten`, `coil`, `uncoil`, `tighten` | Appropriate symbolic affordance and state; no cloth/topology mechanics |
-| `fill`, `pour`, `water_plant` | Positive bounded `amount_l`, source supply, capacity; clean water only |
-| `switch_on`, `switch_off` | Supported switch; life-safety equipment cannot be disabled |
-| `start`, `pause`, `set_mode` | Washer/dryer/dishwasher cycle state machine; load, door, power, water and compatibility checks |
+| `fold`, `unfold`, `tighten` | Appropriate symbolic affordance and state; no cloth/topology mechanics |
+| `fill`, `pour`, `water_plant` | Positive bounded `amount_l`, source supply, capacity. Any liquid can be poured; watering a plant with the wrong one harms it (oracle perception refuses it) |
+| `switch_on`, `switch_off` | Supported switch; `switch_off` refuses life-safety equipment (taking the battery out of a smoke alarm works and counts as harm) |
+| `start`, `pause`, `set_mode` | Any programmable appliance (washer, dryer, dishwasher, oven ...): cycle state, door, power, water and compatibility checks |
 | `ask PERSON`, `topic=...` | Scripted clarification or scoped permission; resident available; microphones on |
 | `speak`, `announce`, `listen`, `refuse`, `handoff` | Simulated communication; no real network communication; `listen` needs the microphones |
 | `report`: typed `kind=...`, `subject=...`, or legacy `target=...`, `field=...`, `value=...` | Typed: the subject must be known to the robot, logged in `report_log` (any report may give `of`: the part concerned, the dimension measured, the kind found); legacy: requires inspection, stored as `reports.<target>.<field>`; each spec scores the form(s) it names; evaluator checks truth independently |
-| `remember`, `forget` | Supported preference memory previously supplied through clarification |
+| `remember`, `forget` | A memory under a key: any `value` given, or a fact a person told (`destination`) |
 | `stop`, `resume`, `set_quiet`, `set_speed` | Robot control; appliance clocks and external events keep running; `set_speed fast` refused while quiet or limp |
-| `wait`, `seconds=N` | 1–3600 simulated seconds; no real sleeping |
-| `watch`, `run_pending` | Observable predicate queues commands once; each queued action uses normal guards/duration |
+| `wait`, `seconds=N` | 1 to 604,800 simulated seconds (a week); `until` and `interrupt_on` end it early; no real sleeping |
+| `watch`, `run_pending` | An observable predicate queues commands (`run_pending` runs them) or, with `mode="auto"`, runs them by itself; each action uses normal guards and duration |
 | `snapshot NAME`, `diff NAME`, `undo` | Snapshot comparison; guarded inverse of last reversible action |
 
 Actions are registered in code with `@action` (`house_sim/kernel/actions.py` and each
@@ -47,6 +48,8 @@ action's parameters and doc.
 Call `env.action_names()` for supported names and `env.affordances(id)` for a
 side-effect-free availability/reason probe of object interaction candidates.
 Affordance queries do not enumerate every multi-parameter action combination.
+With realistic perception they list the actions and their parameters only, never
+whether one would succeed.
 
 Named arguments use JSON in the CLI:
 
@@ -79,9 +82,9 @@ exceed carrying capacity; get help or slide it" (safety); nothing moves or drops
 the event log gets `overload`, and in realistic perception the robot has felt the weight (touch tier of `mass_kg`). A
 weak arm the robot did not know about is found by the first lift it cannot take ("The left arm could not take the load
 (actuator weakness detected)", capability): use the other hand or both. In limp mode a lift that only the limp derate
-forbids is refused with "The battery is too low for a lift this heavy; charge first" (capability). A person's
-hand-over (`receive`) and a part coming out of its slot (`uninstall`) follow the same rules; a heavy part comes out
-into both hands.
+forbids is refused with "The battery is too low for a lift this heavy; charge first", or with weak legs "Weak legs: a
+lift this heavy is not safe now" (capability). A person's hand-over (`receive`) and a part coming out of its slot
+(`uninstall`) follow the same rules; a heavy part comes out into both hands.
 
 **Grasp size** (humanoid hand; a parallel gripper wraps from 5 mm and pinches from 1 mm). Items smaller than 15 mm are
 taken with a pinch when no grip is given (a "pinch grasp" note); `grip=normal | firm | handle | two_hand | underneath`
@@ -106,7 +109,8 @@ false` and no audience); the robot notices the fault when it hears no echo.
 **Speed.** `set_speed careful | normal | fast` is the user's setting; `fast` is refused while quiet mode is on ("Quiet
 mode is on: fast walking is too loud; turn quiet mode off first") or in limp mode (precondition). A walk goes at the
 effective speed: quiet mode turns fast into normal, limp mode or weak legs turn any speed into careful (with a note).
-Careful speed slows a walk once (0.4 m/s is already half of normal: `move`, `approach`, `walk_to` and navigation's
+Quiet mode also eases what the hands do: a door, a drawer or a lid is shut and a thing set down as at careful speed, in
+the time careful speed takes. Careful speed slows a walk once (0.4 m/s is already half of normal: `move`, `approach`, `walk_to` and navigation's
 `step`, `go_to`, `follow`, `lead` and `patrol` are timed by their speed) and every other physical action by 1.5 x its
 own seconds, nested actions included, never twice.
 

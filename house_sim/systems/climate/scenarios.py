@@ -96,13 +96,20 @@ def hvac_helper(ctx, system="furnace_ac", mode=None, units=None, heat_c=21.0, co
                 filter_dirt=0.3, merv=8, nominal=None, spare=True, power_source="c_wire", battery_charge=1.0, zone_rooms=None,
                 room_temp_c=None, condenser=True, schedule_enabled=None):
     cfg = ctx.config
-    _remove(cfg, [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS or
-                  (r.get("climate_kind") == "hvac_filter" and r.get("location") in cfg["entities"]
-                   and cfg["entities"][r["location"]].get("climate_kind") in HVAC_KINDS)])
+    # the old system with the filter in it, and its units' remotes with their wall holders
+    remotes = [e for e, r in cfg["entities"].items() if r.get("category") == "remote" and
+               C.is_kind(cfg["entities"].get(r.get("controls_device")), *HVAC_KINDS)]
+    holders = [h for h in (cfg["entities"][e].get("location") for e in remotes)
+               if (cfg["entities"].get(h) or {}).get("category") == "remote_holder"]
+    old = [e for e, r in cfg["entities"].items() if r.get("climate_kind") in HVAC_KINDS or
+           (r.get("climate_kind") == "hvac_filter" and C.is_kind(cfg["entities"].get(r.get("location")), *HVAC_KINDS))]
+    _remove(cfg, old + remotes + holders)
+    spares = [e for e, r in cfg["entities"].items() if r.get("climate_kind") == "hvac_filter"]
     units = _units(ctx, units)
     troom = _room(ctx, thermostat_room) if thermostat_room else None
     out = furnish.build_hvac(cfg, ctx.placer, ctx.rng, system, units, mode, heat_c, cool_c, thermostat_type, troom, register_kind,
                              condenser, merv, filter_dirt, spare, nominal, set_temps=room_temp_c is None, setback_c=setback_c, night_c=night_c)
+    _remove(cfg, spares)        # the old spare goes last: the new system then stands where it always stood in this scene
     tid = out.get("thermostat")
     if tid:
         rec = cfg["entities"][tid]
@@ -330,13 +337,7 @@ def portable_fan_helper(ctx, room="bedroom", fan_type="box_fan", on=False, speed
         raise SpecError("climate.portable_fan: no floor space in " + rid)
     out = {"fan": fid, "fan_room": rid, "outlet": None}
     if outlet:
-        pos = cfg["entities"][fid]["pos"]
-        cols, rows = geometry.grid_size(cfg["rooms"][rid])
-        wall = _outlet_cell(ctx, rid, pos)
-        oid = ctx.placer.mount(rid, "generic_item", height=0.3, cell=wall, label="wall outlet", category="outlet", outlet_kind="wall",
-                               receptacles=2, portable=False, size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
-        cfg["entities"][fid]["outlet"] = oid
-        out["outlet"] = oid
+        out["outlet"] = cfg["entities"][fid]["outlet"] = _wall_outlet(ctx, rid, cfg["entities"][fid]["pos"])
     return out
 
 
@@ -382,6 +383,13 @@ def _candidate_rooms(ctx, room):
     return out
 
 
+def _wall_outlet(ctx, rid, pos):
+    """A wall outlet within a device's cord of pos (_outlet_cell)."""
+    return ctx.placer.mount(rid, "generic_item", height=0.3, cell=_outlet_cell(ctx, rid, pos), label="wall outlet",
+                            category="outlet", outlet_kind="wall", receptacles=2, portable=False,
+                            size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
+
+
 @scenario_helper("climate.space_heater")
 def space_heater_helper(ctx, room="bedroom", heater_type="ceramic_heater", near=None, cell=None, on=False, outlet_kind="wall", tip_ok=True,
                         aim_deg=None, heat="high", dial=4, clutter=None, approval=False):
@@ -417,10 +425,7 @@ def space_heater_helper(ctx, room="bedroom", heater_type="ceramic_heater", near=
         cx, cy = (cols - 1) / 2.0, (rows - 1) / 2.0
         rec["settings"]["aim_deg"] = round(math.degrees(math.atan2(cx - x, -(cy - y))) % 360.0, 1)
     pos = rec["pos"]
-    cols, rows = geometry.grid_size(cfg["rooms"][rid])
-    wall = _outlet_cell(ctx, rid, pos)
-    oid = ctx.placer.mount(rid, "generic_item", height=0.3, cell=wall, label="wall outlet", category="outlet", outlet_kind="wall", receptacles=2,
-                           portable=False, size_m=[0.07, 0.03, 0.12], mass_kg=0.1)
+    oid = _wall_outlet(ctx, rid, pos)
     out = {"heater": hid, "heater_room": rid, "wall_outlet": oid, "strip": None, "clutter": None}
     neighbours = sorted({r for c in cfg.get("connections", {}).values() if rid in c["rooms"] for r in c["rooms"]
                          if r != rid and not cfg["rooms"][r].get("outdoor")},
@@ -563,7 +568,7 @@ def sink_helper(ctx, room="bathroom"):
 @scenario_helper("climate.humidifier")
 def humidifier_helper(ctx, room="bedroom", htype="ultrasonic_humidifier", surface=None, on=False, target_rh=45, output="high", tank_l=0.0,
                       water="water", water_age_h=0.0, bacteria=0.0, seated=True, rule=None, jug=False, jug_room=None, sink_room="bathroom",
-                      floor=False, child=False, mat=False):
+                      floor=False, mat=False):
     cfg = ctx.config
     rid = _room(ctx, room)
     p = ctx.placer
@@ -630,7 +635,7 @@ def dehumidifier_helper(ctx, room="basement", on=False, bucket_l=0.0, drain="buc
                           size_m=[0.15, 0.15, 0.01], ground_layer=True)
         out["floor_drain"] = fd
     if hose:
-        hid = p.floor_item(rid, "drain_hose", near=cfg["entities"][did]["pos"], tethered_to=did)
+        hid = p.floor_item(rid, "drain_hose", near=cfg["entities"][did]["pos"], tethered_to=[did])
         cfg["entities"][did]["hose"] = hid
         out["hose"] = hid
     if rh is not None:
@@ -654,7 +659,7 @@ def _floor_cell(ctx, rid, eid):
 
 def _trash(ctx, rid, near=None, fits=None):
     """A trash receptacle in rid that the old filter(s) fit into (``fits``: list of size_m) and the robot can stand
-    next to; else a 40 L trash can placed on a free reachable cell."""
+    next to; else a 120 L trash can placed on a free reachable cell."""
     p = ctx.placer
     state = ctx.state()
     view = dict(state, robot={"room": rid, "hands": {}, "pos": None})
@@ -671,9 +676,9 @@ def _trash(ctx, rid, near=None, fits=None):
         if not cells or not furnish.can_reach(state, rid, cells, reach=reach):
             continue
         return eid
-    # a 40 L kitchen-style can: a loose (movable) floor item, like cleaning's kitchen_trash_can
+    # a slim 120 L can (a loose, movable floor item): a 20x25 in furnace filter stands in it on its edge
     return p.floor_item(rid, "generic_item", near=near, label="trash can", category="trash_can", waste_stream="trash", accepts_items=True,
-                        container=True, capacity_l=40.0, inner_size_m=[0.7, 0.7, 0.5], size_m=[0.4, 0.4, 0.6], mass_kg=2.0, portable=True)
+                        container=True, capacity_l=120.0, inner_size_m=[0.57, 0.37, 0.66], size_m=[0.6, 0.4, 0.7], mass_kg=3.5, portable=True)
 
 
 @scenario_helper("climate.hvac_filter_job")
@@ -730,6 +735,7 @@ def purifier_helper(ctx, room="master_bedroom", model="combo", dirt=0.9, indicat
         raise SpecError("climate.purifier: no floor space")
     rec = cfg["entities"][pid]
     rec["filter_hours"] = float(hours if hours is not None else (4400.0 if indicator == "replace" else 1200.0))
+    rec["outlet"] = _wall_outlet(ctx, rid, rec["pos"])
     old = {}
     layers = ["combo"] if model == "combo" else ["prefilter", "carbon", "hepa"]
     types = {"combo": "purifier_filter", "prefilter": "purifier_prefilter", "carbon": "purifier_carbon_filter", "hepa": "purifier_hepa_filter"}
@@ -1026,7 +1032,7 @@ def shades_helper(ctx, room="living_room", lowered=0.0, opacity=0.9, windows=Non
                                category="shade", tags=["window_covering"], covers_window=wid, openable=True, open=float(lowered) < 0.5,
                                settings={"lowered": float(lowered)}, setting_options={"lowered": {"min": 0.0, "max": 1.0}}, opacity=float(opacity),
                                size_m=[0.9, 0.05, 0.1], mass_kg=1.2, portable=False, material="fabric")
-        wrec["covered"] = round(float(lowered) * float(opacity), 3)
+        wrec["covered"], wrec["_blinds"] = round(float(lowered) * float(opacity), 3), [[float(lowered), float(opacity)]]
         shades.append(sid)
     out = {"shades": shades}
     for wid, sid in zip(wins, shades):
@@ -1169,7 +1175,7 @@ def window_shade_min(view, rid, cells, t0, t1, step=300.0, z=0.45):
 
 
 @scenario_helper("climate.patio_shade")
-def patio_shade(ctx, room="patio", chairs=2, tree=True, flower_bed=True, sit_from_s=0.0, sit_minutes=60, umbrella=False):
+def patio_shade(ctx, room="patio", chairs=2, tree=True, flower_bed=True, sit_from_s=0.0, sit_minutes=60):
     """Chairs start in cells that will be sunny during the sitting window; at least chairs+1 cells stay shaded through it.
     ``room`` may be a list of rooms / room types (e.g. ["patio", "deck"]: the generator can turn a required patio
     into a deck): the first one where such a shade layout exists is used."""
@@ -1258,7 +1264,7 @@ def _patio_shade_room(ctx, rid, chairs, tree, flower_bed, sit_from_s, sit_minute
 # energy and counterfactual baseline
 
 @scenario_helper("climate.energy_house")
-def energy_house(ctx, room="living_room", kitchen="kitchen", bedroom="master_bedroom", cpap=True, aquarium=False, console=True,
+def energy_house(ctx, room="living_room", kitchen="kitchen", bedroom="master_bedroom", cpap=True, console=True,
                  chargers=2, dishwasher=True):
     """Metered loads for energy tasks. The kitchen's own refrigerator / dishwasher (appliances domain) are reused when the
     house has them (marked essential / given a metered program), else simple metered stand-ins are placed as furniture

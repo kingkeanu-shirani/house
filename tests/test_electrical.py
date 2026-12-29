@@ -318,7 +318,7 @@ class CordTests(unittest.TestCase):
                                         {"op": "set", "target": "{lamp}", "props": {"plug_type": "type_b"}}])
         r.skill("approach", target=b["outlet"])
         ok(self, env, "crouch")
-        refused(self, env, "plug_in", b["lamp"], b["outlet"], category="safety")
+        refused(self, env, "plug_in", b["lamp"], b["outlet"], category="precondition")      # it just does not go in
         env, b, r = build(LAMP_SCENE + [{"op": "set", "target": "{lamp}", "props": {"plug_type": "type_g"}}])
         r.skill("approach", target=b["outlet"])
         ok(self, env, "crouch")

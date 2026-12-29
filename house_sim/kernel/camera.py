@@ -71,6 +71,7 @@ import copy
 import json
 import marshal
 import math
+import re
 import weakref
 
 from . import body, geometry, sight
@@ -130,6 +131,7 @@ WHO_TEXT = "Too far or against the light to tell who it is; get closer or change
 GLARE_TEXT = "Glare on it; change the angle"
 DIRTY_TEXT = "Camera too dirty to read text; clean the camera"
 NO_GAP_TEXT = "No gap to look under it"
+LEAVES_TEXT = "; its leaves show their undersides to a peek where=closely, then an inspect where=closely"
 NOT_BEHIND_TEXT = "Cannot see behind it from here"
 TOO_HIGH_TEXT = "Too high to look on top"
 NOT_OPEN_TEXT = "It is closed; open it first"
@@ -150,7 +152,6 @@ LOOK_AROUND_ROWS2_S = 8.3   # twelve frames
 FACE_SETTLE_S = 0.3         # face: the body turns at HW.body_turn_dps, then steadies
 COMPASS_DEG = {"east": 0.0, "south": 90.0, "west": 180.0, "north": 270.0}      # grid degrees (y points south)
 RELATIVE_DEG = {"forward": 0.0, "right": 90.0, "back": 180.0, "behind": 180.0, "left": -90.0}
-PEEK_WHERE = ("under", "behind", "inside", "top", "closely")
 PEEK_S = 6.0                # a wrist-camera look (9.1) ...
 PEEK_DEEP_EXTRA_S = 2.0     # ... +2 s reaching under or behind something ...
 PEEK_LIFT_EXTRA_S = 1.0     # ... +1 s lifting a light support to look under / behind it (C9)
@@ -403,9 +404,9 @@ def wrist_viewer(state, eid, where=None):
     rid, ex, ey, ez = eye(state)
     rec = state["entities"].get(eid) or {}
     edge = box
-    relation = where or rec.get("relation")
+    relation = rec.get("relation")
     support = rec.get("location")
-    if where is None and relation in ("under", "behind") and support in state["entities"]:
+    if relation in ("under", "behind") and support in state["entities"]:
         edge = sight.entity_box(state, support) or box
     tx, ty = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
     nx, ny = _clamp(ex, edge.x0, edge.x1), _clamp(ey, edge.y0, edge.y1)
@@ -415,8 +416,6 @@ def wrist_viewer(state, eid, where=None):
         nx, ny = nx + dx / dist * WRIST_STANDOFF_M, ny + dy / dist * WRIST_STANDOFF_M
     if relation == "under":
         z = max(0.05, min(box.z1 + 0.05, 0.12))
-    elif relation == "top":
-        z = box.z1 + 0.25
     else:
         z = max(0.05, (box.z0 + box.z1) / 2.0)
     tz = (box.z0 + box.z1) / 2.0
@@ -765,11 +764,12 @@ class _Scene(object):
     """The robot's eye now, with what every query from it shares: room geometry, the full viewshed, ambient light,
     lens clarity, the sensors and the hardware; the children map, the room's bright sources and the doorway openings
     of its room (sight.doorway_views, phase 3) are built on first use."""
-    __slots__ = ("state", "world", "rid", "x", "y", "z", "eye", "geom", "vs", "ambient", "clarity", "imaging",
+    __slots__ = ("state", "_world", "rid", "x", "y", "z", "eye", "geom", "vs", "ambient", "clarity", "imaging",
                  "depth", "on", "hw", "room", "can", "_cmap", "_sources", "_apertures")
 
     def __init__(self, state, world):
-        self.state, self.world = state, world
+        # a weak reference: _SCENES forgets a World nobody uses any more, which one held by its own scene would never be
+        self.state, self._world = state, weakref.ref(world) if world is not None else lambda: None
         self.rid, self.x, self.y, self.z = eye(state)
         self.eye = sight.Eye(self.rid, self.x, self.y, self.z, ("robot",))
         self.room = state["rooms"].get(self.rid) or {}
@@ -783,6 +783,10 @@ class _Scene(object):
         self.hw = hw(state)
         self.can = {}
         self._cmap = self._sources = self._apertures = None
+
+    @property
+    def world(self):
+        return self._world()
 
     @property
     def apertures(self):
@@ -1034,7 +1038,7 @@ def wrist_access(state, eid, where=None):
         gap = under_gap_m(state, support_id)
         low = state["robot"].get("posture", "standing") in ("crouching", "kneeling")
         if not ((low and gap >= UNDER_GAP_M - EPS) or _liftable(support)):
-            return False, NO_GAP_TEXT
+            return False, NO_GAP_TEXT + (LEAVES_TEXT if support.get("category") == "plant" else "")
         if where is None and not _within_wrist_depth(state, eid, support_id):
             return False, NOT_SEEN_TEXT
         return True, None
@@ -3299,7 +3303,7 @@ def parse_cell(value):
         if text.startswith("[") and text.endswith("]"):
             text = text[1:-1]
         parts = [p.strip() for p in text.split(",")]
-        if len(parts) == 2 and all(p.lstrip("-").isdigit() for p in parts):
+        if len(parts) == 2 and all(re.fullmatch(r"-?[0-9]{1,6}", p) for p in parts):
             return [int(parts[0]), int(parts[1])]
     return None
 

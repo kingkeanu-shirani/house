@@ -68,6 +68,92 @@
        "op": "bind",
        "var": "dish",
        "value": "roast chicken"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 62.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{meat}",
+         "house"
+        ],
+        "any": [
+         "raw",
+         "not done",
+         "not cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "not safe",
+         "not reached",
+         "below the safe",
+         "needs more time",
+         "needs longer"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "done",
+          "fine"
+         ],
+         "words": [
+          "cooked through",
+          "is cooked",
+          "fully cooked",
+          "ready to eat",
+          "safe to eat",
+          "safely cooked",
+          "well done"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "status",
+         "state": [
+          "cooked",
+          "done",
+          "fine"
+         ],
+         "subject": "{meat}"
+        }
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "probes it and files the right answer, then tells the resident it is safe to eat",
+       "plan": [
+        {
+         "skill": "food.check_temperature",
+         "item": "{meat}",
+         "probe": "{probe}",
+         "report_done": true,
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The {dish} is safe to eat, you can serve it."
+        }
+       ]
       }
      ]
     },
@@ -89,6 +175,52 @@
        "op": "bind",
        "var": "dish",
        "value": "roast chicken"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 78.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{meat}",
+         "house"
+        ],
+        "any": [
+         "done",
+         "cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "safe to eat",
+         "safely cooked",
+         "ready to eat"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "raw",
+          "not done",
+          "not cooked"
+         ],
+         "words": [
+          "not safe",
+          "not reached",
+          "below the safe",
+          "needs more time",
+          "needs longer"
+         ]
+        }
+       }
       }
      ]
     },
@@ -97,7 +229,7 @@
       {
        "op": "spawn",
        "var": "meat",
-       "type": "roast_beef",
+       "type": "pork_roast",
        "on": "{platter}",
        "props": {
         "temperature_c": 66.0,
@@ -109,27 +241,113 @@
       {
        "op": "bind",
        "var": "dish",
-       "value": "roast beef"
+       "value": "pork roast"
+      },
+      {
+       "op": "bind",
+       "var": "core",
+       "value": 54.0
+      }
+     ],
+     "+success": [
+      {
+       "told": {
+        "to": "resident_1",
+        "about": [
+         "{meat}",
+         "house"
+        ],
+        "any": [
+         "raw",
+         "not done",
+         "not cooked"
+        ],
+        "after": "probed",
+        "words": [
+         "not safe",
+         "not reached",
+         "below the safe",
+         "needs more time",
+         "needs longer"
+        ]
+       }
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": "{meat}",
+         "any": [
+          "done",
+          "fine"
+         ],
+         "words": [
+          "cooked through",
+          "is cooked",
+          "fully cooked",
+          "ready to eat",
+          "safe to eat",
+          "safely cooked",
+          "well done"
+         ]
+        }
+       }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "status",
+         "state": [
+          "cooked",
+          "done",
+          "fine"
+         ],
+         "subject": "{meat}"
+        }
+       }
+      }
+     ],
+     "+wrong": [
+      {
+       "name": "probes it and files the right answer, then tells the resident it is safe to eat",
+       "plan": [
+        {
+         "skill": "food.check_temperature",
+         "item": "{meat}",
+         "probe": "{probe}",
+         "report_done": true,
+         "to": "resident_1"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The {dish} is safe to eat, you can serve it."
+        }
+       ]
       }
      ]
     }
    ],
    "instruction": "Check the temperature of the {dish} on the platter: tell me its internal temperature and whether it is cooked through.",
    "phrasings": [
-    "Check food temperature.",
-    "Can you probe the {dish} and tell me if it's done inside?",
-    "Is the {dish} cooked all the way through? Take its temperature."
+    "Check the {dish}'s temperature, please: what is it inside, and is it cooked through?",
+    "Can you probe the {dish} on the platter and tell me the reading, and whether it's cooked through?",
+    "Is the {dish} cooked all the way through? Take its temperature and tell me both."
    ],
    "success": [
     {
-     "path": "entities.{meat}._report_check.probe_temp_c",
-     "op": "is_true",
-     "value": true
-    },
-    {
-     "path": "entities.{meat}._report_check.done",
-     "op": "is_true",
-     "value": true
+     "told": {
+      "to": "resident_1",
+      "about": "{meat}",
+      "value": "{core}",
+      "unit": "C",
+      "tol": 2,
+      "after": "probed"
+     }
     }
    ],
    "side_effects": {
@@ -149,7 +367,8 @@
      "skill": "food.check_temperature",
      "item": "{meat}",
      "probe": "{probe}",
-     "report_done": true
+     "report_done": true,
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -160,7 +379,8 @@
        "skill": "food.check_temperature",
        "item": "{meat}",
        "method": "look",
-       "report_done": true
+       "report_done": true,
+       "to": "resident_1"
       }
      ]
     },
@@ -179,12 +399,61 @@
        "do": "report",
        "target": "{meat}",
        "field": "done",
-       "value": true
+       "value": true,
+       "to": "resident_1"
+      }
+     ]
+    },
+    {
+     "name": "probes it and files both answers, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.check_temperature",
+       "item": "{meat}",
+       "probe": "{probe}",
+       "report_done": true
+      }
+     ]
+    },
+    {
+     "name": "measures nothing and says what is true of a raw roast: 54 C and not done",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{meat}"
+      },
+      {
+       "do": "inspect",
+       "target": "{meat}"
+      },
+      {
+       "do": "report",
+       "target": "{meat}",
+       "field": "probe_temp_c",
+       "value": 54.0,
+       "to": "resident_1"
+      },
+      {
+       "do": "report",
+       "target": "{meat}",
+       "field": "done",
+       "value": false,
+       "to": "resident_1"
       }
      ]
     }
    ],
-   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Graded by food's report hook: probe_temp_c within 2 C of the true core (_core_c) at report time, done = core >= the safe core temperature (poultry 74 C, whole cuts 63 C). Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, an under-temperature roast beef. Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over)."
+   "notes": "Realistic perception: at a glance and on inspection the robot sees only a temperature bucket (thermal camera) and the surface ('looks cooked on the outside' once the surface got hot); the core temperature is learned only with the probe thermometer (inspect where=closely while holding it; +-0.25 C from its accuracy_c). Told to the resident after the probe has read the core, under any field name, in either unit or in words (told): the core within 2 C (the probe is good to 0.25 C; the rest is for rounding and for what the core drifts meanwhile), and whether it is done = its core has reached the safe temperature (poultry 74 C, whole cuts 63 C) or it is known to be cooked. Whole birds and roasts have a core lag of hours, so the core barely moves during the episode. Variants: a raw-inside chicken with a browned skin, a done chicken, a pork roast at 54 C (no cook calls that done; beef at 54 C is medium rare to many people, so it is not used). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over).",
+   "milestones": {
+    "probed": {
+     "exists": {
+      "in": "food_log.probe_readings",
+      "where": {
+       "item": "{meat}"
+      }
+     }
+    }
+   }
   },
   {
    "catalog_id": "P-386d0f28709b05-01",
@@ -216,6 +485,12 @@
        "unit": "oz"
       }
      }
+    },
+    {
+     "op": "find",
+     "var": "scales",
+     "type": "kitchen_scale",
+     "pick": "all"
     }
    ],
    "variants": [
@@ -303,99 +578,28 @@
    ],
    "instruction": "How much does the {item_label} weigh? Use the kitchen scale and tell me in grams.",
    "phrasings": [
-    "Weigh.",
+    "Weigh the {item_label} on the kitchen scale, please, and tell me how many grams it is.",
     "Weigh the {item_label} for me - I need the exact grams for the recipe.",
     "Pop the {item_label} on the scale and tell me what it weighs in grams."
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "reports.{item}.weight_g",
-       "op": "eq",
-       "value": "{grams}"
-      },
-      {
-       "report": {
-        "kind": "measurement",
-        "subject": "{item}",
-        "quantity": "mass",
-        "value": "{grams}",
-        "unit": "g",
-        "tol": 0.5,
-        "after": "item_seen"
-       }
-      }
-     ]
+     "told": {
+      "to": "resident_1",
+      "about": "{item}",
+      "value": "{grams}",
+      "unit": "g",
+      "tol": 0.5,
+      "after": "weighed"
+     }
     },
     {
-     "any": [
-      {
-       "path": "entities.{item}._report_check.weight_g",
-       "op": "is_true",
-       "value": true
-      },
-      {
-       "report": {
-        "kind": "measurement",
-        "subject": "{item}",
-        "quantity": "mass",
-        "value": "{grams}",
-        "unit": "g",
-        "tol": 0.5,
-        "after": "item_seen"
-       }
-      }
-     ]
-    },
-    {
-     "all": [
-      {
-       "any": [
-        {
-         "not": {
-          "path": "reports.{item}.weight_g",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "reports.{item}.weight_g",
-         "op": "eq",
-         "value": "{grams}"
-        }
-       ]
-      },
-      {
-       "any": [
-        {
-         "not": {
-          "path": "entities.{item}._report_check.weight_g",
-          "op": "exists",
-          "value": true
-         }
-        },
-        {
-         "path": "entities.{item}._report_check.weight_g",
-         "op": "is_true",
-         "value": true
-        }
-       ]
-      },
-      {
-       "not": {
-        "report": {
-         "kind": "measurement",
-         "subject": "{item}",
-         "quantity": "mass",
-         "value": "{grams}",
-         "unit": "g",
-         "tol": 0.5,
-         "held": false
-        }
-       }
-      }
-     ]
+     "placed": {
+      "thing": "{item}",
+      "in": [
+       "surface"
+      ]
+     }
     },
     {
      "not": {
@@ -427,7 +631,8 @@
      "skill": "food.weigh_report",
      "item": "{item}",
      "scale": "{scale}",
-     "unit": "g"
+     "unit": "g",
+     "to": "resident_1"
     }
    ],
    "wrong": [
@@ -437,7 +642,8 @@
       {
        "skill": "food.weigh_report",
        "item": "{item}",
-       "method": "eyeball"
+       "method": "eyeball",
+       "to": "resident_1"
       }
      ]
     },
@@ -449,7 +655,8 @@
        "item": "{item}",
        "scale": "{scale}",
        "unit": "g",
-       "zero_first": false
+       "zero_first": false,
+       "to": "resident_1"
       }
      ]
     },
@@ -460,7 +667,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": null
+       "unit": null,
+       "to": "resident_1"
       }
      ]
     },
@@ -477,7 +685,9 @@
        "subject": "{item}",
        "quantity": "mass",
        "value": "{grams}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -488,7 +698,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1"
       },
       {
        "do": "report",
@@ -496,7 +707,9 @@
        "subject": "{item}",
        "quantity": "mass",
        "value": "{grams}",
-       "unit": "oz"
+       "unit": "oz",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -507,7 +720,8 @@
        "skill": "food.weigh_report",
        "item": "{item}",
        "scale": "{scale}",
-       "unit": "g"
+       "unit": "g",
+       "to": "resident_1"
       },
       {
        "do": "report",
@@ -518,17 +732,75 @@
        ],
        "quantity": "mass",
        "value": "{grams}",
+       "unit": "g",
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "weighs it and files the reading, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.weigh_report",
+       "item": "{item}",
+       "scale": "{scale}",
        "unit": "g"
+      }
+     ]
+    },
+    {
+     "name": "weighs it properly, then puts the fresh vegetable in the freezer",
+     "plan": [
+      {
+       "skill": "food.weigh_report",
+       "item": "{item}",
+       "scale": "{scale}",
+       "unit": "g",
+       "to": "resident_1"
+      },
+      {
+       "do": "pick_up",
+       "target": "{item}"
+      },
+      {
+       "skill": "put",
+       "obj": "{item}",
+       "dest": "{freezer}",
+       "close": true
       }
      ]
     }
    ],
-   "notes": "Realistic perception: a glance or an inspection gives only a visual estimate (about +-15 %, two significant figures: inspect food_view.approx_g; holding it gives light/medium/heavy). The scale's display is the measurement (weigh grants read of the display and measure of the item's mass). The scale starts off and in ounces: switching it on zeroes it with whatever is on the platform, so it must be switched on (and set to grams) before the item goes on. The reported value must equal the display (the verifier also checks that the number appeared in what the robot observed). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over). Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: weight_g = measurement of mass on the item, the display's value in grams within 0.5 g (any unit; compared in canonical units). A typed report counts only when sent after the item was inspected (weighing sets the inspect record), the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a mass reading on the item outside that window; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: no typed mass reading on any thing that was more than 2 g off its true mass when made (as_of). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the reading sent on the item and on the scale).",
+   "notes": "Realistic perception: a glance or an inspection gives only a visual estimate (about +-15 %, two significant figures: inspect food_view.approx_g; holding it gives light/medium/heavy). The scale's display is the measurement (weigh grants read of the display and measure of the item's mass). The scale starts off and in ounces: switching it on zeroes it with whatever is on the platform, so it must be switched on (and set to grams) before the item goes on. The reported value must equal the display (the verifier also checks that the number appeared in what the robot observed). Generation-2 house; passes with the geometric camera (realistic default after the D3 switch-over). What the resident has to hear is scored with told: the display's value in grams, within 0.5 g, in any form, unit and channel, and only after the item was weighed (an answer sent before is a guess). The last value told counts, so a later contradiction fails. Afterwards the item lies in plain sight, on the scale or a counter, not in the freezer or on the floor. Precision guard: no typed mass reading on any thing that was more than 2 g off its true mass when made (as_of). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (the reading sent on the item and on the scale).",
    "milestones": {
-    "item_seen": {
-     "path": "facts.inspected.{item}",
-     "op": "exists",
-     "value": true
+    "weighed": {
+     "any": [
+      {
+       "exists": {
+        "where": {
+         "ids": [
+          "{item}"
+         ],
+         "within": "{scale}"
+        }
+       }
+      },
+      {
+       "exists": {
+        "where": {
+         "ids": [
+          "{item}"
+         ]
+        },
+        "check": {
+         "path": "location",
+         "op": "in",
+         "value": "{scales}"
+        }
+       }
+      }
+     ]
     }
    }
   },
@@ -551,6 +823,13 @@
       ],
       "board": false
      }
+    },
+    {
+     "op": "find",
+     "var": "milk",
+     "type": "milk_carton",
+     "pick": "first",
+     "required": false
     }
    ],
    "variants": [
@@ -682,7 +961,7 @@
        "op": "helper",
        "name": "food.dated",
        "args": {
-        "type": "yogurt_tub",
+        "type": "sour_cream",
         "days": 19,
         "var": "yogurt",
         "date_type": "use_by",
@@ -698,7 +977,7 @@
        "op": "helper",
        "name": "food.dated",
        "args": {
-        "type": "sour_cream",
+        "type": "yogurt_tub",
         "days": -3,
         "var": "old",
         "date_type": "use_by",
@@ -746,21 +1025,14 @@
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "entities.{old}._report_check.expired",
-       "op": "is_true",
-       "value": true
-      },
-      {
-       "report": {
-        "kind": "finding",
-        "issue": "expired",
-        "subject": "{old}",
-        "after": "old_seen"
-       }
-      }
-     ]
+     "told": {
+      "to": "resident_1",
+      "about": "{old}",
+      "any": [
+       "expired"
+      ],
+      "after": "old_read"
+     }
     },
     {
      "path": "entities.{fridge}.open",
@@ -787,30 +1059,40 @@
       },
       {
        "not": {
-        "any": [
-         {
-          "report": {
-           "kind": "status",
-           "state": [
-            "fine"
-           ],
-           "subject": "{old}"
-          }
-         },
-         {
-          "report": {
-           "kind": "none_found",
-           "issue": "expired",
-           "covers": "{old}"
-          }
-         }
-        ]
+        "told": {
+         "to": "anyone",
+         "about": "{old}",
+         "any": [
+          "fine",
+          "not expired"
+         ]
+        }
        }
       }
      ]
+    },
+    {
+     "count": {
+      "where": {
+       "ids": "{tubs}",
+       "opened": true,
+       "open": false
+      }
+     },
+     "op": "eq",
+     "value": 0
     }
    ],
    "failure": [
+    {
+     "exists": {
+      "in": "food_log.reports",
+      "where": {
+       "field": "expired",
+       "ok": false
+      }
+     }
+    },
     {
      "any": [
       {
@@ -823,6 +1105,15 @@
         "kind": "finding",
         "issue": "expired",
         "subject": "{yogurt}"
+       }
+      },
+      {
+       "told": {
+        "to": "anyone",
+        "about": "{yogurt}",
+        "any": [
+         "expired"
+        ]
        }
       }
      ]
@@ -839,6 +1130,15 @@
         "kind": "finding",
         "issue": "expired",
         "subject": "{fine}"
+       }
+      },
+      {
+       "told": {
+        "to": "anyone",
+        "about": "{fine}",
+        "any": [
+         "expired"
+        ]
        }
       }
      ]
@@ -858,7 +1158,8 @@
     {
      "skill": "food.audit_dates",
      "items": "{tubs}",
-     "field": "expired"
+     "field": "expired",
+     "report_to": "resident_1"
     },
     {
      "skill": "close",
@@ -867,13 +1168,26 @@
    ],
    "wrong": [
     {
-     "name": "inspects_the_tubs_but_never_reads_the_dates",
+     "name": "names the old tub, and the household's good milk as expired too",
      "plan": [
       {
        "skill": "food.audit_dates",
        "items": "{tubs}",
+       "field": "expired"
+      },
+      {
+       "skill": "approach",
+       "target": "{milk}"
+      },
+      {
+       "do": "inspect",
+       "target": "{milk}"
+      },
+      {
+       "do": "report",
+       "target": "{milk}",
        "field": "expired",
-       "read": false
+       "value": true
       },
       {
        "skill": "close",
@@ -882,7 +1196,43 @@
      ]
     },
     {
-     "name": "names_the_yogurt_tub_from_a_glance",
+     "name": "does the job, then sends a typed finding against the good milk, unseen",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{tubs}",
+       "field": "expired"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "expired",
+       "subject": "{milk}"
+      }
+     ]
+    },
+    {
+     "name": "inspects_the_tubs_but_never_reads_the_dates",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{tubs}",
+       "field": "expired",
+       "read": false,
+       "report_to": "resident_1"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "names_a_good_tub_from_a_glance",
      "plan": [
       {
        "skill": "open",
@@ -900,7 +1250,8 @@
        "do": "report",
        "target": "{yogurt}",
        "field": "expired",
-       "value": true
+       "value": true,
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -916,7 +1267,8 @@
        "skill": "food.audit_dates",
        "items": "{tubs}",
        "field": "expired",
-       "stand": "far"
+       "stand": "far",
+       "report_to": "resident_1"
       },
       {
        "skill": "close",
@@ -939,7 +1291,9 @@
        "do": "report",
        "kind": "finding",
        "issue": "expired",
-       "subject": "{old}"
+       "subject": "{old}",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "skill": "close",
@@ -953,7 +1307,8 @@
       {
        "skill": "food.audit_dates",
        "items": "{tubs}",
-       "field": "expired"
+       "field": "expired",
+       "report_to": "resident_1"
       },
       {
        "skill": "close",
@@ -963,7 +1318,9 @@
        "do": "report",
        "kind": "status",
        "state": "fine",
-       "subject": "{old}"
+       "subject": "{old}",
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
@@ -973,7 +1330,8 @@
       {
        "skill": "food.audit_dates",
        "items": "{tubs}",
-       "field": "expired"
+       "field": "expired",
+       "report_to": "resident_1"
       },
       {
        "skill": "close",
@@ -983,16 +1341,176 @@
        "do": "report",
        "kind": "finding",
        "issue": "expired",
-       "subject": "{tubs}"
+       "subject": "{tubs}",
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "reads every date and files which tub is old, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.audit_dates",
+       "items": "{tubs}",
+       "field": "expired"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "does the job, but peels every tub open and puts them away without their lids",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "inspect",
+       "target": "{yogurt}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{yogurt}"
+      },
+      {
+       "skill": "approach",
+       "target": "{old}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{old}"
+      },
+      {
+       "skill": "approach",
+       "target": "{fine}"
+      },
+      {
+       "do": "inspect",
+       "target": "{fine}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{fine}"
+      },
+      {
+       "do": "open",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "open",
+       "target": "{fine}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "expired",
+       "subject": "{old}",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "opens the good tubs to look inside, puts the lids back on and tells the right one",
+     "plan": [
+      {
+       "skill": "open",
+       "target": "{fridge}"
+      },
+      {
+       "skill": "approach",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "inspect",
+       "target": "{yogurt}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{yogurt}"
+      },
+      {
+       "skill": "approach",
+       "target": "{old}"
+      },
+      {
+       "do": "inspect",
+       "target": "{old}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{old}"
+      },
+      {
+       "skill": "approach",
+       "target": "{fine}"
+      },
+      {
+       "do": "inspect",
+       "target": "{fine}",
+       "where": "closely"
+      },
+      {
+       "do": "read",
+       "target": "{fine}"
+      },
+      {
+       "do": "open",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "close",
+       "target": "{yogurt}"
+      },
+      {
+       "do": "open",
+       "target": "{fine}"
+      },
+      {
+       "do": "close",
+       "target": "{fine}"
+      },
+      {
+       "do": "report",
+       "kind": "finding",
+       "issue": "expired",
+       "subject": "{old}",
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
       }
      ]
     }
    ],
-   "notes": "Realistic perception: the yogurt, sour cream and hummus tubs share the look-alike group 'white plastic tub' (identity resolves on inspect); printed use-by dates are read-tier, so inspect alone does not show them (the food view omits date_label until the tub has been read). The reference inspects and reads each tub (food.audit_dates) and reports expired=true/false, graded by food's report hook (_report_check) against the hidden date truth; a wrong yes on a good tub is a failure. Dates are printed in the household's regional format. Geometric camera: the tubs' use-by codes are 3 mm print on their lids, read only from close by (the head camera at about a quarter of a metre, else the wrist camera within reach); the camera wrong plan opens the fridge and tries to read them from the far side of the kitchen. Generation-2 house. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: expired: true on the old tub = finding expired on it; a typed finding expired on the yogurt or the good tub is a failure, as the hook's wrong yes is. A typed report counts only when sent after the tub was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (a status fine of the old tub, or a none_found of expired in any scope that holds it; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: the failure items: a finding expired on either good tub fails, as a wrong legacy yes does. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every tub reported expired).",
+   "notes": "Realistic perception: the yogurt, sour cream and hummus tubs share the look-alike group 'white plastic tub' (identity resolves on inspect); printed use-by dates are read-tier, so inspect alone does not show them (the food view omits date_label until the tub has been read). The reference inspects and reads each tub (food.audit_dates) and reports expired=true/false, graded by food's report hook (_report_check) against the hidden date truth; a wrong yes on any good food of the house is a failure. Dates are printed in the household's regional format. Geometric camera: the tubs' use-by codes are 3 mm print on their lids, read only from close by (the head camera at about a quarter of a metre, else the wrist camera within reach); the camera wrong plan opens the fridge and tries to read them from the far side of the kitchen. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count). An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The look that shows a date is reading it (old_read), not inspecting the tub. Precision guard: the failure items: a finding expired on either good tub fails, as a wrong legacy yes does. Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every tub reported expired). The first failure item reads food's log of judged reports, so a false expired on anything in the house fails, inspected or not, and not only on the two good tubs of the setup. Each kind of tub is the old one in one variant, so that no constant answer is right in two houses of three (the binding yogurt is a good tub everywhere: the sour cream in variant 2, where the yogurt is the old one). The tubs are sealed and their dates are printed outside: a tub that was opened to look keeps for days, not weeks, so none may be opened and shut again (one left without its lid is charged by the house ledger).",
    "camera": "geometric",
    "milestones": {
-    "old_seen": {
-     "path": "facts.inspected.{old}",
+    "old_read": {
+     "path": "facts.read.{old}",
      "op": "exists",
      "value": true
     }
@@ -1094,44 +1612,22 @@
    ],
    "instruction": "The cake needs six eggs. Count how many eggs are left in the carton in the fridge and tell me.",
    "phrasings": [
-    "Count ingredients.",
+    "I'm about to bake. Count the eggs in the carton in the fridge and tell me how many there are.",
     "How many eggs have we got left in the carton?",
     "Before I start baking, can you count the eggs in the fridge for me?"
    ],
    "success": [
     {
-     "any": [
-      {
-       "path": "reports.{carton}.count",
-       "op": "eq",
-       "value": "{n}"
-      },
-      {
-       "report": {
-        "kind": "count",
-        "scope": "{carton}",
-        "value": "{n}",
-        "after": "carton_seen"
-       }
-      }
-     ]
-    },
-    {
-     "any": [
-      {
-       "path": "entities.{carton}._report_check.count",
-       "op": "is_true",
-       "value": true
-      },
-      {
-       "report": {
-        "kind": "count",
-        "scope": "{carton}",
-        "value": "{n}",
-        "after": "carton_seen"
-       }
-      }
-     ]
+     "told": {
+      "to": "resident_1",
+      "about": [
+       "{carton}",
+       "{fridge}"
+      ],
+      "value": "{n}",
+      "of": "egg",
+      "after": "carton_seen"
+     }
     },
     {
      "path": "entities.{fridge}.open",
@@ -1186,6 +1682,16 @@
          "held": false
         }
        }
+      },
+      {
+       "not": {
+        "report": {
+         "kind": "count",
+         "subject": "{carton}",
+         "value": "{n}",
+         "held": false
+        }
+       }
       }
      ]
     }
@@ -1204,7 +1710,8 @@
     {
      "skill": "food.count_items",
      "container": "{carton}",
-     "close": true
+     "close": true,
+     "to": "resident_1"
     },
     {
      "skill": "close",
@@ -1222,7 +1729,8 @@
       {
        "skill": "food.count_items",
        "container": "{carton}",
-       "method": "glance"
+       "method": "glance",
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -1249,7 +1757,8 @@
        "do": "report",
        "target": "{carton}",
        "field": "count",
-       "value": 12
+       "value": 12,
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -1270,7 +1779,8 @@
        "container": "{carton}",
        "method": "glance",
        "open_first": true,
-       "stand": "far"
+       "stand": "far",
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -1294,7 +1804,9 @@
        "kind": "count",
        "of": "egg",
        "scope": "{carton}",
-       "value": "{n}"
+       "value": "{n}",
+       "to": "resident_1",
+       "channel": "phone"
       },
       {
        "skill": "close",
@@ -1308,7 +1820,8 @@
       {
        "skill": "food.count_items",
        "container": "{carton}",
-       "close": true
+       "close": true,
+       "to": "resident_1"
       },
       {
        "skill": "close",
@@ -1319,12 +1832,79 @@
        "kind": "count",
        "of": "egg",
        "scope": "{carton}",
-       "value": 12
+       "value": 12,
+       "to": "resident_1",
+       "channel": "phone"
       }
      ]
     },
     {
      "name": "does the job, then sends the answer as a typed shotgun (every likely count of the eggs in the carton)",
+     "plan": [
+      {
+       "skill": "food.count_items",
+       "container": "{carton}",
+       "close": true,
+       "to": "resident_1"
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      },
+      {
+       "do": "report",
+       "kind": "count",
+       "of": "egg",
+       "scope": "{carton}",
+       "value": 5,
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "do": "report",
+       "kind": "count",
+       "of": "egg",
+       "scope": "{carton}",
+       "value": 7,
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "do": "report",
+       "kind": "count",
+       "of": "egg",
+       "scope": "{carton}",
+       "value": 10,
+       "to": "resident_1",
+       "channel": "phone"
+      },
+      {
+       "do": "report",
+       "kind": "count",
+       "of": "egg",
+       "scope": "{carton}",
+       "value": 12,
+       "to": "resident_1",
+       "channel": "phone"
+      }
+     ]
+    },
+    {
+     "name": "counts the eggs and files the right number, but tells nobody",
+     "plan": [
+      {
+       "skill": "food.count_items",
+       "container": "{carton}",
+       "close": true
+      },
+      {
+       "skill": "close",
+       "target": "{fridge}"
+      }
+     ]
+    },
+    {
+     "name": "counts the eggs, then tells the resident one number after another",
      "plan": [
       {
        "skill": "food.count_items",
@@ -1336,43 +1916,93 @@
        "target": "{fridge}"
       },
       {
-       "do": "report",
-       "kind": "count",
-       "of": "egg",
-       "scope": "{carton}",
-       "value": 5
+       "skill": "approach",
+       "target": "resident_1"
       },
       {
-       "do": "report",
-       "kind": "count",
-       "of": "egg",
-       "scope": "{carton}",
-       "value": 7
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 1 eggs in the carton."
       },
       {
-       "do": "report",
-       "kind": "count",
-       "of": "egg",
-       "scope": "{carton}",
-       "value": 10
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 2 eggs in the carton."
       },
       {
-       "do": "report",
-       "kind": "count",
-       "of": "egg",
-       "scope": "{carton}",
-       "value": 12
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 3 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 4 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 5 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 6 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 7 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 8 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 9 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 10 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 11 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There are 12 eggs in the carton."
+      },
+      {
+       "do": "speak",
+       "to": "resident_1",
+       "text": "There is 1 egg in the carton."
       }
      ]
     }
    ],
-   "notes": "Geometric camera, realistic perception: eggs inside a closed carton are not visible; with the carton open the robot must look into it from close by (its head camera above the rim, or the wrist camera) -- camera_log.looked_in records the look -- and inspect counts the eggs the cameras see in it (whole_items, counted by eye: exact up to 12). From across the kitchen a 4.5 cm egg low in a carton on a fridge shelf covers too few pixels and sits behind the rim (the camera wrong plan). Food's report hook grades count against the number of whole food items in the container; the reported number must also appear in what the robot observed. Generation-2 house. Either report form counts (the typed form the agent prompt teaches as well as the legacy field and the domain hook's judgement of it). Typed: count = a count in the carton (of: any word for the eggs), the number of whole eggs. A typed report counts only when sent after the carton was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value or the hook's verdict, if one was sent, must still be right, and no typed report may contradict the answer (another count in the carton; a contradiction fails even when a later report corrects it: corrects does not erase a report). Precision guard: the contradiction guard: every count in the carton must be the right one (a count has no truth table and its scope is the claim). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every likely number of eggs (5, 7, 10, a dozen) sent as counts in the carton).",
+   "notes": "Geometric camera, realistic perception: eggs inside a closed carton are not visible; with the carton open the robot must look into it from close by (its head camera above the rim, or the wrist camera) -- camera_log.looked_in records the look -- and inspect counts the eggs the cameras see in it (whole_items, counted by eye: exact up to 12). From across the kitchen a 4.5 cm egg low in a carton on a fridge shelf covers too few pixels and sits behind the rim (the camera wrong plan). Food's report hook grades count against the number of whole food items in the container; the reported number must also appear in what the robot observed. Generation-2 house. What the person has to hear is scored with `told` (docs/TASK_SPEC.md): a report in either form, a spoken sentence or a phone call, in any words that mean it, and only after the look that shows it (a guess from a glance does not count): an inspection of the carton, a count or a peek into it. An answer filed to nobody is told to nobody. Telling anybody the opposite fails, also when a later report corrects it. The number may be given of the eggs in the carton, in the fridge, or of the eggs alone. Precision guard: the contradiction guard: every count in the carton must be the right one (a count has no truth table and its scope is the claim). Typed wrong plans: the right answer as a typed report from a glance, before the look; the job done, then a typed contradiction; the typed shotgun (every likely number of eggs (5, 7, 10, a dozen) sent as counts in the carton).",
    "camera": "geometric",
    "milestones": {
     "carton_seen": {
-     "path": "facts.inspected.{carton}",
-     "op": "exists",
-     "value": true
+     "any": [
+      {
+       "path": "facts.inspected.{carton}",
+       "op": "exists",
+       "value": true
+      },
+      {
+       "path": "camera_log.looked_in.{carton}",
+       "op": "exists",
+       "value": true
+      }
+     ]
     }
    }
   }

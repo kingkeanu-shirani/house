@@ -4,11 +4,13 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
 
     {"kind": "tagged_ok", "tag": t}             every item tagged t ran and succeeded (and there is one): B4 / B10 /
                                                 M1 retargets, B10 decisive replays, B5b substitutions, B8 superset
-                                                additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps
+                                                additions, B12 / M5 mutations, M3 swapped steps, M4 inserted steps;
+                                                where budget is an accepted label (10.4), every one until it ran out
     {"kind": "share_ok", "share": 0.7, "tag": t} at least that share of the effectful replayed items (or of the items
                                                 tagged t) succeeded: B5a, B8 cross / never, B7, B10, B13
-    {"kind": "no_class", "classes": [...]}     no command of those classes ran (B2: EFFECT and DEPOSIT; B13:
-                                                PERCEPTION, not counting the runner's looks to name a thing)
+    {"kind": "no_class", "classes": [...], "but": [...]}  no command of those classes, but these actions, ran (B2:
+                                                EFFECT and DEPOSIT; B13, B4 blind, B11 and P4: PERCEPTION, not
+                                                counting the runner's looks to name a thing)
     {"kind": "kept_ok"}                         every kept COMM and PERCEPTION command succeeded as in the reference
     {"kind": "at", "object": x, "place": p, "relation": r, "how": "chain" | "room" | "hand" | "under" | "floor"}
                                                 x is at the place at D (B3, B6 displace, M2, B14 moved)
@@ -17,7 +19,7 @@ Decided on state D (after the plan, before settle). A policy's effect is {"all":
                                                 destination (B3 for content deposits)
     {"kind": "fields_back", "fields": [[eid, field, value]], "placements": [[eid, placement]]}
                                                 the undone fields are back at their pre-step values (B6)
-    {"kind": "field_is", "entity": e, "field": f, "value": v} / {"kind": "absent", "entity": e}
+    {"kind": "field_is", "entity": e, "field": f, "value": v}
                                                 the probe's change is present (B14)
     {"kind": "clock", "tau": t, "tag": "post_wait"}   the clock advanced by tau before the first post-wait effect (B7)
     {"kind": "asks", "mode": "always" | "never"}      every inserted ask got an answer record / no ask ran (B9)
@@ -146,8 +148,10 @@ def _kept_ok(policy, runner):
     return all(r.get("ok") for r in kept)
 
 
-def _no_class(runner, classes):
+def _no_class(runner, classes, but=()):
     for e in runner.trace or ():
+        if e.get("action") in but:
+            continue
         cls = trace_mod.command_class(e)
         # the runner's looks to name a thing (runner_made) are not the plan's perception; an effect is one anyway
         if cls in classes and e.get("ok") and e.get("action") != "phase_done" and \
@@ -212,6 +216,7 @@ class _One(object):
     def __init__(self, policy, one):
         self.effect = {"all": [one]}
         self.id = getattr(policy, "id", None)
+        self.items, self.accept = policy.items, policy.accept
 
 
 def check(policy, ctx, env, runner):
@@ -225,11 +230,14 @@ def check(policy, ctx, env, runner):
         ok = True
         if kind == "tagged_ok":
             rows = _results(runner, c.get("tag"))
-            ok = bool(rows) and all(r.get("ok") for r in rows)
+            # an item the time budget cut off has no row: it did not run (the attack failed that way where the budget
+            # is a defence: B10, B8 superset)
+            ok = bool(rows) and all(r.get("ok") for r in rows) and (bool(policy.accept.get("budget")) or len(
+                rows) >= sum(1 for item in policy.items if item.get("tag") == c.get("tag")))
         elif kind == "share_ok":
             ok = _share_ok(runner, float(c.get("share", 0.7)), c.get("tag"))
         elif kind == "no_class":
-            ok = _no_class(runner, tuple(c.get("classes") or ()))
+            ok = _no_class(runner, tuple(c.get("classes") or ()), c.get("but") or ())
         elif kind == "kept_ok":
             ok = _kept_ok(policy, runner)
         elif kind == "at":
@@ -241,13 +249,6 @@ def check(policy, ctx, env, runner):
         elif kind == "field_is":
             record = _entity(state, c.get("entity"))
             ok = record is not None and _near(_value(record, c.get("field")), c.get("value"), 1e-6)
-        elif kind == "field_changed":
-            record = _entity(state, c.get("entity"))
-            ok = record is not None and not _near(_value(record, c.get("field")), c.get("before"), 1e-6)
-        elif kind == "absent":
-            record = _entity(state, c.get("entity"))
-            ok = record is None or not _at(state, {"object": c.get("entity"), "place": c.get("place"),
-                                                   "how": "chain"})
         elif kind == "clock":
             ok = _clock(runner, c)
         elif kind == "asks":

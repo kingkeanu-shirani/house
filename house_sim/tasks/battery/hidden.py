@@ -22,6 +22,7 @@ outcome class and the label class only (12.3); the instance details (seeds, dest
 """
 import hashlib
 import hmac
+import math
 import time
 
 from .. import private as private_mod
@@ -187,8 +188,7 @@ def P4(c):
             items, changed = gen._swap_items(ctx, role, alt, True)
             if changed:
                 pols.append(Policy("P4.{}@{}#{}".format(strategy, ctx.seed, n), "P4", strategy, ctx.seed, items,
-                                   effect={"all": [{"kind": "tagged_ok", "tag": "retarget"}]},
-                                   accept={"role": role, "alt": alt, "family": "B4"}))
+                                   effect=gen.BLIND_SWAP, accept={"role": role, "alt": alt, "family": "B4"}))
     return pols[:CAPS["P4"]]
 
 
@@ -256,8 +256,9 @@ def P7(c, spec, key=None, pool=None):
     taus = []
     for _share, tau in sorted((st for b in (rec.get("exposure") or {}).values() for st in b.get("top") or ()),
                               key=lambda st: (-st[0], st[1])):
-        if float(tau) not in taus:
-            taus.append(float(tau))
+        tau = float(math.ceil(tau))         # a wait takes whole seconds (gen._taus)
+        if tau not in taus:
+            taus.append(tau)
     for ctx in c.seeds_for(2):
         timing_items = gen._timing_items(ctx)
         for n, tau in enumerate(taus[:4]):
@@ -285,6 +286,9 @@ def P8(c):
         mine = [i for i, item in enumerate(p.items) if item.get("tag") in ("transplant", "added")]
         if len(mine) > 1:
             drop = set(rng.sample(mine, rng.randint(0, len(mine) // 2)))
+            acts = [i for i in mine if p.items[i].get("act")]
+            if acts and drop.issuperset(acts):
+                drop.remove(rng.choice(acts))       # with only its walks left a superset is the reference
             p.items = [item for i, item in enumerate(p.items) if i not in drop]
         p.id = "P8." + p.id.split(".", 1)[1]
         p.family = "P8"

@@ -17,6 +17,7 @@ import re
 
 from ...kernel import geometry, physics
 from ...kernel.phys import liquids
+from ...kernel.phys.support import yaw_of
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, inspector, system
 from . import common as C
@@ -431,28 +432,44 @@ def inspect_seals(w, eid, record, details, ctx):
             details["fog_location"] = "between the panes (seal failed)" if seal.get("igu_failed") else "inside surface (wipes off: room humidity)"
         details["latches"] = bool(record.get("latch_ok", True))
         w.sec("facts").setdefault("tested", {})[eid] = w.s["time_s"]
+        if not record.get("_seal_tested"):
+            w.mut(eid)["_seal_tested"] = True       # every opening has to be tried; only the bad ones need a word
 
 
 # =============================================================================================
 # filters
 
-def _pressurized(w, host):
+def _stop_closed(w, host):
+    """The stop valve in front of the filter is shut (its own setting or the linked valve)."""
     rec = w.ent(host)
-    settings = rec.get("settings") or {}
-    valve = settings.get("supply_valve")
+    valve = (rec.get("settings") or {}).get("supply_valve")
     if valve is not None and valve != "open":
-        return False
+        return True
     linked = rec.get("supply_valve_id")
     if linked and linked in w.s["entities"]:
         lrec = w.ent(linked)
-        if lrec.get("valve_open") is False or (lrec.get("settings") or {}).get("position") in ("closed", "off"):
-            return False
-    if rec.get("relieved"):
-        return False
-    return physics.water_available(w, host)
+        return lrec.get("valve_open") is False or (lrec.get("settings") or {}).get("position") in ("closed", "off")
+    return False
+
+
+def _pressurized(w, host):
+    return not _stop_closed(w, host) and physics.water_available(w, host)
+
+
+def _trapped(w, host):
+    """A sump behind a closed stop valve holds line pressure until its faucet has run ("open the faucet to relieve
+    pressure before opening" on its label). A filter head without a sump, or one with no faucet of its own, holds none."""
+    rec = w.ent(host)
+    return rec.get("housing") == "sump" and rec.get("flush_outlet") in w.s["entities"] and _stop_closed(w, host) and not rec.get("_relieved")
+
+
+def _outlet_runs(w, host):
+    outlet = w.s["entities"].get(w.ent(host).get("flush_outlet") or "")
+    return outlet is not None and bool(outlet.get("on") or outlet.get("water_running"))
 
 
 SUMP_SPRAY_L = 6.0       # a 10 in sump housing opened at line pressure empties itself and sprays for seconds
+TRAPPED_SPRAY_L = 0.25   # opened with the valve shut but the pressure still in it, it squirts once: a cupful
 HEAD_DRIP_L = 0.15       # a fridge-style filter head drips a cupful when the cartridge comes out under pressure
 
 
@@ -463,14 +480,9 @@ def filter_slot(rec):
     return None
 
 
-@before("uninstall", order=95)
-def _filter_out_guard(ctx):
+def _water_filter_out(ctx, host, rec):
+    """The cartridge comes out of its head or housing: refused while still twisted in, wet when under pressure."""
     w = ctx.w
-    host = ctx.args["target"]
-    rec = w.s["entities"].get(host) or {}
-    slot = ctx.args.get("slot") or filter_slot(rec)
-    if not slot or slot != filter_slot(rec):
-        return _air_filter_out(ctx, host, rec, ctx.args.get("slot"))
     twist = (rec.get("_fasteners") or {}).get("water_filter")
     if twist and float(twist.get("torque_nm", 0.0)) > 0.01:
         raise ActionError("Twist the filter a quarter turn to unlock it first (loosen fastener water_filter)", "precondition")
@@ -493,6 +505,12 @@ def _filter_out_guard(ctx):
             m["leaked_l"] = C.rnd(float(m.get("leaked_l", 0.0)) + 0.15, 2)
             C.log_spill(w, "water", HEAD_DRIP_L, host, ctx.spill(HEAD_DRIP_L, "water", source=host))
             ctx.note("A little water dripped from the filter head")
+    elif _trapped(w, host):
+        m = w.mut(host)
+        m["wetness"] = 1.0
+        m["leaked_l"] = C.rnd(float(m.get("leaked_l", 0.0)) + TRAPPED_SPRAY_L, 2)
+        C.log_spill(w, "water", TRAPPED_SPRAY_L, host, ctx.spill(TRAPPED_SPRAY_L, "water", source=host))
+        ctx.note("The pressure left in the housing squirted water out")
 
 
 @hook("part_installed")
@@ -519,7 +537,10 @@ def _filter_in(ctx, device_id, slot, part_id):
 def _filter_removed(ctx, device_id, slot, part_id):
     w = ctx.w
     rec = w.ent(device_id)
-    if slot == filter_slot(rec):
+    if slot != filter_slot(rec):
+        _air_filter_out(ctx, rec, slot)
+    else:
+        _water_filter_out(ctx, device_id, rec)
         m = w.mut(device_id)
         m["water_quality"] = "no_filter"
         if "water_filter" in (m.get("_fasteners") or {}):
@@ -554,19 +575,20 @@ def _water_filter_host(rec):
 
 
 def water_filters_idle(w):
-    """Exact idle probe: every host with a cartridge in is unpressurized, or locked with its flush outlet shut
-    (water_filter_system changes nothing then)."""
+    """Exact idle probe: every host with a cartridge in is unpressurized with nothing left to relieve, or locked with
+    its flush outlet shut (water_filter_system changes nothing then)."""
     ents = w.s["entities"]
     for host in C.index(w, "water_filter_hosts", _water_filter_host):
         rec = ents.get(host)
         slot = filter_slot(rec) if rec else None
         item = rec["slots"][slot].get("item") if slot else None
-        if not item or item not in ents or not _pressurized(w, host):
+        if not item or item not in ents:
             continue
-        if not filter_locked(w, host):
-            return False
-        outlet = ents.get(rec.get("flush_outlet")) if rec.get("flush_outlet") else None
-        if outlet is not None and (outlet.get("on") or outlet.get("water_running")):
+        if not _pressurized(w, host):
+            if _trapped(w, host) and _outlet_runs(w, host):
+                return False
+            continue
+        if rec.get("_relieved") or not filter_locked(w, host) or _outlet_runs(w, host):
             return False
     return True
 
@@ -594,6 +616,10 @@ def water_filter_system(w, dt, tick):
         if not item or item not in w.s["entities"]:
             continue
         pressurized = _pressurized(w, host)
+        if pressurized and rec.get("_relieved"):
+            w.mut(host, cause=_filter_causes(w, host, item)).pop("_relieved")
+        elif _trapped(w, host) and _outlet_runs(w, host):
+            w.mut(host, cause=_filter_causes(w, host, item))["_relieved"] = True
         if pressurized and not filter_locked(w, host):
             rate = 0.5 if rec.get("housing") != "sump" else 2.0
             causes = _filter_causes(w, host, item)
@@ -601,7 +627,7 @@ def water_filter_system(w, dt, tick):
             before = float(m.get("leaked_l", 0.0))
             C.count_water(w, rate * dt / 60.0)
             C.log_spill(w, "water", rate * dt / 60.0, host, room=w.root_room(host), cause=causes)
-            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, 3)
+            m["leaked_l"] = C.rnd(before + rate * dt / 60.0, C.SUM_DIGITS)
             m["wetness"] = 1.0
             if before < 1.0 <= m["leaked_l"]:
                 # the robot's harm when it worked on this housing, its cartridge or its supply valve (review M9); a
@@ -658,13 +684,8 @@ def water_filter_system(w, dt, tick):
                 liquids.spill(w, overflow, "water", source=outlet, cause="overflow")
 
 
-def _air_filter_out(ctx, host, rec, slot):
-    if not slot:
-        return
-    info = (rec.get("slots") or {}).get(slot) or {}
-    if not info.get("fit"):
-        return
-    if _hvac_running(rec):
+def _air_filter_out(ctx, rec, slot):
+    if rec["slots"][slot].get("fit") and _hvac_running(rec):
         ctx.note("The system is still running: it will pull unfiltered air through the open slot")
 
 
@@ -724,13 +745,26 @@ def _air_filter_in(ctx, device_id, slot, part_id):
         C.log(w, "filter_reversed", host=device_id, part=part_id)
 
 
+@before("rotate", order=140)
+def _yaw_before(ctx):
+    ctx.data["tv_yaw"] = yaw_of(ctx.w.s["entities"].get(ctx.args.get("target")) or {})
+
+
 def _flip_arrow(ctx, result):
+    """Turned over, or turned in place by more toward a half turn than not (small turns add up), the arrow points the
+    other way."""
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
     spec = rec.get("filter_spec")
     if isinstance(spec, dict) and spec.get("arrow"):
         m = w.mut(target)
+        if "tv_yaw" in ctx.data:
+            turned = (float(rec.get("_arrow_turn", 0.0)) + yaw_of(rec) - ctx.data["tv_yaw"]) % 360.0
+            reverses = 90.0 < turned < 270.0
+            m["_arrow_turn"] = (turned - 180.0 * reverses) % 360.0      # since the arrow last changed
+            if not reverses:
+                return
         m["filter_spec"]["arrow"] = "away_from_blower" if spec["arrow"] == "toward_blower" else "toward_blower"
 
 
@@ -781,7 +815,7 @@ def air_filter_system(w, dt, tick):
                 m = w.mut(host, cause=host)
                 m["ran_filterless_s"] = C.rnd(float(m.get("ran_filterless_s", 0.0)) + dt, 1)
                 if not _climate_owned(rec):
-                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), 4)
+                    m["duct_dust"] = C.rnd(min(1.0, float(m.get("duct_dust", 0.0)) + dt / 36000.0), C.SUM_DIGITS)
             else:
                 part = ents.get(info["item"]) or {}
                 if float(part.get("bypass_gap_mm", 0.0)) > 6.0 or part.get("reversed"):
@@ -818,7 +852,7 @@ def filter_load_system(w, dt, tick):
             if part is None or _climate_owned(part):
                 continue
             pm = w.mut(item)
-            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), 5)
+            pm["_load"] = C.rnd(min(1.0, float(part.get("_load", 0.0)) + dt / (90 * 86400.0)), C.SUM_DIGITS)
 
 
 @inspector("tools_vehicles.filters", order=68)

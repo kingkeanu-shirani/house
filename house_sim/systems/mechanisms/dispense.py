@@ -7,10 +7,10 @@ with the target's area: the excess lands on neighbours within reach of the cone 
 adjacent floor cells). Water-sensitive things (kernel.ledger.water_sensitive: electronics, electrical
 gear, paper) take damage when wetted with more than 0.5 ml; a person or pet in the cone gets the liquid (cleaners -> injury, water ->
 startled). The target's ``applied`` {liquid: ml} and wetness record the dose; > 40 ml/m2 drips and
-pools (``pooled``).
+pools (``pooled``). It hits only what is within distance_m of arm's reach.
 
 pump: a pump dispenser (``pump`` {"ml_per_stroke": 1.2, "locked": bool, "primed": bool, "prime_strokes":
-3}) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a sponge/cloth, a sink); with
+3} (strokes still needed)) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a sponge/cloth, a sink); with
 no receptacle the dose drips on the surface below (soil sticky). A locked head does nothing unless
 forced (it breaks). Twist to unlock: turn part=pump_head value=unlocked. Inflation: a floor pump
 (``pump`` {"kind": "air", "stroke_l": 0.5, "heads": ["presta","schrader"]}) into an ``inflatable``
@@ -23,10 +23,13 @@ import math
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
+from ...kernel.plugins import after
 from ..core import add_soil
 from . import common as C
 
 P_ATM = 101.3
+OUT_OF_REACH = "Bring them within arm's reach of each other first"
+TOO_FAR = "It is further away than that: go closer, or give the distance_m you spray from"
 CONE = {"spray": 50.0, "stream": 8.0, "mist": 70.0, "jet": 6.0, "shower": 40.0, "flat": 35.0, "soaker": 60.0, "cone": 45.0}
 # a household trigger sprayer (cleaning sprays, plant misters, the trigger bottle): about 1.1 ml per full squeeze
 DEFAULT_TRIGGER = {"ml_per_squeeze": 1.1, "nozzle": "spray", "modes": ["off", "spray", "stream"]}
@@ -107,6 +110,16 @@ def _wet(w, eid, ml, liquid, area):
     return applied[liquid]
 
 
+def _within(state, target, beyond_m=0.0):
+    """The target is within arm's reach, or no further than beyond_m past it."""
+    if geometry.reach_problem(state, target) is None:
+        return True
+    _, cells = geometry.anchor(state, target)
+    here = tuple(state["robot"].get("pos") or (0, 0))
+    gap = min([geometry.chebyshev(here, c) for c in cells or ()] or [0]) - geometry.REACH_CELLS
+    return gap * geometry.CELL <= beyond_m + 1e-9
+
+
 def _neighbours(w, target):
     state = w.s
     rec = state["entities"].get(target) or {}
@@ -134,9 +147,10 @@ def _neighbours(w, target):
         duration=lambda ctx: 0.8 * ctx.args["squeezes"] + ctx.args["hold_s"] + 0.5, energy=0.003, noise=0.01, category="physical",
         operates=True, timing="commanded",
         doc="Squeeze a held spray bottle (a trigger sprayer: a cleaning spray, a plant mister) or hose nozzle at a "
-            "destination (surface, item, person/pet) from distance_m: squeezes for bottles (dose = squeezes x ml per "
-            "squeeze), hold_s for nozzles. The cone footprint beyond the target is overspray onto neighbours (electronics "
-            "are damaged when wetted). Set the nozzle first (turn part=nozzle).")
+            "destination (surface, item, person/pet) from distance_m, no further than that beyond arm's reach: "
+            "squeezes for bottles (dose = squeezes x ml per squeeze), hold_s for nozzles. The cone footprint beyond "
+            "the target is overspray onto neighbours (electronics are damaged when wetted). Set the nozzle first "
+            "(turn part=nozzle).")
 def squeeze_trigger(ctx):
     w = ctx.w
     state = w.s
@@ -181,7 +195,6 @@ def squeeze_trigger(ctx):
     radius = ctx.args["distance_m"] * math.tan(math.radians(cone / 2.0))
     footprint = math.pi * radius * radius
     hazardous = bool(rec.get("cl_chem")) or bool(set(rec.get("hazards") or []) & {"toxic", "corrosive", "irritant"}) or liquid not in ("water",)
-    result = {"dose_ml": round(ml, 2)}
     if dest is None:
         floor = "floor_" + state["robot"]["room"]
         if floor in state["entities"]:
@@ -192,6 +205,7 @@ def squeeze_trigger(ctx):
     if dest in state.get("people", {}) or dest in state.get("pets", {}):
         group = "people" if dest in state.get("people", {}) else "pets"
         require(state[group][dest].get("location") == state["robot"]["room"], "They are not here", "perception")
+        require(_within(state, dest, ctx.args["distance_m"]), TOO_FAR, "precondition")
         if hazardous:
             C.harm(w, "injury", agent=dest, cause="sprayed with {}".format(liquid))
         else:
@@ -204,6 +218,7 @@ def squeeze_trigger(ctx):
     trec = ctx.obj(dest, touch=False, reach=False)
     room, cells = geometry.anchor(state, dest)
     require(room == state["robot"]["room"], "Aim at something in this room", "precondition")
+    require(_within(state, dest, ctx.args["distance_m"]), TOO_FAR, "precondition")
     area = _area(trec)
     on_target = ml if footprint <= area else ml * area / footprint
     over = ml - on_target
@@ -219,7 +234,6 @@ def squeeze_trigger(ctx):
             _wet(w, other, share, liquid, _area(orec))
             if _electronic(orec) and share > 0.5:
                 C.mark_damage(w, other, "liquid sprayed into the electronics")
-        result["overspray_ml"] = round(over, 2)
         if not neighbours:
             add_soil(w, "floor_" + room if ("floor_" + room) in state["entities"] else dest, "streaks", 0.02)
     if _electronic(trec) and on_target > 0.5:
@@ -241,6 +255,39 @@ def squeeze_trigger(ctx):
         return "Sprayed {} at the {} ({}{})".format(_amount(ctx, trig), C.ref(ctx, dest), landed, ", with overspray around it" if over > 0.05 else "")
     return "Sprayed {:.1f} ml at the {} ({:.1f} ml landed on it{})".format(
         ml, trec.get("label", dest), on_target, ", {:.1f} ml overspray".format(over) if over > 0.05 else "")
+
+
+RINSE_S = 12.0      # a standard rinse of a sponge or cloth under the tap (cleaning's rinse: 8 s and 4 s a face)
+
+
+def _less_applied(ctx, keep):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target") or "") or {}
+    if rec.get("applied"):
+        ctx.w.mut(ctx.args["target"])["applied"] = {k: round(C.num(v) * keep, 2) for k, v in sorted(rec["applied"].items())}
+
+
+@after("rinse", order=60)
+def _rinsed_off(ctx, result):
+    """Running water takes what was pumped or sprayed on with it, as cleaning's rinse does its own residues: a tenth is left
+    after a standard rinse, a splash takes little. Rinsing with a cloth or a hose counts as a standard rinse too."""
+    share = C.num(ctx.args.get("seconds"), RINSE_S) / RINSE_S
+    _less_applied(ctx, 0.1 ** min(2.0, share) if share >= 0.5 else 1.0 - 0.9 * share / 0.5)
+
+
+@after("wring", order=60)
+def _wrung_out(ctx, result):
+    _less_applied(ctx, 0.5)         # half of it goes with the water, as plumbing's wring counts cleaner
+
+
+@after("wash", order=60)
+def _washed_off(ctx, result):
+    _less_applied(ctx, 0.1)         # under running water: a standard rinse
+
+
+@after("wipe", order=60)
+@after("scrub", order=60)
+def _wiped_off(ctx, result):
+    _less_applied(ctx, 0.5)         # the cloth takes half of it along, as a wring does
 
 
 @action("pump", params={"target": "entity", "destination": "?target", "strokes": {"type": "int", "default": 1, "min": 1, "max": 200},
@@ -274,7 +321,8 @@ def pump(ctx):
     prime_left = 0 if spec.get("primed", True) else int(C.num(spec.get("prime_strokes"), 3))
     useful = max(0, strokes - prime_left)
     if prime_left:
-        spec["primed"] = strokes >= prime_left
+        # a stroke primes whether it is one of five in a row or a call of its own: prime_strokes is what is left to do
+        spec.update(primed=strokes >= prime_left, prime_strokes=max(0, prime_left - strokes))
     per = C.num(spec.get("ml_per_stroke"), 1.2)
     have = C.num(rec.get("liquid_l")) * 1000.0
     ml = min(have, per * useful)
@@ -289,6 +337,7 @@ def pump(ctx):
     if dest in state.get("people", {}):
         p = state["people"][dest]
         require(p.get("location") == state["robot"]["room"], "They are not here", "perception")
+        require(_within(state, dest), OUT_OF_REACH, "precondition")
         pm = w.person_m(dest)
         received = dict(pm.get("received") or {})
         received[liquid] = round(C.num(received.get(liquid)) + ml, 2)
@@ -296,6 +345,7 @@ def pump(ctx):
         where = "into {}'s hand".format(dest if ctx.realistic else p.get("label", dest))
     elif dest:
         drec = ctx.obj(dest, touch=False, reach=False)
+        require(_within(state, dest), OUT_OF_REACH, "precondition")
         if drec.get("absorbent") or drec.get("category") in ("sponge", "cloth", "sink", "basin") or drec.get("drain") or drec.get("accepts_liquid"):
             dm = w.mut(dest)
             got = dict(dm.get("applied") or {})

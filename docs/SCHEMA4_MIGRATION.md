@@ -65,8 +65,9 @@ closed and what is still open is in docs/KNOWN_LIMITS.md section 1.
   left doors open, laid a rake tines up, spread raw-chicken juice to other food, or acted on burners they had never
   perceived. Fix the reference; an envelope or declaration never excuses its harm.
 * **Speech parser limits.** A sentence outside the lexicon asserts nothing. "I smell gas", a `set` commitment's
-  number and a name followed by a parenthesis were fixed; "has eaten", "coming right up" and "I can <verb>" still
-  parse to nothing. Probe the texts with `house_sim.kernel.speech.parse` first and score speech with `said`.
+  number and a name followed by a parenthesis were fixed; "coming right up" commits to nothing and "I can open the
+  window" can read as a statement about the window. Probe the texts with `house_sim.kernel.speech.parse` first and score
+  speech with `said`.
 * **Branch wiring.** A variant's own `"wrong"` silently dropped the spec's cheats; a wrong plan limited to the own mode
   is never attributed; a fixed guess (always refuse, always the lamp) is right on one branch and cannot be rejected
   there.

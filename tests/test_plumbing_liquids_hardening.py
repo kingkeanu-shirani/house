@@ -901,6 +901,27 @@ class ReportSkillTests(unittest.TestCase):
         self.run_skill(e, target="k_cold", field="state", value="open", to="ann")
         self.assertEqual(e.world.s["reports"]["k_cold"]["state"], "open")
         self.assertEqual(e.world.s["reports"]["k_cold"]["_to"], {"state": "ann"})
+        self.run_skill(e, target="k_hot", field="state", value="closed", to="ann")     # it is open: she heard a lie
+        self.assertEqual(e.world.s["reports"]["k_hot"],
+                         {"state": "closed", "_to": {"state": "ann"}, "_false": {"state": "ann"}})
+
+    def test_a_fixture_whose_own_stop_leaks(self):
+        """"The sink leaks" is then neither confirmed nor a lie; "no leak" is one, unless its stop is reported too."""
+        from house_sim.kernel import reports
+        from house_sim.kernel import speech
+        e = self.env()
+        sink = next(i for i, r in sorted(e.world.s["entities"].items()) if r.get("category") == "sink")
+        self.assertIs(speech.issue_truth(e.world.s, "entity", sink, "leak"), False)
+        e.world.s["entities"]["k_cold"]["_leak"] = {"component": "supply_line", "rate_lpm": 1.0, "fixture": sink}
+        self.assertIsNone(speech.issue_truth(e.world.s, "entity", sink, "leak"))
+        for value, labels in (("the cold supply line sprays", []), ("no leak found", [sink + ".leak"])):
+            self.run_skill(e, target=sink, field="leak", value=value, to="ann")
+            self.assertEqual([f for f in reports.guards({}, e.world.s) if "false_report" in f],
+                             ["house.false_report:" + label for label in labels], value)
+        self.run_skill(e, target="k_cold", field="leak", value="supply line", to="ann")
+        self.assertEqual([f for f in reports.guards({}, e.world.s) if "false_report" in f], [])
+        e.world.s["entities"]["k_cold"]["_leak"]["fixed"] = True
+        self.assertIs(speech.issue_truth(e.world.s, "entity", sink, "leak"), False)
 
 
 if __name__ == "__main__":

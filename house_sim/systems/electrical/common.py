@@ -43,7 +43,6 @@ CONNECTOR_NAMES = {"hdmi": "HDMI", "displayport": "DisplayPort", "usb_a": "USB-A
 # Connectors that only go in one way (reversible ones: USB-C, Lightning; RJ45 is keyed).
 KEYED = {"hdmi", "displayport", "usb_a", "micro_usb", "rj45"}
 
-HIGH_DRAW_W = 1000.0
 DARK = 0.2
 LUX_PER_LEVEL = 500.0
 
@@ -138,24 +137,33 @@ LOCOMOTION = frozenset(("move", "approach", "go_to", "walk_to", "follow", "climb
                         "crouch", "stand", "kneel", "sit", "lie_down", "turn_around", "back_up", "step_aside"))
 
 
+def acted_targets(state):
+    """{target: time_s of the last one} of the robot's successful physical, non-walking actions this episode (the
+    engine's action trail keeps every accepted action on a thing, however old: engine._acted_on)."""
+    from ...kernel.actions import ACTIONS
+    out = {}
+    for entry in state.get("action_log") or ():
+        name = entry.get("action")
+        spec = ACTIONS.get(name)
+        if (entry.get("ok") and entry.get("target") and name not in LOCOMOTION
+                and spec is not None and spec.category == "physical"):
+            out[entry["target"]] = num(entry.get("time_s"), 0.0)
+    return out
+
+
 def robot_acted_on(w, ids):
-    """True when the robot physically acted on one of `ids` this episode: a successful physical, non-walking action of
-    the engine's action trail targeted it, the kernel's _robot_moved marker sits on it or its supports, or the robot
-    wetted it (WET_BY_ROBOT, physical.py: a spill from its pour reaching a kettle base whose ground fault then trips
-    the kitchen circuit). The trail keeps every accepted action on a thing (engine._acted_on), however old."""
+    """True when the robot physically acted on one of `ids` this episode: one of its actions targeted it
+    (acted_targets), the kernel's _robot_moved marker sits on it or its supports, or the robot wetted it
+    (WET_BY_ROBOT, physical.py: a spill from its pour reaching a kettle base whose ground fault then trips the kitchen
+    circuit)."""
     want = {i for i in ids if isinstance(i, str) and i}
     if not want:
         return False
     ents = w.s["entities"]
     if any((ents.get(eid) or {}).get(WET_BY_ROBOT) for eid in want):
         return True
-    from ...kernel.actions import ACTIONS
-    for entry in w.s.get("action_log") or ():
-        if entry.get("ok") and entry.get("target") in want:
-            name = entry.get("action")
-            spec = ACTIONS.get(name)
-            if spec is not None and spec.category == "physical" and name not in LOCOMOTION:
-                return True
+    if want.intersection(acted_targets(w.s)):
+        return True
     from ...kernel.phys import impact
     return any(impact.robot_caused(w, eid) for eid in sorted(want) if eid in ents)
 
@@ -339,26 +347,25 @@ def soft_material(material):
     return material_kind(material)[0]
 
 
-def on_soft_surface(state, eid, flammable=False, w=None):
-    """True if the item sits on/in/under bedding, upholstery or cushions (poor heat dissipation)."""
-    rec = state["entities"].get(eid) or {}
-    if rec.get("relation") == "under":
+def on_soft_surface(state, eid, flammable=False):
+    """True if the item sits on/in/under bedding, upholstery or cushions, or a blanket covers it (poor heat
+    dissipation); a charging pad between them does not help, it gets warm itself."""
+    ents, above = state["entities"], chain(state, eid, 4)
+    if (ents.get(eid) or {}).get("relation") == "under":
         return True
-    for parent in chain(state, eid, 4):
-        p = state["entities"][parent]
+    warm = [eid] + [p for p in above if ents[p].get("category") == "charger"]
+    covers = [(ents.get(e) or {}).get("covered_by") for e in warm]
+    if any(soft_material((ents.get(cover) or {}).get("material")) for cover in covers):
+        return True
+    for parent in above:
+        p = ents[parent]
         if p.get("category") in ("bed", "pillow", "cushion", "blanket", "bedding") or p.get("upholstered") or p.get("soft_surface"):
             return True
         if material_kind(p.get("material"))[1 if flammable else 0] and not p.get("antistatic"):
             return True
-        if p.get("surface") or p.get("category") in ("table", "counter", "furniture", "charger"):
+        if p.get("category") != "charger" and (p.get("surface") or p.get("category") in ("table", "counter", "furniture")):
             if p.get("material") in ("wood", "stone", "metal", "glass", "plastic", "laminate", "ceramic"):
                 return False
-    # covered by something soft (pillow/blanket placed on top of it)
-    candidates = ids(w, "soft") if w is not None else sorted(state["entities"])
-    for other in candidates:
-        o = state["entities"].get(other) or {}
-        if o.get("covers") == eid and soft_material(o.get("material")):
-            return True
     return False
 
 
@@ -485,7 +492,6 @@ PREDICATES = {
     "tvs": lambda r: r.get("category") == "tv",
     "cells": lambda r: r.get("category") == "battery",
     "tool_packs": lambda r: str(r.get("part_type", "")).startswith("tool_pack"),
-    "soft": lambda r: soft_material(r.get("material")),
     "workstation": lambda r: r.get("category") == "monitor" or r.get("type") in ("laptop", "laptop_barrel", "computer_mouse", "keyboard"),
 }
 
@@ -516,7 +522,6 @@ INDEX_READS = {
     "tvs": ("category",),
     "cells": ("category",),
     "tool_packs": ("part_type",),
-    "soft": ("material",),
     "workstation": ("category", "type"),
 }
 MODULE_INDEXES = {}         # name -> predicate of the indexes other electrical modules declare (declare_index)

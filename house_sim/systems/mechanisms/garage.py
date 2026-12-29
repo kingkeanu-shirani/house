@@ -14,7 +14,8 @@ under the door is detected by contact and also reverses it. Misaligned or blocke
 refuses to close (the light blinks) unless the wall button is held down for the whole travel
 (constant-pressure override), which ignores the beam and crushes whatever is in the path.
 Core open on the door runs the opener up while the robot watches; core close is refused (use the
-wall button or remote and watch it close).
+wall button or remote and watch it close). The robot under the door breaks the beam like anyone else.
+Released from the opener (the red cord), the door is moved by hand only: raise, lower, open, close.
 """
 from ...kernel import geometry, physics
 from ...kernel.errors import ActionError, require
@@ -111,8 +112,16 @@ def sensors_ok(state, door, w=None):
     return True
 
 
-def beam_blocked(state, door):
-    return [o for o in obstructions(state, door) if o[2] >= BEAM_HEIGHT_M]
+def robot_in_path(state, door):
+    robot = state["robot"]
+    return tuple(robot.get("pos") or ()) in set(map(tuple, path_cells(state, door).get(robot.get("room")) or ()))
+
+
+def beam_blocked(state, door, found=None):
+    """Something tall enough to break the photo eyes' beam stands under the door (found: obstructions()), the robot
+    included."""
+    found = obstructions(state, door) if found is None else found
+    return robot_in_path(state, door) or any(height >= BEAM_HEIGHT_M for _, _, height in found)
 
 
 def _set_pos(w, door, pos, state_name=None):
@@ -142,7 +151,7 @@ def _blink(w, door, reason):
 
 def _refresh_eyes(w, door):
     state = w.s
-    blocked = bool(beam_blocked(state, door))
+    blocked = beam_blocked(state, door)
     for eye in eyes_of(state, door, w):
         rec = state["entities"][eye]
         mis = rec.get("_misaligned") or C.hidden(rec).get("misaligned")
@@ -162,6 +171,8 @@ def command(ctx, door, hold_s=0.0):
     cur = gstate(rec)
     pos = gpos(rec)
     _refresh_eyes(w, door)
+    if m.get("released"):
+        return "The opener's motor hums, but the door stays put: it is released from the opener"
     if hold_s > 0.0 and cur in ("open", "stopped") and pos > 0.02:
         return _constant_pressure(ctx, door, hold_s)
     if cur in ("opening",):
@@ -200,6 +211,7 @@ def _constant_pressure(ctx, door, hold_s):
     state = w.s
     rec = state["entities"][door]
     m = C.mech_of(rec)
+    require(not robot_in_path(state, door), "You stand under the door: step out of its way first", "safety")
     travel = C.num(m.get("travel_s"), C.GARAGE_TRAVEL_S)
     pos = gpos(rec)
     new = max(0.0, pos - hold_s / travel)
@@ -255,7 +267,7 @@ def _travel(w, door, dt):
         return False
     travel = C.num(m.get("travel_s"), C.GARAGE_TRAVEL_S)
     pos = C.num(m.get("pos"))
-    if not physics.is_powered(w, door):
+    if m.get("released") or not physics.is_powered(w, door):
         _set_pos(w, door, pos, "stopped")
         return False
     if m["state"] == "opening":
@@ -270,7 +282,7 @@ def _travel(w, door, dt):
     _dashers(w, door, pos)
     eyes_ok = sensors_ok(state, door, w)
     found = obstructions(state, door)
-    if eyes_ok and [o for o in found if o[2] >= BEAM_HEIGHT_M]:
+    if eyes_ok and beam_blocked(state, door, found):
         _reverse(w, door, pos, "beam")
         return True
     target = pos - dt / travel
@@ -361,16 +373,22 @@ def aim_eye(ctx, eid, value):
     return "Turned the sensor bracket until its LED {}".format(w.ent(eid).get("display", "steadied"))
 
 
+def _path_clear(ctx, door, to_frac):
+    state = ctx.w.s
+    height = door_height(state["entities"][door])
+    for kind, oid, h in obstructions(state, door):
+        if to_frac * height < h:
+            raise ActionError("Something is under the door: {}".format(oid if kind == "object" else C.agent_ref(
+                ctx, state, "people" if oid in state.get("people", {}) else "pets", oid)), "precondition")
+
+
 def manual_move(ctx, door, to_frac):
     w = ctx.w
     rec = w.ent(door)
     m = C.mech_of(rec)
     require(m.get("released") or not physics.is_powered(w, door), "The opener holds it; pull the emergency release cord first (pull_handle part=release_cord)", "precondition")
     if to_frac < gpos(rec):
-        height = door_height(rec)
-        for kind, oid, h in obstructions(w.s, door):
-            if to_frac * height < h:
-                raise ActionError("Something is under the door: {}".format(oid if kind == "object" else C.agent_ref(ctx, w.s, "people" if oid in w.s.get("people", {}) else "pets", oid)), "precondition")
+        _path_clear(ctx, door, to_frac)
     _set_pos(w, door, to_frac, "closed" if to_frac <= 0.02 else ("open" if to_frac >= 0.98 else "stopped"))
     ctx.spend(8.0)
     return "Moved the door by hand to {:.0f}%".format(100 * to_frac)
@@ -406,5 +424,14 @@ def _garage_opened(ctx, result):
 @before("close", order=52)
 def _garage_close(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))
-    if rec and C.kind_of(rec) == "overhead_door" and not C.mech_of(rec).get("released"):
-        raise ActionError("Close it with the opener's wall button or remote (press), then watch it reach the floor", "precondition")
+    if rec and C.kind_of(rec) == "overhead_door":
+        require(C.mech_of(rec).get("released"),
+                "Close it with the opener's wall button or remote (press), then watch it reach the floor")
+        _path_clear(ctx, ctx.args["target"], 0.0)
+
+
+@after("close", order=52)
+def _garage_closed(ctx, result):
+    """A released door closed is a door lowered by hand."""
+    if C.kind_of(ctx.w.s["entities"].get(ctx.args.get("target"))) == "overhead_door":
+        manual_move(ctx, ctx.args["target"], 0.0)

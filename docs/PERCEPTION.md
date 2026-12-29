@@ -102,9 +102,9 @@ state, derived from the actions that succeeded, so replays and saved states repr
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
 knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
-(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot carried, set down, or
-displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot kicking a toy
-aside) survives the move.
+(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot
+carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
+kicking a toy aside) survives the move.
 
 **The grant gate** (review H7 / I3, check R4). An inspect or touch grant is applied only when the robot could have
 looked closely at the thing, or touched it, from where it is now -- held, within arm's reach (room camera: also a
@@ -118,7 +118,8 @@ one). A refused grant is dropped; under `HOUSE_SIM_STRICT=1` it raises an Assert
 Continuous values are rendered by knowledge level:
 
 * soil: glance clean/light/dirty/very dirty; inspect per-kind none/trace/light/moderate/heavy/caked
-* wetness: glance "wet" only when visibly wet (damp seams look dry); inspect dry/damp/wet; touch about +-0.04; meter exact
+* wetness: glance "wet" only when visibly wet (damp seams look dry); inspect dry/damp/wet; touch about +-0.04; meter
+  exact
 * temperature: glance (thermal channel) cold/cool/room temperature/warm/hot/very hot; thermometer about +-0.3 C
 * fill: empty/low/half/full/overflowing; inspect to 5 % (a fixed draw with sigma 0.04, then rounded to 5 %); measure
   exact
@@ -158,6 +159,14 @@ passes, while a leak finding on it fails (label 16), because an active leak show
 (`leak` on the part; `leak_evidence` for an old one). If realism ever slips a domain's own percept like `leak`, such a
 spec would need a record of that slip.
 
+**What the robot is shown.** While the monitor samples, `mind.shown.<id>.<field>` is a field of a thing as the
+observation shows it at that moment (`realism.ShownNow`; under oracle perception the record itself), and nothing for a
+thing the robot does not perceive now. It is kept nowhere, so it is read in a milestone only: `"src_seen": {"any":
+[{"path": "facts.inspected.{src}", "op": "exists", "value": true}, {"path": "mind.shown.{src}.scorched", "op":
+"is_true"}]}`. Use it where a glance shows what the answer says; where only a close look does, keep
+`facts.inspected`. Of the 54 specs that asked for an inspect, a glance shows it in two: T-e95dd4ba6e8734-01 (the
+scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
+
 ## Detection, look-alikes, novel objects, reflections
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,
@@ -186,10 +195,9 @@ spec would need a record of that slip.
   every unfamiliar thing (`actions.NOVEL_OPERATE_MESSAGE`, the kernel's identify-first refusal that
   `ctx.refuse_unidentified` gives; engine.step). Before, switch_on answered "That does not
   work on it", "No power" or "It has no supported switch" by its type. Domains declare `operates=True` on their own
-  device verbs (catalog/analysis/phase1/breakages.json lists take_photo, pull_handle, push_handle, press, ...). A
-  nested leaf (`env.perform`: domain chains, undo) is refused alike (phase-1 close-out, manipulation's request).
-  Oracle mode operates it as before. (Kernel decision of phase 1; the owner may revisit it: physical trials whose
-  outcomes name no class would be the alternative.)
+  device verbs. A nested leaf (`env.perform`: domain chains, undo) is refused alike (phase-1 close-out, manipulation's
+  request). Oracle mode operates it as before. (Kernel decision of phase 1; the owner may revisit it: physical trials
+  whose outcomes name no class would be the alternative.)
 * Nor is it a tool, receptacle or support the robot knows of (phase-1 close-out, the domains' requests): core
   `place` (and every domain verb placing through `core.place_item`: stack, load, hang, dispose, ...) onto or into an
   unfamiliar destination, `core.require_tool` with an unfamiliar thing named as the tool, and a wrist look inside one
@@ -227,7 +235,7 @@ spec would need a record of that slip.
   in spawn order (review I11). A wet / slip / sticky hazard whose source the robot cannot identify yet (an
   unidentified puddle, the spill of an unresolved jug) shows its group's `floor_hazard` word, default "wet", and route
   planning keeps out of it whenever the avoid list names any of the three (review L4: chlorine bleach showed "wet",
-  detergent "slip"). Domains' own `path_blocked` hooks still read true kinds (breakages.json).
+  detergent "slip"). Domains' own `path_blocked` hooks still read true kinds.
 * Public helpers: `realism.unresolved(eid, record=None)` (an unresolved look-alike, unidentified portion or novel
   thing at the robot's current knowledge; False for unknown ids) -- `ctx.unresolved/identified` wrap it --
   `realism.novel_unidentified(eid, record=None)` (taken for an unfamiliar thing), `realism.sealed(record)` (closed
@@ -243,7 +251,8 @@ spec would need a record of that slip.
 
 Action messages are translated after the step: ids of things perceived now or named in the command become handles,
 other ids "something" -- including ids of things the step destroyed (merged, consumed, pulled), which become their
-handle if the robot had one. In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
+handle if the robot had one. A thing the robot's own motion struck keeps its handle out of view as well when it lay where
+the robot had last seen it (`Realism.felt`). In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
 `snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
 stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
 `remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join
@@ -266,14 +275,14 @@ words, "apple 3"), so a reply about something seen earlier never says it is gone
 out-of-view and a destroyed thing alike. A typed `report` about a thing the robot saw that has gone since, and `ask`
 about it, resolve it like one out of view (`dialogue.remembered_ids`: the Mind's beliefs and issued handles); the
 report names it by the label it showed and the room it was last seen in (red_leaks: "You have not seen that" and "I
-don't know." were existence oracles). (What a person answers about a thing is the people domain's.) True names of unresolved look-alikes the command named -- the names of their whole group: every
-member type's label and type name, every in-house member's label -- and the label/type of unfamiliar things are
-replaced by their perceived label in one pass (an inserted descriptor is never re-scanned; the perceived descriptor,
-kind and candidate strings are kept verbatim), so every member of a group gets byte-identical messages for the same
-action. An unfamiliar thing's name is not rewritten inside the agent's own echoed words (that would confirm a
-guess). JSON messages are parsed, translated value
-by value (keys get id translation only; `label`/`descriptor`/`kind`/`candidates` values the kernel rendered are left
-alone) and re-serialised with sorted keys: id-keyed dicts come out in handle order, and lists of ids (or of records
+don't know." were existence oracles). (What a person answers about a thing is the people domain's.) True names of
+unresolved look-alikes the command named -- the names of their whole group: every member type's label and type name,
+every in-house member's label -- and the label/type of unfamiliar things are replaced by their perceived label in one
+pass (an inserted descriptor is never re-scanned; the perceived descriptor, kind and candidate strings are kept
+verbatim), so every member of a group gets byte-identical messages for the same action. An unfamiliar thing's name is
+not rewritten inside the agent's own echoed words (that would confirm a guess). JSON messages are parsed, translated
+value by value (keys get id translation only; `label`/`descriptor`/`kind`/`candidates` values the kernel rendered are
+left alone) and re-serialised with sorted keys: id-keyed dicts come out in handle order, and lists of ids (or of records
 with an `id`/`object`/`item`/`entity`/`target` key) that were in true-id order are re-sorted by handle -- except
 under keys naming an order (`order`, `sequence`, `path`, `route`, `stack`, `queue`, `steps`, `history`, `trail`,
 `rank`). Emit an explicit position if a list's order matters and its key does not say so. Id-keyed dicts in
@@ -324,7 +333,8 @@ observation channels are re-ordered by handle the same way.
   "Robot body").
 * Route planning (core move/approach/walk_to with `avoid`) uses only the hazards the robot perceives: nothing in a
   dark room, anyone who looks like lying down (asleep or awake) for `sleeping`/`person_down`/`lying`, no seated
-  sleeper's or concealed agent's ring, no invisible floor hazard.
+  sleeper's or concealed agent's ring, no invisible floor hazard. A glass or mirror panel the robot has inspected is a
+  wall to every plan, whatever `avoid` says; one it still takes for an opening it walks into.
 * The clock the agent sees reads whole seconds (`time_s`, the calendar view, timestamps in observer channels and
   messages), and the computed parts of a step's duration last whole seconds in the realistic world itself, so a
   duration that depends on a hidden quantity cannot be measured below a second (not even by offsetting the clock with
@@ -337,9 +347,9 @@ observation channels are re-ordered by handle the same way.
 Specs whose skill is perception declare `"perception": "realistic"`. The verifier then runs the reference and wrong
 plans in realistic mode (plans are authored with true ids; the runner translates them to handles, as an agent would
 use; a step names only what the robot has been shown, so the runner first brings an unseen thing into view and stops
-the plan with PlanError when no look can show it) and adds a perceivability check: every value a success predicate compares a report against must have appeared
-in what the reference actually observed. Each such spec also needs a wrong plan that acts on glance-level belief
-(picks the look-alike, reports a bucket instead of a measured value) and fails.
+the plan with PlanError when no look can show it) and adds a perceivability check: every value a success predicate
+compares a report against must have appeared in what the reference actually observed. Each such spec also needs a wrong
+plan that acts on glance-level belief (picks the look-alike, reports a bucket instead of a measured value) and fails.
 
 Tools: `python tools/perception_audit.py [houses] [steps] [--camera room|geometric] [--battery PCT] [--faults random]`
 runs random walks in realistic mode and reports leaks (true
@@ -359,13 +369,14 @@ phase-1 close-out), all required with every domain loaded -- are always compared
 and on what operating them and reading them answers), `read` (every member of every look-alike group in turn, read
 and read aloud to a resident while unresolved: the same outcome form, ok and category, for every member -- the printed
 text may differ, it is how a read-resolved look-alike is told apart; phase-1 finish, people's request: the pill-bottle
-members refused alone were found by hand while G4 stayed green), `episode` (a handle of another episode accepted; handles shared by episodes with
-different nonces), `echo` (replies to id-shaped words that exist or not, and to the handle of a thing destroyed out
-of view: speak, explain, remember, recall, report's subject, ask's about, wait) and `target` (free text naming every
-member type of an unresolved look-alike; the hazard order of one cell). The per-output rules could not see these classes (review H13): differential leaks, the
-condition oracle, laundered grants, cross-episode state and existence echoes. Still outside it: cross-seed
-correlations and permutations (review R2, R3) and estimate averaging over many episodes (the next phase's ledger,
-VERIFY_HARDENING 9.7), and the type-data tells of look-alike members (the registry lint's class, review L4).
+members refused alone were found by hand while G4 stayed green), `episode` (a handle of another episode accepted;
+handles shared by episodes with different nonces), `echo` (replies to id-shaped words that exist or not, and to the
+handle of a thing destroyed out of view: speak, explain, remember, recall, report's subject, ask's about, wait) and
+`target` (free text naming every member type of an unresolved look-alike; the hazard order of one cell). The per-output
+rules could not see these classes (review H13): differential leaks, the condition oracle, laundered grants,
+cross-episode state and existence echoes. Still outside it: cross-seed correlations and permutations (review R2, R3) and
+estimate averaging over many episodes (the next phase's ledger, VERIFY_HARDENING 9.7), and the type-data tells of
+look-alike members (the registry lint's class, review L4).
 
 ## Evidence for schema-4 verification (VERIFY_HARDENING 15; kernel/realism.py, house_sim/tasks/perceive.py, WP7)
 
@@ -406,7 +417,9 @@ twin (phase-1 close-out, REV finding 7).
 **The gating rules** (`house_sim/tasks/perceive.py`; derivations in `house_sim/data/verify/derivations.json`):
 
 * `perceive.index(env)` builds `(id, field) -> [Obs(t, step, level, shown, truth, source)]` from observations,
-  grants and instrument readings; views, people, rooms, notices and what residents told the robot.
+  grants, instrument readings and what a command answered beyond the record's fields (an inspector's percept, the result
+  of a check or a test, a printed care label); views, people, rooms, the weather, notices and what residents told the
+  robot.
 * Reports (`perceive.report_gaps`): a reported value is supported by an observation at the field's tier before the
   report, within max(instrument precision, the predicate's tolerance), whose truth moved by at most the tolerance
   until the report (or at any time with `"as_of": "observed"`); a declared `derive` (count, sum, mean, min, max,
@@ -438,7 +451,40 @@ twin (phase-1 close-out, REV finding 7).
 
 `tools/perception_audit.py` also flags hidden evaluation records and evaluator labels in any observation or message
 (`record` rule), audits finished runs (`audit_run(env)`, used over battery runs) and runs a wording probe over the
-unfamiliar twins. Schema 2 and 3 specs keep the legacy perceivability checks above.
+unfamiliar twins.
+
+**Schema 2 and 3 specs** declare no answers and no evidence, and their goal reads the end state. In an agent's episode
+(realistic perception; `eval/run.py` `episode_end`) a run that reached the goal is judged by what the spec's own
+reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it with the same labels:
+
+* A *look* is a command by which the reference learned something of a thing (an inspect, a read, a check, a
+  measurement, a touch that moved nothing, a question about it to a person, a wait until something was so); a *commit*
+  is a command that changes or asserts something (picking up, opening and unlocking only give access).
+* A look decides a commit when its answer could have been another one and the commit would then not have been made:
+  another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another
+  house or variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a
+  care label, a feeding log); or the answer changed while the reference waited (milk that steams, rain that began).
+  The looks at the subject of a report always decide it, by the field it reports and what differs wherever that
+  field does. A routine inspection that showed nothing different is asked of nobody.
+* The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by
+  any command, at a touch or closer for what the reference felt, read or measured; another check of the same thing;
+  the inside of a thing it opened, for what an inspect of it showed; a person's words about it, or an answer to a
+  question about it; the thing asked about seen close up; by elimination, the answers of the others when each was
+  answered and treated in a way of its own; or a word of the thing seen on a close look that differs in every house
+  where the reference acts otherwise (the fabric for the care label). A door that stands open is seen at a glance.
+* Not asked of the robot: what the reference saw in a cup it had filled itself, when the robot used another cup or had
+  put nothing into it yet; the fault the reference reported, of a robot that tried the thing and says that it works; and
+  anything but leave, when it tried and saw: the act can be undone, it touched neither the thing that shows the outcome
+  nor anything else in between, and that thing, which the reference looked at as well, answered otherwise in words after
+  the act than before it (the glare on the screen, gone once that blind is down).
+* A legacy report on something no field holds (a verdict, a cause, a weight in grams) rests on a close look at the
+  thing or a command that tried it (not a glance, nor what the robot put into its own memory); a quantity on an
+  instrument's reading or a number shown on the thing, within half the reported value's last digit; whose a thing is,
+  on being told.
+
+`--check` runs a legacy spec in its own perception mode, mostly oracle, which perceives everything. It applies this rule
+to one kind of run only: a wrong plan that reaches the goal is carried out again as an agent's episode
+(`verify.judged_wrong_plan`). The reference is not judged by it.
 
 ## Seeds, variants and printed text (review H5 / I1)
 
@@ -462,10 +508,11 @@ envelope gave the hidden variant away, on the hidden test seeds too.)
   `damage` (all kinds), `broken`, `anchored`, `perforated`, `foot_material`, `pads`; read: `load_rating_text`. A slow
   drip (`dripping`) keeps the default inspect tier: it is noticed close up, and a kernel drip shows by its wet spot.
 * **Feel and looks** (inspector `physics`): `feel` ("hard, rigid", "soft, flexible", ...) once the robot has touched
-  the thing, unless a domain's inspector already gave its own, more specific feel (laundry's "damp" / "dry"); `looks` ("sturdy" / "flimsy") for a rated support on a close look (`inspect` with `where="closely"`), from
-  its type's nominal rating class (never the per-instance threshold), unless a domain's inspector already gave its
-  own `looks` (a fastener's "visibly tilted", a filter's state; phase 1). No numbers. The auditor holds both keys to
-  the leak rule (no number, no hidden field name), not to the physics vocabulary, since domains write them too.
+  the thing, unless a domain's inspector already gave its own, more specific feel (laundry's "damp" / "dry"); `looks`
+  ("sturdy" / "flimsy") for a rated support on a close look (`inspect` with `where="closely"`), from its type's nominal
+  rating class (never the per-instance threshold), unless a domain's inspector already gave its own `looks` (a
+  fastener's "visibly tilted", a filter's state; phase 1). No numbers. The auditor holds both keys to the leak rule (no
+  number, no hidden field name), not to the physics vocabulary, since domains write them too.
 * **Sounds** (observer `physics.sounds`, channel `sounds`): `{"kind", "source_hint", "loudness"}` with words only;
   sounds in the robot's room name their `source` (a handle, or "something" when the robot does not perceive it).
 * **Notes.** Physics consequence notes in action messages name ids only ("cup_1 fell and broke"), which realistic
@@ -622,8 +669,8 @@ Never shown: `battery_health`, `battery_min_pct`, `energy_wh_*`, `body_log`, `le
 `legs_health`, `sensors` and `fault_state`, hand-soil amounts, `water_exposure_s`, `profile_overrides`, underscore
 fields, latent faults, and any robot field nobody registered (`body.register_robot_field`). Domains add channels with
 `@hook("proprio") fn(state, out, realistic)`, respecting the tiers. Without the `"proprioception"` sensor `obs.robot`
-keeps only `pos`, `posture` and `hands`. Domain channels that still show exact self-state (navigation_robot's
-`obs.nav`: `battery_pct`, `camera_clean`) move to proprio buckets in the domain adoption round.
+keeps only `pos`, `posture` and `hands`. navigation_robot's `obs.nav` keeps the same tiers: the gauge, the lens word,
+the link state.
 
 **The battery is no scale** (review L3; closed in phase 1, INT). Idle, standby and walking power used to include
 `hold_per_kg` times the exact held mass, so the time the gauge took to drop -- and the energy a full recharge took --
@@ -709,23 +756,23 @@ docs/DIALOGUE.md is the reference; what perception does for it (TIER1_SWEEP 7, 1
   guard is a yes/no question about hidden state. Oracle perception compares the true values as before.
 
 `tools/perception_audit.py` exercises canonical questions, typed reports, recall, snapshot and diff on its walk (its
-houses run with the notice bus on and half its waits listen with `interrupt_on`) and checks them (leak kind `people`): no handle in clarify options or `refers_to`; no handle in a memory message that was
-neither issued before the step nor of a thing in view; report suggestions for an unresolved thing equal to the
-generic list; no notice while powered down, no audio notice while the robot hears nothing, no notice source handle
-that was never issued; no request naming a person who is a shape in the dark. Since the stage-C fix its houses also
-carry a request with a hidden target, prior knowledge of look-alikes seen at a glance and dark rooms with people, and
-it checks that an answer's `about` is the agent's own argument (never the request's target), that a recalled label is
-never the true name of a thing the robot cannot tell apart unless an observation showed it, that a person's id typed
-in the dark never comes back as a shape handle, and that no wait(until) is accepted on a thing not in view, on a dark
-shape's field or on a person in the dark.
+houses run with the notice bus on and half its waits listen with `interrupt_on`) and checks them (leak kind `people`):
+no handle in clarify options or `refers_to`; no handle in a memory message that was neither issued before the step nor
+of a thing in view; report suggestions for an unresolved thing equal to the generic list; no notice while powered down,
+no audio notice while the robot hears nothing, no notice source handle that was never issued; no request naming a person
+who is a shape in the dark. Since the stage-C fix its houses also carry a request with a hidden target, prior knowledge
+of look-alikes seen at a glance and dark rooms with people, and it checks that an answer's `about` is the agent's own
+argument (never the request's target), that a recalled label is never the true name of a thing the robot cannot tell
+apart unless an observation showed it, that a person's id typed in the dark never comes back as a shape handle, and that
+no wait(until) is accepted on a thing not in view, on a dark shape's field or on a person in the dark.
 
 ## Not modeled
 
 No images or depth maps, no learned recognition errors beyond the declared look-alike groups, no smell/taste
 chemistry beyond the domains' symbolic channels. Room mode has no camera field of view or line-of-sight occlusion
 inside a room (only containment, concealment, darkness and the small-object model); the geometric camera's own
-approximations (box-shaped occluders on the 0.5 m grid, scalar light, rooms seen only up to their walls, no mirrors)
-are in docs/KNOWN_LIMITS.md.
+approximations (box-shaped occluders on the 0.5 m grid, scalar light, the next room seen only through an open doorway,
+no mirrors) are in docs/KNOWN_LIMITS.md.
 
 Note: an unresolved look-alike shows the group's `kind` (group spec `"kind"`, default the group name) and only the
 fields every member shows (`LOOKALIKE_FIELDS`), sorted, so neither a member's category nor its field set or field

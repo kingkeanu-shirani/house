@@ -1,7 +1,8 @@
 """Travel and bags: weighing luggage with a hook scale (lifted clear of the floor, in the
 household's units), luggage tags, leaks when a bag holding an open bottle is carried, and an
 airport/road-trip check event that applies carry-on liquid limits (100 ml in one clear 1 L bag),
-keeps spare lithium batteries out of checked bags and leaks unsealed bottles under cabin pressure.
+keeps spare lithium batteries out of checked bags and leaks bottles that do not seal (sealed_cap false) under
+cabin pressure; what leaks wets only what shares the innermost closed bag.
 
 The check is a scripted event, so what it finds counts against the robot (the damage and safety_violations flags)
 only for things the robot packed or carried (phys.impact.robot_caused: the bottle, the battery or the bag holding it
@@ -13,7 +14,7 @@ from ...kernel.errors import require
 from ...kernel.phys import impact as phys_impact
 from ...kernel.plugins import after, hook
 from ..core import release_from_hands, subtree_mass
-from .common import admin_facts, household, need_tool, units_metric
+from .common import admin_facts, ancestors, household, need_tool, units_metric
 from .hardening import reading as hardening_reading
 from .perceive import dumps
 
@@ -91,7 +92,17 @@ def tag_luggage(ctx):
     return "Tagged {}".format(target)
 
 
+def _closed_round(w, container, bottle):
+    """The innermost closed bag or box round bottle (it holds what leaks), else container."""
+    for holder in ancestors(w.s, bottle):
+        rec = w.ent(holder)
+        if holder == container or (rec.get("openable") and not rec.get("open")):
+            return holder
+    return container
+
+
 def _leak(w, container, bottle, fraction, reason):
+    container = _closed_round(w, container, bottle)
     b = w.mut(bottle)
     lost = round(float(b.get("liquid_l", 0.0)) * fraction, 4)
     if lost <= 0:
@@ -150,6 +161,8 @@ def _travel_check(w, args, env):
                 continue
             liquids_bags = [b for b in w.descendants(bag) if w.ent(b).get("luggage_class") == "liquids_bag"]
             for item in w.descendants(bag):
+                if item not in w.s["entities"]:
+                    continue                # it was in something just confiscated
                 rec = w.ent(item)
                 if not (rec.get("liquid_container") or rec.get("gel") or rec.get("liquid_product")):
                     continue
@@ -178,7 +191,10 @@ def _travel_check(w, args, env):
                 continue
             for item in w.descendants(bag):
                 rec = w.ent(item)
-                if rec.get("liquid_container") and float(rec.get("liquid_l", 0)) > 0 and not (rec.get("sealed_cap") or rec.get("bagged")):
+                # a closed bottle holds (as in packages); one whose cap is said not to seal lets some out, and an open
+                # or loose one leaks in transit below
+                if rec.get("liquid_container") and float(rec.get("liquid_l", 0)) > 0 and not rec.get("bagged") \
+                        and rec.get("sealed_cap") is False:
                     result["leaks"].extend(_leak(w, bag, item, 0.15, "cabin pressure change"))
     for bag in list(args.get("carry_on", [])) + list(args.get("checked", [])):
         if bag in w.s["entities"]:

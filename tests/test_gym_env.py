@@ -252,8 +252,8 @@ class TestNoLeaks(unittest.TestCase):
                 self.assertEqual(agents.scan_keys([obs, info], evaluator), [], cid)
                 self.assertEqual(dataset.key_leaks([obs, info]), [], cid)
                 self.assertLessEqual(set(info) - {"instruction", "catalog_id", "seed_tag", "step_budget", "time_budget_s",
-                                                  "camera"}, {"steps", "end_reason", "success", "goal_fraction",
-                                                              "reward_terms"})
+                                                  "camera"}, {"steps", "end_reason", "success", "vacuous",
+                                                              "goal_fraction", "reward_terms"})
                 self.assertTrue(all(isinstance(v, float) for v in info.get("reward_terms", {}).values()))
 
 

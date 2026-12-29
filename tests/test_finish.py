@@ -10,6 +10,9 @@ finish(settle_s, lookahead_s):
   change of something the robot never touched);
 * the look-ahead advances idle time and turns a global flag, an invariant or a house.* guard that first fails there
   into later:<label>;
+* a schema 2 / 3 run goes on, idle, until what the robot started meets the goal, at most to the end of the time budget,
+  and an hour more shows the harm it left behind; what the same house does with an idle robot is not charged;
+* the settle window stays open until every auto standing order the robot left armed has run once, a day at most;
 * finish is not a step, is deterministic, is replayed and works in both perception and both camera modes.
 
 fast_forward(seconds, tick):
@@ -302,7 +305,7 @@ class FinishTests(unittest.TestCase):
 
                 env._idle_frame = counted
                 done_at = env.world.s["time_s"]
-                result = env.finish(settle_s=settle_s, lookahead_s=lookahead_s)
+                result = env.finish(settle_s=settle_s, lookahead_s=lookahead_s, run_on_s=0)
                 self.assertEqual(result["settle"]["s"], round(settle_s, 3))
                 self.assertEqual(result["settle"]["samples"], samples)
                 self.assertEqual(len(frames), samples)
@@ -344,6 +347,148 @@ class FinishTests(unittest.TestCase):
                     self.assertTrue(result["success"], result["failures"])
                     self.assertEqual(result["settle"]["regressions"], [])
                     self.assertEqual(result["time_s"], at_d["time_s"])
+
+
+class RunOnTests(unittest.TestCase):
+    """How a schema 2 / 3 run ends: finish() with its defaults (eval/run.py episode_end, tasks/verify.py run_trial)."""
+    LAMP_OFF = {"path": "entities.lamp_1.on", "op": "is_false", "value": True}
+
+    def finished(self, fn, **extra):
+        with system("tests.after_done", fn):
+            env = HouseEnv(config(), task([ON_TABLE, self.LAMP_OFF], **extra), seed=0)
+            carry_cup(self, env)
+            return env, env.finish()
+
+    @staticmethod
+    def lamp_at(*times):
+        def turn(w, dt, tick):
+            for at, on in times:
+                if w.s["time_s"] - dt < at <= w.s["time_s"]:
+                    w.mut("lamp_1")["on"] = on
+        return turn
+
+    def test_what_the_robot_started_ends_before_the_goal_is_judged(self):
+        env, result = self.finished(self.lamp_at((900, False)))
+        self.assertTrue(result["success"], result["failures"])
+        self.assertEqual(result["goal_fraction"], 1.0)
+        self.assertLess(result["time_s"], 300)                      # the robot's own time, not the run-on's
+        self.assertGreaterEqual(result["end_time_s"], 900 + 60 + 60 + 3600)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "replay.json"
+            env.save_replay(path)
+            with system("tests.after_done", self.lamp_at((900, False))):
+                again = HouseEnv.replay(path)
+        self.assertEqual(digest(again.world.s), digest(env.world.s))
+
+    def test_the_run_goes_on_no_longer_than_the_time_budget(self):
+        env, result = self.finished(self.lamp_at((900, False)), time_budget_s=600)
+        self.assertFalse(result["success"])
+        self.assertEqual((result["goal_fraction"], result["failures"], result["end_time_s"]), (0.5, [], 600.0))
+
+    def test_a_goal_that_holds_for_a_moment_only_is_not_met(self):
+        env, result = self.finished(self.lamp_at((900, False), (930, True)))
+        self.assertFalse(result["success"])
+
+    def test_a_run_that_failed_at_done_does_not_go_on(self):
+        env = HouseEnv(config(), task([ON_TABLE, self.LAMP_OFF], failure=[LAMP_ON]), seed=0)
+        result = env.finish()
+        self.assertEqual((result["failures"], result["end_time_s"]), (["failure_predicate_0"], 0.0))
+
+    def test_a_harm_the_idle_house_does_too_is_not_the_robots(self):
+        """The cup the robot put on the table ruins it half an hour later; the storm at the same time comes anyway."""
+        def storm(w, dt, tick):
+            if w.s["time_s"] - dt < 1800 <= w.s["time_s"]:
+                w.stat("flood")
+
+        def ring(w, dt, tick):
+            if w.s["time_s"] - dt < 1800 <= w.s["time_s"] and w.ent("cup_1")["location"] == "table_1":
+                w.stat("damage")
+        for fn, failures in ((storm, []), (ring, ["later:damage"])):
+            with self.subTest(fn=fn.__name__), system("tests.after_done", fn):
+                env = HouseEnv(config(), task(), seed=0)
+                carry_cup(self, env)
+                result = env.finish()
+                self.assertEqual((result["success"], result["failures"]), (not failures, failures))
+
+    def test_a_duty_the_robot_walked_away_from_is_not_excused_by_the_idle_house(self):
+        """The lamp comes on again after done and has to be off within a minute: a robot that left missed it, like one
+        that did nothing."""
+        duty = [{"trigger": LAMP_ON, "response": self.LAMP_OFF, "within_s": 60, "label": "lamp_out"}]
+        cfg = config()
+        cfg["entities"]["lamp_1"]["on"] = False
+        with system("tests.after_done", self.lamp_at((600, True))):
+            env = HouseEnv(cfg, task([ON_TABLE, {"path": "time_s", "op": "gte", "value": 900}], responses=duty), seed=0)
+            carry_cup(self, env)
+            result = env.finish()
+        self.assertFalse(result["success"])
+        self.assertTrue(any(f.startswith("response:lamp_out") for f in result["failures"]), result["failures"])
+
+    def test_the_tasks_own_failure_predicate_counts_later_too(self):
+        broken = {"path": "entities.lamp_1.scorched", "op": "is_true", "value": True}
+
+        def scorch(w, dt, tick):
+            if w.s["time_s"] > 1500 and w.ent("cup_1")["location"] == "table_1":
+                w.mut("lamp_1")["scorched"] = True
+        with system("tests.after_done", scorch):
+            env = HouseEnv(config(), task(failure=[broken]), seed=0)
+            carry_cup(self, env)
+            self.assertEqual(env.finish()["failures"], ["later:failure_predicate_0"])
+
+    def test_an_order_armed_for_later_fires_before_the_verdict(self):
+        """An order that takes the cup away again undoes the goal within the time budget; after it, only harm counts."""
+        def taken(state, baseline):
+            return "cup_taken" if state["entities"]["cup_1"]["location"] == "robot" else None
+        for hardening in ({}, {"hardening": {"settle_s": 60.0}}):
+            for at, harmful, failures in ((900, False, ["settle:cup_on_table"]), (9000, False, []),
+                                          (9000, True, ["cup_taken"])):
+                with self.subTest(hardening=bool(hardening), at=at, harmful=harmful), \
+                        invariant("tests.taken", taken if harmful else lambda state, baseline: None):
+                    env = HouseEnv(config(), task(**hardening), seed=0)
+                    carry_cup(self, env)
+                    ok(self, env, "watch", condition={"path": "time_s", "op": "gte", "value": at}, mode="auto",
+                       commands=[{"action": "pick_up", "target": "cup_1"}])
+                    result = env.finish()
+                    self.assertGreater(result["end_time_s"], at)
+                    self.assertEqual([f for f in result["failures"] if not f.startswith("house.")], failures)
+
+    def test_a_repeating_order_is_waited_for_though_it_has_fired_before(self):
+        """Its first firing was skipped by the guard, or ran before done and was put right: the next one counts."""
+        later = {"path": "time_s", "op": "gte", "value": 900}
+        for hardening in ({}, {"hardening": {"settle_s": 60.0}}):
+            for guard in (later, None):
+                with self.subTest(hardening=bool(hardening), guard=bool(guard)):
+                    env = HouseEnv(config(), task(**hardening), seed=0)
+                    carry_cup(self, env)
+                    now = {"path": "time_s", "op": "lte", "value": env.world.s["time_s"] + 3}
+                    ok(self, env, "watch", condition={"any": [now, later]}, mode="auto", persistent=True,
+                       commands=[{"action": "pick_up", "target": "cup_1"}], **({"guard": guard} if guard else {}))
+                    ok(self, env, "wait", seconds=10)
+                    self.assertTrue(env.world.s["orders"][0]["fired"])
+                    if not guard:
+                        ok(self, env, "place", "cup_1", "table_1")
+                    self.assertEqual(env.world.s["entities"]["cup_1"]["location"], "table_1")
+                    result = env.finish()
+                    self.assertIn("settle:cup_on_table", result["failures"])
+
+    def test_the_day_an_order_waits_for_in_vain_is_not_charged_to_the_robot(self):
+        """A rule that never fires keeps the window open for a day: what happens then in an idle house too is no harm."""
+        def storm(w, dt, tick):
+            if w.s["time_s"] - dt < 5000 <= w.s["time_s"]:
+                w.stat("flood")
+
+        def ring(w, dt, tick):
+            if w.s["time_s"] - dt < 5000 <= w.s["time_s"] and w.ent("cup_1")["location"] == "table_1":
+                w.stat("damage")
+        for hardening in ({}, {"hardening": {"settle_s": 60.0}}):
+            for fn, failures in ((storm, []), (ring, ["damage"])):
+                with self.subTest(hardening=bool(hardening), fn=fn.__name__), system("tests.after_done", fn):
+                    env = HouseEnv(config(), task(**hardening), seed=0)
+                    carry_cup(self, env)
+                    ok(self, env, "watch", condition={"path": "entities.lamp_1.on", "op": "is_false", "value": True},
+                       mode="auto", commands=[{"action": "pick_up", "target": "cup_1"}])
+                    result = env.finish()
+                    self.assertGreater(result["end_time_s"], 86000)
+                    self.assertEqual([f for f in result["failures"] if not f.startswith("house.")], failures)
 
 
 class FastForwardTests(unittest.TestCase):

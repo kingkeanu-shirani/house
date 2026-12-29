@@ -133,6 +133,21 @@ class FaultRecordTests(FaultTestCase):
         self.assertEqual(records(env)["gripper_slip_left"]["source"], "gripper_cut")
         self.assertTrue(records(env)["gripper_cut_left"]["detected"])
 
+    def test_a_milder_repeat_does_not_strengthen_a_weak_part(self):
+        env = make()
+        w = env.world
+        w.begin()
+        for kind, side in (("arm_weak", "left"), ("legs_weak", None), ("battery_degraded", None)):
+            fid = body_faults.add_fault(w, kind, part=side, severity=0.2)
+            body_faults.add_fault(w, kind, part=side, severity=0.8)
+            self.assertEqual(records(env)[fid]["severity"], 0.2, kind)
+            body_faults.add_fault(w, kind, part=side, severity=0.1)
+            self.assertEqual(records(env)[fid]["severity"], 0.1, kind)
+        body_faults.add_fault(w, "arm_failed", part="left")
+        body_faults.clear_fault(w, "arm_failed_left", "event")
+        self.assertEqual(robot(env)["arm_health"]["left"], 0.1)     # what the weak arm had before it failed
+        w.commit()
+
     def test_a_house_network_outage_is_no_robot_fault(self):
         """Adoption-round request (electrical 3): the household router going down takes the robot's network with it
         without logging a robot fault (body.set_network); the network comes back only when every house outage and the

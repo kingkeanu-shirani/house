@@ -19,9 +19,10 @@ pet_reachable, net_turn_deg, isolated, bud_drop, ...
 """
 import json
 import math
+import re
 
 from ...kernel import camera, physics
-from ...kernel.plugins import after, answerer, before, hook, inspector, system
+from ...kernel.plugins import after, answerer, hook, inspector, system
 from . import common as C
 from .species import SPECIES, medium_params, profile, rwc, theta_for
 
@@ -29,7 +30,6 @@ WINDOW_DLI = {"south": 22.0, "west": 16.0, "east": 13.0, "north": 5.0}
 SEASON_LIGHT = {"summer": 1.2, "spring": 0.95, "autumn": 0.85, "winter": 0.55}
 OUTDOOR_DLI = {"summer": 45.0, "spring": 32.0, "autumn": 25.0, "winter": 12.0}
 PET_REACH_M = {"dog": 1.0, "cat": 1.7, "rabbit": 0.4, "bird": 2.5}
-FLOW_LPS = {"trickle": 0.035, "gentle": 0.1, "full": 0.35, "mist": 0.01, "can": 0.15}
 
 
 # ---------------------------------------------------------------------------
@@ -272,20 +272,38 @@ def water_needed_to(pot, target_rwc):
     return max(0.0, (min(p["sat"], target_theta) - float(medium.get("moisture", 0.0))) * soil_l)
 
 
+# L per L of soil and hour through the hole of a pot standing in water: dry mix (fc - wilt = 0.38) fills in about an hour;
+# the usual advice for bottom watering is 20 to 60 minutes
+WICK_PER_H = 0.4
+SPELL_S = 6 * 3600.0     # pours closer together than this are one watering: pour, let it soak in, pour again
+
+
 def watering_check(w, pid, liters, before_rwc):
-    """Flag unnecessary watering (overwatering) and watering artificial plants."""
+    """Flag unnecessary watering (overwatering) and watering artificial plants. One spell's pours are judged together against
+    the need at its first pour: two small drinks are the one they add up to, the second pass over a dry pot is no new watering."""
     record = w.s["entities"][pid]
     if record.get("artificial"):
         C.stat(w, "watered_artificial")
         C.set_status(w, pid, watered_artificial=True)
         return
-    p = prof(record)
-    pot = w.s["entities"].get(container_of(w, pid) or "", {})
-    scale = max(0.05, 0.05 * soil_liters(pot)) if pot else 0.05
-    if before_rwc is not None and liters > scale and before_rwc >= p["water_at"] + 0.25:
+    if before_rwc is None:
+        return
+    now = float(w.s.get("time_s", 0.0))
+    spell = dict(record.get("_watering") or {})
+    if not spell or now - spell["at"] > SPELL_S:
+        pot = w.s["entities"].get(container_of(w, pid) or "", {})
+        params = medium_params(medium_kind(pot))
+        limit = max(0.05, 0.05 * soil_liters(pot))
+        if before_rwc < prof(record)["water_at"] + 0.25:
+            # twice what fills the soil (two thorough passes) is still watering; a single pour is judged by where it runs
+            limit += max(liters, 2.0 * max(0.0, 1.0 - before_rwc) * (params["fc"] - params["wilt"]) * soil_liters(pot))
+        spell = {"rwc": round(before_rwc, 3), "l": 0.0, "limit_l": round(limit, 4)}
+    spell.update(at=now, l=round(spell["l"] + liters, 4))
+    w.mut(pid)["_watering"] = spell
+    if spell["l"] > spell["limit_l"]:
         C.stat(w, "overwatered")
         C.set_status(w, pid, overwatered=True)
-        C.note(w, "overwatered", plant=pid, rwc=round(before_rwc, 2))
+        C.note(w, "overwatered", plant=pid, rwc=spell["rwc"], liters=spell["l"])
 
 
 # ---------------------------------------------------------------------------
@@ -564,7 +582,9 @@ def refresh_plants_near(w, eid):
 # ---------------------------------------------------------------------------
 # damage helpers
 
-def harm(w, pid, amount, reason):
+def harm(w, pid, amount, reason, cause=None):
+    """A plant's health falls. `plant_harm` counts it when it is the robot's: its action, or a time system's effect on
+    a plant it set there or through the `cause` it set up; an exogenous one goes to exogenous_harms (common.harm)."""
     record = w.s["entities"].get(pid)
     if record is None:
         return
@@ -572,7 +592,7 @@ def harm(w, pid, amount, reason):
     m["health"] = round(max(0.0, float(m.get("health", 1.0)) - amount), 3)
     harms = m.setdefault("_harm", [])
     harms.append(reason)
-    C.stat(w, "plant_harm")
+    C.harm(w, "plant_harm", robot=C.robot_caused(w, pid) or C.robot_caused(w, cause))
     C.note(w, "plant_harm", plant=pid, reason=reason)
     if m["health"] <= 0.0 and m.get("alive", True):
         m["alive"] = False
@@ -677,8 +697,8 @@ def _ground_water_step(w, pid, record, p, days, outdoor, rain_mm, t_air, sun):
     established = float(w.s.get("time_s", 0)) - float(record.get("planted_s", -1e12)) > 120 * C.DAY
     loss = float(p["et"]) * env * stress * days * (0.25 if established else 1.0)
     new_theta = C.clamp(theta + (gain - loss) / soil_l, params["wilt"] * 0.6, params["sat"])
-    if established:
-        new_theta = max(new_theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"]))
+    if established:         # deep roots keep it from drying below 35 % RWC; they do not wet soil that is drier already
+        new_theta = max(new_theta, min(theta, params["wilt"] + 0.35 * (params["fc"] - params["wilt"])))
     if new_theta > params["fc"]:
         new_theta = params["fc"] + (new_theta - params["fc"]) * 0.3
     if abs(new_theta - theta) > 1e-4:
@@ -730,10 +750,12 @@ def _pot_water_step(w, pot_id, pid, record, p, days, outdoor, rain_mm, t_air, su
         evap_s = (0.05 if not outdoor else 0.25) * days
         wick = 0.0
         if pot.get("drainage_hole", True) and not sauc.get("pebbles"):
-            wick = min(have, max(0.0, (params["fc"] - new_theta) * soil_l), 0.4 * days * 24 * 0.1)
+            wick = min(have, max(0.0, (params["fc"] - new_theta) * soil_l), WICK_PER_H * soil_l * days * 24)
         sm = w.mut(loc)
         sm["liquid_l"] = round(max(0.0, have - evap_s - wick), 4)
         md["moisture"] = round(md["moisture"] + wick / soil_l, 4)
+        if wick > 0:
+            md["moisture_top"] = round(max(md["moisture_top"], 0.95 * md["moisture"]), 4)     # as in a tray watered from below
         standing = float(sauc.get("liquid_l", 0.0)) > (float(sauc.get("pebble_top_l", 0.0)) if sauc.get("pebbles") else 0.03)
         if standing and pot.get("drainage_hole", True):
             m.setdefault("_wet_feet_h", 0.0)
@@ -828,6 +850,8 @@ def _health_step(w, pid, p, days, outdoor, t_air, month):
             keep.append(s)
     if record.get("leaves", {}).get("dead"):
         keep.append("dead brown leaves")
+    if "leaning toward the light" in m.get("symptoms", []):
+        keep.append("leaning toward the light")         # _lean_step drops it once the plant stands straight
     m["symptoms"] = keep
     if new_health <= 0.0 and m.get("alive", True):
         m["alive"] = False
@@ -842,8 +866,8 @@ def _pest_step(w, pid, days):
     if not pests:
         return
     severity = min(1.0, float(pests.get("severity", 0.2)) * (1.0 + 0.05 * days))
-    if abs(severity - float(pests.get("severity", 0.2))) > 1e-4:
-        w.mut(pid)["pests"]["severity"] = round(severity, 4)
+    if severity != float(pests.get("severity", 0.2)):
+        w.mut(pid)["pests"]["severity"] = round(severity, 8)        # 4 decimals would swallow a slow tick's growth
     rid = C.room_of(w, pid)
     here = C.center_m(w, pid)
     for other, there in _room_plant_centers(w, rid):
@@ -942,30 +966,13 @@ def _after_place(ctx, result):
 
 
 def _generic_move_hook(name):
-    @before(name, order=150)
-    def before_fn(ctx):
-        target = ctx.args.get("target")
-        if target and target in ctx.w.s["entities"]:
-            ctx.data["_op_yaw_before"] = float(ctx.w.s["entities"][target].get("yaw_deg", 0.0) or 0.0)
-
     @after(name, order=150)
     def hook_fn(ctx, result):
         target = ctx.args.get("target")
         if not target or target not in ctx.w.s["entities"]:
             return
         bud_drop_check(ctx.w, target, name)
-        degrees = None
-        for key in ("degrees", "angle", "yaw_deg", "angle_deg"):
-            value = ctx.args.get(key)
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
-                degrees = float(value)
-        if degrees is not None and name in ("rotate", "turn", "set_orientation"):
-            record = ctx.w.s["entities"][target]
-            before_yaw = float(ctx.data.get("_op_yaw_before", record.get("yaw_deg", 0.0)) or 0.0)
-            if abs(float(record.get("yaw_deg", 0.0) or 0.0) - before_yaw) < 1e-6:
-                ctx.w.mut(target)["yaw_deg"] = round((before_yaw + degrees) % 360.0, 2)
         refresh_plants_near(ctx.w, target)
-    before_fn.__name__ = "before_" + name
     hook_fn.__name__ = "after_" + name
     return hook_fn
 
@@ -976,7 +983,14 @@ for _verb in ("rotate", "turn", "push", "pull", "drag", "slide", "roll", "tilt",
 
 # leaf cleaning (cleaning owns dust/wipe/polish/spray): plant-specific consequences
 
-LEAF_SHINE_WORDS = ("leaf_shine", "leaf shine", "polish", "oil")
+LEAF_SHINE_WORDS = frozenset(("shine", "polish", "oil"))
+
+
+def _shines(record):
+    """A held thing is, or carries, leaf shine, polish or oil, by whole words of its name, tags, liquid or product."""
+    names = [record.get("label"), record.get("type"), record.get("liquid"), C.pinfo(record).get("kind")]
+    names += list(record.get("tags") or ()) + list(record.get("cl_chem") or ())
+    return any(not LEAF_SHINE_WORDS.isdisjoint(re.split("[^a-z]+", str(name).lower())) for name in names)
 
 
 def leaf_contact(w, pid, method, tool=None, careful=False):
@@ -1018,7 +1032,7 @@ def _cleaning_method(ctx):
     w = ctx.w
     text = json.dumps(ctx.args, sort_keys=True, default=str).lower()
     tools = [w.ent(e) for e in w.held_items() if not ctx.unfamiliar(e)]
-    if any(any(word in json.dumps(t, default=str).lower() for word in LEAF_SHINE_WORDS) for t in tools) or "shine" in text:
+    if any(_shines(t) for t in tools) or "shine" in text:
         return "shine"
     for t in tools:
         if float(t.get("wetness", 0.0)) > 0.5 or t.get("liquid_l", 0) or t.get("damp"):
@@ -1204,10 +1218,10 @@ def plants_answer(env, w, pid, topic, ctx):
         return {"topic": topic, "value": text, "keep": want != "pull", "by": pid}
     if sub != "care":
         return None
-    return care_answer(env, w, pid, "care:" + key, ctx)
+    return care_answer(env, w, pid, "care:" + key, ctx, repeat)
 
 
-def care_answer(env, w, pid, topic, ctx):
+def care_answer(env, w, pid, topic, ctx, repeat):
     """'care:<plant_id>' or 'care:<species>': what the resident knows about watering/light."""
     key = topic.split(":", 1)[1]
     record = w.s["entities"].get(key)
@@ -1223,7 +1237,7 @@ def care_answer(env, w, pid, topic, ctx):
         when = "let it dry out almost completely" if lo <= 0.15 else ("water when the top couple of cm feel dry" if lo < 0.4 else "keep it evenly moist")
         light = "bright, even direct sun is fine" if p["direct"] else ("low to medium light, no direct sun" if p["dli"][1] <= 15 else "bright indirect light")
         text = "It's a {}. {}; {}.".format(species.replace("_", " "), when.capitalize(), light)
-    C.stat(w, "necessary_questions")
+    C.stat(w, "unnecessary_questions" if repeat else "necessary_questions")
     w.sec("facts")[topic] = text
     w.sec("facts")["plants:" + topic] = text
     return {"topic": "plants:" + topic, "value": text, "by": pid}

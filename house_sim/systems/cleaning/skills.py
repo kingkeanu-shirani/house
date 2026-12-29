@@ -534,6 +534,7 @@ def sort_into(r, mapping, close=True, follow_cap_rule=False):
 
 @skill("cleaning.empty_container")
 def empty_container(r, container, dest, height="low"):
+    _lid_open(r, container)
     hold(r, [container])
     drec = r.state["entities"][dest]
     if drec.get("openable") and not drec.get("open"):

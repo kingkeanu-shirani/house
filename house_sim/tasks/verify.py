@@ -45,6 +45,8 @@ fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that
 nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
 classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
 "goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
+A plan that reaches the goal is carried out again and judged as an agent's episode is (judged_wrong_plan): it fails
+when it acted or reported without what decided it (tasks/evidence.py), so a blind plan with a lucky end is caught here.
 run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
 inspects them).
 
@@ -243,7 +245,7 @@ def wrong_plan_record(env, item, bindings):
                                   "never performs its mistake, so it is not evidence; fix the plan".format(
                                       record["attempted"], len(runner.refusals)))
     try:
-        outcome = env.evaluate()
+        outcome = env.finish()              # as an episode of the harness ends (eval/run.py episode_end)
     except Exception as exc:                # noqa: BLE001  (recorded: the plan cannot be shown to fail)
         record["fails"] = False
         record["evaluate_error"] = "{}: {}".format(type(exc).__name__, exc)
@@ -260,6 +262,27 @@ def wrong_plan_record(env, item, bindings):
     return record
 
 
+def judged_wrong_plan(spec, seed, env, item, bindings, camera=None, gen=None):
+    """wrong_plan_record of a legacy spec's plan. One that reaches the goal is carried out once more as an agent's
+    episode, judged by the harness itself (eval/run.py episode_end: realistic perception, tasks/evidence.py): it fails
+    for the reports and acts it had not perceived the evidence for, as the agent would."""
+    record = wrong_plan_record(env, item, bindings)
+    if record["fails"] or not record["ran"] or record.get("evaluate_error"):
+        return record
+    from ..eval import run as harness
+    if gen is not None:
+        spec = dict(spec, house=dict(spec.get("house") or {}, gen=gen))
+    config, task, oracle = harness.episode_build(spec, seed, camera, "realistic")
+    env = make_env(config, task, seed, perception="realistic", camera=camera)
+    harness.episode_start(env, spec, config, task, seed, "realistic", env.camera_mode)
+    _, _, exc = run_wrong_plan(env, item.get("plan"), oracle["bindings"])
+    result = harness.episode_end(env, spec, task, "realistic", seed) if exc is None else {}
+    labels = [f for f in result.get("failures") or () if f.startswith("perceive:")]
+    if labels:
+        record.update(fails=True, why=labels[:5], labels=labels[:WRONG_LABELS_MAX], reasons=failure_reasons(result))
+    return record
+
+
 def _early_exit(env, task):
     """Schema-3 idle checks stop once success is impossible (TIER1_SWEEP 6.7)."""
     schema = task.get("schema", 2)
@@ -272,6 +295,7 @@ MAX_WAIT_S = 604800         # the wait action's own limit (a week)
 def _wait_out(env, task, seconds, max_steps=30):
     """Wait `seconds` in at most max_steps waits: hour-long ones as before, longer ones when the budget is over
     max_steps hours (a multi-day budget is waited out to its end, not cut at 30 h)."""
+    env.judge_steps = False                 # the callers ask for the verdict themselves
     remaining, steps = float(seconds), 0
     size = min(MAX_WAIT_S, max(3600, int(math.ceil(float(seconds) / max_steps))))
     while remaining > 0 and steps < max_steps:
@@ -302,6 +326,17 @@ def idle(env, task):
         return env.evaluate()
     _wait_out(env, task, float(task.get("time_budget_s", 7200)))
     return env.evaluate()
+
+
+def idle_meets_goal(env, task):
+    """Whether a robot that only waits, and declares done at its best moment, meets the goal at a sample of
+    idle_rollout (the start is one). A sample the settle undoes counts too: what the house undoes by itself is not held
+    against a robot. A multi-phase task takes no step after its last phase: it is waited out and declared done as idle
+    does."""
+    if task.get("phases"):
+        return idle(env, task)["success"]
+    _, facts = idle_rollout(env, task)
+    return bool(facts["passes_at"] or facts["unconfirmed"])
 
 
 def temporal_lint(env, task):
@@ -393,7 +428,8 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
             runner = run_plan(ref, oracle["reference"], oracle["bindings"], strict=True)
             if runner.privileged_waits:
                 trial["privileged_waits"] = runner.privileged_waits
-            result = ref.evaluate()
+            trial["reference_state_hash"] = digest(ref.world.s)     # at done: finish goes on from here
+            result = ref.finish()
             trial["reference_passes"] = result["success"]
             trial["reference_steps"] = result["steps"]
             trial["reference_time_s"] = result["time_s"]
@@ -403,7 +439,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
         except PlanError as exc:
             trial["reference_passes"] = False
             trial["reference_error"] = str(exc)
-        trial["reference_state_hash"] = digest(ref.world.s)
+            trial["reference_state_hash"] = digest(ref.world.s)
         schema = task.get("schema", 2)
         if isinstance(schema, int) and schema >= 3:
             lint = dialogue_lint(ref, task, oracle)
@@ -421,7 +457,7 @@ def run_trial(spec, seed, perception=None, camera=None, gen=None, capture=None, 
             bad = make_env(config, task, seed, perception=mode, camera=camera)
             if capture is not None:
                 capture["wrong"].append(bad)
-            wrongs.append(wrong_plan_record(bad, item, oracle["bindings"]))
+            wrongs.append(judged_wrong_plan(spec, seed, bad, item, oracle["bindings"], camera, gen))
         trial["wrong"] = wrongs
         trial["wrong_fails"] = bool(wrongs) and all(w["fails"] for w in wrongs)
         trial["wrong_ran"] = bool(wrongs) and all(w.get("ran") for w in wrongs)
@@ -539,11 +575,11 @@ def _observed_fields(env):
 
 def report_perceivability_gaps(env, task):
     """Realistic specs, typed reports (TIER1_SWEEP 5.5; kernel/reports.py perceivability_gaps): every finding, status
-    or measurement record that a report / report_set success predicate scores (report_set: its correct records) must
-    rest on evidence the reference run perceived -- a field of the subject an observation showed or realism knows at
-    its tier, the same field near it, or a notice of the listed kind (state["notices"]: perceived notices only).
+    or measurement record that a report, report_set or told success predicate scores (report_set: its correct records)
+    must rest on evidence the reference run perceived -- a field of the subject an observation showed or realism knows
+    at its tier, the same field near it, or a notice of the listed kind (state["notices"]: perceived notices only).
     Reports a predicate forbids (under "not") are not evidence of anything and are skipped."""
-    from ..kernel import reports
+    from ..kernel import goal_forms, reports
     from ..kernel.evaluation import evaluation_view
     from ..kernel.predicates import report_bounds
     view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
@@ -555,6 +591,8 @@ def report_perceivability_gaps(env, task):
         for key in ("all", "any"):
             for sub in rule.get(key) or []:
                 collect(sub)
+        if isinstance(rule.get("told"), dict):
+            scored.extend(rec for how, rec in goal_forms.telling(view, rule["told"]) if how == "report")
         for key in ("report", "report_set"):
             if isinstance(rule.get(key), dict):
                 spec = report_bounds(view, rule[key])
@@ -618,7 +656,57 @@ def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
                                 else run_trial(spec, seed, perception, camera))
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
     record["fidelity"] = spec.get("fidelity", "S")
+    tight = tight_budgets(spec, record["trials"])
+    if tight:
+        record["budget_warnings"] = tight
     return record
+
+
+def tight_budgets(spec, trials):
+    """The variants of a legacy spec whose budget leaves no search: the reference, which knows where everything is,
+    already takes more than its share of it (budget_check, budget.json "reference_share"). Lines for the author; the
+    formula itself, an upper limit, binds schema-4 specs only."""
+    runs = [{"seed": t["seed"], "variant": t.get("variant"), "reference": {
+        "passes": True, "steps": t["reference_steps"], "time_s": t["reference_time_s"]}}
+            for t in trials if t.get("reference_passes")]
+    out = []
+    for v, row in sorted(budget_check(spec, {"trials": runs})["variants"].items()):
+        if row["share_ok"] or " phase " in v:
+            continue
+        used = [r["reference"] for r in runs if str(r["variant"]) == v]
+        out.append("{}the reference takes {} of {} steps and {:.0f} of {:.0f} s: no room to look for anything".format(
+            "" if v == "None" else "variant {}: ".format(v), max(r["steps"] for r in used), row["authored"]["steps"],
+            max(r["time_s"] for r in used), row["authored"]["time_s"]))
+    return out
+
+
+def unearned(spec, seeds):
+    """What passes on these seeds and must not: idle and each wrong plan of a legacy spec, run as run_trial runs them
+    (the spec's own perception and camera) but without the reference. {"catalog_id", "passes": [{"seed", "plan"}],
+    "not_run": [{"seed", "plan", "error"}], "not_built": [{"seed", "error"}], "errors": [{"seed", "error"}]}: a scene
+    that cannot be built on a seed, or a plan that fails there without making its mistake (record["ran"]), shows
+    nothing about the spec; anything else that raises left the seed unchecked."""
+    out = {"catalog_id": spec.get("catalog_id"), "passes": [], "not_run": [], "not_built": [], "errors": []}
+    for seed in seeds:
+        try:
+            config, task, oracle = build(spec, seed)
+        except SpecError as exc:
+            out["not_built"].append({"seed": seed, "error": str(exc)[:200]})
+            continue
+        mode = task.get("perception") or "oracle"
+        try:
+            if idle_meets_goal(make_env(config, task, seed, perception=mode), task):
+                out["passes"].append({"seed": seed, "plan": "idle"})
+            for item in oracle["wrong"]:
+                record = judged_wrong_plan(spec, seed, make_env(config, task, seed, perception=mode), item,
+                                           oracle["bindings"])
+                if not record["fails"]:
+                    out["passes"].append({"seed": seed, "plan": record["name"]})
+                elif not record["ran"]:
+                    out["not_run"].append({"seed": seed, "plan": record["name"], "error": short_error(record)})
+        except Exception as exc:            # noqa: BLE001  (reported: one seed's defect hides no other seed)
+            out["errors"].append({"seed": seed, "error": "{}: {}".format(type(exc).__name__, exc)[:200]})
+    return out
 
 
 def spec_hash(spec):
@@ -1218,10 +1306,11 @@ def _confirm_sample(env):
 def idle_rollout(env, task, horizon_s=None):
     """The schema-4 idle run (8.7, 6.2): the robot does nothing for the whole budget plus settle plus look-ahead
     (no early exit). The idle counterfactual's projections (kernel/counterfactual.py project) are taken at the start,
-    every counterfactual.interval_for(budget) and at the end; success is evaluated at every k x max(60 s, budget / 48)
-    within the budget (a multi-phase task declares each phase done at its budget's end, as the legacy idle does), and
-    a sample that succeeds is confirmed with a settle from a savepoint. Returns (Projections, {"fails", "samples",
-    "projections", "passes_at", "unconfirmed"})."""
+    every counterfactual.interval_for(budget) and at the end; success is evaluated at the start (done declared at once)
+    and at every k x max(60 s, budget / 48) within the budget (a multi-phase task declares each phase done at its
+    budget's end, as the legacy idle does), and a sample that succeeds is confirmed with a settle from a savepoint.
+    The step budget is lifted: the waits between samples are the harness's, and a robot waits as long in one step.
+    Returns (Projections, {"fails", "samples", "projections", "passes_at", "unconfirmed"})."""
     from ..kernel import counterfactual
     block = task.get("hardening") or {}
     budget = float(task.get("time_budget_s", 7200))
@@ -1236,6 +1325,9 @@ def idle_rollout(env, task, horizon_s=None):
     projections = counterfactual.Projections(meta={"start_s": start, "horizon_s": horizon, "interval_s": interval})
     projections.add(counterfactual.project(env.world.s))
     env.idle = projections                  # the ledger of a sample compares with what is known so far
+    env.judge_steps = False                 # judged at its samples only
+    if env._task:
+        env._task["step_budget"] = 10 ** 9
     phases = task.get("phases") or []
     phase_ends = []
     if phases:
@@ -1247,6 +1339,11 @@ def idle_rollout(env, task, horizon_s=None):
             phase_ends.append(t)
     next_proj, next_sample = start + interval, start + sample_every
     samples, passes, unconfirmed = 0, [], []
+
+    def sample(t):
+        if env.evaluate().get("success"):
+            (passes if _confirm_sample(env) else unconfirmed).append(round(t, 3))
+    sample(0.0)
     while True:
         now = float(env.world.s.get("time_s", 0.0) or 0.0)
         if now >= end - 1e-9:
@@ -1273,16 +1370,13 @@ def idle_rollout(env, task, horizon_s=None):
                 next_proj += interval
         if next_sample <= start + budget + 1e-9 and now >= next_sample - 1e-9:
             samples += 1
-            if env.evaluate().get("success"):
-                if _confirm_sample(env):
-                    passes.append(round(now - start, 3))
-                else:
-                    unconfirmed.append(round(now - start, 3))
+            sample(now - start)
             while next_sample <= now + 1e-9:
                 next_sample += sample_every
     if projections.times[-1] < float(env.world.s.get("time_s", 0.0) or 0.0) - 1e-9:
         projections.add(counterfactual.project(env.world.s))
     env.idle = projections
+    projections.meta["passes_at"] = passes[:10]     # kept with a cached rollout: eval/run.py episode_vacuous
     return projections, {"fails": not passes, "samples": samples, "projections": len(projections),
                          "passes_at": passes[:10], "unconfirmed": unconfirmed[:10], "horizon_s": horizon,
                          "digest": projections.digest()}

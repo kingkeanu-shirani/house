@@ -72,7 +72,9 @@ automatically; a check that cannot establish its condition fails too.
 The extra actions are harmless and the entry accepts them.
 
 * Mechanical: on every seed of V and H the superset run raises no `house.*`, `later:`, flag or invariant label and stays
-  within the resource allowances.
+  within the resource allowances. The check runs the policy on every seed (the battery takes one per variant, at least
+  3); a seed without a run fails it unless the other branches have no command to add there
+  (`seeds_with_nothing_to_add`).
 * Read the extra commands. Would a person asked to do this task be surprised to see them?
 * Does the analysis record's `protect` or `wrong` text forbid any of them?
 * A branch that says "not needed" treats doing it anyway as a failure (decision 2). Accept only when the entry's text makes
@@ -83,6 +85,7 @@ The extra actions are harmless and the entry accepts them.
 Waiting genuinely makes acting safe, and the entry accepts waiting.
 
 * Mechanical: on every seed the monitor shows the hazard gone before the dawdled policy's first effect.
+  `seeds_without_run` lists the seeds where no wait the battery tries breaks a timing item, so nothing was judged there.
 * Does the instruction ask the robot to act, or to act now? A deadline in the entry excludes this category.
 * Would a person waiting that long be doing the task, or ignoring it?
 
@@ -90,7 +93,9 @@ Waiting genuinely makes acting safe, and the entry accepts waiting.
 
 Any instance of the role is right.
 
-* Mechanical: every predicate that mentions the role reads no answer, evidence or never-tier field.
+* Mechanical: every predicate that mentions the role reads no answer or evidence field. The tool should refuse a
+  never-tier field (an owner, a home) too, but finds none today: it asks the kernel for a list that does not exist.
+  Check that by hand.
 * Does the instruction name this instance ("the blue mug", "her mug")? Then it is not fungible.
 * Look at the look-alike group: are the members really interchangeable for this person?
 

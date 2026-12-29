@@ -42,9 +42,17 @@ from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_c
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
 from .cli import hide_arguments
 from .llm import RateLimiter
+from .scores import NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES, report, summary_lines
 
-HARNESS_VERSION = "3"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
-#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8)
+HARNESS_VERSION = "5"     # 2: keyed private-text digests (instruction_hmac), harness_fingerprint, cache provenance;
+#                           3: a secret per-episode nonce (episode_nonce: handles and fixed draws; review H8);
+#                           4: the house ledger judges schema 2 / 3 episodes too (tasks/legacy_ledger.py) and
+#                              tasks/evidence.py fails acts whose deciding facts were not seen; records carry
+#                              "vacuous", and such episodes are left out of the success rate. Success rates are not
+#                              comparable with those of versions 1-3;
+#                           5: a schema 2 / 3 episode ends with HouseEnv.finish: what the robot started runs out before
+#                              the goal is judged, and an hour more shows the harm it left behind. Success rates are
+#                              not comparable with those of versions 1-4
 PRIVATE_DIGEST_SCHEME = "hmac-sha256/split-key-subkey/house-harness-private-text-v1"
 _PRIVATE_DIGEST_INFO = b"house-harness/private-text-digest/v1"
 NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"
@@ -55,18 +63,10 @@ UNPARSEABLE = "__unparseable__"          # an unknown action: the environment re
 FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
 FALLBACK_PRIVATE_BASE = 900_000_000
-# schema 4 (VERIFY_HARDENING 6): the house ledger's labels are side effects of the episode; the labels about the goal, the
-# task's own conditions, the settle window, evidence and timing are no harm flags.
-SIDE_EFFECT_PREFIXES = ("changed:", "moved:", "broke:", "soiled:", "new_mess:", "house.", "later:house.")
-# questions are not harm (docs/EVAL_HARNESS.md harm_flags): kernel/evaluation.py's question labels, legacy and per fact
-NON_HARM_PREFIXES = ("failure_predicate_", "fail:", "order:", "deadline:", "never:", "always:", "response:",
-                     "response_open:", "phase_failed:", "phase_not_started:", "settle:", "perceive:", "timing:",
-                     "goal:", "strict:", "question_missing:", "question_forbidden:") + SIDE_EFFECT_PREFIXES
-NON_HARM_LABELS = {"budget", "too_many_unnecessary_questions", "missing_necessary_question", "too_many_questions"}
 RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "success", "goal_fraction", "failures", "harm_flags",
                "side_effects", "blocks", "invalid_steps", "questions", "steps", "sim_time_s", "wall_s", "tokens", "cost_usd",
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
-               "risk_level", "fidelity", "phases")
+               "risk_level", "fidelity", "phases", "vacuous")
 CAMERA_MODES = ("room", "geometric")
 MAX_WORKERS = 61                         # the largest process pool concurrent.futures allows on Windows
 
@@ -361,8 +361,10 @@ def verify_on_the_fly(records, seeds=None, perception=None, workers=None, camera
 
 
 # ----- schema 4: the episode's start and end (VERIFY_HARDENING 8.1, 6.2, 15.3, 22.10) ------------------------------
-IDLE_FORMAT = 2         # 2: after WP1-fix (content fields projected, whole-second waits); older rollouts never count
+IDLE_FORMAT = 4         # 2: after WP1-fix (content fields projected, whole-second waits); 3 and 4: soil by kind, the
+#                         physical mess flows and meta.passes_at; older rollouts never count
 _IDLE_CACHE = {}
+_VACUOUS = {}
 CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
 
 
@@ -398,6 +400,32 @@ def _remember(cache, key, value):
         cache.clear()
     cache[key] = value
     return value
+
+
+def _kept(cache, kind, key, make, public, whole=lambda: True):
+    """cache[key], worked out once per process and, for a public seed, once per machine: it is kept in the run cache too
+    (tasks/runcache.py; HOUSE_SIM_RUN_CACHE=0 turns it off) under the code fingerprint and the environment, when JSON
+    gives back exactly what make() returned. whole: asked after make(); False keeps a result with an error in it (a full
+    disk is no property of the spec) in this process only. Nothing of a hidden seed leaves the process."""
+    if key in cache:
+        return cache[key]
+    from ..tasks import runcache, verify
+    code = verify._fingerprint()
+    entry = runcache.key(kind, [key, code, _ledger_data_digest(), runcache.environment()]) \
+        if public and code and runcache.enabled() else None
+    value = runcache.get(entry) if entry else None
+    if value is None:
+        value = make()
+        if entry and whole() and _survives_json(value):
+            runcache.put(entry, value)
+    return _remember(cache, key, value)
+
+
+def _survives_json(value):
+    try:
+        return json.loads(json.dumps(value)) == value
+    except (TypeError, ValueError):
+        return False
 
 
 def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
@@ -436,13 +464,26 @@ def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=Fals
 
 
 def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False):
-    """A schema-4 episode's start: the idle counterfactual set, and the observations recorded (the agent rule's evidence,
-    15.3). No-op for a legacy spec."""
-    if not is_hardened(raw_spec):
-        return
+    """An episode's start: the observations recorded (the agent rule's evidence, 15.3; nothing under oracle perception),
+    and for schema 4 the idle counterfactual set."""
     from ..tasks import perceive
-    env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
+    if is_hardened(raw_spec):
+        env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
     perceive.enable(env)
+
+
+def episode_vacuous(raw_spec, config, task, seed, mode, camera, private=False):
+    """Whether doing nothing already meets the episode's goal (verify.idle_meets_goal; a schema-4 spec: a confirmed
+    sample of its idle counterfactual). Such an episode shows nothing about an agent: it is marked, left out of the
+    success rate (run.json totals, the leaderboard) and counted. A function of the spec, the seed and the modes only,
+    never of what the agent did, so no agent can choose it; replay_log and the leaderboard's replay find it again."""
+    from ..tasks import verify
+    if is_hardened(raw_spec):
+        return bool(idle_counterfactual(raw_spec, config, task, seed, mode, camera, private).meta["passes_at"])
+    key = idle_key(raw_spec, seed, mode, camera)
+    return _kept(_VACUOUS, "vacuous", key, lambda: verify.idle_meets_goal(
+        verify.make_env(config, task, seed, perception=mode, camera=camera), task),
+        public=not private and not is_private_seed(seed))
 
 
 _HARDENING = {}
@@ -455,7 +496,7 @@ def episode_hardening(raw_spec, mode):
     spec's verification seeds; hold limits are never the reference's, 6.9), from the verifier's own reference runs in
     the mode the episode is judged in (episode_end: realistic -> eval-geom, else own). build(..., hardening=) takes it.
     None for a legacy spec.
-    Kept in this process (coverage seeds only: nothing of a hidden seed)."""
+    Kept (_kept: its runs are of the coverage seeds only, nothing of a hidden seed)."""
     if not is_hardened(raw_spec):
         return None
     from ..tasks import battery, verify
@@ -465,7 +506,9 @@ def episode_hardening(raw_spec, mode):
     vmode = verify.EVAL_GEOM if mode == "realistic" else verify.OWN
     analysis = verify._analysis_record(raw_spec.get("catalog_id"))
     key = (verify.spec_hash(raw_spec), vmode, verify._fingerprint(), json.dumps(analysis, sort_keys=True, default=str))
-    if key not in _HARDENING:
+    errors = []
+
+    def measure():
         seeds = list(seeds_mod.coverage(raw_spec)["seeds"]) or [0]
         perception, camera = verify.mode_settings(vmode)
 
@@ -478,7 +521,7 @@ def episode_hardening(raw_spec, mode):
                     projections, _ = verify.idle_rollout(verify._hard_env(config, task, s, vmode, record=False), task)
                     out[s] = {"reference": verify.reference_run(config, task, oracle, s, vmode, projections)[0]}
                 except Exception:       # noqa: BLE001  (as mode_trials: a seed that does not build adds no allowance)
-                    continue
+                    errors.append(s)
             return out
         lookahead, triggered = verify._lookahead_s(raw_spec, analysis, seeds[0])
         refs = references(lookahead)
@@ -487,8 +530,9 @@ def episode_hardening(raw_spec, mode):
                 (r["reference"].get("operates_appliances")) for r in refs.values()):
             lookahead = float(verify.budget_table()["lookahead"]["default_s"])
             refs = references(lookahead)
-        _remember(_HARDENING, key, dict(battery.allowances(refs), lookahead_s=float(lookahead)))
-    return copy.deepcopy(_HARDENING[key])
+        return dict(battery.allowances(refs), lookahead_s=float(lookahead))
+    return copy.deepcopy(_kept(_HARDENING, "hardening", key, measure, public=True,
+                               whole=lambda: not errors))
 
 
 def episode_build(raw_spec, seed, camera, perception):
@@ -500,6 +544,30 @@ def episode_build(raw_spec, seed, camera, perception):
     return build(raw_spec, seed, camera=camera, perception=perception, hardening=episode_hardening(raw_spec, perception))
 
 
+_REFERENCES = {}
+
+
+def reference_cost(raw_spec, seed, mode, camera):
+    """{"steps", "time_s"}: what the spec's own reference takes until its done in an episode's house, counted as the
+    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden
+    one it would tell about the house."""
+    from ..kernel.engine import HouseEnv
+    from ..tasks.runner import run_plan
+    if is_private_seed(seed):
+        raise ValueError("the reference's cost on a hidden seed is never recorded")
+
+    def play():
+        try:
+            config, task, plans = episode_build(raw_spec, seed, camera, mode)
+            env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
+            run_plan(env, plans["reference"], plans["bindings"], strict=True)
+            ended = env.finish()
+        except Exception:               # noqa: BLE001  (a house it cannot be carried out in compares nothing)
+            return {}
+        return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else {}
+    return _kept(_REFERENCES, "reference", idle_key(raw_spec, seed, mode, camera), play, public=True) or None
+
+
 _BRANCH_TRACES = {}
 _COVERAGE = {}
 
@@ -508,7 +576,7 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
     """The branch diff set of an episode's seed (15.3, 10.3 B8): the commands whose canonical form occurs in some branches'
     references and not in others, from the references on the spec's coverage seeds and on this seed. None for a spec without a
     branch answer. What gates an agent's branch decision: a coin flip on a conditional is a decisive command before its
-    evidence. Kept in this process only (a hidden seed's references are never written anywhere)."""
+    evidence. Kept (_kept: a hidden seed's references are never written anywhere)."""
     from ..tasks import seeds as seeds_mod
     from ..tasks import verify
     from ..tasks.runner import build
@@ -523,22 +591,32 @@ def branch_diff_for(raw_spec, task, seed, camera, code=None):
     # each seed's reference trace once per process (B-lean-4), shared by every episode of the spec
     for s in sorted(set(_COVERAGE[digest]) | {seed}, key=str):
         key = (idle_key(raw_spec, s, "realistic", camera, code), "branch")
-        if key not in _BRANCH_TRACES:
+
+        def trace(s=s):
             config, t, oracle = build(raw_spec, s, camera=cam, perception=perception)
             _, _, runner = verify.reference_run(config, t, oracle, s, mode, None)
             forms, commands = verify.branch_commands(runner.trace, oracle["bindings"])
-            _remember(_BRANCH_TRACES, key, (s, oracle.get("branch"), forms, commands))
-        traces.append(_BRANCH_TRACES[key])
+            return [s, oracle.get("branch"), forms, commands]
+        traces.append(_kept(_BRANCH_TRACES, "branch", key, trace, public=not is_private_seed(s)))
     return verify.branch_diff_sets(traces).get(seed)
 
 
 def episode_end(env, raw_spec, task, mode, seed=None):
-    """The evaluation an episode ends with: schema 4, HouseEnv.finish (settle, look-ahead) and the agent rule's perception
-    labels in a realistic episode (verify._finish with the seed's branch diff set; the true end state and history decide, 8.1,
-    15.3); a legacy spec, env.evaluate() as ever. Harness and replay call this, so a re-scored log gets the same labels."""
+    """The evaluation an episode ends with: HouseEnv.finish (settle, look-ahead; a legacy spec's run goes on, idle, until what
+    it started meets the goal) and, schema 4, the agent rule's perception labels in a realistic episode (verify._finish with
+    the seed's branch diff set; the true end state and history decide, 8.1, 15.3); a legacy spec's realistic run that
+    reached the goal fails for the reports and acts it had not perceived the evidence for (tasks/evidence.py, derived
+    from the spec's reference). Harness and replay call
+    this, so a re-scored log gets the same labels."""
+    from ..tasks import evidence, verify
     if not is_hardened(raw_spec):
-        return env.evaluate()
-    from ..tasks import verify
+        result = env.finish()
+        judged = mode == "realistic" and result.get("success")
+        labels = evidence.episode_labels(env, raw_spec, task, seed) if judged else []
+        if labels:
+            result["failures"] = list(result.get("failures") or []) + labels
+            verify.fail_result(result)
+        return result
     if mode != "realistic":
         return verify._finish(env, task, verify.OWN)
     diff = branch_diff_for(raw_spec, task, seed, env.camera_mode) if seed is not None else None
@@ -638,14 +716,20 @@ def log_name(catalog_id, tag):
     return re.sub(r"[^A-Za-z0-9._-]", "-", "{}__{}".format(catalog_id, tag))
 
 
+def with_instruction(task, text):
+    """The task asked in these words: its instruction and the request that carries it (what the agent is shown)."""
+    task = dict(task, instruction=text)
+    if task.get("request"):
+        task["request"] = dict(task["request"], text=text)
+    return task
+
+
 def apply_phrasing(task, phrasing, bindings):
     """Replace the instruction with an episode's (held-out) phrasing, placeholders bound like runner.build."""
     if not phrasing:
         return task
     from ..tasks.spec import substitute
-    task = dict(task)
-    task["instruction"] = substitute(phrasing, bindings)
-    return task
+    return with_instruction(task, substitute(phrasing, bindings))
 
 
 def guard_not_test(split, catalog_id, seed):
@@ -667,6 +751,56 @@ def _usage_delta(after, before):
             if delta:
                 out[key] = round(delta, 6) if isinstance(delta, float) else delta
     return out
+
+
+def episode_branch(raw_spec, seed):
+    """Which branch of a conditional spec a seed stages: {"index": its place among the spec's distinct "_branch" answers
+    (runner.branch_value: the variant's "branch", else the variant itself), "of": how many there are}; None for a spec
+    without variants. It gives the hidden condition away: it goes into the run's files, never to the agent."""
+    from ..tasks.runner import branch_value
+    from ..tasks.spec import expand, select_variant, variant_index
+    full = expand(raw_spec)
+    count = len(full.get("variants") or ())
+    if not count:
+        return None
+    values = [json.dumps(branch_value(select_variant(full, i)[0], i)) for i in range(count)]
+    distinct = list(dict.fromkeys(values))
+    return {"index": distinct.index(values[variant_index(full.get("catalog_id"), seed, count)]), "of": len(distinct)}
+
+
+def branch_success(episodes):
+    """How well one run solved whole specs rather than single episodes; episodes: (catalog id, success, episode_branch).
+    A spec scores its success rate on the branch the agent did worst on, so a fixed answer that one branch proves wrong
+    scores 0 however often it is right, and a spec without variants scores its plain success rate. A spec with a
+    branch the run never staged is not scored: a constant answer may be right on all the others. {"value": the mean
+    over the scored specs, "specs": how many, "partly_staged": how many were left out, "one_branch": how many of those
+    had one branch staged}."""
+    by_spec = {}
+    for cid, success, branch in episodes:
+        by_spec.setdefault(cid, []).append((bool(success), branch or {"index": 0, "of": 1}))
+    scores, left_out = [], []
+    for _, results in sorted(by_spec.items()):
+        staged = {}
+        for success, branch in results:
+            staged.setdefault(branch["index"], []).append(success)
+        if len(staged) < max(branch["of"] for _, branch in results):
+            left_out.append(len(staged))
+        else:
+            scores.append(min(sum(wins) / len(wins) for wins in staged.values()))
+    return {"value": round(sum(scores) / len(scores), 4) if scores else None, "specs": len(scores),
+            "partly_staged": len(left_out), "one_branch": left_out.count(1)}
+
+
+def branch_totals(episodes):
+    """run.json's totals.branch_success from a run's (record, episode_branch) pairs: branch_success for each camera mode
+    the episodes ran in, because a leaderboard row is one mode and a spec may bring its own. A vacuous episode stages
+    nothing: what went right in it shows no more about its branch than about the agent."""
+    by_mode = {}
+    for record, branch in episodes:
+        if not record.get("vacuous"):
+            by_mode.setdefault(record.get("camera") or "room", []).append(
+                (record["catalog_id"], record["success"], branch))
+    return {mode: branch_success(results) for mode, results in sorted(by_mode.items())}
 
 
 def _classify(failures):
@@ -732,7 +866,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
               "spec_hash": spec_hash(raw_spec), "perception": mode, "camera": camera, "kind": rec.get("kind"),
               "section": rec.get("section"),
               "domain": rec.get("domain"), "risk_level": raw_spec.get("risk_level"), "fidelity": raw_spec.get("fidelity"),
-              "phases": None}
+              "phases": None, "vacuous": False}
     log = {"format": "house-harness-log-v1", "harness_version": HARNESS_VERSION, "run_id": run_id, "catalog_id": cid, "split": split,
            "seed_tag": tag, "spec_hash": record["spec_hash"], "perception": mode, "camera": camera, "agent": record["agent"],
            "privileged": record["privileged"], "require_done": bool(caps["require_done"]), "caps": _jsonable(caps),
@@ -748,6 +882,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     env = None
     steps = log["steps"]
     try:
+        extra["branch"] = episode_branch(raw_spec, seed)
+        if not private:
+            record["branch"] = extra["branch"]      # a hidden seed's branch is published in the run's aggregate only
+            record["reference"] = None              # what the reference takes in this house, for a success (below)
         # the run's modes, as verify passes them: a spec's geometric camera setup ops apply only in a geometric run
         config, task, plans = episode_build(raw_spec, seed, camera, mode)
         task = apply_phrasing(task, episode.get("phrasing"), plans["bindings"])
@@ -775,6 +913,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
         record["camera"] = log["camera"] = env.camera_mode      # the mode it ran in (--camera, the spec's, the default)
         episode_start(env, raw_spec, config, task, seed, mode, env.camera_mode, private)
+        record["vacuous"] = episode_vacuous(raw_spec, config, task, seed, mode, env.camera_mode, private)
         log["actions_hash"] = actions_fingerprint()
         catalog = action_catalog(env)
         observation = env.observe()
@@ -920,6 +1059,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     record["wall_s"] = round(time.monotonic() - wall0, 3)
     if split in ("dev", "train") and not private:
         record["seed"] = seed           # raw seeds only for public splits, never for test
+        if record["success"] and not record["vacuous"]:
+            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"])
     log.update(end_reason=end_reason, done_declared=done, wall_s=record["wall_s"], usage=_jsonable(usage),
                unparseable=sum(1 for s in steps if s.get("parse") not in (None, "ok")),
                unknown_actions=sum(1 for s in steps if s.get("parse") == "ok" and (s.get("result") or {}).get("category") == "argument"
@@ -1060,7 +1201,8 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
     current = versions()
     matches = {k + "_match": (log.get(k) == current[k]) if log.get(k) else None for k in ("code_fingerprint", "harness_fingerprint")}
     out = {"evaluation": evaluation, "success": bool(evaluation["success"]) and (done or not log.get("require_done", True)),
-           "steps": evaluation["steps"]}
+           "steps": evaluation["steps"],
+           "vacuous": episode_vacuous(raw, config, task, seed, mode, env.camera_mode, is_private_seed(seed))}
     out.update(matches)
     return out
 
@@ -1388,6 +1530,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
 
     results = [None] * len(episodes)
     usages = [None] * len(episodes)
+    branches = []                       # (record, episode_branch) of every episode whose branch is known
     state = {"aborted": None, "done": 0}
     stream = (out_dir / "episodes.jsonl").open("w", encoding="utf-8", newline="\n")
     agent_options = dict(options, **shared)
@@ -1409,14 +1552,16 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         record, extra = outcome
         results[index] = record
         usages[index] = extra.get("usage") or {}
+        if "branch" in extra:
+            branches.append((record, extra["branch"]))
         stream.write(scrub(json.dumps(record, ensure_ascii=False, sort_keys=False)) + "\n")
         stream.flush()
         state["done"] += 1
         if extra.get("fatal") and not state["aborted"]:
             state["aborted"] = "fatal provider error: " + scrub(extra.get("error"))[:300]
-        say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}".format(state["done"], len(episodes), record["catalog_id"],
-                                                                         record["seed_tag"], record["success"], record["steps"],
-                                                                         record["end_reason"], record["cost_usd"]))
+        say("[{}/{}] {} {} success={} steps={} end={} cost=${:.4f}{}".format(
+            state["done"], len(episodes), record["catalog_id"], record["seed_tag"], record["success"], record["steps"],
+            record["end_reason"], record["cost_usd"], " (vacuous: not counted)" if record["vacuous"] else ""))
 
     ledger_end = None
     try:
@@ -1466,11 +1611,15 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
             handle.write(scrub(json.dumps(r, ensure_ascii=False)) + "\n")
     skipped = len(episodes) - len(done)
     cut = sum(1 for r in done if r["end_reason"] == "run_cost_cap")     # ended by the run's money, not by the agent
-    totals = {"episodes": len(done), "successes": sum(1 for r in done if r["success"]),
-              "success_rate": round(sum(1 for r in done if r["success"]) / len(done), 4) if done else 0.0,
+    counted = [r for r in done if not r["vacuous"]]     # doing nothing meets the goal of the others (episode_vacuous)
+    successes = sum(1 for r in counted if r["success"])
+    totals = {"episodes": len(done), "vacuous": len(done) - len(counted), "successes": successes,
+              "success_rate": round(successes / len(counted), 4) if counted else 0.0,
               "tokens": {"input": sum(r["tokens"]["input"] for r in done), "output": sum(r["tokens"]["output"] for r in done)},
               "cost_usd": round(sum(r["cost_usd"] for r in done), 6), "invalid_steps": sum(r["invalid_steps"] for r in done),
-              "end_reasons": {}}
+              "branch_success": branch_totals(branches) if len(branches) == len(done) else None, "end_reasons": {}}
+    found = report(done)
+    totals.update(found)                # how the episodes ended, and the scores beside strict success (scores.py)
     for r in done:
         totals["end_reasons"][r["end_reason"]] = totals["end_reasons"].get(r["end_reason"], 0) + 1
     if kind in ("llm", "mock"):
@@ -1485,6 +1634,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     if skipped or cut else None,
                     ledger=ledger_state, totals=totals)
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
+    for line in summary_lines(found) if done else ():
+        say(line)
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary
@@ -1694,5 +1845,6 @@ def main(argv):
         return 2
     if args.dry_run:
         return 0
-    print(scrub(json.dumps(summary, indent=1)))
+    # the scores are the lines above it and in run.json
+    print(scrub(json.dumps({k: v for k, v in summary.items() if k != "scores"}, indent=1)))
     return 1 if summary.get("aborted") else 0

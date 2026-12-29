@@ -17,12 +17,13 @@ start is off or unpowered now.
 """
 import copy
 
-from ...kernel import timeline
+from ...kernel import physics, timeline
 from ...kernel.actions import NOVEL_OPERATE_MESSAGE
 from ...kernel.errors import ActionError
 from ...kernel.plugins import after, answerer, before, inspector, invariant, observer
 from . import common as C
 from . import percept as P
+from .oven import is_broken as oven_broken
 
 LOUD = {"door_alarm", "timer_beeping", "oven_preheat_beep", "microwave_done_beep", "smoke_alarm", "kettle_click", "toaster_pop",
         "grinding", "arcing_crackle"}
@@ -60,6 +61,54 @@ def _set_off(ctx, result):
 
 
 after("set", order=66)(_set_off)
+
+
+DIALS = ("level", "heat", "temp_f", "browning", "speed")
+
+
+def _fed(w, eid):
+    """Power reaches it, and what it is a part of (a burner or the oven of a range)."""
+    rec = w.s["entities"].get(eid) or {}
+    whole = rec.get("location") if rec.get("relation") == "part" else None
+    return C.powered(w, eid) and (whole not in w.s["entities"] or _fed(w, whole))
+
+
+def _at_work(rec):
+    """Switched on, running a program or its dial off zero (one that has none of these, a fridge, always is). Not a gas
+    burner: its flame needs no power."""
+    if rec.get("on"):
+        return True
+    if rec.get("appliance"):
+        return rec["appliance"].get("state") in ("running", "paused")
+    settings = rec.get("settings") or {}
+    dials = [settings[k] for k in DIALS if k in settings]
+    if (rec.get("burner") or {}).get("kind") == "gas" or rec.get("switchable"):
+        return False
+    return not dials or any(v not in ("off", 0, "0", None) for v in dials)
+
+
+def _intended_at_work(w):
+    """Appliances the household wants left running that are, on mains power."""
+    ents = w.s["entities"]
+    ids = w.static_index("appliances_cooking.intended", lambda r: r.get("_intended") is True)
+    return [e for e in ids if (ents.get(e) or {}).get("_intended") is True and _at_work(ents[e]) and _fed(w, e)]
+
+
+def _power_before(ctx):
+    ctx.data["intended_at_work"] = _intended_at_work(ctx.w)
+
+
+def _power_cut(ctx, result):
+    """Pulling the plug (its own or its strip's), a strip's switch, a breaker or a smart plug's relay stops an intended
+    appliance too."""
+    for eid in ctx.data.get("intended_at_work") or ():
+        if eid in ctx.w.s["entities"] and not _fed(ctx.w, eid):
+            intent_violation(ctx, eid, "power_cut")
+
+
+for _verb in ("unplug", "switch_off", "set"):
+    before(_verb, order=66)(_power_before)
+    after(_verb, order=67)(_power_cut)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -258,11 +307,18 @@ def senses(env, w, obs):
 # ----------------------------------------------------------------------------------------------
 # inspector
 
+def holds_water(rec):
+    """Rinse water stands in the upturned foot of a cup or bowl since the wash (it drips when the piece is lifted)."""
+    return C.num(rec.get("_dw_pool_ml")) > 0.5
+
+
 @inspector("appliances_cooking.details", order=120)
 def details(w, eid, rec, out, ctx):
     state = w.s
     if not isinstance(rec, dict) or eid not in state.get("entities", {}):
         return
+    if holds_water(rec):
+        out["standing_water"] = "a little, in the hollow of its foot"
     if ctx is not None and ctx.realistic:
         return _details_seen(w, eid, rec, out, ctx)
     kind = rec.get("ac_kind")
@@ -288,7 +344,7 @@ def details(w, eid, rec, out, ctx):
         out["oven"] = {"display": rec.get("display"), "mode": (rec.get("settings") or {}).get("mode"), "set_temp": (rec.get("settings") or {}).get("temp"),
                        "unit": (rec.get("oven") or {}).get("unit"), "preheated": rec.get("preheated"), "door_locked": rec.get("locked"),
                        "hot_light": rec.get("hot_light"), "light": (rec.get("settings") or {}).get("light")}
-        therm = [c for c in C.descendants(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
+        therm = [c for c in C.contents(state, eid) if state["entities"][c].get("tool_kind") == "oven_thermometer"]
         if therm and (rec.get("open") or rec.get("transparent")):
             out["oven"]["oven_thermometer_c"] = round(C.num(rec.get("internal_temp_c")) / 5.0) * 5
         if rec.get("open") or rec.get("transparent"):
@@ -298,7 +354,7 @@ def details(w, eid, rec, out, ctx):
                 if crec.get("ac_kind") == "oven_rack":
                     racks.append({"rack": c, "position": int(C.num(crec.get("shelf"), 0)) + 1, "items": C.children(state, c)})
             out["oven"]["racks"] = racks
-        if C.hidden(rec, "_oven").get("broken") or rec.get("out_of_order"):
+        if oven_broken(rec) or rec.get("out_of_order"):
             out["oven"]["tag"] = rec.get("label_text") or "OUT OF ORDER"
     if kind == "dishwasher":
         from .dishwasher import analyse, fill_fraction as dw_fill
@@ -308,6 +364,7 @@ def details(w, eid, rec, out, ctx):
                              "child_lock": (rec.get("settings") or {}).get("child_lock"), "state": (rec.get("appliance") or {}).get("state")}
         if rec.get("open"):
             out["dishwasher"]["load_fraction"] = round(dw_fill(state, eid), 2)
+            out["dishwasher"]["standing_water_on"] = [i for i in info["items"] if holds_water(state["entities"][i])]
             cup = next((c for c in C.children(state, eid) if state["entities"][c].get("ac_kind") == "detergent_cup"), None)
             if cup:
                 crec = state["entities"][cup]
@@ -340,7 +397,8 @@ def details(w, eid, rec, out, ctx):
                                                                                      "frost_ridge": "has a frost ridge on the rim"}[k]))
             out["cold"]["seal_problems"] = causes
         from .cold import unit_contents
-        therm = [c for c in unit_contents(state, eid) if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
+        therm = [c for c in C.inside(state, eid, unit_contents(state, eid))
+                 if state["entities"][c].get("tool_kind") == "fridge_thermometer"]
         if therm and rec.get("open"):
             out["cold"]["thermometer_c"] = round(C.num(rec.get("internal_temp_c")))
     if kind == "microwave":
@@ -413,7 +471,7 @@ def _details_seen(w, eid, rec, out, ctx):
             view["display"] = rec.get("display")
             ctx.grant(eid, "read", ["display"])
         see_in = rec.get("open") or rec.get("transparent")
-        therm = _dial_inside(ctx, C.descendants(state, eid), see_in)
+        therm = _dial_inside(ctx, C.contents(state, eid), see_in)
         if therm:
             # a dial thermometer read through the door/window, at its own marks (5 C on an oven dial)
             view["oven_thermometer_c"] = P.dial_reading(ctx, eid, "internal_temp_c", C.num(rec.get("internal_temp_c")), therm[1])
@@ -425,7 +483,7 @@ def _details_seen(w, eid, rec, out, ctx):
                 if crec.get("ac_kind") == "oven_rack":
                     racks.append({"rack": c, "position": int(C.num(crec.get("shelf"), 0)) + 1, "items": P.ordered(ctx, C.children(state, c))})
             view["racks"] = sorted(racks, key=lambda r: r["position"])          # by rack position, never by id
-        if (C.hidden(rec, "_oven").get("broken") or rec.get("out_of_order")) and legible(eid, "label_text"):
+        if (oven_broken(rec) or rec.get("out_of_order")) and legible(eid, "label_text"):
             view["tag"] = rec.get("label_text") or "OUT OF ORDER"
         out[SEEN_KEYS["oven"]] = view
     if kind == "dishwasher":
@@ -440,6 +498,7 @@ def _details_seen(w, eid, rec, out, ctx):
         if rec.get("open"):
             view["load_state"] = rec.get("load_state")
             view["load_fraction"] = round(dw_fill(state, eid) * 10.0) / 10.0      # judged by eye, to about 10 %
+            view["standing_water_on"] = P.ordered(ctx, [i for i in info["items"] if holds_water(state["entities"][i])])
             cup = next((c for c in C.children(state, eid) if state["entities"][c].get("ac_kind") == "detergent_cup"), None)
             if cup:
                 crec = state["entities"][cup]
@@ -483,7 +542,7 @@ def _details_seen(w, eid, rec, out, ctx):
                                                    "frost_ridge": "has a frost ridge on the rim"}[k]))
             view["seal_problems"] = causes
         from .cold import unit_contents
-        therm = _dial_inside(ctx, unit_contents(state, eid), rec.get("open"))
+        therm = _dial_inside(ctx, C.inside(state, eid, unit_contents(state, eid)), rec.get("open"))
         if therm:
             # the dial thermometer inside, read to its marks (a fridge dial's 1 C marks, instrument accuracy about +-1 C;
             # an oven dial's 5 C)
@@ -562,19 +621,24 @@ def _dial_inside(ctx, ids, see_in):
 DIAL_STEP_C = {"oven_thermometer": 5.0, "fridge_thermometer": 1.0}
 
 
+def _compartment(state, eid):
+    """The nearest unit around eid with an air temperature of its own (a dial on top of a fridge is not in it)."""
+    child = state["entities"][eid]
+    for pid in C.parent_chain(state, eid):
+        prec = state["entities"].get(pid) or {}
+        if prec.get("internal_temp_c") is not None and not physics.rests_outside(child, prec):
+            return pid
+        child = prec
+    return None
+
+
 def dial_text(state, eid):
     """The dial of an oven / fridge thermometer: the air temperature around it (the nearest enclosing compartment's
     internal_temp_c, else the room's), to its scale marks (5 C oven, 1 C fridge)."""
     rec = state["entities"][eid]
     step = DIAL_STEP_C.get(rec.get("tool_kind"), 1.0)
-    temp = None
-    for pid in C.parent_chain(state, eid):
-        prec = state["entities"].get(pid) or {}
-        if prec.get("internal_temp_c") is not None:
-            temp = C.num(prec.get("internal_temp_c"))
-            break
-    if temp is None:
-        temp = C.room_temp(state, C.room_of(state, eid))
+    around = _compartment(state, eid)
+    temp = C.num(state["entities"][around]["internal_temp_c"]) if around else C.room_temp(state, C.room_of(state, eid))
     return "{} C".format(int(round(temp / step) * step))
 
 
@@ -591,9 +655,9 @@ def instrument_reading(subject, value, field=None, instrument=None):
 def dial_reading(state, eid, text):
     """The reading behind a dial's text: the compartment around the dial and its internal_temp_c, else the dial's own
     face."""
-    for pid in C.parent_chain(state, eid):
-        if (state["entities"].get(pid) or {}).get("internal_temp_c") is not None:
-            return instrument_reading(pid, text.split()[0], "internal_temp_c", eid)
+    around = _compartment(state, eid)
+    if around:
+        return instrument_reading(around, text.split()[0], "internal_temp_c", eid)
     return instrument_reading(eid, text.split()[0])
 
 
@@ -655,10 +719,12 @@ def answer_self_clean_permission(env, w, pid, topic, ctx):
 @answerer("permission:defrost:")
 def answer_defrost_permission(env, w, pid, topic, ctx):
     """ask(aspect=ok, act=defrost, about=<freezer>): whether the freezer may be switched off for a few hours now
-    (_defrost_ok; a yes grants the approval defrost:<freezer>), else None (the generic permission rule)."""
+    (_defrost_ok; a yes from someone who may decide grants the approval defrost:<freezer>), else None (the generic
+    permission rule)."""
     freezer = topic[len("permission:defrost:"):]
     rec = w.s["entities"].get(freezer)
-    if rec is None or rec.get("_defrost_ok") is None:
+    person = w.s.get("people", {}).get(pid) or {}
+    if rec is None or rec.get("_defrost_ok") is None or person.get("authority", 2) < 1:
         return None
     out = _answer(w, pid, topic, "defrost_ok", freezer)
     granted = bool(rec.get("_defrost_ok"))

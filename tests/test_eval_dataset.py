@@ -833,6 +833,17 @@ class MultiPhaseTests(unittest.TestCase):
         # the plan that stops where the reference ends a phase gives no step pair (the same done command)
         self.assertTrue(any("ends a phase" in s["reason"] for s in self.out["skipped"]), self.out["skipped"])
 
+    def test_a_wrong_plan_that_stopped_before_its_mistake_is_no_negative(self):
+        real = dataset._run_episode
+
+        def stopped(spec, config, task, seed, plan, *args, **kw):
+            out = real(spec, config, task, seed, plan, *args, **kw)
+            return out if kw.get("perceivability") else dict(out, plan_error="no route")
+        with mock.patch.object(dataset, "_run_episode", stopped):
+            out = dataset._run_job(self.job)
+        self.assertEqual(out["records"]["critique"], [])
+        self.assertTrue(any("no route" in s["reason"] for s in out["skipped"]), out["skipped"])
+
     def test_the_validator_accepts_phase_ends_and_refuses_other_early_dones(self):
         sft = copy.deepcopy(self.out["records"]["sft"][0])
         self.assertEqual(dataset._schema_problems(sft, "sft"), [])

@@ -61,7 +61,8 @@ def approach_blockers(state, dock_id):
             owners.extend(here)
         else:
             free.append(c)
-    on_dock = sorted({e for b in body for e in H.occupants(state, rid, b, exclude=(dock_id,))})
+    on_dock = {e for b in body for e in H.occupants(state, rid, b, exclude=(dock_id,))}
+    on_dock = sorted(on_dock | {aid for _, aid, agent in C.agents_in_room(state, rid) if C.cell(agent["pos"]) in body})
     return free, sorted(set(owners + on_dock)), on_dock
 
 

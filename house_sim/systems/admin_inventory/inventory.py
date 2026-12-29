@@ -8,12 +8,13 @@ claims, which task specs compare with the ground truth they set up.
 """
 import copy
 
-from ...kernel import camera, geometry
+from ...kernel import camera, geometry, ledger
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
 from .common import admin_facts, household, need_tool, slug
 from .perceive import dumps, opaque_amount, order_ids, ordered, render
+from .products import open_lines, stock
 
 LEVEL_FIELDS = ("remaining", "level", "fill_level")
 
@@ -111,16 +112,22 @@ def _geometric_view(ctx, scope, members):
     enough to tell look-alikes apart (ctx.inspect_check: 160 px with the head, else the wrist within reach)."""
     w = ctx.w
     state = w.s
+    peeked = False
     if scope in state["entities"]:
         ok, _, lift = camera.peek_access(state, scope, "inside")
         if ok and not lift and (state["entities"][scope].get("shelf_heights") or
                                 state["entities"][scope].get("container")):
             camera.peek(ctx, scope, "inside")
             ctx.spend(camera.INSPECT_WRIST_S)
+            peeked = True
     counted, unclear, close = [], [], set()
     for eid in members:
         info = ctx.acuity(eid)
         if info is None:
+            # in plain sight but outside the wrist's one frame: looking into it, the wrist turns to it (as inspect counts)
+            if peeked and ctx.inspect_check(eid)[0]:
+                counted.append(eid)
+                close.add(eid)
             continue
         if info["level"] in COUNT_LEVELS:
             counted.append(eid)
@@ -360,8 +367,10 @@ def count(ctx):
     if realism is not None:
         # look-alikes counting cannot tell apart (a read-resolved group, unread) are reported, never guessed
         result["unidentified"] = len(unidentified)
-        if scope in state["entities"] and _may_look_closely(ctx, realism, scope):
-            ctx.grant(scope, "inspect")                              # a close look at the shelf finds small items
+    if scope in state["entities"] and _may_look_closely(ctx, realism, scope):
+        ctx.grant(scope, "inspect")                              # a close look at the shelf finds small items
+        w.sec("facts").setdefault("inspected", {})[scope] = state["time_s"]
+    if realism is not None:
         for eid in counted_ids + unidentified:
             if eid in close:
                 ctx.grant(eid, "inspect")
@@ -372,6 +381,26 @@ def count(ctx):
     facts["last_count"] = result
     facts.setdefault("counts", {})["{}:{}:{}".format(scope, what or "*", unit)] = result["count"]
     return dumps(ctx.env, result)
+
+
+def _book(books, name):
+    """The key of a list or record by any of its names: "the shopping list" is the list shopping, unless there is one of
+    just that name."""
+    key = slug(name)
+    if key in books:
+        return key
+    words = [word for word in key.split("_") if word not in ("the", "our", "household")]
+    if len(words) > 1 and words[-1] in ("list", "inventory", "record"):
+        words.pop()
+    return "_".join(words) or key
+
+
+def _looked_at(state, counts):
+    """The names of the things where the robot has looked: what it inspected or counted in, and all that lies in it.
+    None before it has looked anywhere."""
+    places = set((state.get("facts") or {}).get("inspected") or ()) | {key.split(":")[0] for key in counts}
+    return [rec.get("label") for eid, rec in sorted(state["entities"].items())
+            if places & set(ledger.chain(state, eid)) or eid in places] if places else None
 
 
 def _record_seconds(ctx):
@@ -386,20 +415,20 @@ def _record_seconds(ctx):
         doc="Write inventory lines into the household record `target` (e.g. pantry, paper_goods): item, count, location, level 0..1, flags (expired, damaged, low, duplicate, missing, unknown, untested, partial, in_use), unit, expires, note. entries={item: {...}} writes several; replace=true clears the record first.")
 def record_inventory(ctx):
     w = ctx.w
-    name = slug(ctx.args["target"])
+    hh = household(w)
+    records = hh.setdefault("inventory", {})
+    name = _book(records, ctx.args["target"])
     require(name, "Name the inventory record", "argument")
     entries = dict(ctx.args.get("entries") or {})
     if ctx.args.get("item"):
         entries[ctx.args["item"]] = {k: ctx.args[k] for k in ("count", "location", "level", "flags", "unit", "note", "expires") if ctx.args.get(k) is not None}
     require(entries, "Give an item or entries", "argument")
-    hh = household(w)
-    records = hh.setdefault("inventory", {})
     record = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {}))
     for item, fields in sorted(entries.items()):
         require(isinstance(fields, dict), "Each entry must be an object", "argument")
         key = slug(item)
         require(key, "Empty item name", "argument")
-        clean = {}
+        clean = {"name": item}
         for field, value in fields.items():
             require(field in ("count", "location", "level", "flags", "unit", "note", "expires", "in_use", "partial", "days_supply", "loads_left"),
                     "Unsupported inventory field " + str(field), "argument")
@@ -415,6 +444,8 @@ def record_inventory(ctx):
         clean["time_s"] = w.s["time_s"]
         record[key] = clean
     records[name] = record
+    counts = admin_facts(w).get("counts") or {}
+    hh.setdefault("stock", {})[name] = stock(record, counts, _looked_at(w.s, counts))
     return "Recorded {} line(s) in {}".format(len(entries), name)
 
 
@@ -424,7 +455,7 @@ def record_inventory(ctx):
 def _list_access(ctx, name, create=False):
     w = ctx.w
     lists = household(w).setdefault("lists", {})
-    key = slug(name)
+    key = _book(lists, name)
     entry = lists.get(key)
     if entry is None:
         require(create, "There is no list named {}".format(name), "precondition")
@@ -440,6 +471,8 @@ def _list_access(ctx, name, create=False):
 
 
 def _history(entry, op, item, w, **extra):
+    """Every write to a list ends here: the history, and what is still to be bought per product (products.open_lines)."""
+    entry["open"] = open_lines(entry.get("items") or {})
     record = {"op": op, "item": item, "time_s": w.s["time_s"], "by": "robot"}
     record.update(extra)
     entry.setdefault("history", []).append(record)
@@ -468,7 +501,7 @@ def write_list(ctx):
         if location:
             ctx.obj(location)       # accepted unseen, it told that a thing seen earlier still exists
     lists = household(w).setdefault("lists", {})
-    key = slug(name)
+    key = _book(lists, name)
     entry = _new_list(medium, location)
     entry["kind"] = ctx.args.get("kind") or "other"
     entry["title"] = name

@@ -281,6 +281,22 @@ class DoorTests(unittest.TestCase):
         e = h.env(room="entry", pos=(3, 1))
         ok(self, e.step("close", "door_closet"))
         self.assertTrue(any(f.startswith("mechanisms.trapped:trapped:cat_1") for f in failures(e)))
+        # let out within two minutes nothing happened; ten minutes in the dark count though it is out again
+        for shut_s, counts in ((60, False), (600, True)):
+            e = h.env(room="entry", pos=(3, 1))
+            for step in (("close", "door_closet"), ("wait", shut_s), ("open", "door_closet")):
+                ok(self, e.step("wait", seconds=step[1]) if step[0] == "wait" else e.step(*step))
+            self.assertEqual("mechanisms.trapped:trapped:cat_1" in failures(e), counts, shut_s)
+        # kept in the bedroom for ten minutes (while the glass is swept up) is no harm; left there without its food is
+        h = House()
+        h.c["entities"]["door_bed"]["open"] = True
+        h.pet("cat_1", "bedroom", [2, 3], species="cat", size="small", needs={"food": "hall"})
+        e = h.env(room="hall", pos=(2, 2))
+        ok(self, e.step("close", "door_bed"))
+        ok(self, e.step("wait", seconds=600))
+        self.assertIn("mechanisms.shut_in:shut_in:cat_1", failures(e))
+        ok(self, e.step("open", "door_bed"))
+        self.assertEqual([f for f in failures(e) if f.startswith("mechanisms.")], [])
         e2 = h.env(room="entry", pos=(3, 1))
         self.assertFalse(any(f.startswith("mechanisms.trapped:") for f in failures(e2)))
 
@@ -460,16 +476,17 @@ class LockTests(unittest.TestCase):
         self.assertIn("scrape marks", r["message"])
 
     def test_knob_lock_alone_is_not_secure(self):
-        from house_sim.systems.mechanisms import locks
         h = House()
         h.c["entities"]["back_door"]["open"] = False
         h.mech("back_door", {"kind": "hinged_door", "lock_points": {"knob": False, "deadbolt": False}})
         e = h.env(room="kitchen", pos=(6, 5))
         ok(self, e.step("turn", "back_door", part="knob_lock", value="locked"))
         self.assertTrue(ent(e, "back_door")["locked"])
-        self.assertFalse(locks.door_secure(ent(e, "back_door")))
+        self.assertFalse(mech(e, "back_door")["lock_points"]["deadbolt"])
+        self.assertEqual(0.0, mech(e, "back_door")["bolt_throw"])
         ok(self, e.step("turn", "back_door", part="deadbolt", value="locked"))
-        self.assertTrue(locks.door_secure(ent(e, "back_door")))
+        self.assertTrue(mech(e, "back_door")["lock_points"]["deadbolt"])
+        self.assertEqual(1.0, mech(e, "back_door")["bolt_throw"])
 
     def test_smart_lock_app_can_misreport(self):
         h = House()
@@ -1537,6 +1554,56 @@ class DispenseTests(unittest.TestCase):
         e2 = h.env(room="kitchen", pos=(1, 1))
         ok(self, e2.step("pump", "soap", destination="sponge", force="firm"))
         self.assertTrue(ent(e2, "soap")["broken"])
+
+    def test_priming_does_not_depend_on_how_the_strokes_are_split(self):
+        doses = []
+        for calls in ((5,), (1, 1, 1, 1, 1), (2, 2, 1)):
+            h = House()
+            h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+            h.c["entities"]["soap"]["pump"].update(primed=False)
+            h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2])
+            e = h.env(room="kitchen", pos=(1, 1))
+            said = [ok(self, e.step("pump", "soap", destination="sponge", strokes=n))["message"] for n in calls]
+            doses.append(ent(e, "sponge")["applied"]["hand_soap"])
+        self.assertEqual(doses, [2.4, 2.4, 2.4])
+        self.assertIn("Only air", said[0])
+
+    def test_rinsing_and_wringing_take_the_pumped_soap_off(self):
+        if "rinse" not in ACTIONS or "wring" not in ACTIONS:
+            self.skipTest("the cleaning and plumbing domains, which rinse and wring, are not loaded")
+        h = House()
+        h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+        h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2], size_m=[0.1, 0.07, 0.04])
+        h.add("tap", "bathroom_sink", "kitchen", pos=[2, 0])
+        e = h.env(room="kitchen", pos=(1, 1))
+        ok(self, e.step("pump", "soap", destination="sponge", strokes=2))
+        ok(self, e.step("pick_up", "sponge"))
+        ok(self, e.step("rinse", "sponge", destination="tap", seconds=2))
+        self.assertGreater(ent(e, "sponge")["applied"]["hand_soap"], 1.5, "a splash takes little")
+        ok(self, e.step("rinse", "sponge", destination="tap"))
+        rinsed = ent(e, "sponge")["applied"]["hand_soap"]
+        self.assertLess(rinsed, 0.3)
+        ok(self, e.step("wring", "sponge", destination="tap"))
+        self.assertAlmostEqual(ent(e, "sponge")["applied"]["hand_soap"], rinsed / 2.0, delta=0.02)
+
+    def test_washing_and_wiping_take_the_pumped_soap_off(self):
+        if "wash" not in ACTIONS or "wipe" not in ACTIONS:
+            self.skipTest("the cleaning domain, which washes and wipes, is not loaded")
+        left = {}
+        for verb in ("wash", "wipe"):
+            h = House()
+            h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+            h.add("sponge", "generic_item", "counter", label="sponge", category="sponge", absorbent=True, spos=[0.4, 0.2], size_m=[0.1, 0.07, 0.04])
+            h.add("rag", "microfiber_cloth", "counter", spos=[0.6, 0.2])
+            h.add("tap", "bathroom_sink", "kitchen", pos=[2, 0])
+            e = h.env(room="kitchen", pos=(1, 1))
+            ok(self, e.step("pump", "soap", destination="sponge", strokes=2))
+            ok(self, e.step("pick_up", "sponge"))
+            ok(self, e.step("pick_up", "rag"))
+            ok(self, e.step(verb, "sponge", tool="rag", **({"destination": "tap"} if verb == "wash" else {})))
+            left[verb] = ent(e, "sponge")["applied"]["hand_soap"]
+        self.assertLess(left["wash"], 0.3)
+        self.assertAlmostEqual(left["wipe"], 1.2)
 
     def test_pump_without_receptacle_drips(self):
         h = House()

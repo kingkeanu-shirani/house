@@ -215,14 +215,20 @@ def variant_index(catalog_id, seed, n):
 
 
 def select_variant(spec, index):
-    """(the spec merged with its variant `index`, index); (a copy of the spec, None) without variants."""
+    """(the spec merged with its variant `index`, index); (a copy of the spec, None) without variants. A variant that
+    asks for something else in its own instruction does not inherit the spec's phrasings: runner.build draws the words
+    the robot hears from them, so a letter to be left unstamped was ordered stamped (T-ca8e88d719c9ff-01 variant 2)."""
     variants = spec.get("variants")
     if not variants:
         return copy.deepcopy(spec), None
     index = int(index)
     if not 0 <= index < len(variants):
         raise SpecError("{}: no variant {}".format(spec.get("catalog_id"), index))
-    chosen = merge({k: v for k, v in spec.items() if k != "variants"}, variants[index])
+    variant = variants[index]
+    chosen = merge({k: v for k, v in spec.items() if k != "variants"}, variant)
+    if "instruction" in variant and not {"phrasings", "+phrasings"} & set(variant) and \
+            variant["instruction"] not in [spec.get("instruction")] + list(spec.get("phrasings") or []):
+        chosen.pop("phrasings", None)
     return chosen, index
 
 

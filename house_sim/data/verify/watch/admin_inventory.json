@@ -280,6 +280,7 @@
   "label_faces": "placement",
   "label_facing": "placement",
   "label_falls_off_s": "process",
+  "label_fits": "bookkeeping",
   "label_key": "identity",
   "label_smudged": {
    "class": "condition",

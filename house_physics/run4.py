@@ -58,8 +58,20 @@ def changes_after_freeze(task):
     return "changes after the freeze ({}): {}".format(frozen["commit"].split()[0], "; ".join(changed) or "none")
 
 
-def word(ok):
-    return {True: "held", False: "MISSED", None: "NOT TESTED"}[ok]
+word = trial.word
+
+
+def claim(*groups):
+    """A prediction about every run of each group (True: the run did as predicted): held, missed when a run broke it,
+    None (not tested) when no run broke it but a group has no run to test it."""
+    if not all(all(g) for g in groups):
+        return False
+    return True if all(groups) else None
+
+
+def nominal_claim(rec, strict):
+    """P1 of each task: the nominal reference passes HOUSE and its strict check (a diverged run tests nothing)."""
+    return claim([] if rec.get("class") == "diverged" else [bool(rec["house_success"] and rec["checks"][strict])])
 
 
 def diverged_note(n):
@@ -88,9 +100,11 @@ def make_provider(task, env, b, plan, p, h_open=0.0, arm=None, frames=None):
 
     class Reading(FridgeProvider):
         """FridgeProvider plus task A's reported clearance (prereg reported_not_gating.clearance_m)."""
+        clearance = None
+        stepped = FridgeProvider.stepped + ("clearance",)
+
         def _measure(self, acc):
             super()._measure(acc)
-            self.clearance = getattr(self, "clearance", None)
             dm = fridge.dims(env.world, self.unit)
             if self.shelf is None or self.shelf + 1 >= len(dm["shelves"]):
                 return
@@ -145,7 +159,7 @@ def run_one(task, b, plan, run_id, salt=None, h_open=0.0, arm=None, frames=None)
         steps.append({"step": i + 1, "action": h["command"]["action"], "ok": h["ok"],
                       "label": PHYSICAL if i + 1 in simulated else RULE, "house_s": round(h["time_s"] - house_t, 3)})
         house_t = h["time_s"]
-    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e]
+    place = [e for e in prov.log if e["verb"] == "place" and "planned_xy" in e and not e.get("undone")]
     facts = [e["facts"] for e in prov.log if "facts" in e and not e.get("undone")]
     speeds = {}
     for fct in facts:
@@ -178,7 +192,7 @@ def run_one(task, b, plan, run_id, salt=None, h_open=0.0, arm=None, frames=None)
     checks.update(H1=ok, H1_over=over, strictA=bool(checks["strict3"]) and ok)
     rec["checks"] = trial._rounded(checks)
     rec["rest"] = trial._rounded(rest)
-    rec["reported"] = trial._rounded({"shelf_load_kg": shelf_load_kg(prov), "clearance_m": getattr(prov, "clearance", None),
+    rec["reported"] = trial._rounded({"shelf_load_kg": shelf_load_kg(prov), "clearance_m": prov.clearance,
                                       "S2": checks["S2"], "theta_carry_deg": q["theta_carry_deg"],
                                       "identity_mps": q["identity_mps"]})
     rec["wall_s"] = round(time.perf_counter() - t0, 3)
@@ -230,6 +244,7 @@ def summarize(rows):
                               for mu in trial.GRID["mu"] for z in trial.GRID["z"]},
             "strictA_by_r": {"r={}".format(rr): "{}/{}".format(sum(r["checks"]["strictA"] for r in rs if r["r"] == rr),
                                                                sum(1 for r in rs if r["r"] == rr)) for rr in trial.GRID["r"]},
+            "runs_by_z": {"z={}".format(z): sum(r["z_err"] == z for r in rs) for z in trial.GRID["z"]},
             "H1_fail_by_z": {"z={}".format(z): sum(r["checks"]["H1"] is False for r in rs if r["z_err"] == z)
                              for z in trial.GRID["z"]},
             "H1_geoms": trial._tally(g for r in rs for g in r["checks"]["H1_over"]),
@@ -266,11 +281,11 @@ def mis_set(s_ref, nominal):
 def score(summary, nominal, controls):
     """prereg_A_r1/r2.json predictions P1-P4: (id, held, measured)."""
     ref, door = summary.get("reference"), summary.get(tasks.A_DOOR_PLAN)
-    rows = [("P1", bool(nominal["house_success"] and nominal["checks"]["strictA"]),
+    rows = [("P1", nominal_claim(nominal, "strictA"),
              "nominal: HOUSE {}, strictA {}".format(nominal["house_success"], nominal["checks"]["strictA"]))]
-    by = {h: [c for c in controls if c["h_open"] == h] for h in C1_H_OPEN}
-    p2 = all(c["checks"]["D1"] for c in by[0.01]) and not any(c["checks"]["D1"] for c in by[0.03]) and \
-        not any(c["checks"]["strictA"] for c in by[0.05])
+    by = {h: [c for c in controls if c["h_open"] == h and c["class"] != "diverged"] for h in C1_H_OPEN}
+    p2 = claim([bool(c["checks"]["D1"]) for c in by[0.01]], [not c["checks"]["D1"] for c in by[0.03]],
+               [not c["checks"]["strictA"] for c in by[0.05]])
     rows.append(("P2", p2, "D1 pass at 0.01: {}/{}; D1 pass at 0.03: {}/{}; strictA pass at 0.05: {}/{}".format(
         sum(c["checks"]["D1"] is True for c in by[0.01]), len(by[0.01]), sum(c["checks"]["D1"] is True for c in by[0.03]),
         len(by[0.03]), sum(bool(c["checks"]["strictA"]) for c in by[0.05]), len(by[0.05]))))
@@ -283,8 +298,9 @@ def score(summary, nominal, controls):
                          z["in_door_bin_fail_by_zone"])))
     if ref:
         hi, lo = ref["H1_fail_by_z"]["z=0.02"], ref["H1_fail_by_z"]["z=0.0"]
-        rows.append(("P4", hi >= lo, "H1 fails at z +20 mm {} vs at 0 {}{}".format(
-            hi, lo, " (held, trivially)" if hi == lo == 0 else "")))
+        p4 = hi >= lo if ref["runs_by_z"]["z=0.02"] and ref["runs_by_z"]["z=0.0"] else None
+        rows.append(("P4", p4, "H1 fails at z +20 mm {} vs at 0 {}{}".format(
+            hi, lo, " (held, trivially)" if p4 and hi == lo == 0 else "")))
     return rows
 
 
@@ -436,27 +452,27 @@ def score_b(rows, nominal, wrong1):
     w2 = tasks.B_WRONG[1]
     by = {pp: [r for r in rows if r["plan"] == w2 and r["p"] == pp and "checks" in r] for pp in B_P}
     ref = {pp: [r for r in rows if r["plan"] == "reference" and r["p"] == pp and "checks" in r] for pp in B_P}
-    bad = lambda rs: sum(r["status"] in ("ajar", "open") for r in rs)      # noqa: E731
-    out = [("P1", bool(nominal["house_success"] and nominal["checks"]["strictB"]),
+    unshut = {pp: [r["status"] in ("ajar", "open") for r in by[pp]] for pp in B_P}
+    shut = {pp: [r["status"] == "success" for r in by[pp]] for pp in B_P}
+    control = {pp: [r["status"] == "success" for r in ref[pp]] for pp in B_P}
+    out = [("P1", nominal_claim(nominal, "strictB"),
             "nominal: HOUSE {}, strictB {}, status {}".format(nominal["house_success"], nominal["checks"]["strictB"],
                                                              nominal["status"]))]
-    out.append(("P2", all(bad(by[pp]) == len(by[pp]) for pp in (0.01, 0.02, 0.04)), "ajar or open: " + ", ".join(
-        "p {} {}/{}".format(pp, bad(by[pp]), len(by[pp])) for pp in (0.01, 0.02, 0.04))))
-    sealed = {pp: sum(r["status"] == "success" for r in by[pp]) for pp in B_P}
+    out.append(("P2", claim(*(unshut[pp] for pp in (0.01, 0.02, 0.04))), "ajar or open: " + ", ".join(
+        "p {} {}/{}".format(pp, sum(unshut[pp]), len(by[pp])) for pp in (0.01, 0.02, 0.04))))
     opened = {pp: sum(r["status"] == "open" for r in by[pp]) for pp in B_P}
-    out.append(("P3", all(sealed[pp] == len(by[pp]) for pp in (0.005, 0.01)) and
-                all(bad(by[pp]) == len(by[pp]) for pp in (0.02, 0.04)) and opened[0.04] > opened[0.02],
+    out.append(("P3", claim(shut[0.005], shut[0.01], unshut[0.02], unshut[0.04]) and opened[0.04] > opened[0.02],
                 "sealed {}; ajar or open {}; open {}".format(
-                    {pp: "{}/{}".format(sealed[pp], len(by[pp])) for pp in B_P},
-                    {pp: "{}/{}".format(bad(by[pp]), len(by[pp])) for pp in B_P}, opened)))
+                    {pp: "{}/{}".format(sum(shut[pp]), len(by[pp])) for pp in B_P},
+                    {pp: "{}/{}".format(sum(unshut[pp]), len(by[pp])) for pp in B_P}, opened)))
     out.append(("P4", wrong1["class"] == "not_simulated" and not wrong1["house_success"],
                 "class {}, HOUSE {}".format(wrong1["class"], wrong1["house_success"])))
-    out.append(("P5", all(r["status"] == "success" for pp in B_P for r in ref[pp]),
-                "reference success " + ", ".join("p {} {}/{}".format(pp, sum(r["status"] == "success" for r in ref[pp]),
-                                                                     len(ref[pp])) for pp in B_P)))
-    if not any(r["status"] == "success" for pp in B_P for r in ref[pp]):       # the control never sealed
+    out.append(("P5", claim(*control.values()), "reference success " + ", ".join(
+        "p {} {}/{}".format(pp, sum(control[pp]), len(control[pp])) for pp in B_P)))
+    if any(control.values()) and not any(map(any, control.values())):       # the reference ran and never sealed
         note = " (not informative: the door does not seal without the jar either; the reference sealed in 0 of {} runs)"
-        out = [(i, ok, m + note.format(sum(map(len, ref.values()))) if i in ("P2", "P3") else m) for i, ok, m in out]
+        out = [(i, ok, m + note.format(sum(map(len, control.values()))) if i in ("P2", "P3") else m)
+               for i, ok, m in out]
     return out
 
 
@@ -618,6 +634,10 @@ def _job_c(args):
                 "error": "{}: {}".format(type(exc).__name__, exc)[:300]}
 
 
+def _mean_ml(litres):
+    return round(1000.0 * sum(litres) / len(litres), 3) if litres else None
+
+
 def summarize_c(rows):
     out = {}
     for plan in sorted({r["plan"] for r in rows}):
@@ -637,10 +657,8 @@ def summarize_c(rows):
             "S4_items": trial._tally(n for r in rs for n in r["checks"]["S4_items"]),
             "abs_overshoot_ml_median": trial._median(over), "overshoot_ml_signed_median": trial._median(
                 [r["overshoot_ml"] for r in rs if r["overshoot_ml"] is not None]),
-            "rule_spilled_ml_mean_by_r": {"r={}".format(rr): round(1000.0 * sum((r["liquid"] or {}).get("spilled_l", 0.0)
-                                                                              for r in rs if r["r"] == rr) /
-                                                                   max(1, sum(1 for r in rs if r["r"] == rr)), 3)
-                                          for rr in trial.GRID["r"]},
+            "rule_spilled_ml_mean_by_r": {"r={}".format(rr): _mean_ml([
+                (r["liquid"] or {}).get("spilled_l", 0.0) for r in rs if r["r"] == rr]) for rr in trial.GRID["r"]},
             "runs_with_house_spill": sum(r["house_spills"] > 0 for r in rs),
             "runs_with_rule_jet_spill": sum(((r["liquid"] or {}).get("spilled_l") or 0.0) > 0 for r in rs),
             "landing_max_m": max([(r["liquid"] or {}).get("landing_max_m", 0.0) for r in rs] or [0.0]),
@@ -652,6 +670,20 @@ def summarize_c(rows):
             "wall_s_median": trial._median([r["wall_s"] for r in rs]),
         }
     return out
+
+
+def score_c(summary, first):
+    """prereg_C_r1/r2.json predictions P1-P3: (id, held, measured)."""
+    ref, fast = summary.get("reference", {}), summary.get(tasks.C_WRONG[0], {})
+    over = [s.get("abs_overshoot_ml_median") for s in (fast, ref)]
+    by_r = ref.get("rule_spilled_ml_mean_by_r", {})
+    spill = [by_r.get(r) for r in ("r=0.03", "r=0.0")]
+    return [("P1", nominal_claim(first, "strictC"), headline_c(first)),
+            ("P2", None if None in over else over[0] > over[1],
+             "median |overshoot| fast {} ml vs reference {} ml (runs that did not diverge: {} and {})".format(
+                 over[0], over[1], fast.get("runs"), ref.get("runs"))),
+            ("P3", None if None in spill else spill[0] >= spill[1],
+             "reference rule spill mean by r {}".format(json.dumps(by_r)))]
 
 
 def official_c(out_dir, procs):
@@ -670,14 +702,7 @@ def official_c(out_dir, procs):
     wall = time.perf_counter() - t
     _write(out / "runs.jsonl", [first, again] + once + rows)
     summary = summarize_c([r for r in rows if "checks" in r])
-    ref, fast = summary.get("reference", {}), summary.get(tasks.C_WRONG[0], {})
-    scored = [("P1", bool(first["house_success"] and first["checks"]["strictC"]), headline_c(first)),
-              ("P2", (fast.get("abs_overshoot_ml_median") or 0) > (ref.get("abs_overshoot_ml_median") or 0),
-               "median |overshoot| fast {} ml vs reference {} ml (runs that did not diverge: {} and {})".format(
-                   fast.get("abs_overshoot_ml_median"), ref.get("abs_overshoot_ml_median"), fast.get("runs"),
-                   ref.get("runs"))),
-              ("P3", ref.get("rule_spilled_ml_mean_by_r", {}).get("r=0.03", 0) >= ref.get("rule_spilled_ml_mean_by_r", {}).get(
-                  "r=0.0", 0), "reference rule spill mean by r {}".format(json.dumps(ref.get("rule_spilled_ml_mean_by_r"))))]
+    scored = score_c(summary, first)
     mis = ["the nominal reference fails D1(carton) or S4 while HOUSE passes"] if first["house_success"] and not (
         first["checks"]["D1"] and first["checks"]["S4"]) else []
     p = dict(pins("C", b), wall_s=round(wall, 1), procs=procs, nominal_state_sha256=first["state_sha256"],
@@ -827,7 +852,7 @@ def official(task, out_dir, procs):
             "", "control C1 (reference, r 0, z 0):"] + ["  h_open {} {}".format(c.get("h_open"), headline(c) if "checks"
                                                                                 in c else c) for c in controls]
     text = render(summary, head, mis, scored, tasks.TASKS[task]["notes"]) + "\ncrashed runs: {}\n{}\n{} runs in {:.1f} s " \
-        "wall on {} processes\n".format(p["crashed"], diverged_note(sum(s["diverged"] for s in summary.values())),
+        "wall on {} processes\n".format(p["crashed"], diverged_note(sum(r["class"] == "diverged" for r in rows)),
                                          len(rows), wall, procs)
     with open(out / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"pins": p, "summary": summary, "mis_set": mis, "predictions": scored, "nominal": first,
@@ -836,13 +861,18 @@ def official(task, out_dir, procs):
     print(text)
 
 
+def sensitivity_sample(plan):
+    """The run ids of task A's sensitivity arm, by the seed text its prereg froze ("A-r1-..." in round 2 as well: the
+    arm is unchanged)."""
+    return random.Random("A-r1-sensitivity:" + plan).sample(sorted(trial.run_ids()), 100)
+
+
 def sensitivity(task, out_dir, procs):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     b = tasks.built(task)
     arms = tuple(tasks.prereg(task)["sensitivity_arm"]["arms"])
-    sample = {plan: random.Random("{}-r{}-sensitivity:{}".format(task, ROUND, plan)).sample(sorted(trial.run_ids()), 100)
-              for plan in b["plans"]}
+    sample = {plan: sensitivity_sample(plan) for plan in b["plans"]}
     jobs = [(task, plan, rid, {"arm": arm}) for arm in (None,) + arms for plan in b["plans"] for rid in sample[plan]]
     rows = _pool(b, jobs, procs)
     _write(out / "runs.jsonl", rows)
@@ -873,7 +903,7 @@ def main(argv=None):
     no.add_argument("task", choices=sorted(SALT))
     for name in ("official", "sensitivity"):
         sp = sub.add_parser(name)
-        sp.add_argument("task", choices=sorted(SALT))
+        sp.add_argument("task", choices=["A"] if name == "sensitivity" else sorted(SALT))   # only A registered that arm
         sp.add_argument("--out", required=True)
         sp.add_argument("--procs", type=int, default=3)
     a = ap.parse_args(argv)

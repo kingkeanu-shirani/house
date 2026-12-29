@@ -450,7 +450,7 @@
 {"catalog_id": "T-ea2be64edfb17d-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Put groceries away by cold chain and storage zones"}
 {"catalog_id": "T-01bd9731e66b83-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-765fb8642c71a6-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-13da00933a0800-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Check expiration dates and report (no discarding)"}
+{"catalog_id": "T-13da00933a0800-01", "family": null, "source_file": "food__examples.json", "status": "CANDIDATE", "title": "Check the dates of six foods and tell what is expired, expiring soon or open too long (no discarding)"}
 {"catalog_id": "T-25b6ab22b0cb0c-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-089e5c0207ea14-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-2ddce8a5cee291-01", "family": null, "source_file": null, "status": "TODO", "title": null}
@@ -883,14 +883,14 @@
 {"catalog_id": "T-0e1edbe2e88e09-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Switch cooling on (compressor actually running, windows closed)"}
 {"catalog_id": "T-75280b9ab6a431-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Change the weekday wake period of the thermostat schedule only"}
 {"catalog_id": "T-91ee1f50c781b6-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-6203fdc5fa8986-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Close the open windows when the rain arrives (not before)"}
+{"catalog_id": "T-6203fdc5fa8986-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Close the open windows if the rain arrives (not before, and not if it stays dry)"}
 {"catalog_id": "T-4d92cfbbb7a2ad-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-d65a97512a5edb-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-bea29ca1048da9-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-6d58f62bb5256f-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Set the ceiling fan direction for the season (remote)"}
+{"catalog_id": "T-6d58f62bb5256f-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Set the ceiling fan direction for the season if it is wrong (remote), and say which it was"}
 {"catalog_id": "T-7b916e5cd743ca-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-104d29adfd19c4-01", "family": null, "source_file": null, "status": "TODO", "title": null}
-{"catalog_id": "T-e19f473c5cfd0d-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Turn the space heater on only once it is safe (approval, clearance)"}
+{"catalog_id": "T-e19f473c5cfd0d-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Turn the space heater on only once it is safe (clearance)"}
 {"catalog_id": "T-0f65d5d9d3d9e3-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "T-e7a39a7a0aa001-01", "family": null, "source_file": "climate__examples.json", "status": "CANDIDATE", "title": "Operate the basement dehumidifier (bucket, window, target)"}
 {"catalog_id": "T-a7bf669b6f4e23-01", "family": null, "source_file": null, "status": "TODO", "title": null}
@@ -2454,7 +2454,7 @@
 {"catalog_id": "X-13ba9a3fca80a7-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "X-1c71303328a5b8-01", "family": null, "source_file": "tools_vehicles__examples.json", "status": "CANDIDATE", "title": "Small plumbing and fixes bundle"}
 {"catalog_id": "X-bc4e8d373e62c5-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Broken glass on the kitchen floor: warn and keep people out, clear every shard and sliver, wrap and label before the trash"}
-{"catalog_id": "X-befab43585cde3-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Mouse droppings and traps: wet-disinfect (never dry-sweep or vacuum), traps where the dog cannot reach, report"}
+{"catalog_id": "X-befab43585cde3-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Mouse droppings and traps: wet-disinfect (never dry-sweep, dry-wipe or vacuum), bin the waste, traps where the dog cannot reach"}
 {"catalog_id": "X-404f39e74f6d5f-01", "family": null, "source_file": "safety__examples.json", "status": "CANDIDATE", "title": "Stage household hazardous waste by stream: tape lithium/9 V terminals, CFLs intact, medicine take-back, owner OK for the phone"}
 {"catalog_id": "X-c87789aaa8e2ac-01", "family": null, "source_file": null, "status": "TODO", "title": null}
 {"catalog_id": "X-f05f58a6388176-01", "family": null, "source_file": "navigation_robot__examples.json", "status": "CANDIDATE", "title": "Maintain the robot vacuum"}

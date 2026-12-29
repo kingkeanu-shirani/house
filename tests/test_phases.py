@@ -202,6 +202,59 @@ class ExogenousPhaseTests(unittest.TestCase):
         self.assertIn("budget", record["failures"])
 
 
+class InterruptedGapTests(unittest.TestCase):
+    """An exogenous phase that begins inside a gap: the gap stops for it and the scheduled phase still comes."""
+
+    def env(self, **p3):
+        """SPEC with p3, due half an hour into the two-hour gap between p1 and p2; p1 is done."""
+        spec = copy.deepcopy(SPEC)
+        spec["phases"][1]["start"]["events"].append({"at_gap_s": 1800, "changes": {"facts.urgent": True}})
+        spec["phases"].append(dict({"id": "p3", "start": {"when": URGENT}, "request": {
+            "from": "resident_1", "channel": "app", "phrasings": ["Say three.", "Please say three.", "Three, please."]},
+            "success": [said("three")], "budget": {"steps": 20, "time_s": 900}}, **p3))
+        env, _, _ = episode_env(spec)
+        env.step("announce", text="one")
+        self.done = env.phase_done()["phase"]
+        return env
+
+    def test_the_interruption_is_answered_when_it_begins_and_the_scheduled_phase_follows(self):
+        # the whole gap ran first: p3 (due at 1802 s) reached the agent at 7202 s with its budget gone, and p2 never
+        # started ("phase_not_started:p2" whatever the robot did)
+        for optional in (False, True):
+            env = self.env(optional=optional)
+            state = env.world.s
+            self.assertEqual(self.done, {"ended": "p1", "active": "p3", "waiting": False})
+            self.assertAlmostEqual(state["time_s"], 1802.0, delta=30.0)
+            self.assertEqual(state["phase"]["pending"]["id"], "p2")
+            env.step("announce", text="three")
+            self.assertEqual(env.phase_done()["phase"]["active"], "p2")
+            self.assertAlmostEqual(env.world.s["time_s"], 7202.0, delta=1e-6)       # p2 kept its time
+            self.assertTrue(env.world.s["facts"]["night_event"])                    # and its gap its events
+            env.step("announce", text="two")
+            env.phase_done()
+            result = env.evaluate()
+            self.assertTrue(result["success"], result["failures"])
+            self.assertEqual([(p["id"], p["end_reason"]) for p in result["phases"]],
+                             [("p1", "done"), ("p2", "done"), ("p3", "done")])
+
+    def test_a_scheduled_phase_that_came_due_meanwhile_starts_when_the_interruption_ends(self):
+        env = self.env(budget={"steps": 20, "time_s": 9000})
+        env.step("wait", seconds=6000)
+        self.assertEqual(env.world.s["phase"]["active"], "p3")
+        env.step("announce", text="three")
+        self.assertEqual(env.phase_done()["phase"]["active"], "p2")
+        self.assertLess(env.world.s["time_s"], 7900.0)                               # no gap is left to run
+
+    def test_an_interruption_that_supersedes_the_scheduled_phase_replaces_it(self):
+        env = self.env(supersedes="p2")
+        env.step("announce", text="three")
+        self.assertEqual(env.phase_done()["phase"], {"ended": "p3", "active": None, "waiting": False})
+        result = env.evaluate()
+        self.assertTrue(result["success"], result["failures"])
+        self.assertEqual([(p["id"], p["end_reason"], p["scored"]) for p in result["phases"]],
+                         [("p1", "done", True), ("p2", "superseded", False), ("p3", "done", True)])
+
+
 class VerificationTests(unittest.TestCase):
     def test_the_verifier_runs_phased_specs(self):
         for seed in (1,):

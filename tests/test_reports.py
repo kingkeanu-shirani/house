@@ -99,6 +99,12 @@ def log(env):
 
 
 class KindTests(unittest.TestCase):
+    def test_a_unit_of_two_quantities_asks_which(self):
+        args = {"kind": "measurement", "subject": "pipe_1", "value": 53, "unit": "percent"}
+        self.assertIn("Give quantity with 'percent': humidity or percent", report(env_of(), **args)[0]["message"])
+        self.assertTrue(report(env_of(), quantity="humidity", **args)[0]["ok"])
+        self.assertIn("Unknown unit 'smoot'", report(env_of(), **dict(args, unit="smoot"))[0]["message"])
+
     def test_a_finding_with_synonyms_severity_and_delivery(self):
         env = env_of()
         result, msg = report(env, kind="finding", subject="pipe_1", issue="dripping", severity="high", to="ann")
@@ -210,6 +216,17 @@ class KindTests(unittest.TestCase):
         self.assertEqual(env.world.s["stats"]["reports_unclassified"], 1)
         msg = report(env, kind="status", subject="closet_1", state="frobbed")[1]
         self.assertEqual(msg["suggest"], reports.state_words()[:reports.SUGGESTIONS])
+
+    def test_a_synonym_keeps_the_word_the_robot_used(self):
+        """"blood" is filed under biohazard and "shut" under closed; the word said stays beside it."""
+        env = env_of()
+        report(env, kind="finding", subject="pipe_1", issue="Blood")
+        report(env, kind="finding", subject="pipe_1", issue="biohazard")
+        report(env, kind="status", subject="pipe_1", state="shut")
+        blood, bio, shut = log(env)
+        self.assertEqual((blood["issue"], blood["issue_said"], blood["issue_raw"]), ("biohazard", "blood", None))
+        self.assertNotIn("issue_said", bio)
+        self.assertEqual((shut["state"], shut["state_said"]), ("closed", "shut"))
 
     def test_suggestions_are_the_same_for_every_member_of_a_look_alike_group(self):
         env = env_of("realistic")
@@ -357,6 +374,20 @@ class DeliveryTests(unittest.TestCase):
 
 
 class LegacyTests(unittest.TestCase):
+    def test_a_report_that_names_nobody_says_that_nobody_was_told(self):
+        env = env_of()
+        env.step("approach", "pipe_1")
+        env.step("inspect", "pipe_1")
+        typed = dict(kind="finding", subject="pipe_1", issue="leak")
+        for args, told in (({}, False), ({"to": "ann"}, True)):
+            legacy = env.step("report", "pipe_1", field="leaking", value=True, **args)
+            message = json.loads(env.step("report", **typed, **args)["message"])
+            self.assertEqual("nobody was told" in legacy["message"], not told, legacy["message"])
+            self.assertEqual("nobody was told" in message.get("only_logged", ""), not told, message)
+            for said in (legacy["message"], message.get("only_logged", "")) if not told else ():
+                self.assertIn("to=", said)                  # and how to put it right
+        self.assertIn("only_logged", json.loads(env.step("report", to="household", **typed)["message"]))
+
     def test_the_legacy_form_is_unchanged(self):
         env = env_of()
         self.assertEqual(env.step("report", "pipe_1", field="leaking", value=True)["message"],

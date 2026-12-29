@@ -1033,6 +1033,9 @@ class CacheAndCliTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         load_domains()
+        on = mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"})      # off in the suite (tests/__init__.py)
+        on.start()
+        cls.addClassCleanup(on.stop)
 
     def test_a_cache_hit_is_rejudged_with_the_new_expect(self):
         folder = tempfile.mkdtemp(prefix="wp5_runs_")

@@ -338,7 +338,8 @@ def M4(c):
         items += [{"kind": "plain", "step": copy.deepcopy(s)} for s in plan[k:]]
         pols.append(Policy(gen._pid("M4", "detour", ctx.seed, k), "M4", "detour", ctx.seed, items,
                            effect={"all": [{"kind": "tagged_ok", "tag": "inserted"}]}, mustpass=True,
-                           meta={"slack_s": round(slack_s, 1), "slack_steps": slack_steps}))
+                           meta={"slack_s": round(slack_s, 1), "slack_steps": slack_steps,
+                                 "bindings": ctx.saved(before=k)}))
     return pols, skips
 
 

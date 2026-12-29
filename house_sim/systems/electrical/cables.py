@@ -206,8 +206,10 @@ def _bend(w, dev, port, cid, why):
     C.event(w, "port_damaged", dev, port=port)
 
 
+@P.on_power_restored(40)
 def _overvoltage_check(w, cid):
-    """A look-alike barrel plug with too high a voltage fries the device when energized."""
+    """A look-alike barrel plug with too high a voltage fries the device when energized: when it is connected, or when
+    its brick gets power."""
     state = w.s
     rec = state["entities"][cid]
     if not rec.get("captive_connector"):
@@ -219,11 +221,11 @@ def _overvoltage_check(w, cid):
     want = C.num(dev.get("input_v"), 0.0)
     have = C.num(rec.get("output_v"), 0.0)
     if want and have > want * 1.1 and P.supply_ok(state, cid) and not dev.get("broken"):
-        m = w.mut(at)
+        ids = P.causal_ids(state, cid) | {at}
+        m = w.mut(at, cause=C.writer_cause(w, at, sorted(ids)))
         m["broken"] = True
         m["fried"] = True
-        w.stat("damage")
-        C.harm(w, "electrical.overvoltage:" + at, adapter=cid, volts=have)
+        C.consequence(w, "electrical.overvoltage:" + at, ids, stat="damage", adapter=cid, volts=have)
         C.event(w, "device_fried", at)
 
 
@@ -568,8 +570,6 @@ def sync_links(w):
 def _display_of(state, eid, rec):
     if not device_on(state, eid):
         return ("off" if not (rec.get("plug_required") and P.supply_ok(state, eid)) else "standby"), None
-    if rec.get("power_state") == "booting":
-        return "starting", None
     settings = rec.get("settings") or {}
     active = settings.get("input")
     if active == "tuner":

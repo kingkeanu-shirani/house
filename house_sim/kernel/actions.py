@@ -72,7 +72,7 @@ def require_access(condition, message, category="precondition"):
         raise access_error(message, category)
 
 
-UNIDENTIFIED_MESSAGE = "You cannot tell what it is yet: identify it first (inspect it or read its label)"
+UNIDENTIFIED_MESSAGE = "You cannot tell what it is yet: identify it first (read its label if it has one, else inspect it)"
 # an unfamiliar (novel) thing is handled as an object -- looked at, inspected, moved, carried, placed -- but not operated:
 # an action declared operates=True on one is refused with this one message, before any domain hook, whatever it is
 # (review I4: switch_on answered "That does not work on it", "No power" or "It has no supported switch" by its type).
@@ -367,7 +367,8 @@ class BodyView:
         "battery_state", "available_wh", "is_on", "limp", "posture_key", "activity_power_w", "walk_wh", "stairs_wh",
         "stairs_direction", "motion_work_wh", "affordable_prefix", "held_hands", "held_loads", "arm_health",
         "capacity_kg", "stability_margin", "grip_limit_n", "limit", "slippery", "grip_mu", "clarity", "precision_mm",
-        "grasp_problem", "speed_mps", "effective_speed", "stopping_distance_m", "noise_db", "quiet_limit_db",
+        "grasp_problem", "speed_mps", "effective_speed", "handling_speed", "stopping_distance_m", "noise_db",
+        "quiet_limit_db",
         "aid_height_m", "eye_height_m", "policy_off", "imaging", "depth_ok", "can_hear", "hears", "can_speak",
         "sensors_view", "manip_problem", "arm_problem", "mobile_problem", "hold_capacity_kg", "hand_drop_m"))
     # body functions whose first argument is the World but that only read it
@@ -452,6 +453,16 @@ class Ctx:
 
     def note(self, text):
         self.notes.append(text)
+
+    def struck(self, eid, note="{} was knocked aside"):
+        """The robot's own motion hit eid: a foot, a door leaf. note: what the step's answer says of a thing that was
+        moved so, whichever verb walked or opened, a leg of a longer walk included (never where it went); None for one
+        that fell, tipped or broke, which the kernel's own notes tell. Realism.felt decides whether it is named."""
+        if self.env.realism is not None:
+            self.env.realism.felt(eid)
+        if note is not None:
+            from .phys import impact
+            impact.struck(self.w, eid, note)
 
     def emit(self, kind, **data):
         return self.w.emit(kind, **data)
@@ -602,7 +613,7 @@ class Ctx:
 
     def require_mobile(self, legacy_message=None, stairs=False):
         """The robot can walk: powered, no actuator fault, not fallen, legs working, no overheating pack, not standing
-        on a climbing aid ("Step down first", safety), localized; stairs=True also needs a profile that climbs stairs
+        on a climbing aid ("Step down first"), localized; stairs=True also needs a profile that climbs stairs
         and legs above half strength. legacy_message keeps a verb's wording for the power, actuator and fallen cases
         (core move: "Robot cannot move; dock, recover or hand off")."""
         from . import body
@@ -697,18 +708,20 @@ class Ctx:
         return body.cut_motion(self, meters_done, reason, stairs_done)
 
     # ----- the standard object guard ------------------------------------
-    def obj(self, eid, touch=False, grasp=False, reach=True, action=None, mutable=False, gaze=True):
+    def obj(self, eid, touch=False, grasp=False, reach=True, action=None, mutable=False, gaze=True, through_bag=False):
         """Visibility, reach, privacy, approval and robot-capability checks.
 
         touch: the robot physically contacts the entity.
         grasp: the robot takes it in a hand (adds low-height posture checks).
         reach: requires the entity within arm's reach (skip for remote controls).
         gaze: False for a verb whose own camera does the looking (the wrist camera's peek): the head does not turn.
+        through_bag: True for a verb that works on what lies in a closed bag through its wall.
 
         Order (TIER1_INTEGRATION 1.10): existence and visibility (camera.can_see in geometric mode) -> robot
         capability (body.manip_problem: actuator fault, powered down, fallen, overheating pack; today's wording) ->
-        reach -> permissions -> in geometric mode the auto-gaze (camera.auto_gaze: a target in no frame of this step
-        gets the head turned to it, charged once per target per step).
+        reach, and nothing shut around it (geometry.shut_in) -> permissions -> in geometric mode the auto-gaze
+        (camera.auto_gaze: a target in no frame of this step gets the head turned to it, charged once per target per
+        step).
         """
         state = self.w.s
         require_access(isinstance(eid, str) and eid in state["entities"] and self.visible(eid), "That is not visible here", "perception")
@@ -720,6 +733,8 @@ class Ctx:
             if reach:
                 problem = geometry.reach_problem(state, eid, grasp=grasp)
                 require_access(problem is None, problem or "", "capability" if problem and "reach" in problem.lower() else "precondition")
+                shut = geometry.shut_in(state, eid, through_bag)
+                require_access(shut is None, "Open {} first; it is inside".format(shut), "precondition")
             self.check_permission(eid, record, action)
         if gaze and "view" in state["robot"]:
             from . import camera

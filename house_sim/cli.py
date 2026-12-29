@@ -162,7 +162,9 @@ def main(argv=None):
     if eval_cli.wants(argv if argv is not None else sys.argv[1:]):
         return eval_cli.main(argv if argv is not None else sys.argv[1:])
     parser = eval_cli.hide_arguments(argparse.ArgumentParser(
-        description="Simulated household environment for robot decision-making. Python only; no GPU or API key."))
+        description="Simulated household environment for robot decision-making. Python only; no GPU or API key.",
+        epilog="Two short commands, offline: `demo` (one job done two ways) and `bench --agent random` (a small fixed "
+               "set of tasks)."))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--dwelling", choices=["house", "apartment", "townhouse"])
     parser.add_argument("--features", nargs="*", default=[], help="Required house features, e.g. garage pool basement")
@@ -183,7 +185,7 @@ def main(argv=None):
                              "--gen it is a forced check instead, written to reports/verification_forced.jsonl.")
     parser.add_argument("--verify-only", nargs="+", help="Verify only these catalog ids, sections or authored file names.")
     parser.add_argument("--check", metavar="SPEC_FILE", help="Verify the specs in one authored file and print details (no evidence written).")
-    parser.add_argument("--ids", nargs="+", help="With --check / --draft-hardening: only these catalog ids.")
+    parser.add_argument("--ids", nargs="+", help="With --check / --draft-hardening / --compile-envelopes: only these.")
     parser.add_argument("--seeds", nargs="+", type=int,
                         help="With --check: only these seeds (default 0 1 2 41 97; a schema-4 spec's coverage seeds). "
                              "For a schema-4 spec a debugging run that can never be HARDENED.")
@@ -216,6 +218,10 @@ def main(argv=None):
                              "(migration M-GEN2).")
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--compile-envelopes", action="store_true",
+                        help="Rerun the references of the edited schema 2 / 3 specs (--ids ID ...: of these) and "
+                             "rewrite what the house ledger allows them (house_sim/data/verify/"
+                             "legacy_envelopes.json); commit it.")
     parser.add_argument("--list-tasks", action="store_true")
     parser.add_argument("--describe", metavar="ACTION")
     for option in ("load-state", "save-state", "replay", "replay-out"):
@@ -260,6 +266,9 @@ def main(argv=None):
             from .compiler import compile_specs
             _, records, _ = compile_specs()
             print(json.dumps(dict(Counter(r["status"] for r in records)), indent=2)); return 0
+        if args.compile_envelopes:
+            from .tasks.legacy_ledger import compile_all
+            print("{} specs compiled".format(len(compile_all(args.ids)))); return 0
         if args.list_tasks:
             records = read_jsonl(ROOT / "tasks/specs.jsonl")
             counts = Counter(r["status"] for r in records)
@@ -501,11 +510,12 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
                 failed += 1
             print_hardened(result)
             continue
+        print("PASS" if result["passed"] else "FAIL", result["catalog_id"])
+        for line in result.get("budget_warnings") or ():
+            print("    budget:", line)
         if result["passed"]:
-            print("PASS", result["catalog_id"])
             continue
         failed += 1
-        print("FAIL", result["catalog_id"])
         for trial in result["trials"]:
             if trial.get("passed"):
                 continue

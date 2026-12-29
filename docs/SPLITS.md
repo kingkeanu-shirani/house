@@ -27,6 +27,8 @@ private phrasings.
   seeds no table is possible. Every seed at or above `PRIVATE_BASE` counts as private (`is_private_seed`).
 * **One attempt per hidden seed.** A standard-track test result is the first scored run of each hidden episode: an
   agent (or its operator) gets one attempt per hidden seed, and test-split runs come from runs the owner executes.
+  This is a rule for people: no code refuses a second run, and the leaderboard averages repeated trials of a test
+  episode as on any split.
   Re-running a test episode to learn from its outcome would turn the hidden houses into training data; the episode
   nonce of a test episode is an HMAC of the split key, so a rerun sees the same handles and draws.
 
@@ -61,12 +63,16 @@ python -m house_sim --build-test-manifest [--k 10] [--workers N] [--only IDS/SEC
    matching `spec_hash`. That evidence goes stale whenever code changes. In that case, pass `--verify` to verify the
    selected specs on `DEV_SEEDS` now, in each spec's own perception mode, with
    `house_sim.tasks.verify.verify_many`. `--specs candidates` takes every structurally valid authored spec; each
-   hidden seed is still verified individually. Unverified specs are never treated as verified.
+   hidden seed is still verified individually. Unverified specs are never treated as verified. A schema-4 spec gets
+   hidden candidates only with a HARDENED record, whatever the option (none has one yet); its entry is `complete: false`
+   otherwise.
 2. **Candidate verification.** For each entry, candidates are walked in order. Each one runs
    `house_sim.tasks.verify.run_trial(spec, seed, perception)` in the spec's own mode: `"realistic"` when the spec
    declares it, or for every entry with `--perception realistic`. A candidate is kept only if the trial passes.
    A failing candidate is skipped and recorded in `skipped` with `"reason": "verification_failed"` and the failing
-   checks.
+   checks. A HARDENED spec's candidates run in the evaluation modes instead, in realistic perception. An entry records
+   its `drop_rate`, the share of tried candidates dropped because verification failed; a schema-4 entry above 10 %
+   leaves the test set and lists its `skill_debt`.
 3. **Variant coverage.** When a spec has variants, every variant must appear (the variant a seed runs,
    `tasks.spec.variant_index(catalog_id, seed, len(variants))`). A candidate
    whose variant is already covered is passed over (`"reason": "variant_quota"`, not verified) when the remaining
@@ -139,9 +145,9 @@ by a person. Paraphrases must never be generated with an external model.
   small counters, the spec hash and the code fingerprint (which every `run.json` publishes). `key_digest` is public
   too. Without a secret blinding value, anyone could rebuild the entry for each candidate seed and hash the private
   range (the ~30-bit one of the time: a couple of minutes on a laptop). That is how a k=1 entry's hidden seed was
-  recovered blind before nonces were added. With 256 random bits in the hashed entry this is infeasible. `"blinded": true` marks
-  commitments written this way. `--verify-commitment` warns about manifest entries without a nonce (built before
-  nonces existed); rebuild and republish those.
+  recovered blind before nonces were added. With 256 random bits in the hashed entry this is infeasible.
+  `"blinded": true` marks commitments written this way. `--verify-commitment` warns about manifest entries without a
+  nonce (built before nonces existed); rebuild and republish those.
 * The Merkle tree is built as follows:
   * leaves: `sha256(0x00 + utf8(cid) + 0x00 + per_entry_bytes)` in sorted catalog-id order;
   * nodes: `sha256(0x01 + left + right)`;
@@ -237,9 +243,11 @@ candidate_records(root=None, only=None)                                # read-on
 ```
 
 * **Default.** Specs with current passing evidence: `passed`, `implementation_hash == fingerprint()` and a matching
-  `spec_hash`.
-* **`verify=True`.** Verifies the selected specs on the dev seeds now, in each spec's own perception mode. Nothing is
-  written. Use this in tests and integration while domain code is changing.
+  `spec_hash`. A schema-4 spec needs a current HARDENED record (`hardened_problem`), and so does every spec when
+  `HOUSE_SIM_HARDENED_ONLY` is set.
+* **`verify=True`.** Verifies the selected specs on the dev seeds now, in each spec's own perception mode; a schema-4
+  spec at the full level, kept only when HARDENED. No evidence is written, but each schema-4 check adds a line to the
+  check log (`catalog/review/check_log/`). Use this in tests and integration while domain code is changing.
 * **`records=True`.** Adds `kind`, `section`, `domain`, `source_file`, `title`, `risk_level`, `fidelity`,
   `perception`, `spec_hash`, `evidence` (`"report"` or `"on_the_fly"`) and the verification record.
 * **Specs authored twice.** `candidate_records()` reads the authored files with `house_sim.eval.common.load_authored`,

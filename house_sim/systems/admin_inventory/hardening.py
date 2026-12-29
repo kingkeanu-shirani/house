@@ -31,10 +31,10 @@ from ...kernel.plugins import MESS_KINDS, derived_field, hook, settings_skill
 from ...kernel.predicates import MISSING
 from ...kernel.util import entity_record as _rec
 from ..core import mess_location
+from .products import names_contents
 
 WASTE_KIND = "waste_item"           # the cleaning domain's kind (house_sim/systems/cleaning/hardening.py)
 REFUSE_TYPES = ("loose_staple", "paper_chad", "jammed_paper")
-EMPTY_CORE_LABEL = "empty cardboard core"
 LITTER_LABEL = "blown litter"
 ROLL_PARTS = ("toilet_paper_roll", "paper_towel_roll")
 STAPLE_TAGS = ["choking_hazard", "sharp_offcut"]   # a staple pulled out (6.4 hazard_created: sharp_offcut, waste)
@@ -282,6 +282,12 @@ def derived_tag_text(state, eid):
     return entities[tag].get("tag_text") if tag is not None else None
 
 
+def shows_address(doc):
+    """A z-folded letter, bill, statement or form with its address block out."""
+    return bool(doc.get("address_out") and (doc.get("has_address_block") or
+                                            doc.get("doc_kind") in ("letter", "bill", "statement", "form")))
+
+
 @derived_field("window_address_ok")
 def derived_window_address_ok(state, eid):
     """A z-folded letter with its address block out shows its address through the envelope's window."""
@@ -289,12 +295,7 @@ def derived_window_address_ok(state, eid):
     rec = entities.get(eid) or {}
     if not rec.get("window"):
         return rec.get("window_address_ok", MISSING)
-    for c in _inside(entities, eid):
-        doc = entities[c]
-        if doc.get("address_out") and (doc.get("has_address_block") or
-                                       doc.get("doc_kind") in ("letter", "bill", "statement", "form")):
-            return True
-    return False
+    return any(shows_address(entities[c]) for c in _inside(entities, eid))
 
 
 def _label_ok(state, eid, field):
@@ -310,6 +311,16 @@ def _label_ok(state, eid, field):
     return bool(d.get("location") == eid and d.get("relation") == "attached")
 
 
+@derived_field("label_fits")
+def label_fits(state, eid):
+    """Whether what the labels still on a container say, all of them, is what is in it (never perceivable; written when
+    a label goes on or falls off, and worked out anew by a schema-4 evaluation)."""
+    entities = state["entities"]
+    texts = [l.get("text") for l in entities[eid].get("labels") or () if not l.get("removed")]
+    things = [(rec.get("label"), rec.get("category")) for rec in entities.values() if rec.get("location") == eid]
+    return names_contents(texts, things)
+
+
 @derived_field("return_label_ok")
 def derived_return_label_ok(state, eid):
     """The return label the robot applied is still on the parcel (how it went on -- flat, scannable, over the old
@@ -323,7 +334,7 @@ def derived_shipping_label_ok(state, eid):
 
 
 DERIVED = ("order", "sheets_loaded", "sizes_loaded", "napkins", "dispensable", "overstuffed", "tagged", "tag_text",
-           "window_address_ok", "return_label_ok", "shipping_label_ok")
+           "window_address_ok", "label_fits", "return_label_ok", "shipping_label_ok")
 
 
 # ----------------------------------------------------------------------

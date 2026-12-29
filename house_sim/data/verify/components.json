@@ -1,6 +1,6 @@
 {
  "format": "house_ai.verify.components/1",
- "about": "VERIFY_HARDENING 22.7: which files are simulation, evaluator or harness (the change classes of tools/evidence_replay.py and the gate's G11) and which evaluator component each file belongs to. A replay cannot see a change of judgment: a change to a component makes every record that used it stale. `when`: always, or the spec features that make a record use the component (commands by class, predicate forms, spec keys). The domains' judgment code (the modules registering mess-kind measures, derived-field recomputes and settings skills: systems/*/hardening.py and the few others listed) is evaluator, in the ledger component: the ledger and the evaluation overlay call it when they judge.",
+ "about": "VERIFY_HARDENING 22.7: which files are simulation, evaluator or harness (the change classes of tools/evidence_replay.py) and which evaluator component each file belongs to. A replay cannot see a change of judgment: a change to a component makes every record that used it stale. `when`: always, or the spec features that make a record use the component (commands by class, predicate forms, spec keys). The domains' judgment code (the modules registering mess-kind measures, derived-field recomputes and settings skills: systems/*/hardening.py and the few others listed) is evaluator, in the ledger component: the ledger and the evaluation overlay call it when they judge.",
  "classes": {
   "harness": [
    "house_sim/eval/*",
@@ -27,7 +27,10 @@
    "house_sim/kernel/speech.py",
    "house_sim/kernel/reports.py",
    "house_sim/kernel/predicates.py",
+   "house_sim/kernel/goal_forms.py",
    "house_sim/tasks/perceive.py",
+   "house_sim/tasks/evidence.py",
+   "house_sim/tasks/legacy_ledger.py",
    "house_sim/tasks/verify.py",
    "house_sim/tasks/runner.py",
    "house_sim/tasks/spec.py",
@@ -41,6 +44,7 @@
    "house_sim/tasks/battery/*",
    "house_sim/data/verify/*",
    "house_sim/data/speech/*",
+   "house_sim/data/vocab/*",
    "house_sim/systems/*/hardening.py",
    "house_sim/systems/manipulation/records.py",
    "house_sim/systems/manipulation/verify.py",
@@ -65,6 +69,9 @@
     "house_sim/data/verify/agents.json",
     "house_sim/data/verify/mess_classes.json",
     "house_sim/data/verify/resources.json",
+    "house_sim/data/verify/legacy.json",
+    "house_sim/data/verify/legacy_envelopes.json",
+    "house_sim/tasks/legacy_ledger.py",
     "house_sim/systems/*/hardening.py",
     "house_sim/systems/manipulation/records.py",
     "house_sim/systems/manipulation/verify.py",
@@ -75,7 +82,9 @@
   "evaluation": {
    "files": [
     "house_sim/kernel/evaluation.py",
-    "house_sim/kernel/predicates.py"
+    "house_sim/kernel/predicates.py",
+    "house_sim/kernel/goal_forms.py",
+    "house_sim/data/vocab/*"
    ],
    "when": "always"
   },
@@ -126,6 +135,7 @@
   "perceive": {
    "files": [
     "house_sim/tasks/perceive.py",
+    "house_sim/tasks/evidence.py",
     "house_sim/data/verify/derivations.json"
    ],
    "when": "always"

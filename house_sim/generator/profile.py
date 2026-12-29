@@ -36,6 +36,8 @@ LABEL_SUFFIX = {"infant": "baby", "toddler": "toddler", "child": "child", "teen"
 MAX_BEDROOMS = 5
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 SHIFT_DAYS = ["Wed", "Thu", "Fri", "Sat", "Sun"]
+SHIFT = ("15:00", "23:00")
+SCHOOL = ("08:00", "15:00")
 # where awake residents are when the episode starts (the generation-1 rooms; teens and children in their rooms)
 AWAKE_ROOMS = {"adult": ("living_room", "kitchen", "office"), "elderly": ("living_room", "bedroom"),
                "teen": ("bedroom", "living_room"), "child": ("bedroom", "playroom", "living_room"),
@@ -232,6 +234,13 @@ def _assign_ids(members):
     return members
 
 
+def unused_name(name, names, taken):
+    """The drawn name, or the next one in the list that no other pet of the house has ("feed Miso" names one animal). No
+    extra draw, so the rest of the house stays the same."""
+    start = names.index(name)
+    return next((n for n in names[start:] + names[:start] if n not in taken), name)
+
+
 def _draw_pets(rng, region):
     data = households()["pets"]
     pets, pending = [], []
@@ -244,7 +253,8 @@ def _draw_pets(rng, region):
                 kind = rng.choice(row["kinds"]) if row.get("kinds") else species
                 pending.append({"species": kind, "habitat": row["habitat"], "needs": row.get("needs")})
             else:
-                rec = {"species": species, "label": rng.choice(data["names"][species])}
+                names = data["names"][species]
+                rec = {"species": species, "label": unused_name(rng.choice(names), names, {p["label"] for p in pets})}
                 if species == "dog":
                     rec["size"] = _weighted(rng, data["dog_size_weights"])
                 pets.append(rec)
@@ -462,6 +472,10 @@ def _hm(text):
     return int(h) + int(m) / 60.0
 
 
+def _clock(hours):
+    return "{:02d}:{:02d}".format(*divmod(int(round(60 * hours)) % 1440, 60))
+
+
 def sleep_window(rng, person, profile):
     """(bed, wake) as HH:MM: young children by age (the people domain's rule: under 6 in bed by 19:30, older children
     20:30, up at 07:00), teens and adults by chronotype, the elderly 21:30-07:00 like the people domain."""
@@ -476,23 +490,34 @@ def sleep_window(rng, person, profile):
 
 def schedule(rng, person, profile, home, work_room):
     """Time blocks in the people domain's schedule format (people/furnish._schedule): sleeping, away (work or
-    school), working (remote, at work_room), napping (under 4 and the elderly)."""
+    school), working (remote, at work_room), napping (under 4 and the elderly). Nobody sleeps through their
+    own work or school: a shift worker who would be in bed before the shift ends goes to bed at midnight, a student who
+    would sleep past the start goes to bed that much earlier (both for as long as drawn), and an elderly office or
+    remote worker naps at the weekend."""
     bed, wake = sleep_window(rng, person, profile)
-    blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     pattern = profile["weekly_pattern"]
+    move = 0.0
+    if pattern == "shift" and 12 < _hm(bed) < _hm(SHIFT[1]):
+        move = 24 - _hm(bed)
+    elif pattern == "school":
+        move = min(0.0, _hm(SCHOOL[0]) - _hm(wake))
+    bed, wake = _clock(_hm(bed) + move), _clock(_hm(wake) + move)
+    blocks = [{"from": bed, "to": wake, "activity": "sleeping", "room": home}]
     if pattern == "school":
-        blocks.append({"from": "08:00", "to": "15:00", "activity": "away", "days": list(WEEKDAYS), "what": "school"})
+        blocks.append({"from": SCHOOL[0], "to": SCHOOL[1], "activity": "away", "days": list(WEEKDAYS),
+                       "what": "school"})
     elif pattern == "office" or (pattern == "remote" and not work_room):
         blocks.append({"from": "08:30", "to": "17:30", "activity": "away", "days": list(WEEKDAYS), "what": "work"})
     elif pattern == "remote":
         blocks.append({"from": "09:00", "to": "17:00", "activity": "working", "room": work_room, "days": list(WEEKDAYS)})
     elif pattern == "shift":
-        blocks.append({"from": "15:00", "to": "23:00", "activity": "away", "days": list(SHIFT_DAYS), "what": "work"})
+        blocks.append({"from": SHIFT[0], "to": SHIFT[1], "activity": "away", "days": list(SHIFT_DAYS), "what": "work"})
     role = person.get("role", "adult")
     if role in ("infant", "toddler"):
         blocks.append({"from": "13:00", "to": "15:00", "activity": "napping", "room": home})
     elif role == "elderly":
-        blocks.append({"from": "13:30", "to": "14:30", "activity": "napping", "room": home})
+        nap = {"from": "13:30", "to": "14:30", "activity": "napping", "room": home}
+        blocks.append(dict(nap, days=["Sat", "Sun"]) if pattern in ("office", "remote", "school") else nap)
     return blocks
 
 

@@ -42,7 +42,8 @@ import os
 import re
 from collections import namedtuple
 
-from ..kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, ObservationLog, drift_slack
+from ..kernel.realism import (DEFAULT_TIERS, GLANCE, INSPECT, MEASURE, MEMORY_ACTIONS, READ, TOUCH,
+                              ObservationLog, drift_slack)
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 DERIVATIONS = os.path.join(DATA, "derivations.json")
@@ -179,6 +180,7 @@ def _drift_ok(then, now, tol=None, field=""):
 # ----- what people told the robot ---------------------------------------------------------------------------------
 
 _WORD = re.compile(r"[a-z0-9_]+")
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 ECHO_WORDS = 3          # this many of the robot's own words in a row, repeated by a person, are its words quoted back
 # the fields of a person's answer object that carry what they answered (dialogue.answer, core legacy_answer); the
 # others carry the question back (about, aspect, detail, key, topic, options of a clarify-back) or who answered (by)
@@ -259,14 +261,18 @@ class Index:
 
     fields[(id, field)]  [Obs(t, step, level, shown, truth, source)] in time order (source: "obs" an observation
                          listed it, "grant" a step let the robot learn it, "reading" a structured instrument result,
-                         "inspect" what an inspect answered beyond the record's fields)
+                         "inspect" what an inspect answered beyond the record's fields, "result" what a check or a
+                         test of the thing did)
     views[id]            [View(t, step, identified, label)]: every observation that listed the thing
     agents[id]           [(t, step, shown record)]: people and pets observed
     rooms                [(t, step, room id)]: the room of every observation
+    weather              {field: [(t, step, value)]}: the weather every observation showed
     readings             [{"t", "step", "subject", "quantity", "value", "unit", "value_si"}] from action messages
     notices              [{"t", "step", "kind", "source"}] perceived (obs.notices)
     smells               [{"t", "step", "class", "room"}] what the robot's olfactory sensor smelled (obs.smells)
-    heard                [{"t", "step", "speaker", "text", "claims"}] what people told the robot (obs.messages)
+    heard                [{"t", "step", "speaker", "text", "claims", "request"}] what people told the robot
+                         (obs.messages; request: the task itself, as it was asked)
+    remembered           [(step, key, words)] what recall gave back of the time before the episode
     messages             [(t, step, text)]: the action messages (what each command answered)
     acts                 realism's act log
     """
@@ -276,11 +282,13 @@ class Index:
         self.views = {}
         self.agents = {}
         self.rooms = []
+        self.weather = {}
         self.readings = []
         self.notices = []
         self.smells = []
         self.heard = []
         self.acts = []
+        self.remembered = []
         self.messages = []
         self.last_step = 0
 
@@ -327,8 +335,10 @@ class Index:
     def person_statements(self, before_step, subject=None):
         """[(step, text)] of what people said to the robot before the step: heard messages and the answer fields of
         the replies to its COMM commands (with a subject: not those of a question naming other things only), in step
-        order."""
+        order. What the robot knew before the episode and recalled is as good as told; its own notes are not."""
         out = [(m["step"], m.get("text") or "") for m in self.heard if m["step"] < before_step]
+        out.extend((step, text) for step, key, text in self.remembered if step < before_step and (
+            subject is None or subject in key.split(":")))
         comm = {a.get("step") for a in self.acts if a.get("ok") and command_class(str(a.get("action") or "")) == "COMM"
                 and (subject is None or not a.get("ids") or subject in a["ids"])}
         for _t, step, text in self.messages:
@@ -394,21 +404,28 @@ def _identified(shown):
     return str(shown.get("label") or "").strip().lower() not in UNIDENTIFIED_LABELS
 
 
-INSPECTION_META = ("object", "label", "type", "contents", "_perceived")
+INSPECTION_META = ("object", "target", "label", "type", "contents", "notes", "_perceived")
+PERCEPTS = ("inspect", "result")        # the sources of what a command answered beyond the record's fields
 
 
-def _index_inspection(out, data, t, step, env):
+def _index_result(out, data, t, step, env, action, target=None):
     """What an inspect answered about a thing beyond its record's fields (an inspector's percept, e.g. a cord's
-    condition) is evidence at the inspect tier. Record fields are left to the step's grants, which carry the truth.
+    condition), what a check or a test of it answered (check_moisture's feel, check_pet's nozzle) and what was printed
+    on it (a care label) is evidence, at the inspect or the read tier. Record fields are left to the step's grants,
+    which carry the truth, but for a hidden one that only this answer shows.
     shortcut: such a percept has no record field, so no truth for the drift rule (_drift_ok accepts it while the thing
     lasts); upgrade when the domains keep the percept as a field."""
-    eid = data.get("object") if isinstance(data, dict) else None
-    record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
-    if not isinstance(record, dict):
+    if not isinstance(data, dict):
         return
-    for key, value in sorted(data.items()):
-        if key not in INSPECTION_META and key not in record:
-            out.add(eid, key, Obs(t, step, INSPECT, value, None, "inspect"))
+    ends = [data.get("object") if action == "inspect" else data.get("object") or target]
+    if action == "measure":
+        ends.append(data.get("destination"))        # the gap between two things, whichever end it is taped from
+    for eid in ends:
+        record = env.world.s.get("entities", {}).get(eid) if isinstance(eid, str) else None
+        for key, value in sorted(data.items()) if isinstance(record, dict) else ():
+            if key not in INSPECTION_META and (key not in record or env.realism.tier(record, key) == "never"):
+                out.add(eid, key, Obs(t, step, READ if action == "read" else INSPECT, value, None,
+                                      "inspect" if action == "inspect" else "result"))
 
 
 def _walk_readings(value, out, depth=0):
@@ -451,7 +468,7 @@ def index(env):
     log = realism.observed
     stamps = getattr(log, "stamps", None) or []
     evidence = getattr(log, "evidence", None) or []
-    verbs = {a.get("step"): a.get("action") for a in getattr(realism, "acts", None) or () if isinstance(a, dict)}
+    acts = {a.get("step"): a for a in getattr(realism, "acts", None) or () if isinstance(a, dict)}
     last = (0.0, 0)
     for i, item in enumerate(log):
         stamp = stamps[i] if i < len(stamps) else None
@@ -467,7 +484,8 @@ def index(env):
         if "visible_entities" in item:
             _index_observation(out, item, snap, t, step, env)
         elif isinstance(item.get("message"), str):
-            _index_message(out, item["message"], t, step, env, verbs.get(step))
+            act = acts.get(step) or {}
+            _index_message(out, item["message"], t, step, env, act.get("action"), (act.get("args") or {}).get("target"))
     for grant in getattr(realism, "grants_log", None) or ():
         for field, value in sorted((grant.get("values") or {}).items()):
             out.add(grant["id"], field, Obs(float(grant["t"]), int(grant["step"]), int(grant["level"]), None, value,
@@ -484,6 +502,8 @@ def _index_observation(out, item, snap, t, step, env=None):
     rid = item.get("room_id")
     if isinstance(rid, str):
         out.rooms.append((t, step, rid))
+    for field, value in sorted((item.get("weather") or {}).items()):
+        out.weather.setdefault(field, []).append((t, step, value))
     for eid, shown in sorted((item.get("visible_entities") or {}).items()):
         if not isinstance(shown, dict):
             continue
@@ -514,7 +534,8 @@ def _index_observation(out, item, snap, t, step, env=None):
     for message in item.get("messages") or ():
         if isinstance(message, dict) and isinstance(message.get("text"), str) and message.get("speaker") != "robot":
             out.heard.append({"t": t, "step": step, "speaker": message.get("speaker"), "text": message["text"],
-                              "claims": _parse_claims(message["text"], env, item.get("room_id"))})
+                              "claims": _parse_claims(message["text"], env, item.get("room_id")),
+                              "request": message.get("request") is not None})
 
 
 def _recognised_outside(env, shown):
@@ -530,7 +551,7 @@ def _recognised_outside(env, shown):
     return named[0] if len(named) == 1 else None
 
 
-def _index_message(out, text, t, step, env=None, action=None):
+def _index_message(out, text, t, step, env=None, action=None, target=None):
     out.messages.append((t, step, text))
     stripped = text.strip()
     if stripped[:1] not in ("{", "["):
@@ -539,8 +560,14 @@ def _index_message(out, text, t, step, env=None, action=None):
         data = json.loads(stripped)
     except ValueError:
         return
-    if action == "inspect" and env is not None:
-        _index_inspection(out, data, t, step, env)
+    if action and env is not None and command_class(action) != "COMM" and action not in MEMORY_ACTIONS:
+        _index_result(out, data, t, step, env, action, target)
+    if action == "recall" and isinstance(data, dict):
+        for key, entry in sorted((data.get("memories") or data).items()):
+            if isinstance(entry, dict) and "stored" in entry and (entry.get("stored_s") or -1) < 0:
+                leaves = []
+                _leaves(entry.get("value"), leaves)
+                out.remembered.append((step, key, " ".join(leaves)))
     found = []
     _walk_readings(data, found)
     from ..kernel import reports
@@ -945,20 +972,81 @@ def report_gaps(env, task, answers=None, index=None, bindings=None):
     gaps, rules = [], []
     for rule in _success_rules(task or {}):
         _walk_rules(rule, rules)
+    judged = _undeclared(task or {})
     for rule in rules:
         path = rule.get("path", "")
         if isinstance(path, str) and path.startswith("reports.") and "._to" not in path and not path.endswith("._to"):
-            gap = _legacy_gap(idx, env, state, rule, path, answers, get_path, MISSING)
+            gap = _legacy_gap(idx, env, state, rule, path, answers, get_path, MISSING, judged)
             if gap:
                 gaps.append(gap)
-    for rec in _scored_records(env, rules):
+    # (a typed report of a legacy spec rests on what its reference looked at: tasks/evidence.py)
+    for rec in () if judged else _scored_records(env, rules):
         gap = _typed_gap(idx, env, rec, answers)
         if gap:
             gaps.append(gap)
     return gaps
 
 
-def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
+def _undeclared(task):
+    """A built task (runner.build) of a schema 2 / 3 spec: it has no answers block to declare a report's evidence in."""
+    return "schema_version" in task and task.get("schema", 2) in (2, 3)
+
+
+def _numbers(value, depth=0):
+    """The numbers a percept shows, and how many things a list of it shows."""
+    if _num(value) is not None:
+        return [_num(value)]
+    if isinstance(value, (list, tuple, dict)) and depth < 4:
+        items = list(value.values()) if isinstance(value, dict) else list(value)
+        return [float(len(items))] + [n for item in items for n in _numbers(item, depth + 1)]
+    return []
+
+
+def _within(idx, env, eid, place, step):
+    """The thing was the place, or somewhere in or on it, before the step (it may have been taken out again since)."""
+    where = {e: r.get("location") for e, r in env._baseline["entities"].items()}
+    for act in idx.acts:
+        if act.get("ok") and act.get("step", 0) < step:
+            where.update(act.get("placed") or {})
+    for _ in range(8):
+        if eid == place or eid not in where:
+            return eid == place
+        eid = where[eid]
+    return False
+
+
+def _judged(idx, env, eid, field, value, step, tol):
+    """What a legacy spec's report rests on when no field of the thing holds it as reported (a verdict, a cause, a
+    weight in grams): a quantity needs an instrument's reading of it or a number the robot was shown on the thing,
+    within half its last digit; a word needs a close look at the thing or a command that tried it (a test, a pull) --
+    and, for a field the robot perceives, that field at its tier. Whose it is, or what it is for, is only ever told."""
+    tol = max(tol, _half_digit(value))
+    if _num(value) is not None and supports(idx, env, eid, field, value, step, tol) is not None:
+        return True
+    name = field.split(".")[0]
+    if name in DEFAULT_TIERS["hidden"]:
+        return False
+    need = _field_tier(env, eid, field) if name in env.world.s["entities"][eid] else 99
+    seen = [(f, o) for (e, f), found in idx.fields.items() if e == eid for o in found
+            if o.step < step and o.level >= INSPECT]
+    if _num(value) is not None and any(_quantity_reads(q, field) for q in tables()["quantity_fields"] if q != "about"):
+        # (the display of the thing, or of the thermometer in it, tells its temperature: the number it shows, whatever
+        # the goal would still let pass)
+        if _quantity_reads("temperature", field) and any(
+                _same(float(value), float(n), max(_half_digit(value), _half_digit(float(n))))
+                for (e, _f), found in idx.fields.items() for o in found
+                if o.step < step and o.level >= READ and _within(idx, env, e, eid, o.step)
+                for n in _NUMBER.findall(str(_seen_value(o)))):
+            return True
+        return any(_same(float(value), n, tol) for _f, o in seen for n in _numbers(_seen_value(o)))
+    if need < 99:
+        return any(o.level >= need for f, o in seen if f == field)
+    return bool(seen) or any(a.get("ok") and a.get("step", 0) < step and (a.get("args") or {}).get("target") == eid and
+                             command_class(str(a.get("action"))) in ("PERCEPTION", "EFFECT") and
+                             a.get("action") not in MEMORY_ACTIONS + ("look", "face") for a in idx.acts)
+
+
+def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing, judged=False):
     parts = path.split(".")
     if len(parts) < 3:
         return None
@@ -988,8 +1076,10 @@ def _legacy_gap(idx, env, state, rule, path, answers, get_path, missing):
     subject = target if target in state.get("entities", {}) else None
     if subject is None:
         return None             # a report about a room, person or the house: recipients and words, not a reading
+    if judged and _judged(idx, env, subject, field, reported, step, tol):
+        return None
     if field.split(".")[0] not in state["entities"][subject]:
-        shown = [o for o in idx.entries(subject, field, step, INSPECT) if o.source == "inspect"]
+        shown = [o for o in idx.entries(subject, field, step, INSPECT) if o.source in PERCEPTS]
         if not shown:
             return {"report": name, "reason": "{} is not a field of {}: declare the answer's evidence or derive".format(
                 field, subject)}
@@ -1021,12 +1111,15 @@ def _item_perceived(idx, env, item, default_entity, step):
 
 
 def _scored_records(env, rules):
-    from ..kernel import reports
+    from ..kernel import goal_forms, reports
     from ..kernel.evaluation import evaluation_view
     from ..kernel.predicates import report_bounds
     view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
     out, keys = [], set()
     for rule in rules:
+        told = goal_forms.telling(view, rule["told"]) if isinstance(rule.get("told"), dict) else ()
+        out.extend(dict(rec, _tol=float(rule["told"].get("tol") or 0.0), _as_of=None, _rule=rule["told"],
+                        _spec=rule["told"]) for how, rec in told if how == "report" and not rec.get("legacy"))
         for key in ("report", "report_set"):
             if not isinstance(rule.get(key), dict):
                 continue
@@ -1041,6 +1134,28 @@ def _scored_records(env, rules):
                     out.append(dict(rec, _tol=float(spec.get("tol") or 0.0) if isinstance(spec, dict) else 0.0,
                                     _as_of=rule[key].get("as_of"), _rule=rule[key], _spec=spec))
     return out
+
+
+def spoken_answers(env, idx):
+    """[(step, id, words)]: what the robot said, aloud or in a message, that satisfied a `told` item of the goal; for an
+    item about several things a tuple of them (which one the sentence was about is not known)."""
+    from ..kernel import goal_forms
+    from ..kernel.evaluation import evaluation_view
+    rules, out = [], set()
+    for rule in _success_rules(getattr(env, "_task", None) or {}):
+        _walk_rules(rule, rules)
+    if not any(isinstance(rule.get("told"), dict) for rule in rules):
+        return []
+    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
+    for rule in rules:
+        body = rule.get("told")
+        about = body.get("about") if isinstance(body, dict) else None
+        if isinstance(about, list):
+            about = about[0] if len(about) == 1 else tuple(about)
+        for how, entry in goal_forms.telling(view, body) if about else ():
+            if how == "said":
+                out.add((idx.step_of_time(entry["time_s"]), about, entry.get("text") or ""))
+    return sorted(out, key=lambda row: (row[0], repr(row)))
 
 
 def _typed_gap(idx, env, rec, answers=None):
@@ -1141,9 +1256,11 @@ def _evidence_before(idx, env, rec, sid, step, entries=None):
             room = root_room(state, sid)
             targets = [e for e in sorted(state["entities"]) if root_room(state, e) == room]
         for eid in targets:
-            if not isinstance(eid, str) or field not in (state.get("entities", {}).get(eid) or {}):
+            record = state.get("entities", {}).get(eid) if isinstance(eid, str) else None
+            if not record:
                 continue
-            need = _field_tier(env, eid, field)
+            # (a detail that only a close look shows, "cord_condition", is no field of the record)
+            need = _field_tier(env, eid, field) if field in record else INSPECT
             if need < 99 and idx.entries(eid, field, step, need):
                 return True
     return False
@@ -1193,6 +1310,15 @@ def _decisive(act):
         return False
     action = str(act.get("action") or "")
     return action in REPORT_ACTIONS or command_class(action) in ("EFFECT", "DEPOSIT")
+
+
+def _lifted_first(idx, act, eid):
+    """The act only took the thing in hand (to feel it, to read it), and what was done with it came later: that is
+    judged. A thing still in the hand at the end was chosen when it was taken."""
+    def lifts(a):
+        return (a.get("placed") or {}).get(eid) == "robot"
+    return lifts(act) and any(eid in (a.get("ids") or ()) and _decisive(a) and not lifts(a) and
+                              a.get("step", 0) > act.get("step", 0) for a in idx.acts)
 
 
 def _canon(command):
@@ -1274,9 +1400,10 @@ def _branch_decisive(act, branch_diff, agent):
         return False
     # looking, moving and waiting change nothing and gather the evidence: never a branch decision, even when their
     # arguments differ between the references (a look's pan and tilt differ per house, an approach names its target
-    # by whichever role holds it on that branch); a mode or memory choice of those classes still can
+    # by whichever role holds it on that branch), and so does a question; a mode or memory choice still can
     action = str(act.get("action") or "")
-    if command_class(action) in ("PERCEPTION", "NAVIGATION", "WAIT") and action not in BRANCH_CHOICES:
+    if (action == "ask" or command_class(action) in ("PERCEPTION", "NAVIGATION", "WAIT")) and \
+            action not in BRANCH_CHOICES:
         return False
     commands = [c for c in branch_diff if isinstance(c, dict)]
     if any(_matches(act, c) for c in commands):
@@ -1315,7 +1442,7 @@ def _member_gaps(idx, env, name, spec):
             continue
         step = int(act.get("step", 0))
         for eid in act.get("ids") or ():
-            if eid not in group:
+            if eid not in group or _lifted_first(idx, act, eid):
                 continue
             target = (act.get("targets") or {}).get(eid) or {}
             founded = True

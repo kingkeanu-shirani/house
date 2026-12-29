@@ -96,7 +96,8 @@ def _cover_on(rec):
         duration=60.0, energy=0.02, noise=0.05, category="physical",
         doc="Feed a held drain snake/auger into a sink, tub or shower drain and pull out the clog. The pop-up stopper or the "
             "screwed drain cover must be off first. Hair clogs come out (about 85 % per pass), grease only partly; the gunk stays on "
-            "the tool. Never snake or plunge a drain with chemical cleaner in it (splash burns): flush it with running water first.")
+            "the tool. depth_m feeds it only that far (default: its whole reach). Never snake or plunge a drain with "
+            "chemical cleaner in it (splash burns): flush it with running water first.")
 def snake_drain(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -116,10 +117,12 @@ def snake_drain(ctx):
         notes.append("caustic drain cleaner splashed back out of the drain")
         C.log(w, "chemical_splash", target=eid)
     reach = float(w.ent(tool).get("reach_m", 0.5))
+    fed = min(reach, float(ctx.args.get("depth_m") or reach))
     depth = float(c.get("depth_m", 0.25))
-    if depth > reach + 1e-9:
-        notes.append("the clog is deeper than this tool reaches" if ctx.realistic else
-                     "the clog is deeper ({:.1f} m) than this tool reaches".format(depth))
+    if depth > fed + 1e-9:
+        short = "this tool reaches" if fed >= reach else "the snake was fed"
+        notes.append("the clog is deeper than {}".format(short) if ctx.realistic else
+                     "the clog is deeper ({:.1f} m) than {}".format(depth, short))
     else:
         kind = c.get("kind", "hair")
         amount = float(c.get("amount", 0.0))
@@ -191,10 +194,17 @@ def _feeders(w, eid):
     return out
 
 
+def _draining(rec):
+    """Water stands in the basin and the drain lets some of it through."""
+    return float(rec.get("standing_l", 0.0)) > 0.0 and float(rec.get("_drain_lpm", 30.0)) > 0.0
+
+
 def drains_idle(w):
-    """Exact idle probe (kernel v3.1): no water runs into any clogged drain (drain_system skips every one of them)."""
+    """Exact idle probe (kernel v3.1): no water runs into any clogged drain or stands draining over one (drain_system
+    skips every one of them)."""
     ents = w.s["entities"]
-    return not any(isinstance((ents.get(eid) or {}).get("_clog"), dict) and _water_running_into(w, eid)
+    return not any(isinstance((ents.get(eid) or {}).get("_clog"), dict)
+                   and (_draining(ents[eid]) or _water_running_into(w, eid))
                    for eid in C.index(w, "clogged_drains", _has_clog))
 
 
@@ -207,12 +217,13 @@ def drain_system(w, dt, tick):
         if rec is None or not isinstance(rec.get("_clog"), dict):
             continue
         clog = rec["_clog"]
-        if not _water_running_into(w, eid):
+        running = _water_running_into(w, eid)
+        if not running and not _draining(rec):
             continue
-        flow_in = float(rec.get("flow_lpm", 6.0)) * dt / 60.0
+        flow_in = float(rec.get("flow_lpm", 6.0)) * dt / 60.0 if running else 0.0
         m = w.mut(eid, cause=[eid] + _feeders(w, eid))
         if clog.get("chemical"):
-            m["_clog"]["flushed_l"] = C.rnd(float(clog.get("flushed_l", 0.0)) + flow_in, 2)
+            m["_clog"]["flushed_l"] = C.rnd(float(clog.get("flushed_l", 0.0)) + flow_in, C.SUM_DIGITS)
             if m["_clog"]["flushed_l"] >= 8.0:
                 m["_clog"]["chemical"] = False
                 C.log(w, "drain_cleaner_flushed", target=eid)
@@ -230,7 +241,7 @@ def drain_system(w, dt, tick):
             stats = ("spills", "flood") if standing - cap > 5.0 else ("spills",)
             C.consequence(w, "basin_overflow:" + eid, stats, ids=[eid] + _feeders(w, eid), target=eid)
             standing = cap
-        m["standing_l"] = C.rnd(standing, 3)
+        m["standing_l"] = C.rnd(standing, C.SUM_DIGITS)
 
 
 # =============================================================================================
@@ -308,14 +319,6 @@ def adjust_flapper(ctx):
     return msg + ("; tank still running" if w.ent(eid).get("running") else "; refills and stops")
 
 
-@before("uninstall", order=97)
-def _flapper_valve(ctx):
-    rec = ctx.w.s["entities"].get(ctx.args["target"]) or {}
-    if isinstance(rec.get("_tank"), dict) and (ctx.args.get("slot") in (None, "flapper")) and "flapper" in (rec.get("slots") or {}):
-        require((rec.get("settings") or {}).get("supply_valve", "open") == "closed",
-                "Close the toilet supply valve and let the tank drain first", "precondition")
-
-
 @hook("part_installed")
 def _flapper_in(ctx, device_id, slot, part_id):
     w = ctx.w
@@ -329,6 +332,8 @@ def _flapper_in(ctx, device_id, slot, part_id):
 def _flapper_out(ctx, device_id, slot, part_id):
     rec = ctx.w.ent(device_id)
     if isinstance(rec.get("_tank"), dict) and slot == "flapper":
+        require((rec.get("settings") or {}).get("supply_valve", "open") == "closed",
+                "Close the toilet supply valve and let the tank drain first", "precondition")
         refresh_toilet(ctx.w, device_id)
 
 
@@ -739,7 +744,8 @@ def bleed_radiator(ctx):
                      "water dripped on the floor ({:.2f} l)".format(spilled))
     util = w.sec("utilities")
     pressure = float(util.get("heating_pressure_bar", 1.5))
-    util["heating_pressure_bar"] = C.rnd(max(0.0, pressure - 0.35 * air - 0.02 * water_out), 3)
+    let_out = air - float(m["_air_frac"])
+    util["heating_pressure_bar"] = C.rnd(max(0.0, pressure - 0.35 * let_out - 0.02 * water_out), 3)
     m["bled_at"] = C.now(w)
     refresh_radiator(w, eid)
     ctx.spend(seconds)
@@ -763,7 +769,10 @@ def inspect_fixes(w, eid, record, details, ctx):
     if eid not in w.s["entities"]:
         return
     if isinstance(record.get("_clog"), dict):
-        details["drain_speed"] = record.get("drain_speed", drain_speed(record["_clog"].get("amount", 0.0)))
+        if not C.realistic(ctx) or _water_running_into(w, eid) or float(record.get("standing_l", 0.0)) > 0.0:
+            # realistic: how fast it drains shows only on water that is there to drain
+            details["drain_speed"] = record.get("drain_speed", drain_speed(record["_clog"].get("amount", 0.0)))
+            C.mark_perceived(ctx, details, "drain_speed")
         details["drain_cover"] = "on" if _cover_on(record) else "off"
         if ctx.args.get("where") == "closely" and record["_clog"].get("chemical"):
             details["smell"] = "caustic chemical smell from the drain"
@@ -812,7 +821,7 @@ def sounds(env, w, obs):
             continue
         if isinstance(rec.get("_tank"), dict) and rec.get("running"):
             out.append({"kind": "water_trickling", "source_hint": "toilet tank", "loudness": 0.3})
-        if isinstance(rec.get("_jam"), dict) and float(rec.get("humming_s", 0.0)) > 0:
+        if float(rec.get("humming_s", 0.0)) > 0 and disposal_live(w, eid):
             out.append({"kind": "motor_humming", "source_hint": "under the sink", "loudness": 0.5})
         if float(rec.get("leaked_l", 0.0)) > 0 and rec.get("wetness", 0) > 0.5:
             # realistic: a drip says where, not what (the label could name the fixture or resolve a look-alike)

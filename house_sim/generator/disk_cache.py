@@ -3,9 +3,13 @@
     from house_sim.generator import disk_cache
     config = disk_cache.house(100000, {"gen": 2})   # equal to generate_house(100000, gen=2); built once per fingerprint
 
-The 200 audit builds of every audited spec (seeds 100000 + i) use the same houses, so a house is generated once per
-generator fingerprint and read back afterwards (about 6 ms instead of 0.3-2.6 s). The result is always a fresh object
-the caller may change.
+Task builds (tasks/runner.build: every episode, check and training reset) and the 200 audit builds of every audited spec
+(seeds 100000 + i) read their houses here, so a house is generated once per generator fingerprint and read back
+afterwards (about 6 ms instead of 0.3-2.6 s). The result is always a fresh object the caller may change. generate_house
+itself reads the disk only when asked to (disk=True): the generator's own tests and tools see a fresh build.
+
+Hidden seeds: a house of a seed at or above PRIVATE_BASE is never written to the project's cache or looked up there; it
+is generated each time. Only an explicit root= (the gate's folder next to the split key) holds such houses.
 
 Where: HOUSE_SIM_HOUSE_CACHE names the cache directory ("off": no disk cache, every call generates); otherwise
 reports/cache/houses/ in the project (git-ignored), or root= per call. One subdirectory per fingerprint, one file per
@@ -16,7 +20,7 @@ two processes building the same house write the same bytes.
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
 (HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
 generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A change to any
-of them starts a new directory; prune() removes old ones.
+of them starts a new directory; the first house written to it prunes the old ones (prune()).
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
 house (verify="once", the default; "always" compares every hit, "never" none); a difference raises CacheError, so a
@@ -30,6 +34,7 @@ import json
 import os
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 FORMAT = 1
@@ -38,6 +43,7 @@ OFF = ("off", "none", "0")
 PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
 PROJECT = PACKAGE.parent
 DEFAULT_DIR = PROJECT / "reports" / "cache" / "houses"
+PRIVATE_BASE = 900_000_000                                   # eval/splits.PRIVATE_BASE: hidden seeds start here
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
 SKIP_DIRS = ("__pycache__", "eval")                          # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
@@ -99,16 +105,17 @@ def cache_root(root=None):
 
 
 def house_key(seed, kwargs=None):
-    """The canonical key of a house: generate_house's own (seed plus arguments, sets and tuples sorted)."""
+    """The canonical key of a house: generate_house's own (seed plus arguments by name, sets and tuples sorted; a record
+    inside them, a resident's say, in its own key order, which the house keeps)."""
     kwargs = dict(kwargs or {})
     bad = sorted(k for k in kwargs if k in OUTPUTS)
     if bad:
         raise TypeError("disk_cache.house: {} cannot be cached (not a house argument)".format(", ".join(bad)))
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError("disk_cache.house: seed must be an int")
-    norm = {k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in kwargs.items()}
+    norm = {k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in sorted(kwargs.items())}
     try:
-        return json.dumps(dict(norm, seed=seed), sort_keys=True)
+        return json.dumps(dict(norm, seed=seed))
     except (TypeError, ValueError):
         raise TypeError("disk_cache.house: house arguments must be JSON values")
 
@@ -154,7 +161,7 @@ def _read(path, key, fp):
             payload = json.loads(gzip.decompress(handle.read()).decode("utf-8"))
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, zlib.error):
         STATS["corrupt"] += 1
         return None
     if not isinstance(payload, dict) or payload.get("format") != FORMAT or payload.get("key") != key or \
@@ -191,7 +198,7 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if verify not in VERIFY_MODES:
         raise ValueError("disk_cache.house: verify must be one of " + ", ".join(VERIFY_MODES))
     key = house_key(seed, kwargs)
-    path = entry_path(seed, kwargs, root)
+    path = entry_path(seed, kwargs, root) if root is not None or seed < PRIVATE_BASE else None
     if path is None:
         STATS["misses"] += 1
         return _generate(seed, kwargs)
@@ -214,7 +221,10 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if not _exact(back, config):
         STATS["uncacheable"] += 1
         return config
+    first = not path.parent.is_dir()
     _write(path, key, fp, config)
+    if first:
+        prune(root=root)
     return back
 
 
@@ -238,16 +248,24 @@ def prune(keep=2, root=None):
     if base is None or not base.is_dir():
         return []
     current = fingerprint()[:16]
-    others = sorted((p for p in base.iterdir() if p.is_dir() and p.name != current),
-                    key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
-    removed = []
-    for directory in others[max(0, int(keep) - 1):]:
-        for item in directory.iterdir():
-            if item.is_file() and (item.name.endswith(".json.gz") or item.name.endswith(".tmp")):
-                item.unlink()
+    others = []
+    for directory in base.iterdir():
         try:
+            if directory.is_dir() and directory.name != current:
+                others.append((directory.stat().st_mtime, directory.name, directory))
+        except OSError:
+            pass                      # another process clears the same folders
+    removed = []
+    for _, name, directory in sorted(others, reverse=True)[max(0, int(keep) - 1):]:
+        try:
+            for item in list(directory.iterdir()):
+                if item.is_file() and item.name.endswith((".json.gz", ".tmp")):
+                    try:
+                        item.unlink()
+                    except OSError:
+                        pass          # already gone, or open in another process
             directory.rmdir()
-            removed.append(directory.name)
+            removed.append(name)
         except OSError:
             pass                      # something else lives there: leave it
     return removed

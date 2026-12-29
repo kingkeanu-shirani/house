@@ -39,6 +39,7 @@ it is identified: what it weighs must not decide.
 import copy
 import sys
 
+from ...kernel.phys.liquids import container_closed
 from ...kernel.plugins import MESS_KINDS, after, before, derived_field, hook, mess_kind, settings_skill
 from ...kernel.predicates import MISSING, root_room
 from . import common as C
@@ -116,7 +117,7 @@ def debris_grams(state, eid, rec):
     if C.is_type(rec, "garden_bed"):
         return (("entity", eid), _bed_grams(rec))
     for field in ("catcher_kg", "load_kg", "net_kg", "outlet_leaves_kg"):
-        if field in rec:
+        if field in rec and (field != "load_kg" or C.is_type(rec, "skimmer_basket")):   # a packed bag has a load_kg too
             return (("entity", eid), _num(rec.get(field)) * 1000.0)
     grams = _num(rec.get("debris_kg")) * 1000.0
     if grams > 0:
@@ -210,6 +211,15 @@ def mark_mess(w, env):
 
 # ---------------------------------------------------------------------------
 # a liquid poured into a plant (6.5), the hose on the water meter (6.8)
+
+def shut(rec):
+    """Whether nothing can pour out of a vessel: plumbing_liquids' rule when that domain is loaded (a teapot pours with
+    its lid on), else the kernel's closed container. A sprayer mists through its nozzle."""
+    if rec.get("sprayer") or rec.get("trigger") or rec.get("pump") or rec.get("tool_kind") == "spray_bottle":
+        return False
+    P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".transfer")
+    return P.closed_for_pouring(rec) if P is not None else container_closed(rec)
+
 
 def poured_flow(w, src, liters, dest):
     """The mess flow of water_plant pouring `liters` out of held vessel src onto dest, before the vessel is drained. By

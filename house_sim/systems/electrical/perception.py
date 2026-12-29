@@ -121,7 +121,7 @@ def sounds(env, w, obs):
         rid = None
         if rec.get("category") == "outlet" and rec.get("_fault") == "arcing" and C.num(rec.get("_arc_s"), 0.0) > 0:
             rid = C.room_of(state, eid)
-            if rid == here and any(P.draw_w(state, d) > 0 for _, d in P.plugs_in(state, eid, C.ids(w, "plug_devices"))):
+            if rid == here and P.drawn_through(state, eid, C.ids(w, "plug_devices")) > 0:
                 heard.append({"kind": "electrical_buzzing", "source_hint": "here", "loudness": 0.2, "source": eid})
         elif rec.get("category") == "clock" and rec.get("ringing"):
             rid = C.room_of(state, eid)
@@ -235,7 +235,7 @@ def _inspect_outlets(w, eid, rec, details, ctx):
             details["rating"] = "{:.0f} W".format(C.num(rec.get("rating_w"), 1875))
             if rec.get("has_breaker"):
                 details["overload_button"] = "tripped" if rec.get("tripped") else "ok"
-        if rec.get("scorched") or rec.get("_fault") == "arcing" and C.num(rec.get("_arc_s"), 0) > 120:
+        if rec.get("scorched") or P.shows_arcing(rec):
             details["condition"] = "discolored, warm to the touch" + (", scorch marks" if rec.get("scorched") else "")
         if C.num(rec.get("wetness"), 0.0) > 0.1:
             details["condition"] = "wet"

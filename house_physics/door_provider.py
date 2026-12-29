@@ -28,6 +28,7 @@ PUSH_INSET_M = 0.011    # the hand's centre stands this far outside the door's o
 
 class DoorProvider(FridgeProvider):
     close_to = scene.value("close_to_m")
+    stepped = FridgeProvider.stepped + ("teleported",)
 
     def __init__(self, env, jar, source, unit, p, mu=None, offset=(0.0, 0.0), z_err=0.0, gasket_n=None, arm=None,
                  frames=None):

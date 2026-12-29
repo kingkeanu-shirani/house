@@ -62,8 +62,9 @@ def main(argv=None):
             ret, info = ht.play(env, ht.policy_agent(sampler(steps), **options), seed=index)
             group.append((steps, ret, info))
         advantages = ht.group_advantages([ret for _, ret, _ in group])
-        print("update {} {} seed index {}: returns {} successes {}".format(
-            update, env.catalog_id, index, [round(r, 3) for _, r, _ in group], sum(i["success"] for _, _, i in group)))
+        print("update {} {} seed index {}: returns {} successes {}{}".format(
+            update, env.catalog_id, index, [round(r, 3) for _, r, _ in group], sum(i["success"] for _, _, i in group),
+            " (vacuous: not counted)" if group[0][2]["vacuous"] else ""))
         if not any(advantages):
             continue
         model.train()

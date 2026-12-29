@@ -23,7 +23,6 @@ from . import common as C
 
 DERIVED_KINDS = ("fragile", "hot", "overhang", "occupied_ladder", "vehicle", "rug_slip", "rug_curl", "low_obstacle",
                  "glass", "sleeping", "tail", "moving_door", "dock_zone")
-SOCIAL_KINDS = ("sightline", "conversation", "camera_frame", "personal_space")
 SKIP_CATEGORIES = ("floor", "wall", "door", "gate", "window", "light", "switch", "hatch", "hooks", "elevator_panel", "handrail")
 # margins drawn AROUND a source (the cells next to it); an approach to that source plans without them
 RING_KINDS = ("fragile", "hot", "occupied_ladder", "sleeping", "dock_zone")
@@ -41,7 +40,7 @@ def floor_entities(state, rid):
     for eid, rec in state["entities"].items():
         if rec.get("location") != rid or not rec.get("pos") or "connects" in rec:
             continue
-        if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or rec.get("on_stairs"):
+        if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or C.on_flight(state, rec):
             continue
         out.append(eid)
     out.sort()
@@ -188,7 +187,7 @@ def derived(state, rid, exclude=(), kinds=None):
                     and rec.get("category") not in ("window", "light", "switch") and not rec.get("broken"):
                 wall_ids.append(eid)
             continue
-        if "connects" in rec or rec.get("category") in SKIP_CATEGORIES or rec.get("on_stairs"):
+        if "connects" in rec or rec.get("category") in SKIP_CATEGORIES or C.on_flight(state, rec):
             continue
         floor_ids.append(eid)
     floor_ids.sort()

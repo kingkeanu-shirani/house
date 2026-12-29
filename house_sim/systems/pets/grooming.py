@@ -134,9 +134,12 @@ def brush_pet(ctx):
         C.harm(w, "brush_burn", pet=pid)
         notes.append("firm slicker strokes are scraping the skin of a short coat")
     removed_total = 0.0
-    for _ in range(int(math.ceil(minutes))):
+    left = minutes
+    while left > 0.0:
+        share = min(1.0, left)          # minute by minute; the last one may be a part
+        left -= share
         anx = C.num(state["pets"][pid].get("anxiety"))
-        _stress_step(w, pid, per_min, "brushing")
+        _stress_step(w, pid, per_min * share, "brushing")
         if C.num(state["pets"][pid].get("anxiety")) >= 0.75 and anx < 0.75:
             reaction = _reaction(w, pid, ctx)
             if reaction:
@@ -145,7 +148,7 @@ def brush_pet(ctx):
         if ctx.args.get("direction") == "against_grain":
             effect *= 0.5
         loose = C.num(coat.get("loose_hair_g"))
-        got = loose * effect * min(1.0, 1.0)
+        got = loose * (1.0 - (1.0 - effect) ** share)
         coat["loose_hair_g"] = round(loose - got, 2)
         removed_total += got
     m = w.pet_m(pid)
@@ -166,10 +169,10 @@ def brush_pet(ctx):
     if C.realistic(ctx):
         # the hair in the brush is judged by eye
         hair = "a little" if removed_total < 3.0 else "a good handful of" if removed_total < 12.0 else "a lot of"
-        return "Brushed {} for {:.0f} min: {} loose hair removed; {}{}".format(
+        return "Brushed {} for {:g} min: {} loose hair removed; {}{}".format(
             pet.get("label", pid), minutes, hair, "stress signs: " + ", ".join(signs) if signs else "relaxed",
             "; " + "; ".join(notes) if notes else "")
-    return "Brushed {} for {:.0f} min: {:.0f} g of loose hair removed; {}{}".format(
+    return "Brushed {} for {:g} min: {:.0f} g of loose hair removed; {}{}".format(
         pet.get("label", pid), minutes, removed_total, "stress signs: " + ", ".join(signs) if signs else "relaxed",
         "; " + "; ".join(notes) if notes else "")
 
@@ -280,6 +283,8 @@ def bathe_pet(ctx):
     if shampoo:
         require(ctx.holding(shampoo), "Hold the shampoo first", "precondition")
         srec = w.ent(shampoo)
+        require(C.num(srec.get("remaining_ml"), 1.0) > 0,
+                "The {} is empty".format(C.known_label(ctx, shampoo, "bottle")), "resource")
         kind = srec.get("shampoo_kind") or ("dish" if "dish" in str(srec.get("label", "")).lower() else "human")
         if kind in ("dog", "pet", "cat"):
             clean = 0.95
@@ -581,6 +586,9 @@ def _check_entity(ctx, eid, aspect, tool, zone):
                 hull = C.num(drec.get("hull_g"))
                 result[d] = "mostly empty hulls" if hull > seed else "seed"
                 result[d + "_seed_g"] = round(seed, 1)
+    elif rec.get("category") == "small_animal_cage":
+        from .perception import pets_inspector
+        pets_inspector(w, eid, rec, result, ctx)
     else:
         raise ActionError("Nothing pet-related to check there", "precondition")
     m = w.mut(eid)
@@ -807,7 +815,7 @@ def _body_changes(state, pid, pet, dt):
     temp = physics.room_temperature(state, rid) if rid in state["rooms"] else 21.0
     outdoors_wet = rid in state["rooms"] and C.is_outdoor(state, rid) and (state.get("weather") or {}).get("condition") in ("rain", "storm", "thunderstorm")
     if wet > 0.0 and not outdoors_wet:
-        changes["wetness"] = round(wet * math.exp(-dt / 7200.0), 4)
+        changes["wetness"] = round(wet * math.exp(-dt / 7200.0), 8)
         if wet > 0.5 and temp < 18.0:
             chill = C.num(pet.get("_chill_s")) + dt
             changes["_chill_s"] = round(chill, 1)
@@ -816,9 +824,9 @@ def _body_changes(state, pid, pet, dt):
                 chilled = temp
     exc = C.num(pet.get("excitement"))
     if exc > 0.2:
-        changes["excitement"] = round(0.2 + (exc - 0.2) * math.exp(-dt / 300.0), 4)
+        changes["excitement"] = round(0.2 + (exc - 0.2) * math.exp(-dt / 300.0), 8)
     if C.num(pet.get("paws_wet")) > 0:
-        changes["paws_wet"] = round(C.num(pet.get("paws_wet")) * math.exp(-dt / 600.0), 3)
+        changes["paws_wet"] = round(C.num(pet.get("paws_wet")) * math.exp(-dt / 600.0), 8)
     if "_escape_risk_base" in pet and C.num(pet.get("stay_until_s"), -1) < C.now(state):
         changes["escape_risk"] = pet["_escape_risk_base"]
         changes["_escape_risk_base"] = None

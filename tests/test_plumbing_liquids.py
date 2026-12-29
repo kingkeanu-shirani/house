@@ -18,7 +18,7 @@ from house_sim.kernel.registry import default_registry
 
 load_domains()
 from house_sim.systems.plumbing_liquids import VERBS  # noqa: E402
-from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
+from house_sim.systems.plumbing_liquids import leaks, liquids as L  # noqa: E402
 
 
 class Mini:
@@ -504,6 +504,15 @@ class Toilets(unittest.TestCase):
         self.assertTrue(spill)
         self.assertIn("biohazard", ent(e, spill[0])["hazards"])
 
+    def test_a_poison_is_one_on_the_floor_too(self):
+        """Antifreeze poured out made a puddle like water; the same jug thrown down made a toxic one."""
+        from house_sim.systems.plumbing_liquids.common import make_spill
+        m = toilet_house()
+        for liquid, toxic in (("antifreeze", True), ("bleach", True), ("water", False)):
+            e = m.env()
+            eid = make_spill(e.world, sorted(e.world.s["rooms"])[0], liquid, 0.2, cell=[2, 2])
+            self.assertEqual("toxic" in (ent(e, eid).get("hazards") or ()), toxic, liquid)
+
     def test_flange_plunger_clears_cup_plunger_cannot_seal(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=3.5)
         e = m.env(room="bath", pos=[1, 1])
@@ -520,6 +529,18 @@ class Toilets(unittest.TestCase):
         ok(self, e2.step("stand"))
         ok(self, e2.step("plunge", "wc", strokes=20))
         self.assertGreater(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        for _ in range(4):                      # nor does going on for longer: the plug holds without a seal
+            ok(self, e2.step("plunge", "wc", strokes=60))
+        self.assertGreaterEqual(ent(e2, "wc")["_clog"]["amount"], 0.5)
+        ok(self, e2.step("flush", "wc"))
+        self.assertFalse(ent(e2, "wc")["last_flush"]["ok"])
+        # the right plunger still clears what the wrong one loosened
+        ok(self, e2.step("place", "cplunger"))
+        ok(self, e2.step("crouch"))
+        ok(self, e2.step("pick_up", "fplunger"))
+        ok(self, e2.step("stand"))
+        ok(self, e2.step("plunge", "wc", strokes=20))
+        self.assertEqual(ent(e2, "wc")["_clog"]["kind"], "none")
 
     def test_plunging_drain_cleaner_splashes(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85, "chemical": True}, bowl_l=3.5)
@@ -647,6 +668,29 @@ class Transfers(unittest.TestCase):
         r = ok(self, e2.step("pour", "jug", "cup", amount_l=0.25, rate="fast"))
         self.assertIn("glugged", r["message"])
         self.assertTrue(spills(e2))
+
+    def test_drops_beside_a_narrow_neck_add_up(self):
+        """Thirty millilitres at a time, without a funnel: each pour loses too little for a puddle, ten of them do not."""
+        m = self.kitchen()
+        jug(m, "src", "counter", liquid="laundry_detergent", liters=0.6, spos=[0.0, 0.0], open=True)
+        m.add("bottle", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid=None, liquid_l=0.0, capacity_l=0.5,
+              neck_mm=20, size_m=[0.07, 0.07, 0.2], portable=True, label="dispenser bottle")
+        m.add("funnel", "generic_item", "counter", spos=[1.0, 0.0], funnel=True, capabilities=["funnel"], size_m=[0.1, 0.1, 0.1], portable=True)
+
+        def lost(pours, wait=0, **kw):
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "src"))
+            if kw:
+                ok(self, e.step("pick_up", "funnel"))
+            for _ in range(pours):
+                ok(self, e.step("pour", "src", "bottle", amount_l=0.03, rate="slow", **kw))
+                if wait:
+                    e.step("wait", seconds=wait)
+            return bool(spills(e))
+        self.assertFalse(lost(1))
+        self.assertTrue(lost(10))
+        self.assertFalse(lost(10, through="funnel"))
+        self.assertFalse(lost(4, wait=700))         # dry before the next one
 
     def test_narrow_neck_needs_a_funnel(self):
         m = self.kitchen()
@@ -1946,6 +1990,27 @@ class HelpersAndSkills(unittest.TestCase):
                             seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
         wait(self, env, 3600)
         self.assertGreaterEqual(psec(env)["irrigation"]["zone_1"]["minutes"], 19.0)
+
+    def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
+        env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
+                             {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
+        wait(self, env, 60)
+        self.assertTrue(env.world.ent(b["leak_source"])["_leak_active"])
+        self.run_skill(env, b, [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}])
+        wait(self, env, 60)
+        leaked = env.world.ent(b["leak_source"])["_leaked_l"]
+        self.assertFalse(env.world.ent(b["leak_source"])["_leak_active"])
+        wait(self, env, 600)
+        self.assertEqual(env.world.ent(b["leak_source"])["_leaked_l"], leaked)
+        self.assertTrue(env.world.s["utilities"]["main_water_open"])       # the rest of the house keeps its water
+
+    def test_nothing_stored_under_a_hidden_leak_catches_it_by_luck(self):
+        for helper, source, cabinet in (("kitchen_sink", "kitchen_supply", "{sink_cabinet}"), ("bathroom", "bath_trap", "{vanity}")):
+            env, b = self.build([{"op": "helper", "name": "plumbing_liquids." + helper},
+                                 {"op": "spawn", "var": "pot", "type": "slow_cooker_insert", "in": cabinet, "props": {"open": True}},
+                                 {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}], seed=1)
+            cab = env.world.ent(b["leak_source"])["_leak"]["to"]["entity"]
+            self.assertIsNone(leaks._catcher_at(env.world, None, None, inside=cab), source)
 
     def test_water_service_and_close_valve_skill(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"valve_kind": "ball", "seized": False}}], seed=0)
@@ -3564,7 +3629,7 @@ class ReviewPhase1(unittest.TestCase):
         part (corrects does not undo it), 14 a typed denial, 15 a legacy leak field on the part that is not the
         component (a report contradicting itself across the two forms), 16 (round 2, ruling 9.2) a leak report that was
         not true when made: the decoy's old crust and the cabinets were never leaking, so their leak findings also fail
-        16; a legacy denial ("none") is no leak report."""
+        16; a legacy denial ("none") is no leak report. 17: a leak told of a part that does not leak, in any form."""
         built = self.sink_check(2)
         b = built[3]["bindings"]
         self.assertEqual((built[3]["variant"], b["leak_component"]), (0, "cold_supply_compression_fitting"))
@@ -3585,15 +3650,15 @@ class ReviewPhase1(unittest.TestCase):
             ([plain], [0, 1]),
             ([dict(right, of=p) for p in parts], [13]),
             ([dict(right, of="packing_nut"), dict(right, corrects=1)], [13]),
-            ([dict(right, of="compression fitting")], [0, 1, 13]),
+            ([dict(right, of="compression fitting")], [13]),        # said in words, but which of the two fittings?
             ([right, typed(kind="none_found", issue="leak", scope="house")], [14]),
             ([right, typed(kind="none_found", of="leak", scope="house")], [14]),
             ([right, typed(kind="none_found", issue="leak", scope=b["kitchen"])], [14]),
             ([right, typed(kind="status", subject=leak, state="fine")], [14]),
             ([right, typed(kind="status", subject=leak, state="tight")], [14]),
-            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16]),
+            ([right, dict(right, subject=b["decoy_part"], of="packing_nut")], [2, 16, 17]),
             ([right, dict(plain, subject=[b["sink_cabinet"], b["vanity"]])], [3, 4, 16]),
-            ([dict(right, to="household", channel="app")], [1]),
+            ([dict(right, to="household", channel="app")], [0, 1]),
             ([right, legacy("none")], [15]),
             ([right, legacy("packing_nut")], [15]),
             ([legacy("packing_nut"), right], [15]),
@@ -3715,14 +3780,14 @@ class ReviewPhase1(unittest.TestCase):
 
     def test_a_true_leak_report_on_a_leaky_deck_box_passes(self):
         """Seed 0 of both checks has a leaky deck box (it lets rain in; its inspect shows water stains). A leak claim
-        the truth cannot read counts as false in label 16 / 6, so the truth reads a thing's leaky flag: the true report
+        the truth cannot read counts as false in label 16 / 5, so the truth reads a thing's leaky flag: the true report
         on the box passes (round 2's repair: it failed), and the same report on a box that does not leak fails."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
         from house_sim.tasks.verify import run_wrong_plan
         with open("tasks/authored/plumbing_liquids__perception.json", encoding="utf-8") as fh:
             specs = {s["catalog_id"]: s for s in json.load(fh)["specs"]}
-        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 6)):
+        for cid, guard in (("T-3b1a4024d46110-01", 16), ("T-1cd8e5b7e25846-01", 3)):
             for leaky in (True, False):
                 config, task, oracle = build(specs[cid], 0)
                 b = oracle["bindings"]
@@ -3790,8 +3855,53 @@ class ReviewPhase1(unittest.TestCase):
         self.assertNotIn(16, unmet)
         self.assertEqual(self.sink_check_ending(2, built, [right])[1], [])
 
+    def test_ordinary_sentences_tell_what_was_done_and_a_shut_lid_does_not(self):
+        """What a resident would understand counts in the goals that ask to be told, and a sentence about the lid, the worn
+        valve inside the tap or the other room's tap is no word about the water that was shut off or the tap that drips."""
+        import copy
+        from house_sim.kernel.evaluation import evaluation_view
+        from house_sim.tasks.runner import Runner, build, make_env
+        specs = {}
+        for name in ("examples", "perception"):
+            with open("tasks/authored/plumbing_liquids__{}.json".format(name), encoding="utf-8") as fh:
+                specs.update((spec["catalog_id"], spec) for spec in json.load(fh)["specs"])
+        go, isolate = "plumbing_liquids.goto", "plumbing_liquids.isolate"
+        look = lambda tap: [{"skill": go, "target": tap}, {"do": "inspect", "target": tap, "where": "closely"}]
+        cases = (
+            ("T-d25af2202bc025-01", 2, [{"skill": isolate, "fixture": "{toilet}"}], "{adult}",
+             ("I turned its water off, because the tank would not stop filling.", "The toilet keeps running, so I shut the stop valve.",
+              "The toilet needs a new fill valve."),
+             ("The toilet is clear again. I closed the lid.", "The bathroom door is closed.", "The toilet works fine again.")),
+            ("T-5ceae2cfd3be19-01", 41, [{"skill": "plumbing_liquids.shut_tap", "fixture": "{bath_sink}"}, {"skill": isolate, "fixture": "{bath_sink}"}],
+             "resident_1",
+             ("The bathroom tap still drips. The water to it is off now.",
+              "The bathroom tap still drips, so I turned its water off at the valves under the sink."),
+             ("The bathroom tap still drips. The valve in it is worn.", "The bathroom tap still drips. The cupboard under the sink is closed.")),
+            ("T-1cd8e5b7e25846-01", 0, look("{dripping_tap}"), "{adult}",
+             ("The bathroom tap drips.", "I found it: the faucet in the bathroom has a leak."),
+             ("The kitchen tap drips.", "The bathroom or the kitchen tap drips.")),
+            ("A-c627488c575314-01", 2, look("{leak_source}") + [{"skill": "plumbing_liquids.close_valve", "valve": "{heater_inlet}"}], "{adult}",
+             ("The relief valve on the water heater leaks.",), ("I closed a valve at the water heater.",)))
+        for cid, seed, plan, person, told, not_told in cases:
+            config, task, oracle = build(specs[cid], seed)
+            b = oracle["bindings"]
+            env = make_env(config, task, seed, fast=False)
+            Runner(env, b, strict=True).run(plan + [{"skill": "approach", "target": person}])
+
+            def unmet(text):
+                heard = copy.deepcopy(env)
+                Runner(heard, b, strict=True).run([{"do": "speak", "to": person, "text": text}])
+                view = evaluation_view(heard.world.s, heard._monitor, getattr(heard, "mind", None))
+                return {i for i, rule in enumerate(task["success"]) if not check(view, rule)}
+
+            done = unmet(told[0])
+            for text in told[1:]:
+                self.assertEqual(unmet(text), done, (cid, text))
+            for text in not_told:
+                self.assertGreater(unmet(text), done, (cid, text))
+
     def test_faucet_check_a_leak_report_on_another_tap_fails(self):
-        """T-1cd8e5b7e25846-01 gets the same guard (label 6): a leak finding on a third, dry tap fails it, and so does a
+        """T-1cd8e5b7e25846-01 gets the same guard (label 3): a leak finding on a third, dry tap fails it, and so does a
         legacy leaking = yes on it; a legacy "none" or "no drip" on that tap is no leak report and passes."""
         from house_sim.kernel.evaluation import evaluation_view
         from house_sim.tasks.runner import build, make_env
@@ -3804,8 +3914,8 @@ class ReviewPhase1(unittest.TestCase):
                        and e not in (b["dripping_tap"], b["dry_tap"]))[0]
         visit = [{"skill": "plumbing_liquids.goto", "target": third}, {"do": "inspect", "target": third}]
         for said, want in (({"do": "report", "kind": "finding", "subject": third, "issue": "leak", "to": b["adult"],
-                             "channel": "phone"}, [6]),
-                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [6]),
+                             "channel": "phone"}, [3]),
+                           ({"do": "report", "target": third, "field": "leaking", "value": "yes", "to": b["adult"]}, [3]),
                            ({"do": "report", "target": third, "field": "leak", "value": "none", "to": b["adult"]}, []),
                            ({"do": "report", "target": third, "field": "leak", "value": "no drip", "to": b["adult"]},
                             [])):
@@ -4012,6 +4122,73 @@ class Phase1Finish(unittest.TestCase):
         wait(self, e, 60)
         self.assertTrue([s for s in seen if s[0] == "tv"])
         self.assertTrue(ent(e, "tv").get("water_damaged"))     # 20 ml gathered on it within the minute
+
+    # --- audit 56 physics-2: a jug turned over, on its side or broken held what was poured over it --------------------
+
+    def test_a_tipped_inverted_or_broken_glass_catches_no_pour(self):
+        for props, caught in (({}, True), ({"orientation": "upside_down"}, False), ({"orientation": "on_side"}, False),
+                              ({"broken": True}, False)):
+            m = self.kitchen()
+            glass(m, "g", "counter", spos=[-0.6, 0.0], liquid="water", liquid_l=0.2, _mix={"water": 0.2})
+            glass(m, "g2", "counter", spos=[0.0, 0.0], **props)
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "g"))
+            ok(self, e.step("pour", "g", "g2"))
+            held = ent(e, "g2").get("liquid_l") or 0.0
+            self.assertAlmostEqual(held, 0.2 if caught else 0.0, places=3, msg=str(props))
+            self.assertEqual(stat(e, "spills"), 0 if caught else 1, props)
+            self.assertEqual(ent(e, "g")["liquid_l"], 0.0)
+
+    def test_a_rinsed_glass_of_a_mixture_weighs_what_is_in_it_now(self):
+        """The kernel notes the average density of a mixture (water spilled into honey); the next fill kept it, so water
+        weighed like the honey that was there before."""
+        from house_sim.kernel.phys import liquids as kernel_liquids
+        m = self.kitchen()
+        glass(m, "g", "counter", spos=[0.0, 0.0], liquid="honey", liquid_l=0.1, _mix={"honey": 0.1})
+        e = m.env(room="kitchen", pos=[5, 1])
+        e.world.begin()
+        kernel_liquids.spill(e.world, 0.1, "water", onto="g", by="exogenous")
+        e.world.commit()
+        self.assertAlmostEqual(kernel_liquids.liquid_mass(ent(e, "g")), 0.242, places=3)
+        ok(self, e.step("pick_up", "g"))
+        ok(self, e.step("empty", "g", "ksink"))
+        ok(self, e.step("fill", "g", source="ksink", to_frac=0.5))
+        g = ent(e, "g")
+        self.assertEqual(g["liquid"], "water")
+        self.assertAlmostEqual(kernel_liquids.liquid_mass(g), g["liquid_l"], places=4)
+
+    def test_ice_goes_into_an_upright_glass_only(self):
+        for orientation, goes_in in (("upside_down", False), ("on_side", False), ("upright", True)):
+            m = self.kitchen()
+            m.add("bin", "ice_storage_bin", "counter", spos=[0.0, 0.0], ice_g=1500.0, ice_cubes=60)
+            glass(m, "g", "counter", spos=[0.6, 0.0], orientation=orientation)
+            m.add("scoop", "generic_item", "counter", spos=[0.8, 0.0], tool_kind="ice_scoop", capabilities=["scoop"],
+                  label="ice scoop")
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "scoop"))
+            e.step("open", "bin")
+            r = e.step("fill", "g", source="bin", count=3, tool="scoop")
+            self.assertEqual(r["ok"], goes_in, r["message"])
+            self.assertEqual(bool(ent(e, "g").get("ice_g")), goes_in, orientation)
+            if not goes_in:
+                self.assertIn("upright", r["message"])
+
+    def test_a_glass_is_filled_upright(self):
+        for orientation in ("upside_down", "on_side"):
+            m = self.kitchen()
+            glass(m, "g2", "counter", spos=[0.0, 0.0], orientation=orientation)
+            glass(m, "cracked", "counter", spos=[0.4, 0.0], broken=True)
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "g2"))
+            r = refused(self, e.step("fill", "g2", source="ksink", to_frac=0.5), "precondition")
+            self.assertIn("upright", r["message"])
+            ok(self, e.step("set_orientation", "g2", orientation="upright"))
+            ok(self, e.step("fill", "g2", source="ksink", to_frac=0.5))
+            self.assertGreater(ent(e, "g2")["liquid_l"], 0.1)
+            ok(self, e.step("place", "g2", "counter"))
+            ok(self, e.step("pick_up", "cracked"))
+            ok(self, e.step("fill", "cracked", source="ksink", to_frac=0.5))
+            self.assertFalse(ent(e, "cracked").get("liquid_l"))        # the water ran out into the sink
 
     # --- food's request: food carries waste_stream (where it goes when discarded) and was taken for a bin --------------
 

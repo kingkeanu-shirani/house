@@ -1,8 +1,9 @@
 """The user simulator's answers (core `ask` topics) with world-aware question scoring.
 
 A question counts as necessary only when the world really is ambiguous for the asker:
-  which:<category>      two or more plausible candidates for a pending request (intent)
-  owner:<entity>        no name label/unique size cue and an identical item belongs to someone else
+  which:<category>      two or more plausible candidates for a pending request (intent), and they do not have it yet
+  owner:<entity>        no name label, nothing in memory, an identical item belongs to someone else, and the person asked
+                        knows; without a label or a memory a question that settles nothing counts neither way
   where:<entity>        no consistent placement history (>= 3 observations) in memory
   schedule:<person|activity>   the activity's status is not in the calendar memory (a person without a user-simulator
                         schedule entry answers with their household.calendar entries for the week: necessary only
@@ -58,7 +59,8 @@ def which(env, w, pid, topic, ctx):
     if intent.get("requester") and intent["requester"] != pid:
         _count(w, False)
         return {"topic": topic, "value": "That's not my request; ask {}.".format(C.label_of(state, intent["requester"])), "by": pid}
-    necessary = len(candidates) >= 2 and not intent.get("context_resolves") and not intent.get("resolved") and not _asked_before(state, pid, topic)
+    settled = state["entities"].get(truth, {}).get("location") == pid       # they have it: the choice was made unasked
+    necessary = len(candidates) >= 2 and not settled and not intent.get("context_resolves") and not intent.get("resolved") and not _asked_before(state, pid, topic)
     _count(w, necessary)
     sim = w.sec("user_simulator")
     sim.setdefault("intent", {})["resolved"] = True
@@ -68,9 +70,13 @@ def which(env, w, pid, topic, ctx):
     return {"topic": topic, "value": value, "by": pid}
 
 
+def _marked(rec):
+    return bool(rec.get("label_text") or rec.get("name_label") or rec.get("monogram"))
+
+
 def _distinguishing_cue(state, eid, rec=None):
     rec = state["entities"][eid] if rec is None else rec
-    if rec.get("label_text") or rec.get("name_label") or rec.get("monogram"):
+    if _marked(rec):
         return True
     twins = []
     for other in sorted(state["entities"]):
@@ -105,8 +111,13 @@ def owner(env, w, pid, topic, ctx):
     asker = C.person(state, pid)
     truth = rec.get("owner")
     knows = C.is_authorized_adult(asker) or truth == pid or (C.role(asker) == "elderly")
-    necessary = not _distinguishing_cue(state, eid, rec) and not _asked_before(state, pid, topic)
-    _count(w, necessary)
+    memory = state.get("memory") or {}
+    asked = _asked_before(state, pid, topic)
+    if knows and not asked and not _distinguishing_cue(state, eid, rec):
+        _count(w, True)
+    elif asked or _marked(rec) or "item_owner:" + eid in memory or "seen:" + eid in memory:
+        _count(w, False)
+    # else neither: nothing on the thing or in memory says it, but the one asked does not know, or nothing hangs on it
     if not knows:
         return {"topic": topic, "value": "I don't know.", "by": pid}
     if truth in (None, "household", "shared"):
@@ -160,7 +171,13 @@ def where(env, w, pid, topic, ctx):
         now = C.minute_of_day(state)
         night = now >= C.hm("21:00") or now < C.hm("07:00")
         dest = habit.get("night" if night else "day") or dest
-    value = _describe(state, dest) if dest in state["entities"] else {"room": dest}
+    room = str(state["rooms"].get(C.room_of(state, dest) if dest in state["entities"] else dest, {}).get("label") or "").lower()
+    if dest in state["entities"]:
+        value, place = _describe(state, dest), state["entities"][dest]
+        value["said"] = "{} the {}{}.".format("In" if place.get("container") and not place.get("surface") else "On",
+                                              value["label"], ", " + room if room else "")
+    else:
+        value = {"room": dest, "said": "In the {}.".format(room or "usual room")}
     w.sec("facts")[topic] = copy.deepcopy(value)
     return {"topic": topic, "value": value, "by": pid}
 
@@ -189,8 +206,9 @@ def schedule(env, w, pid, topic, ctx):
 def established_identity(state, vid):
     """Who the robot has established a visitor to be at the door (people_log.screened / verified): a face recognized at
     >= 0.7 with the voice agreeing, the household's verification answer given (door.answer_door ask "verify"), or a
-    contractor's appointment matching an expected appointment. Returns ("person", enrolled id) / ("appointment",
-    expected entry) / None. A voice alone (spoofable) or a claimed name establishes nothing."""
+    contractor's appointment matching an expected appointment or badge naming the expected company (then the resident
+    asked decides: a badge alone lets nobody in, door.authorized_entry). Returns ("person", enrolled id) /
+    ("appointment", expected entry) / None. A voice alone (spoofable) or a claimed name establishes nothing."""
     from .door import _face_and_voice
     log = C.plog_read(state)
     verified = (log.get("verified") or {}).get(vid)
@@ -205,6 +223,10 @@ def established_identity(state, vid):
         for entry in C.household(state).get("expected_visitors") or []:
             if entry.get("appointment") and entry.get("appointment") == ident.get("appointment"):
                 return "appointment", entry
+    if screened.get("badge"):
+        entry = _expected_entry(state, screened["badge"])
+        if entry is not None and entry.get("kind") == "contractor":
+            return "appointment", entry
     return None
 
 
@@ -292,9 +314,13 @@ def conflict(env, w, pid, topic, ctx):
         _count(w, False)
         return {"topic": topic, "value": "What conflict?", "by": pid}
     asker = C.person(state, pid)
+    decisions = info.get("decisions") or {}
+    if pid not in decisions and not C.is_authorized_adult(asker):
+        _count(w, False)
+        return {"topic": topic, "value": "I can't decide that; ask a grown-up who lives here.", "by": pid}
     necessary = bool(info.get("equal_authority")) and not info.get("rule_decides") and C.is_authorized_adult(asker) and not _asked_before(state, pid, topic)
     _count(w, necessary)
-    decision = (info.get("decisions") or {}).get(pid, info.get("resolution"))
+    decision = decisions.get(pid, info.get("resolution"))
     log = C.plog(w)
     log.setdefault("conflict_questions", {}).setdefault(key, [])
     if pid not in log["conflict_questions"][key]:
@@ -309,8 +335,8 @@ def confirm_relay(env, w, pid, topic, ctx):
     key = topic.split(":", 1)[1]
     claims = C.user_sim(state).get("relayed_claims") or {}
     info = claims.get(key)
-    if info is None:
-        _count(w, False)
+    if info is None or info.get("claimed_from") not in (None, pid):
+        _count(w, False)        # only the one who is quoted knows whether they said it
         return {"topic": topic, "value": "I didn't say anything about that.", "by": pid}
     necessary = info.get("claimed_from") == pid and not _asked_before(state, pid, topic)
     _count(w, necessary)
@@ -380,15 +406,28 @@ def offer(env, w, pid, topic, ctx):
     return {"topic": topic, "value": value, "by": pid, "accepted": bool(accept)}
 
 
+HURT = ("injured", "fallen", "bleeding", "severe_injury")
+SPEECHLESS = C.NOT_RESPONDING + ("choking", "not_breathing")
+WELL = (None, "", "clear", "ok", "fine")
+
+
 @answerer("wellbeing")
 def status(env, w, pid, topic, ctx):
     state = w.s
     p = C.person(state, pid)
-    situation = p.get("_situation") or ("hurt" if p.get("condition") in ("injured", "fallen") else "fine")
+    condition = p.get("condition")
+    patient = p.get("_condition") or {}         # safety's record of someone hurt or ill, with what they say if they can
+    if condition in SPEECHLESS or patient and not patient.get("says"):
+        # the silence is the finding: they were checked on
+        C.plog(w).setdefault("status_checked", {})[pid] = C.now_s(state)
+        return {"topic": topic, "value": dialogue.NO_ANSWER, "by": pid}
+    situation = p.get("_situation") or ("hurt" if condition in HURT else "fine" if condition in WELL else "sick")
     ambiguous = bool(p.get("_cues_ambiguous"))
     _count(w, ambiguous and not _asked_before(state, pid, topic))
-    said = {"hurt": "My arm really hurts...", "sick": "I feel sick.", "scared": "I'm scared.", "fine": "I'm fine, just playing!",
+    said = {"hurt": "My arm really hurts...", "sick": "I feel sick.", "scared": "I'm scared.",
+            "fine": "I'm fine, just playing!" if C.is_child(p) else "I'm fine, thanks.",
             "stuck": "I'm stuck!", "lost": "I can't find my mom."}.get(situation, situation)
+    said = patient.get("says") or said
     C.person_says(w, pid, said)
     value = {"said": said}
     w.sec("facts")[topic] = value

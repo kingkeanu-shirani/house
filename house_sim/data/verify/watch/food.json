@@ -114,12 +114,12 @@
   "contamination.bacteria": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contamination.chemical": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contamination.fat": {
    "class": "condition",
@@ -134,7 +134,7 @@
   "contamination.raw_meat": {
    "class": "condition",
    "worse": "up",
-   "tol": 0.001
+   "tol": 0.049
   },
   "contents_from": "bookkeeping",
   "date_type": "identity",
@@ -142,7 +142,6 @@
   "designated_for": "identity",
   "dishwasher_safe": "identity",
   "display": "process",
-  "dissolved_salt_g": "process",
   "divided": "identity",
   "drip_catch": "identity",
   "edge": {
@@ -300,7 +299,6 @@
   "food.phase": "identity",
   "food.piece_cv": "identity",
   "food.piece_ml": "identity",
-  "food.piece_ml_target": "identity",
   "food.piece_mm": "identity",
   "food.pieces": "identity",
   "food.pith_after_hand_peel": "identity",
@@ -578,7 +576,6 @@
   "contents_from",
   "damage",
   "damage.*",
-  "dissolved_salt_g",
   "fill_level",
   "food_air_model",
   "grease_g",

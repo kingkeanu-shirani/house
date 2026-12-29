@@ -17,7 +17,7 @@ import math
 
 from ...kernel import camera, clock, geometry, ledger, physics
 from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
-from ...kernel.phys import environment as kenv
+from ...kernel.phys import environment as kenv, liquids
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
 from ...kernel.util import clamp, index_reads, realistic, robot_acting  # noqa: F401  (clamp re-exported)
@@ -27,7 +27,6 @@ SLOW_S = 600.0
 RHO_AIR = kenv.RHO_AIR          # the kernel's drag model (TIER1_PHYSICS 5.10): one air density for every wind force
 G = 9.81
 DAY = 86400.0
-HOUR = 3600.0
 WOOD = {"wood", "hardwood", "oak", "walnut", "pine", "teak", "bamboo", "wicker", "rattan"}
 COMBUSTIBLE = {"plastic", "polyethylene", "paper", "cardboard", "wood", "resin", "recycled_plastic", "fabric", "wicker",
                "nylon", "polyester_vinyl", "polyester_foam", "thin_plastic", "canvas", "rubber", "pvc", "foam"}
@@ -140,6 +139,14 @@ def perceived_liters(liters):
     v = float(liters or 0.0)
     step = 0.05 if v < 2.0 else 0.25 if v < 10.0 else 1.0
     return round(max(step if v > 0 else 0.0, round(v / step) * step), 2)
+
+
+def numbers(value, count, name):
+    """The `count` finite numbers of a list argument (spos, an area), as floats; anything else is refused."""
+    ok = isinstance(value, (list, tuple)) and len(value) == count and all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value)
+    require(ok, "{} must be a list of {} numbers".format(name, count), "argument")
+    return [float(v) for v in value]
 
 
 # ---------------------------------------------------------------------------
@@ -766,7 +773,7 @@ def add_spill(w, rid, cell, liters, liquid="water", onto=None, source=None):
     if liters <= 1e-4:
         return None
     stat(w, "spilled_l", round(liters, 3))
-    if onto and onto in w.s["entities"]:
+    if liters >= liquids.droplet_l() and onto and onto in w.s["entities"]:
         target = w.s["entities"][onto]
         if not target.get("water_safe", True) or str(target.get("material", "")) in WOOD:
             m = w.mut(onto)

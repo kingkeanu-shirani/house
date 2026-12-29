@@ -642,7 +642,7 @@ class GuardTests(BodyTestCase):
         self.check(fallen, {"action": "move", "target": "kitchen"}, "Robot cannot move; dock, recover or hand off",
                    "capability")
         on_aid = make({"standing_on": "stool"})
-        self.check(on_aid, {"action": "walk_to", "cell": [3, 0]}, "Step down first", "safety")
+        self.check(on_aid, {"action": "walk_to", "cell": [3, 0]}, "Step down first", "precondition")
         lost = make({"localized": False})
         self.check(lost, {"action": "move", "target": "kitchen"}, body.LOCALIZATION_TEXT, "capability")
         legs = make({"legs_health": 0.0})
@@ -653,7 +653,7 @@ class GuardTests(BodyTestCase):
                    "capability")
         self.check(make({"fallen": True}), {"action": "kneel"}, "The robot has fallen; recover first", "capability")
         on_aid = make({"standing_on": "stool"})
-        self.check(on_aid, {"action": "crouch"}, "Step down first", "safety")
+        self.check(on_aid, {"action": "crouch"}, "Step down first", "precondition")
         self.assertTrue(on_aid.step("stand")["ok"])
         self.assertTrue(make({"localized": False}).step("crouch")["ok"])
         self.check(make({"legs_health": 0.0}), {"action": "crouch"}, body.LEGS_FAILED_TEXT, "capability")

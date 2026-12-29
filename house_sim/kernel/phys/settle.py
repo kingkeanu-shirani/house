@@ -23,7 +23,9 @@ systems and events. It never refuses and never raises ActionError: a consequence
              queue; then, in the action phase, the carry law once (the robot travelled holding something) and the
              queue again for what it moved
     budget   64 consequences per settle call: the call that crosses it finishes, then the pass stops and emits
-             phys.budget (stat phys_budget_hits); the same input stops at the same place every time
+             phys.budget (stat phys_budget_hits); the same input stops at the same place every time. Whatever lost its
+             support still comes down (the orphan law alone runs for the rest of the queue): nothing stays on a support
+             that is gone
 
 Attribution: the action phase sets ``World.phys_scratch["phase"] = "action"`` from ``begin_action`` (the engine calls
 it when the step begins) until its settle ends, so everything the action and its settlement cause is the robot's;
@@ -171,6 +173,16 @@ def _budget_hit(w, start, phase):
     observe.emit_consequence(w, "phys.budget", None, phase=phase, consequences=count, budget=BUDGET)
 
 
+def _stop(w, env, queue, laws, cmap, start, phase):
+    """The budget is spent: the pass ends, but the orphans still in the queue come down."""
+    _budget_hit(w, start, phase)
+    for _, law_id, fn in laws:
+        if law_id == "orphan" and lawbook.active(law_id):
+            for node in queue:
+                fn(w, node, env=env, cmap=cmap)
+    return False
+
+
 def _run(w, env, ctx, queue, pending, laws, cmap, start, phase):
     """Process the queue; returns False when the budget stopped the pass."""
     entities = w.s["entities"]
@@ -190,8 +202,7 @@ def _run(w, env, ctx, queue, pending, laws, cmap, start, phase):
                         pending.add(eid)
                         queue.append(eid)
             if len(records) - start > BUDGET:
-                _budget_hit(w, start, phase)
-                return False
+                return _stop(w, env, queue, laws, cmap, start, phase)
             if node not in entities:
                 break
         if node in entities:
@@ -199,8 +210,7 @@ def _run(w, env, ctx, queue, pending, laws, cmap, start, phase):
                 impact.sag_cue(w, node, env, cmap)     # a staged support's glance cue follows its load (6.1, cues)
             run_hooks("phys.settle_extra", w, node, ctx)
             if len(records) - start > BUDGET:
-                _budget_hit(w, start, phase)
-                return False
+                return _stop(w, env, queue, laws, cmap, start, phase)
     return True
 
 

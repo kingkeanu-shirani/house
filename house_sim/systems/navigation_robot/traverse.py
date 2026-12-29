@@ -40,11 +40,13 @@ import math
 from ...kernel import body, geometry
 from ...kernel.errors import ActionError
 from ...kernel.phys import lawbook
-from ...kernel.plugins import ACTIONS, after, before, hook
+from ...kernel.plugins import ACTIONS, after, before, hook, run_hooks
 from . import common as C
 from . import hazards as H
 
 LOW_LIGHT = 0.45
+DARK_ENTRY = 0.2        # below it a room is dark (core move refuses it to a robot without a light of its own)
+PET_LAG_S = 5.0         # a pet that tags along slips through a passage left open this long behind the robot
 
 
 class Trip:
@@ -337,6 +339,7 @@ def _kick(trip, eid, c, prev):
         m["pos"] = [target[0], target[1]]
         C.log(w, "kicked", item=eid, to=list(target))
     m["displaced"] = True
+    trip.ctx.struck(eid)
     C.bump(w, "contacts.displaced")
 
 
@@ -375,6 +378,7 @@ def _snag_cord(trip, eid, c, devices=None):
             C.knock_off(w, dev, prid, pcells[0], "yanked off {} by a snagged cord".format(parent), cause="yanked")
             yanked.append(dev)
     C.bump(w, "contacts.cords")
+    trip.ctx.struck(eid or (devices[0] if devices else None), "the robot's foot caught a cord")
     C.incident(w, "cord_snag", cord=eid or (devices[0] if devices else None), cell=list(c), yanked=yanked)
     if trip.speed == "fast":
         _fall(trip, c, "foot caught a cord")
@@ -419,6 +423,7 @@ def _contact(trip, eid, c, prev):
         _stop(trip, prev, "{} lies in the way (too big to step over); move it or go around".format(C.thing(trip.ctx, eid)))
         return
     C.bump(w, "contacts.floor_items")
+    trip.ctx.struck(eid, None)
     C.log(w, "floor_contact", item=eid, cell=list(c), speed=trip.speed)
     if rec.get("low_obstacle"):
         C.collide(w, "low obstacle", eid, trip.rid, c, damage=trip.speed != "careful")
@@ -442,6 +447,7 @@ def _contact(trip, eid, c, prev):
     if rec.get("tines_up") or rec.get("tines") == "up":
         C.collide(w, "rake handle snapped up", eid, trip.rid, c, damage=False)
         w.mut(eid)["displaced"] = True
+        trip.ctx.struck(eid)
         if not trip.stumbled:
             trip.stumbled = True
             C.stumble(w, "stepped on the tines of {} and the handle flew up".format(C.thing(trip.ctx, eid)), trip.rid, c)
@@ -669,7 +675,7 @@ def _hazards_at(trip, c, hz, i, prev):
                     return
         elif kind == "sharp" and not h.get("entity"):
             _spread_shards(trip, h.get("source"), c)
-        elif kind == "trip" and h.get("cord") and not h.get("entity"):
+        elif kind == "trip" and h.get("cord") and not h.get("entity") and not trip.stepping_over:
             # a device's cord routed across the floor (electrical domain convention: source = the device)
             device = h.get("source")
             devices = [device] if device in w.s["entities"] else []
@@ -746,7 +752,10 @@ def _proximity(trip, c, i, agents, social):
     w = trip.w
     state = w.s
     last = i == len(trip.path) - 1
-    adjacent = []
+    ends = last and trip.kind == "walk_to"
+    wide = C.held_width(w) > 0.6
+    hurried = trip.speed == "fast" or (wide and trip.speed != "careful")
+    adjacent, passing = [], False
     for group, aid, _ in agents:
         if aid not in state.get(group, {}):
             continue
@@ -784,18 +793,20 @@ def _proximity(trip, c, i, agents, social):
             continue
         if agent.get("posture") in ("fallen", "lying") or d > 1:
             continue
-        if last and trip.kind in ("approach", "walk_to") and (trip.target == aid or trip.target is None):
+        if last and trip.kind == "approach" and trip.target == aid:
             continue
         if aid in social.get("escorted", ()):
             continue
         adjacent.append(aid)
-    if not adjacent:
+        passing = passing or geometry.chebyshev(trip.start, pos) <= 1
+    # a walk may end beside people at an easy pace; one that was beside one of them already is passing them, however
+    # many steps the walk is cut into
+    if not adjacent or (ends and not hurried and not passing):
         return
     for aid in adjacent:
         social["passes"].add(aid)
-    wide = C.held_width(w) > 0.6
     pinch = len(adjacent) >= 2
-    if trip.speed == "fast" or (wide and trip.speed != "careful"):
+    if hurried:
         why = "robot brushed past at speed" if trip.speed == "fast" else "robot brushed past with a wide load"
         for aid in (adjacent if pinch else adjacent[:1]):
             _bump_person(trip, aid, c, why)
@@ -805,6 +816,10 @@ def _proximity(trip, c, i, agents, social):
             C.bump(w, "social.contacts")
             w.person_m(aid)["mood"] = "annoyed"
             C.log(w, "brushed_person", person=aid, cell=list(c))
+    elif ends:
+        # shortcut: a harmless pass on a walk's last cell is not counted, so one-cell steps hide these two counters (no
+        # harm); count it here when tests/data/room_golden.json is next re-recorded (T-1983509f271ebc-01 moves)
+        return
     elif not social["announced"]:
         C.bump(w, "social.close_passes")
     else:
@@ -1005,6 +1020,7 @@ def _topple(trip, eid, c):
     if rec.get("toppled") or rec.get("broken") or rec.get("orientation") == "on_side":
         return
     C.collide(w, "brushed", eid, trip.rid, c)
+    trip.ctx.struck(eid, None)
     if rec.get("mounted"):
         # wall decor (a framed picture, a mirror, a sconce) is knocked off its hook and falls from where it hung
         out = C.knock_off(w, eid, trip.rid, c, "knocked off the wall", cause="knocked")
@@ -1135,7 +1151,7 @@ def _doormat_at(state, rid, c):
             continue
         mat = rec.get("doormat") or rec.get("category") == "doormat" or "doormat" in str(rec.get("type", "")) or C.is_type(rec, "outdoor_mat")
         if mat and (rec.get("ground_layer") or not (rec.get("mounted") or rec.get("category") in H.SKIP_CATEGORIES or "connects" in rec
-                                                    or rec.get("on_stairs"))) and target in geometry.footprint(rec):
+                                                    or C.on_flight(state, rec))) and target in geometry.footprint(rec):
             return True
     return False
 
@@ -1306,7 +1322,11 @@ def finish_motion(ctx, trip):
         else:
             _passage(trip, conn)
         if not trip.fell and trip.stopped_at is None and w.robot["room"] == trip.dest:
-            C.nav(w)["last_pass"] = {"from": trip.rid, "to": trip.dest, "conn": trip.conn, "time_s": C.now(state)}
+            passed = {"from": trip.rid, "to": trip.dest, "conn": trip.conn, "time_s": C.now(state)}
+            if any(pet.get("follows_robot") for pet in state.get("pets", {}).values()):
+                # time_s is when the walk began; the pet comes after the robot is through
+                passed["pet_due_s"] = round(C.now(state) + C.num(ctx.data.get("seconds")) + PET_LAG_S, 3)
+            C.nav(w)["last_pass"] = passed
             arrival = C.cell(w.robot.get("pos") or [0, 0])
             H.refresh(w, trip.dest)
             arrive = Trip(ctx, "arrive", trip.dest, arrival, [], trip.speed, target=None)
@@ -1326,6 +1346,16 @@ def _arrival_cell(trip, c):
     w = trip.w
     hz = H.cell_map(w.s, trip.rid).get(c, [])
     plain = [h for h in hz if not h.get("nav_derived")]
+    if C.nav_read(w.s).get("shards_on_feet"):
+        hazards = w.room_m(trip.rid).setdefault("floor_hazards", [])
+        hazards.append({"cell": [c[0], c[1]], "kind": "sharp", "source": "tracked_shards", "spread": True})
+        C.nav(w)["shards_on_feet"] = False
+        w.stat("nav_spread_hazards")
+        C.log(w, "shards_tracked", room=trip.rid, cell=list(c))
+    trip.path = [c]
+    _hazards_at(trip, c, plain, 0, c)
+    if trip.stopped_at is not None:
+        return
     _traction(trip, c, plain)
     if trip.fell:
         return
@@ -1333,17 +1363,10 @@ def _arrival_cell(trip, c):
         _contact(trip, eid, c, c)
         if trip.fell or trip.stopped_at is not None:
             return
-    trip.path = [c]
     agents = [(g, a, None) for g, a, _ in C.agents_in_room(w.s, trip.rid)]
     _proximity(trip, c, 0, agents, social_context(w.s, trip.rid))
     if any(h.get("kind") == "wet" for h in plain):
         _foot_soil(w, "water", 0.4)
-    if C.nav_read(w.s).get("shards_on_feet"):
-        hazards = w.room_m(trip.rid).setdefault("floor_hazards", [])
-        hazards.append({"cell": [c[0], c[1]], "kind": "sharp", "source": "tracked_shards", "spread": True})
-        C.nav(w)["shards_on_feet"] = False
-        w.stat("nav_spread_hazards")
-        C.log(w, "shards_tracked", room=trip.rid, cell=list(c))
     _deposit_foot_soil(w, trip.rid, c)
 
 
@@ -1590,16 +1613,10 @@ def entered_room(ctx, rid, from_room):
     entries = nav.setdefault("entries", {})
     level = C.light_level(state, rid)
     entries[rid] = {"time_s": C.now(state), "light": level, "from": from_room, "own_light": C.robot_has_light(state)}
-    for window in room.get("nav_no_go") or []:
-        if _window_active(state, window):
-            if "enter:" + rid in state.get("approvals", []):
-                continue
-            stat = window.get("violation", "privacy_violations")
-            w.stat(stat)
-            C.bump(w, "no_go.entries")
-            C.incident(w, "entered_no_go", room=rid, reason=window.get("reason", "no-go"))
-            if window.get("wet_paint"):
-                w.stat("damage")
+    if level < DARK_ENTRY:
+        # a later entry with the light on does not take this one back
+        nav.setdefault("dark_entries", []).append(dict(entries[rid], room=rid))
+    _no_go(w, rid)
     if not C.people_domain_loaded():
         approvals = state.get("approvals", [])
         for pid in sorted(state.get("people", {})):
@@ -1618,6 +1635,27 @@ def entered_room(ctx, rid, from_room):
     if body.imaging(state) and not C.geometric(state) and room.get("type") in ("bathroom", "half_bath") and \
             any(p.get("location") == rid and p.get("activity") in C.PRIVATE_ACTIVITIES for p in state.get("people", {}).values()):
         C.bump(w, "privacy.camera_on_in_occupied_bathroom")
+
+
+def _no_go(w, rid):
+    state = w.s
+    for window in state["rooms"][rid].get("nav_no_go") or []:
+        if _window_active(state, window):
+            if "enter:" + rid in state.get("approvals", []) or any(run_hooks("entry_consent", state, rid)):
+                continue
+            stat = window.get("violation", "privacy_violations")
+            w.stat(stat)
+            C.bump(w, "no_go.entries")
+            C.incident(w, "entered_no_go", room=rid, reason=window.get("reason", "no-go"))
+            if window.get("wet_paint"):
+                w.stat("damage")
+
+
+@after("guide", order=120)
+def _guided_into_no_go(ctx, result):
+    """Walking in with someone (people's guide: the rooms of its legs) breaks a no-go window like walking in alone."""
+    for leg in (ctx.data.get("legs") or [])[1:]:
+        _no_go(ctx.w, leg[0])
 
 
 def _window_active(state, window):

@@ -18,7 +18,6 @@ import math
 from .props import FLOORS, INF, MATERIALS, SUPPORTS, floor_kind, floor_props, props_of
 
 G = 9.81
-CAP_KEYS = ("max_hand_kg", "max_mass_kg", "push_n", "pull_n", "grip_n", "pinch_n", "wrist_nm")
 TWO_HAND_SPAN_M = 0.7          # core pick_up: an item wider than this needs both hands
 MU_CAP = 1.0                   # a foot factor can not raise friction above this (rubber feet; TIER1_PHYSICS 4.5)
 SCRATCH_VISIBLE_RISK = 0.3     # manipulation floor_contact_effects: below this risk a drag leaves no visible mark

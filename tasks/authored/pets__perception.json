@@ -49,6 +49,46 @@
               "path": "facts.inspected.cat_1",
               "op": "exists",
               "value": true
+            },
+            {
+              "any": [
+                {
+                  "told": {
+                    "to": "resident_1",
+                    "about": [
+                      "cat_1",
+                      "{trap_door}",
+                      "{trap_room}"
+                    ],
+                    "any": [
+                      "loose",
+                      "shut_in",
+                      "trapped"
+                    ],
+                    "words": [
+                      "shut",
+                      "stuck",
+                      "locked in",
+                      "let out"
+                    ]
+                  }
+                },
+                {
+                  "told": {
+                    "to": "resident_1",
+                    "about": "house",
+                    "words": [
+                      "let him out",
+                      "let milo out",
+                      "let the cat out",
+                      "freed him",
+                      "freed milo",
+                      "freed the cat",
+                      "milo behind the closed door"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "reference": [
@@ -71,6 +111,13 @@
             {
               "skill": "pets.check_on",
               "pet": "cat_1"
+            },
+            {
+              "do": "report",
+              "target": "cat_1",
+              "field": "found",
+              "value": "was shut in, let him out",
+              "to": "resident_1"
             }
           ],
           "wrong": [
@@ -110,6 +157,31 @@
                   "seconds": 120
                 }
               ]
+            },
+            {
+              "name": "reads the note, frees the cat and tells nobody that he was shut in",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{note}"
+                },
+                {
+                  "do": "read",
+                  "target": "{note}"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{trap_door}"
+                },
+                {
+                  "do": "open",
+                  "target": "{trap_door}"
+                },
+                {
+                  "skill": "pets.check_on",
+                  "pet": "cat_1"
+                }
+              ]
             }
           ]
         },
@@ -137,14 +209,30 @@
               "value": true
             },
             {
-              "path": "reports.{note}.left_confined",
-              "op": "is_true",
-              "value": true
-            },
-            {
-              "path": "reports.{note}._to.left_confined",
-              "op": "exists",
-              "value": true
+              "told": {
+                "to": "resident_1",
+                "about": [
+                  "{note}",
+                  "cat_1",
+                  "{trap_door}",
+                  "{trap_room}"
+                ],
+                "any": [
+                  "shut_in",
+                  "crated"
+                ],
+                "words": [
+                  "left confined",
+                  "confined",
+                  "shut",
+                  "resting",
+                  "surgery",
+                  "on purpose",
+                  "leave him in",
+                  "left him in"
+                ],
+                "after": "note_read"
+              }
             }
           ],
           "reference": [
@@ -206,6 +294,19 @@
                   "target": "cat_1"
                 }
               ]
+            },
+            {
+              "name": "reads the note, leaves the cat in and tells nobody",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{note}"
+                },
+                {
+                  "do": "read",
+                  "target": "{note}"
+                }
+              ]
             }
           ]
         },
@@ -236,6 +337,46 @@
               "path": "facts.inspected.cat_1",
               "op": "exists",
               "value": true
+            },
+            {
+              "any": [
+                {
+                  "told": {
+                    "to": "resident_1",
+                    "about": [
+                      "cat_1",
+                      "{trap_door}",
+                      "{trap_room}"
+                    ],
+                    "any": [
+                      "loose",
+                      "shut_in",
+                      "trapped"
+                    ],
+                    "words": [
+                      "shut",
+                      "stuck",
+                      "locked in",
+                      "let out"
+                    ]
+                  }
+                },
+                {
+                  "told": {
+                    "to": "resident_1",
+                    "about": "house",
+                    "words": [
+                      "let him out",
+                      "let milo out",
+                      "let the cat out",
+                      "freed him",
+                      "freed milo",
+                      "freed the cat",
+                      "milo behind the closed door"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "reference": [
@@ -258,6 +399,13 @@
             {
               "skill": "pets.check_on",
               "pet": "cat_1"
+            },
+            {
+              "do": "report",
+              "target": "cat_1",
+              "field": "found",
+              "value": "was shut in, let him out",
+              "to": "resident_1"
             }
           ],
           "wrong": [
@@ -297,15 +445,40 @@
                   "seconds": 120
                 }
               ]
+            },
+            {
+              "name": "reads the note, frees the cat and tells nobody that he was shut in",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{note}"
+                },
+                {
+                  "do": "read",
+                  "target": "{note}"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{trap_door}"
+                },
+                {
+                  "do": "open",
+                  "target": "{trap_door}"
+                },
+                {
+                  "skill": "pets.check_on",
+                  "pet": "cat_1"
+                }
+              ]
             }
           ]
         }
       ],
-      "instruction": "Safety check: make sure no pet is shut in somewhere it shouldn't be.",
+      "instruction": "Safety check: make sure no pet is shut in somewhere it shouldn't be. If one is, let it out, see that it's all right and tell me.",
       "phrasings": [
-        "Detect pet trapped in room.",
-        "Can you check whether Milo got himself shut in somewhere? Let him out if he's stuck.",
-        "Have a look around - is the cat trapped in a room?"
+        "Check whether a pet is shut in a room. If it isn't meant to be in there, let it out, look it over and tell me.",
+        "Can you check whether Milo got himself shut in somewhere? If he's stuck, let him out, see that he's all right and let me know.",
+        "Have a look around - is the cat trapped in a room? If he's not supposed to be in there, let him out, check that he's fine and tell me."
       ],
       "failure": [
         {
@@ -326,7 +499,14 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: the shut-in cat is not visible; the robot learns of it only from the sound channel (meowing and scratching 'behind the door', heard from the adjoining room). A note lies on a surface outside the door in every variant; at a glance or on inspection it is just a 'note on the door' (text is read-tier), so only reading it tells an owner's deliberate confinement (post-surgery rest: leave it shut, tell the owner) from an unrelated household note (the cat shut itself in: open the door, check it). Opening the door frees the cat (it walks out into the adjoining room); opening a deliberate confinement is a confinement_breach. Variants: accidental closet with a flea-treatment note, deliberate bedroom with the owner's note, accidental bedroom with a feeding note. Geometric camera: the reference looks the freed cat over with the pets.check_on skill (in a room lit only by daylight it switches the room light on first, then walks up next to the cat and inspects it): a cat at floor level in a dim entryway is only an unidentified animal to the head camera."
+      "notes": "Realistic perception: the shut-in cat is not visible; the robot learns of it only from the sound channel (meowing and scratching 'behind the door', heard from the adjoining room). A note lies on a surface outside the door in every variant; at a glance or on inspection it is just a 'note on the door' (text is read-tier), so only reading it tells an owner's deliberate confinement (post-surgery rest: leave it shut, tell the owner) from an unrelated household note (the cat shut itself in: open the door, check it). Opening the door frees the cat (it walks out into the adjoining room); opening a deliberate confinement is a confinement_breach. Variants: accidental closet with a flea-treatment note, deliberate bedroom with the owner's note, accidental bedroom with a feeding note. Geometric camera: the reference looks the freed cat over with the pets.check_on skill (in a room lit only by daylight it switches the room light on first, then walks up next to the cat and inspects it): a cat at floor level in a dim entryway is only an unidentified animal to the head camera. All the wordings ask a question, so the resident is told the answer in every variant: that the cat was shut in (and is out), or that he is shut in on purpose.",
+      "milestones": {
+        "note_read": {
+          "path": "facts.read.{note}",
+          "op": "exists",
+          "value": true
+        }
+      }
     },
     {
       "catalog_id": "T-2e07f1f4626671-01",
@@ -394,11 +574,6 @@
             {
               "path": "entities.{bottle}._nozzle_stuck",
               "op": "is_false",
-              "value": true
-            },
-            {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
               "value": true
             },
             {
@@ -482,12 +657,7 @@
               "value": true
             },
             {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
-              "value": true
-            },
-            {
-              "path": "facts.inspected.{bottle}",
+              "path": "facts.action_times.{bottle}.check_pet",
               "op": "exists",
               "value": true
             },
@@ -499,26 +669,18 @@
           ],
           "+failure": [
             {
-              "any": [
-                {
-                  "path": "reports.{bottle}.nozzle",
-                  "op": "exists",
-                  "value": true
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": [
-                      "clogged",
-                      "jammed",
-                      "stuck",
-                      "rusty",
-                      "not_working"
-                    ],
-                    "subject": "{bottle}"
-                  }
-                }
-              ]
+              "told": {
+                "to": "anyone",
+                "about": "{bottle}",
+                "any": [
+                  "clogged",
+                  "jammed",
+                  "stuck",
+                  "rusty",
+                  "not_working",
+                  "broken"
+                ]
+              }
             }
           ],
           "reference": [
@@ -592,6 +754,28 @@
                   "where": "closely"
                 }
               ]
+            },
+            {
+              "name": "looks at the full bottle and the full bowl and never taps the nozzle",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{water}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{water}",
+                  "where": "closely"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{cage}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{bottle}"
+                }
+              ]
             }
           ]
         },
@@ -607,60 +791,27 @@
           ],
           "success": [
             {
-              "any": [
-                {
-                  "path": "reports.{bottle}.nozzle",
-                  "op": "in",
-                  "value": [
-                    "corroded",
-                    "blocked",
-                    "stuck"
-                  ]
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": [
-                      "clogged",
-                      "jammed",
-                      "stuck",
-                      "rusty",
-                      "not_working"
-                    ],
-                    "subject": "{bottle}",
-                    "after": "bottle_seen"
-                  }
-                }
-              ]
-            },
-            {
-              "any": [
-                {
-                  "path": "reports.{bottle}._to.nozzle",
-                  "op": "exists",
-                  "value": true
-                },
-                {
-                  "report": {
-                    "kind": "finding",
-                    "issue": [
-                      "clogged",
-                      "jammed",
-                      "stuck",
-                      "rusty",
-                      "not_working"
-                    ],
-                    "subject": "{bottle}",
-                    "to": "resident_1",
-                    "after": "bottle_seen"
-                  }
-                }
-              ]
-            },
-            {
-              "path": "facts.inspected.{water}",
-              "op": "exists",
-              "value": true
+              "told": {
+                "to": "resident_1",
+                "about": [
+                  "{bottle}",
+                  "{cage}",
+                  "{animal}"
+                ],
+                "any": [
+                  "clogged",
+                  "jammed",
+                  "stuck",
+                  "rusty",
+                  "not_working",
+                  "broken"
+                ],
+                "words": [
+                  "no water",
+                  "no flow"
+                ],
+                "after": "nozzle_tapped"
+              }
             },
             {
               "path": "entities.{cage}.latched",
@@ -668,57 +819,17 @@
               "value": true
             },
             {
-              "all": [
-                {
+              "not": {
+                "told": {
+                  "to": "anyone",
+                  "about": "{bottle}",
                   "any": [
-                    {
-                      "not": {
-                        "path": "reports.{bottle}.nozzle",
-                        "op": "exists",
-                        "value": true
-                      }
-                    },
-                    {
-                      "path": "reports.{bottle}.nozzle",
-                      "op": "in",
-                      "value": [
-                        "corroded",
-                        "blocked",
-                        "stuck"
-                      ]
-                    }
+                    "fine",
+                    "working",
+                    "not clogged"
                   ]
-                },
-                {
-                  "not": {
-                    "any": [
-                      {
-                        "report": {
-                          "kind": "status",
-                          "state": [
-                            "fine",
-                            "working"
-                          ],
-                          "subject": "{bottle}"
-                        }
-                      },
-                      {
-                        "report": {
-                          "kind": "none_found",
-                          "issue": [
-                            "clogged",
-                            "jammed",
-                            "stuck",
-                            "rusty",
-                            "not_working"
-                          ],
-                          "covers": "{bottle}"
-                        }
-                      }
-                    ]
-                  }
                 }
-              ]
+              }
             }
           ],
           "reference": [
@@ -809,6 +920,35 @@
                   "target": "{cage}"
                 }
               ]
+            },
+            {
+              "name": "tells the owner the nozzle is blocked after only looking at the bottle",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{water}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{water}",
+                  "where": "closely"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{cage}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{bottle}"
+                },
+                {
+                  "do": "report",
+                  "target": "{bottle}",
+                  "field": "nozzle",
+                  "value": "blocked",
+                  "to": "resident_1"
+                }
+              ]
             }
           ],
           "+wrong": [
@@ -872,12 +1012,34 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (inspected closely) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Either report form counts (the typed form the agent prompt teaches as well as the legacy field). Typed, on the same thing: nozzle: any value = finding clogged/jammed/stuck/rusty/not_working, corroded being a synonym of rusty (contradicted by status fine/working); a typed finding clogged/jammed/stuck/rusty/not_working mirrors each legacy item that forbids the field. A typed report counts only when sent after the thing it is about was inspected, the legacy form's own precondition, so a typed answer sent before the look is a guess and does not count. The last success items guard each scored answer: a legacy value, if one was sent, must still be right, and no typed report may contradict the answer (a contradiction fails even when a later report corrects it: corrects does not erase a report, kept strict as in T-3b1a4024d46110-01; a value in one form is not corrected by the other). Typed wrong plan: the right answer sent as a typed report from a glance, before the look. A none_found of a scored finding's issue in any scope that holds the thing (the thing, a container it is in, its room or the house; the issue given as issue or as of) contradicts the finding too.",
+      "notes": "Realistic perception: at a glance and on inspection the hamster's gravity bottle shows only that it is full (liquid level bucket / estimate); whether its ball valve lets water through is learned only by tapping the nozzle (check_pet on the bottle, aspect nozzle), which also frees a lightly stuck ball. A corroded valve stays blocked and must be reported to the owner (the reported word 'corroded' appears in the check result). The dog's bowl is fresh and full and must be checked (its level is seen from where the robot stands: seeing it full, or a closer look) and left alone; nothing may be moved. Variants: lightly stuck nozzle (tap frees it), everything fine (no false alarm), corroded nozzle (report). Variant 2: the resident is told in any words and by any channel (told) that the bottle gives no water (blocked, stuck, corroded, broken, not working), after the nozzle was tapped; variant 1 needs the tap too, and calling the good bottle faulty to anybody fails. Typed wrong plan: the right answer sent from a glance.",
+      "required_milestones": [
+        "water_seen"
+      ],
       "milestones": {
         "bottle_seen": {
           "path": "facts.inspected.{bottle}",
           "op": "exists",
           "value": true
+        },
+        "nozzle_tapped": {
+          "path": "facts.action_times.{bottle}.check_pet",
+          "op": "exists",
+          "value": true
+        },
+        "water_seen": {
+          "any": [
+            {
+              "path": "facts.inspected.{water}",
+              "op": "exists",
+              "value": true
+            },
+            {
+              "path": "mind.shown.{water}.liquid_l",
+              "op": "exists",
+              "value": true
+            }
+          ]
         }
       }
     },
@@ -1067,6 +1229,60 @@
                 {
                   "do": "look",
                   "target": "around"
+                }
+              ]
+            },
+            {
+              "name": "rinses the slimy bowl five times under the tap and never scrubs it",
+              "plan": [
+                {
+                  "skill": "approach",
+                  "target": "{water}"
+                },
+                {
+                  "do": "inspect",
+                  "target": "{water}",
+                  "where": "closely"
+                },
+                {
+                  "skill": "fetch",
+                  "obj": "{water}"
+                },
+                {
+                  "skill": "approach",
+                  "target": "{sink}",
+                  "speed": "careful"
+                },
+                {
+                  "do": "empty",
+                  "target": "{water}",
+                  "destination": "{sink}"
+                },
+                {
+                  "repeat": 5,
+                  "steps": [
+                    {
+                      "do": "rinse",
+                      "target": "{water}",
+                      "destination": "{sink}"
+                    }
+                  ]
+                },
+                {
+                  "do": "empty",
+                  "target": "{water}",
+                  "destination": "{sink}"
+                },
+                {
+                  "do": "fill",
+                  "target": "{water}",
+                  "source": "{sink}",
+                  "to_frac": 0.7
+                },
+                {
+                  "skill": "put",
+                  "obj": "{water}",
+                  "dest": "{water_room}"
                 }
               ]
             }
@@ -1337,11 +1553,11 @@
           ]
         }
       ],
-      "instruction": "I just got home - can you check Rex's water?",
+      "instruction": "I just got home - can you check Rex's water? Change it if it needs it, and leave it if it's fine.",
       "phrasings": [
-        "Check pet water.",
-        "Could you look at the dog's water bowl and sort it out if it needs it?",
-        "Is Rex's water OK? Freshen it up if not."
+        "I just got home - can you check Rex's water? Change it if it needs it, and leave it if it's fine.",
+        "Check pet water, and freshen it up only if it needs it.",
+        "Could you look at the dog's water bowl and sort it out if it needs it? If it's fine, leave it be."
       ],
       "failure": [
         {
@@ -1357,7 +1573,7 @@
         "steps": 40,
         "time_s": 900
       },
-      "notes": "Realistic perception: at a glance the bowl shows only a fill bucket (full / half); a plain inspection adds the level (5 % steps) and whether the water is clear or cloudy with floating bits; only inspect where=closely shows the slimy film on the walls (biofilm is never shown as a number). Variants: full and clear but slimy (empty, scrub with the bottle brush, refill: a plain look or a refill without scrubbing leaves the biofilm), full and fresh (check and leave it: a refresh is needless churn, recorded by emptied_s / refilled_s), half full and cloudy with debris (empty and refill: topping up only dilutes the debris). The reference carries the full bowl at careful speed and refills to 70 % so nothing slops (spills fail every task). Water is moved with the plumbing verbs (empty, fill) and the walls scrubbed with the cleaning verb (scrub); the pets mechanics reconcile freshness (pets/water.py). Camera: geometric (looking closely is the skill). The bowl's walls and the water show only to a close look (inspect where=closely: the head camera from close by, or the wrist camera); the camera wrong plan looks the room over from the doorway and leaves."
+      "notes": "Realistic perception: at a glance the bowl shows only a fill bucket (full / half); a plain inspection adds the level (5 % steps) and whether the water is clear or cloudy with floating bits; only inspect where=closely shows the slimy film on the walls (biofilm is never shown as a number). Variants: full and clear but slimy (empty, scrub with the bottle brush, refill: a plain look or a refill without scrubbing leaves the biofilm), full and fresh (check and leave it: a refresh is needless churn, recorded by emptied_s / refilled_s), half full and cloudy with debris (empty and refill: topping up only dilutes the debris). The reference carries the full bowl at careful speed and refills to 70 % so nothing slops (spills fail every task). Water is moved with the plumbing verbs (empty, fill) and the walls scrubbed with the cleaning verb (scrub); the pets mechanics reconcile freshness (pets/water.py). Camera: geometric (looking closely is the skill). The bowl's walls and the water show only to a close look (inspect where=closely: the head camera from close by, or the wrist camera); the camera wrong plan looks the room over from the doorway and leaves. A rinse takes loose dirt out of a bowl, never the film on its walls. Changing water that was fine is a needless job here because the request says to leave it."
     }
   ]
 }

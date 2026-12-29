@@ -21,6 +21,7 @@ import random
 
 from ..kernel.plugins import FURNISHERS, load_domains
 from ..kernel.registry import default_registry
+from ..kernel.world import clone
 from . import furnish_core  # noqa: F401  (registers the core furnisher)
 from . import belongings, furnishings  # noqa: F401  (generation-2 furnishers; they return at once for gen 1)
 from . import climate, profile
@@ -29,6 +30,8 @@ from .place import Placer
 
 _CACHE = {}
 GENERATIONS = (1, 2)
+# what a house block may say besides _generate's own arguments
+OPTIONS = ("dwelling", "floors", "bedrooms", "bathrooms", "features", "require", "residents", "pets")
 REGIONS = {
     "us": {"units": "imperial", "voltage": 120, "washer": "top_load", "stove": "electric", "shoes_off": False},
     "uk": {"units": "metric", "voltage": 230, "washer": "front_load", "stove": "induction", "shoes_off": False},
@@ -51,13 +54,26 @@ def house_address(rooms, connections):
     return "{} Example Lane".format(100 + int.from_bytes(digest[:8], "big") % 900)
 
 
-def generate_house(seed=0, **opts):
-    key = json.dumps({"seed": seed, **{k: (sorted(v) if isinstance(v, (set, tuple)) else v) for k, v in opts.items()}}, sort_keys=True, default=str)
+def generate_house(seed=0, disk=False, **opts):
+    """disk: a house this process has not built yet may come from the disk cache and is kept there (disk_cache.py: a
+    public seed's only)."""
+    # arguments by name; a record inside them in its own key order, which the house keeps
+    key = json.dumps({"seed": seed, **{k: (sorted(v) if isinstance(v, (set, tuple)) else v)
+                                       for k, v in sorted(opts.items())}}, default=str)
     if key not in _CACHE:
-        _CACHE[key] = _generate(seed, **opts)
+        _CACHE[key] = _from_disk(seed, opts) if disk else _generate(seed, **opts)
         if len(_CACHE) > 64:
             _CACHE.pop(next(iter(_CACHE)))
-    return copy.deepcopy(_CACHE[key])
+    return clone(_CACHE[key])
+
+
+def _from_disk(seed, opts):
+    from . import disk_cache
+    try:
+        disk_cache.house_key(seed, opts)
+    except TypeError:                   # an argument that is no plain value (a registry, a report list)
+        return _generate(seed, **opts)
+    return disk_cache.house(seed, opts)
 
 
 def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", region=None, report=None, trace=None, gen=1, **opts):
@@ -66,6 +82,14 @@ def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", re
     entities each furnisher created (tools/layout_audit.py)."""
     if gen not in GENERATIONS:
         raise ValueError("gen must be 1 or 2, not {!r}".format(gen))
+    unknown = sorted(set(opts) - set(OPTIONS))
+    if unknown:
+        raise ValueError("Unknown house options: " + ", ".join(unknown))
+    for name in ("floors", "bedrooms", "bathrooms"):
+        if opts.get(name) is not None and not (isinstance(opts[name], int) and opts[name] > 0):
+            raise ValueError("{} must be a whole number above 0, not {!r}".format(name, opts[name]))
+    if region not in (None,) + tuple(REGIONS):
+        raise ValueError("Unknown region {!r} (known: {})".format(region, ", ".join(sorted(REGIONS))))
     load_domains()
     registry = registry or default_registry()
     rng = random.Random("house:{}".format(seed))

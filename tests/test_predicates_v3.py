@@ -41,6 +41,17 @@ class QuantifierInTests(unittest.TestCase):
                                              "check": {"path": "$room", "op": "eq", "value": "kitchen"}}}))
         self.assertTrue(check(s, {"count": {"in": "no.such.path"}, "op": "eq", "value": 0}))
 
+    def test_a_forall_over_listed_things_is_false_when_one_is_gone(self):
+        s, clean = state(), {"path": "portion_g", "op": "gte", "value": 0}
+        for listed, want in ((["bowl_1", "plate_1"], True), (["bowl_1", "poured_away"], False), (["poured_away"], False),
+                             ([], True)):
+            rule = {"forall": {"where": {"ids": listed}, "check": clean}}
+            self.assertEqual(check(s, rule), want, listed)
+            self.assertEqual(check(s, {"forall": dict(rule["forall"], **{"in": "entities"})}), want, listed)
+        # nothing of that kind in this house, and a listed key without its report: nothing to check
+        self.assertTrue(check(s, {"forall": {"where": {"type": "window"}, "check": clean}}))
+        self.assertTrue(check(s, {"forall": {"in": "reports", "where": {"ids": ["door_1"]}, "check": clean}}))
+
     def test_bad_in_is_refused(self):
         with self.assertRaises(ValueError):
             validate_predicate({"exists": {"in": ["people"]}})

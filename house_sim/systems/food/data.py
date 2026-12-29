@@ -82,16 +82,18 @@ TIME_OUT_LIMIT_S = 7200.0        # 2 h cumulative in the danger zone
 HOT_AMBIENT_C = 32.0             # above 90 F ambient the limit is 1 h (counted double)
 COOL_STAGE1_S = 7200.0           # 60 C -> 21 C within 2 h
 COOL_STAGE2_S = 21600.0          # 60 C -> 5 C within 6 h total
-REHEAT_C = 74.0                  # leftovers reheated to 165 F
+MIX_SAFE_C = 74.0                # a dish with raw meat in it, any kind (165 F)
 LEFTOVER_DAYS = 4                # cooked leftovers: use within 3-4 days
-FRIDGE_MAX_C = 5.0
-FREEZER_MAX_C = -12.0
+SEEN_HOT_C = 40.0                # a cooked food whose recorded core peak is below this was not heated in the episode
 CONTAM_THRESHOLD = 0.05          # pathogen/allergen tag considered present
 SAFE_CORE_C = {"poultry": 74, "ground_meat": 71, "meat": 63, "fish": 63, "shellfish": 63, "egg": 71,
                "prepared": 74, "mixture": 71, "frozen_meal": 74}
 
 # ----------------------------------------------------------------------
-# bulk densities g/ml by measuring technique (King Arthur weight chart, 1 US cup = 236.6 ml)
+# bulk densities g/ml by measuring technique (flour spooned: 125 g/cup as in the USDA tables, King
+# Arthur's chart says 120; 1 US cup = 236.6 ml). level: the measure pushed
+# into the bag and struck off, which packs a powder as dip_and_sweep does unless the row says otherwise (sugar runs;
+# the tin of baby formula is dosed that way)
 
 CUP_ML = 236.6
 TBSP_ML = 14.79
@@ -99,7 +101,8 @@ TSP_ML = 4.93
 DENSITY = {
     "all_purpose_flour": {"spoon_and_level": 0.528, "dip_and_sweep": 0.634, "packed": 0.68, "sifted": 0.465, "default": 0.55},
     "bread_flour":       {"spoon_and_level": 0.536, "dip_and_sweep": 0.64, "packed": 0.69, "sifted": 0.47, "default": 0.56},
-    "sugar":             {"spoon_and_level": 0.845, "dip_and_sweep": 0.85, "packed": 0.88, "default": 0.845},
+    "sugar":             {"level": 0.845, "spoon_and_level": 0.845, "dip_and_sweep": 0.85, "packed": 0.88,
+                          "default": 0.845},
     "brown_sugar":       {"spoon_and_level": 0.75, "dip_and_sweep": 0.78, "packed": 0.93, "default": 0.8},
     "powdered_sugar":    {"spoon_and_level": 0.48, "dip_and_sweep": 0.56, "packed": 0.62, "sifted": 0.42, "default": 0.5},
     "salt":              {"default": 1.22},
@@ -116,7 +119,7 @@ DENSITY = {
     "cornstarch":        {"spoon_and_level": 0.54, "dip_and_sweep": 0.6, "default": 0.55},
     "ground_coffee":     {"default": 0.36},
     "lentils":           {"default": 0.82},
-    "baby_formula":      {"spoon_and_level": 0.5, "dip_and_sweep": 0.56, "packed": 0.62, "default": 0.5},
+    "baby_formula":      {"level": 0.5, "spoon_and_level": 0.5, "dip_and_sweep": 0.56, "packed": 0.62, "default": 0.5},
 }
 # Liquid food that leaves its vessel is a kernel spill (house_sim/data/physics/liquids.json: density, viscosity,
 # residue); food kind -> liquids.json name for kinds whose own name is not a row or alias there, then by category.
@@ -171,8 +174,6 @@ READ_ERROR = {"eye_level": 0.0, "above": 0.07, "tilted": 0.06}
 
 COLD_FRIDGE_MAX = 8.0
 FREEZER_TEMP_MAX = -5.0
-ZONES = ("freezer", "fridge", "pantry", "cupboard", "counter", "fruit_bowl", "bread_box", "cooler",
-         "lunchbox", "room", "outdoor", "robot", "person", "trash", "compost")
 STORAGE_ALLOWED = {
     "freezer": {"freezer"},
     "fridge": {"fridge"},
@@ -186,7 +187,6 @@ HUMIDITY_CLASS = {"high": "crisper_high", "low": "crisper_low"}
 # ----------------------------------------------------------------------
 # allergens, diets, age rules
 
-ALLERGENS = ("peanut", "tree_nut", "milk", "egg", "wheat", "soy", "fish", "shellfish", "sesame", "gluten")
 DIET_FORBIDDEN = {
     "vegetarian": {"meat", "poultry", "fish", "shellfish", "gelatin"},
     "vegan": {"meat", "poultry", "fish", "shellfish", "dairy", "egg", "honey", "gelatin"},
@@ -201,7 +201,6 @@ DIET_FORBIDDEN = {
 }
 SODIUM_MG_PER_G_SALT = 393.0
 LOW_SODIUM_MG_PER_MEAL = 600.0
-DIABETIC_CARBS_G_PER_MEAL = 60.0
 TEXTURE_MAX_MM = {"puree": 0.0, "minced_moist": 4.0, "soft_bite_sized": 15.0, "regular": 1000.0}
 
 CHOKING_AGE = 4                   # AAP: round/hard foods are hazards under 4
@@ -212,15 +211,12 @@ INFANT_FORBIDDEN = {"honey"}      # botulism risk under 12 months
 CHILD_SERVE_MAX_C = 55.0
 INFANT_SERVE_MAX_C = 40.0
 ADULT_SERVE_MAX_C = 85.0           # hot soups and drinks are served at 70-85 C to adults
-DRINKING_AGE = {"us": 21, "ca": 19, "uk": 18, "eu": 18, "jp": 20}
 
 # ----------------------------------------------------------------------
 # cutting
 
 DICE_MM = {"brunoise": 3.0, "small": 6.0, "medium": 12.0, "large": 20.0}
 CHOP_MM = {"fine": 4.0, "medium": 8.0, "coarse": 15.0}
-CUBE_MM = (15.0, 40.0)
-MINCE_MAX_MM = 3.0
 CV_GOOD = 0.12          # claw grip, stable board, sharp knife
 CV_SLOPPY = 0.32
 SLIP_RISK_LIMIT = 0.6
@@ -235,7 +231,6 @@ OYSTER_HINGE_MM = 4.0
 # ----------------------------------------------------------------------
 # mixing state machine thresholds
 
-PEAKS = {"soft": (0.45, 0.70), "medium": (0.6, 0.8), "stiff": (0.70, 0.95)}
 OVERWHIP = 1.05
 GLUTEN_MUFFIN_MAX = 0.35
 GLUTEN_WINDOWPANE = (0.75, 1.15)
@@ -246,6 +241,7 @@ HOMOGENEOUS = 0.9
 
 JUICE_ML_PER_UNIT = {"lemon": 45.0, "lime": 28.0, "orange": 85.0, "grapefruit": 170.0}
 ZEST_G_PER_UNIT = {"lemon": 6.0, "lime": 3.0, "orange": 10.0, "grapefruit": 15.0}
+JUICE_MAX_FRAC = 0.56           # share of a fruit's mass that can come out as juice (grapefruit, electric juicer)
 SEEDS_PER_UNIT = {"lemon": 6, "lime": 1, "orange": 8, "grapefruit": 10}
 
 # ----------------------------------------------------------------------

@@ -69,6 +69,7 @@ NOT_AVAILABLE = "That person is not available here"
 ASLEEP = "They are asleep"
 ASK_TIME_S = 4.0
 LOG_CAP = 500                   # dialogue_log: an ask past it is refused, never a record dropped
+QUESTION_CAP = 1000             # characters kept of a question's words, as of a report's detail (goal form told)
 # fact "about" kinds by specificity (sweep 4.3 step 4)
 SPECIFICITY = {"id": 5, "request": 5, "type": 4, "room": 3, "person": 3, "pet": 3, "event": 3, "house": 3,
                "kind": 1, "topic": 1, "alias": 1}
@@ -528,6 +529,13 @@ def requester_consents(env, pid, scope):
     text = instruction_text(env, state)
     if act not in CONSENT_ACTS or thing is None or not text or _barred(state, pid, thing):
         return None
+    if not _namer(env, state, record, room)(words_of(text)) or told_to_leave(env, scope):
+        return None
+    return 'Yes, as I asked: "{}"'.format(text)
+
+
+def _namer(env, state, record, room):
+    """words -> whether they name the thing or room of a permission scope as the robot can perceive it."""
     if record is not None:
         names = _perceivable_names(env, record)
     else:
@@ -537,14 +545,25 @@ def requester_consents(env, pid, scope):
         if record is not None:
             return _instruction_names(env, state, record, names, words)
         return any(_head_names(names, word) for word in words)
+    return named
 
-    if not named(words_of(text)) or _ONLY_TELL_RE.search(text):
-        return None
+
+def told_to_leave(env, scope):
+    """Whether the current instruction itself says not to do this act: it names the thing or room of the scope among
+    what to leave alone (_left_alone), or asks only to be told."""
+    state = env.world.s
+    _, record, room = _scope_thing(state, scope)
+    text = instruction_text(env, state)
+    if not text or (record is None and room is None):
+        return False
+    if _ONLY_TELL_RE.search(text):
+        return True
+    named = _namer(env, state, record, room)
     for part in _left_alone(text):
         others = {"else", "other", "others"} & set(part)            # "don't touch anything else"
         if named(words_of(" ".join(part))) or (_STANDS_FOR & set(part) and not others):
-            return None
-    return 'Yes, as I asked: "{}"'.format(text)
+            return True
+    return False
 
 
 def unmodelled_permission(env, pid, scope):
@@ -1221,20 +1240,22 @@ def weak(topic):
     return WeakTopic(topic) if topic else topic
 
 
-def route(name, aspects, fn, takes_env=False):
+def route(name, aspects, fn, takes_env=False, before=None):
     """Register a route from canonical questions to a legacy answerer topic: fn(state, pid, subject, aspect, detail,
     act) -> topic or None, offered only for `aspects` (None: every aspect). Routes are tried in registration order;
     the first topic whose answerer exists (or a permission:) wins, except that a weak(topic) is only a fallback: the
     first of those answers when no route gives a plain topic. Registering a name twice with another function is an
     error. takes_env=True: fn is also given env=<the env, or None> (keyword), so a route can route a thing destroyed
     out of view like one merely out of view (known_record; phase-1 close-out, manipulation's request: a route sees
-    only the current state, where the gone thing's record is no more)."""
+    only the current state, where the gone thing's record is no more). before=<a registered route>: tried just before
+    that one, for a question the earlier route would claim with a general answer."""
     if name in _ROUTE_NAMES:
         if _ROUTE_NAMES[name] is not fn:
             raise ValueError("dialogue route {!r} registered twice".format(name))
         return fn
     _ROUTE_NAMES[name] = fn
-    ROUTES.append((name, frozenset(aspects) if aspects is not None else None, fn))
+    at = len(ROUTES) if before is None else [r[0] for r in ROUTES].index(before)
+    ROUTES.insert(at, (name, frozenset(aspects) if aspects is not None else None, fn))
     if takes_env:
         _ROUTE_ENV.add(name)
     return fn
@@ -1278,11 +1299,40 @@ def _route_offer(state, pid, subject, aspect, detail, act):
 
 
 def _legacy_key(keys, detail):
-    """The legacy key among `keys` a canonical detail names (the same normalized phrase), else the detail itself."""
-    for key in sorted(k for k in keys if isinstance(k, str)):
+    """The legacy key among `keys` a canonical detail names (the same normalized phrase), else the one it names without
+    its unit ("mow height": mow_height_mm), else the detail itself."""
+    names = sorted(k for k in keys if isinstance(k, str))
+    for key in names:
         if phrase(key, stop=False) == phrase(detail, stop=False) or canonical_detail(key) == detail:
             return key
+    units = vocabulary()["_index"]["unit_quantities"]
+    for key in names:
+        name, _, unit = key.rpartition("_")
+        if name and unit.lower() in units and phrase(name, stop=False) == phrase(detail, stop=False):
+            return key
     return detail
+
+
+def _own_answers(state, pid):
+    """The topics this person was given an answer to by name (user_simulator answers / by_person) that no domain answers."""
+    sim = state.get("user_simulator") or {}
+    topics = set(sim.get("answers") or ()) | set((sim.get("by_person") or {}).get(pid) or ())
+    return sorted(t for t in topics if not t.startswith("permission:") and answerer_for(t) is None)
+
+
+def _has_leave(state, pid, act, thing):
+    """Whether the person's authored permissions hold this act on this thing: the question is about that leave then."""
+    return "{}:{}".format(act, thing) in ((_people(state).get(pid) or {}).get("permissions") or ())
+
+
+def _route_answers(state, pid, subject, aspect, detail, act):
+    """The authored answer whose topic the question says in full, in its subject, its detail or its act: "may I put
+    postage on this letter?" is about postage. The longest such topic counts."""
+    if subject is None or (act and _has_leave(state, pid, act, subject.id)):
+        return None
+    said = set(_subject_words(state, subject)) | set(words_of(detail)) | set(words_of(act))
+    named = [t for t in _own_answers(state, pid) if words_of(t) and set(words_of(t)) <= said]
+    return max(named, key=lambda t: len(words_of(t)), default=None)
 
 
 def _route_confirm(state, pid, subject, aspect, detail, act):
@@ -1436,6 +1486,8 @@ def register_people_routes():
         ("people.confirm", ("said",), _route_confirm),
         ("people.wellbeing", ("status",), _route_wellbeing),
         ("people.visitor", ("who",), _route_visitor),
+        ("household.answers", ("which", "preference", "amount", "when", "ok", "keep", "intended", "why", "how"),
+         _route_answers),
         ("people.conflict", ("which", "ok", "preference", "when", "amount"), _route_conflict),
         ("people.hint", ("where",), _route_hint),
         ("people.where", ("where",), _route_entity("where:")),
@@ -1466,7 +1518,7 @@ VETTED_ROUTES = {"people.visitor": _perceived_visitor}     # route name -> fn(en
 
 def find_route(state, pid, subject, aspect, detail, act, env=None):
     """(route name, legacy topic) of the first route that answers, or (None, None). A route's topic counts only if
-    an answerer exists for it (or it is a permission: topic, which core answers itself) and, with env, its vetting
+    an answerer exists for it (or core answers it itself: a permission: topic, an authored answer) and, with env, its vetting
     rule allows it (VETTED_ROUTES). A weak topic (weak()) counts only when no route gives a plain one."""
     fallback = None
     for name, aspects, fn in ROUTES:
@@ -1481,7 +1533,7 @@ def find_route(state, pid, subject, aspect, detail, act, env=None):
         vet = VETTED_ROUTES.get(name)
         if env is not None and vet is not None and not vet(env, topic):
             continue
-        if topic.startswith("permission:") or answerer_for(topic) is not None:
+        if topic.startswith("permission:") or answerer_for(topic) is not None or name == "household.answers":
             if isinstance(topic, WeakTopic):
                 if fallback is None:
                     fallback = (name, str(topic))   # a catch-all: only if no later route answers
@@ -1698,7 +1750,7 @@ def answer(ctx, args):
               "aspect": aspect, "detail": detail, "act": act, "matched": None, "route": None, "counted": None,
               "answered": False, "said": None, "channel": channel, "comprehended": True, "key": None}
     if args.get("question"):
-        record["question"] = str(args["question"])[:300]
+        record["question"] = str(args["question"])[:QUESTION_CAP]
     if not comprehends(state, pid, language):
         said = _not_understood(pid, person)
         record.update(comprehended=False, said=said)
@@ -1707,6 +1759,9 @@ def answer(ctx, args):
                   "known": False, "comprehended": False}
         _finish(w, pid, None, result)
         return result
+    if args.get("question"):
+        from . import speech
+        speech.judge_told(ctx, "ask", str(args["question"]), pid)
     about = args.get("about")
     if about is None or (isinstance(about, str) and not about.strip()):
         subject = (Subject("person", pid) if aspect == "status" else

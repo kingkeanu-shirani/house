@@ -69,7 +69,8 @@ class FreeTextEchoTests(unittest.TestCase):
     JUGS = ("chlorine_bleach_bottle", "liquid_detergent", "fabric_softener")
 
     def echo(self, entity, text):
-        env = env_of({"thing_1": entity})
+        env = env_of({"thing_1": entity, "sheet_1": {"type": "label_sheet", "location": "robot", "held_hand": "right"}},
+                     robot={"hands": {"left": None, "right": "sheet_1"}})        # a label needs a label
         handle = handle_of(env, "thing_1")
         self.assertIsNotNone(handle)
         self.assertTrue(env.realism.unresolved("thing_1"))

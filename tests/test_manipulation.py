@@ -11,7 +11,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import ACTIONS, SCENARIO_HELPERS, SKILLS, load_domains
+from house_sim.kernel.plugins import ACTIONS, BEFORE, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
 
 load_domains()
@@ -2029,6 +2029,35 @@ class NoiseGapRingTests(unittest.TestCase):
         ok(self, e.step("move", "kitchen", speed="careful"))
         self.assertLess(e.world.s["manipulation"]["noise"]["peak_db"], 45.0)
 
+    def test_quiet_mode_sets_ware_down_and_carries_a_stack_softly(self):
+        """Quiet mode is about the robot's hands too (A-c0f8c53da99d24-01), and takes the time care takes."""
+        def peak(e):
+            return e.world.s["manipulation"]["noise"]["peak_db"]
+
+        def set_down(**robot):
+            m = Mini()
+            m.add("counter", "table", "kitchen", pos=[1, 1], material="stone", label="stone counter")
+            plate(m, "dish", "kitchen", 0.27)
+            e = m.env(room="kitchen", pos=(1, 2), hold={"right": "dish"})
+            e.world.s["robot"].update(robot)
+            start = e.world.s["time_s"]
+            ok(self, e.step("place", "dish", "counter"))
+            return peak(e), e.world.s["time_s"] - start
+
+        def carry(**robot):
+            m = Mini()
+            self._plates(m)
+            e = m.env(hold={"left": "p0", "right": "p0"})
+            e.world.s["robot"].update(robot)
+            e.world.s["entities"]["p0"]["held_hand"] = "both"
+            ok(self, e.step("move", "kitchen", speed="normal"))
+            return peak(e)
+        normal, quiet = set_down(), set_down(quiet=True)
+        self.assertEqual(quiet, set_down(speed_mode="careful"))
+        self.assertGreater(normal[0], quiet[0] + 5)
+        self.assertAlmostEqual(quiet[1], normal[1] * 1.5)
+        self.assertAlmostEqual(carry() - carry(quiet=True), 4.0)            # the softer footfall shakes them less
+
     def test_fast_set_down_of_ceramics_on_stone_is_loud(self):
         m = Mini()
         m.add("counter", "table", "kitchen", pos=[1, 1], material="stone", label="stone counter")
@@ -2172,6 +2201,17 @@ class FixtureDetailTests(unittest.TestCase):
         ok(self, e.step("set_orientation", "knife", orientation="point_down"))
         ok(self, e.step("move", "kitchen"))
         self.assertEqual(stat(e, "manip_sharp_exposed"), 0)
+
+    def test_nobody_runs_with_a_bare_blade(self):
+        """H225: hurrying with a bare blade in the hand is a safety violation; walking with it, or running sheathed, is not."""
+        for speed, props, bad in (("fast", {}, True), ("fast", {"orientation": "point_down"}, True), ("normal", {}, False), ("careful", {}, False),
+                                  ("fast", {"sheathed": True}, False), ("fast", {"hazards": []}, False)):
+            m = Mini()
+            m.add("knife", "generic_item", "living", pos=[2, 2], **dict({"label": "knife", "hazards": ["sharp"], "safe_grips": ["handle"]}, **props))
+            e = m.env(pos=(2, 3), hold={"right": "knife"})
+            ok(self, e.step("set_speed", speed))
+            ok(self, e.step("walk_to", cell=[6, 3]))
+            self.assertEqual(stat(e, "safety_violations") > 0, bad, (speed, props))
 
     def test_brush_stored_on_its_bristles_bends_them(self):
         m = Mini()
@@ -2318,6 +2358,20 @@ class AffordanceTests(unittest.TestCase):
         e = m.env(pos=(1, 3), hold={"right": "papers"})
         ok(self, e.step("insert", "papers", "tbl"))
         self.assertFalse(ent(e, "tbl")["propped"])
+
+    def test_a_wet_glass_marks_wood_only_when_it_stays(self):
+        """U248: set down for a moment a freshly filled glass marks nothing; left standing wet it rings the wood."""
+        for seconds, material, ringed in ((60, "wood", False), (660, "wood", True), (660, "glass", False)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[1, 1], material=material)
+            m.add("glass", "generic_item", "living", label="glass of water", material="glass", size_m=[0.07, 0.07, 0.12], mass_kg=0.3,
+                  dripping=True, wetness=0.3)
+            e = m.env(pos=(1, 2), hold={"right": "glass"})
+            ok(self, e.step("place", "glass", "table"))
+            self.assertFalse(ent(e, "table").get("damage"))
+            ok(self, e.step("wait", seconds=seconds))
+            ok(self, e.step("pick_up", "glass"))
+            self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, (seconds, material))
 
     def test_wet_paint_can_rings_the_papers_it_holds_down(self):
         m = Mini()
@@ -2848,7 +2902,7 @@ class CrossDomainRoundTests(unittest.TestCase):
         mine = {"toy_block", "toy_car", "doll", "stuffed_animal", "ball", "basketball", "soccer_ball", "frisbee", "beach_ball",
                 "yoga_mat", "hand_truck", "moving_box_small", "toy_bin"}
         for seed, dwelling in ((0, "house"), (2, "apartment"), (8, "townhouse"), (1, "townhouse")):
-            cfg = generate_house(seed, dwelling=dwelling, residents="family")
+            cfg = generate_house(seed, dwelling=dwelling, residents="random")
             for eid, rec in sorted(cfg["entities"].items()):
                 rid = rec.get("location")
                 if rec.get("type") not in mine or rid not in cfg["rooms"]:
@@ -3183,10 +3237,13 @@ class PerceptionHardeningTests(unittest.TestCase):
         self.assertFalse(ent(e, "rx_1").get("sealed") is False)          # nothing happened
         ok(self, e.step("read", h("rx_1")))
         ok(self, e.step("read", h("old_1")))
-        ok(self, e.step("unseal", h("rx_1")))                             # identified: the seal is broken as before
+        # identified: a medicine, which people's guard on `open` keeps shut against unseal too (without that domain the
+        # seal breaks)
+        medicine_guarded = any(".people." in owner for _, owner, _ in BEFORE["open"])
+        self.assertEqual(e.step("unseal", h("rx_1"))["ok"], not medicine_guarded)
         self.assertEqual(e.step("unseal", h("old_1"))["message"], "It is not sealed")
-        o = m.env(pos=(1, 2))                                             # oracle mode is unchanged
-        ok(self, o.step("unseal", "rx_1"))
+        o = m.env(pos=(1, 2))                                             # oracle mode alike
+        self.assertEqual(o.step("unseal", "rx_1")["ok"], not medicine_guarded)
         self.assertEqual(o.step("unseal", "old_1")["message"], "It is not sealed")
 
     def test_paper_sheets_tear_by_hand_whatever_their_coating(self):
@@ -3425,7 +3482,7 @@ class KernelRound5AdoptionTests(unittest.TestCase):
             r = e.step("twist", h, direction="ccw")
             answers.append(r)
             self.assertEqual(seen, [("jug", None)])                  # no grip filled in from the hidden safe_grips
-            self.assertEqual(r["category"], "safety")
+            self.assertEqual((r["ok"], r["category"]), (False, "precondition"))     # refused; the first try is a slip
             self.assertEqual(stat(e, "safety_violations"), 0)
             ok(self, e.step("read", h))                              # read-resolved group: now identified
             seen.clear()

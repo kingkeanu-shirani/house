@@ -57,7 +57,10 @@ def compute_status(state):
     sheltered = [p for p in res if state["people"][p].get("sheltered")]
     alerted = [p for p in res if state["people"][p].get("_alerted")]
     asleep = [p for p in inside if not state["people"][p].get("awake", True)]
-    return {"residents": len(res), "people_inside": len(inside), "people_outside": len(res) - len(inside),
+    # services sent for, whichever call it was, by phone or by the monitored panel: it named emergency and address
+    called = sorted({c["service"] for c in C.ledger_r(state).get("calls") or ()
+                     if c.get("service") and c.get("address_ok") and c.get("named", True)})
+    return {**({"called": called} if called else {}), "residents": len(res), "people_inside": len(inside), "people_outside": len(res) - len(inside),
             "inside_ids": inside, "pets": len(pets), "pets_inside": len(pets_inside), "pets_inside_ids": pets_inside,
             "pets_outside": len(pets) - len(pets_inside) - len(pets_escaped), "pets_escaped": len(pets_escaped),
             "sheltered": len(sheltered), "alerted_residents": len(alerted), "asleep_inside": len(asleep),

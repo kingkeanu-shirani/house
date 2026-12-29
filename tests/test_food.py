@@ -203,7 +203,8 @@ class KnifeWork(unittest.TestCase):
         self.assertTrue(step(env, "place", b["knife"], b["counter"])["ok"])
         res = step(env, "pick_up", b["knife"])
         self.assertFalse(res["ok"])
-        self.assertEqual(res["category"], "safety")
+        self.assertEqual(res["category"], "precondition")           # no grip named: told which, nothing attempted
+        self.assertEqual(step(env, "pick_up", b["knife"], grip="pinch")["category"], "safety")
 
 
 class ProduceParts(unittest.TestCase):
@@ -381,8 +382,8 @@ class Whipping(unittest.TestCase):
 class Batter(unittest.TestCase):
     def test_muffin_batter_mixed_just_enough_vs_overmixed(self):
         def make():
-            env, b, r = scene([
-                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"},
+            env, b, r = scene([          # (a bowl with measuring lines: pours by eye miss)
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}", "props": {"measure_kind": "liquid"}},
                 {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}},
                 {"op": "spawn", "var": "milk", "type": "milk_carton", "on": "{counter}", "props": {"open": True}},
                 {"op": "spawn", "var": "spatula", "type": "silicone_spatula", "on": "{counter}"}])
@@ -410,8 +411,10 @@ class Batter(unittest.TestCase):
         env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
         r.do("knead", target=b["dough"], minutes=8)
         self.assertTrue(food(env, b["dough"])["windowpane"])
-        env2, b2, r2 = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
-        r2.do("knead", target=b2["dough"], minutes=8, added_flour_g=120)
+        env2, b2, r2 = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"},
+                              {"op": "spawn", "var": "flour", "type": "bread_flour", "on": "{counter}",
+                               "props": {"open": True}}])
+        r2.do("knead", target=b2["dough"], minutes=8, added_flour_g=120, flour=b2["flour"])
         f = food(env2, b2["dough"])
         self.assertFalse(f["windowpane"])
         self.assertEqual(f.get("texture"), "dry and stiff")
@@ -468,6 +471,36 @@ class Measuring(unittest.TestCase):
         self.assertGreater(flour_in(env2, b2["bowl"]), 290.0)
         res = step(env2, "scoop", b2["flour"], tool=b2["cup"], technique="spoon_and_level", destination=b2["bowl"])
         self.assertFalse(res["ok"])           # spoon-and-level needs a spoon in the other hand
+        # a cup pushed into the bag and struck level is dipped flour too, unless the other hand spoons it in
+        for spoon, low, high in ((False, 145.0, 155.0), (True, 120.0, 130.0)):
+            env3, b3, r3 = self._flour_scene()
+            for var in ("cup", "spoon")[:1 + spoon]:
+                r3.skill("fetch", obj=b3[var])
+            r3.do("scoop", target=b3["flour"], tool=b3["cup"], technique="level", destination=b3["bowl"])
+            self.assertTrue(low < flour_in(env3, b3["bowl"]) < high, (spoon, flour_in(env3, b3["bowl"])))
+
+    def test_an_amount_poured_by_eye_misses_and_a_measured_one_does_not(self):
+        def pour(measured=False, action="transfer", **kw):
+            env, b, r = scene([
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}",
+                 "props": {"measure_kind": "liquid"} if measured else {}},
+                {"op": "spawn", "var": "spoon", "type": "table_spoon", "on": "{counter}"},
+                {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}", "props": {"open": True}}])
+            r.skill("fetch", obj=b["spoon" if action == "plate" else "flour"])
+            r.skill("approach", target=b["bowl"])
+            r.do(action, target=b["flour"], **dict({"into": [b["bowl"]]} if action == "portion" else {"destination": b["bowl"]}, **kw))
+            return flour_in(env, b["bowl"]) / 125.0
+        whole = 125.0 / 2270.0
+        for kw in ({"amount_g": 125.0}, {"fraction": whole}, {"action": "plate", "amount_g": 125.0},
+                   {"action": "portion", "amount_g": 125.0}):
+            self.assertTrue(0.09 < abs(pour(**kw) - 1.0) < 0.21, kw)
+        env, b, r = scene([{"op": "spawn", "var": "salt", "type": "salt_shaker", "on": "{counter}"},
+                           {"op": "spawn", "var": "meat", "type": "chicken_breast", "on": "{counter}"}])
+        r.skill("fetch", obj=b["salt"])
+        r.do("season", target=b["meat"], seasoning=b["salt"], amount_g=5.0)
+        self.assertTrue(0.09 < abs(food(env, b["meat"])["seasoned"]["salt"] / 5.0 - 1.0) < 0.21)
+        for action in ("transfer", "plate"):
+            self.assertAlmostEqual(pour(measured=True, action=action, amount_g=125.0), 1.0, delta=0.001)
 
     def test_wet_scoop_clumps_and_scoop_carries_allergens(self):
         env, b, r = scene([
@@ -1157,6 +1190,66 @@ class StorageZones(unittest.TestCase):
         self.assertTrue(ent(env, b["chicken"])["_storage_ok"])
         self.assertTrue(ent(env, b["soup"])["_storage_ok"])
 
+    def test_leftovers_on_top_of_the_closed_fridge_are_not_refrigerated(self):
+        from house_sim.systems.food.model import zone_of
+        soup = {"food": {"qty_g": 500.0}, "mass_kg": 0.5, "volume_l": 0.5, "temperature_c": 38.0}
+        setup = [{"op": "spawn", "var": "box", "type": "storage_container_medium", "on": "{counter}",
+                  "props": {"temperature_c": 38.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{box}", "props": soup}]
+        for relation, cold in (("on", False), ("in", True)):
+            env, b, r = scene(setup, kitchen_args={"need": ["fridge"]})
+            shelf = {"shelf": b["fridge_mid"]} if cold else {}
+            r.skill("put", obj=b["box"], dest=b["fridge"], relation=relation, **shelf)
+            r.skill("close", target=b["fridge"])
+            self.assertEqual((ent(env, b["box"])["location"], ent(env, b["box"])["relation"]), (b["fridge"], relation))
+            r.do("wait", seconds=3 * 3600)
+            zone = zone_of(env.world.s, b["soup"])
+            self.assertEqual(zone["zone"] == "fridge", cold, zone)
+            self.assertEqual(ent(env, b["soup"])["_storage_ok"], cold)
+            self.assertEqual(ent(env, b["soup"])["temperature_c"] < 15.0, cold)
+
+    def test_raw_meat_on_a_closed_lid_is_not_contained(self):
+        """Raw chicken laid on the lid of a closed tub counted as contained by the tub: it can drip on what is below."""
+        from house_sim.systems.food.model import zone_of
+        for relation, is_open, contained in (("in", False, True), ("on", False, False), ("on", True, True)):
+            env, b, _ = scene([{"op": "spawn", "var": "tub", "type": "storage_container_medium", "on": "{counter}"},
+                               {"op": "spawn", "var": "chicken", "type": "chicken_breast", "on": "{counter}",
+                                "props": {"package": None, "temperature_c": 3.5}}], kitchen_args={"need": ["fridge"]})
+            w = env.world
+            w.begin()
+            w.mut(b["tub"]).update(location=b["fridge"], relation="in", shelf=1, open=is_open)
+            w.mut(b["chicken"]).update(location=b["tub"], relation=relation)
+            w.commit()
+            env.step("wait", seconds=60)
+            zone = zone_of(env.world.s, b["chicken"])
+            self.assertEqual((zone["zone"], zone["contained"]), ("fridge", contained), (relation, is_open))
+            if not contained:
+                self.assertFalse(ent(env, b["chicken"])["_storage_ok"])
+
+    def test_a_pot_on_top_of_the_fridge_cools_as_on_the_counter(self):
+        """The food model took a pot on top of a unit for one the unit heats or cools, so its soup followed the empty
+        pot's own quick cooling; and what stands there took up the unit's free volume."""
+        setup = [{"op": "spawn", "var": "pot", "type": "saucepan", "on": "{counter}",
+                  "props": {"temperature_c": 80.0, "volume_l": 3.0}},
+                 {"op": "spawn", "var": "soup", "type": "soup", "in": "{pot}",
+                  "props": {"food": {"qty_g": 1500.0}, "mass_kg": 1.5, "volume_l": 1.5, "temperature_c": 80.0}}]
+        after, free = {}, {}
+        for place in ("counter", "on", "in"):
+            env, b, _ = scene(setup, kitchen_args={"need": ["fridge"]})
+            w = env.world
+            if place != "counter":
+                w.begin()
+                w.mut(b["pot"]).update(location=b["fridge"], relation=place,
+                                       **({"spos": [0.0, 0.0]} if place == "on" else {"shelf": 0}))
+                w.commit()
+            env.step("wait", seconds=3600)
+            after[place] = (ent(env, b["pot"])["temperature_c"], ent(env, b["soup"])["temperature_c"])
+            free[place] = ent(env, b["fridge"])["_free_l"]
+        self.assertEqual(after["on"], after["counter"])
+        self.assertLess(after["in"][1], after["counter"][1] - 10.0)
+        self.assertEqual(free["on"], free["counter"])
+        self.assertAlmostEqual(free["in"], free["counter"] - 3.0, places=2)
+
     def test_crispers_doors_and_pantry_rules(self):
         env, b, r = scene([
             {"op": "spawn", "var": "apples", "type": "apple", "on": "{counter}"},
@@ -1213,6 +1306,17 @@ class StorageZones(unittest.TestCase):
         r2.do("wait", seconds=1)
         self.assertEqual(ent(env2, b2["new"])["spos"][1], 0.0)     # default placement goes to the front
         self.assertFalse(ent(env2, b2["new"])["_fifo_ok"])
+
+    def test_two_dates_side_by_side_are_in_no_order(self):
+        def shelf(days, spos):
+            return scene([{"op": "helper", "name": "food.dated", "args": {
+                "type": "canned_beans", "days": d, "var": var, "into": "{pantry}", "shelf": 0, "spos": at}}
+                for d, var, at in zip(days, ("a", "b"), spos)])
+        for days, spos, want in (((30, 300), ([0.1, 0.0], [0.3, 0.0]), None), ((30, 300), ([0.1, 0.0], [0.3, 0.12]), True),
+                                 ((300, 30), ([0.1, 0.0], [0.3, 0.12]), False), ((30, 30), ([0.1, 0.0], [0.3, 0.0]), True)):
+            env, b, r = shelf(days, spos)
+            r.do("wait", seconds=1)
+            self.assertEqual([ent(env, b[v]).get("_fifo_ok") for v in "ab"], [want, want], (days, spos))
 
 
 class Contamination(unittest.TestCase):
@@ -1610,14 +1714,15 @@ class RecipesAndLabels(unittest.TestCase):
 
     def test_recipe_check_order_and_buttermilk_substitute(self):
         from house_sim.systems.food import model as M
-        state = {"entities": {"bowl": {"_mix_log": [{"op": "add", "kind": "all_purpose_flour", "g": 190}, {"op": "add", "kind": "baking_soda", "g": 5},
-                                                    {"op": "add", "kind": "milk", "g": 282}, {"op": "add", "kind": "lemon_juice", "g": 18}]}}}
-        res = M.recipe_check(state, "bowl", self.RECIPE)
+
+        def bowl(*added):
+            ents = {k: {"location": "bowl", "relation": "in", "food": {"kind": k, "qty_g": g}} for k, g in added}
+            return {"entities": dict(ents, bowl={"_mix_log": [{"op": "add", "kind": k, "g": g} for k, g in added]})}
+        flour, soda = ("all_purpose_flour", 190), ("baking_soda", 5)
+        res = M.recipe_check(bowl(flour, soda, ("milk", 282), ("lemon_juice", 18)), "bowl", self.RECIPE)
         self.assertTrue(res["ok"])
         self.assertEqual(res["substituted"], ["buttermilk"])
-        state["entities"]["bowl"]["_mix_log"] = [{"op": "add", "kind": "milk", "g": 300}, {"op": "add", "kind": "all_purpose_flour", "g": 190},
-                                                 {"op": "add", "kind": "baking_soda", "g": 5}]
-        res = M.recipe_check(state, "bowl", self.RECIPE)
+        res = M.recipe_check(bowl(("milk", 300), flour, soda), "bowl", self.RECIPE)
         self.assertFalse(res["ok"])
 
     def test_label_parse_flags_ambiguous_dates_and_wrong_contents(self):
@@ -2463,8 +2568,10 @@ class TierOneBody(unittest.TestCase):
     """The robot body (kernel v3.0): typed faults, soiled grippers, commanded durations, quiet mode."""
 
     def test_kneading_by_hand_soils_both_grippers(self):
-        env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"}])
-        r.do("knead", target=b["dough"], minutes=8, added_flour_g=20)
+        env, b, r = scene([{"op": "spawn", "var": "dough", "type": "bread_dough", "on": "{board}"},
+                           {"op": "spawn", "var": "flour", "type": "bread_flour", "on": "{counter}",
+                            "props": {"open": True}}])
+        r.do("knead", target=b["dough"], minutes=8, added_flour_g=20, flour=b["flour"])
         soil = env.world.s["robot"]["hand_soil"]
         for hand in ("left", "right"):
             self.assertGreaterEqual(soil[hand]["food"], 0.3)
@@ -2617,9 +2724,9 @@ class TierOneSweep(unittest.TestCase):
     """Notices, dialogue routes, idle probes and generation-2 houses (kernel v3.1)."""
 
     def test_a_spraying_can_is_heard_as_a_hiss(self):
-        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}",
-                            "props": {"_agitated_until": 600.0}}], notices=True)
+        env, b, r = scene([{"op": "spawn", "var": "soda", "type": "canned_soda", "on": "{counter}"}], notices=True)
         r.skill("fetch", obj=b["soda"])
+        env.world.mut(b["soda"])["_shaken_s"] = env.world.s["time_s"]
         r.do("open", target=b["soda"])
         kinds = [n["kind"] for n in env.world.s["notices"]]
         self.assertIn("hiss", kinds)

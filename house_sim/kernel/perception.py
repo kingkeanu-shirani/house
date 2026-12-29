@@ -59,7 +59,8 @@ from .plugins import HOOKS, OBSERVERS, run_hooks
 # Domains may hide entities with @hook("visible_veto") fn(state, eid, entity) -> True to hide.
 VETO = HOOKS["visible_veto"]
 
-ALWAYS_HIDDEN = {"permissions", "hidden", "private_contents", "secret_fields", "is_a"}
+# cont_faces: where germs are, the detail of `contamination`, which its owners hide per entity (secret_fields)
+ALWAYS_HIDDEN = {"permissions", "hidden", "private_contents", "secret_fields", "is_a", "cont_faces"}
 TEXT_FIELDS = {"text", "label_text", "expiration", "expires", "date_label", "address", "recipient", "care_label", "instructions"}
 DARK = 0.2
 SHAPE_M = 0.4               # the smallest thing seen as a shape in the dark or by the depth camera alone

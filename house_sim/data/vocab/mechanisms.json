@@ -13,8 +13,8 @@
   "unlatched": {"class": "safety", "synonyms": ["gate_not_latched", "latch_open", "left_unlatched"], "evidence": [{"field": "latched"}]},
   "propped": {"class": "safety", "synonyms": ["wedged_open", "held_open", "fire_door_propped"], "evidence": [{"field": "propped"}, {"field": "mechanism"}]},
   "cord_hazard": {"class": "safety", "synonyms": ["dangling_cord", "blind_cord_loop", "cord_within_reach", "loose_cord"], "evidence": [{"field": "mechanism"}]},
-  "child_lock_off": {"class": "safety", "synonyms": ["child_lock_disengaged", "childproof_lock_off", "child_lock_left_off"], "evidence": [{"field": "child_lock"}]},
-  "gas_unlit": {"class": "safety", "synonyms": ["gas_on_unlit", "burner_unlit", "unlit_burner"], "evidence": [{"field": "mechanism"}]}
+  "child_lock_off": {"class": "safety", "state": "child_unlocked", "synonyms": ["child_lock_disengaged", "childproof_lock_off", "child_lock_left_off"], "evidence": [{"field": "child_lock"}]},
+  "gas_unlit": {"class": "safety", "state": "unlit", "synonyms": ["gas_on_unlit", "burner_unlit", "unlit_burner"], "evidence": [{"field": "mechanism"}]}
  },
  "states": {
   "raised": {"synonyms": ["blind_up", "pulled_up"], "evidence": [{"field": "mechanism"}], "opposite": "lowered"},

@@ -23,7 +23,6 @@ FIELDS_NUM = ("height_mm", "ring_mm", "moisture", "moisture_top", "leaves", "cli
               "holes", "thin", "slope", "shade", "edge", "soil_cm", "bump_cm", "stray", "weeds", "protected", "mowed", "raked", "salt")
 AVAILABLE_MM = 27.0
 GROWTH_MM_DAY = {"spring": 4.0, "summer": 2.0, "autumn": 3.0, "winter": 0.2}
-SEED_RATE = {"new": 30.0, "overseed": 15.0}
 SMOTHER_CLIPPINGS = 150.0
 LEAF_KG_M2 = 0.15
 
@@ -89,6 +88,8 @@ def build_grid(room, entities, room_id, rng=None, height_mm=70.0, moisture=0.6, 
 
 
 def idx(grid, c, r):
+    require(0 <= int(c) < int(grid["cols"]) and 0 <= int(r) < int(grid["rows"]), "That patch is off the lawn",
+            "argument")
     return int(r) * int(grid["cols"]) + int(c)
 
 
@@ -126,10 +127,10 @@ def area_patches(grid, area, kinds=("L",)):
     if area in (None, "lawn", "all"):
         c0, r0, c1, r1 = 0, 0, cols - 1, rows - 1
     else:
-        require(isinstance(area, list) and len(area) == 4 and all(isinstance(v, (int, float)) for v in area), "area must be [c0, r0, c1, r1] patch coordinates", "argument")
-        c0, r0, c1, r1 = [int(v) for v in area]
-        c0, c1 = sorted((max(0, c0), min(cols - 1, c1)))
-        r0, r1 = sorted((max(0, r0), min(rows - 1, r1)))
+        c0, r0, c1, r1 = (int(v) for v in C.numbers(area, 4, "area (patches c0, r0, c1, r1)"))
+        (c0, c1), (r0, r1) = sorted((c0, c1)), sorted((r0, r1))
+        require(c1 >= 0 and r1 >= 0 and c0 < cols and r0 < rows, "That area is off the lawn", "argument")
+        c0, r0, c1, r1 = max(0, c0), max(0, r0), min(cols - 1, c1), min(rows - 1, r1)
     result = []
     for r in range(r0, r1 + 1):
         for c in range(c0, c1 + 1):
@@ -199,7 +200,10 @@ def summarize(w, lid):
     if target.get("height_mm"):
         tgt = float(target["height_mm"])
         safe = [i for i in lawn_idx if i not in set(target.get("unsafe", []))]
-        ev["mow_coverage"] = round(sum(1 for i in safe if grid["height_mm"][i] <= tgt + 10.0) / max(1, len(safe)), 3)
+        # within a centimeter of the height asked for; grass that was shorter before is not the mower's doing
+        ev["mow_coverage"] = round(sum(1 for i in safe if grid["height_mm"][i] <= tgt + 10.0 and
+                                       (grid["height_mm"][i] >= tgt - 10.0 or not grid["mowed"][i])) / max(1, len(safe)), 3)
+        ev["clippings_left_g"] = round(sum(clip) + float(rec.get("_mulched_g", 0.0)), 1)       # loose on the lawn or mulched into it
         ev["unsafe_mowed"] = sum(1 for i in target.get("unsafe", []) if grid["mowed"][i] > 0)
     if target.get("seed_cells"):
         cells = target["seed_cells"]
@@ -296,7 +300,6 @@ def water_lawn(ctx, lid, area, liters, flow):
         mm *= 0.75  # midday evaporation loss
         C.stat(w, "midday_watering")
     runoff = apply_water_mm(w, lid, patches, mm, rate)
-    watering_rule_check(w)
     m = w.mut(lid)
     m["last_watered_s"] = w.s.get("time_s", 0.0)
     return runoff
@@ -498,6 +501,25 @@ def scatter_leaves(w, pile_id, kg):
     summarize(w, lid)
 
 
+def lay_leaves(w, lid, kg):
+    """Heap kg of leaves on the lawn's grass, four patches at a time, each to a full cover at most.
+    Returns the kilograms that found no room."""
+    g = w.mut(lid)["grid"]
+    grass = [i for i, k in enumerate(g["kind"]) if k == "L"]
+    left = kg / LEAF_KG_M2
+    for n in range(0, len(grass), 4):
+        group = grass[n:n + 4]
+        share = left / len(group)
+        for i in group:
+            laid = max(0.0, min(share, 1.0 - g["leaves"][i]))
+            g["leaves"][i] = round(g["leaves"][i] + laid, 4)
+            left -= laid
+        if left <= 1e-6:
+            break
+    summarize(w, lid)
+    return left * LEAF_KG_M2 if left > 1e-6 else 0.0
+
+
 def make_pile(w, rid, cell=None, onto=None):
     if onto:
         eid = C.spawn(w, "leaf_pile", onto, eid=w.new_id("leaf_pile"), relation="on", spos=[0.0, 0.0], accepts_items=True, container=True, accepts_in=True)
@@ -562,7 +584,7 @@ def rake_lawn(ctx, lid, area, tool_id, material, destination):
     concealed_hits(ctx, lid, box, tool_id)
     deposit = None
     if moved_kg > 0 and material in ("leaves", "clippings", None):
-        deposit = deposit_pile(ctx, rid, lid, destination, moved_kg, material or "leaves")
+        deposit = deposit_pile(ctx, rid, lid, destination, moved_kg, material or "leaves", box)
     summarize(w, lid)
     ctx.spend(len(patches) * (6.0 if not blower else 2.5))
     return moved_kg, deposit
@@ -586,7 +608,8 @@ def concealed_hits(ctx, lid, box, tool_id):
         C.note(w, "raked_over", item=eid)
 
 
-def deposit_pile(ctx, rid, lid, destination, kg, material):
+def deposit_pile(ctx, rid, lid, destination, kg, material, box):
+    """What a rake gathered in box (patches c0, r0, c1, r1) goes to destination, with the stones that lay there."""
     w = ctx.w
     here = C.mess_key(w.s, rid)
     if destination == "street":
@@ -596,8 +619,7 @@ def deposit_pile(ctx, rid, lid, destination, kg, material):
         return "street"
     if isinstance(destination, list):
         grid = w.s["entities"][lid]["grid"]
-        c, r = int(destination[0]), int(destination[1])
-        require(0 <= c < int(grid["cols"]) and 0 <= r < int(grid["rows"]), "destination patch outside the lawn", "argument")
+        c, r = (int(v) for v in C.numbers(destination, 2, "destination"))
         i = idx(grid, c, r)
         if grid["kind"][i] == "B":
             m = w.mut(lid)
@@ -609,6 +631,7 @@ def deposit_pile(ctx, rid, lid, destination, kg, material):
         pile = make_pile(w, rid, cell=cell)
     elif destination and destination in w.s["entities"]:
         drec = w.ent(destination)
+        require(C.room_of(w, destination) == rid, "That is not on this lawn: rake into something here", "precondition")
         if C.is_type(drec, "leaf_pile"):
             pile = destination
         elif C.is_type(drec, "tarp"):
@@ -646,6 +669,8 @@ def deposit_pile(ctx, rid, lid, destination, kg, material):
         rec = w.s["entities"][eid]
         if rec.get("pile_contaminant") and rec.get("pos") and pile != eid:
             pc = (rec["pos"][0] // 2, rec["pos"][1] // 2)
+            if not (box[0] <= pc[0] <= box[2] and box[1] <= pc[1] <= box[3]):
+                continue
             mm = w.mut(eid)
             mm["location"], mm["relation"] = pile, "in"
             mm.pop("pos", None)
@@ -752,7 +777,7 @@ def mow(ctx, lid, mower_id, area):
     agents = [(p, "person") for p in state.get("people", {}).values() if p.get("location") == rid] + \
              [(p, "pet") for p in state.get("pets", {}).values() if p.get("location") == rid]
     battery_per_patch = 1.0 / 250.0
-    clippings_out = 0.0
+    clippings_out = mulched = 0.0
     start = list(state["robot"].get("pos") or [0, 0])
     path, reached = mow_path(state, rid, patches, box, start)
     ctx.require_mobile()
@@ -841,7 +866,7 @@ def mow(ctx, lid, mower_id, area):
             if mode == "bag" and float(mm.get("catcher_kg", 0.0)) < float(mm.get("catcher_max_kg", 12.0)):
                 mm["catcher_kg"] = round(float(mm.get("catcher_kg", 0.0)) + grams / 1000.0, 3)
             elif mode == "mulch" and not wet and cut <= before / 3.0 + 1e-6:
-                pass
+                mulched += grams
             else:
                 g["clippings"][i] = round(g["clippings"][i] + grams * (1.8 if wet else 1.0), 2)
                 clippings_out += grams
@@ -859,6 +884,8 @@ def mow(ctx, lid, mower_id, area):
         throw = [j for (cc, rr, j) in neighbors_outside(g, box) if g["kind"][j] in ("H", "B")]
         for j in throw[:6]:
             g["stray"][j] = round(g["stray"][j] + clippings_out / max(4, len(throw)) * 0.3, 2)
+    if mulched:
+        m["_mulched_g"] = round(float(m.get("_mulched_g", 0.0)) + mulched, 1)
     C.flow(w, float(mm.get("catcher_kg", 0.0)) - catcher_before, "created:mow", ("entity", mower_id))
     if wet and cut_patches:
         C.stat(w, "mowed_wet")
@@ -1035,8 +1062,10 @@ def aerate(ctx, lid, tool_id, area, passes, avoid_flagged):
     return done
 
 
-def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
-    """Apply seed/amendment/topsoil/deicer granules over patches. method: spreader|hand. Returns grams applied."""
+def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g):
+    """Apply seed/amendment/topsoil/deicer granules over patches, in order, until the have_g grams of supply run out.
+    method: spreader|hand. Returns grams applied."""
+    from . import yard
     w = ctx.w
     lawn = w.ent(lid)
     grid = lawn["grid"]
@@ -1045,12 +1074,14 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
     kind = product.get("kind")
     m = w.mut(lid)
     g = m["grid"]
-    total = 0.0
+    total, salted = 0.0, False
     for n, (c, r, i) in enumerate(patches):
         dose = float(rate_g_m2)
         if method == "hand":
             dose *= 2.0 if (c + r) % 2 == 0 else 0.0
+        dose = min(dose, max(0.0, have_g - total))
         total += dose
+        salted = salted or (kind in yard.DEICERS and dose > 0 and g["kind"][i] != "H")
         if g["kind"][i] in ("H", "B"):
             g["stray"][i] = round(g["stray"][i] + dose, 2)
             continue
@@ -1070,14 +1101,14 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
             g["soil_cm"][i] = round(g["soil_cm"][i] + dose / 1000.0 / 1.3 / 10.0, 3)
             if g["soil_cm"][i] > 2.0:
                 g["thin"][i] = round(min(1.0, g["thin"][i] + 0.3), 3)
-        elif kind in ("rock_salt", "ice_melt_pet_safe"):
+        elif kind in yard.DEICERS:
             g["salt"][i] = round(g["salt"][i] + dose, 2)
         else:
             g["dose_g"][i] = round(g["dose_g"][i] + dose, 2)
             m["_dose_kind"] = kind
     if method != "hand" and not edge_guard:
         for (c, r, j) in neighbors_outside(g, box):
-            spill = float(rate_g_m2) * 0.3
+            spill = min(float(rate_g_m2) * 0.3, max(0.0, have_g - total))
             total += spill
             if g["kind"][j] in ("H", "B"):
                 g["stray"][j] = round(g["stray"][j] + spill, 2)
@@ -1085,6 +1116,9 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, mode):
                 g["seed_g"][j] = round(g["seed_g"][j] + spill, 3)
             else:
                 g["dose_g"][j] = round(g["dose_g"][j] + spill, 2)
+    if salted:
+        C.stat(w, "chemical_misuse")
+        C.set_status(w, lid, salted=True)
     if kind in ("lawn_fertilizer", "lime") and product.get("reentry_h"):
         m["reentry_until_s"] = float(w.s.get("time_s", 0.0)) + float(product["reentry_h"]) * 3600.0
     summarize(w, lid)
@@ -1124,7 +1158,7 @@ def flag_patches(w, lid, cells):
     g = m["grid"]
     flags = m.setdefault("utility_flags", [])
     for cell in cells or []:
-        c, r = int(cell[0]), int(cell[1])
+        c, r = (int(v) for v in C.numbers(cell, 2, "each cell"))
         if 0 <= c < int(g["cols"]) and 0 <= r < int(g["rows"]):
             g["protected"][idx(g, c, r)] = 1.0
             if {"patch": [c, r], "kind": "marker"} not in flags:
@@ -1183,8 +1217,8 @@ def slow_lawn(w, periods):
                 g["moisture"][i] = round(min(1.55, g["moisture"][i] + rain_mm / AVAILABLE_MM), 4)
                 g["moisture_top"][i] = round(min(1.6, g["moisture_top"][i] + rain_mm / 3.0), 4)
                 if rain_mm > 6.0 and g["dose_g"][i] > 0:
-                    g["dose_g"][i] = round(g["dose_g"][i] * 0.7, 2)
                     C.stat(w, "amendment_washed_g", round(g["dose_g"][i] * 0.3, 2))
+                    g["dose_g"][i] = round(g["dose_g"][i] * 0.7, 2)
         until = m.get("reentry_until_s")
         if until and float(state.get("time_s", 0.0)) < float(until):
             if any(p.get("location") == rid for p in state.get("pets", {}).values()) or \

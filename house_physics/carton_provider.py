@@ -29,6 +29,7 @@ TILT_EVERY = 50         # steps between tilt-target updates (100 ms)
 
 class CartonProvider(MujocoProvider):
     close_to = -0.03        # past centre, as task A's side hand: the grip saturates at its cap on a 0.07 m face
+    stepped = MujocoProvider.stepped + ("volume_l",)
 
     def __init__(self, env, carton, jug, counter, mu=None, offset=(0.0, 0.0), z_err=0.0, arm=None, frames=None):
         w = env.world
@@ -61,7 +62,6 @@ class CartonProvider(MujocoProvider):
         self.neck_mm = float(rec.get("neck_mm") or 30.0)
 
     def _common_init(self, env, target, arm, frames):
-        import copy
         from .provider import Reader, apply_arm, cell
         w, m = env.world, self.m
         self.names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(m.ngeom)]
@@ -82,9 +82,16 @@ class CartonProvider(MujocoProvider):
         for adr, v in zip(self.jq, (x, y, 1.5, self.open_q, self.open_q)):
             self.d.qpos[adr] = v
         self.d.ctrl[:4] = (x, y, 1.5, self.open_q)
-        self.sync = bridge.StepSync(lambda: copy.deepcopy(self.d), self._restore)
+        self.sync = bridge.StepSync(self._snapshot, self._restore)
         self.log, self.frames = [], frames
         self.bodies = list(range(1, m.nbody))
+
+    def _restore(self, saved):
+        super()._restore(saved)
+        self._weigh()
+
+    def _weigh(self):
+        self.m.body_mass[self.body] = self.tare + self.volume_l * DENSITY_KG_L
 
     def _grasp_z(self, ctx):
         return geometry.height_m(ctx.w.s, self.target) + V("pad_clear_m") + self.held_above + self.z_err
@@ -179,7 +186,7 @@ class CartonProvider(MujocoProvider):
                 got["landing_max_m"] = max(got["landing_max_m"], math.dist(land, mouth))
             got["delivered_l" if pour.delivered(land, mouth, mouth_r) else "spilled_l"] += dv
             self.volume_l -= dv
-            self.m.body_mass[self.body] = self.tare + self.volume_l * DENSITY_KG_L
+            self._weigh()
         self._go(acc, *self.d.ctrl[:3], None, 0.3)
         self._go(acc, self.d.ctrl[0], self.d.ctrl[1], self.travel)
         got.update(volume_left_l=round(self.volume_l, 6), mouth_r_m=mouth_r)

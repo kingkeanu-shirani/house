@@ -21,9 +21,10 @@ Models:
 from ...kernel import body as kbody
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import hook
-from ..core import release_from_hands
+from ...kernel.plugins import hook, run_hooks
+from ..core import fit_instead, release_from_hands
 from . import common as C
+from .wrapping import is_label
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
     "twist": (0.3, True, True), "overhand": (6.0, False, False), "granny": (6.0, False, True), "bow": (10.0, True, False),
@@ -42,23 +43,29 @@ def _tags(rec):
 @action("attach", params={"target": "entity", "destination": "entity", "force_n": {"type": "number", "default": 30.0, "min": 0.0, "max": 300.0},
                           "orientation": "?str", "where": "?str", "points": "?int", "layer": "?str:inner|outer"},
         duration=4.0, energy=0.01, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "detach", "target": ctx.args["target"], "release": True},
+        inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
+        if "slot" in ctx.data else {"action": "detach", "target": ctx.args["target"], "release": True},
         doc="Join a held part to its mate with the designed connector (bayonet, click, hook, magnet, key ring, hose coupling, "
-            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched.")
+            "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched. "
+            "A part a slot is made for is installed.")
 def attach(ctx):
     w = ctx.w
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     drec = ctx.obj(dest, touch=True)
     rec = w.ent(eid)
-    if rec.get("pad_kind") or C.is_kind(rec, "felt_pads", "furniture_slider_set", "furniture_slider", "slider_set"):
+    if _pad_kind(rec):
         return _attach_pads(ctx, eid, dest, rec, drec)
     if rec.get("grommets") and (drec.get("rings") or drec.get("hooks")):
         return _hang_on_rings(ctx, eid, dest, rec, drec)
     conn = rec.get("connector") or {}
-    require(conn, "It has no connector to attach with", "precondition")
     mates = set(conn.get("mates", []))
     accepts = set((drec.get("mount") or {}).get("accepts", [])) | _tags(drec)
+    if not mates & accepts:
+        fitted = fit_instead(ctx, eid, dest)
+        if fitted is not None:
+            return fitted
+    require(conn, "It has no connector to attach with", "precondition")
     require(mates & accepts, "Those parts are not compatible", "precondition")
     force = C.commanded_force(ctx, "force_n", 30.0)
     key = conn.get("key")
@@ -115,6 +122,16 @@ def _hang_on_rings(ctx, eid, dest, rec, drec):
     return "Hung {} on {} of {} grommets ({} layer){}".format(eid, points, grommets, layer, "; it sags where grommets were skipped" if points < grommets else "")
 
 
+PAD_KINDS = ("felt_pads", "furniture_slider_set", "furniture_slider", "slider_set")
+
+
+def _pad_kind(rec):
+    """"slider" or "felt" for a set that goes under furniture legs, None for anything else."""
+    if not rec.get("pad_kind") and not C.is_kind(rec, *PAD_KINDS):
+        return None
+    return rec.get("pad_kind") or ("felt" if C.is_kind(rec, "felt_pads") else "slider")
+
+
 def _attach_pads(ctx, eid, dest, rec, drec):
     w = ctx.w
     require(C.is_kind(drec, "furniture", "seat", "table") or drec.get("legs"), "Pads go under furniture legs", "precondition")
@@ -122,7 +139,7 @@ def _attach_pads(ctx, eid, dest, rec, drec):
     accessible = drec.get("legs_accessible") or drec.get("location") == "robot" or drec.get("tilt_deg", 0) > 0
     require(accessible, "Lift or tilt it first so the feet are reachable", "precondition")
     count = int(C.num(rec.get("count"), 4))
-    kind = rec.get("pad_kind") or ("slider" if C.is_kind(rec, "furniture_slider_set", "furniture_slider", "slider_set") else "felt")
+    kind = _pad_kind(rec)
     leg_soil = (drec.get("soil") or {}) if isinstance(drec.get("soil"), dict) else {}
     clean = sum(C.num(v) for v in leg_soil.values()) < 0.2 and C.num(drec.get("wetness")) < 0.1
     use = min(count, legs)
@@ -155,8 +172,10 @@ def detach(ctx):
     if rec.get("over_rim"):
         w.mut(eid)["over_rim"] = False
         return "Unhooked {} from the rim of {}".format(eid, rec.get("location"))
-    require(rec.get("relation") == "attached", "It is not attached to anything")
     base = rec.get("location")
+    if rec.get("relation") == "part" and rec.get("slot"):
+        return ctx.env.perform({"action": "uninstall", "target": base, "slot": rec["slot"], "hand": ctx.args.get("hand") or ""}, ctx)
+    require(rec.get("relation") == "attached", "It is not attached to anything")
     if rec.get("hung_points"):
         brec = w.ent(base)
         require(len(C.free_hands(w)) >= 1, "Free a hand first", "capability")
@@ -194,9 +213,13 @@ def detach(ctx):
         bm["attached_parts"] = [p for p in (bm.get("attached_parts") or []) if p != eid]
         if conn.get("completes"):
             bm["assembled"] = False
-        if C.is_kind(rec, "felt_pads", "furniture_slider_set", "slider_set") or rec.get("pad_kind"):
+        kind = _pad_kind(rec)
+        if kind == "slider":
             bm["on_sliders"] = False
             bm.pop("sliders", None)
+        elif kind:
+            bm.pop("pads", None)
+            bm.pop("pads_fall_off_at_s", None)
     return "Detached {}".format(eid)
 
 
@@ -227,8 +250,17 @@ def _pull_test(w, args, env):
 # ----------------------------------------------------------------------------------
 # buttons, buckles, clasps, straps
 
+def _owners_strap(ctx, eid, shut):
+    """A strap another domain keeps the record of (an umbrella's tie, a cover's straps) is done up or undone by its
+    `strap` hook, whichever command was used. What that says, or None for any other thing."""
+    return next((said for said in run_hooks("strap", ctx, eid, shut) if said), None)
+
+
 def _fastener(rec, which):
-    fasteners = rec.get("fasteners") or {}
+    turned = rec.get("_fasteners") or {}            # screws, bolts and caps: tools_vehicles turns them, with a torque
+    fasteners = {name: f for name, f in (rec.get("fasteners") or {}).items() if name not in turned}
+    require(which not in turned and (fasteners or not rec.get("fasteners")),
+            "Its screws, bolts and caps are turned: use tighten or loosen", "precondition")
     require(fasteners, "It has no buttons, buckles or straps", "precondition")
     if which:
         require(which in fasteners, "It has no " + which, "argument")
@@ -251,6 +283,9 @@ def fasten(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         ctx.obj(dest, touch=True)
+        fitted = fit_instead(ctx, eid, dest)
+        if fitted is not None:
+            return fitted
         release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"], m["relation"] = dest, "attached"
@@ -260,6 +295,9 @@ def fasten(ctx):
         m["secure"] = where in ("handle", "strap", "ring", "loop")
         w.log_move(eid, "robot", dest)
         return "Strapped {} to the {} of {}".format(eid, where.replace("_", " "), dest)
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     name, info = _fastener(rec, ctx.args.get("which"))
     m = w.mut(eid)
     fasteners = m["fasteners"]
@@ -290,6 +328,9 @@ def unfasten(ctx):
         C.take_into_hand(ctx, eid)
         w.mut(eid).pop("fastened_at", None)
         return "Unstrapped " + eid
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     name, info = _fastener(rec, ctx.args.get("which"))
     m = w.mut(eid)
     m["fasteners"][name] = dict(info, engaged=False, closed_count=0, offset=0)
@@ -724,7 +765,7 @@ def zip_(ctx):
             raise ActionError("The zipper will not meet; compress the contents (compress=true) or repack", "precondition")
         for child in w.descendants(eid):
             crec = w.ent(child)
-            if (C.is_fragile(crec) or crec.get("crushable")) and C.num((crec.get("wrapped") or {}).get("padding_mm")) < 8.0:
+            if (C.is_fragile(crec) or crec.get("crushable")) and C.num(C.wrap_of(crec).get("padding_mm")) < 8.0:
                 C.break_item(w, child, "compressed_in_overfull_bag")
     snag_risk = rec.get("loose_lining") or any(w.ent(c).get("near_zipper") for c in w.children(eid)) or fill > 0.95
     if snag_risk and not ctx.args.get("taut"):
@@ -756,14 +797,14 @@ def unzip(ctx):
     # no refusal of its own that could name an owner or a privacy flag
     rec = ctx.obj(eid, touch=True)
     zipper = _zipper(rec)
-    to = C.num(ctx.args.get("to_frac"), 0.0)
+    to = min(C.num(ctx.args.get("to_frac"), 0.0), C.num(zipper.get("closed_frac")))     # it only opens: zip closes
     if not ctx.args.get("taut") and zipper.get("closed_frac", 0) > 0.5:
         zipper.update(derailed=True)
         C.mark_damage(w, eid, "slider_derailed", "unzipped without holding the fabric taut", broken=False)
     zipper.update(closed_frac=to, snagged=False)
     w.mut(eid)["zipper"] = zipper
-    if rec.get("openable"):
-        w.mut(eid)["open"] = to < 0.98
+    if rec.get("openable") and to < 0.98 and not rec.get("open"):
+        C.open_up(ctx, eid)
     return "Unzipped {} to {:.0%} closed".format(eid, to)
 
 
@@ -880,6 +921,9 @@ def velcro(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     overlap = C.num(ctx.args.get("overlap_frac"), 1.0)
     tension = ctx.args.get("tension")
     state = {"engaged": True, "overlap_frac": round(overlap, 2), "aligned": bool(ctx.args.get("aligned", True)), "tension": tension}
@@ -908,6 +952,9 @@ def unvelcro(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     state = dict(rec.get("velcro") or {})
     require(state.get("engaged"), "It is not fastened")
     if ctx.args.get("method") == "shear":
@@ -967,10 +1014,11 @@ def tie(ctx):
         drec = ctx.obj(dest, touch=True)
         m = w.mut(eid)
         m["tied_to"] = dest
-        m["tie"] = {"knot": knot, "tightness": ctx.args.get("tightness")}
-        if ctx.args.get("tightness") == "tight" and (rec.get("living") or C.is_kind(rec, "plant")):
-            m["girdled"] = True
-            C.note_event(w, "girdling", eid)
+        if is_label(rec) and ctx.holding(eid):
+            release_from_hands(w, eid)          # a tag hangs on what it is tied to
+            m["location"], m["relation"] = dest, "attached"
+            m.pop("held_hand", None)
+        _tie_to_stake(w, eid, knot, ctx.args.get("tightness"))
         return "Tied {} to {}".format(eid, dest)
     kind = rec.get("tie_kind") or ("bag" if C.is_kind(rec, "bag", "trash_bag", "liner") else "cord")
     if kind in ("drawstring", "flaps", "bag", "twist_tie"):
@@ -1001,12 +1049,25 @@ def tie(ctx):
         m["closure"] = closure
         m["open"] = False if rec.get("openable") else m.get("open")
         return "Tied {} closed with a {} knot{}".format(eid, knot.replace("_", " "), " around the bin rim" if closure.get("tied_to") else "")
+    strapped = _owners_strap(ctx, eid, True)
+    if strapped:
+        return strapped
     # laces, cords, ribbons on the item itself
     m = w.mut(eid)
     m["knot"] = {"type": knot, "tight": ctx.args.get("tightness") == "tight", "releasable": releasable}
     if C.is_kind(rec, "shoe", "sneaker") or rec.get("laces"):
         m["laces_tied"] = knot in ("bow", "double_bow")
     return "Tied a {} in {}".format(knot.replace("_", " "), eid)
+
+
+def _tie_to_stake(w, eid, knot, tightness):
+    """The tie that holds eid to a stake or trellis; a tight one cuts into a living stem, a loose one lets it be."""
+    m = w.mut(eid)
+    m["tie"] = {"knot": knot, "tightness": tightness}
+    m.pop("girdled", None)
+    if tightness == "tight" and (m.get("living") or C.is_kind(m, "plant")):
+        m["girdled"] = True
+        C.note_event(w, "girdling", eid)
 
 
 @action("untie", params={"target": "entity", "method": {"type": "str", "default": "pick_apart", "choices": ["pick_apart", "pull_tail", "pull_ends", "cut"]},
@@ -1019,13 +1080,17 @@ def untie(ctx):
     w = ctx.w
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
+    undone = _owners_strap(ctx, eid, False)
+    if undone:
+        return undone
     method = ctx.args["method"]
     tangle = rec.get("tangle") or {}
     if tangle and (C.num(tangle.get("crossings")) > 0 or C.num(tangle.get("knots")) > 0):
         return _untangle(ctx, eid, rec, dict(tangle), method)
     knot = rec.get("knot") or {}
     closure = rec.get("closure") or {}
-    kind = knot.get("type") or closure.get("knot")
+    tied = (rec.get("tie") or {}) if rec.get("tied_to") else {}       # to a stake (tie with a destination)
+    kind = knot.get("type") or closure.get("knot") or tied.get("knot")
     if not kind and tangle:
         ctx.data["manip_s"] = 2.0
         return "It is already free of tangles"
@@ -1035,15 +1100,20 @@ def untie(ctx):
         C.tool_of(ctx, "cut", ctx.args.get("tool"))
         if rec.get("_cut_ok") is False or C.is_kind(rec, "shoe", "leash", "ribbon_keep") or rec.get("keep_cord"):
             C.mark_damage(w, eid, "cord_cut", "cut instead of untied", broken=False)
-        m["cut"] = True
+        if knot or closure:         # else the tie round it is cut, not the plant
+            m["cut"] = True
         ctx.data["manip_s"] = 3.0
     elif method == "pull_tail":
-        if not (knot.get("releasable") or closure.get("releasable")):
+        if not (knot.get("releasable") or closure.get("releasable") or KNOTS.get(tied.get("knot"), (0, False))[1]):
             ctx.data["manip_s"] = 3.0
             if C.realistic(ctx):
                 return "Pulling the tail does nothing: the knot holds"
             return "Pulling the tail does nothing on a {} knot".format(kind.replace("_", " "))
         ctx.data["manip_s"] = 2.0
+    elif method == "pull_ends" and not (knot or closure):
+        _tie_to_stake(w, eid, kind, "tight")
+        ctx.data["manip_s"] = 3.0
+        return "Pulling the standing ends drew the knot tighter"
     elif method == "pull_ends":
         tightened = dict(knot or closure)
         if kind in ("bow", "double_bow"):
@@ -1062,13 +1132,13 @@ def untie(ctx):
     else:
         tight = knot.get("tight") or closure.get("tight")
         ctx.data["manip_s"] = 25.0 if tight else 12.0
-    if rec.get("drawstring_channel") and method == "pull_ends":
-        m["drawstring_pulled_out"] = True
     m["knot"] = None
     if closure:
         m["closure"] = None
-        if rec.get("openable"):
-            m["open"] = True
+        if rec.get("openable") and not rec.get("open"):
+            C.open_up(ctx, eid)
+    for key in ("tie", "tied_to", "girdled") if tied else ():
+        m.pop(key, None)
     m.pop("bundled", None)
     if C.is_kind(rec, "shoe", "sneaker") or rec.get("laces"):
         m["laces_tied"] = False
@@ -1116,9 +1186,6 @@ def _untangle(ctx, eid, rec, tangle, method):
                 t["with"] = []
                 t["tight"] = False
             w.mut(member)["tangle"] = t
-            mrec = w.ent(member)
-            if mrec.get("plugged_in") and mrec.get("pull_limit_n") is not None:
-                pass
     ctx.data["manip_s"] = 20.0 if not tangle.get("tight") else 40.0
     if crossings == 0 and knots == 0:
         return "Untangled: the pieces are separate"
@@ -1173,7 +1240,7 @@ def seal(ctx):
 
 
 @action("unseal", params={"target": "entity", "tool": "?entity"}, duration=4.0, energy=0.003, category="physical", operates=True,
-        doc="Open a sealed bag, envelope (with a letter opener tool to avoid tearing contents) or resealable package.")
+        doc="Open a sealed bag or resealable package. A sealed envelope is slit with open_mail.")
 def unseal(ctx):
     w = ctx.w
     eid = ctx.args["target"]
@@ -1188,8 +1255,7 @@ def unseal(ctx):
         for child in w.children(eid):
             if w.ent(child).get("tearable"):
                 C.mark_damage(w, child, "torn", "ripped while tearing the envelope open", broken=False)
+    C.open_up(ctx, eid)
     m["sealed"] = False
     m["closure"] = None
-    if rec.get("openable"):
-        m["open"] = True
     return "Opened {}".format(eid)

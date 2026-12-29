@@ -11,6 +11,7 @@ switching it on zeroes it with whatever is already on the platform; overload sho
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import props as phys_props
 from ..core import release_from_hands
 from . import common as C
 from . import data as D
@@ -61,11 +62,37 @@ def _moves_whole(args):
     return not (args.get("amount_g") or args.get("amount_ml") or args.get("until_reading") or 0.0 < fraction < 1.0)
 
 
+METHOD_TOOL = {"scrape": "scrape", "ladle": "ladle", "spoon": "scoop", "tongs": "grip_food", "slotted": "scoop",
+               "funnel": "funnel"}      # the capability a transfer method needs in hand
+NARROW_MOUTH_M = 0.035                  # liquid poured without a funnel misses an opening narrower than this
+
+
+def _mouth_m(rec):
+    """How wide a vessel opens: its neck_mm when it has one, else the kernel's mouth_frac of its inner width (a glass is
+    all mouth, a bottle has a neck)."""
+    if rec.get("neck_mm"):
+        return float(rec["neck_mm"]) / 1000.0
+    inner = float((rec.get("inner_size_m") or rec.get("size_m") or [0.2])[0])
+    return inner * float(phys_props.props_of(rec).mouth_frac or 1.0)
+
+
 def _grams_by_eye(ctx, fid):
     """Realistic perception: a gram amount judged by eye needs to know what the food is (its density). For something
     the robot has not identified it measures by volume or on a scale instead -- the same refusal for every member of a
     look-alike group, so the poured volume cannot be used to tell flour from sugar."""
     ctx.refuse_unidentified(fid, "Unidentified contents: measure by volume (amount_ml) or on a scale, not grams by eye")
+
+
+def _by_eye(ctx, places):
+    """The factor by which a poured amount misses the one asked for: 10 to 20 % either way when nothing shows how much
+    it is, no measuring vessel and no switched-on scale under one of the places it is poured from or to (feeding by
+    eye and eyeballed portions miss by up to 30 %)."""
+    for eid in places:
+        scale = _scale_under(ctx.w.s, eid, ctx.env)
+        rec = ctx.w.s["entities"].get(eid) or {}
+        if rec.get("measure_kind") or rec.get("graduated") or scale and S.scale_reading(ctx.w.s, scale) is not None:
+            return 1.0
+    return 1.0 + ctx.rng.choice((-1.0, 1.0)) * ctx.rng.uniform(0.1, 0.2)
 
 
 def _scale_under(state, vessel, env=None):
@@ -168,7 +195,8 @@ def _measure_ml(trec):
         duration=C.duration(6.0), irreversible=True, operates=True, noise=0.02,
         doc="Fill a held measuring cup/spoon or scoop from an open source (bag, canister, tub, bowl) count times, levelled "
             "or heaped as the technique says, emptying each into the destination (or keeping it in the tool). Flour: "
-            "spoon_and_level ~125 g/cup; dip_and_sweep packs ~150 g/cup. Brown sugar is measured packed. A wet scoop "
+            "spoon_and_level ~125 g/cup; dip_and_sweep, and level without a spoon in the other hand, pack ~150 g/cup. "
+            "Brown sugar is measured packed. A wet scoop "
             "clumps flour; the scoop carries whatever it touched into the next container.")
 @P.perceived_result
 def scoop(ctx):
@@ -181,16 +209,18 @@ def scoop(ctx):
     technique = ctx.args.get("technique") or "level"
     f = frec["food"]
     k = f.get("kind")
+    straight_edges = ("spoon", "measuring_spoon", "scoop", "table_knife", "butter_knife")
+    spoon = ctx.free_hand() is None and any(
+        h != tool_id and (w.ent(h).get("tool_kind") in straight_edges or "scoop" in w.ent(h).get("capabilities", []))
+        for h in C.held_known(ctx))
     if technique == "spoon_and_level":
-        require(ctx.free_hand() is None and any(h != tool_id and (w.ent(h).get("tool_kind") in ("spoon", "measuring_spoon", "scoop", "table_knife", "butter_knife")
-                                                         or "scoop" in w.ent(h).get("capabilities", [])) for h in C.held_known(ctx)),
-                "Spoon-and-level needs a spoon (or straight edge) in the other hand", "capability")
+        require(spoon, "Spoon-and-level needs a spoon (or straight edge) in the other hand", "capability")
     dens_table = D.DENSITY.get(k)
     if f.get("phase") in ("powder", "granular"):
         if dens_table:
             if f.get("sifted"):
                 density = dens_table.get("sifted", dens_table.get("default"))
-            elif technique in ("spoon_and_level", "level"):
+            elif technique == "spoon_and_level" or technique == "level" and spoon:
                 density = dens_table.get("spoon_and_level", dens_table.get("default"))
             else:
                 density = dens_table.get(technique if technique in dens_table else "dip_and_sweep", dens_table.get("default"))
@@ -215,6 +245,9 @@ def scoop(ctx):
     dest = ctx.args.get("destination")
     if dest:
         C.vessel_reach(ctx, dest)
+    else:
+        require(count == 1, "Name a destination: the tool holds one measure", "argument")
+        require(M.vessel_food_ml(w.s, tool_id) < 0.1 * ml, "The tool is still full: empty it first", "precondition")
     total = 0.0
     news = []
     for _ in range(count):
@@ -234,6 +267,9 @@ def scoop(ctx):
         M.contact(w, tool_id, new, 0.5)
         news.append(new)
     require(total > 0, "Nothing left to scoop", "precondition")
+    lost = sum(C.overflow(w, dest, new) for new in sorted(set(news)) if dest)
+    if lost:
+        out["overflow_g"] = round(lost, 1)
     out.update({"grams": round(total, 1), "per_scoop_g": round(per, 1), "into": dest or tool_id, "portion": news[-1] if news else None})
     # what a camera sees of an unidentified powder is the volume scooped: the measure's own (a level half cup of flour
     # and one of sugar are the same half cup), not the grams over the food's density (percept.honest_result)
@@ -255,7 +291,8 @@ def scoop(ctx):
         duration=C.duration(15.0), irreversible=True, operates=True, noise=0.05,
         doc="Move food from a source (a food item, package or a vessel's contents; item= picks one food in it) into a "
             "destination vessel, plate, bag, bin or sink: amount_g / amount_ml / fraction / units / all, or pour onto a scale "
-            "until_reading shows a value (display units). Scrape with a spatula to get it all; ladle or funnel liquids; "
+            "until_reading shows a value (display units). An amount poured without a scale or a measuring vessel is "
+            "only judged by eye (10 to 20 % off). Scrape with a spatula to get it all; ladle or funnel liquids; "
             "pouring fast or from a heavy pot spills; boiling liquid cracks cold glass; non-food containers taint food.")
 @P.perceived_result
 def transfer(ctx):
@@ -278,8 +315,8 @@ def transfer(ctx):
     tool_id = ctx.args.get("tool")
     if tool_id:
         require(ctx.holding(tool_id), "Hold the {} first".format(P.name(ctx, tool_id, "tool")), "capability")
-    if method in ("scrape", "ladle", "spoon", "tongs", "slotted"):
-        cap = {"scrape": "scrape", "ladle": "ladle", "spoon": "scoop", "tongs": "grip_food", "slotted": "scoop"}[method]
+    if method in METHOD_TOOL:
+        cap = METHOD_TOOL[method]
         tool_id = C.tool(ctx, cap, tool_id)
     if method == "pour" and src_arg != fid:
         container = w.ent(src_arg)
@@ -319,8 +356,11 @@ def transfer(ctx):
         grams = float(ctx.args["fraction"]) * available
     if units:
         grams = None
+    elif grams is not None and grams < available - 0.01 and not ctx.args.get("until_reading"):
+        grams *= _by_eye(ctx, (src_arg, src_vessel, dest))
     residue = 0.0
-    if grams is None and not units:
+    everything = grams is None and not units
+    if everything:
         sticky = f.get("phase") in ("paste", "dough") or f.get("sticky")
         if src_arg != fid or frec.get("package"):
             residue = 0.0 if method == "scrape" else (0.06 if sticky else 0.02 if f.get("phase") == "liquid" else 0.0)
@@ -330,13 +370,14 @@ def transfer(ctx):
     else:
         portion, moved = M.take(w, fid, min(grams, available))
     require(moved > 0, "Nothing to move", "precondition")
+    whole = M.moved_whole(w, fid)
+    known = set(w.s["entities"])
     pf = portion["food"]
     spilled = 0.0
     rate = ctx.args.get("rate") or "normal"
     total_src = float(w.ent(src_arg).get("mass_kg", 0.0)) + (M.vessel_food_g(w.s, src_arg) / 1000.0 if src_arg != fid else 0.0)
     if pf.get("phase") == "liquid":
-        narrow = float((drec.get("inner_size_m") or drec.get("size_m") or [0.2])[0]) < 0.08
-        if narrow and method != "funnel" and method != "ladle":
+        if _mouth_m(drec) < NARROW_MOUTH_M and method != "funnel" and method != "ladle":
             spilled += 0.05 * moved
         if method == "pour" and total_src > 4.0 and not ctx.holding(src_arg):
             spilled += 0.06 * moved
@@ -352,7 +393,7 @@ def transfer(ctx):
                     add_soil(w, surface, "dust", 0.08)
                 out["warning"] = "a cloud of fine powder rose"
     if spilled:
-        pf["qty_g"] = round(moved - spilled, 3)
+        M.resize(portion, moved - spilled)
         M.spill(w, dest, pf.get("kind", "food"), spilled, pf.get("phase", "solid"))
     if not drec.get("food_safe", True) and not drec.get("waste_stream") and not drec.get("drain"):
         portion.setdefault("contamination", {})["chemical"] = 0.5
@@ -373,6 +414,7 @@ def transfer(ctx):
             md = w.mut(dest)
             md["_fat_g"] = round(float(md.get("_fat_g", 0.0)) + float(pf.get("qty_g", moved)), 1)
             w.emit("fat_down_drain", target=dest, grams=round(moved, 1))
+        C.solids_to_drain(w, dest, portion, M.qty(portion))
         out["note"] = "went down the drain"
         C.seconds(ctx, 6.0 + C.pour_ml(frec, moved) / 200.0)
         out["moved_g"] = round(moved, 1)
@@ -391,7 +433,7 @@ def transfer(ctx):
         room = max(0.0, full * 1.02 - M.qty(drec)) if full else float(pf.get("qty_g", moved))
         overflow = max(0.0, float(pf.get("qty_g", moved)) - room)
         if overflow > 0.5:
-            pf["qty_g"] = round(float(pf["qty_g"]) - overflow, 3)
+            M.resize(portion, M.qty(portion) - overflow)
             M.spill(w, dest, pf.get("kind", "food"), overflow, pf.get("phase", "paste"))
             out["overflow_g"] = round(overflow, 1)
         M.merge_into(w, dest, portion)
@@ -407,11 +449,12 @@ def transfer(ctx):
     relation = "in" if drec.get("container") or drec.get("waste_stream") else "on"
     if drec.get("waste_stream"):
         portion["waste_stream"] = drec["waste_stream"]
-        new = M.create_from_record(w, portion, dest, "in")
+        new = M.create_from_record(w, portion, dest, "in", eid=whole)
     else:
-        new = X.add(w, portion, dest, relation)
+        new = X.add(w, portion, dest, relation, eid=whole)
     if tool_id:
-        M.contact(w, tool_id, fid, 0.5)
+        if new != fid:
+            M.contact(w, tool_id, fid, 0.5)
         M.contact(w, tool_id, new, 0.5)
     M.contact(w, dest, new, 0.4)
     if pf.get("phase") not in ("liquid", "powder", "granular") and not tool_id:
@@ -421,22 +464,18 @@ def transfer(ctx):
         add_soil(w, dest, "food", 0.15)
         w.mut(dest)["rim_smears"] = True
         out["warning"] = "sauce smeared on the rim; the lid will not seal"
-    cap = M.capacity_ml(drec)
-    if cap > 0 and relation == "in":
-        held = M.vessel_food_ml(w.s, dest)
-        if held > cap * 1.0 + 1e-6:
-            over = held - cap
-            nrec = w.ent(new)
-            loss = min(M.qty(nrec), over * M.density(nrec))
-            M.set_qty(w, new, M.qty(nrec) - loss)
-            M.spill(w, dest, M.kind(nrec), loss, M.food(nrec).get("phase", "solid"))
-            out["overflow_g"] = round(loss, 1)
-        M.update_fill(w, dest)
-    if src_arg != fid and M.qty(w.ent(fid)) <= 0.01:
+    loss = C.overflow(w, dest, new)
+    if loss:
+        out["overflow_g"] = round(loss, 1)
+    left = M.qty(w.ent(fid)) if fid != new else 0.0
+    if everything and left > 0.01 and new not in known and not frec.get("package"):
+        M.leave_residue(w, fid, new)
+        new = fid
+    elif src_arg != fid and M.qty(w.ent(fid)) <= 0.01:
         M.destroy_food(w, fid)
     if src_vessel in w.s["entities"]:
         M.update_fill(w, src_vessel)
-    out.update({"moved_g": round(moved - spilled, 1), "new": new, "spilled_g": round(spilled, 1), "residue_left_g": round(M.qty(w.ent(fid)) if fid in w.s["entities"] else 0.0, 1)})
+    out.update({"moved_g": round(moved - spilled, 1), "new": new, "spilled_g": round(spilled, 1), "residue_left_g": round(left, 1)})
     # pouring time follows the volume poured (what the robot sees), not its hidden mass
     C.seconds(ctx, 5.0 + C.pour_ml(frec, moved) / (60.0 if pf.get("phase") in ("liquid",) else 40.0) * (1.6 if method == "scrape" else 1.0))
     return out
@@ -478,6 +517,8 @@ def portion(ctx):
             dev = 0.015 * (1 if i % 2 == 0 else -1)
         else:
             dev = 0.3 * (1.0 - 2.0 * i / max(1, n - 1)) if n > 1 else 0.0
+            if ctx.args.get("amount_g") and abs(dev) < 0.1:         # a stated amount is never hit by eye
+                dev = _by_eye(ctx, (src_vessel, into[i])) - 1.0
         shares.append(each * (1.0 + dev))
     if not ctx.args.get("amount_g"):
         if method == "scale":
@@ -505,8 +546,10 @@ def portion(ctx):
             M.contact(w, scale, new, 0.3 if not drec.get("container") else 0.0)
         if ctx.args["press_air"] and drec.get("category") in ("bag", "food_bag"):
             w.mut(dest)["air_removed"] = True
-        M.update_fill(w, dest)
-        placed.append({"container": dest, "g": round(moved, 1)})
+        lost = C.overflow(w, dest, new) if drec.get("container") else 0.0
+        placed.append({"container": dest, "g": round(moved - lost, 1)})
+        if lost:
+            placed[-1]["overflow_g"] = round(lost, 1)
     C.touch_food(ctx, fid, 0.2)
     if M.qty(w.ent(fid)) <= 0.01 and not w.ent(fid).get("package"):
         M.destroy_food(w, fid)
@@ -539,6 +582,7 @@ def _alive(w, fid, placed):
         duration=C.duration(12.0), irreversible=True, operates=True, noise=0.02,
         doc="Serve a portion from a pot/serving dish/board onto a plate or bowl with a serving utensil (tongs, spoon, ladle "
             "or spatula). It lands in its own spot on the plate (or on_top_of another food, e.g. sauce over pasta). "
+            "Grams served with no scale under the plate are only judged by eye (10 to 20 % off). "
             "careful=false drips on the rim. The serving utensil carries allergens between dishes.")
 @P.perceived_result
 def plate(ctx):
@@ -559,34 +603,44 @@ def plate(ctx):
         grams = M.qty(frec) * min(1.0, pieces / max(1, int(f["pieces"])))
     else:
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
+        if grams < M.qty(frec) - 0.01:
+            grams *= _by_eye(ctx, (src_vessel, dest))
     part, moved = M.take(w, fid, grams)
-    if pieces and part["food"].get("pieces"):
-        part["food"]["pieces"] = pieces
+    whole = M.moved_whole(w, fid)
     top = ctx.args.get("on_top_of")
     if top:
         trec = ctx.obj(top, touch=True)
         require(M.food(trec) and w.within(top, dest) or trec.get("location") == dest, "That food is not on this plate", "argument")
         part["relation"] = "on"
-        new = M.create_from_record(w, part, top, "on") if M.food(trec).get("phase") not in ("liquid",) else X.add(w, part, dest, "in")
+        new = M.create_from_record(w, part, top, "on", eid=whole) if M.food(trec).get("phase") not in ("liquid",) else \
+            X.add(w, part, dest, "in", eid=whole)
         if w.ent(new).get("stacked_loose"):
             w.mut(new).pop("stacked_loose", None)
     else:
         relation = "on" if drec.get("surface") else "in"
-        new = M.create_from_record(w, part, dest, relation) if relation == "on" else X.add(w, part, dest, "in")
+        new = M.create_from_record(w, part, dest, relation, eid=whole) if relation == "on" else \
+            X.add(w, part, dest, "in", eid=whole)
     if tool_id:
-        M.contact(w, tool_id, fid, 0.5)
+        if new != fid:
+            M.contact(w, tool_id, fid, 0.5)
         M.contact(w, tool_id, new, 0.5)
     else:
         C.touch_food(ctx, new, 0.4)
     M.contact(w, dest, new, 0.3)
+    if top:
+        M.contact(w, top, new, 0.3)
     if not ctx.args["careful"] and M.food(w.ent(new)).get("phase") in ("liquid", "paste"):
         from ..core import add_soil
         add_soil(w, dest, "food", 0.2)
         w.mut(dest)["rim_smears"] = True
     if src_arg_empty(w, fid, ctx.args["target"]):
         M.destroy_food(w, fid)
+    lost = C.overflow(w, dest, new)
     C.seconds(ctx, 8.0 + C.pour_ml(frec, moved) / 100.0)
-    return {"plated": new, "grams": round(moved, 1), "on": dest, "_subject": new}
+    out = {"plated": new, "grams": round(moved - lost, 1), "on": dest, "_subject": new}
+    if lost:
+        out["overflow_g"] = round(lost, 1)
+    return out
 
 
 def _skim(ctx, fid, frec, dest, drec):
@@ -648,6 +702,7 @@ def garnish(ctx):
         host = foods[0]
     amount = float(ctx.args["amount_g"])
     part, moved = M.take(w, gid, amount)
+    require(moved > 0, "There is none left", "precondition")
     part["food"]["garnish"] = True
     placement = ctx.args.get("placement") or "on_food"
     if placement == "on_food":

@@ -15,7 +15,12 @@ Evidence is reused while the behaviour it was measured on is unchanged. Every ch
               the domains' hardening.py: derived fields, mess measures, hazard zones; manipulation's records and verify,
               people's harms) a replay cannot see a change of judgment: nothing is carried; the records that used the changed component
               are `stale` without a replay.
-  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing.
+  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing: the code fingerprint leaves it
+              out.
+
+The list is `git diff` against --since plus the untracked files, so --since names the revision the records' code was at.
+A record whose fingerprint differs while the list holds no simulation or evaluator file is `stale`: nothing explains the
+change.
 
 The run fingerprint (run_fingerprint): per seed of V in the evaluation mode the digest of the reference trace (commands,
 arguments, refusals, step results), the state digests after every top-level step and after settle, the digest of the
@@ -31,8 +36,8 @@ bound inputs (the analysis record and the accepted exemptions, splits.bound_inpu
 the code: both decide the verdict outside the spec and the code. The result is written to DIR/evidence_replay.json (default reports/evidence_replay.json) and
 printed as a table; exit status 0 when nothing is stale. Each record's `evidence` block is updated in its file (status,
 carried_from, replays, stale_since; --no-write leaves the file alone): what `house_sim.eval.splits` and the harness read
-(21.3: a carried record counts as current until its staleness limit). The gate's G11 uses the same statuses on its own
-store.
+(21.3: a carried record counts as current until its staleness limit). Nothing here measures how often a replay misses a
+change: 22.7's rolling full run and its replay-miss audit are not built (docs/KNOWN_LIMITS.md).
 
 Stdlib only. No network.
 """
@@ -56,7 +61,6 @@ COMPONENTS_FILE = ROOT / "house_sim" / "data" / "verify" / "components.json"
 EVIDENCE_FILE = "reports/verification.jsonl"
 STALENESS_DAYS = 14                 # 22.7: a carried record counts as current for 14 days after its last full run
 RELEASE_STALE_SHARE = 0.10          # 22.7: a commit making more than 10 % of the catalog stale is gated as a release
-MISS_LIMIT = 0.01                   # 22.7: above 1 % replay misses over 14 days a replay carries nothing (see miss_rate)
 _COMPONENTS = {}
 
 
@@ -273,15 +277,14 @@ def _days_between(earlier, later):
         return None
 
 
-def replay_status(record, spec, current_fingerprint, today=None, replay=None, changed=(), changed_classes=None,
-                  suspended=False):
+def replay_status(record, spec, current_fingerprint, today=None, replay=None, changed=(), changed_classes=None):
     """{"status": current | carried | overdue | stale, "why", "evidence": block} of one record.
 
     current: the record's fingerprint is the code's. Otherwise, by the class of the change (changed: the files changed
     since the record): an evaluator change that meets a component the record used is stale without a replay; a simulation
     change compares `replay` (run_fingerprint now, or None when the footprint does not meet the change) with the record's
-    evidence.run_fingerprint; a harness-only change keeps the record. A carried record is overdue after 14 days.
-    suspended (miss_rate): a simulation change that meets the footprint is stale whatever the replay says."""
+    evidence.run_fingerprint; a list without either cannot explain a new fingerprint: stale. A carried record is overdue
+    after 14 days."""
     from house_sim.eval import splits
     from house_sim.tasks.verify import spec_hash
     today = today or datetime.now(timezone.utc).date().isoformat()
@@ -296,8 +299,8 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
         return stale("the record is not bound to its analysis record and exemptions")
     if evidence["inputs"] != splits.bound_inputs(record.get("catalog_id") or spec.get("catalog_id"), spec_hash(spec)):
         return stale("the analysis record or the accepted exemptions changed since the record")    # B-gaming-1
-    if record.get("fingerprint") == current_fingerprint and not evidence.get("carried_from"):
-        evidence["status"] = "current"
+    if record.get("fingerprint") == current_fingerprint:
+        evidence.update(status="current", carried_from=None)       # also when the code went back to the record's own
         return {"status": "current", "why": None, "evidence": evidence}
     last_full = evidence.get("last_full") or str(record.get("date") or today)
     age = _days_between(last_full, today)
@@ -310,6 +313,9 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
             return overdue
         return {"status": "carried", "why": None, "evidence": evidence}
     classes = changed_classes or {}
+    if not classes.get("evaluator") and not classes.get("simulation"):
+        return stale("the code changed since the record and no changed file explains it (--since: the revision of the "
+                     "record's code)")
     table = components()
     used = set(evidence.get("components") or record_components(spec, record, table))
     hit = sorted(used & set(changed_components(classes.get("evaluator") or (), table)))
@@ -317,9 +323,6 @@ def replay_status(record, spec, current_fingerprint, today=None, replay=None, ch
         return stale("evaluator change in component(s) {}".format(", ".join(hit) or "unmapped"))
     if classes.get("simulation") and footprint_meets(evidence.get("footprint"), classes["simulation"]):
         then = evidence.get("run_fingerprint")
-        if suspended:
-            return stale("the replay-miss rate is above {:.0%} over {} days: a replay carries nothing until it is back "
-                         "under (22.7)".format(MISS_LIMIT, STALENESS_DAYS))
         if replay is None or not then:
             return stale("no run fingerprint to compare with")
         if replay.get("digest") != then:
@@ -340,89 +343,9 @@ def _differing_seeds(then, now):
     return sorted(s for s in set(then) | set(now) if then.get(s) != now.get(s))
 
 
-def counts_as_current(record, today=None):
-    """21.3: a record carried by the replay tier inside its staleness limit (the evidence block `status` the replay
-    wrote). splits.hardened_problem, what splits and the harness read, also needs `carried_to` to be the current code."""
-    evidence = record.get("evidence") or {}
-    if not evidence.get("carried_from"):
-        return False
-    today = today or datetime.now(timezone.utc).date().isoformat()
-    age = _days_between(evidence.get("last_full"), today)
-    return evidence.get("status") == "carried" and age is not None and age <= STALENESS_DAYS
-
-
 def release_needed(stale, total):
     """22.7: a commit making more than 10 % of the catalog stale is gated as a release."""
     return bool(total) and len(stale) / float(total) > RELEASE_STALE_SHARE
-
-
-def rolling_due(records, today=None, limit=None, days=STALENESS_DAYS):
-    """The rolling full run's next specs (22.7): every record whose last full run is older than `days`, oldest first,
-    then (when `limit` leaves room) the next oldest, so every spec is re-run at least every 14 days. [catalog id]."""
-    today = today or datetime.now(timezone.utc).date().isoformat()
-    rows = []
-    for record in records:
-        evidence = record.get("evidence") or {}
-        last = evidence.get("last_full") or record.get("date") or ""
-        age = _days_between(last, today)
-        rows.append((-(age if age is not None else 10 ** 6), str(last), record.get("catalog_id"), age))
-    rows.sort()
-    overdue = [r[2] for r in rows if r[3] is None or r[3] >= days]
-    others = [r[2] for r in rows if not (r[3] is None or r[3] >= days)]
-    picked = overdue + others
-    return picked[:limit] if limit is not None else overdue
-
-
-def replay_misses(carried, fresh):
-    """The replay-miss audit (22.7): {catalog id: what changed} between a carried record and the rolling run's new full
-    result on the same spec: its verdict, a gate, or a family's outcomes. {"misses", "audited", "rate", "carry_suspended"}
-    (this run's rate; miss_rate is the 14-day one the gate acts on)."""
-    misses = {}
-    for cid, old in carried.items():
-        new = fresh.get(cid)
-        if new is None:
-            continue
-        what = []
-        if old.get("verdict") != new.get("verdict"):
-            what.append("verdict {} -> {}".format(old.get("verdict"), new.get("verdict")))
-        for gate, value in (old.get("gates") or {}).items():
-            if (new.get("gates") or {}).get(gate) != value:
-                what.append("gate {} {} -> {}".format(gate, value, (new.get("gates") or {}).get(gate)))
-        before, after = _family_outcomes(old), _family_outcomes(new)
-        for family in sorted(set(before) | set(after)):
-            if before.get(family) != after.get(family):
-                what.append("family {} {} -> {}".format(family, before.get(family), after.get(family)))
-        if what:
-            misses[cid] = what
-    audited = sum(1 for cid in carried if cid in fresh)
-    rate = len(misses) / float(audited) if audited else 0.0
-    return {"misses": misses, "audited": audited, "rate": rate, "carry_suspended": rate > MISS_LIMIT}
-
-
-def miss_rate(lines, today=None, days=STALENESS_DAYS):
-    """The replay-miss rate over the rolling runs of the last 14 days (rolling.jsonl lines): {"misses", "audited", "rate",
-    "suspended"}. Suspended (above 1 %): no replay carries a record until the rate is back under it. 22.7's remedy, one more
-    run per applicable family on the first seed, is not made: a replayed family cannot be compared exactly with the record's
-    runs (its allowances come from every seed's reference, its CPU caps from the run), so the safe answer is a full run."""
-    today = today or datetime.now(timezone.utc).date().isoformat()
-    misses = audited = 0
-    for line in lines or ():
-        age = _days_between(line.get("date"), today) if isinstance(line, dict) else None
-        if age is None or not 0 <= age <= days:
-            continue
-        misses += len(line.get("misses") or {})
-        audited += len(set(line.get("carried") or ()) & set(line.get("ran") or ()))
-    rate = misses / float(audited) if audited else 0.0
-    return {"misses": misses, "audited": audited, "rate": rate, "suspended": rate > MISS_LIMIT}
-
-
-def _family_outcomes(record):
-    out = {}
-    for run in (record.get("battery") or {}).get("runs") or ():
-        if isinstance(run, dict):
-            row = out.setdefault(str(run.get("family")), {})
-            row[str(run.get("outcome"))] = row.get(str(run.get("outcome")), 0) + 1
-    return out
 
 
 def stamp_evidence(record, spec, fingerprint=None, today=None):
@@ -491,11 +414,15 @@ def write_back(path, rows):
 
 
 def changed_since(rev, root=ROOT):
-    res = subprocess.run(["git", "-C", str(root), "diff", "--name-only", rev], capture_output=True, text=True,
-                         encoding="utf-8", errors="replace")
-    if res.returncode != 0:
-        raise SystemExit("git diff failed: " + res.stderr.strip())
-    return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+    """The files that differ from a revision: committed since, edited, and new ones git does not track yet."""
+    files = set()
+    for argv in (["diff", "--name-only", rev], ["ls-files", "--others", "--exclude-standard"]):
+        res = subprocess.run(["git", "-C", str(root)] + argv, capture_output=True, text=True, encoding="utf-8",
+                             errors="replace")
+        if res.returncode != 0:
+            raise SystemExit("git {} failed: {}".format(argv[0], res.stderr.strip()))
+        files.update(line.strip() for line in res.stdout.splitlines() if line.strip())
+    return sorted(files)
 
 
 def split_classes(files):
@@ -557,7 +484,7 @@ def run(evidence=None, changed=None, workers=1, today=None, ids=None, specs=None
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="Behavioural evidence reuse (VERIFY_HARDENING 22.7)")
-    p.add_argument("--changed", nargs="*", help="the changed files (default: git diff against --since, default HEAD)")
+    p.add_argument("--changed", nargs="*", help="the changed files (default: git diff against --since, and new files)")
     p.add_argument("--since", default="HEAD", help="the revision the records' code was at (default HEAD)")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--out", help="output folder (default reports)")

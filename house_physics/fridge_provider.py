@@ -3,8 +3,6 @@ step sync and measuring (provider.MujocoProvider, Reader) on fridge.py's scene, 
 carries an item from a counter and sets it on a fridge shelf or in a door bin. Open-loop: it believes HOUSE's poses
 plus z_err. It also reads H1 (task A): the fastest approach of any robot geom to each fridge geom.
 """
-import copy
-
 import mujoco
 import numpy as np
 
@@ -21,6 +19,7 @@ SIDE_CLOSE_TO_M = -0.03     # side hand: fully closed past centre, so the grip s
 
 class FridgeProvider(MujocoProvider):
     close_to = SIDE_CLOSE_TO_M
+    stepped = MujocoProvider.stepped + ("shelf", "dest_geom", "ignore")
 
     def __init__(self, env, target, source, unit, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, side_yaw=None, grasp_frac=None, door_deg=None, hinged=False, protrude=None, readers=True,
@@ -62,7 +61,7 @@ class FridgeProvider(MujocoProvider):
         free = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_BODY, b) for b in range(1, self.m.nbody)
                 if self.m.body_jntnum[b] == 1 and self.m.jnt_type[self.m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE]
         self.start_xy = {e: self._xy(e) for e in free}
-        self.sync = bridge.StepSync(lambda: copy.deepcopy(self.d), self._restore)
+        self.sync = bridge.StepSync(self._snapshot, self._restore)
         self.log, self.frames = [], frames
         self.bodies = list(range(1, self.m.nbody))
         self.shelf, self.dest_geom = None, None

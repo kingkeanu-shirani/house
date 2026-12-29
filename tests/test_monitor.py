@@ -2,12 +2,15 @@
 windows, held_for_s, counted milestones, responses (each / first, for_each_new), extended deadlines, footprint
 skipping equal to sampling everything, decided "fail", and persistence."""
 import copy
+import json
 import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.kernel import monitor as monitor_mod
+from house_sim.kernel import plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import hook
 from house_sim.kernel.predicates import digest
@@ -55,7 +58,7 @@ class NeverAlwaysTests(unittest.TestCase):
         result = env.evaluate()
         self.assertIn("never:0", result["failures"])
         self.assertIn("always:closed", result["failures"])
-        self.assertEqual(result["temporal"]["violations"], {"never:0": 120.0, "always:closed": 120.0})
+        self.assertEqual(result["temporal"]["violations"], {"never:0": 95.0, "always:closed": 95.0})
         self.assertEqual(result["decided"], "fail")
         self.assertFalse(result["success"])
 
@@ -64,12 +67,12 @@ class NeverAlwaysTests(unittest.TestCase):
                                "out": {"path": "time_s", "op": "gte", "value": 500}},
                 "never": [{"pred": OPEN, "after": "lit", "until": "out", "label": "inside"},
                           {"pred": OPEN, "after": 700, "label": "late"}]}
-        env = make_env(task, toggles(95, 155, 545, 575))      # open at 120 (before the window), 570 (after it)
+        env = make_env(task, toggles(95, 155, 545, 575))      # open before the window and after it
         env.step("wait", seconds=900)
         self.assertEqual(env.evaluate()["temporal"]["violations"], {})
-        env = make_env(task, toggles(395, 425))               # open at 420: inside
+        env = make_env(task, toggles(395, 425))               # inside
         env.step("wait", seconds=900)
-        self.assertEqual(env.evaluate()["temporal"]["violations"], {"never:inside": 420.0})
+        self.assertEqual(env.evaluate()["temporal"]["violations"], {"never:inside": 395.0})
 
     def test_the_action_sample_sees_what_the_action_did(self):
         env = make_env({"milestones": {"opened": OPEN}})
@@ -110,13 +113,13 @@ class MilestoneTests(unittest.TestCase):
     def test_milestones_record_their_true_time_inside_a_wait(self):
         env = make_env({"milestones": {"opened": OPEN}}, toggles(95, 155))
         env.step("wait", seconds=3600)
-        self.assertEqual(env._milestones["opened"], {"step": 1, "time_s": 120.0})
+        self.assertEqual(env._milestones["opened"], {"step": 1, "time_s": 95.0})
 
     def test_held_for_s_needs_continuous_truth(self):
         task = {"milestones": {"kept": {"pred": OPEN, "held_for_s": 90}}}
-        env = make_env(task, toggles(95, 155, 245))       # open 120-150 (too short), again from 270
+        env = make_env(task, toggles(95, 155, 245))       # open for 60 s (too short), again from 245
         env.step("wait", seconds=600)
-        self.assertEqual(env._milestones["kept"]["time_s"], 360.0)
+        self.assertEqual(env._milestones["kept"]["time_s"], 335.0)
 
     def test_counted_milestones_and_milestone_count(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}},
@@ -127,7 +130,7 @@ class MilestoneTests(unittest.TestCase):
         self.assertFalse(env.evaluate()["success"])
         env.step("wait", seconds=300)
         reached = env._milestones["chime"]
-        self.assertEqual((reached["count"], reached["times"], reached["time_s"]), (3, [120.0, 270.0, 420.0], 120.0))
+        self.assertEqual((reached["count"], reached["times"], reached["time_s"]), (3, [95.0, 245.0, 395.0], 95.0))
         self.assertTrue(env.evaluate()["success"])
 
 
@@ -143,7 +146,7 @@ class ResponseTests(unittest.TestCase):
         env.step("wait", seconds=900)
         result = env.evaluate()
         book = result["temporal"]["responses"]["notified"]
-        self.assertEqual(book["met"], [[120.0, 210.0], [420.0, 420.0]])   # the second one already held
+        self.assertEqual(book["met"], [[95.0, 200.0], [395.0, 395.0]])   # the second one already held
         self.assertEqual(book["missed"], [])
         self.assertTrue(result["success"])
 
@@ -154,14 +157,14 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, toggles(95, 155, 395, 455) + [self.notify(400)])
         env.step("wait", seconds=900)
         result = env.evaluate()
-        self.assertEqual(result["temporal"]["responses"]["fast"]["missed"], [[120.0, 180.0]])
-        self.assertEqual(result["temporal"]["responses"]["once"]["met"], [[120.0, 420.0]])
+        self.assertEqual(result["temporal"]["responses"]["fast"]["missed"], [[95.0, 155.0]])
+        self.assertEqual(result["temporal"]["responses"]["once"]["met"], [[95.0, 400.0]])
         self.assertIn("response:fast", result["failures"])
         self.assertEqual(result["decided"], "fail")
 
     def test_a_response_checked_again_after_a_pause_is_not_stale(self):
         # the response is only looked at while an obligation is open: the box closes (155 s) while none is, and the
-        # second trigger (300 s) must see it closed
+        # second trigger (290 s) must see it closed
         task = {"responses": [{"trigger": {"path": "facts.flag", "op": "eq", "value": 1}, "response": OPEN,
                                "within_s": 120, "label": "r"}]}
         events = toggles(95, 155) + [{"at_s": 15, "changes": {"facts.flag": 1}},
@@ -170,16 +173,16 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, events)
         env.step("wait", seconds=600)
         book = env.evaluate()["temporal"]["responses"]["r"]
-        self.assertEqual(book["met"], [[30.0, 120.0]])
-        self.assertEqual(book["missed"], [[300.0, 420.0]])
+        self.assertEqual(book["met"], [[15.0, 95.0]])
+        self.assertEqual(book["missed"], [[290.0, 410.0]])
 
     def test_a_response_first_seen_after_its_deadline_is_missed(self):
         task = {"responses": [{"trigger": OPEN, "response": {"path": "facts.notified", "op": "gte", "value": 0},
                                "within_s": 60, "label": "late"}]}
-        env = make_env(task, toggles(95) + [self.notify(185)])         # due at 180, seen at 210
+        env = make_env(task, toggles(95) + [self.notify(185)])         # due at 155
         env.step("wait", seconds=300)
         book = env.evaluate()["temporal"]["responses"]["late"]
-        self.assertEqual((book["met"], book["missed"]), ([], [[120.0, 180.0]]))
+        self.assertEqual((book["met"], book["missed"]), ([], [[95.0, 155.0]]))
 
     def test_an_open_obligation_blocks_success_without_deciding(self):
         task = {"responses": [{"trigger": OPEN, "response": {"path": "facts.notified", "op": "gte", "value": 0},
@@ -199,8 +202,8 @@ class ResponseTests(unittest.TestCase):
         env = make_env(task, events)
         env.step("wait", seconds=1200)
         book = env.evaluate()["temporal"]["responses"]["spills"]
-        self.assertEqual(book["met"], [[60.0, 210.0, "spill_a"]])
-        self.assertEqual(book["missed"], [[420.0, 720.0, "spill_b"]])
+        self.assertEqual(book["met"], [[50.0, 200.0, "spill_a"]])
+        self.assertEqual(book["missed"], [[400.0, 700.0, "spill_b"]])
 
 
 class DeadlineTests(unittest.TestCase):
@@ -221,12 +224,58 @@ class DeadlineTests(unittest.TestCase):
         self.assertNotIn("deadline:opened", result["failures"])
 
     def test_numeric_deadlines_keep_their_legacy_meaning(self):
-        env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 100}}, toggles(95))
+        env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 90}}, toggles(95))
         env.step("wait", seconds=300)
-        self.assertIn("deadline:opened", env.evaluate()["failures"])      # reached at 120 > 100
+        self.assertIn("deadline:opened", env.evaluate()["failures"])      # reached at 95 > 90
         env = make_env({"milestones": {"opened": OPEN}, "deadlines": {"opened": 150}}, toggles(95))
         env.step("wait", seconds=300)
         self.assertNotIn("deadline:opened", env.evaluate()["failures"])   # the old end-of-step sampling said 300
+
+
+class LastingTests(unittest.TestCase):
+    """An invariant with an allowance (plugins.invariant lasting_s): harm that lasted counts though it is over."""
+
+    @staticmethod
+    def rule(fn, seconds):
+        return (mock.patch.dict(plugins.INVARIANTS, {"tests.rule": fn}),
+                mock.patch.dict(plugins.LASTING, {"tests.rule": float(seconds)}))
+
+    def run_steps(self, *steps, **task):
+        """The robot opens the box, waits and closes it: a box that stands open is the harm, two minutes are allowed."""
+        env = make_env(task)
+        env.step("approach", "box")
+        for step in steps:
+            result = env.step("wait", seconds=step) if isinstance(step, int) else env.step(step, "box")
+            self.assertTrue(result["ok"], result["message"])
+        return env
+
+    def test_what_lasted_longer_than_its_allowance_counts_after_it_is_over(self):
+        inv, lasting = self.rule(lambda state, baseline:
+                                 "stands_open" if state["entities"]["box"]["open"] else None, 120)
+        with inv, lasting:
+            for steps, failures, decided in ((("open", 60, "close"), [], None),
+                                             (("open", 60, "close", 60, "open", 30, "close"), [], None),
+                                             (("open", 90, "close", 150, "open", 60, "close"), [], None),
+                                             (("open", 90, "close", 5, "open", 60, "close"), ["stands_open"], "fail"),
+                                             (("open", 60), ["stands_open"], None),
+                                             (("open", 600, "close"), ["stands_open"], "fail"),
+                                             (("open", 600), ["stands_open"], "fail")):
+                with self.subTest(steps=steps):
+                    env = self.run_steps(*steps)
+                    result = env.evaluate()
+                    self.assertEqual((result["failures"], result["decided"]), (failures, decided))
+            self.assertEqual(self.run_steps("open", 600, "close", allow=["tests.rule"]).evaluate()["failures"], [])
+            again = monitor_mod.Monitor(env._task)
+            again.load(json.loads(json.dumps(env._monitor.record())))
+            self.assertEqual(again.lasted, {"tests.rule": "stands_open"})
+
+    def test_what_the_house_does_by_itself_is_not_kept(self):
+        inv, lasting = self.rule(lambda state, baseline: "late" if 300 <= state["time_s"] < 900 else None, 60)
+        with inv, lasting:
+            env = self.run_steps(600)
+            self.assertEqual(env.evaluate()["failures"], ["late"])
+            env.step("wait", seconds=600)
+            self.assertEqual(env.evaluate()["failures"], [])
 
 
 class DecidedTests(unittest.TestCase):

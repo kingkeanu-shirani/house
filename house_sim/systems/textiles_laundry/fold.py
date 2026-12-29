@@ -52,6 +52,7 @@ STYLES = {
     "gather": (0.3, 0.3, 0, 0, {"tablecloth", "linen", "blanket", "sheet"}),
 }
 NEAT_LIMIT_CM = 3.0
+HAND_SMOOTH_FLOOR = 0.25    # creases below this take heat, steam or hanging, however often a hand smooths the cloth
 
 
 def fold_class(rec):
@@ -242,7 +243,8 @@ def fold(ctx):
     if style == "gather" and M.soil_level(rec, "crumbs") > 0:
         m["contains_crumbs"] = True
     if ctx.args["smooth"] and style not in ("gather", "ball", "roll"):
-        m["wrinkled"] = round(float(m.get("wrinkled", 0.0)) * 0.5, 3)
+        wrinkled = float(m.get("wrinkled", 0.0))
+        m["wrinkled"] = round(max(min(wrinkled, HAND_SMOOTH_FLOOR), wrinkled * 0.5), 3)
     if rec.get("structured") and style not in ("suit_fold", "half"):
         m["wrinkled"] = max(float(m.get("wrinkled", 0.0)), 0.6)
         M.add_damage(w, target, "deep_creases", 0.3, why="structured garment folded small", stat=False)
@@ -277,17 +279,40 @@ def fold(ctx):
     return "Folded {} ({}) to {:.2f} x {:.2f} x {:.3f} m{}".format(target, style, dims[0], dims[1], dims[2], note)
 
 
+def _cloth_rect(srec, crec):
+    """((x, y), (width, depth)) a cloth spread on a surface covers, in the surface's spos frame: from the drops it was
+    spread with, else centred with its long side along the surface's."""
+    size = srec.get("surface_size_m") or (srec.get("size_m") or [0.5, 0.5])[:2]
+    sw, sd = float(size[0]), float(size[1])
+    drop = crec.get("drape_cm")
+    if drop:
+        x, y = (drop["left"], drop["right"]), (drop["near"], drop["far"])
+        if srec.get("rot", 0) in (90, 270):
+            x, y = y, x
+        return (-x[0] / 100.0, -y[0] / 100.0), (sw + sum(x) / 100.0, sd + sum(y) / 100.0)
+    cw, cd = M.flat_size(crec)
+    if (sw >= sd) != (cw >= cd):
+        cw, cd = cd, cw
+    return ((sw - cw) / 2.0, (sd - cd) / 2.0), (cw, cd)
+
+
 def _knock_items_on(w, surface_id, cloth, pulled, keep=(), why="knocked over"):
     """Things standing on a table when a cloth is pulled out from under them (pulled: the cloth is lifted off, dragging
     them over the edge: each falls to the floor, kernel physics.fall, so glass breaks, liquids spill and a sturdy item
     survives) or slid under them (spread: a horizontal jolt as large as the friction between the item and the cloth,
-    kernel physics.knock: tall narrow things tip over, others slide). Attributed to the robot. Returns the ids moved."""
+    kernel physics.knock: tall narrow things tip over, others slide). Things beside the cloth, and the pillows at the
+    head of a bed, stay. Attributed to the robot. Returns the ids moved."""
     knocked = []
     state = w.s
     crec = state["entities"].get(cloth) or {}
+    corner, size = _cloth_rect(w.ent(surface_id), crec)
     for child in w.children(surface_id):
         c = w.ent(child)
-        if child in keep or c.get("relation") != "on" or M.is_textile(c) and c.get("spread_on") == surface_id:
+        if child in keep or c.get("relation") != "on":
+            continue
+        if M.is_textile(c) and (c.get("spread_on") == surface_id or c.get("bed_role")):
+            continue
+        if c.get("spos") is not None and not geometry.rect_overlap(corner, size, c["spos"], geometry.footprint_m(c)):
             continue
         if pulled:
             physics.fall(w, child, cause="tablecloth_pulled", by="robot")
@@ -669,7 +694,7 @@ def hanger_risk(rec, hrec):
     between garment and hanger (physical.slips_off_hanger)."""
     risk = {}
     mass = P.record_wet_mass(rec)
-    knit = M.is_knit(rec) or rec.get("knit_heavy")
+    knit = M.stretches_hung(rec) or rec.get("knit_heavy")
     method = rec.get("hang_method")
     if knit and method != "bar_fold":
         risk["stretch_per_day"] = round(0.01 * (3.0 if mass > 0.5 else 1.0), 4)
@@ -969,6 +994,20 @@ def textile_occupied(ctx):
         raise ActionError("Someone is wearing it", "social")
 
 
+def _lies_on_crushables(w, target, loc):
+    """The crushable things a heavier item put in a container must lie on: those of its shelf when what they leave of
+    its floor is too small to set the item beside them."""
+    rec, parent = w.ent(target), w.ent(loc)
+    soft = [c for c in w.children(loc) if c != target and w.ent(c).get("crushable") and w.ent(c).get("relation") == "in"
+            and w.ent(c).get("shelf") == rec.get("shelf")]
+
+    def area(size):
+        return float(size[0]) * float(size[1])
+    floor = area(parent.get("inner_size_m") or parent.get("size_m") or [0.5, 0.5])
+    left = floor - sum(area(geometry.footprint_m(w.ent(c))) for c in soft)
+    return soft if left < area(geometry.footprint_m(rec)) else []
+
+
 @after("place", order=56)
 def textile_placed(ctx, result):
     w = ctx.w
@@ -1006,7 +1045,7 @@ def textile_placed(ctx, result):
             if parent.get("crushable") and rec.get("relation") == "on":
                 victims.append(loc)
             if rec.get("relation") == "in":
-                victims.extend(c for c in w.children(loc) if c != target and w.ent(c).get("crushable") and not w.ent(c).get("crushed"))
+                victims.extend(c for c in _lies_on_crushables(w, target, loc) if not w.ent(c).get("crushed"))
             for victim in sorted(set(victims)):
                 w.mut(victim)["crushed"] = True
                 M.add_damage(w, victim, "crushed", 0.5, why="heavier item put on top of it")
@@ -1014,10 +1053,8 @@ def textile_placed(ctx, result):
             m = w.mut(target)
             m["_hung_at"] = M.now(w)
             if M.is_textile(rec) and "_hang_risk" not in rec and not rec.get("on_hanger"):
-                if M.is_knit(rec) and fold_class(rec) == "top":
+                if M.stretches_hung(rec) and fold_class(rec) == "top":
                     m["_hang_risk"] = {"stretch_per_day": 0.02}
-                elif P.wet_mass(w.s, target) > 1.5 and rec.get("category") == "garment":
-                    m["_hang_risk"] = {"stretch_per_day": 0.03}     # a heavy coat hung by its loop on a hook
             # hooks and bars over their rating pull out of the wall: this domain's rule while the kernel's hang law is
             # deferred (it reads the same max_load_kg as the hang rating); the load is the wet mass of what hangs there
             limit = parent.get("max_load_kg", 10.0 if parent.get("category") == "hooks" and not parent.get("type") in ("closet_rod",) else None)
@@ -1072,11 +1109,11 @@ def textile_lifted(ctx, result):
     m = None
     if rec.get("spread_on"):
         surface = rec["spread_on"]
+        if surface in w.s["entities"]:
+            _knock_items_on(w, surface, target, True, keep=(target,), why="cloth pulled out from under items")
         m = w.mut(target)
         m["spread_on"] = None
         m.pop("drape_cm", None)
-        if surface in w.s["entities"]:
-            _knock_items_on(w, surface, target, True, keep=(target,), why="cloth pulled out from under items")
         if M.soil_level(rec, "crumbs") > 0 and not rec.get("gathered"):
             _shed_crumbs(w, target, M.room_of(w, surface) or w.robot["room"], "cloth lifted without gathering the corners")
         if before in w.s["entities"] and w.ent(before).get("category") == "bed":

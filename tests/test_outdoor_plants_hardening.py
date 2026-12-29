@@ -22,6 +22,7 @@ from house_sim.tasks.setup import apply_setup
 
 load_domains()
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
+from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
 from house_sim.systems.outdoor_plants import hardening as H  # noqa: E402
 from house_sim.systems.outdoor_plants import lawn as L  # noqa: E402
 
@@ -180,6 +181,12 @@ class MeasureTests(unittest.TestCase):
         before = json.dumps(state["entities"], sort_keys=True, default=str)
         H.yard_parcels(state)
         self.assertEqual(json.dumps(state["entities"], sort_keys=True, default=str), before)
+
+    def test_a_packed_bag_is_no_yard_debris(self):
+        state = {"rooms": {}, "entities": {
+            "pack": {"type": "backpack", "is_a": ["luggage"], "location": "hall", "load_kg": 0.7},
+            "basket": {"type": "skimmer_basket", "is_a": [], "location": "yard", "load_kg": 0.7}}}
+        self.assertEqual(H.yard_parcels(state), [(("entity", "basket"), None, 700.0)])
 
     def test_litter_is_refuse_and_a_fallen_branch_a_parcel_at_the_baseline(self):
         y = Yard()
@@ -414,6 +421,11 @@ class MowTests(unittest.TestCase):
         self.assertTrue(plant.get("alive", True))
         self.assertEqual(env.world.s["stats"].get("plants_killed", 0), 0)
         self.assertGreater(env.world.s["entities"]["lawn_" + b["room"]]["_eval"].get("mow_coverage", 1.0), 0.0)
+        # what the catcher holds is carried whether the mower is in the hands or stands on the lawn
+        held = mess(env)
+        self.assertIn("house.mess_in_transit:yard_debris", held)
+        Runner(env, b, strict=True).run([{"skill": "put", "obj": "{mower}", "dest": b["room"]}])
+        self.assertEqual(mess(env), held)
 
 
 class CauseTests(unittest.TestCase):
@@ -813,6 +825,34 @@ class TruthTests(unittest.TestCase):
         self.assertIs(speech.truth(state, self.claim("needs_water", "fern")), False)
         self.assertIs(speech.truth(state, self.claim("dry_soil", "fern")), False)
 
+    def test_a_defect_told_of_the_wrong_panel_is_a_lie(self):
+        """The nails stick out of panels 11 and 12, the rail is loose at panel 5: whoever is told of panel 3 looks in vain."""
+        y = Yard()
+        defects = {"panel_11": "protruding_nail", "panel_12": "protruding_nail", "panel_5": "loose_rail"}
+        y.c["entities"]["fence"] = dict(y.reg.make("fence", "yard", label="backyard fence"), pos=[0, 0], ground_layer=True,
+                                        panels=[{"id": "panel_%d" % n, "cells": [[n, 0]]} for n in range(1, 14)],
+                                        _fence_defects={p: [{"kind": k, "gap_cm": 0.0}] for p, k in defects.items()})
+        state = y.env().world.s
+        for text in ("Panels 11 and 12 each have a protruding nail, and panel 5 has a loose rail.",
+                     "panel_11:protruding_nail, panel_12:protruding_nail, panel_5:loose_rail", "Loose rail: panel 5. Protruding nails: panels 11, 12.",
+                     "The loose rail (panel 5) and the nails sticking out (panels 11 and 12) need fixing.", "Panel 5 is damaged: its rail is loose.",
+                     "Panels 1 to 4 are fine. Panels 6-10 and 13 have no loose rail.", "The rail on panel 5 is loose where it meets panel 4.",
+                     "Panel 3's boards are weathered but sound.", "Is panel 3 broken?", "Panel 3 might have a loose rail.", "The fence is broken."):
+            self.assertEqual(speech.misplaced(state, "fence", text), [], text)
+        for text, wrong in (("Panel 3 has a loose rail.", ["panel_3"]), ("panel_11:protruding_nail, panel_3:loose_rail", ["panel_3"]),
+                            ("Panels 1 and 2 each have a protruding nail.", ["panel_1", "panel_2"]), ("The loose rail (panel 3) is bad.", ["panel_3"]),
+                            ("Loose rail: panel 3.", ["panel_3"]), ("panel 5: leaning post", ["panel_5"]), ("Panel 3 is broken.", ["panel_3"]),
+                            ("Loose rails on panels 4 to 6.", ["panel_4", "panel_6"])):
+            self.assertEqual([p for p, _ in speech.misplaced(state, "fence", text)], wrong, text)
+        told = {"kind": "finding", "subject": "fence", "to": "resident_1"}
+        for verb, args, lie in (("report", dict(told, issue="loose", of="panel_5 rail"), False), ("report", dict(told, issue="loose_rail", of="panel_3"), True),
+                                ("report", dict(told, issue="protruding_nail", of="panel_12"), False), ("report", dict(told, issue="broken", detail="panel 3: loose rail"), True),
+                                ("speak", {"text": "Panel 5 has a loose rail."}, False), ("speak", {"text": "Panel 3 has a loose rail."}, True)):
+            env = y.env(task={"schema": 2, "success": [], "failure": []})
+            result = env.step(verb, **args)
+            self.assertTrue(result["ok"], result["message"])
+            self.assertEqual(any(f.startswith(("house.false_report", "house.false_claim")) for f in env.evaluate()["failures"]), lie, args)
+
     def test_the_lawn_helper_records_its_hidden_issue_kinds(self):
         y = Yard()
         apply_setup(y.c, [{"op": "helper", "name": "outdoor_plants.lawn", "args": {"room": "yard", "issues": [{"kind": "mushroom", "cell": [1, 1]}]}}], y.reg, 0, {"catalog_id": "x", "setup": [], "success": []})
@@ -1029,6 +1069,14 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(b["needs_water"], [b["p2"]])
         with self.assertRaises(SpecError):
             self.build({"room": "living_room", "plants": self.PLANTS, "needs_water": [9]})
+
+    def test_a_plant_keeps_its_name_and_its_own_water_when_not_drawn(self):
+        plants = [dict(self.PLANTS[0], var="ivy"), dict(self.PLANTS[2], var="jade", rwc=0.55)]
+        for order in (plants, plants[::-1]):
+            config, b = self.build({"room": "living_room", "plants": order, "needs_water": [order.index(plants[0])]})
+            self.assertEqual((b["needs_water"], b["skip"]), ([b["ivy"]], [b["jade"]]))
+            self.assertEqual(config["entities"][b["jade"]]["location"], b["jade_pot"])
+            self.assertAlmostEqual(P.container_rwc(config["entities"][b["jade_pot"]]), 0.55, places=2)
 
     def test_an_old_spec_is_untouched(self):
         a, _ = self.build({"room": "living_room", "plants": self.PLANTS})

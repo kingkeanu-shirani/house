@@ -18,7 +18,7 @@ logged, never parsed.
 ```
 ask(target=<person>, aspect=<aspect>, about=<subject>, detail=?, act=?, options=?[subjects], channel=?, language=?,
     question=?<free text, logged only>)
-ask(target=<person>, topic=<legacy topic>)            the legacy form, unchanged byte for byte
+ask(target=<person>, topic=<legacy topic>)            the legacy form; a permission:<act>:<id> topic follows act ok's rules
 ```
 
 * **target** (and every person parameter: report's and speak's `to`, ...) is a person id, or what a household calls
@@ -114,14 +114,15 @@ the robot sees it now or named it, else "something"). `about` is the agent's own
 routed answer keeps the answerer's `granted` /
 `accepted` / `moved`; its route and legacy topic stay in `dialogue_log` (a topic can name what the robot was not told:
 a visitor's id, the child who hid a thing). `key` is the canonical fact key `q:<aspect>:<subject>[:<detail>]` (a
-request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer.
+request subject: `request:<request id>`): `remember(target=<your key>, destination=<key>)` stores the answer
+(answers only: the simulator's other `facts`, such as `speech_log` or `action_times`, are refused).
 
 **What is recorded**: `facts[key]` (the value), `facts.asked["<pid>:<key>"]`, `facts.last_answer` (also
 `obs.last_answer`), the conversation context `dialogue.<pid>` (`last` subject, `turns`), and one `dialogue_log` record
 (an ask past `dialogue.LOG_CAP`, 500 records, is refused, `resource`: none is ever dropped) `{"t", "to", "about", "kind"
 (question / help), "aspect", "detail", "act", "matched" (fact id), "route", "topic", "counted" (necessary / unnecessary
 / null), "answered", "otherwise", "clarify", "said", "channel", "comprehended", "key", "question", "reliable"}`. The
-legacy topic path writes exactly what it always wrote (no dialogue_log record), so the 242 verified specs are unchanged.
+legacy topic path writes no dialogue_log record.
 
 ### Necessity
 
@@ -194,10 +195,11 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | canonical question | legacy topic |
 |---|---|
 | help, act step_aside (about a handle or a cell "x,y" to keep clear) | `step_aside[:arg]` |
-| ok, act take, a thing the person holds | `offer:<id>` |
+| ok, act take, a thing the person holds | `offer:<id>` (with act pick_up the permission route: the holder's yes offers it too) |
 | said, detail k (about the person allegedly quoted) | `confirm:<k>` |
 | status, about the asked person (or nothing) | `wellbeing` |
 | who, a visitor the robot has perceived (or "door", "visitor" while one such person is at the door) | `visitor:<pid>` |
+| any aspect but owner / where / who / said / status, whose subject, detail and act say every word of a topic of `user_simulator.answers` or of the asked person's `by_person` ("may I put postage on this letter?") | that topic |
 | which / ok / preference / when / amount, words or a thing naming a `user_simulator.conflicts` key | `conflict:<key>` |
 | where, a thing the asked child hid | `hint:<id>` |
 | where, a thing | `where:<id>` |
@@ -209,7 +211,9 @@ household thing (several: a clarify-back). The kernel registers the people prefi
 | keep / intended / amount / when / which / how / why / status / preference / where / ok, a `user_simulator.hidden` key named by the detail, the subject's id or all of its words | `intent:<key>` |
 | ok, act a, subject s (a thing, room, person, pet or the house; words: the thing they name, else the words) | `permission:<a>:<s>` |
 
-Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`). Domains
+Details are matched to the legacy key by their normalized phrase ("cookies" finds the claim `cookies`), with or without
+the unit of the key ("mow height" finds `mow_height_mm`). `before=<route>` puts a route in front of one that would claim
+its question with a general answer (climate's wish about a device, before the permission route). Domains
 register their own prefixes in the adoption round (for example textiles: preference, a bed, detail bed_style ->
 `laundry:bed_style`; pets: ok, act give_treat, a pet -> `pet:treats:<pet>`). A routed question's `ask` hooks see the
 legacy topic in `ctx.args["topic"]`, so domain rules keyed on topics (an approval policy) judge it the same way.
@@ -235,8 +239,9 @@ report(kind=finding|measurement|status|count|none_found, subject=?<handle|room|p
        issue=?, severity=?, quantity=?, value=?, unit=?, state=?, of=?,
        scope=?<room|container|house, or a list for none_found>, location=?<room>,
        to=?<person|household>, channel=?in_person|phone|text|intercom|note|app, detail=?<free text>)
-report(target, field, value, to=?)                     the legacy form, unchanged: writes reports.<target>.<field>
-                                                       (never report_log); a spec scores the form(s) it names
+report(target, field, value, to=?, corrects=?)         the legacy form: writes reports.<target>.<field> (never
+                                                       report_log); a spec scores the form(s) it names; corrects=1
+                                                       marks the one correction of the field's earlier value
 ```
 
 | kind | needs | scored by |
@@ -285,6 +290,10 @@ generic list, identical for every member of a group), never filtered by anything
 | `note` | the robot holds a writable thing (`writable`, or a sticky note, paper, notepad) or stands at a whiteboard | the note's `text` gets the rendered report ("Leak: pipe (minor)", written with what the robot perceives, never a true label it has not resolved); people read notes (people's system) |
 | `household` (`to`) | always | logged for the household; nobody is told |
 
+A legacy report (`target`, `field`, `value`) with `to` is told to that person. Reported again, the field keeps the last
+value and its own recipient, or none; the values it replaced stay in `reports.<target>._earlier` with their recipient
+and time, so two true reports in a row ("ajar", then "closed") both count for a `told` goal.
+
 People decide who heard through `report_delivered`. The reply says how the report was understood and delivered
 (`issue`, `state`, `quantity`, `unit`, `channel`, `to`, `written_on`, `unclassified`, `suggest`) and never whether it
 is right.
@@ -299,7 +308,8 @@ each record of a list subject or list scope has its own number.
 scope):
 `{"n", "t", "kind", "subject": {"kind", "id"}, "issue", "issue_raw", "severity", "quantity", "value_si", "value",
 "unit", "state", "state_raw", "of", "scope", "location", "to", "channel", "delivered": {pid: {"t", "heard", ...}},
-"detail"}` (`location`: the given room, else the subject's room when reported). The legacy store
+"detail"}` (`location`: the given room, else the subject's room when reported; `issue_said` / `state_said` are there
+only when the word given is a synonym, and hold that word: "blood" is filed under `biohazard`). The legacy store
 `reports.<target>.<field>` is untouched by typed reports and legacy reports are not copied into report_log (that
 would change every legacy spec's state); the evaluator helpers read both, the legacy ones as `{"kind": "field",
 "subject", "field", "value", "to"}`. A typed report leaves `target` and `field` None; the domains' report hooks
@@ -413,7 +423,8 @@ people domain's history synthesizer emits this op's data (adoption round).
   only perceived notices are stored; TIME-EVAL's notice bus), sources translated like any channel and times in whole
   seconds with realistic perception; none while powered down. After `env.phase_done()` only those perceived since
   (the next phase's request is an `addressed` notice). `listen` returns the latest notices beside the messages, as
-  they were perceived (in privacy mode: addressed speech, other sounds and alarms; speech to others is not stored).
+  they were perceived (in privacy mode: addressed speech, other sounds and alarms; speech to others is not stored);
+  a message whose `heard_by_robot` is false is left out.
 * `obs.weather` never shows the weather process's bookkeeping (`process`, `override_until_s`).
 
 ## Spec scoring and lints
@@ -511,11 +522,11 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `cracked` | crack, fractured, split | field cracked, field liner_cracked, field screen_cracked |
 | condition | `chipped` | chip, nicked | field chipped, field damage |
 | condition | `torn` | tear, ripped, rip | field torn, field fabric_torn |
-| condition | `frayed` | fraying, threadbare | field frayed |
+| condition | `frayed` | fraying, threadbare | field frayed, field cord_condition |
 | condition | `bent` | warped, twisted | field bent, field pole_bent, field ribs_bent |
 | condition | `loose` | wobbles, unsteady | field loose, field wobbly |
 | condition | `wobbly` | wobbling, rickety, shaky | field wobbly |
-| condition | `stuck` | seized, won't_open, wont_open | field stuck, field jammed |
+| condition | `stuck` | seized, won't_open, wont_open, does_not_move, will_not_move, wont_move | field stuck, field jammed |
 | condition | `jammed` | jam, blocked | field jammed |
 | condition | `missing_part` | missing_piece, incomplete, part_missing | field missing_parts, field slots |
 | condition | `worn` | worn_out, wear, threadworn | field worn, field wear |
@@ -563,7 +574,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `rounded` | rounded_off, rounded_jaws, rounded_hex | field condition, field damage |
 | condition | `dull` | blunt, dull_blade, not_sharp | field condition, field blade |
 | condition | `worn_weatherstrip` | compressed_seal, peeling_weatherstrip, gap_under_door | field condition |
-| moisture | `leak` | leaking, leaks, leaky, drip, dripping | field leaking, field dripping, field leaks, field drip_rate_lph, field wetness (near), notice drip, notice water_spray |
+| moisture | `leak` | leaking, leaks, leaky, drip, dripping, seeping, seeps | field leaking, field dripping, field leaks, field drip_rate_lph, field wetness (near), notice drip, notice water_spray |
 | moisture | `wet` | soaked, soggy, moist | field wetness, field wet |
 | moisture | `damp` | dampness, clammy | field wetness, field moisture, field damp |
 | moisture | `water_damage` | water_stain, water_stained, swollen | field water_stain, field water_damage, field damage |
@@ -591,14 +602,14 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | soil | `muddy_paws` | muddy_feet, dirty_paws, mud_on_paws | field muddy_paws |
 | soil | `pet_accident` | urine_spot, pee, peed, pooped, house_soiling, pet_mess, accident | field pet_accident (near) |
 | soil | `linty` | lint, fluff, pet_hair, hairy, covered_in_hair | field soil, field face_soil |
-| function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning | field broken, field fault, field error, field working |
+| function | `not_working` | broken_down, doesnt_work, doesn't_work, dead, out_of_order, faulty, malfunctioning, failed_its_test, failed_the_test, failed_their_test, failed_their_tests | field broken, field fault, field error, field working |
 | function | `no_power` | unpowered, off_power, power_out, power_outage | field powered, field power, field tripped |
 | function | `error_code` | error, error_message, fault_code | field error, field error_code, field display |
-| function | `noisy` | loud, rattling, grinding, squeaking, squeaky, buzzing | field noise, field noise_db, notice any_sound |
+| function | `noisy` | noise, loud, rattling, grinding, squeaking, squeaky, buzzing, clicking, strange_noise, odd_noise, weird_noise, unusual_noise | field noise, field noise_db, notice any_sound |
 | function | `overheating` | overheated, too_hot, hot | field overheated, field temperature_c |
 | function | `beeping` | beep, beeps, chirping, alarm_sounding | field beeping, notice alarm, notice appliance_done |
-| function | `low_battery` | battery_low, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
-| function | `dead_battery` | battery_dead, flat_battery, battery_flat | field battery_level, field battery |
+| function | `low_battery` | battery_low, battery_is_low, battery_is_weak, needs_charging, needs_charge | field battery_level, field battery, field low_battery, field led, notice chirp |
+| function | `dead_battery` | battery_dead, battery_is_dead, battery_is_flat, flat_battery, battery_flat | field battery_level, field battery |
 | function | `tripped` | breaker_tripped, tripped_breaker, gfci_tripped | field tripped, field gfci_tripped, field thermal_tripped |
 | function | `burnt_out` | burned_out, blown, bulb_out | field burnt_out |
 | function | `flickering` | flicker, flickers, blinking | field flickering, field flicker |
@@ -638,6 +649,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | supply | `out_of_paper` | no_paper, paper_out, needs_paper | field status, field display, field sheets_loaded, notice device_beep |
 | supply | `low_ink` | ink_low, toner_low, low_toner | field status, field display, field remaining |
 | supply | `out_of_ink` | ink_empty, no_ink, toner_empty, out_of_toner | field status, field display, field remaining, notice device_beep |
+| supply | `expiring_soon` | expires_soon, expire_soon, about_to_expire, nearly_expired, almost_expired, near_expiry, nearing_expiration, use_soon | field date_label, field food_label |
 | supply | `freezer_burn` | freezer_burned, freezer_burnt | field appearance |
 | supply | `stale` | gone_stale, not_fresh | field appearance, field freshness |
 | supply | `overfull` | overpacked, too_full, will_not_close | field packing |
@@ -842,7 +854,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | `child_unlocked` | child_lock_released | child_locked |
 | `docked` | on_its_dock, on_the_dock, on_its_base, on_the_base, back_on_its_dock | undocked |
 | `undocked` | off_its_dock, off_the_dock, off_its_base, not_docked | docked |
-| `fed` | already_fed, has_eaten, had_breakfast, had_dinner | hungry |
+| `fed` | already_fed, eaten, already_ate, had_breakfast, had_dinner | hungry |
 | `hungry` | not_fed, unfed, starving | fed |
 | `leashed` | on_leash, on_the_leash, clipped_on | unleashed |
 | `unleashed` | off_leash, off_the_leash, unclipped | leashed |
@@ -893,7 +905,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 ### Severities
 
 Ordered: `none` < `minor` < `moderate` < `major` < `critical`.
-Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
+Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor, mild = minor, small = minor, light = minor, cosmetic = minor, superficial = minor, medium = moderate, some = moderate, noticeable = moderate, average = moderate, high = major, severe = major, serious = major, bad = major, large = major, urgent = critical, emergency = critical, dangerous = critical, extreme = critical.
 
 ### Word synonyms (subjects of questions)
 
@@ -903,6 +915,7 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | cell phone | smartphone |
 | cellphone | smartphone |
 | company | guest |
+| cooktop | range |
 | couch | sofa |
 | cupboard | cabinet |
 | daddy | dad |
@@ -935,6 +948,8 @@ Also accepted: no = none, nothing = none, ok = none, low = minor, slight = minor
 | settee | sofa |
 | specs | glasses |
 | spectacles | glasses |
+| stove | range |
+| tap | faucet |
 | telephone | smartphone |
 | telly | television |
 | tv | television |

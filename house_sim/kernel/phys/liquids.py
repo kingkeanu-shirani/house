@@ -301,12 +301,17 @@ def liquid_tight(rec):
     return opening_of(rec) not in SIDE_OPENINGS
 
 
+def mouth_up(rec):
+    """Whether what arrives from above can go in and stay in: a whole vessel, neither upside down nor on its side."""
+    return not rec.get("broken") and rec.get("orientation") not in SIDE_ORIENTATIONS + INVERTED_ORIENTATIONS
+
+
 def holds_liquid(state, eid, phys=None):
     """Whether liquid arriving at eid pools in it: an open, waterproof (or explicitly watertight), liquid-tight
-    holder (liquid_tight)."""
+    holder (liquid_tight), whole and right way up (mouth_up)."""
     rec = state["entities"][eid]
     p = phys if phys is not None else props.props(state, eid)
-    return ((bool(p.waterproof) or rec.get("watertight") is True) and liquid_tight(rec)
+    return ((bool(p.waterproof) or rec.get("watertight") is True) and liquid_tight(rec) and mouth_up(rec)
             and not container_closed(rec) and hold_capacity_l(state, eid, p) is not None)
 
 
@@ -336,16 +341,16 @@ def tilt_of(state, eid):
 # ----- holders: adding and removing liquid --------------------------------------------------------------------------
 
 def _mix_into(w, eid, liters, liquid, density=None):
-    """Add liters of liquid to a holder: the larger volume names the mixture; an explicit density on either side is
-    volume-averaged into liquid_density."""
+    """Add liters of liquid to a holder: the larger volume names the mixture. Its liquid_density is the volume average
+    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it."""
     rec = w.ent(eid)
     have = num(rec.get("liquid_l"))
+    mine = liquid_density_kg_l(rec) if have > 0 else 0.0        # before the mixture takes another name
+    incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
     m = w.mut(eid)
     if have <= 1e-9 or not rec.get("liquid") or (rec.get("liquid") != liquid and liters > have):
         m["liquid"] = liquid
-    if density is not None or "liquid_density" in rec:
-        mine = liquid_density_kg_l(rec) if have > 0 else 0.0
-        incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
+    if density is not None or "liquid_density" in rec or (have > 1e-9 and abs(mine - incoming) > 1e-9):
         m["liquid_density"] = round((have * mine + liters * incoming) / max(1e-9, have + liters), 4)
     m["liquid_l"] = round(have + liters, 4)
 
@@ -377,15 +382,18 @@ def _drain(w, eid, liters):
         m.pop("contents_from", None)
 
 
-def _mark_provenance(w, dst, src):
+def _origin(state, src):
+    """Where src's contents came from: its contents_from while that thing exists, else src itself."""
+    origin = state["entities"][src].get("contents_from")
+    return origin if isinstance(origin, str) and origin in state["entities"] else src
+
+
+def _mark_provenance(w, dst, origin):
     """Kernel v2.9 contents_from contract (as core.mark_contents_from; the kernel never imports systems.core): dst
-    now holds what came from the origin of src's contents, so realistic perception renders it as that origin's
-    look-alike until the robot identifies it."""
+    now holds what came from origin (_origin), so realistic perception renders it as that origin's look-alike until
+    the robot identifies it. A puddle taken up whole is gone and names nothing."""
     entities = w.s["entities"]
-    origin = entities[src].get("contents_from")
-    if not (isinstance(origin, str) and origin in entities and origin != src):
-        origin = src
-    if origin != dst and entities[dst].get("contents_from") != origin:
+    if origin in entities and origin != dst and entities[dst].get("contents_from") != origin:
         w.mut(dst)["contents_from"] = origin
 
 
@@ -441,10 +449,11 @@ def transfer(w, src, dst, liters, by=None):
     liquid = rec.get("liquid") or "water"
     temp_c = num(rec.get("temperature_c"), 21.0)
     density = finite(rec.get("liquid_density"))
+    origin = _origin(w.s, src)              # an emptied source forgets it, a puddle taken up whole is gone
     _drain(w, src, amount)
     delivered, spilled = pour_in(w, dst, amount, liquid, temp_c=temp_c, source=src, density=density, by=by)
     if delivered > 0 and dst in w.s["entities"]:
-        _mark_provenance(w, dst, src)
+        _mark_provenance(w, dst, origin)
     return delivered, spilled
 
 
@@ -687,19 +696,37 @@ def _floor_puddle(w, rid, cell, liquid, liters, source, onto):
     return sid, True
 
 
+def _drains(rec):
+    return bool(rec.get("drain") or rec.get("toilet"))
+
+
+def _stands_in_drain(entities, eid):
+    """Whether eid stands in a sink, tub or toilet, itself or on something that does (a cup on a plate in the sink)."""
+    for _ in range(MAX_CHAIN):
+        rec = entities[eid]
+        eid = rec.get("location")
+        holder = entities.get(eid)
+        if holder is None or rec.get("relation", "on") == "on" and holder.get("container"):
+            return False                # on top of a box, not in it
+        if _drains(holder):
+            return True
+    return False
+
+
 def _run_down(w, onto, liters, liquid, source, by, above=None):
     """Liquid lands on onto and runs down its support chain (each level catches what it can; a film under an item
     resting wet on a water-sensitive finish starts the wet-contact timer); the rest lands on the floor under the
-    last level. Returns (floor spill id or None, new puddle?, first level kept something?)."""
+    last level. Returns (floor spill id or None, new puddle?, something other than a drain caught some?): what a sink,
+    tub or toilet and the things standing in it take is where liquid belongs."""
     state = w.s
     entities = state["entities"]
-    node, left, caught_first = onto, liters, False
-    for level in range(MAX_CHAIN):
+    node, left, caught = onto, liters, False
+    for _ in range(MAX_CHAIN):
         if node not in entities or left <= 1e-9:
             break
         taken, mode = _catch(w, node, left, liquid, source, by)
-        if level == 0:
-            caught_first = taken > 0
+        if taken > 0 and not (mode == "held" and _drains(entities[node]) or _stands_in_drain(entities, node)):
+            caught = True
         if mode == "film" and above in entities:
             thermal.wet_contact_check(w, above, node, by=by)
         left -= taken
@@ -709,10 +736,10 @@ def _run_down(w, onto, liters, liquid, source, by, above=None):
             break
         above, node = node, parent
     if left < droplet_l():
-        return None, False, caught_first
+        return None, False, caught
     rid, cell = _resolve_at(state, processes.floor_cell(state, node), source)
     sid, new = _floor_puddle(w, rid, cell, liquid, left, source, onto)
-    return sid, new, caught_first
+    return sid, new, caught
 
 
 def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, cause="spill"):
@@ -723,7 +750,9 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     on the floor at ``at`` = (room, cell) or a room (default: under source, else at the robot): a phys.spill_sink
     entity or a kernel puddle. cause labels the consequence ("overflow" logs phys.overflow, every other cause
     phys.spill); for "drip" and "leak", which arrive in 5 ml portions, only a portion that starts a new puddle
-    counts. A counted spill adds phys_spills, and spills when robot-attributable."""
+    counts. A counted spill adds phys_spills, and spills when robot-attributable; one that only grows a puddle is no new
+    spill (no phys_spills), but it is the robot's when its action made it, whoever made the puddle. What lands in a
+    drain (a sink, a toilet) or on what stands in one is no spill."""
     liters = num(liters)
     if liters < droplet_l():
         return None
@@ -733,10 +762,13 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
     else:
         rid, cell = _resolve_at(state, at, source)
         (sid, new), caught = _floor_puddle(w, rid, cell, liquid, liters, source, onto), False
-    counted = new or (caught and cause not in TRICKLE_CAUSES)
-    if counted:
-        who = blame(w, source if source in state["entities"] else onto, by)
-        w.stat("phys_spills")
+    trickle = cause in TRICKLE_CAUSES
+    fresh = new or (caught and not trickle)
+    who = blame(w, source if source in state["entities"] else onto, by)
+    grown = sid is not None and who == "robot" and not trickle and w.phys_scratch.get("phase") == "action"
+    if fresh or grown:
+        if fresh:
+            w.stat("phys_spills")
         if who == "robot":
             w.stat("spills")
         place = sid if sid in state["entities"] else onto
@@ -861,6 +893,8 @@ def _flow_tick(w, eid, dt, kind):
     mode = p.get("src")
     buf = num(p.get("buf_l"))
     release = num(p.get("l_per_h")) * dt / 3600.0
+    if mode == "wet":
+        release = min(release, _held_water_l(state, eid)[0])        # dried or wrung out meanwhile: it holds less
     left = finite(p.get("left_l"))
     if left is not None:
         release = min(release, left)
@@ -869,8 +903,12 @@ def _flow_tick(w, eid, dt, kind):
         release = max(0.0, min(release, free_liquid_l(rec) - buf))
     buf += release
     if mode == "wet" and release > 0:
+        # what this tick sheds comes off the wetness it has now (it may have taken up more); as the difference of two
+        # rounded totals, so a slow drip loses exactly its water over many ticks
+        def at(shed):
+            return round(num(p.get("wet0")) - shed / max(1e-9, num(p.get("wet_cap_l"))), 4)
         shed = num(p.get("wet_l")) - left
-        after = round(max(DAMP_WETNESS, num(p.get("wet0")) - shed / max(1e-9, num(p.get("wet_cap_l")))), 4)
+        after = round(max(DAMP_WETNESS, num(rec.get("wetness")) + at(shed) - at(shed - release)), 4)
         if after < num(rec.get("wetness")):
             w.mut(eid)["wetness"] = after
     if mode == "liquid":
@@ -939,13 +977,6 @@ def evaporation_mm_s(room_temp_c=21.0, humidity=0.45, airflow=False, outdoor=Fal
 
 # ----- carry dynamics (5.8) -----------------------------------------------------------------------------------------
 
-def carry_hand_z_m(state):
-    """Height (m) items fall from when they slip off a carried load: the carry geometry's hand_z_m in
-    phys/support.py (support.CARRY, the one place BODY-ENGINE switches to the body profile's carry.hand_z_m, so the
-    compact and mobile-manipulator profiles drop from their own hands)."""
-    return float(support.CARRY["hand_z_m"])
-
-
 def carry_motion(w, travel):
     """Gait motion factor of a robot trip: SPEED_FACTOR[effective speed] x every phys.carry_motion hook's multiplier
     (navigation: stairs x1.8, thresholds x1.15, uneven outdoor ground x1.3). travel is the motion record
@@ -1008,7 +1039,7 @@ def carry(w, travel, by="robot", cmap=None):
                 continue
             impact.tip_over(w, item, "carry", by=by)
             if not rimmed and rec.get("location") == holder and props.props(state, item).rollable:
-                impact.fall(w, item, height_m=carry_hand_z_m(state), cause="carry", at=at, by=by)
+                impact.fall(w, item, height_m=support.carry_geometry(state)["hand_z_m"], cause="carry", at=at, by=by)
     return impact.consequences(w)[start:]
 
 

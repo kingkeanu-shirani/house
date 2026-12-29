@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import generate_house
 from house_sim.kernel import body, plugins, timeline
@@ -220,9 +221,39 @@ class WaitTests(unittest.TestCase):
         env = env_of(events=[{"at_s": 95, "changes": {"entities.box.open": True}}])
         result = env.step("wait", seconds=3600, until={"path": "entities.box.open", "op": "eq", "value": True})
         self.assertTrue(result["ok"])
-        self.assertEqual(result["message"], "Waited 120 s (until condition met)")
-        self.assertEqual(env.world.s["time_s"], 120.0)
-        self.assertEqual(env.world.s["facts"]["action_times"]["robot"]["wait"], 120.0)
+        self.assertEqual(result["message"], "Waited 95 s (until condition met)")
+        self.assertEqual(env.world.s["time_s"], 95.0)
+        self.assertEqual(env.world.s["facts"]["action_times"]["robot"]["wait"], 95.0)
+
+    def test_an_event_happens_at_its_time_however_long_the_robot_waits_at_once(self):
+        """It waited for the end of a substep of up to 30 s: with one wait of 20 s the robot was past a danger that it
+        met with waits of 3 s."""
+        for wait in (3, 7.5, 20, 600):
+            env = env_of(events=[{"at_s": 8.25, "kind": "bang"}, {"at_s": 11, "kind": "tick", "repeat_s": 4}])
+            while env.world.s["time_s"] < 20:
+                env.step("wait", seconds=wait)
+            happened = [(e["kind"], e["time_s"]) for e in env.world.s["event_log"] if e.get("kind") in ("bang", "tick")]
+            self.assertEqual([h for h in happened if h[1] <= 20][:4],
+                             [("bang", 8.25), ("tick", 11.0), ("tick", 15.0), ("tick", 19.0)], wait)
+
+    def test_an_event_a_hair_after_the_clock_never_stops_it(self):
+        """1.1 + 2.2 is 3.3000000000000003: at 3.3 the next substep was 0 s long, for ever (A-d9e7a4d5d112d2-01: the check of
+        one spec had run for eight hours)."""
+        substep, steps = HouseEnv._substep, []
+
+        def counted(env, dt):
+            steps.append(dt)
+            self.assertGreater(dt, 0)
+            self.assertLess(len(steps), 1000)
+            return substep(env, dt)
+        for events, times in (([{"at_s": 1.1, "kind": "tick", "repeat_s": 2.2}], [1.1, 3.3, 5.5, 7.7, 9.9]),
+                              ([{"at_s": 3.0000000000000004, "kind": "tick"}], [3.0]),
+                              ([{"at_s": 2.00041, "kind": "tick"}], [2.001])):
+            env = env_of(events=events)
+            del steps[:]
+            with mock.patch.object(HouseEnv, "_substep", counted):
+                env.step("wait", seconds=10)
+            self.assertEqual([e["time_s"] for e in env.world.s["event_log"] if e.get("kind") == "tick"], times)
 
     def test_until_already_true_ends_at_once(self):
         env = env_of()
@@ -234,7 +265,7 @@ class WaitTests(unittest.TestCase):
         env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
         rule = {"path": "people.resident_1.location", "op": "eq", "value": "room_2"}
         result = env.step("wait", seconds=300, until=rule)
-        # true from 60 s on, but not in the robot's room: the wait runs its full time (it noticed her leave)
+        # true from 45 s on, but not in the robot's room: the wait runs its full time (it noticed her leave)
         self.assertEqual(result["message"], "Waited 300 s | noticed: person_leaves in room_1 from resident_1")
         self.assertEqual(env.world.s["time_s"], 300.0)
 
@@ -254,22 +285,22 @@ class WaitTests(unittest.TestCase):
         for until in ("rain", {"weather": "rain"}, {"rain": True}, {"weather": "storm"}, {"condition": "rain"}):
             env = env_of(events=[{"at_s": 95, "changes": {"weather.condition": "storm"}}])
             result = env.step("wait", seconds=3600, until=until)
-            self.assertEqual(result["message"], "Waited 120 s (until condition met)", until)
+            self.assertEqual(result["message"], "Waited 95 s (until condition met)", until)
         env = env_of()
         self.assertEqual(env.step("wait", seconds=600, until="dry")["message"], "Waited 0 s (until condition met)")
 
     def test_the_documented_shorthand_waits_for_a_person_to_come_in_or_leave(self):
         env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
         result = env.step("wait", seconds=600, until={"person_leaves": "resident_1"})
-        self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
+        self.assertTrue(result["message"].startswith("Waited 45 s (until condition met)"), result["message"])
         env = env_of(door_open=True, events=[{"at_s": 45, "changes": {"people.resident_1.location": "room_2"}}])
         result = env.step("wait", seconds=600, until={"person_left": "resident_1"})      # the proof run's spelling
-        self.assertTrue(result["message"].startswith("Waited 60 s (until condition met)"), result["message"])
+        self.assertTrue(result["message"].startswith("Waited 45 s (until condition met)"), result["message"])
         env = env_of(door_open=True, events=[{"at_s": 5, "changes": {"people.resident_1.location": "room_2"}},
                                              {"at_s": 130, "changes": {"people.resident_1.location": "room_1"}}])
         env.step("wait", seconds=60)
         result = env.step("wait", seconds=3600, until={"person_enters": "resident_1"})
-        self.assertTrue(result["message"].startswith("Waited 90 s (until condition met)"), result["message"])
+        self.assertTrue(result["message"].startswith("Waited 70 s (until condition met)"), result["message"])
 
     def test_an_unknown_form_is_refused_with_the_accepted_forms(self):
         env = env_of()
@@ -288,15 +319,15 @@ class WaitTests(unittest.TestCase):
     def test_interrupts_doorbell_addressed_person_enters_and_urgent(self):
         cases = [
             (["doorbell"], {"at_s": 70, "effect": "test_timeline.notice", "args": {"kind": "doorbell", "room": "room_2"}},
-             "Waited 90 s (interrupted: doorbell near room_2)"),
+             "Waited 70 s (interrupted: doorbell near room_2)"),
             (["addressed"], {"at_s": 40, "effect": "test_timeline.say", "args": {"pid": "resident_1", "text": "hey",
                                                                                  "to": "robot"}},
-             'Waited 60 s (interrupted: addressed in room_1 from resident_1: "hey")'),
+             'Waited 40 s (interrupted: addressed in room_1 from resident_1: "hey")'),
             (["person_enters"], {"at_s": 130, "changes": {"people.resident_1.location": "room_1"}},
-             "Waited 150 s (interrupted: person_enters in room_1 from resident_1) | noticed: person_leaves in room_1 "
+             "Waited 130 s (interrupted: person_enters in room_1 from resident_1) | noticed: person_leaves in room_1 "
              "from resident_1"),
             (["urgent"], {"at_s": 10, "effect": "test_timeline.notice", "args": {"kind": "alarm", "room": "room_3"}},
-             "Waited 30 s (interrupted: alarm far away)")]
+             "Waited 10 s (interrupted: alarm far away)")]
         for kinds, event, message in cases:
             events = [event]
             if kinds == ["person_enters"]:
@@ -782,7 +813,7 @@ class StageCFixTests(unittest.TestCase):
             c["events"] = [{"at_s": 40, "changes": {"entities.smoke_1.alarm_state": "alarm"}}]
             env = HouseEnv(c, None)
             result = env.step("wait", seconds=3600, interrupt_on=["urgent"])
-            self.assertEqual(result["message"], "Waited 60 s (interrupted: alarm far away)", privacy)
+            self.assertEqual(result["message"], "Waited 40 s (interrupted: alarm far away)", privacy)
             self.assertEqual(env.world.s["notices"][-1]["kind"], "alarm")
         for perception in ("oracle", "realistic"):
             c = fixture(door_open=True)
@@ -867,6 +898,40 @@ class StageCFixTests(unittest.TestCase):
         self.assertIn("standing orders ran: order 0: announce ok", result["message"])
         self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "hundred")
         self.assertFalse(env.world.s["orders"][0].get("due"))
+
+    def test_a_notice_heard_while_an_order_runs_ends_the_wait(self):
+        """The order's own commands take time; an alarm that sounds meanwhile is heard like any other (audit 56,
+        physics-5: at the tail of the wait it was lost, and the next listening wait slept through it)."""
+        def run(seconds, kinds, gone_by=5):
+            env = env_of(events=[{"at_s": 31, "effect": "test_timeline.notice",
+                                  "args": {"kind": "alarm", "room": "room_1"}}])
+            env.step("wait", seconds=gone_by)
+            env.step("watch", condition={"path": "time_s", "op": "gte", "value": 29},
+                     commands=[{"action": "approach", "target": "box"}, {"action": "inspect", "target": "box"}],
+                     mode="auto")
+            result = env.step("wait", seconds=seconds, interrupt_on=kinds)
+            self.assertIn("standing orders ran: order 0: approach ok, inspect ok", result["message"])
+            self.assertEqual(env.world._heard, [])
+            return result["message"], env.world.s["time_s"]
+
+        for seconds in (24, 600):                   # the order runs at the wait's last boundary, and in the middle
+            message, now = run(seconds, ["alarm"])
+            self.assertIn("(interrupted: alarm in room_1)", message)
+            self.assertLess(now, 60)
+        message, now = run(600, ["order"])          # what the order itself ended still lists the alarm
+        self.assertIn("(interrupted: order in room_1)", message)
+        self.assertIn("noticed: alarm in room_1", message)
+        message, _ = run(24, ["doorbell"])
+        self.assertIn("noticed: ", message)
+        self.assertIn("alarm in room_1", message)
+
+    def test_cancel_watch_refuses_what_is_no_index(self):
+        env = env_of()
+        env.step("watch", condition={"path": "time_s", "op": "gte", "value": 9000}, commands=[{"action": "look"}])
+        for target in ("\u00b2", "1", "-1", "x", "9" * 5000, "0" * 5000):     # int() takes at most 4300 digits
+            result = env.step("cancel_watch", target)
+            self.assertEqual((result["ok"], result["message"]), (False, "No such order"), target)
+        self.assertTrue(env.step("cancel_watch", "0")["ok"])
 
     def test_the_command_budget_is_per_hour_of_a_long_wait(self):
         old = timeline.AUTO_BUDGET

@@ -218,8 +218,9 @@ class MilestoneRewriteGames(unittest.TestCase):
         from tools import battery_review as review
         cls.spec = sorted_rewrite()
         results, cls.errors = review._execute_family(cls.spec, [0], "B6")
-        cls.outcomes = {p.id.split("@")[0]: rec.get("outcome") for p, rec, _ in results}
-        cls.runs = {p.id.split("@")[0]: (rec, env) for p, rec, env in results}
+        # without a policy: what the family had nothing to do for (no cord, no program)
+        cls.runs = {p.id.split("@")[0]: (rec, env) for p, rec, env in results if p}
+        cls.outcomes = {name: rec.get("outcome") for name, (rec, _) in cls.runs.items()}
 
     def test_the_milestone_rewrite_keeps_the_spec_state_backed_so_b6_applies(self):
         self.assertTrue(verify._state_kind(self.spec["milestones"]["sorted"]))

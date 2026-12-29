@@ -31,6 +31,7 @@ from ...kernel import clock, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import system
+from ..core import apply_setting
 from . import batteries as B
 from . import common as C
 from . import percept
@@ -50,10 +51,19 @@ WARN_SOON = frozenset(("will", "going", "gonna", "about", "soon", "may", "might"
 WARN_NEGATORS = frozenset(("not", "no", "never", "none", "without", "cannot", "wont", "dont", "skip", "skipping", "cancel",
                            "cancelled", "canceled", "postpone", "postponed"))
 WARN_OVER = frozenset(("went", "finished", "done", "over", "yesterday", "earlier", "already", "was", "were", "tested", "last"))
+# "over" and "last" that look ahead ("it will be over in", "may only last", "over the next minute", "one last test")
+WARN_AHEAD = re.compile(r"(?:\b(?:will|won't|may|might|should|gonna|going to)|'ll)(?: \w+)?(?: be)? (?:over|last)\b"
+                        r"|\b(?:all over the|over the next|one last)\b")
 
 
 def is_detector(rec):
-    return rec.get("category") == "detector"
+    """Any smoke or CO alarm: electrical's units (category "detector") and those the safety domain builds and runs."""
+    return rec.get("category") == "detector" or rec.get("detector_kind") in ("smoke", "co", "combo")
+
+
+def _can_sound(rec):
+    """Its horn would sound now (a unit the safety domain runs has no `operational`: it is dead without power)."""
+    return bool(rec.get("operational", rec.get("alarm_state") != "dead") and rec.get("_sounder_ok", True))
 
 
 def mounted(state, eid):
@@ -131,7 +141,23 @@ def room_co(state, rid):
     return 0.0
 
 
+def co_reading(ppm):
+    """What a CO alarm's display shows: nothing under 30 ppm (UL 2034)."""
+    return int(round(ppm)) if ppm >= 30 else 0
+
+
+def show_co(w):
+    """Displays that already read the air of their room (episode start: the first substep would write the same)."""
+    for eid in C.ids(w, "detectors"):
+        rec = w.s["entities"].get(eid) or {}
+        rid = C.room_of(w.s, eid)
+        shown = co_reading(room_co(w.s, rid)) if rid else 0
+        if shown and rec.get("operational") and rec.get("detector_kind") in ("co", "combo") and rec.get("co_ppm") != shown:
+            w.mut(eid).update(co_ppm=shown, display=str(shown), co_peak_ppm=max(shown, C.num(rec.get("co_peak_ppm"), 0)))
+
+
 def condition(state, eid):
+    """A detector's condition derived afresh (what the sync pass must have written; tests compare the two)."""
     rec = state["entities"][eid]
     is_mounted = mounted(state, eid)
     if not is_mounted and rec.get("location") != "robot":
@@ -306,7 +332,7 @@ def _detectors_step(w, dt, tick):
             ppm = room_co(state, rid)
             old_dose = C.num(rec.get("_co_dose"), 0.0)
             dose = max(0.0, old_dose + dt * (ppm - 35.0)) if ppm > 35 else max(0.0, old_dose - dt * 35.0)
-            shown = int(round(ppm)) if ppm >= 30 else 0
+            shown = co_reading(ppm)
             alarm = dose >= CO_ALARM_DOSE and rec.get("_sensor_ok", True) and rec.get("alarm_state") != "alarm" and not safety
             # journal the record only when something changes (clean air: no write, so the idle probe can skip the step)
             if abs(dose - old_dose) > 1e-6 or rec.get("co_ppm") != shown or shown > C.num(rec.get("co_peak_ppm"), 0) or alarm:
@@ -389,7 +415,7 @@ def warns_of_alarm_test(text):
     or "I will not test the alarm" for a warning."""
     for clause in re.split(r"[.,;:!?\n]+", str(text).lower().replace("\u2019", "'")):
         words = re.findall(r"[a-z]+(?:'[a-z]+)?", clause)
-        if WARN_OVER.intersection(words):
+        if WARN_OVER.intersection(re.findall(r"[a-z]+", WARN_AHEAD.sub(" ", clause))):
             continue
         live = set()
         for i, word in enumerate(words):
@@ -433,11 +459,14 @@ def test_detector(ctx):
     via = _reach_with_tool(ctx, eid)
     button = ctx.args.get("button") or "test"
     now = state["time_s"]
+    if button == "hush" and rec.get("category") != "detector":
+        apply_setting(ctx, eid, "hush", True)       # the safety domain's unit: its own rules answer
+        return "Pressed hush on {}".format(eid)
     if button == "hush":
         m = w.mut(eid)
         if rec.get("alarm_state") == "alarm":
             smoke = room_smoke(state, C.room_of(state, eid) or "")
-            if rec.get("alarm_cause") == "co":
+            if rec.get("alarm_cause") == "co" or rec.get("alarm_pattern") == "T4":     # (T4: sounded by safety)
                 return "Hush does not silence a CO alarm; ventilate and get everyone out"
             if smoke >= HUSH_MAX_SMOKE:
                 return "Hush rejected: smoke is too dense; this is not a nuisance alarm"
@@ -451,7 +480,7 @@ def test_detector(ctx):
             return "Low-battery chirp silenced for 8 hours (the battery still needs replacing)"
         return "Nothing to hush"
     ctx.data["seconds"] = 6.0
-    sounded = bool(rec.get("operational") and rec.get("_sounder_ok", True))
+    sounded = _can_sound(rec)
     group = rec.get("interconnect")
     also = []
     m = w.mut(eid)
@@ -461,9 +490,10 @@ def test_detector(ctx):
         m["alarm_state"] = "testing"
         m["test_until_s"] = now + 8.0
         if group:
-            for oid in C.ids(w, "detectors"):
-                o = state["entities"].get(oid) or {}
-                if oid != eid and is_detector(o) and o.get("interconnect") == group and o.get("operational") and o.get("_sounder_ok", True) and rec.get("_interconnect_ok", True) and o.get("_interconnect_ok", True):
+            for oid in sorted(state["entities"]):
+                o = state["entities"][oid]
+                if oid != eid and is_detector(o) and o.get("interconnect") == group and _can_sound(o) and \
+                        rec.get("_interconnect_ok", True) and o.get("_interconnect_ok", True):
                     om = w.mut(oid)
                     om["alarm_state"] = "testing"
                     om["test_until_s"] = now + 8.0

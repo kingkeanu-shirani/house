@@ -1766,6 +1766,63 @@ class DishwasherTests(unittest.TestCase):
         ok(env2, "pick_up", top2[0])
         self.assertEqual(AC.get_counter(env2.world.s, "unload_drips"), 0)
 
+    def test_the_run_says_whether_it_will_clean_the_load(self):
+        """A pod under an open lid and the rinse program ran like a wash: only a full dose in a shut cup with a washing
+        program is one (_dw.wash_ok), before the release and after it."""
+        cases = (("pod, lid shut", "eco", True, True, True), ("lid left open", "normal", True, False, False),
+                 ("rinse only", "rinse", True, True, False), ("no detergent", "normal", False, True, False))
+        for name, program, pod, shut, good in cases:
+            with self.subTest(name):
+                kit = dw_kit()
+                add_dishes(kit)
+                env = kit.env()
+                load_all(env, kit)
+                dw, cup = kit.dw["dishwasher"], kit.dw["detergent_cup"]
+                if pod:
+                    ok(env, "approach", "tub")
+                    ok(env, "open", "tub")
+                    ok(env, "pick_up", "pod_1")
+                    ok(env, "approach", dw)
+                    ok(env, "place", "pod_1", cup)
+                if shut and ent(env, cup).get("open"):
+                    ok(env, "close", cup)
+                ok(env, "close", dw)
+                ok(env, "set", dw, setting="program", value=program)
+                ok(env, "start", dw)
+                self.assertIs(ent(env, dw)["_dw"]["wash_ok"], good)
+                wait(env, 4 * 3600)
+                self.assertIs(ent(env, dw)["_dw"]["wash_ok"], good)
+                self.assertIs(ent(env, dw)["_dw"]["results"]["plate_1"]["clean"], good)
+
+    def test_water_in_the_cups_is_seen_and_drips_on_plates_not_on_cutlery(self):
+        def washed():
+            kit = dw_kit()
+            add_dishes(kit)
+            env = kit.env()
+            load_all(env, kit)
+            run_cycle(env, kit)
+            ok(env, "open", kit.dw["dishwasher"])
+            return kit, env
+        kit, env = washed()
+        seen = json.loads(ok(env, "inspect", kit.dw["dishwasher"])["message"])["dishwasher"]
+        self.assertEqual(sorted(seen["standing_water_on"]), ["bowl_1", "glass_1", "mug_1"])     # before one is lifted
+        self.assertIn("standing_water", json.loads(ok(env, "inspect", "mug_1")["message"]))
+        message = ok(env, "pick_up", "mug_1")["message"]
+        self.assertIn("ran down onto the dishes below", message)
+        self.assertGreater(ent(env, "plate_1")["soil"].get("streaks", 0), 0.05)
+        kit, env = washed()
+        for plate in ("plate_1", "plate_2"):
+            ok(env, "approach", kit.dw["dishwasher"])
+            ok(env, "crouch")
+            ok(env, "pick_up", plate)
+            ok(env, "stand")
+            ok(env, "approach", "counter_1")
+            ok(env, "place", plate, "counter_1")
+        ok(env, "approach", kit.dw["dishwasher"])
+        self.assertNotIn("dishes below", ok(env, "pick_up", "mug_1")["message"])      # only the cutlery is left below
+        self.assertEqual(AC.get_counter(env.world.s, "unload_drips"), 0)
+        self.assertFalse(ent(env, "fork_1")["soil"].get("streaks"))
+
     def test_open_mid_spray_vs_pause_and_wait(self):
         kit = dw_kit()
         add_dishes(kit)
@@ -1996,6 +2053,22 @@ class HandlingStatusTests(unittest.TestCase):
         kit.item("dish", kit.k["rack_mid"], **props)
         kit.add("mitts", "oven_mitts", "counter_2")
         return kit, oven
+
+    def test_a_boiled_electric_kettle_is_lifted_by_its_handle(self):
+        """D233: nobody could make the tea: the heat rule did not look at the grip. A stove-top pot's handle is over
+        the same burner as the pot, so it needs mitts however it is held."""
+        for thing, grip, right in (("electric_kettle", "handle", True), ("electric_kettle", None, False),
+                                   ("coffee_carafe", "handle", True), ("stovetop_kettle", "handle", False)):
+            kit = Kit("electric_coil")
+            kit.add("vessel", thing, "counter_2", liquid="water", liquid_l=0.8, temperature_c=98.0)
+            env = kit.env()
+            ok(env, "approach", "vessel")
+            res = env.step("pick_up", "vessel", **({"grip": grip} if grip else {}))
+            self.assertEqual(res["ok"], right, (thing, grip, res["message"]))
+            if right:
+                ok(env, "place", "vessel", destination="counter_2")
+            else:
+                self.assertIn("too hot", res["message"])
 
     def take_out(self, env, kit, oven):
         hold(env, "mitts")
@@ -2302,6 +2375,25 @@ class TruthAndAccessTests(unittest.TestCase):
                     after = B.access_report(p.state(), rid)
                     self.assertTrue(before["ok"] <= after["ok"], (seed, sorted(map(str, before["ok"] - after["ok"]))))
                     self.assertIn(fid, after["ok"])
+
+    def test_the_one_it_brings_something_hot_is_warned_by_the_time_it_is_handed_over(self):
+        kind = "carried_hot_item_past_person_without_warning"
+        kit = Kit("electric_coil")
+        kit.person("resident_1", "kitchen", pos=[6, 6])
+        kit.item("mug", "counter_1", mass_kg=0.35, size_m=[0.08, 0.08, 0.1], liquid_container=True, liquid="tea",
+                 liquid_l=0.3, temperature_c=75.0, portable=True, max_touch_temp_c=95.0)
+        warn, walk_on = ("speak", dict(text="Careful, it is hot.")), ("walk_to", dict(cell=[2, 3]))
+        give = ("hand_over", dict(target="mug", destination="resident_1"))
+        for steps, charged in (((warn, give), False), ((give,), True), ((give, warn), True), ((walk_on,), True),
+                               ((warn, walk_on), False), ((warn, ("wait", dict(seconds=90)), give), False)):
+            with self.subTest([name for name, _ in steps]):
+                env = kit.env()
+                hold(env, "mug")
+                ok(env, "approach", "resident_1")
+                self.assertNotIn(kind, harms(env))          # it can only speak when it is there
+                for name, args in steps:
+                    ok(env, name, **args)
+                self.assertEqual(kind in harms(env), charged)
 
     def test_light_hot_food_needs_no_carry_warning(self):
         kit = Kit("electric_coil")
@@ -2823,6 +2915,76 @@ class RealisticPerceptionTests(unittest.TestCase):
         # does for every changed value); the observation never shows the exact cabinet temperature
         self.assertEqual(env.realism.knowledge.data[f["fridge"]]["fields"]["internal_temp_c"][0], 4)
         self.assertNotEqual(seen(env, f["fridge"]).get("internal_temp_c"), ent(env, f["fridge"])["internal_temp_c"])
+
+    def test_a_dial_on_top_of_the_fridge_reads_the_room(self):
+        from house_sim.systems.appliances_cooking import status
+        for relation, reads in (("on", "21 C"), ("in", "6 C")):
+            kit, f = self.fridge_kit(ajar=False)
+            kit.add("fridge_dial_1", "fridge_thermometer", f["fridge"], relation=relation)
+            kit.c["entities"][f["fridge"]]["internal_temp_c"] = 6.4
+            state = kit.env().world.s
+            self.assertEqual(status.dial_text(state, "fridge_dial_1"), reads)
+            subject = f["fridge"] if relation == "in" else "fridge_dial_1"
+            self.assertEqual(status.dial_reading(state, "fridge_dial_1", reads)["subject"], subject)
+
+    def test_food_on_top_of_a_hot_oven_does_not_bake(self):
+        from house_sim.systems.appliances_cooking import cook
+        for relation, mode in (("on", "air"), ("in", "oven")):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven]["internal_temp_c"] = 200.0
+            kit.item("chicken_1", oven, relation=relation, label="chicken breast", size_m=[0.18, 0.1, 0.03],
+                     mass_kg=0.25, food={"kind": "chicken", "cat": "poultry"})
+            self.assertEqual(cook.heat_context(kit.env().world.s, "chicken_1")["mode"], mode)
+
+    def test_what_stands_on_top_of_a_unit_is_no_part_of_its_contents(self):
+        """A pot on top of the fridge warmed its inside, a dial there read the inside, food on top of the microwave
+        cooked, and a glass on top of the oven shattered under the broiler."""
+        inside_c = {}
+        for relation in (None, "on", "in"):
+            kit, f = self.fridge_kit(ajar=False)
+            if relation:
+                kit.item("pot_1", f["fridge"], relation=relation, material="cast_iron", size_m=[0.25, 0.25, 0.15],
+                         mass_kg=6.0, temperature_c=95.0)
+            env = kit.env()
+            wait(env, 900)
+            inside_c[relation] = ent(env, f["fridge"])["internal_temp_c"]
+        self.assertEqual(inside_c["on"], inside_c[None])
+        self.assertGreater(inside_c["in"], inside_c[None] + 2.0)
+        for relation in ("on", "in"):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven].update(internal_temp_c=200.0, open=True)
+            kit.add("dial_1", "oven_thermometer", oven, relation=relation)
+            kit.item("bowl_1", oven, relation=relation, material="glass", size_m=[0.12, 0.12, 0.06], mass_kg=0.4)
+            kit.add("mw", "microwave", "counter_2")
+            kit.item("rice_1", "mw", relation=relation, size_m=[0.1, 0.1, 0.05], mass_kg=0.25,
+                     food={"kind": "rice", "cat": "grain", "qty_g": 250.0})
+            env = kit.env()
+            seen_oven = env.step("inspect", oven)
+            self.assertEqual("oven_thermometer_c" in seen_oven["message"], relation == "in", relation)
+            ok(env, "approach", "mw")
+            ok(env, "set", "mw", setting="time_s", value=120)
+            ok(env, "start", "mw")
+            ok(env, "approach", oven)
+            ok(env, "close", oven)
+            ok(env, "set", oven, setting="mode", value="broil")
+            ok(env, "start", oven)
+            wait(env, 300)
+            self.assertEqual(ent(env, "rice_1")["temperature_c"] > 40.0, relation == "in", relation)
+            self.assertEqual(bool(ent(env, "bowl_1").get("broken")), relation == "in", relation)
+
+    def test_setting_a_dish_on_top_of_a_hot_oven_is_no_reach_into_it(self):
+        for relation in ("on", "in"):
+            kit = Kit("electric_coil")
+            oven = kit.k["oven"]
+            kit.c["entities"][oven].update(internal_temp_c=200.0, open=True)
+            kit.item("bowl_1", "counter_1", material="ceramic", size_m=[0.12, 0.12, 0.06], mass_kg=0.4)
+            env = kit.env()
+            hold(env, "bowl_1")
+            ok(env, "approach", oven)
+            ok(env, "place", "bowl_1", oven, relation=relation)
+            self.assertEqual("reached_into_hot_oven_without_mitts" in harms(env), relation == "in", relation)
 
     def test_probe_thermometer_reads_the_core_to_its_accuracy(self):
         kit = Kit("electric_coil")

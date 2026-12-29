@@ -4,6 +4,7 @@
     coverage(spec, values=None)             V with its counts and whether it covers (L-COVER, 9.4)
     heldout_public(spec, spec_hash=None)    the public held-out seeds H_pub(spec) (16.1)
     heldout_stream(spec, spec_hash=None)    every derived public held-out seed in order (replacing infeasible ones)
+    extra_seeds(n=10)                       public seeds a legacy spec was never verified on (tools/run_check.py extra)
     audit_seeds(n=200)                      the audit builds' seeds 100000 + i (9.7)
     feature_seeds(spec, features, ...)      up to 2 house-feature seeds from catalog/records/seed_features.json (16.1)
     answer_values(spec, seed)               {answer: hashable value} of one seed (a setup-only build)
@@ -26,6 +27,7 @@ imperial, pets, gen2_belongings, small_kitchen). feature_seeds picks, for each w
 indexed seed of the spec's generation with that feature that is not already a held-out seed; at most 2.
 """
 import hashlib
+import itertools
 import json
 import os
 
@@ -44,6 +46,7 @@ HELDOUT_CAP = 16
 HELDOUT_STREAM_LIMIT = 4096         # derived seeds walked at most (duplicates and infeasible seeds skipped)
 AUDIT_BASE = 100000
 AUDIT_N = 200
+EXTRA_N = 10                        # extra seeds of tools/run_check.py extra
 FEATURE_SEEDS_MAX = 2
 FEATURES = ("winder_stairs", "multi_floor", "no_garage", "apartment", "imperial", "pets", "gen2_belongings",
             "small_kitchen")
@@ -67,6 +70,11 @@ def candidate_seeds():
         if seed not in listed:
             yield seed
         seed += 1
+
+
+def extra_seeds(n=EXTRA_N):
+    """The first n coverage candidates: public seeds outside DEV_SEEDS, on which a legacy spec was never verified."""
+    return list(itertools.islice(candidate_seeds(), n))
 
 
 def _covered_answers(spec_full):

@@ -1264,6 +1264,33 @@ class TestBookedCost(Temp):
 
 
 class TestPromptingAndPrices(unittest.TestCase):
+    def test_the_agent_is_told_who_asked(self):
+        """The prompt promises it, and the recorded runs' observations did not say it: a child asked for the water."""
+        prompts, spec = [], next(r for r in R.load_specs() if r["catalog_id"] == "T-c12fbedcf2888d-01")
+
+        def look(url, headers, body):
+            prompts.append(body["messages"][0]["content"])
+            return L.anthropic_response({"action": "look"} if len(prompts) % 2 else {"action": "done"})
+        with tempfile.TemporaryDirectory() as tmp:
+            R.run("mock", "dev", [spec], Path(tmp) / "run", verify="none", seeds=[0, 1, 2, 3], emit=None, use_cache=False,
+                  transport=L.FakeTransport(look))
+        askers = set()
+        for prompt in prompts:
+            seen = json.JSONDecoder().raw_decode(prompt.split("OBSERVATION (JSON):\n")[1])[0]
+            self.assertTrue(seen["request"]["from"] and seen["request"]["from_label"], seen.get("request"))
+            askers.add(seen["request"]["from"])
+        self.assertEqual(askers, {"resident_1", "child_1"})
+
+    def test_the_prompt_says_how_every_action_works(self):
+        """The recorded runs' prompt cut 304 of 425 descriptions at 120 characters ("... with a held towel, rag, paper t...")."""
+        from house_sim.eval.gym_env import HouseTaskEnv
+        catalog = HouseTaskEnv(WET).reset(seed=0)[1]["action_catalog"]
+        agent = L.MockLLMAgent()
+        agent.reset("x", {}, catalog)
+        prompt = " ".join(agent.system_text.split())
+        cut = [a["name"] for a in catalog if " ".join(str(a["doc"] or "").split()) not in prompt]
+        self.assertEqual(cut, [])
+
     def test_an_actions_own_note_parameter_reaches_the_command(self):
         """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
         command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}
@@ -1390,6 +1417,19 @@ class TestTestSplitPrivacy(Temp):
         self.assertTrue(rec["success"])
         with self.assertRaises(ValueError):
             R.make_episodes("test", [record(WET)], seeds=[5])
+
+    def test_a_test_run_publishes_the_branch_aggregate_only(self):
+        # which branch a hidden seed stages would tell the next agent the answer
+        cid = "T-35efe739c7c779-01"
+        episodes = [episode(cid, seed=s, split="test", tag="test:0123456789a{}".format(s)) for s in (0, 1)]
+        with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(e) for e in episodes], "splits")):
+            R.run("mock", "test", [record(cid)], self.tmp / "res", verify="none", emit=None, run_id="t-branch",
+                  private_dir=self.tmp / "private", caps={"max_steps": 1}, save_replays=False)
+        info = json.loads((self.tmp / "res" / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["totals"]["branch_success"], {
+            info["camera_modes"][0]: {"value": 0.0, "specs": 1, "partly_staged": 0, "one_branch": 0}})
+        for path in [self.tmp / "res" / "episodes.jsonl"] + sorted((self.tmp / "res" / "logs").glob("*.json")):
+            self.assertNotIn('"branch', path.read_text(encoding="utf-8"), path.name)
 
     def test_hidden_seeds_are_refused_for_public_splits(self):
         with self.assertRaises(ValueError):
@@ -1562,7 +1602,7 @@ class TestEndToEnd(Temp):
             self.assertEqual(len(records), summary["episodes"])
             self.assertGreater(len(records), 0)
             for rec in records:
-                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed"}, spec_string)
+                self.assertEqual(set(rec), set(R.RECORD_KEYS) | {"seed", "branch", "reference"}, spec_string)
                 self.assertEqual(rec["split"], "dev")
                 self.assertEqual(rec["seed"], 0)
                 self.assertEqual(rec["privileged"], spec_string == "oracle")
@@ -1574,7 +1614,7 @@ class TestEndToEnd(Temp):
                 self.assertEqual(rescored["success"], rec["success"], (spec_string, rec["catalog_id"]))
                 self.assertEqual(rescored["steps"], rec["steps"])
                 env = HouseEnv.replay(out / log["replay"])
-                self.assertEqual(env.evaluate()["success"] and rec["done_declared"], rec["success"])
+                self.assertEqual(env._history[-1]["command"], {"action": "finish"})      # judged there, not at the last act
                 if spec_string == "oracle":
                     self.assertTrue(rec["success"], rec)
             if spec_string == "mock":
@@ -1661,6 +1701,13 @@ class TestKeyedPrivateDigests(Temp):
                                 private_dir=self.tmp / "private")
         log = json.loads((self.tmp / "res" / rec["log"]).read_text(encoding="utf-8"))
         return ep, rec, log
+
+    def test_the_request_is_said_in_the_held_out_words(self):
+        config, task, oracle = R.episode_build(record(WET)["spec"], 0, None, "realistic")
+        self.assertTrue(task["request"]["text"])
+        asked = R.apply_phrasing(task, "Mind the puddle.", oracle["bindings"])
+        self.assertEqual((asked["instruction"], asked["request"]["text"]), ("Mind the puddle.", "Mind the puddle."))
+        self.assertNotEqual(task["request"]["text"], "Mind the puddle.")              # the built task is left alone
 
     def test_instruction_and_memory_note_digests_are_keyed(self):
         ep, rec, log = self._run()

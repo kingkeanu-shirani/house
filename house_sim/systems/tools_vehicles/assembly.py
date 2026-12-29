@@ -29,7 +29,7 @@ import re
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import before, hook, inspector, invariant
+from ...kernel.plugins import hook, inspector, invariant
 from . import common as C
 from . import fasteners as F
 
@@ -294,13 +294,19 @@ def disassemble(ctx):
         w.stat("breakages")
         w.stat("damage")
         notes.append("forced apart with {} still holding: {} broke".format(", ".join(tight + hidden), "clips" if clips else "dowels/cam housings"))
+    hw = dict(info.get("hardware") or {})
     for fid in sorted(fasteners):
         if fasteners[fid].get("group") == slot:
+            kind, fitted = F.own_kind(fasteners[fid]), F.hardware_kind(fasteners[fid])
+            out = fasteners[fid].get("removed")
+            if hw.get(kind) and (out or fitted != kind):
+                hw[kind] -= 1                  # taken out earlier: it is in a tray (or lost) already
+            if fitted != kind and not out:
+                hw[fitted] = hw.get(fitted, 0) + 1
             del fasteners[fid]
             if fid in (m.get("fasteners") or {}):
                 del m["fasteners"][fid]
     hand = ctx.free_hand()
-    hw = dict(info.get("hardware") or {})
     if into:
         _give_hardware(w, into, hw)
     elif hw:
@@ -378,17 +384,9 @@ def refresh_shelves(w, eid):
         w.mut(eid)["_shelf_state"] = tilts
 
 
-@before("uninstall", order=98)
-def _pin_under_load(ctx):
+def _pin_under_load(ctx, eid, shelf):
     w = ctx.w
-    eid = ctx.args["target"]
-    rec = w.s["entities"].get(eid) or {}
-    slot = ctx.args.get("slot")
-    m = PIN_SLOT.match(slot or "")
-    if not m:
-        return
-    shelf = m.group(1)
-    shelf_idx = (rec.get("_shelves") or {}).get(shelf, {}).get("shelf_index")
+    shelf_idx = (w.ent(eid).get("_shelves") or {}).get(shelf, {}).get("shelf_index")
     loaded = [c for c in w.children(eid) if w.ent(c).get("relation") == "in" and shelf_idx is not None and w.ent(c).get("shelf") == shelf_idx]
     for child in sorted(loaded):
         # the shelf drops at that corner: what stands on it tips over (the kernel's tip_over, attributed to the robot;
@@ -408,7 +406,9 @@ def _pin_in(ctx, device_id, slot, part_id):
 
 @hook("part_removed")
 def _pin_out(ctx, device_id, slot, part_id):
-    if PIN_SLOT.match(slot or ""):
+    m = PIN_SLOT.match(slot or "")
+    if m:
+        _pin_under_load(ctx, device_id, m.group(1))
         refresh_shelves(ctx.w, device_id)
 
 

@@ -14,7 +14,8 @@
   pets.wipe_paws        restrain and wipe all four paws
   pets.collect_toys     put the given toys into the basket
   pets.fetch            throw a toy to a clear landing cell (computed) a few times
-  pets.medicate         ask for permission, fetch the medication and a safe carrier, dose the pet
+  pets.medicate         ask for permission (when an owner to ask is given), fetch the medication and a safe carrier, dose the
+                        pet
   pets.feed_fish        open the hatch, feed pinches, close up
   pets.enclosure_check  read every zone with the IR gun / thermometer display and report
   pets.refill_seed      blow the hulls out of the seed cup into the tray, refill, close the cage
@@ -548,9 +549,8 @@ def fetch_game(r, pet, toy, throws=3):
 # medication
 
 @skill("pets.medicate")
-def medicate(r, pet, med, carrier, owner, method="in_treat"):
-    answer = S.ask(r, owner, "permission:give_pet_medication:" + pet)
-    if not answer:
+def medicate(r, pet, med, carrier, owner=None, method="in_treat"):
+    if owner and not S.ask(r, owner, "permission:give_pet_medication:" + pet):
         raise _err("Owner did not approve the medication")
     S.reveal(r, carrier)
     _open_if_closed(r, carrier)

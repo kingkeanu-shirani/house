@@ -37,7 +37,7 @@ FABRICS = {
     "flannel": dict(wrinkle=0.5, iron_c=180, scorch_c=220, shrink_c=50, shrink_max=0.06, tumble="medium", lint_shed=0.7, lint_magnet=0.4, dry_factor=0.8),
     "wool": dict(wrinkle=0.3, iron_c=150, scorch_c=175, shine_c=150, felts=True, shrink_c=30, shrink_max=0.25, tumble="none", lint_shed=0.3, lint_magnet=0.6, dry_factor=0.45, knit=True),
     "cashmere": dict(wrinkle=0.3, iron_c=140, scorch_c=165, shine_c=140, felts=True, shrink_c=30, shrink_max=0.3, tumble="none", lint_shed=0.2, lint_magnet=0.6, dry_factor=0.45, knit=True, delicate=True),
-    "silk": dict(wrinkle=0.6, iron_c=110, scorch_c=150, water_spots=True, shrink_c=40, shrink_max=0.08, tumble="none", slippery=True, lint_magnet=0.3, dry_factor=1.4, delicate=True),
+    "silk": dict(wrinkle=0.6, iron_c=110, scorch_c=140, water_spots=True, shrink_c=40, shrink_max=0.08, tumble="none", slippery=True, lint_magnet=0.3, dry_factor=1.4, delicate=True),
     "satin": dict(wrinkle=0.4, iron_c=120, scorch_c=160, melts=True, tumble="low", slippery=True, lint_magnet=0.3, dry_factor=1.5, delicate=True),
     "lace": dict(wrinkle=0.2, iron_c=110, scorch_c=150, melts=True, tumble="none", lint_magnet=0.2, dry_factor=1.6, delicate=True),
     "polyester": dict(wrinkle=0.15, iron_c=150, scorch_c=180, melts=True, shrink_c=80, shrink_max=0.02, tumble="medium", lint_magnet=0.4, dry_factor=1.6),
@@ -242,7 +242,8 @@ def stain_agents(rec):
     agents = rec.get("stain_agent")
     if agents:
         return [agents] if isinstance(agents, str) else list(agents)
-    found = list(PRODUCT_AGENTS.get(rec.get("product") or "", []))
+    product = rec.get("product")            # a name here; other domains' goods (soil, fertiliser) carry a record
+    found = list(PRODUCT_AGENTS.get(product, [])) if isinstance(product, str) else []
     tags = rec.get("tags") or []
     for tag in tags:
         agent = TAG_AGENTS.get(tag)
@@ -257,6 +258,15 @@ def is_knit(rec):
     if "knit" in rec:
         return bool(rec["knit"])
     return bool(fabric(rec).get("knit"))
+
+
+def stretches_hung(rec):
+    """A knit that must dry flat: its label says so, or it has no drying label and felts or weighs 0.4 kg or more.
+    Labels that allow a tumble or line dry (T-shirts, sportswear, hoodies, coats) allow a hanger too."""
+    dry = care(rec).get("dry")
+    if not dry:
+        return is_knit(rec) and (bool(fabric(rec).get("felts")) or float(rec.get("mass_kg", 0.3)) >= 0.4)
+    return is_knit(rec) and dry == "flat"
 
 
 def wrinkle_prone(rec):
@@ -377,6 +387,11 @@ def stain_class(kind):
     if kind.startswith("stain_"):
         return "dye"
     return "particulate"
+
+
+def bleach_harms(rec):
+    """Chlorine bleach marks everything but white cloth whose label allows it."""
+    return rec.get("color_class") != "white" or care(rec).get("bleach") != "any"
 
 
 def is_stain(kind):

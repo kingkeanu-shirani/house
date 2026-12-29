@@ -304,7 +304,8 @@ class UnfamiliarTwinWordingTests(unittest.TestCase):
         if not known_types(*self.TWINS):
             self.skipTest("needs the domains' twin types")
         for t in self.TWINS:
-            env = self.twin(t)
+            env = self.twin(t, extra={"sheet_1": {"type": "label_sheet", "location": "table_1", "relation": "on"}})
+            env.step("pick_up", h(env, "sheet_1"))              # a label needs a label
             result = env.step("apply_label", h(env, "thing_1"), text="the padlock and a pencil")
             self.assertIn("the padlock and a pencil", result["message"], t)
 
@@ -543,7 +544,7 @@ class ReportSupportTests(unittest.TestCase):
     def test_a_report_of_what_an_inspection_showed_is_founded(self):
         env, idx = synthetic({"fridge_1": box()})
         shown = json.dumps({"object": "fridge_1", "label": "box", "mass_kg": 1.0, "door": "left ajar, seal torn"})
-        perceive._index_message(idx, shown, 20.0, 2, env, "read")           # only an inspect's answer is a percept
+        perceive._index_message(idx, shown, 20.0, 2, env, "ask")            # a person's answer is told, not perceived
         self.assertEqual(idx.entries("fridge_1", "door"), [])
         perceive._index_message(idx, shown, 20.0, 2, env, "inspect")
         self.assertEqual([(o.level, o.shown) for o in idx.entries("fridge_1", "door")],
@@ -710,6 +711,15 @@ class ActGateTests(unittest.TestCase):
         env = self.play(["b_1"])
         gaps = perceive.act_gaps(env, {}, answers)
         self.assertEqual(sorted(g["kind"] for g in gaps), ["acted_unperceived", "acted_unresolved"])
+
+    def test_a_thing_taken_in_hand_to_be_read_is_judged_by_where_it_goes(self):
+        for order, expected in ((("read", "place"), []),
+                                (("place", "read"), [("acted_unperceived", "b_2"), ("acted_unresolved", "b_2")])):
+            env = self.play([])                     # (it holds b_2 and has read neither)
+            for verb in order:
+                where = {"destination": h(env, "table_1")} if verb == "place" else {}
+                self.assertTrue(env.step(verb, h(env, "b_2"), **where)["ok"], verb)
+            self.assertEqual(self.kinds(env), expected, order)
 
     def test_perception_and_navigation_are_not_decisive(self):
         env = self.scene()
@@ -1097,7 +1107,9 @@ class BranchAgentRuleTests(unittest.TestCase):
         # in the diff set; neither acts on the house, and the place after them still decides
         diff = [{"action": "look", "args": {"pan": 51, "tilt": -10}}, {"action": "approach", "args": {"target": "shelf"}},
                 {"action": "place", "args": {"target": "book", "destination": "shelf"}}]
-        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf")]
+        diff.append({"action": "ask", "args": {"target": "ann", "topic": "shelf"}})
+        acts = [_branch_act(3, "look", pan=51, tilt=-10), _branch_act(4, "approach", target="shelf"),
+                _branch_act(4, "ask", target="ann", topic="shelf")]
         for agent in (True, False):
             self.assertEqual(self.gaps(acts, diff=diff, agent=agent), [])
             place = _branch_act(5, "place", {"book": "shelf"}, target="book", destination="shelf")
@@ -1277,6 +1289,29 @@ class AuditorTests(unittest.TestCase):
         leaks = []
         pa.check_hidden_records({"label": "house plant", "notes": "settle the dog"}, leaks, "step 2")
         self.assertEqual(leaks, [])
+
+    def test_an_exact_inspect_tier_value_is_a_leak_whatever_its_type(self):
+        """Only floats and strings were reported: an exact count or structure below its tier went unnoticed."""
+        pa = _auditor()
+        values = {"note_mm": 37.5, "note_word": "tulip", "note_turns": 37, "note_nums": [3, 1, 4], "note_map": {"a": 7}}
+        env = env_of({"b_1": bottle("BLEACH", looks_like=None, note_flag=True, note_zero=0, **values)})
+        handle = h(env, "b_1")
+        obs = env.observe()
+
+        def tier_leaks(**shown):
+            seen, leaks = copy.deepcopy(obs), []
+            seen["visible_entities"][handle].update(shown)
+            pa.check_obs(env, seen, leaks, "step 1")
+            return [detail for kind, _owner, detail in leaks if kind == "tier"]
+        self.assertEqual(tier_leaks(), [])
+        for field, value in values.items():
+            self.assertEqual(len(tier_leaks(**{field: value})), 1, field)
+        self.assertEqual(tier_leaks(note_turns="many", note_flag=True, note_zero=0), [])   # rounded, or a likely guess
+        env.step("approach", handle)
+        env.step("inspect", handle)
+        obs = env.observe()
+        self.assertEqual(obs["visible_entities"][handle]["note_turns"], 37)
+        self.assertEqual(tier_leaks(), [])                      # known by inspection: shown rightly
 
     def test_a_finished_run_is_audited_after_the_fact(self):
         pa = _auditor()

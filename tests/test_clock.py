@@ -185,6 +185,26 @@ class ParseWhenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             clock.parse_when(s, "whenever")
 
+    def test_the_hour_that_falls_back_comes_twice(self):
+        # US 2026-11-01: 02:00 daylight time falls back to 01:00; standard 00:15 is wall 01:15, standard 01:15 too
+        first, second = (state("us", start="2026-11-01T0{}:15:00".format(h)) for h in (0, 1))
+        self.assertEqual([clock.wall(s).strftime("%H:%M") for s in (first, second)], ["01:15", "01:15"])
+        self.assertEqual(clock.parse_when(first, "01:30"), 900.0)
+        self.assertEqual(clock.parse_when(second, "01:30"), 900.0)
+        self.assertEqual(clock.parse_when(first, "01:10"), 3300.0)               # past in the first pass only
+        self.assertEqual(clock.parse_when(second, "01:10"), 86400.0 - 300)
+        for text in ("00:30", "01:30", "02:30", "12:00", "23:45"):
+            for start in ("2026-11-01T01:15:00", "2026-03-08T01:30:00", "2026-03-07T12:00:00", "2026-07-01T09:00:00"):
+                s = state("us", start=start)
+                t = clock.parse_when(s, text)
+                self.assertGreaterEqual(t, 0.0, (start, text))
+                self.assertEqual(clock.wall(dict(s, time_s=t)).strftime("%H:%M"), text, start)
+
+    def test_a_time_with_an_offset_is_no_household_time(self):
+        for start in ("2026-10-09T07:00:00", "2026-01-09T07:00:00"):
+            with self.assertRaises(ValueError):
+                clock.parse_when(state("us", start=start), "2026-10-12T08:15+02:00")
+
     def test_model_1_has_no_dst(self):
         s = state("us", start="2026-10-09T07:00:00", model=None)
         self.assertEqual(clock.parse_when(s, "08:00"), 3600.0)
@@ -193,6 +213,7 @@ class ParseWhenTests(unittest.TestCase):
         s = state("us", start="2026-10-09T23:30:00")             # 23:30 standard = 00:30 wall on the 10th
         self.assertEqual(clock.today(s).isoformat(), "2026-10-10")
         self.assertEqual(clock.tomorrow(s).isoformat(), "2026-10-11")
+        self.assertEqual((clock.days_until(s, "2026-10-10"), clock.days_until(s, "2026-10-12")), (0, 2))
         self.assertEqual(clock.weekday(s), "Saturday")
         self.assertTrue(clock.is_weekend(s))
         self.assertFalse(clock.is_weekend(s, "2026-10-12"))

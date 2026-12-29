@@ -358,9 +358,8 @@ class ScriptedOracle(Agent):
         from ..tasks.runner import PlanError, build, run_plan
         seed = episode["seed"]
         config, task, oracle = build(spec, seed, camera=camera, perception=perception)   # the episode's own build
-        if episode.get("phrasing"):
-            from ..tasks.spec import substitute
-            task["instruction"] = substitute(episode["phrasing"], oracle["bindings"])
+        from .run import apply_phrasing
+        task = apply_phrasing(task, episode.get("phrasing"), oracle["bindings"])
         from ..kernel.realism import NONCE_KEY
         if episode.get(NONCE_KEY):
             task[NONCE_KEY] = episode[NONCE_KEY]    # the harness episode's nonce: the shadow's handles are its handles

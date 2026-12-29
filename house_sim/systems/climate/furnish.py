@@ -720,7 +720,7 @@ def _mini_splits(config, p, rng, conditioned, units, t_out, mode=None):
         uid = wall_mount(p, rid, rng, "mini_split", 2.1,
                          settings={"mode": m_, "setpoint": round(C.from_c(sp, units)) if units == "F" else sp, "fan": "auto", "units": units},
                          setting_options={"mode": ["off", "cool", "heat", "dry", "fan_only", "auto"],
-                                          "setpoint": {"min": 61, "max": 86, "step": 1} if units == "F" else {"min": 16, "max": 30, "step": 0.5},
+                                          "setpoint": dict(hvac.MINI_SPLIT_RANGE[units]),
                                           "fan": ["auto", "low", "medium", "high"], "units": ["C", "F"]},
                          label="{} air conditioner".format(rooms[rid]["label"].lower()))
         config["entities"][uid]["remote"] = remote_in_holder(p, rid, label="AC remote", remote_kind="ir", controls_device=uid,

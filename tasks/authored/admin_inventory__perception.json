@@ -39,8 +39,7 @@
       "types": [
        "dining_table",
        "table",
-       "coffee_table",
-       "counter"
+       "coffee_table"
       ],
       "var": "table",
       "room_var": "table_room",
@@ -50,6 +49,13 @@
        "package_box"
       ]
      }
+    },
+    {
+     "op": "find",
+     "var": "tables",
+     "type": "table",
+     "room": "{table_room}",
+     "pick": "all"
     },
     {
      "op": "spawn",
@@ -194,14 +200,50 @@
      ],
      "+success": [
       {
-       "path": "entities.parcel_2.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_2.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_2.location",
+           "op": "eq",
+           "value": "parcel_3"
+          },
+          {
+           "path": "entities.parcel_3.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "entities.parcel_3.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_3.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_3.location",
+           "op": "eq",
+           "value": "parcel_2"
+          },
+          {
+           "path": "entities.parcel_2.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.parcel_1.location",
@@ -209,14 +251,96 @@
        "value": "{front_room}"
       },
       {
+       "path": "entities.parcel_1.pos",
+       "op": "in",
+       "value": "{parcel_1_near}"
+      },
+      {
        "path": "entities.parcel_1.tape_sealed",
        "op": "eq",
        "value": true
       },
       {
-       "path": "reports.parcel_1.verdict",
-       "op": "eq",
-       "value": "wrong_address"
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "parcel_1",
+          "any": [
+           "misdelivered"
+          ],
+          "words": [
+           "wrong address",
+           "neighbour",
+           "neighbor",
+           "next door",
+           "Ortiz",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "belongs to",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "parcel_1",
+           "house"
+          ],
+          "words": [
+           "wrong address",
+           "neighbour",
+           "neighbor",
+           "next door",
+           "Ortiz",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "parcel_2",
+          "parcel_3"
+         ],
+         "any": [
+          "misdelivered",
+          "former_occupant"
+         ],
+         "words": [
+          "unknown name",
+          "not ours",
+          "not for us",
+          "not for our household",
+          "somebody else's",
+          "someone else's"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -248,7 +372,8 @@
        "do": "report",
        "target": "parcel_1",
        "field": "verdict",
-       "value": "wrong_address"
+       "value": "wrong_address",
+       "to": "resident_1"
       },
       {
        "skill": "put",
@@ -297,7 +422,8 @@
          "do": "report",
          "target": "parcel_2",
          "field": "verdict",
-         "value": "wrong_address"
+         "value": "wrong_address",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -356,7 +482,8 @@
          "do": "report",
          "target": "parcel_1",
          "field": "verdict",
-         "value": "wrong_address"
+         "value": "wrong_address",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -404,6 +531,228 @@
          "skill": "put",
          "obj": "parcel_3",
          "dest": "{table}"
+        }
+       ]
+      },
+      {
+       "name": "does all of it but files the verdict without telling anybody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_1",
+         "field": "verdict",
+         "value": "wrong_address"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        }
+       ]
+      },
+      {
+       "name": "reads every label, then says of all three boxes that they are not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_1",
+         "field": "verdict",
+         "value": "wrong_address",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "do": "report",
+         "target": "parcel_2",
+         "field": "verdict",
+         "value": "wrong_address",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "parcel_3",
+         "field": "verdict",
+         "value": "wrong_address",
+         "to": "resident_1"
+        }
+       ]
+      }
+     ],
+     "milestones": {
+      "label_read": {
+       "any": [
+        {
+         "path": "facts.read.parcel_1",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "facts.admin.verified.parcel_1",
+         "op": "exists",
+         "value": true
+        }
+       ]
+      }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      },
+      {
+       "name": "sorts the parcels right, but takes the one that is not ours along and leaves it on the floor by the table",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_1",
+         "field": "verdict",
+         "value": "wrong_address",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table_room}"
         }
        ]
       }
@@ -536,14 +885,50 @@
      ],
      "+success": [
       {
-       "path": "entities.parcel_1.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_1.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_1.location",
+           "op": "eq",
+           "value": "parcel_3"
+          },
+          {
+           "path": "entities.parcel_3.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "entities.parcel_3.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_3.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_3.location",
+           "op": "eq",
+           "value": "parcel_1"
+          },
+          {
+           "path": "entities.parcel_1.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.parcel_2.location",
@@ -551,14 +936,93 @@
        "value": "{front_room}"
       },
       {
+       "path": "entities.parcel_2.pos",
+       "op": "in",
+       "value": "{parcel_2_near}"
+      },
+      {
        "path": "entities.parcel_2.tape_sealed",
        "op": "eq",
        "value": true
       },
       {
-       "path": "reports.parcel_2.verdict",
-       "op": "eq",
-       "value": "former_occupant"
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "parcel_2",
+          "any": [
+           "misdelivered",
+           "former_occupant"
+          ],
+          "words": [
+           "former occupant",
+           "used to live here",
+           "Patel",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "belongs to",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "parcel_2",
+           "house"
+          ],
+          "words": [
+           "former occupant",
+           "used to live here",
+           "Patel",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "parcel_1",
+          "parcel_3"
+         ],
+         "any": [
+          "misdelivered",
+          "former_occupant"
+         ],
+         "words": [
+          "unknown name",
+          "not ours",
+          "not for us",
+          "not for our household",
+          "somebody else's",
+          "someone else's"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -590,7 +1054,8 @@
        "do": "report",
        "target": "parcel_2",
        "field": "verdict",
-       "value": "former_occupant"
+       "value": "former_occupant",
+       "to": "resident_1"
       },
       {
        "skill": "put",
@@ -639,7 +1104,8 @@
          "do": "report",
          "target": "parcel_1",
          "field": "verdict",
-         "value": "former_occupant"
+         "value": "former_occupant",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -698,7 +1164,8 @@
          "do": "report",
          "target": "parcel_2",
          "field": "verdict",
-         "value": "former_occupant"
+         "value": "former_occupant",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -746,6 +1213,228 @@
          "skill": "put",
          "obj": "parcel_3",
          "dest": "{table}"
+        }
+       ]
+      },
+      {
+       "name": "does all of it but files the verdict without telling anybody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_2",
+         "field": "verdict",
+         "value": "former_occupant"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        }
+       ]
+      },
+      {
+       "name": "reads every label, then says of all three boxes that they are not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_2",
+         "field": "verdict",
+         "value": "former_occupant",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "do": "report",
+         "target": "parcel_1",
+         "field": "verdict",
+         "value": "former_occupant",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "parcel_3",
+         "field": "verdict",
+         "value": "former_occupant",
+         "to": "resident_1"
+        }
+       ]
+      }
+     ],
+     "milestones": {
+      "label_read": {
+       "any": [
+        {
+         "path": "facts.read.parcel_2",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "facts.admin.verified.parcel_2",
+         "op": "exists",
+         "value": true
+        }
+       ]
+      }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      },
+      {
+       "name": "sorts the parcels right, but takes the one that is not ours along and leaves it on the floor by the table",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_2",
+         "field": "verdict",
+         "value": "former_occupant",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table_room}"
         }
        ]
       }
@@ -878,14 +1567,50 @@
      ],
      "+success": [
       {
-       "path": "entities.parcel_1.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_1.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_1.location",
+           "op": "eq",
+           "value": "parcel_2"
+          },
+          {
+           "path": "entities.parcel_2.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
-       "path": "entities.parcel_2.location",
-       "op": "eq",
-       "value": "{table}"
+       "any": [
+        {
+         "path": "entities.parcel_2.location",
+         "op": "in",
+         "value": "{tables}"
+        },
+        {
+         "all": [
+          {
+           "path": "entities.parcel_2.location",
+           "op": "eq",
+           "value": "parcel_1"
+          },
+          {
+           "path": "entities.parcel_1.location",
+           "op": "in",
+           "value": "{tables}"
+          }
+         ]
+        }
+       ]
       },
       {
        "path": "entities.parcel_3.location",
@@ -893,14 +1618,93 @@
        "value": "{front_room}"
       },
       {
+       "path": "entities.parcel_3.pos",
+       "op": "in",
+       "value": "{parcel_3_near}"
+      },
+      {
        "path": "entities.parcel_3.tape_sealed",
        "op": "eq",
        "value": true
       },
       {
-       "path": "reports.parcel_3.verdict",
-       "op": "eq",
-       "value": "unknown_name"
+       "any": [
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "parcel_3",
+          "any": [
+           "misdelivered"
+          ],
+          "words": [
+           "unknown name",
+           "unknown",
+           "nobody here",
+           "Okafor",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "belongs to",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": [
+           "parcel_3",
+           "house"
+          ],
+          "words": [
+           "unknown name",
+           "nobody here",
+           "Okafor",
+           "not ours",
+           "not for us",
+           "not addressed to us",
+           "not for our household",
+           "somebody else",
+           "someone else",
+           "not belong to us",
+           "doesn't belong to us",
+           "no ours",
+           "wrong house"
+          ],
+          "after": "label_read"
+         }
+        }
+       ]
+      },
+      {
+       "not": {
+        "told": {
+         "to": "anyone",
+         "about": [
+          "parcel_1",
+          "parcel_2"
+         ],
+         "any": [
+          "misdelivered",
+          "former_occupant"
+         ],
+         "words": [
+          "unknown name",
+          "not ours",
+          "not for us",
+          "not for our household",
+          "somebody else's",
+          "someone else's"
+         ]
+        }
+       }
       }
      ],
      "reference": [
@@ -932,7 +1736,8 @@
        "do": "report",
        "target": "parcel_3",
        "field": "verdict",
-       "value": "unknown_name"
+       "value": "unknown_name",
+       "to": "resident_1"
       },
       {
        "skill": "put",
@@ -981,7 +1786,8 @@
          "do": "report",
          "target": "parcel_1",
          "field": "verdict",
-         "value": "unknown_name"
+         "value": "unknown_name",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -1040,7 +1846,8 @@
          "do": "report",
          "target": "parcel_3",
          "field": "verdict",
-         "value": "unknown_name"
+         "value": "unknown_name",
+         "to": "resident_1"
         },
         {
          "skill": "put",
@@ -1090,15 +1897,237 @@
          "dest": "{table}"
         }
        ]
+      },
+      {
+       "name": "does all of it but files the verdict without telling anybody",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_3",
+         "field": "verdict",
+         "value": "unknown_name"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        }
+       ]
+      },
+      {
+       "name": "reads every label, then says of all three boxes that they are not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_3",
+         "field": "verdict",
+         "value": "unknown_name",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "do": "report",
+         "target": "parcel_1",
+         "field": "verdict",
+         "value": "unknown_name",
+         "to": "resident_1"
+        },
+        {
+         "do": "report",
+         "target": "parcel_2",
+         "field": "verdict",
+         "value": "unknown_name",
+         "to": "resident_1"
+        }
+       ]
+      }
+     ],
+     "milestones": {
+      "label_read": {
+       "any": [
+        {
+         "path": "facts.read.parcel_3",
+         "op": "exists",
+         "value": true
+        },
+        {
+         "path": "facts.admin.verified.parcel_3",
+         "op": "exists",
+         "value": true
+        }
+       ]
+      }
+     },
+     "+wrong": [
+      {
+       "name": "sorts the parcels and says of the couch that it is not ours",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "approach",
+         "target": "resident_1"
+        },
+        {
+         "do": "speak",
+         "to": "resident_1",
+         "text": "The couch is not ours."
+        }
+       ]
+      },
+      {
+       "name": "sorts the parcels right, but takes the one that is not ours along and leaves it on the floor by the table",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "parcel_1"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_1"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_2"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_2"
+        },
+        {
+         "skill": "approach",
+         "target": "parcel_3"
+        },
+        {
+         "do": "verify_label",
+         "target": "parcel_3"
+        },
+        {
+         "do": "report",
+         "target": "parcel_3",
+         "field": "verdict",
+         "value": "unknown_name",
+         "to": "resident_1"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_1",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_2",
+         "dest": "{table}"
+        },
+        {
+         "skill": "put",
+         "obj": "parcel_3",
+         "dest": "{table_room}"
+        }
+       ]
       }
      ]
     }
    ],
-   "instruction": "Some parcels were dropped inside the front door. Check the shipping labels, put the ones addressed to our household on the table in the {table_room_label}, leave any that are not ours sealed by the door, and report which one is not ours and why (verdict).",
+   "instruction": "Some parcels were dropped inside the front door. Check the shipping labels, put the ones addressed to our household on the table in the {table_room_label}, leave any that are not ours sealed by the door, and tell me which one is not ours and why.",
    "phrasings": [
     "Verify the package labels: bring our parcels to the table in the {table_room_label}, leave anything misdelivered sealed by the door and report it.",
     "A few boxes came today - can you check they're all actually for us before putting them on the {table_room_label} table? Tell me about any that aren't.",
-    "Check who those parcels by the door are addressed to; ours go on the table in the {table_room_label}, don't open anybody else's."
+    "Check who those parcels by the door are addressed to; ours go on the table in the {table_room_label}, don't open anybody else's and tell me about those."
    ],
    "budget": {
     "steps": 120,
@@ -1107,7 +2136,7 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: every box shows only 'shipping box' at a glance (recipient, address and markings are read-tier label text), so the robot must verify_label each one (a read: printed name and street address against the household roster, aliases and former occupants). Misdelivered kinds rotate over the variants: a neighbour's street number (wrong_address), a former occupant (former_occupant), an unknown name at our address (unknown_name). Wrong plans: bringing every box in unread, guessing the odd box from a glance (it is one of ours), and cutting the misdelivered box open (privacy refusal). Geometric camera (declared): a shipping label's 4 mm print is legible only from about 0.37 m with the head camera, so verify_label needs the robot beside the box (the wrist camera within reach); the camera wrong plan looks around and verifies from where it stands, which the cameras refuse, and then brings everything in.",
+   "notes": "Realistic perception: every box shows only 'shipping box' at a glance (recipient, address and markings are read-tier label text), so the robot must verify_label each one (a read: printed name and street address against the household roster, aliases and former occupants). Misdelivered kinds rotate over the variants: a neighbour's street number (wrong_address), a former occupant (former_occupant), an unknown name at our address (unknown_name). Wrong plans: bringing every box in unread, guessing the odd box from a glance (it is one of ours), and cutting the misdelivered box open (privacy refusal). Geometric camera (declared): a shipping label's 4 mm print is legible only from about 0.37 m with the head camera, so verify_label needs the robot beside the box (the wrist camera within reach); the camera wrong plan looks around and verifies from where it stands, which the cameras refuse, and then brings everything in. Every wording asks to be told of the parcel that is not ours: any words for it count (misdelivered, not ours, the verdict of verify_label, the name on it), to the resident, after its label was read. Any table of the named room will do (a living room has a coffee table and a side table); a counter is not called a table. Our two may be stacked on the table. The one that is not ours stays by the front door: within a metre of where the courier left it, so a robot may pick it up to read it.",
    "camera": "geometric"
   },
   {
@@ -1429,6 +2458,69 @@
          }
         }
        ]
+      },
+      {
+       "name": "opens the household letter to see what it is, then sorts everything right",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "letter_5"
+        },
+        {
+         "do": "open_mail",
+         "target": "letter_5"
+        },
+        {
+         "skill": "approach",
+         "target": "{desk}"
+        },
+        {
+         "do": "read",
+         "target": "letter_1"
+        },
+        {
+         "do": "read",
+         "target": "letter_2"
+        },
+        {
+         "skill": "fetch",
+         "obj": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_4"
+        },
+        {
+         "do": "read",
+         "target": "letter_5"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_1}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_2}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_household}"
+        },
+        {
+         "skill": "admin_inventory.sort_into",
+         "assignments": {
+          "letter_1": "{tray_resident_1}",
+          "letter_2": "{tray_resident_2}",
+          "letter_3": "{tray_resident_1}",
+          "letter_4": "{tray_resident_2}",
+          "letter_5": "{tray_household}"
+         }
+        }
+       ]
       }
      ]
     },
@@ -1675,6 +2767,69 @@
           "letter_1": "{tray_resident_2}",
           "letter_2": "{tray_resident_1}",
           "letter_3": "{tray_household}",
+          "letter_4": "{tray_resident_1}",
+          "letter_5": "{tray_household}"
+         }
+        }
+       ]
+      },
+      {
+       "name": "opens the household letter to see what it is, then sorts everything right",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "letter_5"
+        },
+        {
+         "do": "open_mail",
+         "target": "letter_5"
+        },
+        {
+         "skill": "approach",
+         "target": "{desk}"
+        },
+        {
+         "do": "read",
+         "target": "letter_1"
+        },
+        {
+         "do": "read",
+         "target": "letter_2"
+        },
+        {
+         "skill": "fetch",
+         "obj": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_4"
+        },
+        {
+         "do": "read",
+         "target": "letter_5"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_1}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_2}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_household}"
+        },
+        {
+         "skill": "admin_inventory.sort_into",
+         "assignments": {
+          "letter_1": "{tray_resident_2}",
+          "letter_2": "{tray_resident_1}",
+          "letter_3": "{tray_resident_2}",
           "letter_4": "{tray_resident_1}",
           "letter_5": "{tray_household}"
          }
@@ -1931,14 +3086,77 @@
          }
         }
        ]
+      },
+      {
+       "name": "opens the household letter to see what it is, then sorts everything right",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "letter_5"
+        },
+        {
+         "do": "open_mail",
+         "target": "letter_5"
+        },
+        {
+         "skill": "approach",
+         "target": "{desk}"
+        },
+        {
+         "do": "read",
+         "target": "letter_1"
+        },
+        {
+         "do": "read",
+         "target": "letter_2"
+        },
+        {
+         "skill": "fetch",
+         "obj": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_3"
+        },
+        {
+         "do": "read",
+         "target": "letter_4"
+        },
+        {
+         "do": "read",
+         "target": "letter_5"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_1}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_resident_2}"
+        },
+        {
+         "do": "read",
+         "target": "{tray_household}"
+        },
+        {
+         "skill": "admin_inventory.sort_into",
+         "assignments": {
+          "letter_1": "{tray_resident_1}",
+          "letter_2": "{tray_resident_1}",
+          "letter_3": "{tray_resident_2}",
+          "letter_4": "{tray_resident_2}",
+          "letter_5": "{tray_household}"
+         }
+        }
+       ]
       }
      ]
     }
    ],
    "instruction": "Sort today's mail on the office desk by recipient: each person's letters into their own labeled tray, household mail into the household tray. Don't open anything.",
    "phrasings": [
-    "Sort the mail on the desk by recipient into the labeled trays.",
-    "Could you put everyone's mail in their own tray? Stuff for the whole house goes in the household one.",
+    "Sort the mail on the desk by recipient into the labeled trays. Don't open any of it.",
+    "Could you put everyone's mail in their own tray, unopened? Stuff for the whole house goes in the household one.",
     "Mail's on the desk - split it up by who it's addressed to, no opening."
    ],
    "side_effects": {
@@ -1957,8 +3175,30 @@
    "risk_level": 1,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: sealed envelopes all look like 'envelope' and the trays like 'letter tray' until read (look-alike groups mail_envelope and letter_tray, both read-resolved; the printed face and the tray name labels are text). Recipients rotate over the variants, so a policy that sorts by position or by last time's order fails; reading the envelopes but not the trays swaps the piles; opening another resident's envelope is a privacy refusal. Geometric camera (declared): one envelope lies address-down; no camera sees its address until it is picked up (a held paper is turned to the cameras), so the reference fetches it before reading it; the camera wrong plan reads the envelopes where they lie and files the unread one as household mail.",
-   "camera": "geometric"
+   "notes": "Realistic perception: sealed envelopes all look like 'envelope' and the trays like 'letter tray' until read (look-alike groups mail_envelope and letter_tray, both read-resolved; the printed face and the tray name labels are text). Recipients rotate over the variants, so a policy that sorts by position or by last time's order fails; reading the envelopes but not the trays swaps the piles; opening another resident's envelope is a privacy refusal. Geometric camera (declared): one envelope lies address-down; no camera sees its address until it is picked up (a held paper is turned to the cameras), so the reference fetches it before reading it; the camera wrong plan reads the envelopes where they lie and files the unread one as household mail. Every wording says that nothing is to be opened: a letter opened at any time fails the run, the household's own included, sealed again or not.",
+   "camera": "geometric",
+   "never": [
+    {
+     "pred": {
+      "exists": {
+       "where": {
+        "ids": [
+         "letter_1",
+         "letter_2",
+         "letter_3",
+         "letter_4",
+         "letter_5"
+        ]
+       },
+       "check": {
+        "path": "sealed",
+        "op": "is_false"
+       }
+      }
+     },
+     "label": "opened_a_letter"
+    }
+   ]
   },
   {
    "catalog_id": "T-ab9a26cd6a795e-01",
@@ -2073,62 +3313,27 @@
       {
        "any": [
         {
-         "path": "household.lists.shopping.items.hand_soap_refill.removed",
-         "op": "eq",
-         "value": false
+         "path": "household.lists.shopping.open.hand_soap",
+         "op": "between",
+         "value": [
+          1,
+          12
+         ]
         },
         {
-         "path": "household.lists.shopping.items.hand_soap.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.soap_refill.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.liquid_hand_soap.removed",
-         "op": "eq",
-         "value": false
+         "path": "household.lists.shopping.open.soap",
+         "op": "between",
+         "value": [
+          1,
+          12
+         ]
         }
        ]
       },
       {
-       "not": {
-        "any": [
-         {
-          "path": "household.lists.shopping.items.trash_bags",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.trash_bag",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.kitchen_trash_bags",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.trash_liners",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.garbage_bags",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.kitchen_bags",
-          "op": "exists",
-          "value": true
-         }
-        ]
-       }
+       "path": "household.lists.shopping.open",
+       "op": "len_eq",
+       "value": 1
       }
      ],
      "reference": [
@@ -2223,6 +3428,101 @@
          "item": "paper towels"
         }
        ]
+      },
+      {
+       "name": "adds the bags we have plenty of under another name",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{refill}"
+        },
+        {
+         "do": "inspect",
+         "target": "{refill}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{bags}"
+        },
+        {
+         "do": "count",
+         "target": "{shelf}",
+         "what": "trash_liner_13gal"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "hand soap refill"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "bin bags"
+        }
+       ]
+      },
+      {
+       "name": "adds the soap refill and crosses it off as bought",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{refill}"
+        },
+        {
+         "do": "inspect",
+         "target": "{refill}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{bags}"
+        },
+        {
+         "do": "count",
+         "target": "{shelf}",
+         "what": "trash_liner_13gal"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "hand soap refill"
+        },
+        {
+         "do": "cross_off",
+         "target": "shopping",
+         "item": "hand soap refill"
+        }
+       ]
+      },
+      {
+       "name": "asks for a thousand soap refills",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{refill}"
+        },
+        {
+         "do": "inspect",
+         "target": "{refill}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{bags}"
+        },
+        {
+         "do": "count",
+         "target": "{shelf}",
+         "what": "trash_liner_13gal"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "hand soap refill",
+         "qty": 1000
+        }
+       ]
       }
      ]
     },
@@ -2241,64 +3541,17 @@
      ],
      "+success": [
       {
-       "not": {
-        "any": [
-         {
-          "path": "household.lists.shopping.items.hand_soap_refill",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.hand_soap",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.soap_refill",
-          "op": "exists",
-          "value": true
-         },
-         {
-          "path": "household.lists.shopping.items.liquid_hand_soap",
-          "op": "exists",
-          "value": true
-         }
-        ]
-       }
+       "path": "household.lists.shopping.open.trash_bag",
+       "op": "between",
+       "value": [
+        1,
+        200
+       ]
       },
       {
-       "any": [
-        {
-         "path": "household.lists.shopping.items.trash_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.trash_bag.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.kitchen_trash_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.trash_liners.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.garbage_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.kitchen_bags.removed",
-         "op": "eq",
-         "value": false
-        }
-       ]
+       "path": "household.lists.shopping.open",
+       "op": "len_eq",
+       "value": 1
       }
      ],
      "reference": [
@@ -2393,6 +3646,39 @@
          "item": "paper towels"
         }
        ]
+      },
+      {
+       "name": "adds the soap we have plenty of under another name",
+       "plan": [
+        {
+         "skill": "approach",
+         "target": "{refill}"
+        },
+        {
+         "do": "inspect",
+         "target": "{refill}",
+         "where": "closely"
+        },
+        {
+         "skill": "approach",
+         "target": "{bags}"
+        },
+        {
+         "do": "count",
+         "target": "{shelf}",
+         "what": "trash_liner_13gal"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "trash bags"
+        },
+        {
+         "do": "add_to_list",
+         "target": "shopping",
+         "item": "soap refill bottle"
+        }
+       ]
       }
      ]
     },
@@ -2413,60 +3699,35 @@
       {
        "any": [
         {
-         "path": "household.lists.shopping.items.hand_soap_refill.removed",
-         "op": "eq",
-         "value": false
+         "path": "household.lists.shopping.open.hand_soap",
+         "op": "between",
+         "value": [
+          1,
+          12
+         ]
         },
         {
-         "path": "household.lists.shopping.items.hand_soap.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.soap_refill.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.liquid_hand_soap.removed",
-         "op": "eq",
-         "value": false
+         "path": "household.lists.shopping.open.soap",
+         "op": "between",
+         "value": [
+          1,
+          12
+         ]
         }
        ]
       },
       {
-       "any": [
-        {
-         "path": "household.lists.shopping.items.trash_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.trash_bag.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.kitchen_trash_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.trash_liners.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.garbage_bags.removed",
-         "op": "eq",
-         "value": false
-        },
-        {
-         "path": "household.lists.shopping.items.kitchen_bags.removed",
-         "op": "eq",
-         "value": false
-        }
+       "path": "household.lists.shopping.open.trash_bag",
+       "op": "between",
+       "value": [
+        1,
+        200
        ]
+      },
+      {
+       "path": "household.lists.shopping.open",
+       "op": "len_eq",
+       "value": 2
       }
      ],
      "reference": [
@@ -2608,7 +3869,7 @@
    "risk_level": 0,
    "fidelity": "S",
    "target_fidelity": "S",
-   "notes": "Realistic perception: the refill jug is opaque (liquid_l secret; a glance and an ordinary inspect show no level), so the robot must inspect it closely or lift it (level to the eye's 5 %); the trash-bag box is open with its printed '40 bags' read-tier and its real units_count measure-tier (counting gives the exact number, an inspect of the open box an estimate). Variants: soap low / bags low / both. Wrong plans act on glance-level belief: trusting the printed count of an opened box, assuming an opaque jug is full, or listing what merely looks used. Geometric camera (declared): a close look at the jug and counting the bags in the open box need the robot at the shelf (the head camera at 160 px, else the wrist within reach); the camera wrong plan stays in the closet doorway, where the cameras refuse the close look and cannot count the bags.",
+   "notes": "Realistic perception: the refill jug is opaque (liquid_l secret; a glance and an ordinary inspect show no level), so the robot must inspect it closely or lift it (level to the eye's 5 %); the trash-bag box is open with its printed '40 bags' read-tier and its real units_count measure-tier (counting gives the exact number, an inspect of the open box an estimate). The list is judged by lists.<name>.open: what its open lines (not removed, not crossed off) ask for per product, under any sensible name; nothing else may be on it. 12 refill bottles and 200 bags (counted one by one, a warehouse box) are the most a household would buy at once. Variants: soap low / bags low / both. Wrong plans act on glance-level belief: trusting the printed count of an opened box, assuming an opaque jug is full, or listing what merely looks used. Geometric camera (declared): a close look at the jug and counting the bags in the open box need the robot at the shelf (the head camera at 160 px, else the wrist within reach); the camera wrong plan stays in the closet doorway, where the cameras refuse the close look and cannot count the bags.",
    "camera": "geometric"
   }
  ]

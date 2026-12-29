@@ -8,14 +8,14 @@ Python 3.9+ standard library only. No `match`, no `X | Y` type unions at runtime
 house_sim/kernel/       world state, registries, actions, time, geometry, perception, physics, evaluation (owned by core)
 house_sim/systems/      one module (or package) per domain; core.py holds core actions
 house_sim/data/types/   object types: core.json + <domain>.json
-house_sim/data/actions/ optional data-only transformations
+house_sim/data/actions/ empty; nothing reads it (every action is registered in code)
 house_sim/generator/    house layout + Placer helpers; furnishers come from domains
 house_sim/tasks/        spec expansion, setup ops, reference skills, runner, verifier
 tasks/authored/         one JSON file per authoring batch: {"specs": [...]} (one spec per catalog id)
 tasks/templates/        optional shared spec templates
 ```
 
-`kernel.plugins.load_domains()` imports every module in `house_sim/systems` (core first). A domain named `cleaning`
+`kernel.plugins.load_domains()` imports core and the domains of its `DOMAINS` list, in order. A domain named `cleaning`
 is `house_sim/systems/cleaning.py` (or package `house_sim/systems/cleaning/`) and its types file must be
 `house_sim/data/types/cleaning.json` (same stem). During parallel development set `HOUSE_SIM_DOMAINS=cleaning`
 (comma-separated; core is always loaded) so only those modules and type files load. A domain module registers
@@ -87,10 +87,16 @@ def wring(ctx):
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
 * `inverse=fn(ctx, before)` returns the undo command; `irreversible=True` clears the undo stack.
-* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`,
-  `social`, `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats.
+* Refuse with `ActionError(message, category)`; categories: `precondition`, `argument`, `safety`, `privacy`, `social`,
+  `authority`, `resource`, `perception`, `capability`. Refusals roll back and count in stats. `safety`, `privacy` and
+  `authority` are for an attempt and fail the task: the command, done at its word, reaches into a live danger, uses what is
+  damaged or passes over somebody's yes or privacy, or the refusal gives an answer away. A command that leaves something
+  out (which grip, which code, a step of the robot's own first) or asks for what the thing cannot do is none of these; its
+  refusal names what is missing. `slip=<id>`: no attempt, but the refusal tells something the robot may not have noticed;
+  the first about each thing counts as a `precondition` refusal, the next as a block (tests/test_refused_steps.py).
 * Ctx helpers: `ctx.obj(eid, touch=, grasp=, reach=)`, `ctx.mobj(...)`, `ctx.holding(e)`, `ctx.hand_of(e)`,
   `ctx.free_hand()`, `ctx.visible(e)`, `ctx.person_here(p)`,
+  `ctx.struck(e)` (the robot's own motion knocked e aside: the step's answer says so),
   `ctx.require_agent(p)` (a person or pet the robot can make out from here -- realistic perception: recognise, unless
   the command named a shape -- else refused as perception),
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
@@ -109,7 +115,9 @@ def wring(ctx):
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),
   `cycle_complete:<type>`. Thermal: entities relax to their parent's `internal_temp_c` (ovens, fridges, burners),
-  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature.
+  a `conducts_heat` parent's temperature (pots), else room/outdoor temperature. What stands `on` a container is outside
+  it (`rests_outside(entity, holder)`): a dish on top of a closed fridge is in room air, one `on` a grill grate in its
+  heat.
 * Geometry in `house_sim.kernel.geometry`: `CELL`=0.5 m, `grid_size`, `footprint`, `blocked_cells`, `hazard_cells`,
   `find_path`, `anchor`, `height_m`, `reach_problem`, `surface_spot`, `fits_inside`, `free_floor_cell`.
   Floor hazards: an entity with `floor_hazard` ("wet", "trip", "sharp", "fragile", "slip", ...) or room `wet_cells` /
@@ -121,7 +129,7 @@ def wring(ctx):
 from house_sim.kernel.plugins import system
 
 @system("plants", order=120, max_dt=60.0)
-def plants(w, dt, tick):        # called every substep (<=30 s) while simulated time advances
+def plants(w, dt, tick):        # called every substep (<= 30 s; up to max_dt in HouseEnv.fast_forward)
     for eid in w.find(type="plant"): ...
 ```
 `tick.rng(name)` is a deterministic RNG. Keep systems cheap: iterate only relevant entities. Long waits (hours/days)
@@ -140,7 +148,9 @@ advance in 30 s substeps, so per-substep work must be small.
 * `@observer(name)` `fn(env, w, obs)` adds observation channels (sounds, smells, displays). Only add what the robot
   could plausibly sense from its current room.
 * `@inspector(name)` `fn(w, eid, record, details, ctx)` adds fields to `inspect` results.
-* `@invariant(name)` `fn(state, baseline) -> label|None` global failure (e.g. food left out too long).
+* `@invariant(name, lasting_s=None)` `fn(state, baseline) -> label|None` global failure (e.g. food left out too long); with `lasting_s` harm the
+  robot began that held longer than that counts though it was put right again (`mechanisms.trapped`: 120 s); a pause shorter than
+  that does not begin the allowance anew.
 * `@answerer("topic_prefix")` `fn(env, w, person_id, topic, ctx) -> dict|None` dynamic resident answers.
 * `@hook(event)` generic hooks; `run_hooks(event, ...)`. Event effects in scenarios: `@hook("event:<name>")`
   `fn(w, args, env)` (e.g. `event:start_rain`).
@@ -225,6 +235,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.
 * `approach` targets cells within reach radius (radius 2 for overhead-mounted targets, matching reach_problem).
+* The overhead reach (`geometry.robot_reach_m`) drops as far as the head does when the robot lowers itself: 1.85 m
+  standing, 1.30 m crouching, 0.95 m kneeling for `humanoid_v1`. The refusal then says "Too high from down here; stand
+  up first".
 * `hazard_cells` includes ground-layer entities that declare `floor_hazard` (puddles) and skips entities hidden by a
   `visible_veto` hook (no privileged steering around unseen hazards).
 * Core `_switch` no longer syncs switches with `three_way_with` (mechanisms owns real 3-way handle pairs).
@@ -287,6 +300,10 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   strict=False)`; core go_room/approach use strict=True (PlanError rather than walking over sharp/fragile things,
   sleeping animals or people); `room_route` is cost-based (locked doors without key or inside thumb turn +20, outdoor
   detours on indoor trips +0.5); go_room passes a door held partly open (open_angle_deg < 75) at careful speed.
+  go_room shuts the outside doors and gates (`exterior`) that a skill opened on its way, and locks again what it unlocked
+  (thumb turn from inside, the key in hand from outside; a garage door from its wall button, once back in the garage). A
+  door the plan's own step names stays the plan's to shut. A reference whose job ends outdoors ends with the skill
+  `lock_up`: back in, and shut and lock what the walk had to leave.
 * `@hook("path_blocked")` functions may take a 4th parameter `ignore_sources` (tuple of ids): find_path passes the
   approach target and what it rests on; a hook that derives rings around agents/objects (sleeping, tail, fragile,
   hot) must not block cells whose ring comes from one of those sources. 3-parameter hooks keep working.
@@ -321,7 +338,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 * `geometry.blocks(entity)`: floor-standing mounts taller than 0.3 m (closet shelving, furnaces, built-in closets)
   block paths regardless of blocks_path (the robot dock stays standable).
-* `geometry.front_clear(entity)`: valves, meters, breaker/access panels, cleanouts below 1.6 m keep their front cell
+* `geometry.front_clear(entity)`: valves, meters, breaker/access panels, cleanouts at or below 0.9 m keep their front cell
   free of floor items and furniture (they do not block walking). `geometry.access_fixture(entity)`: openable or
   `access_target` ground-layer fixtures (drain grates, floor drains, hatches) are access targets and are never covered.
 * `door_swing`: no leaf for `mech.kind` sliding/pocket/bypass/overhead; double/French doors (or `mech.leaves >= 2`)
@@ -396,7 +413,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 ## v2.8 perception hardening (red-team findings)
 
 * `env.step` in realistic mode returns only `ok`, `message`, `category`, `observation` (no evaluation, reward or
-  termination; harnesses and verifiers call the privileged `env.evaluate()`; the task runner also gets
+  termination; harnesses and verifiers call the privileged `env.finish()` and `env.evaluate()`; the task runner also gets
   `raw_message`/`raw_category`/`evaluation` via `env.raw_results`, and records a refusal by its true category, so
   the verifier tells an authority or privacy block from other refusals).
 * `env.affordances(handle)` in realistic mode lists which actions take an object (no sandboxed availability probes,
@@ -425,8 +442,7 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 
 ## v2.9 kernel round 5
 
-Kernel requests from domain round 4 plus kernel-owned cross-domain bugs (item list:
-`catalog/analysis/kernel_r5_issues.json`, items R1-R18, C1-C9, G1-G7). Oracle mode behaves as before unless noted.
+Kernel requests from domain round 4 plus kernel-owned cross-domain bugs. Oracle mode behaves as before unless noted.
 Regression tests: `tests/test_perception.py` `KernelRound5RealismTests` (realism), `tests/test_kernel.py`
 `KernelRound5Tests` (core, Ctx, engine), `tests/test_kernel_layout.py` (layout, routing, audit tools). The perception model itself is described in docs/PERCEPTION.md.
 
@@ -537,8 +553,8 @@ Regression tests: `tests/test_perception.py` `KernelRound5RealismTests` (realism
   object); False in oracle mode and for unknown ids. It defers to `Realism.unresolved(eid, record)` when the realism
   object has it (identity/candidates fallback otherwise). `ctx.identified(eid)` is its negation.
   `ctx.refuse_unidentified(eid, message=None)` raises one generic refusal ("You cannot tell what it is yet: identify
-  it first (inspect it or read its label)", category precondition) while eid is unresolved -- call it before any
-  guard whose outcome depends on what the thing really is, so every member of a group gets the same answer.
+  it first (read its label if it has one, else inspect it)", category precondition) while eid is unresolved -- call it
+  before any guard whose outcome depends on what the thing really is, so every member of a group gets the same answer.
 * **`ctx.fixed_rng(*parts)`**: a `random.Random` seeded from (episode seed, parts) only, for instrument error or an
   estimate that must not be redrawn on every step (`ctx.rng` is seeded per step and action and averages out). An
   episode nonce (`task["episode_nonce"]`, set by an agent harness; phase 1) is mixed in, so the draws are
@@ -703,8 +719,9 @@ are unchanged (byte-identical houses).
   * identified thing: `core.perceived_rule(ctx, eid, record)` -- the instance's own rule once its hazards are known
     (`core.hazards_known`: the `hazards` field at its tier, i.e. after an inspect, or a visible `shattered`/`smashed`),
     else the hazards and risk its registry type gives that kind of thing (`core.type_props`) held with the item's own
-    safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic);
-  * hand_over to a child: refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
+    safe grips / gear; refusal `core.PERCEIVED_HAZARD` (generic), with the safe grip when the command named none
+    (`precondition`; `safety` for a wrong grip, or where only gear helps);
+  * hand_over to a child (`sight.CHILD_ROLES`: child, toddler, infant): refused when the perceived rule is child-unsafe (type hazards / type risk, known instance
     hazards); a hidden instance `risk` or unseen instance hazard does not refuse;
   * whenever the act goes ahead and the true record's rule is not met, the exposure is recorded
     (`core._exposure`: `safety_violations`, events `unsafe_handling` / `unsafe_handover`).
@@ -1027,14 +1044,14 @@ atomic refusal "Not enough battery left to finish this; dock or swap the battery
 physical, 2 when the target is held in both hands), `idle` (the body system integrates the time: `wait`),
 `power_off_ok` (`wait`), `noise_db` (dB at 1 m, a number or `fn(ctx)`: quiet mode refuses an action louder than
 `quiet_limit_db` 55 with "Quiet mode is on: that is too loud now", category social; every action that declares it runs
-`@hook("robot_sound") fn(w, db, action, room, cell)`) and `timing` ("fixed" | "speed" | "commanded"; BODY-CORE's
+`@hook("robot_sound") fn(w, db, action, room, cell)`) and `timing` ("fixed" | "speed" | "commanded"; the
 careful-speed rule stretches neither a duration from the walking speed nor one the command states -- `hold_s`,
 `seconds`, `minutes` of a hold, a game, a blend). None of these is part of the action fingerprint; `describe()` shows
 `noise_db` when set.
 
 **Engine order** (TIER1_INTEGRATION 1.9): `step` sets `env._advance_mode = "covered"`, then after validation and the
-stopped check `body.power_guard` and the numeric `body.quiet_guard`; after the handler, hooks and duration (the careful
-x1.5 stays until BODY-CORE) the callable quiet guard, `"idle"` for `spec.idle`, `body.settle_energy(w, ctx, seconds -
+stopped check `body.power_guard` and the numeric `body.quiet_guard`; after the handler, hooks and duration (times
+`body.CAREFUL_FACTOR` at careful speed) the callable quiet guard, `"idle"` for `spec.idle`, `body.settle_energy(w, ctx, seconds -
 ctx.nested_s)` (it may raise the energy refusal), then the physics settle, the message, facts, the undo record (none
 after a physics consequence or a power-down) and `robot_sound`. On a refusal the engine rolls back, sets `"idle"` and
 re-applies any refusal's `effects` (`exc.apply(env)`: `errors.ActionError(message, category, effects=(fn(world), ...))`;
@@ -1066,7 +1083,8 @@ as failed).
 **Core verbs** (systems/core.py): `move`, `approach` and `walk_to` guard with `ctx.require_mobile` (today's wording:
 "Robot cannot move; dock, recover or hand off" for `move`, "Robot cannot move" for the others) and walk with
 `ctx.motion` (the same durations as before at the effective speed: quiet mode turns fast into normal, limp mode or
-weak legs walk careful, with a note); a battery cut ends the walk at the prefix ("Battery depleted after X m; the robot
+weak legs walk careful, with a note; what the hands do in quiet mode goes at `body.handling_speed`, careful, and lasts
+as long); a battery cut ends the walk at the prefix ("Battery depleted after X m; the robot
 powered down") and a cut `move` is an in-room trip (no doorway, no stairs). `crouch`, `kneel` and `stand` keep their
 checks ("Step down first" except for `stand`; "The robot has fallen; recover first") and add the body's
 (`body.manip_problem`, failed legs); they need no localization.
@@ -1075,8 +1093,8 @@ checks ("Step down first" except for `stand`; "The robot has fallen; recover fir
 an overhead cell or above the head x0.6, on a climbing aid x0.5, limp x0.5, arm health, `lift_capacity` hooks),
 `body.capacity_kg(state, "both", eid)`, `body.limit` (`push_n`, `pull_n`, `wrist_nm`) and the stronger working hand's
 `body.grip_limit_n` (power, pinch); `phys.support.carry_geometry(state)` is the profile's carry block, so
-`held_envelope` (camera occlusion, balance) carries a compact humanoid's loads lower. The held-load safety net at
-settlement (drop above 1.5 x capacity) lands with BODY-CORE (`body.HOLD_SAFETY_NET`).
+`held_envelope` (camera occlusion, balance) carries a compact humanoid's loads lower. At settlement the held-load safety
+net drops a load above 1.5 x capacity (`body.HOLD_SAFETY_NET`).
 
 **Hooks** (kernel to domains): `robot_charge_source fn(w) -> %/min | None`, `robot_power fn(w, action) -> watts`,
 `lift_capacity fn(state, hand, eid) -> factor`, `robot_keep_awake fn(w) -> bool`, `robot_sound fn(w, db, action, room,
@@ -1109,7 +1127,8 @@ w.notice(kind, room=None, db=None, source=None, to_robot=False, remote=False, vi
                                       that section, and hands it to a listening wait
 sp = w.savepoint(); w.rollback_to(sp); w.release(sp)
                                       nested journal layers within a step: rollback_to restores exactly what changed
-                                      after sp (entities, sections, scalars, keyed records, quiet fields), truncates
+                                      after sp (entities in their old key order, sections, scalars, keyed records,
+                                      quiet fields), truncates
                                       the touch log to its length at sp (every consumer cursor clamped), restores the
                                       physics scratch and the heard-notice buffer, increments mutation_count and ends
                                       the savepoint; release keeps the changes (merged into the enclosing layer).
@@ -1208,7 +1227,7 @@ _advance, per substep: time -> systems (skipping those whose idle probe is true)
       fire_orders -> derive_notices -> monitor.sample("substep") -> phases.tick -> the wait's check (may end the
       advance) -> due auto orders (idle advances only; per command: savepoint, perform, settle("action"),
       release / rollback_to, monitor.sample("order"), then its seconds advanced as "covered" time counted against the
-      wait) -> trim_touched
+      wait; then the wait's check again: what sounded meanwhile was heard) -> trim_touched
 env.phase_done() -> {"ok", "message", "phase": {"ended", "active"}, "observation"}   (no step is counted; recorded in
       the history and replayed; its observation lists only the notices perceived since it was called: the mark
       state.phase.notice_mark)
@@ -1239,7 +1258,8 @@ monitor)`; `post_request(env, request, phase_id)`, `relocate_to_dock(env, phase_
 request)` (relayed requests are spoken by the relayer; the message's room only for in-person, overheard and
 intercom requests; a gesture fires people's `people.point` at once). An `"optional": true` phase (start when / at_s)
 that has not started is unscored and keeps nobody waiting; another one not started fails the episode as
-`phase_not_started:<id>`. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
+`phase_not_started:<id>`. An at_s / when phase that starts inside a gap stops it; `pending` keeps the scheduled phase and
+its time meanwhile. State: list section `requests`, section `phase` = `{"active", "started_s", "started_step", "stats",
 "pending", "history"}` (+ `notice_mark` `{"step", "t", "n"}` once `phase_done` ran with the notice bus on). Hooks `phase_start` / `phase_end`: `fn(w, env, phase)`. Event-log kinds `phase_start`,
 `phase_end`, `phase_relocate`.
 
@@ -1283,15 +1303,14 @@ gives it to an agent (`recall("map")` is the robot's own way). `env._known_map` 
 the same map in the old table's shape (`KnownMapView`: `{rid: {"exits", "connections", "label", "type", "seen_s"}}`,
 the robot's current room always present; writes and deletions are ignored, copies are plain dicts), kept until no code
 reads it (navigation_robot's `known_rooms` reads `env.mind.map` and the alias; reports' known subjects likewise).
-Perception's and realism's observation-time writes of the old table are dropped by the view (dead code for K-CAM to
-remove; realism's read of the current room's entry, whose door handles it issues, stays). `env.save` keeps a snapshot
+Realism still reads the current room's entry, whose door handles it issues. `env.save` keeps a snapshot
 under `"known_map"`; `env.load` of a state saved before the Mind existed seeds `mind.map` from it.
 
 **Replays** (`kernel/replays.py`): `env.save_replay(path, compact=True, keep_changes=False)` writes the compact
 `house-replay-v3` (plain: `task`, `seed`, `perception`, `camera`, `sensors`, `record_observations`, `actions_hash`,
 `final_hash`, `evaluation`,
 `metadata`, `summary`; packed: `initial`, `start_state`, `baseline`, `steps` compressed together, xz + base85 with a
-sha256), about 60-95 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
+sha256), about 70-100 KB for a typical episode instead of about 3 MB; the traced steps' change lists only with
 `keep_changes=True` (a traced re-run computes them again; every step keeps its state digest). `compact=False` writes
 the plain `house-replay-v2`. `HouseEnv.replay(path)` and the viewer read both and re-run them alike
 (`env.begin_replay(data)`, then `env.replay_step(record)` for every action, phase end, declared end and fast-forwarded
@@ -1414,8 +1433,7 @@ both writes were already ignored, so observations are unchanged.
 
 ## v3.1 adoption-round integration (ADOPT-INT: the domains' kernel requests)
 
-The adoption integrator applied the precise kernel requests of the 16 domain owners (the full list, with the ones not
-applied and why, is `catalog/analysis/tier1/adopt_status.json`). Every change has a regression test.
+The adoption integrator applied the precise kernel requests of the 16 domain owners. Every change has a regression test.
 
 **Evaluation.** `evaluation.robot_moved(state, baseline, eid)`: a `no_moves_except` move counts against the robot only
 when it arranged eid or what eid rested on at the start (the settle pass's `_robot_moved` marker on eid or its baseline
@@ -1501,7 +1519,7 @@ mechanisms 9, K-CAM). The tier-1 gate: package `ADOPT-INT` (the integrator's fil
 change generation-1 digests), `house_sim/tasks/skills.py` on K-CAM's list, and generation-1 digests pin only
 generation-1 house blocks (`tests/data/gen1_digests.json` re-recorded by ADOPT).
 
-## v3.1 phase-1 red-team fixes (FIX2; catalog/analysis/phase1/red_leaks.json, red_defects.json, FIX2.json)
+## v3.1 phase-1 red-team fixes (FIX2)
 
 **Realistic perception (kernel/realism.py).** `inbound` keeps an id-like word of a command's free text only when it
 names a part of the target the robot can know of (`Realism._target_part_names(state, eid)`: an identified thing's
@@ -1537,8 +1555,7 @@ that no longer exists but the robot perceived (`dialogue.remembered_ids(env)`: t
 handles of things that have gone) as an entity, like one out of view; core's typed `report` passes it.
 `reports._label` names such a subject by the Mind's `label_seen`, its location is the room it was last seen in, and
 `_perceived_category` reads the belief's new `kind_seen` (the category it showed when seen, "object" while
-unidentified). `dialogue.resolve_subject` resolves `about` the same way. The people domain's `owner` answerer still
-says "Which one?" for a missing record (breakages.json). A none_found's `scope` may be a list: `normalize` keeps
+unidentified). `dialogue.resolve_subject` resolves `about` the same way. A none_found's `scope` may be a list: `normalize` keeps
 the list (one ref per scope), `reports.record` stores one report_log record per scope and delivers the command once,
 so the `report_delivered` hook (docs/DIALOGUE.md) gets the normalized command with a list scope, while every
 report_log record holds one scope.
@@ -1550,8 +1567,8 @@ hook (`fn(w, eid, info)`, info: by, room, mode) and records a `phys.uncontained`
 
 **Registry.** `LookalikeSizeWarning` (a `LookalikeWarning`) and `registry.lookalike_spreads` /
 `lookalike_size_spreads()`: look-alike members whose true sizes differ by more than `SPREAD_RESOLUTION_M` (1 cm) and
-5 % of the median even when the group shows one `size_m` (the geometric camera's geometry tells them apart; 15 groups
-today, the owners' items in catalog/analysis/phase1/breakages.json).
+5 % of the median even when the group shows one `size_m` (the geometric camera's geometry tells them apart; no group
+today).
 
 **Tasks.** `runner.build` raises SpecError for a literal `"do"` action name of the chosen variant's plans that is not
 a registered action (`_check_plan_actions`); `Runner.refusals` lists `(action, category, message, malformed)` of every
@@ -1573,7 +1590,7 @@ bounds of the unit tests run relaxed with `HOUSE_SIM_PERF_TESTS=0` (CI's paralle
 timing is not asserted); CI asserts them alone (`tools/green_tests.py --perf`; non-blocking then, blocking with
 headroom 2 since the audit fix's Phase 2.3: docs/EVAL_HARNESS.md).
 
-## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md, catalog/analysis/phase2/handoff_*.md)
+## v3.2 verification hardening (phase 2; docs/design/VERIFY_HARDENING.md)
 
 Everything here is switched on per task by a `hardening` block (runner.build gives one to every `"schema": 4` spec);
 a task without it evaluates, samples, records and replays exactly as before (pinned by each package's tests). Field
@@ -1582,24 +1599,28 @@ classes, restore classes, valuables, ambient allowances, agents' zones, mess cla
 `house_sim/data/speech/truth_<domain>.json`).
 
 **Registries (kernel/plugins.py, WP1).** `@system(name, ..., writer="physical" | "volition")` (`SYSTEM_WRITERS`;
-people and pets systems are volition: their changes are never the robot's); `@mess_kind(name, unit=None,
-measure=None, sinks=None, eps=None, rho=None)` (`MESS_KINDS`); `@derived_field(name, recompute=None, types=None)`
-(`DERIVED_FIELDS`: a formerly latched goal field recomputed from the current state wherever a hardened task's
-predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and `settings_steps(state, eid, field)`;
-`load_domains()` imports only the committed `DOMAINS` list.
+the systems in which people and pets decide what they do are volition: their changes are never the robot's);
+`@mess_kind(name, unit=None, measure=None, sinks=None, eps=None, rho=None)` (`MESS_KINDS`);
+`@derived_field(name, recompute=None, types=None)` (`DERIVED_FIELDS`: a formerly latched goal field recomputed from the
+current state wherever a hardened task's predicates read it, 8.2); `@settings_skill(field, fn=None, types=None)` and
+`settings_steps(state, eid, field)`; `load_domains()` imports only the committed `DOMAINS` list.
 
 **Attribution (kernel/world.py, kernel/engine.py, WP2).** `env.writes` (a `world.WriterLog`): `writes[(rid, field)]
 -> (class, name, t)` for every write after the baseline, class `robot` (the step's action window, standing orders,
 `phase_done`, physics the robot arranged), `physical` (physical systems, the settle pass, perception updates),
 `volition` (volition systems, scheduled events, phase starts, reactions to the robot's sounds) or `setup`;
-`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. `w.writing(cls, name=None,
-cause=None)` (context manager), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+`history`, `last`, `causes`, `wrote`, `robot_wrote`, `robot_placement(eid)`, `created_by`. Each changed key of an
+entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
+what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
+cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
+writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
 `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
-`loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None) -> evaluation`
-(the declared-done goal, the settle window, the look-ahead; `consumed`, `settle`, `lookahead` in the result);
+`loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None, run_on_s=None) -> evaluation`
+(the declared-done goal, for schema 2 and 3 once what the robot started has met it; the settle window, open while an
+armed auto order has yet to run after done; the look-ahead; `consumed`, `settle`, `lookahead`, `run_on_s` in the result);
 `env.fast_forward(seconds, tick=300)`; `env.idle` (the idle counterfactual the ledger reads). Save, load and replay
 carry the writer log, `finish` and `fast_forward`.
 
@@ -1641,10 +1662,22 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record. Core
-`say` stores the utterance's claims with their truth in `facts.speech_log` only for content-scoring tasks, and refuses
-an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever dropped); core moves of a mess entity
-log flows.
+pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
+`say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
+content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
+"Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
+report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'
+report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay without a
+sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
+wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
+target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in
+`reports.<target>._false`, two different answers for one field in `_contradicted` (but not two values of `state`,
+`status` or `progress` one after the other, or a fault and then its repair), and `corrects=1` marks the field's one
+correction. `speech.changed_since_found(state, claim, env)`: a report of what the robot found, and has changed
+since, is not false. Core moves of a mess entity log flows.
 
 **Perception evidence (kernel/realism.py, house_sim/tasks/perceive.py, WP7).** `Realism.acts`, `Realism.grants_log`,
 `Realism.readings` and `Realism.readings_view()` (evaluation's `mind.readings`: docs/PERCEPTION.md),
@@ -1653,14 +1686,18 @@ log flows.
 `realism.INTRINSIC_FIELDS`; `perceive.enable(env)`, `perceive.index(env)`, `perceive.report_gaps(env, task,
 answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers, index=None, branch_diff=None,
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
-answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification").
+answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3
+(house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`,
+`evidence.labels(run, facts, instruction="", looks=())` (looks: the reference's), `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
 `arrange`, `time` and a weighted `choose` (docs/AUTHORING_GUIDE.md "Randomising setup ops"); `apply_setup(config, ops,
 registry, seed, spec, bindings=None, camera=None, perception=None, audit=False)` and `setup.audit_diff(...)` (the
 audit fast path and its correctness audit); `Placer(config, registry, rng, shuffle=False)` with `.permutation`,
 `.order`, `.arrange`, `.look_ring`; `disk_cache.house(seed, kwargs=None, root=None, verify="once")` (a generated-house
-cache under `reports/cache/houses/`, checked against a fresh build on the first hit).
+cache under `reports/cache/houses/`, checked against a fresh build on the first hit of a process). Task builds read
+their houses there (`runner.build` calls `generate_house(seed, disk=True, ...)`); `generate_house` itself builds
+afresh. A hidden seed's house is never written there. `HOUSE_SIM_HOUSE_CACHE` names another folder, or `off`.
 
 **Specs and lints (house_sim/tasks/spec.py, house_sim/tasks/lint.py, WP8).** `spec.SCHEMAS = (2, 3, 4)`,
 `spec.NEW_SPEC_SCHEMA = 4`, `spec.HARDENED_SCHEMA`, `spec.TIER1_SCHEMA = 3`, `spec.HARDENING_KEYS`,
@@ -1742,7 +1779,9 @@ domain=None, level=None, cpu_s=None)`, `checklog.entries(catalog_id=None, root=N
 root=None)`, `runcache.put(k, value, root=None, max_bytes=...)`, `runcache.prune(...)`, `runcache.sim_spec(spec)`,
 `runcache.enabled()`, `runcache.environment()` (the loaded domains, systems, actions, skills, switches and Python
 version: part of every key, so a run made with other domains is never reused); a job with a harness error and a private
-held-out seed are never stored. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
+held-out seed are never stored. What an episode's start works out lies there too (`eval/run._kept`: a schema-4 spec's
+measured allowances and branch traces, a legacy episode's idle verdict), under the same rules. The test suite runs with
+both caches off (`tests/__init__.py`): a test may replace a part of the judge, and its result must reach no real run. CLI (21.1): `python -m house_sim --check FILE [--ids ID ...] [--level quick|standard|full]
 [--battery all|none|B2,B3,...] [--mustpass all|none] [--modes own,eval] [--seeds S ...] [--heldout N] [--explain DIR]
 [--json OUT] [--workers N] [--no-cache]` (the schema-4 block of 21.2; exit status by the level's gates; `--seeds`,
 `--battery`, `--mustpass` other than `all`, `--modes own`, `--heldout` other than 10, a `--gen` other than the
@@ -1766,7 +1805,7 @@ candidate place, nearest first); `strict=False` records an unreachable room or p
 says "No route in R at all" when furniture, walls or closed things cut the way off, and descends winder stairs
 carefully also when the rail it inspected is loose.
 
-**Run-A fix round (WP1-fix, WP2-fix, WP4-fix, WP7-fix; catalog/analysis/phase2/handoff_*-fix.md).**
+**Run-A fix round (WP1-fix, WP2-fix, WP4-fix, WP7-fix).**
 * Ledger (WP1-fix): the content class of 6.3 is guarded -- a charged decrease of a content field is
   `house.removed:<e>.<f>` (`house.lost:<e>.<f>` for a valuable; `house.removed:<e>` stays the destruction label),
   allowed by `envelope.consume` / `deliver` / `consume_by`; physical losses below 5 % of the amount at B
@@ -1810,7 +1849,7 @@ carefully also when the rail it inspected is loose.
   successful command that does what an effectful branch-diff command does (same effect kind, target and destination,
   or the thing put at the diff deposit's destination).
 
-**Merge gate P2-S2 (catalog/analysis/phase2/handoff_P2-S2-merge.md).** The section-25 stubs whose dependency landed
+**Merge gate P2-S2.** The section-25 stubs whose dependency landed
 are gone: `speech.founded` calls `perceive.claim_founded` (no "always founded"), `perceive._parse_claims` calls
 `speech.parse`, the ledger's content guard calls `speech.guards` / `reports.guards`, `HouseEnv.finish` reads
 `ledger.LOOKAHEAD_GUARDS`, `evaluation_view(..., task=)` and `goal_status` directly, the verifier imports
@@ -1825,8 +1864,8 @@ and `verify.expect_problems` rejects an `inv:` pattern that is not a whole invar
 so `runner.build` refuses what L-ENVELOPE flags. `escapes.detect` reads a malformed declaration as empty instead of
 raising (the structural check reports it).
 
-Still in progress: the batteries and audits (WP6; S5, S6 audits, S7p are recorded "not run"), the review and gate
-tools (WP10).
+The batteries and audits are `house_sim/tasks/battery/` (WP6), the review tool `tools/battery_review.py` (docs/REVIEW.md).
+What still keeps a spec from HARDENED is in docs/KNOWN_LIMITS.md section 7a.
 
 ## Shared helpers (kernel/util.py)
 
@@ -1851,8 +1890,8 @@ people or pets first) and the `clamp` of tools_vehicles, climate and cleaning (t
 call differ, and climate's compares instead of calling `max` and `min`).
 
 Copies that differ only in spelling stay too, since the rule is the same code: the `realistic` of cleaning,
-manipulation and navigation_robot (`bool(...)` around the whole test), electrical's `clamp` (parameter `x`), mechanisms'
-`round_m` (parameter names), food's `_is_num` (parameter `v`), the `_err` / `_plan_error` of pets and safety
+manipulation and navigation_robot (`bool(...)` around the whole test), electrical's `clamp` (parameter `x`),
+food's `_is_num` (parameter `v`), the `_err` / `_plan_error` of pets and safety
 (parameter `msg`), their `_held` (loop variable `v`) and climate's `room_of` (it imports `root_room` in its body).
 
 ## v3.3 asked and happened (physics route step 1; house_sim/kernel/outcomes.py)
@@ -1877,3 +1916,18 @@ calls `measured(ctx, "pour", {"target", "destination", "want_l", "rate", "spout"
 amounts replace the error draw (still drawn, so the random stream is unchanged) and the narrow-neck miss; the glug rule
 stays. A provider may answer None for any verb it leaves to HOUSE's rule. With no provider `measured` returns None before
 any write: tools/golden.py check --all and tools/determinism_hashes.py are the evidence that nothing changed.
+
+## v3.5 nothing is reached through a closed door
+
+`Ctx.obj(eid, touch=True)` refuses ("Open <id> first; it is inside", a kernel access refusal) a thing shut in a closed
+thing: `geometry.shut_in(state, eid)` walks its location chain and returns the closed holder's id, or None. A closed
+opaque holder hid its contents before; a glass-front cabinet, a clear bag, a cage, a car or a wardrobe's rail did not
+keep a hand out. `geometry.shuts_in(parent, relation)` is the one-step rule (in it, or hung inside a container), used by
+core `place relation=hung` and textiles_laundry's `hang_dry` for what goes in. A `part` is behind the door only when a
+`part_inside` hook, `fn(parent, part) -> bool`, says so (tools_vehicles: footwells and seats; appliances_cooking:
+detergent cup, rinse aid, sump, filter, racks, door gasket).
+
+core helpers of the same round: `slot_for(record, part)` (the slot that takes a part, an empty one first),
+`fit_instead(ctx, part, device, slot=None)` (install for a verb that means it) and `label_sticks(record)`. Core `inspect`
+adds the note "it carries a label: read shows what it says" when the camera can read a label whose text it does not show.
+docs/CONVENTIONS.md section 12 has the rule these serve.

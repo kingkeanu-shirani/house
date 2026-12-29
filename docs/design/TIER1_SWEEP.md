@@ -1,11 +1,11 @@
 # Tier 1: Cross-cutting sweep (K-SWEEP, kernel v3.1)
 
-Status: implementable spec. Nothing here is implemented yet. It covers the needs the sweep agent found beyond physics,
-camera and embodiment (`catalog/analysis/tier1/sweep.json`: 18 needs, 4 blockers): asking questions, reporting and
-notifying, time (interruptible waits, standing orders, long horizons), robot memory and prior knowledge, temporal
-evaluation, multi-phase episodes, who gave the instruction, calendar, resident profiles, season and weather, and the
-generator gaps. Constraints: Python 3.9 stdlib only, deterministic, replayable, every write journaled through `World`,
-cheap enough for multi-day waits. Fidelity is S (symbolic) unless a row says G or P-approx.
+Status: implementable spec. Written before the code: docs/KERNEL_API.md says what was built. It covers the needs the
+sweep agent found beyond physics, camera and embodiment (`catalog/analysis/tier1/sweep.json`: 18 needs, 4 blockers):
+asking questions, reporting and notifying, time (interruptible waits, standing orders, long horizons), robot memory and
+prior knowledge, temporal evaluation, multi-phase episodes, who gave the instruction, calendar, resident profiles,
+season and weather, and the generator gaps. Constraints: Python 3.9 stdlib only, deterministic, replayable, every write
+journaled through `World`, cheap enough for multi-day waits. Fidelity is S (symbolic) unless a row says G or P-approx.
 
 Companion specs: `TIER1_PHYSICS.md` (K-PHYS), `TIER1_CAMERA.md`, `TIER1_EMBODIMENT.md`, decisions in
 `TIER1_DECISIONS.md`. Section 22 fixes where this layer sits in their merge chain.

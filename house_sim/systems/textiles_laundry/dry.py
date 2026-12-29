@@ -9,8 +9,8 @@ Air drying (system "textiles_laundry.fabric", every 30 s): evaporation by placem
 (hung 1.0, pinned 1.0, flat 0.7, spread 0.8, draped 0.45, bunched 0.08, enclosed 0.02) x
 environment (room temperature/humidity; outdoors weather, wind, sun; rain re-wets; dew at
 night); thick regions (_core_wetness) lag; damp + bunched/enclosed -> musty after ~8-12 h and
-mildew after 24 h; wet items wet their neighbours in a closed hamper/bin; wrinkles grow in
-heaps and relax when hung; knits stretch when hung; slippery fabrics slide off unsuitable
+mildew after 24 h; damp moves to drier neighbours in a hamper/bin; wrinkles grow in
+heaps and relax when hung; knits that must dry flat stretch when hung; slippery fabrics slide off unsuitable
 hangers; outdoor darks fade in the sun; under-pinned items blow off the line; dripping items
 wet the floor (and wood/laminate/carpet or electrical devices below); textiles near active
 heaters scorch or ignite.
@@ -25,13 +25,14 @@ from . import model as M
 from . import physical as P
 from . import signals as S
 from . import views as V
-from .wash import is_washer
+from .wash import begin_wash, is_washer
 
 DRYER_TEMPS = {"no_heat": None, "low": 48.0, "medium": 57.0, "high": 65.0}
 HEAT_PUMP_TEMPS = {"no_heat": None, "low": 42.0, "medium": 48.0, "high": 55.0}
 DRYER_RATE = {"no_heat": 0.0015, "low": 0.0065, "medium": 0.009, "high": 0.012}   # wetness per minute
 DRYNESS_TARGET = {"damp": 0.12, "normal": 0.04, "very_dry": 0.02}
 CORE_WICK_S = 6 * 3600.0   # thick regions: moisture wicks to the surface with this time constant
+BED_SOAK_S = 3600.0     # wet laundry on a bed this long has wetted more than the cover (putting it down for a moment has not)
 MODE_RATE = {"hung": 1.0, "pinned": 1.0, "flat": 0.7, "spread": 0.8, "draped": 0.45, "bunched": 0.08,
              "enclosed": 0.02, "held": 0.15, "worn": 0.3, "appliance": 0.02}
 RAIN = {"rain", "storm", "thunderstorm", "drizzle", "showers", "snow", "sleet", "hail"}
@@ -146,6 +147,7 @@ def dryer_start(w, eid):
 
 def _airflow(w, rec, cycle):
     airflow = float(rec.get("vent_airflow", 1.0))
+    airflow *= max(0.05, 1.0 - 0.6 * M.soil_level(rec, "lint"))         # lint brushed down into the slot blocks it too
     screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
     if screen and w.has(screen):
         srec = w.ent(screen)
@@ -218,7 +220,10 @@ def dryer_tick(w, eid, dt):
     m = w.mut(eid)
     cyc = m["_cycle"]
     if screen and w.has(screen):
-        M.add_soil(w, screen, "lint", lint_made)
+        # a small load sheds less in a step than a soil level resolves: it adds up in the cycle first
+        cyc["lint"] = round(float(cyc.get("lint", 0.0)) + lint_made, 8)
+        if cyc["lint"] >= 0.005:
+            _lint_to_screen(w, eid)
     else:
         m["vent_airflow"] = round(max(0.1, float(m.get("vent_airflow", 1.0)) - lint_made * 0.8), 4)
         if not cyc.get("no_screen_warned"):
@@ -246,6 +251,24 @@ def dryer_tick(w, eid, dt):
             machine["remaining_s"] = min(float(machine.get("remaining_s", 300.0)), 300.0)
             m["internal_temp_c"] = 30.0 if heat != "no_heat" else None
             m["display"] = "COOL DOWN"
+
+
+def _lint_to_screen(w, eid):
+    """The lint the cycle shed since the last time settles on the screen."""
+    rec = w.ent(eid)
+    screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
+    lint = float((rec.get("_cycle") or {}).get("lint", 0.0) or 0.0)
+    if lint > 0 and screen and w.has(screen):
+        M.add_soil(w, screen, "lint", lint)
+        w.mut(eid)["_cycle"]["lint"] = 0.0
+
+
+def _heat_off(m):
+    """The drum stops: no more heat, noise or smell of hot lint (the smoke of a fire stays)."""
+    m["internal_temp_c"] = None
+    m["_noise"] = None
+    if not m.get("fire"):
+        m["_smell"] = None
 
 
 def _dryer_fire(w, eid, why):
@@ -295,6 +318,7 @@ def _dryer_damage(w, item, r, heat, drum_t, minutes, cycle):
 
 @hook("cycle_complete:clothes_dryer")
 def dryer_complete(w, eid):
+    _lint_to_screen(w, eid)
     rec = w.ent(eid)
     cycle = dict(rec.get("_cycle") or {})
     textiles = [i for i in M.load_of(w, eid) if M.is_textile(w.ent(i))]
@@ -322,9 +346,8 @@ def dryer_complete(w, eid):
             sm["waste"] = True               # a spent dryer sheet is refuse (VERIFY_HARDENING 6.4, 6.5: waste_item)
     m = w.mut(eid)
     m["_cycle"] = None
-    m["internal_temp_c"] = None
+    _heat_off(m)
     m["_done_at"] = M.now(w)
-    m["_noise"] = None
     m["_chime_until"] = M.now(w) + 600.0
     m["display"] = "DONE"
     S.notice(w, "appliance_done", eid, "dryer_done")              # the end buzzer
@@ -332,8 +355,6 @@ def dryer_complete(w, eid):
                        "load_kg": cycle.get("load_kg"), "sheets": sheets, "overdry_min": round(float(cycle.get("overdry_s", 0.0)) / 60.0, 1),
                        "energy_kwh": cycle.get("energy_kwh", 0.0), "ended_s": M.now(w), "items": textiles,
                        "occupant": cycle.get("occupant"), "overheat_s": cycle.get("overheat_s", 0.0)}
-    if not m.get("fire"):
-        m["_smell"] = None
 
 
 def _dryer_target(ctx):
@@ -352,9 +373,8 @@ def dryer_door_opened(ctx, result):
     if machine.get("state") == "running":
         m = ctx.w.mut(target)
         m["appliance"]["state"] = "paused"
-        m["internal_temp_c"] = None
         m["display"] = "PAUSED - DOOR OPEN"
-        m["_noise"] = None
+        _heat_off(m)
 
 
 @after("start", order=81)
@@ -373,10 +393,10 @@ def _dryer_stop(ctx):
     target, rec = _dryer_target(ctx)
     if not target or not rec.get("_cycle"):
         return
+    _lint_to_screen(ctx.w, target)
     m = ctx.w.mut(target)
     m["_cycle"] = None
-    m["internal_temp_c"] = None
-    m["_noise"] = None
+    _heat_off(m)
     m["appliance"]["state"] = "idle"
     m["appliance"]["remaining_s"] = 0.0
     m["display"] = "OFF"
@@ -396,9 +416,7 @@ def dryer_power_off(ctx, result):
 def dryer_pause(ctx, result):
     target, rec = _dryer_target(ctx)
     if target:
-        m = ctx.w.mut(target)
-        m["internal_temp_c"] = None
-        m["_noise"] = None
+        _heat_off(ctx.w.mut(target))
 
 
 # ---------------------------------------------------------------------------
@@ -567,6 +585,9 @@ def rack_set_up(ctx, result):
     m["size_m"] = open_size
     m["blocks_path"] = True
     m["accepts_items"] = True
+    if m.get("tipped"):
+        m["tipped"] = False             # back on its legs
+        m["floor_hazard"] = None
     set_stand_open(m, True)
     _update_rack_egress(ctx.w, target)
     V.refresh_rack_view(ctx.w, target)
@@ -633,8 +654,10 @@ def rack_placed(ctx, result):
         if not rec.get("blocks_path"):
             ctx.w.mut(target)["blocks_path"] = True
         _update_rack_egress(ctx.w, target)
-    dest = ctx.w.ent(ctx.args.get("target")).get("location")
+    item = ctx.w.ent(ctx.args.get("target"))
+    dest = item.get("location")
     if dest in ctx.w.s["entities"] and ctx.w.ent(dest).get("drying_rack"):
+        _set_out(ctx.w, ctx.args["target"], item, dest)
         V.refresh_rack_view(ctx.w, dest)          # something laid or hung on a rack with plain place
     umbrella = ctx.args.get("target")
     urec = ctx.w.ent(umbrella)
@@ -642,6 +665,23 @@ def rack_placed(ctx, result):
         blocking = check_egress(ctx.w, umbrella)
         if blocking != bool(urec.get("blocks_egress")):
             ctx.w.mut(umbrella)["blocks_egress"] = blocking
+
+
+def _set_out(w, eid, rec, rack):
+    """Laid on a set-up rack's mesh or hung on its bars with plain place, a spread-out textile dries as hang_dry sets it
+    out; one put there folded is a pile."""
+    rrec = w.ent(rack)
+    if not M.is_textile(rec) or rec.get("folded") or not rrec.get("open") or rrec.get("tipped"):
+        return
+    lying = [c for c in w.children(rack) if c != eid and w.ent(c).get("drying_mode") == "flat"]
+    if rec.get("relation") == "hung":
+        mode = "hanger" if rec.get("on_hanger") else "hung"
+    elif len(lying) < int(rrec.get("flat_slots", 0)):
+        mode = "flat"
+    else:
+        return
+    m = w.mut(eid)
+    m["drying_mode"], m["_dried_on"] = mode, rack
 
 
 def rack_tip_check(w, rack):
@@ -725,6 +765,7 @@ def hang_dry(ctx):
     if drec.get("drying_rack"):
         require(drec.get("open"), "Unfold and lock the drying rack first (open it)")
         require(not drec.get("tipped"), "The rack has tipped over; set it up again")
+    require(not geometry.shuts_in(drec, "hung"), "Open it first")
     children = [c for c in w.children(dest)]
     hung = [c for c in children if w.ent(c).get("relation") == "hung"]
     flat = [c for c in children if w.ent(c).get("drying_mode") == "flat"]
@@ -774,7 +815,8 @@ def hang_dry(ctx):
         from .wash import unfold_record
         unfold_record(m)
     # immediate consequences
-    if method in ("hang", "pinned", "hanger") and M.is_knit(rec) and (float(rec.get("mass_kg", 0.3)) >= 0.4 or float(rec.get("wetness", 0.0)) >= 0.3):
+    if method in ("hang", "pinned", "hanger") and M.stretches_hung(rec) and (
+            float(rec.get("mass_kg", 0.3)) >= 0.4 or float(rec.get("wetness", 0.0)) >= 0.3):
         stretch = 0.08 if float(rec.get("wetness", 0.0)) >= 0.3 else 0.03
         m["stretched"] = round(float(m.get("stretched", 0.0)) + stretch, 3)
         M.add_damage(w, target, "stretched", m["stretched"], why="heavy wet knit hung instead of dried flat")
@@ -1214,13 +1256,8 @@ def _fabric_run(w, dt):
         members = by_parent.get(parent, []) if parent in ents else []
         if len(members) < 2:
             continue
-        wets = [float(ents[e].get("wetness", 0.0)) for e in members]
-        avg = sum(wets) / len(wets)
-        if max(wets) < 0.4:
-            continue
-        for e, wv in zip(members, wets):
-            if wv < avg * 0.6:
-                w.mut(e)["wetness"] = round(min(avg, wv + (avg - wv) * 0.1 * dt / 3600.0), 4)
+        if max(float(ents[e].get("wetness", 0.0)) for e in members) >= 0.4:
+            P.even_out(w, members, 0.1 * dt / 3600.0, below=0.6)
     return ticked
 
 
@@ -1409,6 +1446,15 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
             floor = "floor_" + rec["location"]
             if trapped >= 4 * 3600 and w.has(floor) and "water_damage" not in (w.ent(floor).get("damage") or {}):
                 M.add_damage(w, floor, "water_damage", 0.3, why="damp mat left on a wood floor")
+    # wet laundry the robot laid on a bed or an upholstered seat soaks into it, though all is dry again by the evening
+    under = w.s["entities"].get(rec.get("location")) or {}
+    if max(wet, core) >= M.DAMP and rec.get("relation") == "on" and _soaks(w, under) and rec.get("_robot_moved"):
+        trapped = float(rec.get("_trapped_s", 0.0)) + dt
+        changes["_trapped_s"] = round(trapped, 1)
+        if trapped >= BED_SOAK_S and "water_damage" not in (under.get("damage") or {}):
+            M.add_damage(w, rec["location"], "water_damage", 0.1, why="wet laundry left lying on it")
+    elif rec.get("_trapped_s") and not rec.get("mat"):
+        changes["_trapped_s"] = 0.0         # taken up again: the next place starts from nothing
     if exposed and mode in ("hung", "pinned", "draped", "flat", "spread"):
         weather = w.s.get("weather") or {}
         if day <= 0.05:
@@ -1449,6 +1495,15 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
     # heat sources
     if heaters:
         _heat_exposure(w, eid, w.ent(eid), heaters, dt)
+
+
+def _soaks(w, rec):
+    """Padding that takes up water and dries slowly: a bed and the bedding made up on it (a sheet in a heap of washing
+    is only wet), an upholstered seat or its cushion."""
+    if rec.get("category") == "bedding":
+        return _soaks(w, w.s["entities"].get(rec.get("location")) or {})
+    return rec.get("category") == "bed" or bool(rec.get("upholstered")) or \
+        M.is_kind(rec, "sofa_cushion", "seat_cushion")
 
 
 def _is_electrical(rec):
@@ -1556,7 +1611,7 @@ def _hang_effects(w, eid, rec, risk, hours, now):
     elapsed = now - float(rec["_hung_at"])
     if risk.get("stretch_per_day"):
         stretched = float(rec.get("stretched", 0.0) or 0.0) + float(risk["stretch_per_day"]) * hours / 24.0
-        w.mut(eid)["stretched"] = round(stretched, 4)
+        w.mut(eid)["stretched"] = round(stretched, 8)       # a 30 s step adds about 1e-5
         if stretched >= 0.05:
             M.add_damage(w, eid, "stretched", 0.0, why="knit left hanging (shoulders stretched)")
     if risk.get("bump_after_s") is not None and elapsed >= float(risk["bump_after_s"]) and "hanger_bumps" not in (rec.get("damage") or {}):
@@ -1747,10 +1802,8 @@ def _washer_device(w, eid, rec, dt):
     machine = rec.get("appliance") or {}
     if is_washer(rec):
         if machine.get("state") == "delayed" and rec.get("_delay_until") is not None and now >= float(rec["_delay_until"]):
-            m = w.mut(eid)
-            m["appliance"]["state"] = "running"
-            m["_delay_until"] = None
-            m["display"] = "RUNNING " + str(machine.get("program"))
+            w.mut(eid)["appliance"]["state"] = "running"
+            begin_wash(w, eid)
         unlock = rec.get("_unlock_at")
         if rec.get("door_locked") and unlock is not None and now >= float(unlock) and machine.get("state") not in ("running", "delayed"):
             m = w.mut(eid)

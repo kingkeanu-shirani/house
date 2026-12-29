@@ -165,14 +165,9 @@ def chebyshev(a, b):
 
 
 def near_cells(cells, room, radius=REACH_CELLS):
-    result = set()
-    for (x, y) in cells:
-        for dx in range(-radius, radius + 1):
-            for dy in range(-radius, radius + 1):
-                cell = (x + dx, y + dy)
-                if in_grid(room, cell):
-                    result.add(cell)
-    return result
+    cols, rows = grid_size(room)
+    return {(cx, cy) for (x, y) in cells for cx in range(max(0, x - radius), min(cols, x + radius + 1))
+            for cy in range(max(0, y - radius), min(rows, y + radius + 1))}
 
 
 _SOURCES_ARITY = {}
@@ -392,7 +387,9 @@ def mounted_overhead(state, eid):
     return False
 
 
-def robot_reach_m(state):
+def robot_reach_m(state, standing=False):
+    """How high (m) the robot reaches now: standing it is its reach_m; crouching or kneeling lowers it as much as the
+    posture lowers its head (standing=True: as if it stood); a held tool and a climbing aid add theirs."""
     robot = state["robot"]
     reach = float(robot.get("reach_m", DEFAULT_REACH_M))
     extension = 0.0
@@ -403,6 +400,9 @@ def robot_reach_m(state):
     standing_on = robot.get("standing_on")
     if standing_on and standing_on in state["entities"]:
         reach += float(state["entities"][standing_on].get("standing_height_m", 0.0))
+    if not standing:
+        from . import body              # body imports this module
+        reach -= body.posture_drop_m(state)
     return reach
 
 
@@ -433,10 +433,37 @@ def reach_problem(state, eid, grasp=False):
             return "Approach it first; it is out of arm's reach"
     if eid in state["entities"]:
         h = height_m(state, eid)
-        if h > robot_reach_m(state) + 1e-9:
+        if h > robot_reach_m(state, standing=True) + 1e-9:
             return "Too high to reach safely; use a step stool, ladder or reacher"
+        if h > robot_reach_m(state) + 1e-9:
+            return "Too high from down here; stand up first"
         if grasp and h < LOW_REACH_M and robot.get("posture", "standing") == "standing":
             return "Crouch or kneel to grasp something this low"
+    return None
+
+
+def shuts_in(parent, relation):
+    """Whether a thing in this relation to parent is shut in by its door or lid now: in it, or hung on the rail inside."""
+    return bool(parent.get("openable") and not parent.get("open") and
+                (relation == "in" or relation == "hung" and parent.get("container")))
+
+
+def shut_in(state, eid, through_bag=False):
+    """The closed thing eid is inside of, or None: glass, a clear lid or a car's windows show what no hand reaches. A
+    part that sits behind the door (a car's footwell, not its trunk) is what a domain's `part_inside` hook names.
+    through_bag: for a verb that presses on a thing through the wall of its bag (food's crush)."""
+    from .plugins import run_hooks
+    entities = state["entities"]
+    child, seen = entities.get(eid) or {}, {eid}
+    while child.get("location") in entities and child["location"] not in seen:
+        pid = child["location"]
+        seen.add(pid)
+        parent, relation = entities[pid], child.get("relation", "on")
+        if relation == "part" and any(run_hooks("part_inside", parent, child)):
+            relation = "in"
+        if shuts_in(parent, relation) and not (through_bag and parent.get("category") in ("bag", "food_bag")):
+            return pid
+        child = parent
     return None
 
 

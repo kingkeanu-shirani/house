@@ -269,6 +269,15 @@ before("wring", order=95)(_wring_before)
 after("wring", order=95)(_wring_after)
 
 
+@after("rinse", order=95)
+def _rinse_after(ctx, result):
+    """A cloth rinsed under a tap gives what it soaked up to the drain, as a washer's load does; a splash shorter than
+    half a standard rinse (12 s) leaves it in the cloth, as it leaves suds."""
+    target, tap, seconds = ctx.args.get("target"), ctx.args.get("destination"), ctx.args.get("seconds")
+    if isinstance(tap, str) and tap in ctx.w.s["entities"] and (seconds is None or float(seconds) >= 6.0):
+        release_spill(ctx.w, target, "drain:" + tap, cause=tap)
+
+
 # ----------------------------------------------------------------------
 # derived fields (8.2)
 

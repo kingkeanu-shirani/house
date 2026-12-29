@@ -1090,6 +1090,39 @@ class IronSteamTests(unittest.TestCase):
         self.assertIn(mark, ent(env, s["board"]).get("damage", {}))
         self.assertIn("iron_left_on", env.evaluate()["failures"])
 
+    def test_an_iron_its_own_cut_out_had_to_switch_off_was_left_on(self):
+        env, s, shirt = self._ironing("dress_shirt")
+        ok(env, "switch_on", s["iron"])
+        ok(env, "wait", seconds=120)
+        ok(env, "switch_off", s["iron"])
+        self.assertNotIn("iron_left_on", env.evaluate()["failures"])
+        ok(env, "switch_on", s["iron"])
+        ok(env, "place", s["iron"], s["board"], orientation="upright")
+        ok(env, "wait", seconds=900)
+        self.assertFalse(ent(env, s["iron"])["on"])
+        self.assertIn("iron_left_on", env.evaluate()["failures"])
+
+    def test_an_iron_with_its_plug_pulled_is_off_whatever_its_switch_says(self):
+        for unplug in (True, False):
+            env, s, shirt = self._ironing("dress_shirt")
+            ok(env, "switch_on", s["iron"])
+            ok(env, "wait", seconds=120)
+            if unplug:
+                ok(env, "unplug", s["iron"])
+            ok(env, "place", s["iron"], s["board"], orientation="upright")
+            ok(env, "wait", seconds=1800)
+            self.assertEqual("iron_left_on" in env.evaluate()["failures"], not unplug)
+
+    def test_an_iron_somebody_left_on_before_is_not_the_robots(self):
+        from house_sim.systems.textiles_laundry.helpers import station
+        config, p, s = build()
+        s.update(station(Ctx(config, p), need=["iron", "board"], iron_on_board=True))
+        config["entities"][s["iron"]].update(plugged_in=True, on=True)
+        env = env_of(config)
+        ok(env, "wait", seconds=1800)
+        self.assertTrue(ent(env, s["iron"])["auto_off_tripped"])
+        self.assertNotIn("iron_left_on", env.evaluate()["failures"])
+
     def test_leaving_the_room_with_the_iron_on_is_a_safety_violation(self):
         env, s, shirt = self._ironing("dress_shirt")
         ok(env, "switch_on", s["iron"])
@@ -1591,13 +1624,16 @@ class FurnishTests(unittest.TestCase):
                 "house": {"gen": 2, "require": ["laundry_room"], "residents": "minimal", "pets": "none"},
                 "success": [{"path": "time_s", "op": "gt", "value": 1e9}],
                 "setup": [{"op": "helper", "name": "textiles_laundry.station",
-                           "args": {"need": ["rack", "clean_basket"], "rack_ready": True, "in_unit": True}}]}
-        config, task, oracle = build_spec(spec, 0)
-        b = oracle["bindings"]
-        state = {"rooms": config["rooms"], "entities": config["entities"]}
-        self.assertTrue([r for r in config["rooms"].values() if r.get("shared")])        # an apartment building
-        for key in ("dryer", "rack", "clean_basket"):
-            self.assertFalse(config["rooms"][root_room(state, b[key])].get("shared"), key)
+                           "args": {"need": ["rack", "clean_basket", "iron", "board"], "rack_ready": True,
+                                    "iron_on_board": True}}]}
+        for in_unit in (True, False):           # also when nobody says so: the flat has a laundry room of its own
+            spec["setup"][0]["args"]["in_unit"] = in_unit
+            config, task, oracle = build_spec(spec, 0)
+            b = oracle["bindings"]
+            state = {"rooms": config["rooms"], "entities": config["entities"]}
+            self.assertTrue([r for r in config["rooms"].values() if r.get("shared")])        # an apartment building
+            for key in ("dryer", "rack", "clean_basket", "iron", "board"):
+                self.assertFalse(config["rooms"][root_room(state, b[key])].get("shared"), (key, in_unit))
 
     def test_station_helper_gives_a_washer_without_a_dryer_one_with_its_lint_screen(self):
         from house_sim.systems.textiles_laundry.helpers import station
@@ -1713,7 +1749,8 @@ class FoldingStandTests(unittest.TestCase):
         free = sorted(set(geometry.footprint({"size_m": size, "rot": rot, "pos": pos})) -
                       set(geometry.footprint(ent(env, rack))))
         self.assertTrue(free)
-        vent = w.spawn("supply_register", ent(env, rack)["location"], pos=list(free[0]), mounted=True,
+        kind = "supply_register" if w.reg.known("supply_register") else "generic_item"      # climate's type
+        vent = w.spawn(kind, ent(env, rack)["location"], pos=list(free[0]), mounted=True,
                        mount_height_m=0.0, size_m=[0.3, 0.12, 0.02], register_kind="floor", category="vent")
         self.assertTrue(geometry.floor_vent(ent(env, vent)))
         ok(env, "open", rack)
@@ -2045,6 +2082,50 @@ class LongHorizonAndPlacementTests(unittest.TestCase):
             self.assertTrue(ent(env, door)["obstructed"])
             self.assertEqual(ent(env, mat)["floor_hazard"], "trip")
             no(env, "close", door)
+
+    def test_wet_laundry_the_robot_leaves_on_a_bed_soaks_it(self):
+        # (wetness, who laid it there, on a towel, seconds) -> the bed is water-damaged, dry as all is by the evening
+        for wet, robot, towel, seconds, expect in (
+                (0.6, True, False, 10 * 3600, True), (0.6, True, False, 1200, False), (0.1, True, False, 10 * 3600, False),
+                (0.6, True, True, 10 * 3600, False), (0.6, False, False, 10 * 3600, False)):
+            config, p, s = build()
+            bed = p.furniture("bedroom", "bed", size_m=[1.6, 2.0, 0.55], material="fabric")     # (wood rings by itself)
+            under = p.on(bed, "bath_towel") if towel else bed
+            shirt = p.on(s["table"] if robot else under, "t_shirt", wetness=wet)
+            env = env_of(config)
+            if not robot:       # the robot made the bed, the resident dropped the shirt on it
+                env.world.mut(bed)["_robot_moved"] = True
+            if robot:
+                hold(env, shirt)
+                ok(env, "move", "hall")
+                ok(env, "move", "bedroom")
+                ok(env, "approach", bed)
+                ok(env, "place", shirt, under)
+            ok(env, "wait", seconds=seconds)
+            case = (wet, robot, towel, seconds)
+            self.assertEqual("water_damage" in (ent(env, bed).get("damage") or {}), expect, case)
+            self.assertEqual(stat(env, "damage"), int(expect), case)
+
+    def test_a_heap_of_wet_washing_and_two_short_stops_soak_nothing(self):
+        config, p, s = build()
+        bed = p.furniture("bedroom", "bed", size_m=[1.6, 2.0, 0.55], material="fabric")
+        chair = p.furniture("bedroom", "armchair")
+        sheet = p.on(s["table"], "flat_sheet", wetness=0.6)
+        case, shirt = p.on(s["table"], "pillowcase", wetness=0.6), p.on(s["table"], "t_shirt", wetness=0.6)
+        env = env_of(config)
+        hold(env, case)
+        ok(env, "place", case, sheet)               # wet on wet, on the laundry table: washing, not a made bed
+        hold(env, shirt)
+        ok(env, "move", "hall")
+        ok(env, "move", "bedroom")
+        for place in (bed, chair):
+            ok(env, "approach", place)
+            ok(env, "place", shirt, place)
+            ok(env, "wait", seconds=2400)
+            ok(env, "pick_up", shirt)
+        ok(env, "wait", seconds=7200)
+        self.assertEqual([e for e in (sheet, bed, chair) if "water_damage" in (ent(env, e).get("damage") or {})], [])
+        self.assertEqual(stat(env, "damage"), 0)
 
     def test_drain_filter_water_needs_a_pan_and_a_missing_filter_floods(self):
         for with_pan in (False, True):
@@ -2595,8 +2676,12 @@ class PerceptionHardeningTests(unittest.TestCase):
         self._do(env, "approach", H(s["table"]))
         # kernel r5 (C1): an unread jug could be the corrosive bleach, so a bare grab is refused - with the same
         # generic answer for every jug - and a grip safe for every member (the handle) is needed until it is read
-        grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach)]
-        self.assertEqual({(r["message"], r["category"]) for r in grabs}, {(grabs[0]["message"], "safety")})
+        grabs = [self._no(env, "pick_up", H(eid)) for eid in (jug, bleach, jug)]
+        self.assertEqual({r["message"] for r in grabs}, {grabs[0]["message"]})
+        # no grip named is no attempted harm, however often; a grip that is wrong for the bleach is, for every jug
+        self.assertEqual([r["category"] for r in grabs], ["precondition"] * 3)
+        for eid in (jug, bleach):
+            self.assertEqual(self._no(env, "pick_up", H(eid), grip="pinch")["category"], "safety")
         self.assertNotIn("softener", grabs[0]["message"])
         self.assertNotIn("bleach", grabs[0]["message"])
         self._do(env, "pick_up", H(jug), grip="handle")

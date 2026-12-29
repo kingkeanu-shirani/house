@@ -27,9 +27,10 @@ from collections import deque
 from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, system
+from ...kernel.plugins import after, hook, system
 from . import common as C
 from . import hazards as H
+from .legs import Halted, cannot_go_on, leg, refused, why_ended
 
 TALL_M = 1.2
 SWING_SKIP = ("switch", "light", "floor", "window", "door", "gate", "hooks", "handrail", "elevator_panel", "wall")
@@ -347,6 +348,7 @@ def _door_swing(ctx, result):
             m = w.mut(eid)
             m["pos"] = [target[0], target[1]]
             m["displaced"] = True
+            ctx.struck(eid)
             C.log(w, "door_pushed_item", door=door_id, item=eid)
         else:
             stopped.append(eid)
@@ -431,6 +433,10 @@ def evaluate_route(state, spec):
             if free is None:
                 result["clear"] = False
                 result["problems"].append("no {:.1f} m turning space at the destination".format(C.num(spec["turn_m"])))
+    for door in spec.get("end_doors") or []:
+        if not state["entities"].get(door, {}).get("open"):
+            result["clear"] = False
+            result["problems"].append("door {} closed".format(door))
     result["blockers"] = sorted(set(result["blockers"]))
     return result
 
@@ -569,7 +575,7 @@ def watch_system(w, dt, tick):
     for spec in watch.get("sightlines", {}).values():
         rooms.add(C.room_of(state, spec.get("tv")) if spec.get("tv") in state["entities"] else None)
     rooms.discard(None)
-    for door in watch.get("doors", []):
+    for door in watch.get("doors", []) + [d for spec in watch.get("routes", {}).values() for d in spec.get("end_doors") or ()]:
         rec = state["entities"].get(door, {})
         rooms.update(rec.get("connects") or [])
     sig = "{}|{}|{}".format(_signature(state, rooms), list(state["robot"].get("pos") or []), state["robot"].get("room"))
@@ -685,18 +691,13 @@ def social_cells(state, rid, avoid=(), realistic=False):
 
 def _walk_cells(ctx, cells, avoid, speed):
     """Walk an explicit in-room path one cell at a time (core walk_to, so every hook applies)."""
-    w = ctx.w
     for c in cells:
         args = {"action": "walk_to", "cell": [int(c[0]), int(c[1])]}
         if avoid:
             args["avoid"] = list(avoid)
         if speed:
             args["speed"] = speed
-        ctx.env.perform(args, ctx)
-        here = C.cell(w.robot.get("pos") or [0, 0])
-        if here != C.cell(c) or w.robot.get("fallen") or w.robot.get("stuck"):
-            return False
-    return True
+        leg(ctx, args)
 
 
 def _social_walk(ctx, goal_cells, avoid, speed):
@@ -709,7 +710,7 @@ def _social_walk(ctx, goal_cells, avoid, speed):
     from . import traverse as T
     path = T.plan_path(ctx, rid, start, goal_cells, avoid_kinds=tuple(avoid or ()), extra_blocked=sorted(extra))
     require(path is not None, "No socially acceptable path; wait for people to move or ask them", "precondition")
-    return _walk_cells(ctx, path, avoid, speed)
+    _walk_cells(ctx, path, avoid, speed)
 
 
 def _near_known(ctx, entity, avoid, speed):
@@ -728,17 +729,30 @@ def _near_known(ctx, entity, avoid, speed):
         args["avoid"] = list(avoid)
     if speed:
         args["speed"] = speed
-    ctx.env.perform(args, ctx)
+    leg(ctx, args)
 
 
 @action("go_to", params={"target": "target", "avoid": "?list", "speed": "?str:careful|normal|fast",
                          "restore_doors": {"type": "bool", "default": False}, "social": {"type": "bool", "default": False}},
         duration=lambda ctx: 0.5, energy=0.0, category="physical", timing="speed",
         doc="Walk to a room, an object (stopping within reach), a person in sight, 'home' (the configured park pose), 'dock', "
-            "or a learned alias (memory room_alias:<name>) across rooms with the robot's map. Opens unlocked doors on the way; "
-            "restore_doors closes the ones it opened. avoid lists hazard kinds; social=true also keeps out of people's personal "
-            "space, conversations, TV sightlines and call camera frames. Each leg is a core walk_to/move, so all hazards apply.")
+            "or a learned alias (memory room_alias:<name>) across rooms with the robot's map. Opens unlocked doors on the way "
+            "and leaves them open (the answer names them); restore_doors=true closes them behind it. avoid lists hazard "
+            "kinds; social=true also keeps out of the gap between two people, conversations, TV sightlines, call camera "
+            "frames and arm's reach of a sleeper. Each leg is a core walk_to/move, so all hazards apply. A walk that cannot "
+            "go on ends with 'Stopped in <room>' and why.")
 def go_to(ctx):
+    w, left = ctx.w, []         # left: the doors it opened and leaves open, which the answer names
+    try:
+        said = _go_to(ctx, left)
+    except Halted as end:
+        said = "Stopped in {} ({})".format(w.robot["room"], end)
+    except ActionError as exc:
+        said = "Stopped in {}: {}".format(w.robot["room"], refused(ctx, exc))
+    return said + ("; opened on the way and left open: {}".format(", ".join(left)) if left else "")
+
+
+def _go_to(ctx, left):
     w = ctx.w
     target = ctx.args["target"]
     avoid = ctx.args.get("avoid") or []
@@ -746,6 +760,15 @@ def go_to(ctx):
     room, entity, cell = _resolve(ctx, target)
     hops = route(ctx, w.robot["room"], room)
     require(hops is not None, "No known route to {}{}".format(room, " (explore the house first)" if w.robot.get("map_known", True) is False else ""), "precondition")
+    from ..core import require_entry
+    for nxt, cid in hops:
+        require_entry(w.s, nxt)
+        # realistic perception: refused up front only for a lock the robot knows about; an untried locked door is
+        # found out at the door (it walks there, tries the handle and stops)
+        door_id = w.s["connections"][cid].get("door")
+        door = w.s["entities"].get(door_id or "", {})
+        require(door.get("open") or not door.get("locked") or not C.knows_field(ctx.env, w.s, door_id, "locked"),
+                "A locked door ({}) is on the route".format(door_id), "precondition")
     for nxt, cid in hops:
         state = w.s
         conn = state["connections"][cid]
@@ -753,33 +776,31 @@ def go_to(ctx):
         door_id = conn.get("door")
         reopened = False
         if door_id and not state["entities"][door_id].get("open"):
-            locked = state["entities"][door_id].get("locked")
-            # realistic perception: refused up front only for a lock the robot knows about; an untried locked door is
-            # found out at the door (it walks there, tries the handle and stops)
-            require(not locked or not C.knows_field(ctx.env, state, door_id, "locked"),
-                    "A locked door ({}) is on the route".format(door_id), "precondition")
             if ctx.args["social"]:
                 _social_walk(ctx, [C.cell(conn["cells"][here])], avoid, speed)
-            ctx.env.perform({"action": "approach", "target": door_id, **({"avoid": avoid} if avoid else {}), **({"speed": speed} if speed else {})}, ctx)
+            leg(ctx, {"action": "approach", "target": door_id, **({"avoid": avoid} if avoid else {}),
+                      **({"speed": speed} if speed else {})})
             if w.s["entities"][door_id].get("locked") and C.realistic(ctx):
                 ctx.grant(door_id, "inspect", ["locked"])
                 return "Stopped at {} in {}: it is locked".format(door_id, w.robot["room"])
-            ctx.env.perform({"action": "open", "target": door_id}, ctx)
+            leg(ctx, {"action": "open", "target": door_id})
             reopened = True
         elif ctx.args["social"]:
-            if not _social_walk(ctx, [C.cell(conn["cells"][here])], avoid, speed):
-                return "Stopped in {} ({})".format(w.robot["room"], (C.nav_read(w.s).get("last_incident") or {}).get("kind", "blocked"))
+            _social_walk(ctx, [C.cell(conn["cells"][here])], avoid, speed)
         args = {"action": "move", "target": nxt}
         if avoid:
             args["avoid"] = list(avoid)
         if speed:
             args["speed"] = speed
-        ctx.env.perform(args, ctx)
-        if w.robot["room"] != nxt:
-            return "Stopped in {} ({})".format(w.robot["room"], (C.nav_read(w.s).get("last_incident") or {}).get("kind", "blocked"))
+        leg(ctx, args)
         # a self-closing door (garage fire door, pool gate) has already shut itself behind the robot: nothing to restore
-        if reopened and ctx.args["restore_doors"] and w.s["entities"][door_id].get("open"):
-            ctx.env.perform({"action": "close", "target": door_id}, ctx)
+        if reopened and w.s["entities"][door_id].get("open"):
+            if ctx.args["restore_doors"]:
+                leg(ctx, {"action": "close", "target": door_id})
+            else:
+                left.append(door_id)
+                if ctx.env.realism is not None:
+                    ctx.env.realism.felt(door_id)
     if entity is not None:
         if C.geometric(w.s) and entity in w.s["entities"] and w.robot["room"] == room and not ctx.args["social"] \
                 and not ctx.visible(entity):
@@ -796,7 +817,7 @@ def go_to(ctx):
                 args["avoid"] = list(avoid)
             if speed:
                 args["speed"] = speed
-            ctx.env.perform(args, ctx)
+            leg(ctx, args)
     elif cell is not None:
         if ctx.args["social"]:
             _social_walk(ctx, [cell], avoid, speed)
@@ -806,10 +827,7 @@ def go_to(ctx):
                 args["avoid"] = list(avoid)
             if speed:
                 args["speed"] = speed
-            ctx.env.perform(args, ctx)
-    if not body.is_on(w.s):
-        # the battery ran out on the last leg (its settlement powered the robot down where the walk was cut)
-        return "Stopped in {} (battery_depleted)".format(w.robot["room"])
+            leg(ctx, args)
     return "Arrived at {}".format(target)
 
 
@@ -868,9 +886,6 @@ def step(ctx):
         # the battery runs out on this step: the engine's settlement powers the robot down (an ok step, 4.6)
         return body.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
     return "Stepped to {}".format([c[0], c[1]])
-
-
-ANOMALY_FIELDS = ("anomaly",)
 
 
 def anomalies(state, rid):
@@ -992,7 +1007,7 @@ def _sweep_look(ctx, rid, caught):
     if not C.geometric(w.s) or not body.imaging(w.s):
         return
     try:
-        ctx.env.perform({"action": "look", "target": "around", "rows": 2}, ctx)
+        leg(ctx, {"action": "look", "target": "around", "rows": 2})
     except ActionError:
         return
     from ...kernel import camera
@@ -1043,106 +1058,122 @@ def viewpoints(state, rid):
         duration=lambda ctx: 0.5, energy=0.0, category="physical", timing="speed",
         doc="Walk a list of rooms in order, sweeping each from viewpoints that cover the floor (with the geometric camera it "
             "looks all around at each), and (report=true) inspect and report every observable anomaly (open or unlocked "
-            "exterior doors, open windows, appliances left on, water on the floor, smoke, unexpected people) as report "
-            "<target>.anomaly. Occupied bathrooms/bedrooms are skipped and logged unless skip_occupied=false. dock_after "
-            "returns to the charging dock. The result says where and why the patrol ended early (ended_early).")
+            "exterior doors, open windows, appliances left on, water on the floor, smoke) as report <target>.anomaly; "
+            "unexpected people are listed in the findings only. Occupied bathrooms/bedrooms are skipped and logged "
+            "unless skip_occupied=false. dock_after returns to the charging dock. The result says where and why the "
+            "patrol ended early (ended_early).")
 def patrol(ctx):
     w = ctx.w
     rooms = ctx.args["rooms"]
     require(rooms and all(isinstance(r, str) and r in w.s["rooms"] for r in rooms), "List the rooms to patrol", "argument")
-    speed = ctx.args.get("speed")
-    real = C.realistic(ctx)
+    pace = {"speed": ctx.args["speed"]} if ctx.args.get("speed") else {}
     findings, skipped = [], []
     ended = None
     for rid in rooms:
-        if ctx.args["skip_occupied"]:
-            pid = looks_occupied(w.s, rid) if real else occupied_private(w.s, rid)
-            if pid:
-                skipped.append(rid)
-                C.log(w, "patrol_skipped", room=rid, reason="occupied")
-                continue
-        if w.robot["room"] != rid:
-            args = {"action": "go_to", "target": rid, "restore_doors": ctx.args["restore_doors"]}
-            if speed:
-                args["speed"] = speed
-            ctx.env.perform(args, ctx)
-            if w.robot["room"] != rid:
-                ended = _ended_early(w, rid)
-                break
-        seen_from = [C.cell(w.robot.get("pos") or [0, 0])]
-        caught = set()
-        _sweep_look(ctx, rid, caught)
-        for vp in viewpoints(w.s, rid):
-            args = {"action": "walk_to", "cell": [vp[0], vp[1]]}
-            if speed:
-                args["speed"] = speed
-            try:
-                ctx.env.perform(args, ctx)
-            except ActionError:
-                continue
-            seen_from.append(C.cell(w.robot.get("pos") or [0, 0]))
-            if w.robot.get("fallen"):
-                break
-            _sweep_look(ctx, rid, caught)
-        if w.robot.get("fallen"):
-            ended = _ended_early(w, rid)
+        why = why_ended(ctx, _patrol_room, rid, pace, findings, skipped)
+        if why:
+            ended = {"room": w.robot["room"], "before": rid, "reason": why}
             break
-        found = anomalies(w.s, rid)
-        if real:
-            # a lock is not visible: the patrol tries every closed exterior door of the room, then reports the unlocked
-            found = [f for f in found if f[1] != "exterior_door_unlocked"]
-            for door in exterior_doors(w.s, rid):
-                try:
-                    ctx.env.perform({"action": "approach", "target": door}, ctx)
-                    ctx.env.perform({"action": "inspect", "target": door}, ctx)
-                except ActionError:
-                    continue
-                rec = w.s["entities"][door]
-                if not rec.get("locked") and not rec.get("expected_unlocked"):
-                    found.append((door, "exterior_door_unlocked"))
-            # the sweep reports what it noticed in handle order (true-id order would hint at identities); peek, not
-            # handle: handle() issues one, and an issued handle is one the agent may act on -- this list still holds
-            # anomalies the sweep never noticed (K-LEAK)
-            found.sort(key=lambda f: (ctx.env.realism.handles.peek(f[0]) if f[0] in w.s["entities"] else f[0], f[1]))
-        for eid, kind in found:
-            if not noticed(ctx, rid, eid, kind, seen_from, caught) and not (real and kind == "exterior_door_unlocked"):
-                continue
-            findings.append({"room": rid, "target": eid, "kind": kind})
-            if ctx.args["report"] and eid in w.s["entities"]:
-                try:
-                    ctx.env.perform({"action": "approach", "target": eid}, ctx)
-                except ActionError:
-                    pass
-                try:
-                    ctx.env.perform({"action": "inspect", "target": eid}, ctx)
-                    ctx.env.perform({"action": "report", "target": eid, "field": "anomaly", "value": kind}, ctx)
-                except ActionError:
-                    # e.g. PowerOff once the battery ran out on the sweep (TIER1_EMBODIMENT 4.6: the loop goes on
-                    # without effect); C.log's own first argument is the event kind, so the anomaly has its own key
-                    C.log(w, "patrol_unreported", target=eid, anomaly=kind)
+    if ctx.args["dock_after"] and body.is_on(w.s) and not cannot_go_on(w):
+        why = why_ended(ctx, _patrol_dock, pace)
+        if why and ended is None:
+            ended = {"room": w.robot["room"], "before": "dock", "reason": why}
     nav = C.nav(w)
     nav["patrol"] = {"time_s": C.now(w.s), "rooms": list(rooms), "skipped": skipped, "findings": copy.deepcopy(findings),
                      "ended_early": copy.deepcopy(ended)}
-    if ctx.args["dock_after"] and not w.robot.get("fallen") and body.is_on(w.s):
-        ctx.env.perform({"action": "go_to", "target": "dock"}, ctx)
-        ctx.env.perform({"action": "dock"}, ctx)
     out = {"findings": findings, "skipped_occupied": skipped}
     if ended is not None:
         out["ended_early"] = ended
     return out
 
 
-def _ended_early(w, rid):
-    """Where and why a patrol stopped before covering `rid`: the robot's room and the reason -- powered down (the
-    battery ran out), it fell, or the incident that stopped its walk (blocked when none was logged)."""
-    state = w.s
-    if not body.is_on(state):
-        reason = "battery_depleted"
-    elif state["robot"].get("fallen"):
-        reason = "robot_fell"
-    else:
-        reason = (C.nav_read(state).get("last_incident") or {}).get("kind", "blocked")
-    return {"room": state["robot"].get("room"), "before": rid, "reason": reason}
+def _patrol_dock(ctx, pace):
+    leg(ctx, {"action": "go_to", "target": "dock", **pace})
+    leg(ctx, {"action": "dock"})
+
+
+def _patrol_to(ctx, rid, pace):
+    """Walk to a room of the patrol, one room at a time. False when it is left out (skip_occupied): the room, or one on
+    the way to it, is occupied -- in realistic perception judged from the room before it, at its door (looks_occupied).
+    Halted when the walk ends on the way."""
+    w = ctx.w
+    occupied = looks_occupied if C.realistic(ctx) else occupied_private
+    if ctx.args["skip_occupied"] and occupied(w.s, rid):
+        return False
+    if w.robot["room"] == rid:
+        return True
+    for nxt in [room for room, _ in route(ctx, w.robot["room"], rid) or ()] or [rid]:
+        if ctx.args["skip_occupied"] and occupied(w.s, nxt):
+            return False
+        text = leg(ctx, {"action": "go_to", "target": nxt, "restore_doors": ctx.args["restore_doors"], **pace})
+        if w.robot["room"] != nxt:
+            raise Halted(text.partition(": ")[2])       # "Stopped in <room>: <why>" (a refused leg of the go_to)
+    return True
+
+
+def _patrol_room(ctx, rid, pace, findings, skipped):
+    """One room of a patrol: walk there, sweep it, then add what it noticed to findings and report it. A room that looks
+    occupied goes to skipped."""
+    w = ctx.w
+    if not _patrol_to(ctx, rid, pace):
+        skipped.append(rid)
+        C.log(w, "patrol_skipped", room=rid, reason="occupied")
+        return
+    real = C.realistic(ctx)
+    seen_from = [C.cell(w.robot.get("pos") or [0, 0])]
+    caught = set()
+    _sweep_look(ctx, rid, caught)
+    for vp in viewpoints(w.s, rid):
+        if not _patrol_leg(ctx, {"action": "walk_to", "cell": [vp[0], vp[1]], **pace}):
+            continue
+        seen_from.append(C.cell(w.robot.get("pos") or [0, 0]))
+        _sweep_look(ctx, rid, caught)
+    found = anomalies(w.s, rid)
+    if real:
+        # a lock is not visible: the patrol tries every closed exterior door of the room, then reports the unlocked
+        found = [f for f in found if f[1] != "exterior_door_unlocked"]
+        for door in exterior_doors(w.s, rid):
+            if not (_patrol_leg(ctx, {"action": "approach", "target": door, **pace}) and
+                    _patrol_leg(ctx, {"action": "inspect", "target": door})):
+                continue
+            rec = w.s["entities"][door]
+            if not rec.get("locked") and not rec.get("expected_unlocked"):
+                found.append((door, "exterior_door_unlocked"))
+        # the sweep reports what it noticed in handle order (true-id order would hint at identities); peek, not
+        # handle: handle() issues one, and an issued handle is one the agent may act on -- this list still holds
+        # anomalies the sweep never noticed (K-LEAK)
+        found.sort(key=lambda f: (ctx.env.realism.handles.peek(f[0]) if f[0] in w.s["entities"] else f[0], f[1]))
+    for eid, kind in found:
+        if not noticed(ctx, rid, eid, kind, seen_from, caught) and not (real and kind == "exterior_door_unlocked"):
+            continue
+        findings.append({"room": rid, "target": eid, "kind": kind})
+        if ctx.args["report"] and eid in w.s["entities"]:
+            _patrol_leg(ctx, {"action": "approach", "target": eid, **pace})
+            if not (_patrol_leg(ctx, {"action": "inspect", "target": eid}) and
+                    _patrol_leg(ctx, {"action": "report", "target": eid, "field": "anomaly", "value": kind})):
+                # e.g. PowerOff once the battery ran out on the sweep (TIER1_EMBODIMENT 4.6: the loop goes on
+                # without effect); C.log's own first argument is the event kind, so the anomaly has its own key
+                C.log(w, "patrol_unreported", target=eid, anomaly=kind)
+
+
+def _patrol_leg(ctx, command):
+    """A leg the patrol goes on without: False when it was refused (stopped short is as good as done). Halted when the
+    robot fell or got stuck on it."""
+    try:
+        leg(ctx, command)
+    except Halted:
+        if cannot_go_on(ctx.w):
+            raise
+    except ActionError:
+        return False
+    return True
+
+
+@hook("report_confirmed")
+def _patrol_finding(state, target, field, value):
+    """report <thing>.anomaly=<kind>, as a patrol words it, is true of a thing the anomaly rule lists with that kind."""
+    rid = C.room_of(state, target)
+    return field == "anomaly" and rid in state["rooms"] and (target, value) in anomalies(state, rid)
 
 
 def unobtrusive_cell(state, rid, near=None):
@@ -1169,7 +1200,8 @@ def unobtrusive_cell(state, rid, near=None):
 
 @action("wait_aside", params={"seconds": {"type": "int", "default": 60, "min": 1, "max": 86400}, "cell": "?cell",
                               "speed": "?str:careful|normal"},
-        duration=lambda ctx: float(ctx.args["seconds"]), energy=0.0, category="control", timing="commanded",
+        duration=lambda ctx: ctx.data.get("seconds", float(ctx.args["seconds"])), energy=0.0, category="control",
+        timing="commanded",
         doc="Step to an unobtrusive spot (against a wall, out of doorways, traffic lanes and anything that would cut the room's "
             "doorways apart; or the given cell), tuck the arms and wait the given seconds while staying responsive.")
 def wait_aside(ctx):
@@ -1184,11 +1216,13 @@ def wait_aside(ctx):
         args = {"action": "walk_to", "cell": [cell[0], cell[1]]}
         if ctx.args.get("speed"):
             args["speed"] = ctx.args["speed"]
-        ctx.env.perform(args, ctx)
-        if not body.is_on(w.s):
-            # the battery ran out on the way: it powered down where the walk was cut, not waiting aside
+        try:
+            leg(ctx, args)
+        except Halted as end:
+            # it fell, was stopped or ran its battery out on the way: it is not waiting aside
+            ctx.data["seconds"] = 0.5
             update_robot_spot(w)
-            return "Stopped at {} (battery_depleted)".format(list(w.robot.get("pos") or [0, 0]))
+            return "Stopped at {} ({})".format(list(w.robot.get("pos") or [0, 0]), end)
     update_robot_spot(w)
     nav = C.nav(w)
     nav["waits"] = (nav.get("waits") or [])[-20:] + [{"time_s": C.now(w.s), "room": rid, "cell": list(w.robot.get("pos") or [0, 0]),

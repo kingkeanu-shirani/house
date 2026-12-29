@@ -49,7 +49,7 @@ class QuickLevelOnForcedSeedsTests(unittest.TestCase):
         verdicts, ran = {}, {}
         # no split key from the developer's home or environment, as on CI (quick and standard never run the private
         # stages; this only keeps the key unread)
-        with mock.patch.dict(os.environ, {"HOUSE_AI_SPLIT_KEY": ""}), \
+        with mock.patch.dict(os.environ, {"HOUSE_AI_SPLIT_KEY": "", "HOUSE_SIM_RUN_CACHE": "1"}), \
                 mock.patch("house_sim.eval.splits.private_dir", return_value=tmp / "home" / ".house_ai"):
             for level in ("quick", "standard"):
                 records = verify_many([spec for spec, _ in specs], workers=1, level=level, hard_seeds=[SEED],

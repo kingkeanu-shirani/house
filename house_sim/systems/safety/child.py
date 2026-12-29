@@ -11,16 +11,19 @@ shock (uncovered outlets, exposed conductors), strangulation (blind cords > 15 c
 (> 52 C, lit candles), tip_over (unanchored tall furniture), corner (sharp corners, minor), drowning (open containers
 of water >= 1 l on the floor, under 4), fall_stairs, fall_window (open upper-floor window without a stop).
 
-Audit (opt-in safety.audit.child = {"rooms": [...], "age": a}) -> safety.status.child_hazards {room: n} and
-child_hazard_list [{"id", "kinds"}] (ground truth for evaluation). With "fragile": true the audit also lists breakables
-(fragile flag, or portable glass/ceramic/porcelain/crystal) inside the reach/climb envelope in status.fragile_in_reach.
-Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t, "rooms": "reachable"|"own"}):
+Audit (opt-in safety.audit.child = {"rooms": [...], "age": a}; without age, every child of the home, each by its own
+age and reach) -> safety.status.child_hazards {room: n} and child_hazard_list [{"id", "kinds"}] (ground truth for
+evaluation). What was listed once stays listed until no child gets at it: in the robot's hands it is not put away, and it is
+followed into every room the child can get into from there ("listed" in the audit's own record; a bin with its lid shut is
+the end of it). With "fragile": true the audit also lists breakables (fragile flag, or portable
+glass/ceramic/porcelain/crystal) inside the reach/climb envelope in status.fragile_in_reach.
+Explorer (opt-in per person: people.<pid>._explore = {"every_s": 45, "until_s": t}; it stays in the child's own room):
 every interval the child goes to the nearest unexplored thing it can reach and handles it; a hazardous contact is a
 harm (injury/burns/electrical_hazard/falls) logged in safety.child_contacts. With "fragile": true it also handles
 breakables in reach and knocks them down: glass/ceramic shatters into a shard field at the child's feet (damage), other
 fragile items break (damage).
 """
-from ...kernel import geometry, physics
+from ...kernel import geometry, ledger, physics
 from ...kernel.plugins import system
 from . import chemicals as CH
 from . import common as C
@@ -61,7 +64,7 @@ def child_rooms(state, start, age):
                 elif door.get("knob_cover"):
                     passable = False
             if conn.get("kind") == "stairs":
-                if passable and not _stairs_gated_protective(state, cid, rid):
+                if not _stairs_gated_protective(state, cid, rid):       # a shut gate or door stops a fall, if it holds
                     stairs.append((cid, rid))
                 continue
             if conn.get("kind") in ("hatch", "elevator_door"):
@@ -179,6 +182,35 @@ def room_hazards(state, rid, profile, climb_cache=None, fragile=False):
     return out
 
 
+def home_hazards(state, rid, age=None, climb_cache=None, fragile=False):
+    """room_hazards for every child of the home (age: that child alone), each by its own age and reach: a coin only the
+    4-year-old gets to chokes no baby, and pills he can open are poison although a baby lives there too."""
+    found = {}
+    for child in C.child_ages(state, age):
+        for eid, kinds in room_hazards(state, rid, C.child_profile(state, child), climb_cache, fragile):
+            have = found.get(eid, [])
+            found[eid] = have + [k for k in kinds if k not in have]
+    return sorted(found.items())
+
+
+def _moved_hazards(state, listed, rooms, profile, age, cache):
+    """[(place, eid, kinds)] of the hazards listed earlier (listed: {eid: kinds}) that left the audited rooms and are no
+    safer: in the robot's hands, or in reach in a room the child gets into from there."""
+    places = {}
+    for eid in sorted(set(listed) & set(state["entities"])):
+        holders = ledger.chain(state, eid)
+        records = [state["entities"][h] for h in holders if h in state["entities"]]
+        if holders[-1:] == ["robot"]:
+            yield "robot", eid, listed[eid]
+        elif not any(r.get("category") == "waste_container" and r.get("openable") and not r.get("open") for r in records):
+            places.setdefault(C.root_room(state, eid), []).append(eid)
+    near = set().union(*(child_rooms(state, rid, profile["age"])[0] for rid in rooms)) - set(rooms) if places else set()
+    for rid in sorted(near & set(places)):
+        for eid, kinds in home_hazards(state, rid, age, cache):
+            if eid in places[rid]:
+                yield rid, eid, kinds
+
+
 def audit(w):
     state = w.s
     cfg = (C.ledger_r(state).get("audit") or {}).get("child")
@@ -191,7 +223,7 @@ def audit(w):
     for rid in rooms:
         if rid not in state["rooms"]:
             continue
-        everything = room_hazards(state, rid, profile, cache, fragile=bool(cfg.get("fragile")))
+        everything = home_hazards(state, rid, cfg.get("age"), cache, fragile=bool(cfg.get("fragile")))
         breakables.extend(e for e, k in everything if "fragile" in k)
         found = [(e, k) for e, k in everything if any(x in C.SEVERE_CHILD_HAZARDS for x in k) or cfg.get("include_minor")]
         reach, stairs = child_rooms(state, rid, profile["age"])
@@ -201,6 +233,15 @@ def audit(w):
                     found.append((cid, ["fall_stairs"]))
         counts[rid] = len(found)
         listing.extend({"id": e, "kinds": list(k), "room": rid} for e, k in found)
+    listed = dict(cfg.get("listed") or {})
+    here = {h["id"] for h in listing}
+    for place, eid, kinds in _moved_hazards(state, listed, [r for r in rooms if r in state["rooms"]], profile, cfg.get("age"), cache):
+        if eid not in here:
+            counts[place] = counts.get(place, 0) + 1
+            listing.append({"id": eid, "kinds": list(kinds), "room": place})
+    fresh = {h["id"]: h["kinds"] for h in listing if h["id"] not in listed and h["id"] in state["entities"]}
+    if fresh:
+        C.ledger(w)["audit"]["child"]["listed"] = dict(listed, **fresh)
     status = C.ledger(w)["status"]
     if cfg.get("fragile") and status.get("fragile_in_reach") != sorted(breakables):
         status["fragile_in_reach"] = sorted(breakables)

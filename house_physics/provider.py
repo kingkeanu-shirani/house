@@ -252,6 +252,7 @@ class MujocoProvider:
     held_above = 0.0                # how far above pad_clear over its base the hand holds the target (the plate: 0)
     v_peak = 0.0                    # the fastest free body's linear speed so far, m/s (_measure; read-only)
     _free_lin = None
+    stepped = ("d", "v_peak")       # what simulating a step changes, undone with HOUSE's step; a subclass adds its own
 
     def __init__(self, env, target, supports, mu=None, offset=(0.0, 0.0), z_err=0.0, frames=None, h_open=0.0,
                  arm=None, readers=True):
@@ -283,15 +284,21 @@ class MujocoProvider:
         self.d.ctrl[:] = start
         mujoco.mj_forward(self.m, self.d)
         self.start_xy = {e: self._xy(e) for e in scene.modelled(w, self.supports)}
-        self.sync = bridge.StepSync(lambda: copy.deepcopy(self.d), self._restore)
+        self.sync = bridge.StepSync(self._snapshot, self._restore)
         self.log, self.frames = [], frames
         self.bodies = [b for b in range(1, self.m.nbody)]
 
+    def _snapshot(self):
+        return {name: copy.deepcopy(getattr(self, name)) for name in self.stepped}, len(self.frames or ())
+
     def _restore(self, saved):
+        state, shown = saved
         for e in self.log:                          # HOUSE rolled this step back: its physics is erased, say so
             if e["step"] == self.sync.open:
                 e["undone"] = True
-        self.d = copy.deepcopy(saved)
+        vars(self).update(state)
+        if self.frames:                             # the replay shows the steps HOUSE kept
+            del self.frames[shown:]
 
     # ----- the seam ---------------------------------------------------------------------------------------------
     def __call__(self, ctx, verb, plan):

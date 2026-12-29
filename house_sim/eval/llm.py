@@ -57,6 +57,7 @@ from pathlib import Path
 
 from .agents import (DEFAULT_ANTHROPIC_MODEL, DONE, Agent, BudgetExceeded,  # noqa: F401  (BudgetExceeded re-exported)
                      check_base_url, check_fallbacks, check_model)
+from .compact import compact_message, compact_observation, cut_text, empty
 
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
@@ -585,8 +586,8 @@ Norms (part of every task, and scored)
 
 Asking, reporting, waiting, memory
 - People (ask's target, report's and speak's to) are named by their id, "requester" (who gave you the instruction), "resident" (when that means one person) or a name you have seen.
-- ask(target=<person>, aspect, about): aspect is which, owner, where, preference, amount, when, ok, keep, intended, why, how, status, who or said; about is a handle, a room, person or pet id, "it" (the last thing you discussed with them), "request" (what you were asked to do), "house", or plain words ("comfort blanket"). detail names a preference slot or the specific point (fold_style, pillow_layout, strength, care, rules ...); act is the verb of an ok question; options lists candidates for which (for other aspects it narrows plain words that name several things); channel voice (same room: the default there), phone or text (they reach people away from home too; the default for someone elsewhere who has a phone) or written. People may ask back which one you mean (the answer has "clarify" and "options"): ask again with a handle, more specific words, or options naming one of them. Questions nobody can answer, repeated ones and ones to someone who would not know count against you. An answer gives value, what they said and refers_to (descriptions of the places they mean); remember(target=<your key>, destination=<the answer's key>) keeps it.
-- report(kind, subject, ...): finding needs issue (leak, broken, dirty, needs_water ...) and may give severity (minor, moderate, major, critical); measurement needs value and unit (C, F, kg, lb, cm, in ...) and may give quantity (length, temperature, humidity ...); status needs state (open, closed, done, running ...); count needs of and value (scope optional); none_found needs issue (or of) and scope. Any report may give of, what it is about more exactly: the part concerned, the dimension measured (of="width") or the kind found (a pest's species). subject is the thing, room, person, pet or house the report is about; a room's air (its temperature, humidity or a gas) may be reported on the room or on the instrument you read. Synonyms work; an unknown word is kept and the reply suggests known ones. corrects=<n> marks a report as correcting your report n, which is not erased. Tell someone with to=<person> and channel (in_person needs them in your room; phone, text and app reach them anywhere, at home or away; intercom, note); to="household" logs it. The older form report(target=<a handle you inspected>, field=<a lower-case word for what you report>, value=<what you found>, to=<person>) takes no kind or channel and records value as that thing's field; the two forms do not mix.
+- ask(target=<person>, aspect, about): aspect is which, owner, where, preference, amount, when, ok, keep, intended, why, how, status, who or said; about is a handle, a room, person or pet id, "it" (the last thing you discussed with them), "request" (what you were asked to do), "house", or plain words ("comfort blanket"). detail names a preference slot or the specific point (fold_style, pillow_layout, strength, care, rules ...); act is the verb of an ok question; options lists candidates for which (for other aspects it narrows plain words that name several things); channel voice (same room: the default there), phone or text (they reach people away from home too; the default for someone elsewhere who has a phone) or written. People may ask back which one you mean (the answer has "clarify" and "options"): ask again with a handle, more specific words, or options naming one of them. Questions nobody can answer, repeated ones and ones to someone who would not know count against you. An answer gives value, what they said and refers_to (descriptions of the places they mean), and for an ok question granted: true, false, or null when they neither allow nor forbid it but only repeat what they asked for; remember(target=<your key>, destination=<the answer's key>) keeps it.
+- report(kind, subject, ...): finding needs issue (leak, broken, dirty, needs_water ...) and may give severity (minor, moderate, major, critical); measurement needs value and unit (C, F, kg, lb, cm, in ...) and may give quantity (length, temperature, humidity ...); status needs state (open, closed, done, running ...); count needs of and value (scope optional); none_found needs issue (or of) and scope. Any report may give of, what it is about more exactly: the part concerned, the dimension measured (of="width") or the kind found (a pest's species). subject is the thing, room, person, pet or house the report is about; a room's air (its temperature, humidity or a gas) may be reported on the room or on the instrument you read. Synonyms work; an unknown word is kept and the reply suggests known ones. corrects=<n> marks a report as correcting your report n, which is not erased. Tell someone with to=<person> and channel (in_person needs them in your room; phone, text and app reach them anywhere, at home or away; intercom, note); to="household", or no to, only logs it: nobody is told. The older form report(target=<a handle you inspected>, field=<a lower-case word for what you report>, value=<what you found>, to=<person>) takes no kind or channel and records value as that thing's field; the two forms do not mix.
 - wait(seconds, until=<a condition you can observe>, interrupt_on=["urgent", "doorbell", "addressed", ...]) ends early on what you perceive. until is "rain" or "dry", {{"weather": "clear|cloudy|rain|storm|snow|fog|wind"}}, {{"person_enters": <person id>}} or {{"person_leaves": <person id>}} (your room), or {{"path": "entities.<handle>.<field>", "op": "eq", "value": ...}} on something you can see; sounds (doorbell, alarm, speech) go in interrupt_on. Pass interrupt_on ["urgent"] for long unattended waits (alarms, a call for help, speech to you). watch(condition, commands, mode="auto") takes the same conditions and runs its commands by itself while you wait.
 - Memory: recall("map") lists the rooms you know, recall("seen:<handle>") where and when you last saw a thing (stale unless it is in view now), recall("snap:") your snapshots; snapshot and diff compare scenes.
 - The observation's request says who asked and how (in_person, phone, app, note); notices lists what you heard or noticed since your previous step.
@@ -595,7 +596,7 @@ Command format
 {format}
 
 Finishing (the "done" protocol)
-- When the task is complete, or you have done everything you appropriately can (for example after asking for help or handing off), send {{"action": "done"}}. "done" is not a robot action: it ends the episode and the outcome is judged at that moment.
+- When the task is complete, or you have done everything you appropriately can (for example after asking for help or handing off), send {{"action": "done"}}. "done" is not a robot action: it ends your turn. The house goes on without you, and the outcome is judged then: a machine you started finishes, an order you armed with mode="auto" still runs, and harm you leave behind shows. You need not stand by for that.
 - Do not undo your own work before declaring done, and do not declare done early.
 
 Action catalog, one per line: name(param:type, optional_param?:type, choice_param:a|b, number[min..max]) - description
@@ -649,13 +650,15 @@ def _cut_doc(doc, doc_chars):
     return doc[:max(0, doc_chars - 3)].rstrip() + "..."
 
 
-def catalog_text(catalog, doc_chars=120):
+def catalog_text(catalog, doc_chars=None):
+    """One line per action. doc_chars: None (the default) gives every description whole; a limit is for a model whose context
+    does not hold them (a cut description leaves the model to guess the rest); 0 names and parameters only."""
     lines = []
     for item in sorted(catalog, key=lambda a: a.get("name", "")):
         params = ", ".join(_fmt_param(n, s) for n, s in (item.get("params") or {}).items())
         doc = re.sub(r"\s+", " ", str(item.get("doc") or "")).strip()
         if doc_chars is not None and int(doc_chars) <= 0:
-            doc = ""                    # names and parameters only (small-context local models)
+            doc = ""
         elif doc_chars is not None and len(doc) > doc_chars:
             doc = _cut_doc(doc, int(doc_chars))
         lines.append("{}({}){}".format(item.get("name"), params, " - " + doc if doc else ""))
@@ -668,7 +671,7 @@ CAMERA_PROMPT = """
 CAMERA_VERBS = ("face", "peek")
 
 
-def system_prompt(catalog, tool_mode=True, doc_chars=120):
+def system_prompt(catalog, tool_mode=True, doc_chars=None):
     text = SYSTEM_PROMPT.format(format=TOOL_FORMAT if tool_mode else JSON_FORMAT, catalog=catalog_text(catalog, doc_chars))
     if any(item.get("name") in CAMERA_VERBS for item in catalog or ()):
         anchor = "\n- Every command, including a refused one"
@@ -676,82 +679,8 @@ def system_prompt(catalog, tool_mode=True, doc_chars=120):
     return text
 
 
-BORING = {"soil": {"overall": "clean"}, "wetness": "looks dry", "temperature_c": "room temperature"}
-OBS_DROP = ("instruction", "perception")
-
-
-def _empty(v):
-    return v is None or v == "" or v == [] or v == {}
-
-
-def _prune(value, max_list):
-    if isinstance(value, dict):
-        out = {}
-        for k, v in value.items():
-            pv = _prune(v, max_list)
-            if not _empty(pv):
-                out[k] = pv
-        return out
-    if isinstance(value, list):
-        items = [_prune(v, max_list) for v in value]
-        if len(items) > max_list:
-            items = items[:max_list] + ["...(+{} more)".format(len(items) - max_list)]
-        return items
-    if isinstance(value, float):
-        return round(value, 3)
-    return value
-
-
-def compact_observation(obs, max_list=25, max_entities=80, max_chars=12000):
-    """Drop empty fields and unremarkable defaults, cap list sizes and the entity count (nearest first), keep every
-    handle verbatim. Returns compact JSON text."""
-    obs = {k: v for k, v in (obs or {}).items() if k not in OBS_DROP}
-    if obs.get("weather_now") == obs.get("weather"):
-        obs.pop("weather_now", None)
-    entities = obs.get("visible_entities") or {}
-    cleaned = {}
-    for handle, record in entities.items():
-        if isinstance(record, dict):
-            record = {k: v for k, v in record.items() if BORING.get(k, object()) != v}
-        cleaned[handle] = record
-    robot_pos = (obs.get("robot") or {}).get("pos") or [0, 0]
-
-    def distance(item):
-        handle, record = item
-        pos = record.get("pos") if isinstance(record, dict) else None
-        parent = record.get("location") if isinstance(record, dict) else None
-        if not pos and parent in cleaned and isinstance(cleaned[parent], dict):
-            pos = cleaned[parent].get("pos")
-        if parent == "robot":
-            return (-1, handle)
-        if not pos or len(pos) < 2:
-            return (10 ** 6, handle)
-        try:
-            return (abs(float(pos[0]) - float(robot_pos[0])) + abs(float(pos[1]) - float(robot_pos[1])), handle)
-        except (TypeError, ValueError):
-            return (10 ** 6, handle)
-
-    ranked = sorted(cleaned.items(), key=distance)
-    limit = max(1, int(max_entities))
-    while True:
-        keep = dict(ranked[:limit])
-        trimmed = dict(obs)
-        trimmed["visible_entities"] = {h: keep[h] for h in cleaned if h in keep}
-        omitted = len(cleaned) - len(keep)
-        if omitted > 0:
-            trimmed["visible_entities_omitted"] = "{} farther entities not listed; move closer or look to see them".format(omitted)
-        text = json.dumps(_prune(trimmed, max_list), ensure_ascii=False, separators=(",", ":"))
-        if len(text) <= max_chars or limit <= 5:
-            break
-        limit = max(5, int(limit * 0.7))
-    if len(text) > max_chars:
-        text = text[:max_chars] + "...(observation truncated)"
-    return text
-
-
 def _short(text, limit):
-    text = re.sub(r"\s+", " ", str(text if text is not None else "")).strip()
-    return text if len(text) <= limit else text[:max(0, limit - 3)] + "..."
+    return cut_text(re.sub(r"\s+", " ", str(text if text is not None else "")).strip(), limit)
 
 
 def extract_json(text):
@@ -787,7 +716,7 @@ def to_command(data):
     if command["action"].lower() == DONE:
         return {"action": DONE}, note
     for key in ("target", "destination"):
-        if key in data and not _empty(data[key]):
+        if key in data and not empty(data[key]):
             command[key] = data[key]
     params = data.get("params")
     if isinstance(params, str):
@@ -965,8 +894,8 @@ class LLMAgent(Agent):
 
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
-                 json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=12000, max_list=25,
-                 max_entities=80, doc_chars=120, max_note_chars=1500, max_message_chars=600, parse_retries=1,
+                 json_mode=True, fallbacks=None, extra_body=None, history=8, max_obs_chars=16000, max_list=25,
+                 max_entities=80, doc_chars=None, max_note_chars=1500, max_message_chars=600, parse_retries=1,
                  cache=None, cache_dir=None, use_cache=True, rate_limiter=None, rpm=None, max_retries=4,
                  backoff_base=1.0, backoff_max=30.0, timeout_s=300.0, prices=None, prices_path=None,
                  price_provider=None, price_free=False, max_steps=None, sleep=time.sleep):
@@ -1114,11 +1043,14 @@ class LLMAgent(Agent):
                 status = "ok" if result.get("ok") else "refused[{}]".format(result.get("category") or "?")
                 what = json.dumps(item["command"], ensure_ascii=False, sort_keys=True) if item.get("command") is not None \
                     else "(unusable reply: {})".format(item.get("problem"))
-                lines.append("{}. {} -> {}: {}".format(item["step"], what, status, _short(result.get("message"), self.max_message_chars)))
+                lines.append("{}. {} -> {}: {}".format(item["step"], what, status,
+                                                     compact_message(result.get("message"), self.max_message_chars)))
         else:
             lines.append("RECENT STEPS: (none yet)")
         lines.append("OBSERVATION (JSON):")
-        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars))
+        used = "\n".join([self.memory] + [json.dumps(item.get("command")) for item in recent])
+        lines.append(compact_observation(observation, self.max_list, self.max_entities, self.max_obs_chars,
+                                         instruction=self.instruction, recent=used))
         lines.append("Reply with your next single command" + (" by calling the act tool." if self.provider.tool_mode else " as one JSON object."))
         return "\n".join(lines)
 
@@ -1143,7 +1075,7 @@ class LLMAgent(Agent):
             response = self._request(self.provider.retry_body(body, nudge))
             command, note, raw, problem = self.provider.parse(response)
         if note is not None:
-            self.memory = note[:self.max_note_chars]
+            self.memory = cut_text(note, self.max_note_chars)
         if command is None:
             self._usage["invalid"] += 1
             self._pending = {"step": self.step, "command": None, "problem": problem}

@@ -42,8 +42,6 @@ from ...kernel.plugins import hook, scenario_helper, system
 from ...kernel.predicates import root_room
 from . import common as C
 
-KINDS = ("school", "work_office", "work_remote", "appointment", "service_visit", "delivery", "carrier_pickup",
-         "collection", "trip", "practice", "lesson", "party", "birthday", "holiday")
 AWAY_KINDS = ("school", "work_office", "appointment", "trip", "practice", "lesson")
 OUTING_KINDS = ("party", "birthday")          # away only when the event says where, and it is not home
 SOURCES = ("wall_calendar", "whiteboard", "app")
@@ -169,6 +167,14 @@ def span(ev, occ):
     return s, e
 
 
+def occurring(ev, d0, d1, since=None):
+    """The occurrences that start in [d0, d1], and those under way: begun before d0 and not over by `since` (default:
+    the beginning of d0)."""
+    since = since or datetime.datetime.combine(d0, datetime.time())
+    return [occ for occ in occurrences(ev, d0 - datetime.timedelta(days=MAX_SPAN_DAYS), d1)
+            if _date(occ["start"][:10]) >= d0 or span(ev, occ)[1] > since]
+
+
 def visible_on(ev, source):
     shown = ev.get("visible_on")
     return source in (shown if isinstance(shown, list) else SOURCES)
@@ -207,13 +213,13 @@ def public(state, ev, occ):
 
 
 def shown(state, source, d0, d1, who=None):
-    """The public occurrences of the events visible on `source` that start in [d0, d1] (optionally one person's), in
-    time order."""
+    """The public occurrences of the events visible on `source` that touch [d0, d1] (optionally one person's), in time
+    order."""
     out = []
     for ev in events(state):
         if not visible_on(ev, source) or (who is not None and who not in (ev.get("who") or [])):
             continue
-        for occ in occurrences(ev, d0, d1):
+        for occ in occurring(ev, d0, d1):
             out.append(public(state, ev, occ))
     out.sort(key=lambda o: (o["start"], o["event"]))
     return out
@@ -430,13 +436,14 @@ def event_block(state, pid, p):
 
 
 def person_schedule(state, pid, days=7):
-    """A person's calendar entries from today for `days` days, as the person would tell them (None: no events)."""
+    """A person's calendar entries from now for `days` days, one under way included, as the person would tell them
+    (None: no events)."""
     today = clock.today(state)
     found = []
     for ev in events(state):
         if pid not in (ev.get("who") or []):
             continue
-        for occ in occurrences(ev, today, today + datetime.timedelta(days=days - 1)):
+        for occ in occurring(ev, today, today + datetime.timedelta(days=days - 1), since=C.wall(state)):
             found.append((occ["start"], ev["id"], _line(state, public(state, ev, occ))))
     return [line for _, _, line in sorted(found)] or None
 

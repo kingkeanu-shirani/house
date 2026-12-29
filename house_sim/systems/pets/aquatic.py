@@ -138,7 +138,8 @@ def _filter_power(w, eid, dt):
         for part in media_parts(w.s, eid):
             prec = w.s["entities"][part]
             if C.num(prec.get("bacteria")) > 0 and off > 3600:
-                w.mut(part, cause=(part, eid))["bacteria"] = round(C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0)), 4)
+                alive = C.num(prec.get("bacteria")) * math.exp(-dt / (12 * 3600.0))
+                w.mut(part, cause=(part, eid))["bacteria"] = round(alive, 8)
     else:
         changes["_off_s"] = 0.0
         if not rec.get("pump_ok", True):
@@ -162,7 +163,8 @@ def _filter_power(w, eid, dt):
             for part in parts:
                 prec = w.s["entities"][part]
                 if C.num(prec.get("clog")) < 1.0:
-                    w.mut(part, cause=(part, eid))["clog"] = round(min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0)), 5)
+                    clog = min(1.0, C.num(prec.get("clog")) + dt / (30 * 86400.0))
+                    w.mut(part, cause=(part, eid))["clog"] = round(clog, 8)
     changes = {k: v for k, v in changes.items() if rec.get(k) != v}
     if changes:
         w.mut(eid, cause=(eid, rec.get("serves")) if rec.get("serves") else eid).update(changes)
@@ -187,7 +189,7 @@ def _aquarium(w, tank, dt):
             temp = temp + (room_t - temp) * (1.0 - math.exp(-dt / (8 * 3600.0)))
     else:
         temp = temp + (room_t - temp) * (1.0 - math.exp(-dt / (8 * 3600.0)))
-    water["temp_c"] = round(temp, 3)
+    water["temp_c"] = round(temp, 8)
     stock = [dict(s) for s in rec.get("stock") or []]
     fish_g = sum(C.num(s.get("count")) * C.num(s.get("mass_g"), 1.0) for s in stock)
     uneaten = C.num(rec.get("uneaten_g"))
@@ -207,9 +209,9 @@ def _aquarium(w, tank, dt):
         if chlorine > 0.05:
             _kill_colony(w, tank, chlorine, dt)
         chlorine *= math.exp(-dt / (24 * 3600.0))
-    water["ammonia_ppm"] = round(max(0.0, amm), 4)
-    water["nitrite_ppm"] = round(max(0.0, nitrite), 4)
-    water["chlorine_ppm"] = round(max(0.0, chlorine), 4)
+    water["ammonia_ppm"] = round(max(0.0, amm), 8)
+    water["nitrite_ppm"] = round(max(0.0, nitrite), 8)
+    water["chlorine_ppm"] = round(max(0.0, chlorine), 8)
     detritus = C.num(rec.get("detritus")) + (fish_g * 0.0005 + decayed * 0.02) * dt / 3600.0
     water["clarity"] = round(max(0.2, min(1.0, 1.0 - 0.6 * min(1.0, uneaten / 2.0) - 0.3 * max(0.0, detritus - 0.4))), 3)
     lights = [l for l in devices(state, tank, "light") if state["entities"][l].get("on")]
@@ -234,12 +236,12 @@ def _aquarium(w, tank, dt):
             group["count"] = int(group["count"]) - 1
             deaths += 1
             health = 0.5
-        group["health"] = round(min(1.0, health), 4)
+        group["health"] = round(min(1.0, health), 8)
     m = w.mut(tank, cause=tank)
     m["water"] = water
-    m["uneaten_g"] = round(uneaten - decayed, 4)
-    m["detritus"] = round(min(1.0, detritus), 4)
-    m["algae"] = round(max(0.0, min(1.0, algae)), 4)
+    m["uneaten_g"] = round(uneaten - decayed, 8)
+    m["detritus"] = round(min(1.0, detritus), 8)
+    m["algae"] = round(max(0.0, min(1.0, algae)), 8)
     m["light_s_today"] = round(light_s, 1)
     m["_light_day"] = day
     m["stock"] = stock
@@ -254,11 +256,11 @@ def _kill_colony(w, tank, chlorine, dt):
     state = w.s
     factor = math.exp(-chlorine * dt / 1800.0)
     m = w.mut(tank, cause=tank)
-    m["_bacteria"] = round(C.num(state["entities"][tank].get("_bacteria"), 0.15) * factor, 5)
+    m["_bacteria"] = round(C.num(state["entities"][tank].get("_bacteria"), 0.15) * factor, 8)
     for filt in devices(state, tank, "filter"):
         for part in media_parts(state, filt):
             pm = w.mut(part, cause=(part, tank))
-            pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 5)
+            pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 8)
 
 
 def _enclosure(w, enc, dt):
@@ -294,9 +296,9 @@ def _enclosure(w, enc, dt):
         zones[zone] = {}
         for key, value in tgt.items():
             cur = C.num((old.get(zone) or {}).get(key), value)
-            new = round(cur + (value - cur) * k, 2)
+            new = round(cur + (value - cur) * k, 8)
             zones[zone][key] = new
-            if abs(new - cur) > 1e-3:
+            if new != cur:
                 changed = True
     ranges = rec.get("species_ranges") or {}
     out = []
@@ -369,6 +371,9 @@ def feed_fish(ctx):
     stock = [dict(s) for s in rec.get("stock") or []]
     slot_key, double = _fish_slot(state, rec)
     satiety = 0.3 if double else 1.0
+    if not double and slot_key != rec.get("_fed_by_robot_key"):
+        for group in stock:
+            group["fed_frac"] = 0.0         # hungry again: this feeding time's ration, not the last one's
     eaten_total = 0.0
     surface = [g for g in stock if g.get("level", "mid") in ("surface", "mid")]
     bottom = [g for g in stock if g.get("level") == "bottom"]
@@ -485,6 +490,8 @@ def change_aquarium_water(ctx):
         bm = w.mut(bucket)
         bm["liquid_l"] = round(C.num(brec.get("liquid_l")) + out - spill, 3)
         bm["liquid"] = "tank_water"
+        if brec.get("_mix"):            # plumbing's record of what is in it: a later pour or top-up goes by that
+            bm["_mix"] = dict(brec["_mix"], tank_water=round(C.num(brec["_mix"].get("tank_water")) + out - spill, 3))
         bm["liquid_temp_c"] = water.get("temp_c")
         bm["liquid_container"] = True
         m = w.mut(tank)
@@ -544,14 +551,16 @@ def change_aquarium_water(ctx):
         source = ctx.args.get("source")
         if bucket:
             brec = ctx.obj(bucket, touch=True)
-            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", "tank_water", None), "The bucket holds no clean water", "precondition")
+            require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None),
+                    "The bucket holds no clean water", "precondition")
             add = C.num(brec.get("liquid_l"))
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
             conditioned = min(add, C.num(brec.get("conditioned_l")))
-            tap = brec.get("liquid") != "tank_water"
             bm = w.mut(bucket)
             bm["liquid_l"] = 0.0
             bm["conditioned_l"] = 0.0
+            if "_mix" in brec:
+                bm["_mix"] = {}
             if "_last_l" in brec:
                 bm["_last_l"] = 0.0
         else:
@@ -563,14 +572,13 @@ def change_aquarium_water(ctx):
                 add = min(add, C.num(ctx.args.get("fraction")) * cap)
             new_t = C.num(ctx.args.get("temp_c"), 15.0)
             conditioned = 0.0
-            tap = True
             util = w.sec("utilities")
             util["water_l"] = round(C.num(util.get("water_l"), 1e5) - add, 2)
             H.count_water(w, add)           # the house water meter (VERIFY_HARDENING 6.8)
         require(add > 0.01, "The tank is already full", "precondition")
         credit = C.num(rec.get("conditioner_credit_l"))
         treated = min(add, conditioned + credit)
-        untreated = add - treated if tap else 0.0
+        untreated = add - treated
         total = vol + add
         spill = max(0.0, total - cap)
         total = min(total, cap)
@@ -636,6 +644,9 @@ def change_aquarium_water(ctx):
         else:
             source = ctx.args.get("source") or C.water_source_near(ctx)
             require(source, "Rinse it in a bucket of tank water (or at a tap)", "precondition")
+            srec = ctx.obj(source, touch=True)
+            require(srec.get("water_source") and physics.water_available(w, source),
+                    "That faucet has no water", "resource")
             hot = C.num(ctx.args.get("temp_c"), 15.0) > 40.0
             kill = 0.95 if hot else 0.75
             H.count_water(w, RINSE_TAP_L)

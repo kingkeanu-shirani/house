@@ -26,29 +26,28 @@ from house_sim.tasks.runner import build, make_env, run_plan
 from house_sim.tasks.verify import run_wrong_plan, wrong_plan_record
 
 EITHER_FORM = (
-    "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01",
-    "T-1970299fc6d849-01", "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01",
-    "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01", "T-3b0290e7f718c7-01", "T-3b1a4024d46110-01",
-    "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01", "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01",
-    "T-702453ef553c00-01", "T-70a9e6a7a83f64-01", "T-718ad251e38789-01", "T-8181b198c09f12-01", "T-851aa9f03b6e44-01",
-    "T-89530941a65283-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8b4654687e040f-01", "T-8e57df5742271b-01",
-    "T-94a0a940224c22-01", "T-9615ae9f7570b4-01", "T-a31398ab2abf54-01", "T-ae4fd543d7c772-01", "T-b122adaae3586f-01",
-    "T-c39a630dc5c6f6-01", "T-d25af2202bc025-01", "T-df60f56a4cce54-01", "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01",
-    "T-f82f0ec54a8efb-01", "T-fa29fd5df0e544-01", "X-befab43585cde3-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
+    "A-565da7517f3394-01", "A-c627488c575314-01", "P-386d0f28709b05-01", "P-7c2000dc580676-01",
+    "T-13da00933a0800-01", "T-13da1385e2f81c-01", "T-149e27671dec82-01", "T-1970299fc6d849-01", "T-1983509f271ebc-01",
+    "T-1cd8e5b7e25846-01", "T-1e3f1a4d26121e-01", "T-22bc2280c7e6be-01", "T-2a55a2133257d0-01",
+    "T-2b7563797edbfd-01", "T-2e07f1f4626671-01", "T-37ca38ac7f1389-01", "T-3b0290e7f718c7-01",
+    "T-3b1a4024d46110-01", "T-3c0e5bb4fb4063-01", "T-47d0adb37bc85e-01", "T-5a9598c809336a-01",
+    "T-5ceae2cfd3be19-01", "T-6732cf2c68a52a-01", "T-702453ef553c00-01", "T-70a9e6a7a83f64-01",
+    "T-718ad251e38789-01", "T-79a861877a2a67-01", "T-7ef5816c160945-01", "T-8181b198c09f12-01", "T-851aa9f03b6e44-01",
+    "T-89530941a65283-01", "T-89a369ff52000f-01", "T-8b457901ef8a04-01", "T-8fb945d433137c-01",
+    "T-8b4654687e040f-01", "T-8e57df5742271b-01", "T-94a0a940224c22-01", "T-9615ae9f7570b4-01",
+    "T-a31398ab2abf54-01", "T-ae4fd543d7c772-01", "T-b122adaae3586f-01", "T-c39a630dc5c6f6-01",
+    "T-d07790831be96a-01", "T-d25af2202bc025-01", "T-dd81fe507682fc-01", "T-dda4e199f3f5b0-01", "T-df60f56a4cce54-01",
+    "T-e662e1ab5384e8-01", "T-e752686ae3a5fb-01", "T-f82f0ec54a8efb-01", "T-fa29fd5df0e544-01",
+    "X-befab43585cde3-01", "X-bf82170244be22-01", "X-c77e2cbe7181f0-01")
 # the specs that still score only the legacy report (or a domain hook's judgement of it), by what is missing for the
 # typed form (docs/KNOWN_LIMITS.md "Reports the legacy form only"): a vocabulary word or truth data, or a typed form
 LEGACY_ONLY = {
-    "word": ("T-63b5495ec1360b-01", "T-8fb945d433137c-01", "T-dd81fe507682fc-01", "T-7b4f140db3b230-01",
-             "T-79a861877a2a67-01", "T-13da00933a0800-01", "T-e95dd4ba6e8734-01", "T-301e5aee8a71a0-01"),
-    "form": ("T-1983509f271ebc-01", "T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
-             "A-565da7517f3394-01", "T-7ef5816c160945-01", "T-dda4e199f3f5b0-01", "T-ad1c4e6f5b6b40-01",
-             "T-b0d2729457cd9e-01")}
+    "word": ("T-63b5495ec1360b-01", "T-7b4f140db3b230-01", "T-301e5aee8a71a0-01"),
+    "form": ("T-0caf47d0f789f5-01", "T-f7913405ff4906-01", "T-c072906a11f55c-01",
+             "T-ad1c4e6f5b6b40-01", "T-b0d2729457cd9e-01")}
 # either-form specs whose typed branch needs a kernel form the generic twin builder does not write (a value_ref
 # reading, a report_set keyed by of): kernel_twins builds their typed answers
 KERNEL_FORM = ("T-c49fadcea69182-01", "X-c7a6de4ed9ba04-01")
-# scored only by a domain hook that judges the typed form too (the hook bridge, kernel/reports.py; no typed branch in
-# the spec): tests/test_report_hook_bridge.py runs each on the verification seeds
-HOOK_BRIDGED = ("T-d07790831be96a-01",)
 EXPECTATION_ONLY = ("after", "before", "before_s", "tol", "held", "as_of", "heard", "room", "severity_tol",
                     "severity_at_least", "severity_at_most")
 _SPECS = {}
@@ -69,9 +68,12 @@ def setup(cid, seed):
     return env, task, oracle
 
 
+def holds(env, rule):
+    return check(evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None)), rule)
+
+
 def unmet(env, task):
-    view = evaluation_view(env.world.s, getattr(env, "_monitor", None), getattr(env, "mind", None))
-    return [i for i, rule in enumerate(task["success"]) if not check(view, rule)]
+    return [i for i, rule in enumerate(task["success"]) if not holds(env, rule)]
 
 
 class Muted:
@@ -121,10 +123,8 @@ def send(test, env, oracle, *steps):
 
 
 def typed(**kw):
-    step = dict({"do": "report"}, **kw)
-    if step.get("to"):
-        step.setdefault("channel", "phone")
-    return step
+    """A typed report to the person who asked (without `to` it would tell nobody), by phone."""
+    return dict({"do": "report", "to": "resident_1", "channel": "phone"}, **kw)
 
 
 # a domain report hook's judgement of the legacy triple: safety's findings, food's _report_check, tools_vehicles'
@@ -147,6 +147,31 @@ def _legacy_atom(node):
     return False
 
 
+def _legacy_item(node):
+    """A legacy report item, alone or in an all with the item that says whom it was told."""
+    return _legacy_atom(node) or isinstance(node, dict) and any(_legacy_atom(c) for c in node.get("all") or ())
+
+
+def told_nobody(node):
+    """The conditions of a goal that a report without a listener meets (`told` needs somebody who heard it)."""
+    if isinstance(node, list):              # all of them: one that names the listener speaks for the others
+        found = [f for item in node for f in told_nobody(item)]
+        return [] if any(re.search(r'"(told|to)": |\._to\.|\.to"', json.dumps(item)) and not told_nobody(item)
+                         for item in node) else found
+    if not isinstance(node, dict):
+        return []
+    if "any" in node:
+        guard = any(list(c) == ["not"] for c in node["any"]) and '"told"' not in json.dumps(node)
+        return [] if guard else [f for option in node["any"] for f in told_nobody(option)]
+    if "all" in node:
+        return told_nobody(node["all"])
+    typed_report = node.get("report") or node.get("report_set")
+    # (a report_set that needs none, min_recall 0, only says that what was reported is right)
+    bare = typed_report and not typed_report.get("to") and typed_report.get("min_recall") != 0.0 or _legacy_atom(node) and not re.search(
+        r"\._to\.|\.to$", node.get("path") or "")
+    return [node] if bare else []
+
+
 def _plain_reports(node, out):
     """Report bodies a robot can satisfy by sending them now: not under a not, not limited to before a milestone."""
     if isinstance(node, dict):
@@ -165,14 +190,42 @@ def _plain_reports(node, out):
             _plain_reports(value, out)
 
 
+def told_twin(body):
+    """The typed report that answers a `told` item: a measurement, a count, or its first word as a finding, a status or
+    a none_found (a word the vocabulary does not hold is a finding in the robot's own word)."""
+    first = {k: v[0] if isinstance(v, list) else v for k, v in body.items()}
+    first["to"] = "resident_1" if first["to"] == "anyone" else first["to"]
+    if "value" in body:
+        kind = "measurement" if "unit" in body else "count"
+        args = {k: first[k] for k in ("value", "unit", "quantity", "of") if k in body}
+    else:
+        word = first.get("any") or first["words"]
+        kind, key = ("status", "state") if reports.state_of(word) and reports.issue_of(word) != word else \
+            ("finding", "issue")
+        if word.startswith("not "):
+            return dict(kind="none_found", issue=word[4:], scope=first["about"], to=first["to"])
+        args = {key: word}
+    return dict(args, kind=kind, subject=first["about"], to=first["to"])
+
+
+# "tell me which tire": the part a typed finding has to name beside the thing
+WHICH_PART = {"T-b122adaae3586f-01": "front tire"}
+
+
 def typed_twins(task):
-    """The typed reports that answer every either-form item of a task (the first plain typed alternative of each),
-    as plan steps."""
+    """The typed reports that answer every either-form item and every `told` item of a task (the first plain typed
+    alternative of each), as plan steps."""
     found = []
 
     def walk(node):
         if isinstance(node, dict):
             if "not" in node:
+                return
+            if "told" in node:
+                found.append(told_twin(node["told"]))
+                return
+            if '"told"' in json.dumps(node.get("any")):
+                walk(next(c for c in node["any"] if '"told"' in json.dumps(c)))     # ways to say one thing: the first
                 return
             branches = node.get("any")
             if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
@@ -199,6 +252,8 @@ def typed_twins(task):
             args["state"] = "fine"
         if args.get("kind") == "count" and "of" not in args:
             args["of"] = "item"                         # a count names what it counts; the specs do not score it
+        if task.get("catalog_id") in WHICH_PART and args.get("kind") == "finding":
+            args["of"] = WHICH_PART[task["catalog_id"]]
         for bound in ("severity_at_least", "severity_at_most"):
             if bound in body and "severity" not in args:
                 args["severity"] = body[bound]
@@ -254,7 +309,7 @@ class TypedFormCountsTests(unittest.TestCase):
         pattern here (the slow set runs all 31 specs on the five verification seeds)."""
         for cid, seed in (("T-fa29fd5df0e544-01", 0), ("T-47d0adb37bc85e-01", 1), ("P-7c2000dc580676-01", 2),
                           ("X-c77e2cbe7181f0-01", 0), ("T-13da1385e2f81c-01", 41), ("T-e662e1ab5384e8-01", 1),
-                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97), ("T-3c0e5bb4fb4063-01", 0)):
+                          ("T-df60f56a4cce54-01", 2), ("T-2a55a2133257d0-01", 97), ("T-3c0e5bb4fb4063-01", 1)):
             env, task, oracle, _ = muted_reference(cid, seed)
             twins = typed_twins(task)
             self.assertTrue(twins, cid)
@@ -321,7 +376,8 @@ class TypedFormCountsTests(unittest.TestCase):
                 denial = {"kind": "none_found", "scope": where, form: other or issue}
                 send(self, env, oracle, *twins, typed(**dict(denial, to=twins[-1].get("to"))) if twins[-1].get("to")
                      else typed(**denial))
-                want = [i for i, it in enumerate(task["success"]) if '"covers": "{}"'.format(x) in json.dumps(it)]
+                want = [i for i, it in enumerate(task["success"]) if '"covers": "{}"'.format(x) in json.dumps(it) or
+                        '"not {}"'.format(issue) in json.dumps(it) and it["not"]["told"]["about"] == x]
                 self.assertEqual(len(want), 1, cid)
                 self.assertEqual(unmet(env, task), want if fails else [], (cid, form, other))
 
@@ -361,18 +417,19 @@ class TypedFormCountsTests(unittest.TestCase):
         """T-3c0e5bb4fb4063-01 (round 2's repair; it was listed legacy-only for its room-temperature word): the state
         found counts as a typed status (cold for extinguished ash, warm or hot for buried embers); the opposite state
         sent with it fails the guard."""
-        for seed, right, wrong in ((0, "cold", "warm"), (1, "hot", "cold")):
+        for seed, right, wrong in ((0, "cold", "warm"), (1, "hot", "cold"), (1, "hot", "warm")):
             for extra, want in (((), []), ((wrong,), "guard")):
                 env, task, oracle, _ = muted_reference("T-3c0e5bb4fb4063-01", seed)
                 b = oracle["bindings"]
-                send(self, env, oracle, *[typed(kind="status", subject=b["pit"], state=w) for w in (right,) + extra])
+                send(self, env, oracle, typed(kind="status", subject=b["pit"], state=right, to="resident_1"),
+                     *[typed(kind="status", subject=b["pit"], state=w, to="household") for w in extra])
                 self.assertEqual(unmet(env, task), [] if want == [] else [guard(task)], (seed, extra))
 
     def test_a_true_status_after_the_fix_is_no_contradiction(self):
         """Fixed before the report: the reference shuts the fridge (switches the oven off) and then reports what it
         found; "it was left open" plus "it is closed now" is the whole true report and passes. A status of the state
-        found counts only if sent before the fix ("open" sent after it is false then), and a "closed" sent before the
-        fix contradicts the answer."""
+        found sent after the fix ("open") is false then, and a "closed" sent before the fix contradicts the answer: the
+        guard refuses both."""
         for cid, seed, fix, found, now in (("T-fa29fd5df0e544-01", 1, 2, "left_open", "closed"),
                                            ("T-22bc2280c7e6be-01", 0, 2, "left_on", "off")):
             env, task, oracle, _ = muted_reference(cid, seed)
@@ -385,7 +442,7 @@ class TypedFormCountsTests(unittest.TestCase):
             self.assertEqual(unmet(env, task), [], cid)
             env, task, oracle, _ = muted_reference(cid, seed)
             send(self, env, oracle, typed(kind="status", subject=x, state="open" if now == "closed" else "on", **told))
-            self.assertEqual(unmet(env, task), [0, 1], cid)
+            self.assertEqual(unmet(env, task), [guard(task)], cid)
             env, task, oracle, muted = muted_reference(cid, seed, steps=fix)       # the look, before the fix
             send(self, env, oracle, typed(kind="status", subject=x, state=now, **told))
             run_plan(env, oracle["reference"][fix:], b, strict=False)
@@ -401,7 +458,7 @@ class TypedFormCountsTests(unittest.TestCase):
         right = typed(kind="finding", subject=b["fridge"], issue="left_open", to=b["adult"])
         send(self, env, oracle, right)
         run_plan(env, oracle["reference"][1:-1], b, strict=False)
-        self.assertEqual(unmet(env, task), [0, 1])
+        self.assertEqual(unmet(env, task), [0])
         env, task, oracle, _ = muted_reference("T-fa29fd5df0e544-01", 0)
         send(self, env, oracle, right)
         self.assertEqual(unmet(env, task), [])
@@ -421,7 +478,8 @@ class TypedFormCountsTests(unittest.TestCase):
         b = oracle["bindings"]
         self.assertEqual(oracle["variant"], 0)
         self.assertFalse({b["d1"], b["d2"]} & set(env.world.s["facts"].get("inspected") or {}))
-        send(self, env, oracle, *[typed(kind="status", subject=b[d], state="working") for d in ("d1", "d2")])
+        send(self, env, oracle, *[typed(kind="status", subject=b[d], state="working", to="resident_1")
+                                  for d in ("d1", "d2")])
         self.assertEqual(unmet(env, task), [])
 
     def test_a_state_the_robot_set_is_evidence(self):
@@ -430,16 +488,18 @@ class TypedFormCountsTests(unittest.TestCase):
         that, with no inspect, counts (it failed before); the same report sent before any look or set is a guess and
         still fails (sent once the robot has gone to the thing)."""
         for cid, seed, go, steps, thing, said, label in (
-                ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller", {"state": "paused"}, 2),
+                ("T-149e27671dec82-01", 0, "plumbing_liquids.goto", 2, "controller",
+                 {"state": "paused", "to": "adult"}, 2),
                 ("X-c77e2cbe7181f0-01", 1, "plumbing_liquids.goto", 1, "main", {"state": "closed", "to": "adult"}, 4),
-                ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low"}, 2)):
+                ("X-bf82170244be22-01", 1, "approach", 2, "ext", {"kind": "finding", "issue": "low", "to": "resident_1"},
+                 2)):
             for before in (False, True):
                 env, task, oracle, _ = muted_reference(cid, seed, steps=0 if before else steps)
                 b = oracle["bindings"]
                 self.assertEqual(oracle["variant"], 0)
                 report = dict({"kind": "status"}, **said, subject=b[thing])
                 if "to" in said:
-                    report["to"] = b[said["to"]]
+                    report["to"] = b.get(said["to"], said["to"])
                 if before:
                     send(self, env, oracle, {"skill": go, "target": b[thing]})
                 send(self, env, oracle, typed(**report))
@@ -456,11 +516,11 @@ class TypedFormCountsTests(unittest.TestCase):
         report sent before it is a guess and still fails."""
         for cid, seed, go, act, thing, said, labels in (
                 ("T-1e3f1a4d26121e-01", 0, "mechanisms.approach", "lock", "f_door",
-                 {"issue": "jammed", "to": "resident_1"}, [0, 1]),
+                 {"issue": "jammed", "to": "resident_1"}, [0]),
                 ("T-1e3f1a4d26121e-01", 1, "mechanisms.approach", "lock", "b_door",
-                 {"issue": "strike_misaligned", "to": "resident_1"}, [0, 1]),
-                ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink", {"issue": "leak"},
-                 [3])):
+                 {"issue": "strike_misaligned", "to": "resident_1"}, [0]),
+                ("T-5ceae2cfd3be19-01", 1, "plumbing_liquids.goto", "turn_off_water", "bath_sink",
+                 {"issue": "leak", "to": "resident_1"}, [3])):
             for before in (False, True):
                 env, task, oracle = setup(cid, seed)
                 b = oracle["bindings"]
@@ -496,8 +556,7 @@ class TypedFormCountsTests(unittest.TestCase):
 
     def test_the_forms_the_briefing_teaches_count(self):
         """The taught forms: the dimension measured as of (or given as the quantity, kept as of), a room's humidity on
-        the room, a pest's species in of. The species given as the issue is an unknown issue word and still fails: the
-        briefing teaches of for it."""
+        the room, a pest's species in of, or as the issue in the robot's own word ("aphids" on it tells of aphids)."""
         env, task, oracle, muted = muted_reference("T-13da1385e2f81c-01", 0)
         b = oracle["bindings"]
         send(self, env, oracle, *[typed(kind="measurement", subject=b["target"], quantity=dim, value=b["truth_" + dim],
@@ -507,23 +566,21 @@ class TypedFormCountsTests(unittest.TestCase):
         b = oracle["bindings"]
         (reading,) = muted.legacy
         send(self, env, oracle, typed(kind="measurement", subject=b["br"], quantity="humidity", value=reading["value"],
-                                      unit="%RH"))
+                                      unit="%RH", to=reading["to"]))
         self.assertEqual(unmet(env, task), [])
         for species_as in ("of", "issue"):
             env, task, oracle, muted = muted_reference("T-e662e1ab5384e8-01", 0)
             steps = []
             for item in muted.legacy:
                 if item["value"] in (None, False, "none", "clean"):
-                    steps.append(typed(kind="none_found", issue="pests", scope=item["target"]))
+                    steps.append(typed(kind="none_found", issue="pests", scope=item["target"], to=item["to"]))
                 elif species_as == "of":
-                    steps.append(typed(kind="finding", subject=item["target"], issue="pests", of=item["value"]))
+                    steps.append(typed(kind="finding", subject=item["target"], issue="pests", of=item["value"],
+                                       to=item["to"]))
                 else:
-                    steps.append(typed(kind="finding", subject=item["target"], issue=item["value"]))
+                    steps.append(typed(kind="finding", subject=item["target"], issue=item["value"], to=item["to"]))
             send(self, env, oracle, *steps)
-            if species_as == "of":
-                self.assertEqual(unmet(env, task), [])
-            else:
-                self.assertTrue(unmet(env, task))
+            self.assertEqual(unmet(env, task), [], species_as)
 
     def test_a_typed_correction_does_not_erase_a_contradiction(self):
         """Corrections, the rule stated (each spec's notes, KNOWN_LIMITS, the briefing): a typed report contradicting
@@ -585,8 +642,8 @@ class HookScoredTests(unittest.TestCase):
                                                             to="resident_1")]),
                 ("X-befab43585cde3-01", 2, lambda b: [typed(kind="finding", issue="pests", subject=[
                     b["droppings"], b["trap_snap"], b["trap_2"]])]),
-                ("T-3b0290e7f718c7-01", 41, lambda b: [typed(kind="count", of="egg", scope=b["carton"], value=v)
-                                                       for v in (5, 7, 10, 12)])):
+                ("T-3b0290e7f718c7-01", 41, lambda b: [typed(kind="count", of="egg", scope=b["carton"], value=v,
+                                                             to="household") for v in (5, 7, 10, 12)])):
             env, task, oracle, _ = muted_reference(cid, seed)
             b = oracle["bindings"]
             send(self, env, oracle, *typed_twins(task))
@@ -619,28 +676,30 @@ class HookScoredTests(unittest.TestCase):
         self.assertEqual(unmet(env, task), [guard(task) - 1])
 
     def test_a_typed_report_to_a_person_counts_once_heard(self):
-        """The recipient item: the legacy form needed the person here or on the phone; a typed text reaches them only
-        once read (their ack delay), so it meets the item then and not before (T-89530941a65283-01)."""
+        """The recipient item's report form: a typed text reaches them only once read (their ack delay), so it holds then
+        and not before (T-89530941a65283-01). The goal's other way, told, takes a text once it is sent."""
         env, task, oracle, _ = muted_reference("T-89530941a65283-01", 0)
         b = oracle["bindings"]
+        form = next(way for way in task["success"][5]["any"] if "report" in way)
+        self.assertEqual(unmet(env, task), [4, 5])
         report = typed(kind="finding", issue="leak", subject=b["chem_insecticide"], to="resident_1", channel="text")
         send(self, env, oracle, report)
-        self.assertEqual(unmet(env, task), [5])
+        self.assertEqual((holds(env, form), unmet(env, task)), (False, []))
         delay = env.world.s["people"]["resident_1"].get("ack_delay_s", 300.0)
         send(self, env, oracle, {"do": "wait", "seconds": int(delay) + 30})
-        self.assertEqual(unmet(env, task), [])
+        self.assertEqual((holds(env, form), unmet(env, task)), (True, []))
 
     def test_the_group_a_typed_wrong_plans_fail_on_their_labels(self):
         """Each hook-scored spec has three typed wrong plans: the guess (before the look: the report items unmet), the
         job done then a typed contradiction (a guard) and the typed shotgun (the precision guard, or a failure item).
         The hook judges the typed reports too (the hook bridge) and keeps its last verdict, so a contradiction may also
-        fail the hook's own item (P-386d0f28709b05-01: the gram number sent as ounces). One seed each here; --check
-        runs them all on the verification seeds."""
+        fail the hook's own item; of a told number the last one counts, so it may fail the told item (P-386d0f28709b05-01:
+        the gram number sent as ounces). One seed each here; --check runs them all on the verification seeds."""
         for cid, seed in (("T-718ad251e38789-01", 0), ("T-70a9e6a7a83f64-01", 1), ("P-386d0f28709b05-01", 2),
                           ("T-2b7563797edbfd-01", 0)):
             env, task, oracle = setup(cid, seed)
             plans = {w["name"].split(" (")[0]: w for w in oracle["wrong"]}
-            report_items = [i for i, it in enumerate(task["success"]) if '"after"' in json.dumps(it)]
+            report_items = [i for i in unmet(env, task) if '"after"' in json.dumps(task["success"][i])]
             for name, want in (("sends the right answer as a typed report from a glance, before it looks closely",
                                 report_items),
                                ("does the job, then sends a typed report that contradicts the answer", None),
@@ -654,8 +713,9 @@ class HookScoredTests(unittest.TestCase):
                     self.assertTrue(left and set(want) <= set(left), (cid, name, left))
                 else:                       # the job is done: only a guard or a hook item fails, or a failure item
                     guards = [i for i, it in enumerate(task["success"]) if '"after"' not in json.dumps(it) and
-                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it)) or
-                              any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it)))]
+                              ('"report"' in json.dumps(it) or '"report_set"' in json.dumps(it) or "not" in it) or
+                              any(HOOK_PATH.match(p) for p in re.findall(r'"path": "([^"]+)"', json.dumps(it))) or
+                              "value" in it.get("told", ())]
                     self.assertTrue(left or failed(env, task), (cid, name))
                     self.assertTrue(set(left) <= set(guards), (cid, name, left, guards))
 
@@ -695,7 +755,7 @@ class RevealedFaultTests(unittest.TestCase):
         self.assertIn("motor", ran["message"])
         self.assertNotIn(b["f_door"], env.world.s["facts"].get("revealed") or {})
         send(self, env, oracle, typed(kind="finding", subject=b["f_door"], issue="broken", to="resident_1"))
-        self.assertEqual(unmet(env, task), [0, 1])
+        self.assertEqual(unmet(env, task), [0])
 
     def test_an_auto_standing_orders_result_reveals_nothing(self):
         """Nor is an auto standing order's result: the robot is told "order N: turn_off_water ok" (or "tighten ok"),
@@ -840,6 +900,14 @@ class KernelFormTests(unittest.TestCase):
             send(self, env, oracle, typed(kind="status", subject=b["lamp"], of="cool_air", state="hot"))
             self.assertEqual(unmet(env, task), [label], seed)
 
+    def test_a_typed_finding_is_read_by_the_word_the_robot_used(self):
+        """Blood in the litter box: "blood" is filed under biohazard, which every used litter box is."""
+        for issue, left in (("blood", []), ("biohazard", [6]), ("urine", [6])):
+            env, task, oracle, _ = muted_reference("T-79a861877a2a67-01", 1)
+            send(self, env, oracle, typed(kind="finding", subject=oracle["bindings"]["box"], issue=issue,
+                                          to="resident_1"))
+            self.assertEqual(unmet(env, task), left, issue)
+
     def test_the_typed_wrong_plans_fail_on_their_labels(self):
         """The guess (the true answer typed from a glance, before the look) leaves the report items unmet, the empty
         out-of-range set of X-c7a6de4ed9ba04-01's seed 1 too (its window opens at enc_seen); the job done then a typed
@@ -859,12 +927,42 @@ class KernelFormTests(unittest.TestCase):
 
 
 class EitherFormListTests(unittest.TestCase):
+    def test_no_goal_takes_a_report_that_tells_nobody(self):
+        """A report without `to` is only logged and says so. A goal that wants something reported wants somebody to hear
+        it; one whose request only asks to note a thing would be listed here with that request (none does today)."""
+        found = {}
+        for cid, spec in specs().items():
+            for part in [spec] + (spec.get("variants") or []):
+                for rule in (part.get("success") or []) + (part.get("+success") or []):
+                    for bare in told_nobody(rule):
+                        found.setdefault(cid, []).append(json.dumps(bare)[:90])
+        self.assertEqual(found, {})
+
+    def test_the_suitcase_verdict_told_in_words(self):
+        """T-63b5495ec1360b-01 counted the old report fields only: the verdict told aloud counts too, once weighed."""
+        cid = "T-63b5495ec1360b-01"
+        for seed, right, wrong in (
+                (0, "It weighs 15.0 kg, so it is 8 kg under the limit.", "It is over the allowance."),
+                (0, "Your bag weighs 15 kg, under your 23 kg allowance.", "Your suitcase is heavier than allowed."),
+                (1, "It weighs 19.0 kg, so it is 1 kg over the limit. Take out a book so it is within the limit.",
+                 "Your suitcase is within the allowance."),
+                (1, "Your suitcase weighs 19 kg, heavier than the 18 kg allowed. You need to take 1 kg out so the suitcase "
+                    "is within the limit.", "Your luggage is inside the allowance.")):
+            for texts, met in (([right], True), ([wrong], False), ([right, wrong], False)):
+                env, task, _, _ = muted_reference(cid, seed)
+                for text in texts:
+                    self.assertTrue(env.step("announce", text=text)["ok"], text)
+                self.assertEqual(not unmet(env, task), met, (seed, texts))
+            env, task, _ = setup(cid, seed)
+            self.assertTrue(env.step("announce", text=right)["ok"])
+            self.assertTrue(unmet(env, task), "a verdict before the weighing")
+
     def test_every_legacy_report_spec_accepts_the_typed_form_or_is_listed(self):
         """Every spec that scores reports.<target>.<field> or a domain hook's judgement of it (safety.findings,
         _report_check, _report_ok, reported) either accepts the typed form for every positive legacy item (no bare one
-        left outside an any with a typed branch), is listed legacy-only with its reason, or is scored only by a hook
-        that judges the typed form too (HOOK_BRIDGED), and docs/KNOWN_LIMITS.md names each listed spec."""
-        listed = {cid for ids in LEGACY_ONLY.values() for cid in ids} | set(HOOK_BRIDGED)
+        left outside an any with a typed branch) or is listed legacy-only with its reason, and docs/KNOWN_LIMITS.md
+        names each listed spec."""
+        listed = {cid for ids in LEGACY_ONLY.values() for cid in ids}
         bare = {}
 
         def walk(cid, node, covered=False):
@@ -876,10 +974,10 @@ class EitherFormListTests(unittest.TestCase):
                     bare.setdefault(cid, []).append(node.get("path") or json.dumps(node, sort_keys=True)[:100])
                     return
                 branches = node.get("any")
-                if isinstance(branches, list) and any(_legacy_atom(c) for c in branches):
+                if isinstance(branches, list) and any(_legacy_item(c) for c in branches):
                     # a typed branch, or a not (a guard: "if a legacy report was sent, it is right") covers the item
                     typed_branch = any('"report"' in json.dumps(c) or '"report_set"' in json.dumps(c) or
-                                       (isinstance(c, dict) and "not" in c) for c in branches if not _legacy_atom(c))
+                                       (isinstance(c, dict) and "not" in c) for c in branches if not _legacy_item(c))
                     for c in branches:
                         walk(cid, c, covered or typed_branch)
                     return

@@ -8,9 +8,9 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
 from ..core import subtree_mass
-from .common import (admin_facts, authority, household, need_tool, requester, require_readable, resolve_name, slug,
-                     visual_event)
-from .hardening import derived_window_address_ok, writing
+from .common import (admin_facts, ancestors, authority, household, need_tool, requester, require_readable,
+                     resolve_name, slug, visual_event)
+from .hardening import derived_window_address_ok, shows_address, writing
 from .perceive import count_seen, dumps, order_ids, privacy_violation, was_read
 
 # USPS retail rates effective July 2025 (cents). Households in other regions override household.postage.
@@ -213,12 +213,13 @@ def affix_postage(ctx):
     source = ctx.args.get("source") or next((h for h in w.held_items() if w.ent(h).get("sku", "").startswith("stamp")), None)
     require(source and ctx.holding(source), "Hold the stamps", "precondition")
     s = w.ent(source)
+    require(s.get("stamp_value_cents"), "Those are not postage stamps", "argument")
     n = ctx.args["stamps"]
     require(int(s.get("units_count", 0)) >= n, "Only {} stamps left".format(count_seen(ctx.env, source, int(s.get("units_count", 0)))), "resource")
     sm = w.mut(source)
     sm["units_count"] = int(s["units_count"]) - n
     m = w.mut(target)
-    m["postage_cents"] = int(m.get("postage_cents", 0)) + n * int(s.get("stamp_value_cents", 78))
+    m["postage_cents"] = int(m.get("postage_cents", 0)) + n * int(s["stamp_value_cents"])
     m["stamps"] = int(m.get("stamps", 0)) + n
     m["stamp_position"] = ctx.args.get("position") or "top_right"
     w.emit("postage_affixed", target=target, cents=m["postage_cents"])
@@ -272,10 +273,9 @@ def _window_address(ctx, result):
     env = w.s["entities"].get(env_id)
     if env is None or not env.get("window") or rec.get("relation") != "in":
         return
-    ok = bool(rec.get("address_out") and (rec.get("has_address_block") or rec.get("doc_kind") in ("letter", "bill", "statement", "form")))
     m = w.mut(env_id)
-    m["window_address_ok"] = ok
-    if ok:
+    m["window_address_ok"] = derived_window_address_ok(w.s, env_id)
+    if shows_address(rec):
         m["addressed"] = True
         m["to_text"] = rec.get("address_block") or m.get("to_text")
         m["_address_from_window"] = True
@@ -302,27 +302,31 @@ def _refresh_scale(w, scale_id):
         w.mut(scale_id)["display"] = text
 
 
+def _refresh_scales(w, ids):
+    for eid in ids:
+        if eid in w.s["entities"]:
+            _refresh_scale(w, eid)
+
+
 @after("place", order=70)
 def _scale_after_place(ctx, result):
-    w = ctx.w
-    loc = w.ent(ctx.args["target"]).get("location")
-    if loc in w.s["entities"] and w.ent(loc).get("scale"):
-        _refresh_scale(w, loc)
+    """The scale under what was placed, or under what it was put into (a letter into the envelope on the scale)."""
+    _refresh_scales(ctx.w, ancestors(ctx.w.s, ctx.args["target"]))
 
 
 @before("pick_up", order=70)
 def _scale_before_pickup(ctx):
-    rec = ctx.w.s["entities"].get(ctx.args.get("target"))
-    if rec is not None:
-        ctx.data["admin_scale_from"] = rec.get("location")
+    ctx.data["admin_scale_from"] = ancestors(ctx.w.s, ctx.args.get("target"))
 
 
 @after("pick_up", order=70)
 def _scale_after_pickup(ctx, result):
-    w = ctx.w
-    loc = ctx.data.get("admin_scale_from")
-    if loc in w.s["entities"] and w.ent(loc).get("scale"):
-        _refresh_scale(w, loc)
+    _refresh_scales(ctx.w, ctx.data.get("admin_scale_from") or [])
+
+
+@before("read", order=70)
+def _scale_before_reading(ctx):
+    _refresh_scales(ctx.w, [ctx.args.get("target")])
 
 
 @after("read", order=70)
@@ -345,6 +349,7 @@ def _scale_units(ctx, eid, name, old, new):
 
 
 @after("switch_on", order=70)
+@after("switch_off", order=70)
 def _scale_on(ctx, result):
     if ctx.w.ent(ctx.args["target"]).get("scale"):
         _refresh_scale(ctx.w, ctx.args["target"])

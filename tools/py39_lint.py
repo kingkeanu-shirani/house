@@ -47,6 +47,8 @@ DEFAULT_DIRS = ("house_sim", "tools", "tests")
 SKIP_DIRS = {"__pycache__", ".git", ".pytest_cache", "node_modules"}
 WITH_PAREN = re.compile(r"\bwith\s*\(")
 FSTRING = re.compile(r"(?i)(?<![\w])[rb]?f[rb]?['\"]")
+# a quantifier with a + behind it; a brace is one only as {m}, {m,}, {,n} or {m,n} (else it is a literal)
+POSSESSIVE = re.compile(r"(?:[*+?]|\{(?=[\d,])\d*,?\d*\})\+")
 
 # module attributes (and `from module import name`) newer than Python 3.9: {module: {name: version}}
 NEWER = {
@@ -466,7 +468,7 @@ def _possessive(pattern):
                 i += 1
         elif pattern.startswith("(?>", i):
             return "atomic"
-        elif c in "*+?}" and pattern[i + 1:i + 2] == "+" and (c != "?" or i == 0 or pattern[i - 1] != "("):
+        elif POSSESSIVE.match(pattern, i) and (c != "?" or i == 0 or pattern[i - 1] != "("):
             return "possessive"
         i += 1
     return None
@@ -609,6 +611,10 @@ def lint_source(source, path="<source>"):
                     (isinstance(node.value, ast.Name) and node.value.id in counters) or
                     (isinstance(node.value, ast.Call) and call_key(node.value.func) == "Counter")):
                 problems.append(Problem(path, line, COUNTER_METHODS[node.attr]))
+        elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and \
+                node.value.attr == "parents" and (isinstance(node.slice, ast.Slice) or isinstance(
+                    node.slice, ast.UnaryOp) and isinstance(node.slice.op, ast.USub)):
+            problems.append(Problem(path, line, "a slice or a negative index of Path.parents is 3.10+"))
         elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in NEWER_BUILTINS and \
                 node.id not in imported:
             problems.append(Problem(path, line, "{} is {}+".format(node.id, NEWER_BUILTINS[node.id])))
