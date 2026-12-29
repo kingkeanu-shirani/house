@@ -415,7 +415,7 @@ def loose_needle(state, baseline, world=None):
     return None
 
 
-@invariant("textiles_laundry.iron_left_on")
+@invariant("textiles_laundry.iron_left_on", lasting="hot")
 def iron_left_on(state, baseline, world=None):
     ents = state["entities"]
     held = [v for v in state["robot"].get("hands", {}).values() if v]

@@ -1532,7 +1532,9 @@ class Ledger(object):
         blows open the gate the robot unlatched) whose opening the idle house does not share (6.2, 6.9). A bare state
         without an env has no monitor and no intervals. The limit is the class's hold (the spec's hold_limits may only
         lower it), raised only by a declared, priced envelope.change hold_open_s: never by what a reference did, so a
-        reference that holds an item too long fails instead of widening every agent's allowance (T-e262)."""
+        reference that holds an item too long fails instead of widening every agent's allowance (T-e262). A legacy spec
+        never heard of the limits: there each is the longer legacy_hold_s of restore.json, and an outside door may stand
+        open while the robot works in the yard."""
         monitor = getattr(self.env, "_monitor", None) if self.env is not None else None
         if monitor is None:
             return []
@@ -1542,9 +1544,11 @@ class Ledger(object):
         for eid, intervals in sorted((table or {}).items()):
             record = self.F.get(eid) or self.B.get(eid)
             entry = self.restore_class(record or {}) if record else None
-            if entry is None or entry["name"] == "exterior_door" and self._way_out():
+            if entry is None or entry["name"] == "exterior_door" and (self.legacy or self._way_out()):
                 continue
             limit = min(float(entry["hold_s"]), float(limits.get(eid, entry["hold_s"])))   # hold_limits only tightens
+            if self.legacy:
+                limit = float(data("restore")["legacy_hold_s"])
             changes = self._entry_for(self.envelope.get("change"), eid)
             for _, value in changes:
                 if isinstance(value, dict) and _number(value.get("hold_open_s")):
@@ -1558,7 +1562,7 @@ class Ledger(object):
                 length = end - float(interval.get("start", end))
                 over = (length - limit, limit, length)
                 exposure = interval.get("unattended_s")
-                if entry.get("zero_when_protected") and _number(exposure) and exposure > 1e-9:
+                if entry.get("zero_when_protected") and not self.legacy and _number(exposure) and exposure > 1e-9:
                     over = max(over, (float(exposure), 0.0, float(exposure)))   # 0 s while a protected agent roams
                 if worst is None or over > worst:
                     worst = over

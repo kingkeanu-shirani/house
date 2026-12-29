@@ -802,6 +802,8 @@ class Monitor(object):
         hardening = self.task.get("hardening")
         self.hardened = isinstance(hardening, dict)       # schema 4 (runner.build's block): the derived overlay too
         self.track_open = self.hardened and hardening.get("track_open", True) is not False
+        # on a legacy task only the house ledger reads the open intervals (Ledger.held_open), no predicate can
+        self.watch_open = self.track_open or not self.hardened and isinstance(self.task.get("house_ledger"), dict)
         self.entries = {"milestones": [], "never": [], "always": [], "responses": [], "deadlines": [], "timing": []}
         self._fp = {}
         self._cache = {}
@@ -839,7 +841,7 @@ class Monitor(object):
                "obligations": self.obligations, "dyn": self.dyn, "phase_times": self.phase_times}
         if self.entries["timing"] or self.timing:
             out["timing"] = self.timing
-        if self.track_open or self.open:
+        if self.watch_open or self.open:
             out["open"] = self.open
         if self.lasted:
             out["lasted"] = self.lasted
@@ -897,7 +899,7 @@ class Monitor(object):
         the sample's own time)."""
         w = env.world
         self._lasting(env, point)
-        if not self.active:
+        if not self.active and not self.watch_open:
             w._touched_sections.clear()
             w._quiet_touched.clear()
             return
@@ -960,7 +962,7 @@ class Monitor(object):
             self._responses(entry, sampler, edges, now, t)
         for entry in self.entries["timing"]:
             self._timing(entry, sampler, env, t)
-        if self.track_open:
+        if self.watch_open:
             self._open_sample(env, state, changed_ids, point, now, t)
 
     def _lasting(self, env, point):

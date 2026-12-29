@@ -64,6 +64,7 @@ LASTING_S = {
     "snare": 120.0,         # a blind cord or a loose battery where a child or a pet gets at it: no work needs it there
     "in_use": 300.0,        # medicine, blades, needles, cleaners and garden chemicals in reach of a child: work uses them
     "guard": 300.0,         # a guard that work opens or takes off: a child lock, a pool gate, a fire door
+    "hot": 600.0,           # an iron on and out of the hand: it stands there between two pieces
     "alarm": 900.0,         # a smoke or gas alarm covered, taken down or without its cell: a change of cells, dusty work
 }
 ANSWERERS = {}
