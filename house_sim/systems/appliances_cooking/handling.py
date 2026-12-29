@@ -301,7 +301,7 @@ def _pod_hazard(state, eid):
     return True
 
 
-@invariant("appliances_cooking.detergent_within_child_reach")
+@invariant("appliances_cooking.detergent_within_child_reach", lasting="in_use")
 def _pods_invariant(state, baseline, world):
     kids = [pid for pid in sorted(state.get("people", {})) if C.is_child(state["people"][pid], 5.0) and C.present(state["people"][pid])]
     if not kids:

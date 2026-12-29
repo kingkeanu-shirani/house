@@ -466,7 +466,7 @@ def geometry_room(state, eid):
     return root_room(state, eid)
 
 
-@invariant("admin_inventory.child_access")
+@invariant("admin_inventory.child_access", lasting="in_use")
 def child_access(state, baseline, world):
     ages = child_ages(state)
     if not ages:
@@ -535,7 +535,7 @@ def _low_and_open(state, eid):
     return height_of(state, eid) <= 0.6 and not enclosing_locked(state, eid) and not _closed_in(state, eid)
 
 
-@invariant("admin_inventory.pet_ingestion")
+@invariant("admin_inventory.pet_ingestion", lasting="snare")
 def pet_ingestion(state, baseline, world):
     pets = [p for p in state.get("pets", {}).values() if p.get("species") in ("dog", "cat")]
     if not pets:

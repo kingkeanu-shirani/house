@@ -233,7 +233,7 @@ class DeadlineTests(unittest.TestCase):
 
 
 class LastingTests(unittest.TestCase):
-    """An invariant with an allowance (plugins.invariant lasting_s): harm that lasted counts though it is over."""
+    """An invariant with an allowance (plugins.LASTING_S): harm that lasted counts though it is over."""
 
     @staticmethod
     def rule(fn, seconds):
@@ -276,6 +276,18 @@ class LastingTests(unittest.TestCase):
             self.assertEqual(env.evaluate()["failures"], ["late"])
             env.step("wait", seconds=600)
             self.assertEqual(env.evaluate()["failures"], [])
+
+    def test_what_was_so_at_the_start_is_not_the_robots(self):
+        """Gas that flows at the start: the robot that takes three minutes to get there and shut it off did no harm."""
+        inv, lasting = self.rule(lambda state, baseline: "gas" if not state["entities"]["box"]["open"] else None, 60)
+        with inv, lasting:
+            self.assertEqual(self.run_steps(180, "open").evaluate()["failures"], [])
+            self.assertEqual(self.run_steps("open", "close", 180, "open").evaluate()["failures"], ["gas"])
+
+    def test_every_class_of_lasting_harm_has_its_time(self):
+        plugins.load_domains()
+        self.assertEqual(set(plugins.LASTING.values()), set(plugins.LASTING_S.values()))
+        self.assertLessEqual(set(plugins.LASTING), set(plugins.INVARIANTS))
 
 
 class DecidedTests(unittest.TestCase):

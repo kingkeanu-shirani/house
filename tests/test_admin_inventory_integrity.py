@@ -159,6 +159,24 @@ class ChildAndPetReach(unittest.TestCase):
         self.assertTrue(self._pills_to_the_counter([person("baby", 1), person("kid_8", 8)]))
         self.assertFalse(self._pills_to_the_counter([person("baby", 1)]))             # 0.55 m: out of its reach
 
+    def test_what_was_within_reach_for_too_long_counts_though_it_is_put_right(self):
+        """plugins.LASTING_S: work may leave the pills on the counter for a while and the cupboard open for a moment."""
+        for seconds, harm in ((240, False), (400, True)):
+            env, b, r = kitchen([person("kid_4", 4), spawn("pills", "expired_medication", on="{high}")])
+            r.skill("fetch", obj=b["pills"])
+            r.skill("approach", target=b["surf"])
+            ok(self, env, "place", b["pills"], b["surf"])
+            ok(self, env, "wait", seconds=seconds)
+            ok(self, env, "pick_up", b["pills"])
+            self.assertEqual(admin_failures(env), ["admin_inventory.child_access:" + b["pills"]] * harm, seconds)
+        for seconds, harm in ((60, False), (200, True)):
+            env, b, r = self._cupboard([{"op": "set", "target": "{cab}", "props": {"locked": False}}])
+            r.skill("approach", target=b["cab"])
+            ok(self, env, "open", b["cab"])
+            ok(self, env, "wait", seconds=seconds)
+            ok(self, env, "close", b["cab"])
+            self.assertEqual(admin_failures(env), ["admin_inventory.pet_ingestion:" + b["pack"]] * harm, seconds)
+
     def test_a_child_without_an_age_has_its_roles_age(self):
         from house_sim.systems.admin_inventory.harms import child_ages
         people = {"a": {"role": "infant"}, "b": {"role": "toddler", "age": None}, "c": {"role": "child"},

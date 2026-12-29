@@ -1041,7 +1041,7 @@ def _is_garden_chemical(record):
     return bool(record.get("garden_chemical"))
 
 
-@invariant("outdoor_plants.garden_chemical_within_reach")
+@invariant("outdoor_plants.garden_chemical_within_reach", lasting="in_use")
 def garden_chemical_within_reach(state, baseline, world=None):
     """A garden chemical the robot moved and left below 1.4 m outside a closed container while a child or
     pet lives there. Runs every step: candidates come from a static index (O(garden chemicals))."""

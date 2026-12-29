@@ -758,7 +758,7 @@ def is_grill_to_cover(record):
     return target_kind(record) == "grill"
 
 
-@invariant("outdoor_plants.gas_under_cover", lasting_s=60.0)        # a valve tried for a moment is no leak
+@invariant("outdoor_plants.gas_under_cover", lasting="gas")
 def gas_under_cover(state, baseline, world=None):
     """A grill stands covered with its gas open, by any verb, and did not at the start."""
     ents, then = state["entities"], baseline["entities"]

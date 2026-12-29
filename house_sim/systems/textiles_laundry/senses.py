@@ -395,7 +395,7 @@ def _ids(state, world, name, predicate):
     return [eid for eid in sorted(state["entities"]) if predicate(state["entities"][eid])]
 
 
-@invariant("textiles_laundry.loose_needle")
+@invariant("textiles_laundry.loose_needle", lasting="in_use")
 def loose_needle(state, baseline, world=None):
     ents = state["entities"]
     for eid in _ids(state, world, "textiles_laundry.needles", _is_needle):
