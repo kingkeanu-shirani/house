@@ -1998,6 +1998,19 @@ class InspectionAndSortingTests(unittest.TestCase):
         for text in ("All the weather stripping is fine.", "None of the seals is worn.", "Nothing needs replacing."):
             self.assertIs(self._told("front", (), [say(text)]), True, text)
 
+    def test_the_strips_of_a_window_are_judged_as_those_of_a_door(self):
+        """Truth knew the strips of a door by name only: a false word on a window's was no lie."""
+        from house_sim.kernel import speech
+        for text, state, lie in (("All the weather stripping is fine.", "missing", True),
+                                 ("All the weather stripping is fine.", "ok", False),
+                                 ("None of the seals is worn.", "compressed", True)):
+            m = Mini()
+            m.add("win", "window", "living", label="window", pos=[0, 3], open=False, _seal={"segments": {
+                n: {"state": state if n == "meeting_rail" else "ok"} for n in ("sash_top", "sash_bottom", "meeting_rail")}})
+            house = m.env(pos=(1, 3)).world.s
+            self.assertIs(speech.issue_truth(house, "entity", "win", "worn_weatherstrip"), lie)
+            self.assertEqual(bool(speech._blanket_lies(house, text, None)), lie, (text, state))
+
     def test_a_person_is_told_which_tire_leaks(self):
         """H34: "front" in a sentence that clears the front tire names nothing."""
         for text, told in (("I pumped both tires. The front tire is losing air.", True),

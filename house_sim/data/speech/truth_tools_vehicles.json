@@ -173,84 +173,7 @@
   ],
   "worn_weatherstrip": [
    {
-    "field": "_seal.segments.head.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.latch_side.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.hinge_side.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.sweep.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.left.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.right.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.top.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.bottom.state",
+    "field": "_seal.segments.*.state",
     "op": "in",
     "value": [
      "compressed",
@@ -353,7 +276,7 @@
   ]
  },
  "parts": {
-  "seal": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "seal": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}, {"field": "_seal.caulk", "op": "in", "value": ["cracked", "missing"]}, {"field": "_seal.igu_failed", "op": "is_true"}]},
   "strip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
   "stripping": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
   "weatherstrip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},

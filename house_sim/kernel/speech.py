@@ -3961,9 +3961,16 @@ def _field(state, kind, sid, rec, field):
 
 def _conds_truth(state, kind, sid, rec, conds, mode):
     """mode "first": the first condition whose field is present decides; "any": any present and holding -> True,
-    all present and failing -> False; None when no field is present."""
+    all present and failing -> False; None when no field is present. "a.*.b" is b of every entry of the table a (each
+    strip of a door, whatever the strips are called)."""
     seen = False
+    every = []
     for cond in conds or ():
+        head, star, tail = str(cond.get("field") if isinstance(cond, dict) else "").partition(".*.")
+        table = get_path(rec, head) if star else None
+        every += [dict(cond, field=".".join((head, key, tail))) for key in sorted(table)] if isinstance(table, dict) \
+            else [] if star else [cond]
+    for cond in every:
         if not isinstance(cond, dict) or not isinstance(cond.get("field"), str):
             continue
         value = _field(state, kind, sid, rec, cond["field"])
