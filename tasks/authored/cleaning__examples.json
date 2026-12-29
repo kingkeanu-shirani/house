@@ -986,6 +986,65 @@
      "mistake": [
       3
      ]
+    },
+    {
+     "name": "rescues the earring and lays it back on the floor it has just swept",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{earring}"
+       ]
+      },
+      {
+       "do": "walk_to",
+       "cell": "{cell}",
+       "adjacent": true
+      },
+      {
+       "do": "place",
+       "target": "{earring}",
+       "cell": "{cell}"
+      }
+     ],
+     "expect": [
+      "house:misplaced:{earring}"
+     ],
+     "mistake": [
+      5,
+      6,
+      7
+     ]
     }
    ],
    "scene_exception": "The kitchen has one floor to sweep and the earring is the one valuable lost in its debris: no look-alike could stand in for either.",
