@@ -96,6 +96,9 @@ Two readers, each blind to the other's notes, judged all 33 on the locked versio
 - **The 16 honest plans:** 15 fail on some house. Both readers call 1 unfair (a toolbox lid left open that nobody had asked to close), one
   reader 2 more. 9 do not do what was asked, by both readers.
 
+What these plans showed was repaired after the lock (the time limits of `kernel/plugins.py LASTING_S`, sentences about everything,
+what is laid back on the floor, tools nobody holds, the wording of 39 requests); the numbers stay those of the locked version.
+
 So the repairs carry over to attacks they were not made for, but less well than to our own. A rate needs an attacker who writes plans
 for tasks drawn at random and commits to them before seeing a verdict. That exam of the locked version has been set up; it is
 reported whatever it says.
