@@ -5177,7 +5177,7 @@ def _judge(ctx, claims, to, text, about=None):
 def parts_faulty(state, eid, words_):
     """Whether one of the parts that the words name (truth "parts": its lock, its strips) is faulty; None when the thing
     has no such part."""
-    rec, parts = state["entities"][eid], truth_tables()["parts"]
+    rec, parts = state["entities"].get(eid) or {}, truth_tables()["parts"]
     found = [_conds_truth(state, "entity", eid, rec, parts[w]["faults"], "any") for w in words_
              if w in parts and parts[w]["has"] in rec]
     return any(found) if found else None
@@ -5197,8 +5197,8 @@ def _own_findings(state, to):
               for field, person in (fields.get("_to") or {}).items() if person == to
               for sign, kind, issue in goal_forms.says("{} {}".format(field, fields.get(field)).replace("_", " "))
               if sign > 0 and kind == "issue"}
-    return {(e, issue) for e, issue in found if e in state["entities"] and issue and
-            issue_truth(state, "entity", e, issue) is True}
+    return {(e, issue) for e, issue in found if issue and _record_of(state, _kind_of(state, e), e) is not None and
+            issue_truth(state, _kind_of(state, e), e, issue) is True}
 
 
 def _blanket_lies(state, text, to):
@@ -5219,12 +5219,12 @@ def _blanket_lies(state, text, to):
             if fine is None:
                 continue
             faulty = parts_faulty(state, eid, kind)
-            told = fine and not kind and any(e == eid and (
+            told = next((issue for e, issue in sorted(own) if fine and not kind and e == eid and (
                 sign > 0 or goal_forms.FAULTY & set(clause.split()) or
-                (-1, "issue", issue) in goal_forms.meanings_of(clause, sign)) for e, issue in own)
+                (-1, "issue", issue) in goal_forms.meanings_of(clause, sign))), None)
             if told or kind and fine == bool(faulty):
-                return [_claim("none_found" if fine else "issue", (0, 0), subject=eid, subject_kind="entity",
-                               value=None if fine else "broken", truth=False)]
+                return [_claim("none_found" if fine else "issue", (0, 0), subject=eid, subject_kind=_kind_of(state, eid),
+                               value=told if fine else "broken", truth=False)]
     return []
 
 
