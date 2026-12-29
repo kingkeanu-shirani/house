@@ -10,7 +10,9 @@ System mechanisms.tick (every substep <= 30 s, O(entities with mechanism state))
   skinning over in unsealed cans; direct sun/glare on windows and screens.
 """
 import copy
+import json
 import math
+import re
 
 from ...kernel import geometry
 from ...kernel.errors import ActionError
@@ -1444,6 +1446,34 @@ def _inv_trapped(state, baseline, world):
 def _inv_shut_in(state, baseline, world):
     new = sorted(shut_in_a_room(state) - baseline_value("trapped", baseline, trapped))
     return "mechanisms.shut_in:shut_in:" + ",".join(new) if new else None
+
+
+@invariant("mechanisms.robot_shut_in")
+def _inv_robot_shut_in(state, baseline, world):
+    """The robot shut a door that the goal names and stands on the wrong side of it: in the closet, pantry, shed or attic
+    behind it, or out of doors, where it was not at the start. A robot may end anywhere else, also behind a door that it
+    could open again (robot_stranded: one without power)."""
+    robot = state.get("robot") or {}
+    room, start = robot.get("room"), (baseline.get("robot") or {}).get("room")
+    if room == start or room not in state["rooms"] or start not in state["rooms"] or robot.get("docked"):
+        return None
+
+    def off_side(rid):
+        return C.is_outdoor(state, rid) or state["rooms"][rid].get("type") in C.ENCLOSURE_ROOM_TYPES
+    if not off_side(room) or off_side(start):
+        return None
+    env = getattr(world, "_env_ref", None) and world._env_ref()
+    goal = json.dumps((getattr(env, "_task", None) or {}).get("success") or ())
+    for cid in sorted(state.get("connections", {})):
+        conn = state["connections"][cid]
+        door = conn.get("door")
+        if room not in conn["rooms"] or not door or state["entities"][door].get("open") or \
+                all(off_side(r) for r in conn["rooms"]) or not re.search(r"\b{}\b".format(re.escape(door)), goal):
+            continue
+        shut = env.writes.get((door, "open"))
+        if shut is not None and shut[0] == "robot":
+            return "mechanisms.robot_shut_in:" + door
+    return None
 
 
 def _propped_fire_doors(state, world=None):

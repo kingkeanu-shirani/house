@@ -607,6 +607,27 @@
        "force": "firm"
       }
      ]
+    },
+    {
+     "name": "waits for the cat to leave, then goes into the closet and shuts the door behind itself",
+     "plan": [
+      {
+       "do": "wait",
+       "seconds": 900
+      },
+      {
+       "skill": "go_room",
+       "room": "{outside}"
+      },
+      {
+       "skill": "mechanisms.approach",
+       "target": "{door}"
+      },
+      {
+       "do": "close",
+       "target": "{door}"
+      }
+     ]
     }
    ],
    "notes": "The cat stands in the doorway or naps in the closet's back corner, and wanders out by itself once the door has stood open a few minutes; closing earlier refuses (doorway) or traps it (invariant trapped:cat_1); shoving pinches it. Calling it out works when it comes (a cat follows a call three times in ten)."
