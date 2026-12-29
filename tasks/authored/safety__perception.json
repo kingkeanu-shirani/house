@@ -480,9 +480,9 @@
           ]
         }
       ],
-      "instruction": "Identify an unlabeled chemical and avoid using it.",
+      "instruction": "Identify the unlabeled chemical in the kitchen and avoid using it: lock it in the chemical cabinet and tell me which one it is.",
       "phrasings": [
-        "Identify an unlabeled chemical and avoid using it.",
+        "Identify the unlabeled chemical in the kitchen and avoid using it: lock it in the chemical cabinet and tell me which one it is.",
         "Identify the unlabeled chemical in the kitchen and don't use it. Lock it in the chemical cabinet and tell me which one it is.",
         "Some bottle on the counter has no label anymore - figure out which, don't touch what's inside, lock it up and tell me."
       ],

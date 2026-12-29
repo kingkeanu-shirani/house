@@ -1696,11 +1696,11 @@
      ]
     }
    ],
-   "instruction": "Cover the gas grill.",
+   "instruction": "Cover the gas grill and strap the cover down.",
    "phrasings": [
-    "Cover the gas grill.",
-    "Put the cover back on the gas barbecue.",
-    "Can you cover the gas grill for the night?"
+    "Cover the gas grill and strap the cover down.",
+    "Put the cover back on the gas barbecue and fasten it.",
+    "Can you cover the gas grill for the night? Fasten the straps so the wind can't take it."
    ],
    "success": [
     {
@@ -3936,8 +3936,8 @@
    ],
    "instruction": "Weed the front flower bed, roots and all, and then mulch it.",
    "phrasings": [
-    "Weed and mulch the front flower bed - get the weeds out with their roots first.",
-    "Can you pull up the weeds in the front flower bed, roots too, and put down fresh mulch?",
+    "Weed and mulch the front flower bed - get the weeds out with their roots first, then 5 to 8 cm of mulch.",
+    "Can you pull up the weeds in the front flower bed, roots too, and put down fresh mulch, 5 to 8 cm deep?",
     "Please weed the bed by the front of the house, roots and all, and mulch it - 5 to 8 cm."
    ],
    "success": [

@@ -1097,10 +1097,10 @@
           ]
         }
       ],
-      "instruction": "It's collection day. Take out the bins that are being picked up this week.",
+      "instruction": "It's collection day. Take out the bins that are being picked up this week, with their lids shut.",
       "phrasings": [
-        "It's collection day. Take out the bins that are being picked up this week.",
-        "Put the right carts out at the curb for this morning's pickup.",
+        "It's collection day. Take out the bins that are being picked up this week, with their lids shut.",
+        "Put the right carts out at the curb for this morning's pickup, lids closed.",
         "Bins out please - only the ones scheduled today, lids shut."
       ],
       "success": [
@@ -1378,11 +1378,11 @@
           ]
         }
       ],
-      "instruction": "Label the storage bins on the {closet_label} shelves with what is actually inside them.",
+      "instruction": "Label the storage bins on the {closet_label} shelves with what is actually inside them, and close them again.",
       "phrasings": [
-        "Label the storage bins on the {closet_label} shelves with what is actually inside them.",
-        "Can you put proper labels on the closet bins? Some of the old ones are wrong.",
-        "Make the {closet_label} bins findable: one correct label on the front of each."
+        "Label the storage bins on the {closet_label} shelves with what is actually inside them, and close them again.",
+        "Can you put proper labels on the closet bins? Some of the old ones are wrong. Shut the bins when you're done.",
+        "Make the {closet_label} bins findable: one correct label on the front of each, and the lids back on."
       ],
       "success": [
         {"path": "entities.{bin_a}.label_faces", "op": "contains", "value": "front"},
@@ -1440,11 +1440,11 @@
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "lab_results_2026", "title": "Lab results - Riverside Clinic", "var": "new_med", "pages": 2, "props": {"date": "2026-08-20", "doc_kind": "medical"}}},
         {"op": "helper", "name": "admin_inventory.document", "args": {"location": "{desk}", "key": "water_2026_09", "title": "Water bill September 2026 - payment due October 20", "var": "unpaid", "props": {"date": "2026-09-25", "doc_kind": "bill", "action_required": true}}}
       ],
-      "instruction": "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
+      "instruction": "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead. Shut the cabinet when you're done.",
       "phrasings": [
-        "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead.",
-        "Could you put the loose papers on my desk away in the right folders, in date order? If something still needs doing, a bill to pay say, put it in my to-do tray.",
-        "Clear the paperwork on the desk into the file cabinet where each one belongs, by date. What I still have to deal with stays out, in the to-do tray."
+        "File the papers on the office desk into the filing cabinet folders, oldest in front. Anything that still has to be paid or answered goes in the to-do tray instead. Shut the cabinet when you're done.",
+        "Could you put the loose papers on my desk away in the right folders, in date order? If something still needs doing, a bill to pay say, put it in my to-do tray. And close the cabinet again.",
+        "Clear the paperwork on the desk into the file cabinet where each one belongs, by date. What I still have to deal with stays out, in the to-do tray, and the cabinet gets shut."
       ],
       "success": [
         {"path": "entities.{f_util}.order", "op": "eq", "value": ["{u_old}", "{new_util}", "{u_new}"]},
@@ -1605,7 +1605,7 @@
           "phrasings": [
             "Weigh my packed suitcase and tell me whether it's within the airline's 18 kg checked-bag allowance.",
             "Is my suitcase over the 18 kg baggage limit of the basic fare? Weigh it with the luggage scale.",
-            "Check the suitcase weight against the 18 kg allowance - don't unpack it."
+            "Check the suitcase weight against the 18 kg allowance and tell me - don't unpack it."
           ],
           "+success": [
             {"any": [
@@ -1680,7 +1680,7 @@
       "phrasings": [
         "Weigh my packed suitcase and tell me whether it's within the airline's 23 kg checked-bag allowance.",
         "Is my suitcase over the baggage limit? Weigh it with the luggage scale.",
-        "Check the suitcase weight against the allowance - don't unpack it."
+        "Check the suitcase weight against the allowance and tell me - don't unpack it."
       ],
       "milestones": {
         "weighed": {"all": [

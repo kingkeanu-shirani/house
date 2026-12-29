@@ -2271,11 +2271,11 @@
      }
     }
    ],
-   "instruction": "Heat up the leftover soup in the microwave.",
+   "instruction": "Heat up the leftover soup in the microwave until it's piping hot, and set it out for me.",
    "phrasings": [
-    "Heat up the leftover soup in the microwave.",
-    "Could you microwave the soup for lunch? Make sure it's properly hot.",
-    "Warm the soup up in the microwave, please."
+    "Heat up the leftover soup in the microwave until it's piping hot, and set it out for me.",
+    "Could you microwave the soup for lunch and put it out? Make sure it's properly hot.",
+    "Get the soup properly hot in the microwave and set it out, please."
    ],
    "success": [
     {

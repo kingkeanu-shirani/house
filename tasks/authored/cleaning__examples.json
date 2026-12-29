@@ -1706,11 +1706,11 @@
      }
     }
    ],
-   "instruction": "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
+   "instruction": "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in, and shut the lid.",
    "phrasings": [
-    "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
-    "The kitchen bin needs a liner. Fold the top over the rim so it stays put.",
-    "Re-line the kitchen garbage can, please, and fold the bag's edge over the rim."
+    "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in, and shut the lid.",
+    "The kitchen bin needs a liner. Fold the top over the rim so it stays put, and close the lid again.",
+    "Re-line the kitchen garbage can, please, fold the bag's edge over the rim and close the lid."
    ],
    "success": [
     {
@@ -3861,11 +3861,11 @@
      ]
     }
    ],
-   "instruction": "Wash the frying pan.",
+   "instruction": "Wash the frying pan and dry it.",
    "phrasings": [
-    "Wash the frying pan.",
-    "Can you hand-wash the pan I just cooked in?",
-    "Please clean the skillet on the counter."
+    "Wash the frying pan and dry it.",
+    "Can you hand-wash the pan I just cooked in, and dry it?",
+    "Please wash and dry the skillet on the counter."
    ],
    "success": [
     {

@@ -228,12 +228,12 @@
     {"op": "helper", "name": "climate.purifier", "args": {"room": "master_bedroom", "model": "layered", "dirt": 0.9, "indicator": "replace", "on": true, "mode": "auto"}},
     {"op": "helper", "name": "climate.rooms", "args": {"pm25": {"master_bedroom": 25.0}}}
    ],
-   "instruction": "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them and bin the old ones.",
+   "instruction": "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them, bin the old ones and start it up again.",
    "phrasings": [
-    "Replace the filters of the air purifier in the bedroom and throw the old ones away.",
-    "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them and bin the old ones.",
-    "Put the new filters in the tower purifier and the old ones in the trash; keep the washable pre-filter.",
-    "Can you change the purifier filters and throw out the old ones? The replacements came today."
+    "Replace the filters of the air purifier in the bedroom, throw the old ones away and get it running again.",
+    "The bedroom air purifier says its filters need replacing - the new ones are in the room. Please swap them, bin the old ones and start it up again.",
+    "Put the new filters in the tower purifier and the old ones in the trash; keep the washable pre-filter, and set it going again.",
+    "Can you change the purifier filters, throw out the old ones and get it going again? The replacements came today."
    ],
    "success": [
     {"path": "entities.{purifier}.slots.layer_1.item", "op": "eq", "value": "{old_prefilter}"},

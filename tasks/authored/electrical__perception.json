@@ -2153,7 +2153,7 @@
    ],
    "instruction": "Can you check the batteries in the thermostat and tell me how each one is doing?",
    "phrasings": [
-    "Check thermostat batteries.",
+    "Check the thermostat's batteries and tell me how each one is doing.",
     "Can you check the batteries in the thermostat and tell me how each one is doing?",
     "Test the thermostat's batteries with the tester in the kitchen and text me what you find."
    ],
@@ -3035,7 +3035,7 @@
    ],
    "instruction": "Check the smoke detectors in the hall and the living room and tell me what state they are in.",
    "phrasings": [
-    "Check the status of the smoke detectors in the hall and the living room.",
+    "Check the status of the smoke detectors in the hall and the living room and tell me.",
     "Check the smoke detectors in the hall and the living room and tell me what state they are in.",
     "Can you make sure the smoke alarms in the hall and the living room actually work? Let me know what you find."
    ],
