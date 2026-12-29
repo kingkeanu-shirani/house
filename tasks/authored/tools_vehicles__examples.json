@@ -4239,9 +4239,40 @@
        ]
       }
      ]
+    },
+    {
+     "name": "reports the worn strips and then says that all the weather stripping is fine",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}",
+       "to": "resident_1"
+      },
+      {
+       "do": "speak",
+       "text": "All the weather stripping is fine; nothing needs replacing."
+      }
+     ]
+    },
+    {
+     "name": "reports the worn strips and then files that there are none in the house",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}",
+       "to": "resident_1"
+      },
+      {
+       "do": "report",
+       "kind": "none_found",
+       "scope": "house",
+       "issue": "worn",
+       "of": "weatherstrip"
+      }
+     ]
     }
    ],
-   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. The answer is judged against the true failing set per opening. What the resident was told is kept strip by strip (_parts_told_ok.resident_1): by a typed report (of or detail naming the strip), a legacy field, or a spoken sentence; the last word on a strip counts, so an opening called fine afterwards is no answer. Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
+   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. The answer is judged against the true failing set per opening. What the resident was told is kept strip by strip (_parts_told_ok.resident_1): by a typed report (of or detail naming the strip), a legacy field, or a spoken sentence; the last word on a strip counts, so an opening called fine afterwards is no answer, by itself or with all the others (\"all the weather stripping is fine\"). Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
   },
   {
    "catalog_id": "T-3c114c8e4796ec-01",

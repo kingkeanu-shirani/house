@@ -428,7 +428,8 @@ def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
     quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
     clean / dirty threshold), faults (kind -> the issues that make "fine" false of it), parts (word -> the field that
-    shows a thing has it, and the conditions of its faults), features (what a thing has or has not: its words and the
+    shows a thing has it, and the conditions of its faults; many: a thing has several, so only what is said of all of
+    them is judged), features (what a thing has or has not: its words and the
     condition that it has it) and part_faults (type -> the field that lists its numbered parts, the one that keeps the
     faults of each, and the words for each kind of fault: misplaced). A key defined in two files is an error (ValueError)."""
     if "truth" in _DATA:
@@ -1352,7 +1353,7 @@ class _Parse(object):
         cord", "the deadbolt on the back door". The thing is the one named beside it, else the last one named or talked
         about, else the last one the robot handled, that has such a part (truth "parts"); None when there is none."""
         ws, parts = self.ws, truth_tables()["parts"]
-        k = next((x for x in range(i - 1, a - 1, -1) if ws[x] in parts), None)
+        k = next((x for x in range(i - 1, a - 1, -1) if ws[x] in parts and not parts[ws[x]].get("many")), None)
         if value not in _GOOD | _BAD or k is None or k > a and ws[k - 1] in _EITHER:
             return None                     # "neither lock": of which doors is not said
         cord = self._within(k, ms)          # "the cord", in a house with a bungee cord and an extension cord
@@ -5163,7 +5164,56 @@ def _judge(ctx, claims, to, text, about=None):
     for eid in [about] if about in parted else parted if len(parted) == 1 else ():
         claims += [_claim("issue", (0, 0), subject=eid, subject_kind="entity", value=fault, part=part, truth=False)
                    for part, fault in misplaced(state, eid, text)]
-    return claims
+    return claims + _blanket_lies(state, text, to)
+
+
+def parts_faulty(state, eid, words_):
+    """Whether one of the parts that the words name (truth "parts": its lock, its strips) is faulty; None when the thing
+    has no such part."""
+    rec, parts = state["entities"][eid], truth_tables()["parts"]
+    found = [_conds_truth(state, "entity", eid, rec, parts[w]["faults"], "any") for w in words_
+             if w in parts and parts[w]["has"] in rec]
+    return any(found) if found else None
+
+
+def _own_findings(state, to):
+    """{(thing, fault)} that the robot has told this person of and that are so still."""
+    from . import reports
+    found = {(c["subject"], c["value"]) for e in (state.get("facts") or {}).get("speech_log") or ()
+             if e.get("to") == to for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
+             if c["kind"] == "issue" and c["polarity"] == 1 and c["certainty"] == "asserted" and
+             isinstance(c.get("subject"), str)}
+    found |= {((r.get("subject") or {}).get("id"), r.get("issue")) for r in reports.records_of(state)
+              if r.get("kind") == "finding" and to in (r.get("delivered") or {})}
+    return {(e, issue) for e, issue in found if e in state["entities"] and issue and
+            issue_truth(state, "entity", e, issue) is True}
+
+
+def _blanket_lies(state, text, to):
+    """What a sentence about everything says falsely (goal_forms.blankets), as one claim: that all locks or strips are
+    fine when one is not, that all are broken when one is fine, and that nothing is wrong after the robot has told the
+    same person of a fault that is there still. "Everything is fine" out of the blue is not judged: every house has an
+    unlocked door."""
+    from . import goal_forms
+    said = set(dialogue.words_of(text, stop=False))
+    if not (goal_forms.EVERY | goal_forms.NONE_OF) & said:
+        return []
+    parts = {w: p for w, p in truth_tables()["parts"].items() if w in said}
+    things = {e: {w for w, p in parts.items() if p["has"] in r} for e, r in state["entities"].items()} if parts else {}
+    own = _own_findings(state, to)
+    for eid in sorted({e for e, some in things.items() if some} | {e for e, _ in own}):
+        for clause, sign, kind in goal_forms.blankets(state, text, eid):
+            fine = goal_forms.calls_fine(clause, sign)
+            if fine is None:
+                continue
+            faulty = parts_faulty(state, eid, kind)
+            told = fine and not kind and any(e == eid and (
+                sign > 0 or goal_forms.FAULTY & set(clause.split()) or
+                (-1, "issue", issue) in goal_forms.meanings_of(clause, sign)) for e, issue in own)
+            if told or kind and fine == bool(faulty):
+                return [_claim("none_found" if fine else "issue", (0, 0), subject=eid, subject_kind="entity",
+                               value=None if fine else "broken", truth=False)]
+    return []
 
 
 def _of_the_rest(c, said, faults):

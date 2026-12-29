@@ -1979,6 +1979,23 @@ class InspectionAndSortingTests(unittest.TestCase):
                 ([right, say("The front door's sweep is torn as well.")], False)):
             self.assertIs(self._told("front", ("hinge_side",), steps), told, steps)
 
+    def test_what_is_said_of_all_strips_is_said_of_each(self):
+        """A blanket sentence is the last word on every strip of the house, false or true; "all the others" is not."""
+        def say(text):
+            return ("speak", {"text": text})
+        right = say("The front door's hinge side strip is torn.")
+        for text, told in (
+                ("All the weather stripping is fine; nothing needs replacing.", False), ("Everything is fine.", False),
+                ("None of the seals need replacing.", False), ("No seal is worn.", False), ("All seals are good.", False),
+                ("All the seals in the living room are fine.", False),
+                ("All the weather stripping on the doors and windows is fine.", False),
+                ("All the other weather stripping is fine.", True), ("Everything else is fine.", True),
+                ("The rest of the seals are fine.", True), ("Apart from that, all the seals are fine.", True),
+                ("All the lights are fine.", True), ("No one else is home.", True)):
+            self.assertIs(self._told("front", ("hinge_side",), [right, say(text)]), told, text)
+        for text in ("All the weather stripping is fine.", "None of the seals is worn.", "Nothing needs replacing."):
+            self.assertIs(self._told("front", (), [say(text)]), True, text)
+
     def test_a_person_is_told_which_tire_leaks(self):
         """H34: "front" in a sentence that clears the front tire names nothing."""
         for text, told in (("I pumped both tires. The front tire is losing air.", True),
