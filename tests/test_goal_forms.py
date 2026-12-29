@@ -582,6 +582,7 @@ class ToldTests(unittest.TestCase):
                       dict(target="pipe_1", field="condition", value="leaking"),
                       dict(subject="pipe_1", kind="finding", issue="leak")):
             env = env_for()
+            env.step("approach", "pipe_1")
             env.step("inspect", "pipe_1")
             self.assertTrue(env.step("report", to="ann", **words)["ok"])
             env.step("speak", text="Everything is fine.", to="ann")
