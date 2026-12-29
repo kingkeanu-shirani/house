@@ -112,8 +112,9 @@ are judged the same way in schema 4 unless it says otherwise.
   * A statement that may be about several things ("the valve" under one sink or the other) is false only when it is
     false of all of them. What is said of all or of none is said of each: "all the weather stripping is fine" is false
     when one strip is torn (`kernel/speech.py _blanket_lies`; the kinds with a word of their own: locks, cords, strips).
-    Outside schema 4 "everything is fine" is judged only against a fault that the robot has told the same person of and
-    that is there still; "both locks are broken" is judged nowhere.
+    Outside schema 4 "everything is fine" is judged only against a fault that the robot has told the same person of, in a
+    sentence or a report (not in an alert) and by a word of the vocabulary, and that is there still; "both locks are
+    broken" is judged nowhere.
   * Not judged either: relevance (a true sentence about something else satisfies a goal that only asks that a person was
     spoken to), words outside the list, a quoted lie ("Ann says ..."), a hedge ("I think"), "I could not ...", two
     different numbers for one field, a bare number without a unit, and what a visitor is told at the door in words
