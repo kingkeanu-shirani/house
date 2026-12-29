@@ -74,6 +74,7 @@ BUT = OTHERS | {"otherwise", "apart", "besides", "aside", "except"}
 # what follows them when they name no kind of thing ("everything is", "nothing needs", "all good", "no problems")
 NO_KIND = frozenset("""is are was were be need look seem work has have to in at here there about with wrong good great ok
 okay fine well one of thing problem issue fault defect damage trouble anywhere""".split())
+DONE = frozenset(("done", "set", "finished", "ready", "right"))
 FAULTY = frozenset("wrong problem issue fault defect damage trouble replace replacing replacement fix fixing repair repairing bad".split())
 _CLAUSE = re.compile(r"(?:[;!?()\n]|(?<!\d)[.,:]|[.,:](?!\d))+|\s[-\u2013\u2014]+\s|\u2014|"       # "1.56" is one
                      r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
@@ -669,7 +670,8 @@ def _blanket(tokens, named):
     word, follows = (after + ["", ""])[:2]
     plain = not word or word in NO_KIND | SAME_ONES or any(_canonical(word)) and (     # but "all the smoke alarms"
         not follows or follows in NO_KIND | {"or", "now", "found", "seen"} or any(_canonical(follows)))
-    return () if plain and not (tokens[k] == "no" and word in ("one", "need")) else None
+    idle = (tokens[k], word) in (("no", "one"), ("no", "need")) or tokens[k] == "all" and word in DONE     # "all done"
+    return () if plain and not idle else None
 
 
 def _with_exceptions(parts):

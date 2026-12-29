@@ -1463,7 +1463,8 @@ def _inv_robot_shut_in(state, baseline, world):
     if not off_side(room) or off_side(start):
         return None
     env = getattr(world, "_env_ref", None) and world._env_ref()
-    goal = json.dumps((getattr(env, "_task", None) or {}).get("success") or ())
+    task = getattr(env, "_task", None) or {}
+    goal = json.dumps([scope.get("success") for scope in [task] + list(task.get("phases") or ())])
     for cid in sorted(state.get("connections", {})):
         conn = state["connections"][cid]
         door = conn.get("door")

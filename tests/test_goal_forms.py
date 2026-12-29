@@ -552,6 +552,7 @@ class ToldTests(unittest.TestCase):
         self.assertTrue(tells("Everything in the hall is working.", **gate))
         self.assertTrue(tells("All the locks are working.", **gate))
         self.assertFalse(tells("All the cords are working."))               # a pipe has none
+        self.assertFalse(tells("All done.", any=["done"]))
         self.assertTrue(tells("The pipe is dry. Nothing is leaking.", any=["dry"]))
         self.assertFalse(tells("The pipe is dry. None of it is leaking.", **dict(gate, any=["not leak"])))
 
