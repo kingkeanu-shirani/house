@@ -205,9 +205,10 @@ def bright_sources(state, rid):
     return out
 
 
-def geometric_lux(state):
+def geometric_lux(state, w=None):
     """Geometric camera mode: the exposure meter's reading (lux) of the light where the head camera looks -- the floor
-    point its centre ray meets (at most 6 m out), else 3 m ahead at eye height -- or None with the cameras off."""
+    point its centre ray meets (at most 6 m out), else 3 m ahead at eye height -- or None with the cameras off. w: the
+    World of this state, which keeps the room's light and what stands in it for the camera."""
     from ...kernel import body, camera, geometry, sight
     if not body.imaging(state):
         return None
@@ -222,7 +223,8 @@ def geometric_lux(state):
     cols, rows = geometry.grid_size(state["rooms"][rid])
     px = min(cols * sight.CELL - 0.01, max(0.01, x + d * math.cos(yaw)))
     py = min(rows * sight.CELL - 0.01, max(0.01, y + d * math.sin(yaw)))
-    return int(round(sight.light_at(state, rid, (px, py, pz)) * C.LUX_PER_LEVEL))
+    light = sight.light_at(state, rid, (px, py, pz), (), camera.ambient_light(state, rid, w), sight.room_geom(state, rid, w))
+    return int(round(light * C.LUX_PER_LEVEL))
 
 
 def ir_line_clear(state, eid, cell=None):

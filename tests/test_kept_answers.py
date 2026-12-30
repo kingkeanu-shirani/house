@@ -17,6 +17,7 @@ from house_sim.kernel import camera, dialogue, geometry, goal_forms, perception,
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import TypeRegistry, default_registry
+from house_sim.systems.electrical import sightlines
 from tests import test_finish as scene
 
 
@@ -152,6 +153,7 @@ class StepViewTests(unittest.TestCase):
             env._camera_view = None
             self.assertEqual(kept, {e: camera.acuity(env, e) for e in entities})
             env._camera_view = view
+            self.assertEqual(sightlines.geometric_lux(w.s, w), sightlines.geometric_lux(w.s))
             return {e: v["level"] for e, v in kept.items() if v}
         env.step("look")
         seen = [views()]

@@ -175,7 +175,7 @@ def light(env, w, obs):
     geometric camera mode, the exposure of what the head camera looks at (sightlines.geometric_lux: a lamp's pool
     counts only in view), absent with the cameras off."""
     if sightlines.geometric(w.s):
-        lux = sightlines.geometric_lux(w.s)
+        lux = sightlines.geometric_lux(w.s, w)
         if lux is None:
             return
     else:
