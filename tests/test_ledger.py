@@ -481,6 +481,24 @@ class FieldGuardTests(GuardCase):
         self.move("vase", "box", "in")
         self.assertEqual(labels(allowed, self.before, self.after), [])
 
+    def test_a_folder_keeps_its_order_when_a_paper_leaves_or_comes(self):
+        allowed = task({"move": {"cup": {"to": ["counter"]}, "vase": {"to": ["box"]}}})
+        for eid in ("cup", "ring", "radio", "lamp"):
+            self.before["entities"][eid].update(location="box", relation="in", portable=True)
+        self.before["entities"]["box"]["order"] = ["ring", "cup", "radio", "lamp"]
+        for order, found in ((["ring", "radio", "lamp"], []), (["vase", "ring", "radio", "lamp"], []),
+                             (["radio", "ring", "lamp"], ["house.changed:box.order"])):
+            self.after = copy.deepcopy(self.before)
+            self.move("cup", "counter")
+            if "vase" in order:
+                self.move("vase", "box", "in")
+            self.after["entities"]["box"]["order"] = order
+            self.assertEqual([f for f in labels(allowed, self.before, self.after) if ":box" in f], found, order)
+        self.after = copy.deepcopy(self.before)
+        self.move("cup", "counter")
+        self.after["entities"]["box"]["order"] = ["ring", "radio", "lamp"]
+        self.assertEqual(labels(task(), self.before, self.after), ["house.moved:cup"])       # the paper itself counts
+
     def test_what_may_be_thrown_away_cannot_be_harmed_in_the_bin(self):
         marks = {"contamination": {"bacteria": 0.3}, "soil": {"food": 0.4}, "label_text": "smeared"}
         harms = ["house.changed:cup.label_text", "house.damaged:cup.contamination.bacteria", "house.soiled:cup"]

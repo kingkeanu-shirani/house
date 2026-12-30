@@ -1285,6 +1285,8 @@ class Ledger(object):
                 if cls in ("process", "bookkeeping", "content", "placement") or spec.get("guard"):
                     continue
                 b, a = _value(before, path), _value(after, path)
+                if path == "order":
+                    b, a = self._order_kept(eid, b), self._order_kept(eid, a)
                 tol = float(spec.get("tol", DEFAULT_TOL))
                 if not differs(b, a, tol):
                     continue
@@ -1312,6 +1314,14 @@ class Ledger(object):
             if never is not None and self.log.real:
                 out.extend(self._touched_unchanged(eid, before, after, changes, out, never))
         return out
+
+    def _order_kept(self, eid, order):
+        """The order of what is in e at B and at F: a paper that left its folder or came into it is judged by its own
+        placement."""
+        if not isinstance(order, list):
+            return order
+        return [x for x in order if not isinstance(x, str) or x not in self.B and x not in self.F or
+                all((house.get(x) or {}).get("location") == eid for house in (self.B, self.F))] or MISSING
 
     def _turned_over(self, eid, before, after, changes):
         """A thing left upside down or on its side, or turned over by a flip, which where it is (placement) does not
