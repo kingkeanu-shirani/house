@@ -918,6 +918,41 @@ class StepLengthTests(unittest.TestCase):
                 self.assertAlmostEqual(polled["brown_top"], waited["brown_top"], delta=0.05)
 
 
+    def test_raw_meat_does_not_cook_through_sooner_in_short_waits(self):
+        got = []
+        for waits in ([30] * 10, [3] * 100):
+            kit = Kit()
+            kit.add("griddle", "electric_griddle", "counter_2", settings={"temp_f": 350})
+            kit.add("chicken", "chicken_breast", "griddle", relation="on", temperature_c=4.0)
+            env = kit.env()
+            for seconds in waits:
+                wait(env, seconds)
+            got.append(ent(env, "chicken"))
+        waited, polled = got
+        self.assertTrue(waited["food"]["raw"] and polled["food"]["raw"], (waited["_peak_core_c"], polled["_peak_core_c"]))
+        self.assertAlmostEqual(polled["_core_c"], waited["_core_c"], delta=1.0)
+        for _ in range(60):                 # and it does cook, in short waits as well
+            wait(env, 30)
+        self.assertTrue(ent(env, "chicken")["food"]["cooked"])
+
+    def test_slow_warming_and_thawing_count_in_short_waits(self):
+        got = []
+        for waits in ([30] * 10, [1] * 300):
+            kit = Kit()
+            kit.add("milk", "milk_carton", "counter_1", temperature_c=4.0)
+            kit.add("beef", "frozen_beef_pack", "counter_2", temperature_c=-1.7)
+            kit.add("box", "lunch_box", "table_1", internal_temp_c=4.0)
+            env = kit.env()
+            for seconds in waits:
+                wait(env, seconds)
+            got.append([ent(env, "milk")["temperature_c"], ent(env, "beef")["food"]["ice"],
+                        ent(env, "box")["internal_temp_c"]])
+        (milk, ice, air), polled = got
+        self.assertTrue(milk > 4.2 and ice < 0.999 and air > 4.1, got)
+        for a, b, delta in zip((milk, ice, air), polled, (0.05, 0.002, 0.02)):
+            self.assertAlmostEqual(a, b, delta=delta, msg=got)
+
+
 def toaster_kit():
     kit = Kit("electric_coil")
     kit.add("toaster", "toaster", "counter_1")
