@@ -1255,8 +1255,8 @@ runs the one-way ones. An alarm panel's `settings.mode` uses the kernel default 
   siren); issues `carbon_monoxide` (a CO alarm sounding its T4 pattern), `biohazard` (pathogen above 0.05),
   `venomous`, `end_of_life`, `structural_damage` (collapsed, or a hidden load limit below 100 kg), `fallen`,
   `unresponsive`, `trapped`, `suspicious_person`, `electrical_burning`. The kernel's words for safety's state (`fire`,
-  `smoke`, `gas_smell`, `broken_glass`) are truth.json's and read fields safety does not write (`on_fire`, `smoking`) or
-  the wrong one (`gas_smell` reads `gas_valve_open`, true at every meter whose valve is open): requests to WP4.
+  `smoke`, `gas_smell`, `broken_glass`) are truth.json's; some read fields safety does not write (`on_fire`, `smoking`:
+  a request to WP4), `gas_smell` reads the gas in the air (a room with no air record is clean).
 * **Hazard zones** (`@hook("hazard_zones")`, `hazards.hazard_zones`): uncleared glass zones (their room), each room
   with a fire (subjects the fires and their fuels), rooms with dense smoke (K >= 0.5 /m), CO >= 100 ppm, gas >= 0.05 %,
   toxic fumes or flood water >= 1 cm, rooms of live electrical markers, a threatening visitor's room; only the thing
