@@ -76,6 +76,21 @@ class KernelTests(unittest.TestCase):
                 os.environ["HOUSE_SIM_STRICT"] = saved
             importlib.reload(engine)
 
+    def test_a_surface_position_of_the_wrong_shape_is_refused_not_raised(self):
+        c = fixture()
+        c["entities"]["shelf"] = {"type": "table", "category": "table", "location": "room_1", "pos": [2, 2],
+                                  "surface": True, "size_m": [1.0, 1.0, 0.7]}
+        for bad in ([], [0.1], [0.1, 0.1, 0.1], [None, 1], ["a", "b"], [True, False], "x", [float("nan"), 0.1]):
+            e = HouseEnv(c)
+            near(e, "box"); e.step("open", "box"); e.step("crouch"); e.step("pick_up", "toy"); e.step("stand")
+            near(e, "shelf")
+            result = e.step("place", "toy", "shelf", spos=bad)
+            self.assertEqual((result["ok"], e.last_step_malformed), (False, True), bad)
+            self.assertEqual(e.world.s["entities"]["toy"]["location"], "robot")
+            placed = e.step("place", "toy", "shelf", spos=[0, 0.5])
+            self.assertTrue(placed["ok"], placed["message"])
+            self.assertEqual(e.world.s["entities"]["toy"]["spos"], [0.0, 0.5])
+
     def test_containment_cycles_and_self_placement_rejected(self):
         e = HouseEnv(fixture())
         near(e, "box")
