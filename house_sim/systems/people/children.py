@@ -105,7 +105,8 @@ def _fitted_away(state, eid):
 
 
 def _protected(state, eid):
-    if _fitted_away(state, eid) or _locked_in(state, eid) or any(rec.get("mount_height_m", 0) >= 1.2 for rec in _shut_in(state, eid)):
+    if _fitted_away(state, eid) or _locked_in(state, eid) or \
+            any(rec.get("mount_height_m", 0) >= 1.2 for rec in _shut_in(state, eid)):
         return True
     rec = state["entities"].get(eid, {})
     if rec.get("child_resistant_closed") and rec.get("medication"):

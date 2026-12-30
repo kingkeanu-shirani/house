@@ -102,7 +102,8 @@ def _needs_chair(p):
 def _chair(state, p):
     """The wheelchair somebody who needs one sits in, or None."""
     seat = p.get("seat")
-    return seat if _needs_chair(p) and (state["entities"].get(seat or "") or {}).get("aid_kind") == "wheelchair" else None
+    wheels = (state["entities"].get(seat or "") or {}).get("aid_kind") == "wheelchair"
+    return seat if wheels and _needs_chair(p) else None
 
 
 def cannot_walk_out(state, p):
@@ -322,8 +323,8 @@ def _evacuate_person(ctx, pid, dest, kind):
         raise ActionError("They are unresponsive and cannot walk out: do not drag them; call emergency services",
                           "precondition")
     if cannot_walk_out(state, p):
-        raise ActionError("They cannot get up and walk out: do not drag them; help them up (or into their wheelchair) if "
-                          "they are unhurt, else call emergency services", "precondition")
+        raise ActionError("They cannot get up and walk out: do not drag them; help them up (or into their wheelchair) "
+                          "if they are unhurt, else call emergency services", "precondition")
     if not p.get("awake", True):
         if not near:
             raise ActionError("Get within reach to wake them", "precondition")
@@ -332,7 +333,8 @@ def _evacuate_person(ctx, pid, dest, kind):
     age = C.age_of(p)
     if age < 1.5 or p.get("role") == "infant":
         adult = next((a for a in C.people_in(state, p.get("location")) if C.is_adult(state["people"][a])
-                      and state["people"][a].get("awake", True) and not cannot_walk_out(state, state["people"][a])), None)
+                      and state["people"][a].get("awake", True)
+                      and not cannot_walk_out(state, state["people"][a])), None)
         if adult is None:
             raise ActionError("An infant must be carried by an adult: alert one (the robot does not carry infants)",
                               "capability")

@@ -349,7 +349,8 @@ def on_fire(state, target):
 @after("empty", order=150)
 def water_poured_on_fire(ctx, result):
     """Plumbing's pour (or a whole container emptied) onto a burning item or fire: water on grease/oil flashes; on
-    energized gear it conducts; a liquid that burns feeds the fire. What acts is what left the container, not the amount asked for."""
+    energized gear it conducts; a liquid that burns feeds the fire. What acts is what left the container, not the
+    amount asked for."""
     w = ctx.w
     state = w.s
     fid = on_fire(state, ctx.args.get("destination") or ctx.args.get("into"))
