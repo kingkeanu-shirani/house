@@ -1781,13 +1781,11 @@ class Ledger(object):
         allowances = self.envelope.get("resources") or {}
         for name, meter in sorted(spec["meters"].items()):
             now = meter_value(self.state, meter["path"])
+            base = meter_value(self.baseline, meter["path"])
             if self.idle is not None:
-                from . import counterfactual
-                base = counterfactual.value_at(self.idle, ("meter", name), self.t, None)
-                if base is None:
-                    base = meter_value(self.baseline, meter["path"])
-            else:
-                base = meter_value(self.baseline, meter["path"])
+                # a furnace or a compressor runs in bursts: anywhere between two checkpoints the idle house may have
+                # used all that it had by the second
+                base = max([base] + [v for v in self.idle.values(("meter", name), self.t) if _number(v)])
             use = now - base
             allowance = max(float(meter["floor"]), float(spec["factor"]) * float(reference.get(name, 0.0) or 0.0))
             if _number(allowances.get(name)):

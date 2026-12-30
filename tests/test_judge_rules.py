@@ -116,6 +116,15 @@ class LedgerRoomsAndMeters(GuardCase):
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(before)), ["house.wet_room:hall"])
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(self.after)), [])
 
+    def test_a_burst_of_the_houses_own_furnace_is_not_the_robots_waste(self):
+        """Between two checkpoints of the idle house the burner had run early: 4.5 kWh where the line drawn between them
+        says 4.2. What goes beyond the second checkpoint is still the robot's."""
+        def used(kwh, t=0.0):
+            return dict(copy.deepcopy(self.before), climate={"energy": {"gas_kwh": kwh}}, time_s=t)
+        self.before, still = used(1.0), idle(used(3.5), used(4.5, 300.0))
+        for kwh, found in ((4.5, []), (5.5, ["house.waste:gas"])):
+            self.assertEqual(labels(task(), self.before, used(kwh, 200.0), idle=still), found, kwh)
+
     def test_only_what_the_robot_used_beyond_twice_the_reference_is_waste(self):
         def used(kwh):
             return dict(copy.deepcopy(self.before), climate={"energy": {"kwh": kwh}})
