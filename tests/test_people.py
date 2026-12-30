@@ -2936,6 +2936,9 @@ class CalendarTests(unittest.TestCase):
         mine = msg(ok(self, env, "check_calendar", start="tomorrow", days=7, who="Jordan"))["entries"]
         self.assertEqual(mine, [])
         refused(self, env, "check_calendar", days=40, category="argument")
+        for start in ("9999-12-31", "0001-01-01", "2026-13-01"):
+            refused(self, env, "check_calendar", start=start, category="argument")
+        self.assertEqual(msg(ok(self, env, "check_calendar", start="2199-12-31"))["to"], "2200-01-06")
         refused(self, env, "check_calendar", who="nobody", category="argument")
         self.assertEqual(plog(env)["calendar_checks"][0]["entries"], 4)
         env, b, r = build_cal(sources={"wall_calendar": "{cal}"})
