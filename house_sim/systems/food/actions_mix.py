@@ -446,7 +446,7 @@ def roll_dough(ctx):
              "holes": False, "stuck": False, "tough": flour > 30.0 or before.get("tough", False), "passes": done}
     if fat_frac > 0.2 and temp > 15.0:
         sheet.update(holes=True, stuck=True)
-    if flour < 2.0 and fat_frac <= 0.2:
+    if flour < 2.0 and fat_frac <= 0.2 and before.get("stuck", True):       # (a floured sheet stays floured)
         sheet["stuck"] = True
     m = w.mut(eid)
     m["food"]["sheet"] = sheet

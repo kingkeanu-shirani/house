@@ -1530,6 +1530,16 @@ class RolledDough(unittest.TestCase):
         res, dough, _ = self.rolled(flour="sugar", flour_g=20)
         self.assertEqual((res["ok"], res["category"]), (False, "argument"))
 
+    def test_a_floured_sheet_does_not_stick_when_it_is_rolled_on(self):
+        for first, stuck in (({"flour": "flour", "flour_g": 20}, False), ({}, True)):
+            env, b, r = scene([spawn("dough", "bread_dough", on("board")), spawn("pin", "rolling_pin", on("counter")),
+                               spawn("flour", "all_purpose_flour", on("counter"), open=True, opened=True)])
+            r.skill("fetch", obj=b["pin"])
+            r.skill("approach", target=b["dough"])
+            for call in (dict(first, passes=4), {"passes": 8}):
+                r.do("roll_dough", target=b["dough"], **{k: b.get(v, v) if k == "flour" else v for k, v in call.items()})
+            self.assertEqual(food(env, b["dough"])["sheet"]["stuck"], stuck, first)
+
     def test_passes_add_up_and_never_make_the_sheet_thicker(self):
         def roll(*calls):
             env, b, r = scene([spawn("dough", "bread_dough", on("board")), spawn("pin", "rolling_pin", on("counter"))])
