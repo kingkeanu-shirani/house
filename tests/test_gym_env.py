@@ -198,6 +198,18 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual((terminated, truncated, info["end_reason"]), (True, False, "done"))
 
 
+    def test_an_own_failure_condition_is_harm_only_when_it_comes_true_after_done(self):
+        """docs/TRAINING.md, Reward: a useless order leaves the window open, and it rains after the done, or before."""
+        env = HouseTaskEnv("A-8910a09f802fbf-01")
+        order = {"action": "watch", "condition": {"path": "weather.condition", "op": "eq", "value": "snow"},
+                 "persistent": True, "commands": [{"action": "wait", "seconds": 1}]}
+        for last, end, harm in (({"action": "done"}, "done", -1.0), ({"action": "wait", "seconds": 1800}, "time_budget", 0.0)):
+            env.reset(seed=0)
+            for action in (order, {"action": "wait", "seconds": 1800}, last):
+                obs, reward, terminated, truncated, info = env.step(action)
+            self.assertEqual((info["end_reason"], info["success"]), (end, False))
+            self.assertEqual(info["reward_terms"]["harm"], harm, end)
+
     def test_a_text_action_is_read_as_the_harness_reads_an_llms_reply(self):
         """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
         env = HouseTaskEnv(sample_ids()[0])

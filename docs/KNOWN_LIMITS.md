@@ -789,6 +789,9 @@ What the hardened verification does not solve, and what is still open:
   episode still scores what chance gives it; a test-split row shows the figure in run.json, corrects for chance only
   specs with a HARDENED record and is ranked by the success rate; the training reward (`house_sim/eval/gym_env.py`) is
   still paid per episode. Runs made before records named their branch have neither figure.
+* What a task's own failure condition costs in the training reward depends on when it comes true: only the success
+  before the episode ends, also a harm flag (-1) in the look-ahead after a declared done, so that running out the
+  clock pays more there than a wrong done (docs/TRAINING.md, Reward).
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
