@@ -668,6 +668,9 @@ reproduce. The open ones are listed in section 16.)
   30 % of its top) without `around=true` jolts every item there with `ctx.knock` at 0.15 g toward the nearest edge;
   the kernel decides what tips (a 3 cm-wide candlestick) and what stays (a mug, a bread board); each tip or fall is a
   `collisions` stat. This replaces the domain's own topple-risk test.
+* What a tool holds (`state.absorbs_l`): the kernel's capacity (absorption x dry mass, by which `wring`, rain and drying
+  go), so a tool gives back what it took up; for a mop, whose record describes its handle, and a sheet of a pack the table
+  `model.TOOLS`, which `wring` asks for through the `tool_absorbs_l` hook.
 * Hooks between the domains: `floor_soil` (w, floor, kind, amount) lets this domain put what `core.add_soil` drops on an
   indoor floor on one cell; `soak_up` calls `spill_soaked` (w, tool or None, spill, litres, wetness before), a mop dipped
   in its bucket `spill_rinsed`, a drying tool `spill_dried` (textiles_laundry keeps the mess balance of what is soaked

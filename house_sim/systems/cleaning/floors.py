@@ -452,7 +452,7 @@ def soak_up(ctx, spill, tool, method="blot", direction="inward"):
     if "biohazard" in rec.get("hazards", []) and not set(w.robot.get("wearing", [])) & {"rubber_gloves", "disposable_gloves"}:
         w.stat("safety_violations")
         S.glog(w, "biohazard_without_gloves", spill=spill)
-    capacity = max(0.01, float(spec.get("absorb_l", 0.1)))
+    capacity = S.absorbs_l(w, tool, least=0.01)
     if spec.get("tool_kind") == "paper_towel":
         sheets = int(trec.get("sheets", 40))
         use = max(1, min(sheets, int(ctx.args.get("sheets") or 4)))
@@ -572,7 +572,8 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
     if w.ent(tool).get("cl_chem"):
         wet = max(wet, 0.3)
     if verb == "dry":
-        cap = max(0.02, float(spec.get("absorb_l", 0.2))) * max(0.0, 1.0 - wet)
+        holds = S.absorbs_l(w, tool)
+        cap = holds * max(0.0, 1.0 - wet)
         took = 0.0
         for key in chosen:
             film = S.film_of(w, rid, key)
@@ -580,7 +581,7 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
             got = min(liters, max(0.0, cap - took))
             took += got
             S.set_film(w, rid, key, max(0.0, film - got / CELL_AREA))
-        w.mut(tool)["wetness"] = S.rnd(M.clamp(wet + took / max(0.02, float(spec.get("absorb_l", 0.2)))))
+        w.mut(tool)["wetness"] = S.rnd(M.clamp(wet + took / holds))
         ctx.data["seconds"] = 4.0 + 3.0 * len(chosen)
         if S.realistic(ctx):
             return "Dried {} floor cells ({} taken up)".format(len(chosen), S.liters_text(ctx, took))
@@ -2133,8 +2134,7 @@ def absorb(ctx):
     S.use_sheets(w, tool)
     moisture = float(rec.get("moisture_inner", 0.0) or 0.0)
     wetness = float(rec.get("wetness", 0.0) or 0.0)
-    spec = S.tool_spec(trec)
-    capacity = max(0.02, float(spec.get("absorb_l", 0.2))) * max(0.0, 1.0 - float(trec.get("wetness", 0.0) or 0.0))
+    capacity = S.absorbs_l(w, tool) * max(0.0, 1.0 - float(trec.get("wetness", 0.0) or 0.0))
     m = w.mut(target)
     if moisture > 0:
         m["moisture_inner"] = S.rnd(max(0.0, moisture - capacity * 1.5))

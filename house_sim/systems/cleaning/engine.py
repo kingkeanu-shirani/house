@@ -582,7 +582,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             if tool and action in ("wipe", "scrub", "mop", "dry", "polish"):
                 # the cloth soaks up the product and becomes damp with it
                 tm = w.mut(tool)
-                absorb = max(0.02, float(spec.get("absorb_l", 0.1) or 0.1))
+                absorb = S.absorbs_l(w, tool)
                 ml = sum(float(a.get("ml", 8.0)) for a in lifted)
                 tm["wetness"] = S.rnd(M.clamp(float(tm.get("wetness", 0.0) or 0.0) + ml / 1000.0 / absorb))
                 if action != "dry":

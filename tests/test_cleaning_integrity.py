@@ -1467,6 +1467,33 @@ class ShutBottles(unittest.TestCase):
             self.assertEqual(lab.soil("floor_kitchen", "garbage_juice") > 0, leaks, state)
 
 
+class WhatAToolHolds(unittest.TestCase):
+    def test_a_tool_gives_back_the_water_it_took_up_and_no_more(self):
+        if "wring" not in ACTIONS:              # plumbing's verb
+            return
+        for kind in ("sponge", "non_scratch_sponge", "melamine_sponge", "microfiber_cloth", "cotton_rag", "chamois",
+                     "hand_towel", "bath_towel", "flat_mop", "string_mop"):
+            if kind not in default_registry().types:
+                continue
+            lab = Lab(extra={"tool": (kind, "kitchen", {"pos": [1, 6]}), "bucket": ("mop_bucket", "kitchen", {"pos": [1, 4]}),
+                             "water": ("spill", "kitchen", {"pos": [3, 5], "liquid": "water", "liquid_l": 0.6})})
+            lab.hold("tool")
+            for _ in range(3):
+                lab.go("water")
+                lab.do("crouch")
+                lab.do("absorb", target="water", tool="tool")
+                lab.do("stand")
+                if "water" not in lab.w.s["entities"] or lab.ent("tool")["wetness"] <= 0.35:
+                    break
+                lab.go("bucket")
+                lab.do("wring", target="tool", destination="bucket")
+            taken = 0.6 - float(lab.w.s["entities"].get("water", {}).get("liquid_l", 0.0))
+            back = float(lab.ent("bucket").get("liquid_l") or 0.0)
+            self.assertLessEqual(back, taken, kind)
+            held = lab.ent("tool")["wetness"] * S.absorbs_l(lab.w, "tool")
+            self.assertAlmostEqual(back + held, taken, delta=0.03, msg=kind)       # 0.02 l or less dries or is wiped away
+
+
 class WetToolsPutAway(unittest.TestCase):
     TUB = {"label": "plastic tub", "pos": [5, 3], "container": True, "accepts_items": True, "material": "plastic",
            "size_m": [0.6, 0.4, 0.2], "inner_size_m": [0.58, 0.38, 0.18], "capacity_l": 35.0, "portable": False}

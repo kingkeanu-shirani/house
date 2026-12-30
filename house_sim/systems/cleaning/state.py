@@ -15,8 +15,9 @@ Global counters live in state["cleaning"] (gas_events, pollution, zone_violation
 """
 import copy
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import liquids
 from ...kernel.plugins import hook
 from ...kernel.util import robot_acting, time_s as now
 from ..core import named_in
@@ -1467,6 +1468,21 @@ def tool_spec(rec, side=None, angle=None):
     if wear > 0.7:
         spec["mech"] = spec.get("mech", 0.3) * (1.0 - 0.5 * (wear - 0.7))
     return spec
+
+
+def absorbs_l(w, tool, least=0.02):
+    """Litres a tool holds when it is wet through: the kernel's capacity, by which `wring`, the weather and drying go,
+    else (a mop, whose record describes its handle; one sheet or wipe of a pack) this domain's table."""
+    spec = tool_spec(w.ent(tool))
+    soaks = 0.0 if spec.get("disposable") else liquids.absorb_capacity_l(physics.props(w.s, tool))
+    return max(least, soaks or float(spec.get("absorb_l", 0.0)))
+
+
+@hook("tool_absorbs_l")
+def _tool_absorbs(rec):
+    """plumbing_liquids' `wring` asks what a tool holds of which the kernel knows no capacity."""
+    spec = tool_spec(rec)
+    return spec.get("absorb_l") if spec["kind"] != "other" else None
 
 
 def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, message=None):

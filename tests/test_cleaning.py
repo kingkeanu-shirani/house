@@ -1827,6 +1827,7 @@ class SharedWetFloors(unittest.TestCase):
         self.assertIn([5, 6], room["wet_cells"])
 
     def test_the_robot_can_towel_dry_another_domains_wet_patch(self):
+        from house_sim.systems.cleaning import state as S
         towel = {"label": "old bath towel", "tool_kind": "towel", "material": "cotton", "size_m": [0.7, 0.5, 0.01], "mass_kg": 0.5,
                  "pos": [1, 3]}
         lab = Lab(room_props={"kitchen": {"wet_cells": [[4, 4]]}}, extra={"towel": ("generic_item", "kitchen", towel)})
@@ -1836,7 +1837,7 @@ class SharedWetFloors(unittest.TestCase):
         lab.do("dry", target="floor_kitchen", tool="towel", cells=[[4, 4]])
         room = lab.w.s["rooms"]["kitchen"]
         self.assertNotIn([4, 4], room.get("wet_cells", []))
-        self.assertGreater(lab.ent("towel").get("wetness", 0.0), 0.3)
+        self.assertAlmostEqual(lab.ent("towel")["wetness"] * S.absorbs_l(lab.w, "towel"), 0.375, places=2)   # 1.5 mm on a cell
 
     def test_flood_water_is_left_to_its_owner(self):
         from house_sim.systems.cleaning import state as S

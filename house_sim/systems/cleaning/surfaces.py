@@ -343,7 +343,7 @@ def apply_cleaner(ctx):
         chem = m.setdefault("cl_chem", {})
         for name, ml in sorted(poured.items()):
             chem[name] = S.rnd(float(chem.get(name, 0.0)) + ml)
-        absorb = max(0.02, float(S.tool_spec(trec).get("absorb_l", 0.1)))
+        absorb = S.absorbs_l(w, target)
         m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + amount / 1000.0 / absorb))
         ctx.data["seconds"] = 3.0
         if dirt > 0:
@@ -1293,11 +1293,10 @@ def dry(ctx):
     if special is not None:
         return special
     rec = E.reach_target(ctx, target, tool)
-    spec = S.tool_spec(w.ent(tool))
     twet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "dry", held=target in w.held_items())
     water = float(rec.get("wetness", 0.0) or 0.0)
-    capacity = max(0.02, float(spec.get("absorb_l", 0.2)))
+    capacity = S.absorbs_l(w, tool)
     for face in faces:
         E.check_face_access(ctx, target, face, tool)
         if twet > 0.8:

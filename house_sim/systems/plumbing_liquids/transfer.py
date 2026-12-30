@@ -33,7 +33,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.phys import thermal as PT
-from ...kernel.plugins import ACTIONS, after, before
+from ...kernel.plugins import ACTIONS, after, before, run_hooks
 from . import common as C
 from . import fixtures as F
 from . import hardening as H
@@ -1193,13 +1193,16 @@ def absorb_capacity(rec, state=None, eid=None):
     """Liters a soaking item holds when saturated (wetness 1): the kernel's absorption capacity (phys props absorb_l:
     absorption per kg x dry mass, phys.liquids.absorb_capacity_l; a 0.55 kg bath towel about 1.4 L, a 20 g cellulose
     sponge about 0.28 L), so wringing gives back what the kernel's absorb and wet put in. A mop, whose record
-    describes its plastic handle (the kernel finds no absorption), and items without a record in a state fall back
-    to this domain's table by name."""
+    describes its plastic handle (the kernel finds no absorption), holds what the domain that soaks things up with it
+    says (the tool_absorbs_l hook: cleaning); without that, this domain's table by name."""
     if rec.get("absorb_l") is not None:
         return C.num(rec.get("absorb_l"))
     if state is not None and eid in state.get("entities", {}):
         cap = PL.absorb_capacity_l(PP.props(state, eid))
         if cap > 0:
+            return cap
+    for cap in run_hooks("tool_absorbs_l", rec):
+        if cap:
             return cap
     text = " ".join([str(rec.get("type", "")), str(rec.get("category", "")), str(rec.get("tool_kind", "")), str(rec.get("label", ""))]).lower()
     for key in ("mop", "towel", "chamois", "rag", "sponge", "cloth"):
