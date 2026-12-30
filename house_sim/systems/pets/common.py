@@ -1108,8 +1108,9 @@ def door_gap(pet):
     return 0.12 if species(pet or {}) == "cat" else 0.25
 
 
-def conn_open(state, conn, pet=None):
-    """True when a pet could pass this connection right now."""
+def conn_open(state, conn, pet=None, source=None):
+    """True when a pet could pass this connection right now, from the room source (its own when not given): a pet door
+    may be set to one way."""
     if conn.get("kind") in ("elevator_door", "hatch"):
         return False
     door = door_of(state, conn)
@@ -1125,7 +1126,7 @@ def conn_open(state, conn, pet=None):
         if behavior(pet, "opens_doors") > 0.5 and door.get("handle_kind") == "lever" and not door.get("locked") \
                 and door.get("category") == "door" and not door.get("exterior"):
             return True
-        if pet_door_admits(state, conn, pet):
+        if pet_door_admits(state, conn, pet, outward=not is_outdoor(state, source or pet.get("location"))):
             return True
     return False
 
@@ -1178,7 +1179,7 @@ def pet_rooms(state, pid):
             continue
         for conn in links.get(rid, ()):
             other = conn["rooms"][1] if conn["rooms"][0] == rid else conn["rooms"][0]
-            if other in seen or not conn_open(state, conn, pet):
+            if other in seen or not conn_open(state, conn, pet, rid):
                 continue
             seen.add(other)
             frontier.append(other)

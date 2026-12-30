@@ -511,6 +511,27 @@ class DailyLimits(unittest.TestCase):
 
 
 # ----------------------------------------------------------------------
+# pet doors
+
+class OneWayPetDoor(unittest.TestCase):
+    def test_a_one_way_flap_holds_the_cat_on_its_side_only(self):
+        for mode, start, passes in (("open", "kitchen", True), ("in_only", "kitchen", False), ("out_only", "kitchen", True),
+                                    ("in_only", "back", True), ("out_only", "back", False)):
+            h = House()
+            h.pet("cat_1", "cat", room=start, pos=[3, 3], hunger=0.9, behaviors={"door_dash": 1.0}, allowed_outside=True)
+            h.c["entities"]["back_door"]["open"] = False
+            other = "back" if start == "kitchen" else "kitchen"
+            h.add("flap", "pet_door", "kitchen", pos=[7, 5], in_door="back_door", connects=["kitchen", "back"], secured=False,
+                  mech={"kind": "pet_door", "mode": mode})
+            h.add("bowl", "cat_food_bowl", other, pos=[3, 3], owner="cat_1", food_g={"cat_kibble": 60.0},
+                  food_meta={"cat_kibble": {"wet": False, "served_s": 0.0, "density": 0.45}})
+            env = h.env("bedroom", [4, 5])
+            for _ in range(10):
+                step(env, "wait", seconds=60)
+            self.assertEqual(bool(pet(env, "cat_1").get("intake_g")), passes, (mode, start))
+
+
+# ----------------------------------------------------------------------
 # cleaning chemistry
 
 CLEANING = "wipe" in ACTIONS and "apply_cleaner" in ACTIONS
