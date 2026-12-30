@@ -311,6 +311,8 @@ Not modeled:
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
   or radiation geometry. Burns use an interpolated time-temperature table. The temperature of a thing that is no food is
   rounded to 0.001 C at every step, so in waits of a second or two it hardly changes near room temperature.
+* A food stirred into another shares its heat with it at once; frozen pieces do not stay behind as pieces in a warm
+  dish. A food whose category is `other` or unknown cooks by the words in its name, else like meat.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.

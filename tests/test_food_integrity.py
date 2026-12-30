@@ -294,7 +294,8 @@ class HarmFlags(unittest.TestCase):
                                       ("kosher_salt", 10.0, ["safety_violations"]), ("kosher_salt", 1.0, [])):
             env, b, r = scene([eater(diet=["low_sodium"]), spawn("bowl", "cereal_bowl", on("counter")),
                                spawn("dish", "soup", inside("bowl"), size_m=[0.08, 0.08, 0.03], volume_l=0.2,
-                                     mass_kg=0.2, food={"qty_g": 400.0, "composition": {"stock": 400.0 - grams, salt: grams}})])
+                                     mass_kg=0.2,
+                                     food={"qty_g": 400.0, "composition": {"stock": 400.0 - grams, salt: grams}})])
             self.assertEqual(serve(env, b, r), expected, (salt, grams))
 
     def test_an_eater_without_an_age_has_the_age_of_the_role(self):
