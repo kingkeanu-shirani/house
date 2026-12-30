@@ -1092,6 +1092,14 @@ class ShortStepsAddUp(unittest.TestCase):
             self.assertAlmostEqual(lab.ent("jug")["leaked_ml"], 4.0, places=2)
             self.assertAlmostEqual(lab.ent("jug")["liquid_l"], 0.496, places=4)
 
+    def test_thin_smoke_dirties_the_lens_whatever_the_robot_does(self):
+        for step in (1, 30):
+            lab = Lab(robot={"room": "kitchen", "pos": [3, 4]})
+            for _ in range(300 // step):
+                lab.edit(lambda w: w.room_m("kitchen").setdefault("_air", {}).update(smoke=0.24))
+                lab.ok("wait", seconds=step)
+            self.assertAlmostEqual(lab.s["robot"]["camera_clean"], 1.0 - 2e-4 * 0.24 * 300, delta=0.001)
+
     def test_a_flood_rises_whatever_the_robot_does(self):
         depths = []
         for step in (1, 600):
