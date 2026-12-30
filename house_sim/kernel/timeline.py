@@ -28,7 +28,8 @@ Actions (registration names as before; the new parameters are additive and defau
         order that fires during a busy action waits for the next idle moment; one due when a listening wait ends runs
         before the wait gives control back. Limits: 20 commands, max_runs (1; persistent 50), cooldown_s (persistent
         60), expires_s, 500 auto commands per step and simulated hour (a paused firing resumes where it stopped); wait,
-        watch, cancel_watch, run_pending and undo cannot be auto commands. guard: a perceivable predicate checked
+        watch, cancel_watch, run_pending and undo cannot be auto commands; a stopped robot refuses in an order what it
+        refuses as a step (the firing is over, not held). guard: a perceivable predicate checked
         before each command.
     cancel_watch(target), run_pending(): as before.
 

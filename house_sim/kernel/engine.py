@@ -112,6 +112,7 @@ LOOKAHEAD_MAX_S = 86400.0
 LOOKAHEAD_PLAIN_S = 3600.0          # a schema 2 / 3 task's look-ahead: the shortest a schema-4 spec may ask for (6.10)
 CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back through at most 5 physical writes
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
+STOPPED = "Robot is stopped; resume first"
 # sections whose robot writes are the step's own bookkeeping (a standing order's trail, counters, logs): never a
 # robot-attributable regression in the settle window
 BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "_sched", "notices",
@@ -851,6 +852,8 @@ class HouseEnv:
             raise ActionError("Unknown action: " + str(name), "argument")
         args = spec.validate(command)
         w = self.world
+        if w.s["robot"].get("stopped") and not spec.stopped_ok:
+            raise ActionError(STOPPED, "precondition")
         body.power_guard(w.s, spec)
         body.quiet_guard(w.s, spec)
         ctx = Ctx(self, spec, args, random.Random("{}:{}:nested:{}".format(self.seed, w.s["steps"], name)))
@@ -964,7 +967,7 @@ class HouseEnv:
             args = spec.validate(raw)
             malformed = False
             if state["robot"].get("stopped") and not spec.stopped_ok:
-                raise ActionError("Robot is stopped; resume first", "precondition")
+                raise ActionError(STOPPED, "precondition")
             body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
             body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
             return args

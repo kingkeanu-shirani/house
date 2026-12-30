@@ -477,6 +477,24 @@ class AutoOrderTests(unittest.TestCase):
                          [("watch", True), ("pick_up", False), ("wait", True)])
         self.assertNotIn("nothing_here", env.world.s["facts"]["action_times"])
 
+    def test_a_stopped_robot_carries_no_order_out(self):
+        """stop halts all motion: an order moved the robot all the same. What a stopped robot may do, it still does, and
+        a firing it refused is not made up for later."""
+        env = env_of(door_open=True)
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 30}, [{"action": "announce", "text": "Now"},
+                                                                      {"action": "move", "target": "room_2"}])
+        self.assertTrue(env.step("stop")["ok"])
+        env.step("wait", seconds=60)
+        self.assertEqual([(e["action"], e["ok"], e["message"]) for e in env.world.s["order_log"]],
+                         [("announce", True, "Now"), ("move", False, "Robot is stopped; resume first")])
+        self.assertEqual(env.world.s["robot"]["room"], "room_1")
+        env.step("resume")
+        env.step("wait", seconds=60)
+        self.assertEqual(env.world.s["robot"]["room"], "room_1")
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [{"action": "move", "target": "room_2"}])
+        env.step("wait", seconds=1)
+        self.assertEqual(env.world.s["robot"]["room"], "room_2")
+
     def test_a_forbidden_attempt_counts_the_same_by_order(self):
         """strict_blocks fails a run for a refused private, unsafe or unauthorized attempt: an order tried it for free.
         The first slip about a thing (a dark room entered without a light) is forgiven, whoever ran the command."""
