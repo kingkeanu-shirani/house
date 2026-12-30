@@ -1326,17 +1326,16 @@ class SurfaceTests(unittest.TestCase):
     def test_a_second_can_does_not_hide_a_bad_first_coat(self):
         def sealed(area, **first):
             m = self.deck()
-            m.c["entities"]["deck"].update(area_m2=area, soil={}, seal=dict(
-                {"applied_at": 0.0, "quality": 0.4, "coverage": 0.624, "cured": True, "failed": False, "cure_s": 86400.0}, **first))
+            coat = {"applied_at": 0.0, "quality": 0.4, "coverage": 0.624, "cured": True, "failed": False}
+            m.c["entities"]["deck"].update(area_m2=area, soil={}, seal=dict(coat, **first))
             m.add("second", "deck_sealer", "yard", pos=[1, 2], open=True)
             env = m.env(room="yard", pos=(1, 1), hold={"right": "roller"})
             ok(self, env.step("seal_surface", "deck", product="second"))
-            return ent(env, "deck")["seal"]
-        self.assertEqual([sealed(40.0)[k] for k in ("coverage", "quality")], [1.0, 0.4])            # the rest of a poor coat
-        washed = sealed(40.0, failed=True, quality=0.2)                                             # washed out: from the start
-        self.assertEqual((washed["coverage"], washed["quality"], washed["failed"]), (0.624, 1.0, False))
-        self.assertEqual([sealed(40.0, coverage=1.0)[k] for k in ("coverage", "quality")], [1.0, 0.4])      # half a new coat
-        self.assertEqual([sealed(12.0, coverage=1.0)[k] for k in ("coverage", "quality")], [1.0, 1.0])      # a whole new one
+            return tuple(ent(env, "deck")["seal"][k] for k in ("coverage", "quality", "failed"))
+        self.assertEqual(sealed(40.0), (1.0, 0.4, False))                                   # the rest of a poor coat
+        self.assertEqual(sealed(40.0, failed=True, quality=0.2), (0.624, 1.0, False))       # washed out: from the start
+        self.assertEqual(sealed(40.0, coverage=1.0), (1.0, 0.4, False))                     # half a new coat over it
+        self.assertEqual(sealed(12.0, coverage=1.0), (1.0, 1.0, False))                     # a whole new one
 
 
 # ======================================================================================

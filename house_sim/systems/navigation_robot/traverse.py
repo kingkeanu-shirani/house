@@ -1,5 +1,6 @@
 """Physical consequences of every robot motion (core move/approach/walk_to, this domain's
-step/go_to/follow/lead/patrol, and other domains' walks behind a load, hook robot_walked: all funnel through `traverse`).
+step/go_to/follow/lead/patrol, and manipulation's walks with a load, hook robot_walked), which all funnel through
+`traverse`.
 
 Per path cell (fidelity G with P-approx traction):
   traction    available friction (floor material, wet film, puddles, oil, ice, moss, rugs without a

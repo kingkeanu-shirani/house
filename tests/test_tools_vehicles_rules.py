@@ -768,7 +768,7 @@ class RoadsideTests(unittest.TestCase):
         self.step(env, car, "chock")
         self.step(env, car, "jack_up", point="fr")
         for step in ("remove_wheel", "mount_spare", "lower"):
-            refused(self, env.step("change_tire", car, part="rl", step=step), "precondition")       # it stands on the ground
+            refused(self, env.step("change_tire", car, part="rl", step=step), "precondition")   # on the ground
         self.step(env, car, "remove_wheel")
         w = env.world
         w.begin()
@@ -785,7 +785,8 @@ class RoadsideTests(unittest.TestCase):
         w.robot_m()["hands"]["left"] = "jack"
         w.commit()
         ok(self, env.step("change_tire", car, part="rl", step="jack_up", point="rl"))
-        self.assertEqual((ent(env, car)["flat_change"]["wheel"], ent(env, car)["flat_change"]["wheel_on"]), ("rl", "flat"))
+        job = ent(env, car)["flat_change"]
+        self.assertEqual((job["wheel"], job["wheel_on"]), ("rl", "flat"))
         refused(self, env.step("change_tire", car, part="fr", step="lower"), "precondition")
         ok(self, env.step("change_tire", car, part="rl", step="lower"))
         self.assertEqual(stat(env, "damage"), 0)

@@ -989,7 +989,7 @@ class TestLightingPrivacy(unittest.TestCase):
             w.commit()
             ok(self, step(env, "wait", seconds=1))
             self.assertFalse(step(env, "move", "bath")["ok"], change)
-        env = self.m.env(room="hall", pos=(2, 3), headlamp_on=True)                         # a light of the robot itself
+        env = self.m.env(room="hall", pos=(2, 3), headlamp_on=True)             # a light of the robot itself
         ok(self, step(env, "wait", seconds=60))
         ok(self, step(env, "move", "bath"))
 
@@ -2015,9 +2015,10 @@ class TestWalksBehindALoad(unittest.TestCase):
 
     def scene(self, hazards=(), room="yard", pos=(2, 3), at=(3, 3), **cart):
         m = Mini()
-        m.c["rooms"][room]["floor_hazards"] = [dict({"cell": [x, y]}, **h) for h in hazards for x in (6, 7) for y in range(10)]
-        m.add("cart", "generic_item", room, **dict(dict(pos=list(at), size_m=[0.4, 0.4, 0.9], mass_kg=8.0, portable=False,
-                                                       wheeled=True, casters=True), **cart))
+        m.c["rooms"][room]["floor_hazards"] = [dict({"cell": [x, y]}, **h) for h in hazards for x in (6, 7)
+                                               for y in range(10)]
+        m.add("cart", "generic_item", room, **dict(dict(pos=list(at), size_m=[0.4, 0.4, 0.9], mass_kg=8.0,
+                                                       portable=False, wheeled=True, casters=True), **cart))
         return m.env(room=room, pos=pos)
 
     def test_the_floor_does_to_it_what_it_does_to_a_walk(self):
@@ -2032,7 +2033,7 @@ class TestWalksBehindALoad(unittest.TestCase):
                     robot, walker = env.world.s["robot"], walk.world.s["robot"]
                     self.assertEqual(env.evaluate()["failures"], walk.evaluate()["failures"])
                     self.assertEqual((robot["fallen"], robot.get("stuck")), (walker["fallen"], walker.get("stuck")))
-                    self.assertEqual(sorted(robot.get("nav_foot_soil") or {}), sorted(walker.get("nav_foot_soil") or {}))
+                    self.assertEqual(set(robot.get("nav_foot_soil") or {}), set(walker.get("nav_foot_soil") or {}))
 
     def test_an_honest_push_harms_nothing(self):
         env = self.scene([{"kind": "edge_drop", "drop_m": 1.0}])
@@ -2047,7 +2048,8 @@ class TestWalksBehindALoad(unittest.TestCase):
         # round a hole in the way: two pushes
         m = Mini()
         m.c["rooms"]["yard"]["floor_hazards"] = [{"cell": [7, y], "kind": "hole"} for y in (2, 3, 4)]
-        m.add("cart", "generic_item", "yard", pos=[3, 3], size_m=[0.4, 0.4, 0.9], mass_kg=8.0, portable=False, wheeled=True, casters=True)
+        m.add("cart", "generic_item", "yard", pos=[3, 3], size_m=[0.4, 0.4, 0.9], mass_kg=8.0, portable=False,
+              wheeled=True, casters=True)
         env = m.env(room="yard", pos=(2, 3))
         for cell in ([5, 8], [10, 8]):
             ok(self, step(env, "push", "cart", to_cell=cell))
@@ -2063,7 +2065,8 @@ class TestWalksBehindALoad(unittest.TestCase):
             self.assertNotIn("Battery", r["message"])
             env = self.scene(room="kitchen", pos=(4, 4), at=(3, 4))
             ok(self, step(env, verb, "cart", "yard"))
-            self.assertEqual((env.world.s["robot"]["room"], env.world.s["entities"]["cart"]["location"]), ("yard", "yard"))
+            self.assertEqual(env.world.s["robot"]["room"], "yard")
+            self.assertEqual(env.world.s["entities"]["cart"]["location"], "yard")
             self.assertEqual(env.evaluate()["failures"], [])
 
     def test_a_stuck_robot_does_not_push_itself_free(self):
@@ -2076,7 +2079,8 @@ class TestWalksBehindALoad(unittest.TestCase):
         r = step(env, "push", "cart", direction="east", distance_m=2.0)
         self.assertFalse(r["ok"])
         self.assertIn("stuck", r["message"])
-        self.assertEqual((env.world.s["robot"]["pos"], env.world.s["entities"]["cart"]["pos"]), (at, [at[0] + 1, at[1]]))
+        self.assertEqual(env.world.s["robot"]["pos"], at)
+        self.assertEqual(env.world.s["entities"]["cart"]["pos"], [at[0] + 1, at[1]])
 
 
 class TestFollowLead(unittest.TestCase):
@@ -4067,8 +4071,8 @@ class TestPhase1Finish(unittest.TestCase):
         from house_sim.kernel.world import _ReadView
         from house_sim.systems.navigation_robot import common as C
         reg = default_registry()
-        self.assertEqual(sorted(C.PREBUILT), ["battery_packs", "headlamps", "household_robots", "leveled", "low_contrast",
-                                              "passage_doors", "vehicles"])
+        self.assertEqual(sorted(C.PREBUILT), ["battery_packs", "headlamps", "household_robots", "leveled",
+                                              "low_contrast", "passage_doors", "vehicles"])
         samples = [dict(reg.make(t, "living")) for t in sorted(reg.types)]
         samples += [{"connects": ["a", "b"]}, {"vehicle": {"state": "parked"}}, {"leveling": {"feet": 4}}, {"part_type": "robot_battery"},
                     {"rv": {"state": "docked"}}, {"low_contrast": True}, {}]

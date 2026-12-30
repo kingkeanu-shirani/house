@@ -424,11 +424,11 @@ def _is_headlamp(rec):
 
 
 def _own_light(w):
-    """robot.headlamp_on follows the lamps: true while the robot wears or holds one that is on and has charge, false once
-    that is over (put down, handed over, dropped, flat). A light set up without a lit lamp stays as it was set."""
+    """robot.headlamp_on follows the lamps: true while the robot wears or holds one that is on and has charge, false
+    once that is over (put down, handed over, dropped, flat). A light set up without a lit lamp stays as it was set."""
     ents = w.s["entities"]
-    lit = any(ents[e].get("location") == "robot" and bool(ents[e].get("on")) and C.num(ents[e].get("battery_level"), 1.0) > 0.0
-              for e in C.ids_with(w, "headlamps", _is_headlamp))
+    lit = any(ents[e].get("location") == "robot" and bool(ents[e].get("on"))
+              and C.num(ents[e].get("battery_level"), 1.0) > 0.0 for e in C.ids_with(w, "headlamps", _is_headlamp))
     if lit != bool(C.nav_read(w.s).get("lamp_lit")) or lit and not w.robot.get("headlamp_on"):
         C.nav(w)["lamp_lit"] = lit
         w.robot_m()["headlamp_on"] = lit

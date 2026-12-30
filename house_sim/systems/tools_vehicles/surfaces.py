@@ -687,7 +687,7 @@ def seal_surface(ctx):
     have = float(crec.get("amount_l", 0.0))
     require(have > 0.005, "The can is empty", "resource")
     area = float(rec.get("area_m2", 12.0))
-    # a coat that stands (not washed out) and does not reach everywhere is gone on with; over a whole one a new coat starts
+    # a coat that stands (not washed out) but leaves places bare is gone on with; over a whole one a new one starts
     coat = rec.get("seal") if isinstance(rec.get("seal"), dict) and not rec["seal"].get("failed") else {}
     sealed = float(coat.get("coverage", 0.0))
     missing = 1.0 - sealed if sealed < 1.0 else 1.0
