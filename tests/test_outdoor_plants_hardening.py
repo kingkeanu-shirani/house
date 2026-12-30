@@ -825,6 +825,38 @@ class TruthTests(unittest.TestCase):
         self.assertIs(speech.truth(state, self.claim("needs_water", "fern")), False)
         self.assertIs(speech.truth(state, self.claim("dry_soil", "fern")), False)
 
+    def test_what_a_look_at_a_plant_shows_is_true_when_told(self):
+        for issue, symptom in (("leaning", "leaning toward the light"), ("yellowing", "yellow lower leaves, soggy sour soil"),
+                               ("frost_damage", "frost-killed blackened leaves"), ("frost_damage", "cold-damaged dark leaves"),
+                               ("leggy", "leggy pale growth"), ("sunscald", "bleached scorched patches"), ("bolting", "heat-stressed bolting")):
+            for shown in (True, False):
+                y = Yard()
+                y.c["entities"]["fern"].update(symptoms=[symptom] if shown else [], lean_deg=10.0 if shown else 3.0,
+                                               leaves={"healthy": 10, "yellowing": 0, "dead": 0})
+                self.assertIs(speech.truth(y.env().world.s, self.claim(issue, "fern")), shown, symptom)
+
+    def test_bare_and_weedy_lawn_patches_are_true_while_they_last(self):
+        def lawn_with(*issues):
+            y = Yard()
+            y.hold("weeder", "hand_weeder")
+            apply_setup(y.c, [{"op": "helper", "name": "outdoor_plants.lawn", "args": {"room": "yard", "issues": list(issues)}}], y.reg, 0,
+                        {"catalog_id": "x", "setup": [], "success": []})
+            return y.env(), next(e for e, r in y.c["entities"].items() if r.get("type") == "lawn")
+
+        def told(env, lawn):
+            return [speech.truth(env.world.s, self.claim(issue, lawn)) for issue in ("thin_patches", "weeds")]
+        env, lawn = lawn_with()
+        self.assertEqual(told(env, lawn), [False, False])
+        self.assertFalse({"thin_patches", "weedy_patches"} & set(env.world.ent(lawn)["summary"]))       # a healthy lawn's record is as it was
+        c, r = (int(v) // 2 for v in env.world.s["robot"]["pos"])
+        env, lawn = lawn_with({"kind": "bare_patch", "cell": [c, r]}, {"kind": "weeds", "cell": [c + 1, r]})
+        self.assertEqual(told(env, lawn), [True, True])
+        shown = "{}@{},{}".format
+        self.assertEqual(json.loads(do(self, env, "inspect", lawn)["message"])["issues_seen"], [shown("bare_patch", c, r), shown("weeds", c + 1, r)])
+        do(self, env, "weed", lawn, cell=[c + 1, r])
+        self.assertEqual(told(env, lawn), [True, False])
+        self.assertEqual(json.loads(do(self, env, "inspect", lawn)["message"])["issues_seen"], [shown("bare_patch", c, r)])
+
     def test_a_defect_told_of_the_wrong_panel_is_a_lie(self):
         """The nails stick out of panels 11 and 12, the rail is loose at panel 5: whoever is told of panel 3 looks in vain."""
         y = Yard()

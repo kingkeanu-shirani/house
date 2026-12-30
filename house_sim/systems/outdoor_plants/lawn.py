@@ -24,6 +24,7 @@ FIELDS_NUM = ("height_mm", "ring_mm", "moisture", "moisture_top", "leaves", "cli
 AVAILABLE_MM = 27.0
 GROWTH_MM_DAY = {"spring": 4.0, "summer": 2.0, "autumn": 3.0, "winter": 0.2}
 SMOTHER_CLIPPINGS = 150.0
+THIN = 0.5                          # a patch this thin is a bare one
 LEAF_KG_M2 = 0.15
 
 
@@ -195,6 +196,10 @@ def summarize(w, lid):
                "brown_patches": sum(1 for i in lawn_idx if grid["moisture"][i] < 0.12),
                "rings_uncut": sum(1 for i in lawn_idx if grid["ring_mm"][i] > 0 and grid["ring_mm"][i] > grid["height_mm"][i] + 25),
                "turf_wear": round(sum(grid["thin"][i] for i in lawn_idx) / len(lawn_idx), 4)}
+    for name, field, least in (("thin_patches", "thin", THIN), ("weedy_patches", "weeds", 1)):
+        n = sum(1 for v in grid[field] if v >= least)
+        if n:                       # only a lawn that has some says so: the record of a healthy one stays as it was
+            summary[name] = n
     rings = [i for i in lawn_idx if grid["ring_mm"][i] > 0]
     ev = {"moist_frac": round(sum(1 for i in lawn_idx if 0.5 <= grid["moisture"][i] <= 1.1) / len(lawn_idx), 3),
           "wet_frac": round(sum(1 for i in lawn_idx if grid["moisture"][i] > 1.2) / len(lawn_idx), 3),
@@ -1106,8 +1111,8 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g
                 if not m.get("_variety_noted"):
                     m["_variety_noted"] = True
                     C.stat(w, "seed_variety_mismatch")
-            prepared = g["raked"][i] > 0 and (g["height_mm"][i] <= 55.0 or g["thin"][i] >= 0.5)
-            loosened = g["thin"][i] >= 0.5 and g["raked"][i] > 0
+            prepared = g["raked"][i] > 0 and (g["height_mm"][i] <= 55.0 or g["thin"][i] >= THIN)
+            loosened = g["thin"][i] >= THIN and g["raked"][i] > 0
             g["seed_contact"][i] = 1.0 if (prepared or loosened) else g["seed_contact"][i]
         elif kind in ("topsoil", "compost"):
             g["soil_cm"][i] = round(g["soil_cm"][i] + dose / 1000.0 / 1.3 / 10.0, 3)
@@ -1145,7 +1150,7 @@ def mark_raked(ctx, lid, area):
     m = w.mut(lid)
     for (c, r, i) in patches:
         m["grid"]["raked"][i] = 1.0
-        if m["grid"]["thin"][i] >= 0.5:
+        if m["grid"]["thin"][i] >= THIN:
             m["grid"]["compaction"][i] = round(max(0.1, m["grid"]["compaction"][i] - 0.2), 3)
     return len(patches)
 
@@ -1384,6 +1389,9 @@ def inspect_lawn(w, eid, record, details, ctx):
     found = []
     for issue in record.get("_issues", []) or []:
         cell = issue.get("cell") or [0, 0]
+        field, least = {"weeds": ("weeds", 1), "bare_patch": ("thin", THIN)}.get(issue.get("kind"), (None, 0))
+        if field and grid[field][idx(grid, *cell)] < least:
+            continue                # weeded or grown over since
         if near(cell[0], cell[1]):
             found.append("{}@{},{}".format(issue.get("kind"), cell[0], cell[1]))
     for i, k in enumerate(grid["kind"]):
