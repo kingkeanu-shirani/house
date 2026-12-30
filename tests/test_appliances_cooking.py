@@ -1269,6 +1269,27 @@ class SmallApplianceTests(unittest.TestCase):
         ok(env, "start", "pc")
         wait(env, 3600)
         self.assertEqual(ent(env, "pc")["display"], "BURN")
+        ok(env, "start", "pc")                               # nothing was added: the same error again
+        wait(env, 600)
+        self.assertEqual((ent(env, "pc")["display"], ent(env, "pc")["appliance"]["state"]), ("BURN", "paused"))
+        pot = ent(env, "beef")["location"]
+        env.world.begin()
+        env.world.mut(pot).update(liquid="stock", liquid_l=1.0)
+        env.world.commit()
+        ok(env, "start", "pc")                               # with enough liquid it runs its program
+        wait(env, 3 * 3600)
+        self.assertEqual(ent(env, "pc")["appliance"]["state"], "done")
+        self.assertGreaterEqual(ent(env, "pc")["_pressure"]["pressure_s"], 40 * 60)
+        self.assertNotEqual(ent(env, "pc")["display"], "BURN")
+
+    def test_cancel_clears_the_burn_error(self):
+        env = self.pc_kit(0.05).env()
+        ok(env, "approach", "pc")
+        ok(env, "start", "pc")
+        wait(env, 3600)
+        ok(env, "cancel", "pc")
+        wait(env, 60)
+        self.assertEqual(ent(env, "pc")["display"], "OFF")
 
     def test_quick_release_under_cabinet_damages_it(self):
         kit = self.pc_kit(1.0)

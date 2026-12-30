@@ -1181,6 +1181,8 @@ def step_pressure_cooker(w, pcid, dt):
     kpa = kpa_for(temp) if is_sealed or venting else 0.0
     watts = 0.0
     phase = hp.get("phase", "idle")
+    if hp.get("burn") and machine.get("state") != "paused":
+        hp["burn"] = False                  # started again or cancelled: the error is acknowledged
     if running and machine.get("program") in PRESSURE_PROGRAMS:
         prof = S.contents_profile(state, pot)
         if prof["liq_mass"] < 0.25 and not hp.get("burn"):
@@ -1226,7 +1228,7 @@ def step_pressure_cooker(w, pcid, dt):
     float_up = kpa > 3.0
     if (m.get("pressure") or {}).get("float_up") != float_up or abs(C.num((m.get("pressure") or {}).get("kpa")) - kpa) > 0.5:
         m["pressure"] = {"kpa": round(kpa, 1), "float_up": float_up}
-    if m.get("display") != "BURN":
+    if not hp.get("burn"):                  # (else it shows BURN)
         minutes = max(0.0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0)
         shown = {"preheat": "On", "pressure": "{} min".format(int(minutes)),
                  "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60))}
