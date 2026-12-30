@@ -496,6 +496,9 @@ under-bed search needs kneeling plus a light, or a peek.
     tall.
   - A part that sticks out above the rim is seen from an eye below the rim only where its ray clears the near wall
     (does not pass through the box below the rim); from an eye above the rim it is always clear of the walls.
+- **further out:** what holds the thing may itself be in a container or a part of a larger body (a plate in a cabinet,
+  a rack in the oven of a range). The point then also passes the opening and the neighbours of every container further
+  out; a body its holder is a part of hides nothing, unless its closed door shuts that part in.
 
 **f. Held:** always visible. **Hung:** treated as "on" at the hang height. **Part/attached:** treated as the parent
 at its own size, with L0 slot rules.

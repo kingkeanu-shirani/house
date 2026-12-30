@@ -242,9 +242,10 @@ Beam = collections.namedtuple("Beam", "x y z ux uy uz power half_deg")
 # how a point relates to the geometry around it: kind, the ids that never occlude it, its support tested exactly as
 # parts ((x0, y0, x1, y1, spans), ...) (a seat's back strip, the furniture under a thing it rests on), and for things
 # in a container its _Container and its neighbours' boxes
-# ((x0, y0, z0, x1, y1, z1, porosity), ...) for the opening rule
-_Rel = collections.namedtuple("_Rel", "kind eid skip support container siblings")
-_Rel.__new__.__defaults__ = (None, None, ())
+# ((x0, y0, z0, x1, y1, z1, porosity), ...) for the opening rule; outer: the bodies further out that hold what holds
+# it (a cabinet round a plate, a range round its oven) as (id, its _Container or None, the boxes beside the holder)
+_Rel = collections.namedtuple("_Rel", "kind eid skip support container siblings outer")
+_Rel.__new__.__defaults__ = (None, None, (), ())
 _Container = collections.namedtuple("_Container", "cid opening x0 y0 x1 y1 z0 z1 front lat_w dep_d porosity open "
                                                   "shelves")
 
@@ -633,6 +634,8 @@ def _place_new(state, eid, cmap, _depth):
         skip = skip | prel.skip
         if prel.support is not None:
             chain = prel.support
+    outer = _outer(state, parent, prel, cmap, _depth)
+    skip = skip.union(body[0] for body in outer)
     if prel.kind in ("held", "carried"):
         # things on or in a carried load travel with it: always in the carrier's hands
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
@@ -643,7 +646,8 @@ def _place_new(state, eid, cmap, _depth):
         boxes = _inner_layout(state, info, cmap)
         x0, y0, z0, x1, y1, z1, _ = boxes[eid]
         siblings = tuple(b for k, b in sorted(boxes.items()) if k != eid)
-        return Box(pbox.rid, x0, y0, x1, y1, z0, z1, yaw), _Rel("in", eid, skip, None, info, siblings)
+        return Box(pbox.rid, x0, y0, x1, y1, z0, z1, yaw), _Rel("in", eid, skip, None, info, siblings,
+                                                                      outer)
     props = view_props(state, loc)
     memo = _memo(state, cmap, "parts")
     parts = memo.get(loc) if memo is not None else None
@@ -656,29 +660,45 @@ def _place_new(state, eid, cmap, _depth):
     if relation == "under":
         cx, cy = _surface_point(rec, parent, pbox, fw, fd)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, geometry.height_m(state, eid), h, yaw)
-        return box, _Rel("under", eid, skip, support, None)
+        return box, _Rel("under", eid, skip, support, outer=outer)
     if relation == "behind":
         # a support with something behind it stands at least that thing's depth off the wall
         back_y = _axis_front(front_deg(state, loc)) in (90, 270)
         gap = max(_num(view_props(state, loc)["behind_gap_m"], 0.0), fd if back_y else fw)
         x0, y0, x1, y1, gx, gy = _behind_gap(state, loc, pbox, gap)
         box = _centred_box(pbox.rid, gx, gy, fw, fd, geometry.height_m(state, eid), h, yaw)
-        return box, _Rel("behind", eid, skip, ((x0, y0, x1, y1, _spans(props, pbox)),) + chain, None)
+        return box, _Rel("behind", eid, skip, ((x0, y0, x1, y1, _spans(props, pbox)),) + chain, outer=outer)
     if relation == "hung":
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
         hook_z = geometry.height_m(state, eid)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, max(0.0, hook_z - h), min(h, hook_z), yaw)
-        return box, _Rel("hung", eid, skip, None, None)
+        return box, _Rel("hung", eid, skip, outer=outer)
     if relation in ("part", "attached"):
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
         z0 = max(pbox.z0, (pbox.z0 + pbox.z1) / 2.0 - h / 2.0)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, z0, h, yaw)
-        return box, _Rel("part", eid, skip, None, None)
+        return box, _Rel("part", eid, skip, outer=outer)
     if int(parent.get("rot", 0) or 0) % 180 == 90:
         fw, fd = fd, fw
     cx, cy = _surface_point(rec, parent, pbox, fw, fd)
     box = _centred_box(pbox.rid, cx, cy, fw, fd, geometry.height_m(state, eid), h, yaw)
-    return box, _Rel("on", eid, skip, support, None)
+    return box, _Rel("on", eid, skip, support, outer=outer)
+
+
+def _outer(state, holder, rel, cmap, depth):
+    """_Rel.outer of what `holder` (placed with rel) holds: the bodies round the holder. One it is IN lets the view
+    through its opening, past the holder's neighbours; one it is a part of or hangs in hides nothing but what it
+    shuts in (a dishwasher's cup behind the door; not a fridge's freezer drawer)."""
+    if rel.kind == "in":
+        return ((rel.container.cid, rel.container, rel.siblings),) + rel.outer
+    if rel.kind not in ("part", "hung"):
+        return rel.outer
+    bid = holder["location"]
+    body = state["entities"][bid]
+    inside = rel.kind == "part" and any(run_hooks("part_inside", body, holder))
+    shut = geometry.shuts_in(body, "in" if inside else rel.kind)
+    info = _container_info(state, bid, _place(state, bid, cmap, depth + 2)[0]) if shut else None
+    return ((bid, info, ()),) + rel.outer
 
 
 def _centred_box(rid, cx, cy, w, d, z0, h, yaw):
@@ -2141,11 +2161,13 @@ def _segment_box(p0, p1, x0, y0, x1, y1, z0, z1):
 def _sample_transmission(geom, vs, p, rel, agents):
     """Transmission to one sample point under its relation rule."""
     ex, ey, ez = vs.x, vs.y, vs.z
-    if rel.kind == "in":
-        factor = _opening_factor(rel.container, ex, ey, ez, p)
-        for x0, y0, z0, x1, y1, z1, porosity in rel.siblings:
+    factor = 1.0
+    for _, info, siblings in ((None, rel.container, rel.siblings),) + rel.outer:
+        if info is not None:
+            factor *= _opening_factor(info, ex, ey, ez, p)
+        for x0, y0, z0, x1, y1, z1, porosity in siblings:
             if factor <= 0.0:
-                break
+                return 0.0
             if x0 + EPS < p[0] < x1 - EPS and y0 + EPS < p[1] < y1 - EPS and z0 + EPS < p[2] < z1 - EPS:
                 # the sample lies inside this neighbour's box: an overfull container's packing overlaps them (rows
                 # past the back stay at the back), and a thing cannot be in front of a point inside itself; without
@@ -2153,10 +2175,9 @@ def _sample_transmission(geom, vs, p, rel, agents):
                 continue
             if _segment_box((ex, ey, ez), p, x0, y0, x1, y1, z0, z1):
                 factor = factor * porosity if porosity >= 0.5 else 0.0
-        if factor <= 0.0:
-            return 0.0
-        return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, None, agents)
-    return _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, rel.support, agents)
+    if factor <= 0.0:
+        return 0.0
+    return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, rel.support, agents)
 
 
 def _opening_factor(info, ex, ey, ez, p):
@@ -2164,7 +2185,7 @@ def _opening_factor(info, ex, ey, ez, p):
     eye within 75 degrees of the front and the ray crossing the front plane inside the opening, between the point's
     shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it, or a point above
     the rim whose ray does not pass the box below it), the container's porosity through its walls when that is >= 0.5
-    (glass), else 0."""
+    (glass), else 0. An eye inside the box (a wrist that has reached in) is past the opening already."""
     through = info.porosity if info.porosity >= 0.5 else 0.0
     if not info.open:
         return through
@@ -2182,6 +2203,10 @@ def _opening_factor(info, ex, ey, ez, p):
         return 1.0 if inside else through
     if info.opening != "front":
         return through
+    floor = max([s for s in info.shelves if s <= p[2] + 1e-6] or [info.z0])
+    ceiling = min([s for s in info.shelves if s > p[2] + 1e-6] or [info.z1])
+    if _inside(info.x0, info.y0, info.x1, info.y1, floor, ceiling, ex, ey, ez):
+        return 1.0              # a wrist that has reached in, over the point's own board
     rad = math.radians(info.front)
     nx, ny = round(math.cos(rad)), round(math.sin(rad))
     cx, cy = (info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0
@@ -2196,8 +2221,6 @@ def _opening_factor(info, ex, ey, ez, p):
     lateral = (ey + (p[1] - ey) * t) if nx else (ex + (p[0] - ex) * t)
     lo, hi = (info.y0, info.y1) if nx else (info.x0, info.x1)
     z = ez + (p[2] - ez) * t
-    floor = max([s for s in info.shelves if s <= p[2] + 1e-6] or [info.z0])
-    ceiling = min([s for s in info.shelves if s > p[2] + 1e-6] or [info.z1])
     if lo - 1e-9 <= lateral <= hi + 1e-9 and floor - 1e-9 <= z <= ceiling + 1e-9:
         return 1.0
     return through

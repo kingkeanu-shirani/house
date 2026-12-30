@@ -471,6 +471,58 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("shoe", 6, 8), 0.0)                       # tucked against the near wall
         self.assertEqual(s.vis("sock", 6, 9, "kneeling"), 0.0)          # too shallow from 0.6 m
 
+    def _best(self, s, eid, cells):
+        return max(s.vis(eid, c, r, p) for c, r in cells for p in ("standing", "crouching", "kneeling"))
+
+    def test_what_lies_on_or_in_something_in_a_cabinet_is_seen_through_the_cabinets_opening_only(self):
+        s = Scene(12, 12)
+        s.add("cab", "cabinet", pos=[4, 0], size_m=[1.0, 0.5, 0.9], open=True)
+        s.add("plate", "box", "cab", relation="in", size_m=[0.25, 0.25, 0.02], inner_spos=[0.0, 0.1], shelf=1)
+        s.add("cake", "generic_item", "plate", relation="on", size_m=[0.1, 0.1, 0.06])
+        s.add("tub", "box", "cab", relation="in", size_m=[0.2, 0.2, 0.08], inner_spos=[0.6, 0.1], shelf=1, open=True)
+        s.add("apple", "generic_item", "tub", relation="in", size_m=[0.08, 0.08, 0.08])
+        front, side = [(4, 4), (5, 4), (5, 6)], [(1, 0), (9, 0)]
+        for eid in ("plate", "cake", "tub", "apple"):
+            self.assertGreater(self._best(s, eid, front), 0.0, eid)
+            self.assertEqual(self._best(s, eid, side), 0.0, eid)
+        s.state["entities"]["cab"]["open"] = False
+        for eid in ("cake", "apple"):
+            self.assertEqual(self._best(s, eid, front), 0.0, eid)
+        # a tall thing before the plate hides what is on it, as it hides the plate
+        s.state["entities"]["cab"]["open"] = True
+        s.add("carton", "box", "cab", relation="in", size_m=[0.5, 0.05, 0.4], inner_spos=[0.0, 0.0], shelf=1)
+        self.assertEqual(self._best(s, "cake", front[:1]), 0.0)
+
+    def test_what_a_part_of_a_larger_body_holds_is_seen_and_what_its_door_shuts_in_is_not(self):
+        s = Scene(12, 12)
+        s.add("chest", "dresser", pos=[4, 0])
+        s.add("drawer", "drawer", "chest", relation="part", open=True, size_m=[0.7, 0.4, 0.2], z_m=0.35)
+        s.add("sock", "generic_item", "drawer", relation="in", size_m=[0.1, 0.1, 0.05], inner_spos=[0.3, 0.25])
+        near = [(4, 2), (5, 2)]
+        self.assertGreater(self._best(s, "sock", near), 0.0)
+        s.state["entities"]["drawer"]["open"] = False
+        self.assertEqual(self._best(s, "sock", near), 0.0)
+        s.add("washer", "dishwasher", pos=[8, 0], open=True)
+        s.add("cup", "detergent_cup", "washer", relation="part", open=True, z_m=0.4)
+        s.add("pod", "generic_item", "cup", relation="in", size_m=[0.03, 0.03, 0.02])
+        near = [(8, 2), (9, 2)]
+        self.assertGreater(self._best(s, "pod", near), 0.0)
+        s.state["entities"]["washer"]["open"] = False
+        self.assertEqual(self._best(s, "pod", near), 0.0)
+
+    def test_a_ceiling_camera_does_not_see_into_a_closed_tin_by_the_open_tray_in_it(self):
+        s = Scene(12, 12)
+        s.add("tab", "side_table", pos=[8, 4], size_m=[0.6, 0.6, 0.6])
+        s.add("tin", "box", "tab", size_m=[0.4, 0.3, 0.2], open=False)
+        s.add("tray", "box", "tin", relation="in", size_m=[0.2, 0.15, 0.08], open=True)
+        s.add("ring", "generic_item", "tray", relation="in", size_m=[0.1, 0.05, 0.05])
+        s.add("cam", "generic_item", pos=[8, 6], size_m=[0.1, 0.1, 0.1],
+              view={"camera": {"facing_deg": 270.0, "height_m": 1.8, "tilt_deg": -40.0}})
+        cam = sight.device_viewer(s.state, "cam")
+        self.assertEqual((sight.sees_entity(s.state, cam, "tin"), sight.sees_entity(s.state, cam, "ring")), (1.0, 0.0))
+        s.state["entities"]["tin"]["open"] = True
+        self.assertGreater(sight.sees_entity(s.state, cam, "ring"), 0.0)
+
     def test_a_part_above_the_rim_is_hidden_by_the_near_wall_from_an_eye_below_the_rim(self):
         s = Scene(10, 10)
         s.add("bin", "box", pos=[4, 1], open=True, size_m=[0.4, 0.4, 0.8])                     # on the floor: rim 0.8
