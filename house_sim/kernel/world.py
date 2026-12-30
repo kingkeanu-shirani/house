@@ -773,7 +773,7 @@ class World:
             fields.sort()
         for field in fields:
             pend.append(("w", rid, field, wr[0], wr[1], t, causes))
-            if kind != "entities" or field.startswith("_"):
+            if kind != "entities" or field.startswith("_") and field != "_cells":      # (who soiled which floor cell)
                 continue
             old = {} if before is MISSING else before.get(field)
             new = after.get(field)

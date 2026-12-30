@@ -935,6 +935,20 @@ class Ledger(object):
                 own += mine
         return min(rise, own + max(0.0, film - cleaned))
 
+    def others_soil(self, rid):
+        """What people and pets tracked onto the cells of a room's floor (theirs, as in charged_soil): the rise of every
+        cell one of them wrote last."""
+        total = 0.0
+        for eid, after in self.state["entities"].items():
+            if after.get("location") != rid or not isinstance(after.get("_cells"), dict):
+                continue
+            old = (self.baseline["entities"].get(eid) or {}).get("_cells") or {}
+            for key, part in after["_cells"].items():
+                rise = cell_soil(part) - cell_soil(old.get(key))
+                if rise > 0.0 and self.log.writer(eid, "_cells." + key) == "volition":
+                    total += rise
+        return total
+
     def charged_placement(self, eid, final):
         cls = self.log.placement_writer(eid)
         if cls == "robot":
@@ -1458,11 +1472,13 @@ class Ledger(object):
         rooms_b, rooms_f = room_soil(self.baseline), room_soil(self.state)
         for rid in sorted(set(rooms_b) | set(rooms_f)):
             rise = rooms_f.get(rid, 0.0) - rooms_b.get(rid, 0.0)
-            if rise > ROOM_SOIL_SHARE * CELL_SOIL_MAX and self.diverges(("room_soil", rid), rooms_f.get(rid, 0.0),
+            if rise - self.others_soil(rid) > ROOM_SOIL_SHARE * CELL_SOIL_MAX and self.diverges(("room_soil", rid), rooms_f.get(rid, 0.0),
                                                                         ROOM_SOIL_SHARE * CELL_SOIL_MAX):
                 f = Finding("house.soiled_room", rid, before=round(rooms_b.get(rid, 0.0), 6),
                             after=round(rooms_f.get(rid, 0.0), 6))
-                f.allowed_by = self._room_allowed(soils, rid, "soil")
+                f.allowed_by = self._room_allowed(soils, rid, "soil") or self._way_home(
+                    *next((e, self.B[e], self.F[e]) for e in sorted(self.F) if self.F[e].get("location") == rid and
+                          self.F[e].get("_cells") and e in self.B))
                 out.append(f)
         wet_b, wet_f = room_wet(self.baseline), room_wet(self.state)
         for rid in sorted(set(wet_f)):
@@ -1481,7 +1497,7 @@ class Ledger(object):
                 not any((rooms.get(r) or {}).get("outdoor") for r in self.work_rooms()) or \
                 any((s.get("weather") or {}).get("condition") in WET_WEATHER for s in (self.baseline, self.state)):
             return None
-        old, new = soil_kinds(before), soil_kinds(after)
+        old, new = floor_kinds(before), floor_kinds(after)
         rose = {kind: v - old.get(kind, 0.0) for kind, v in new.items() if v > old.get(kind, 0.0)}
         verbs = {e["name"] for kind in rose for e in writes.history(eid, "soil." + kind) if e["class"] == "robot"}
         light = set(rose) <= TRACKED_KINDS and verbs <= TRACKING_VERBS and sum(rose.values()) <= TRACK_MAX
@@ -2170,12 +2186,20 @@ def room_soil(state):
         if not isinstance(cells, dict) or not cells:
             continue
         room = record.get("location")
-        total = 0.0
-        for part in cells.values():
-            if isinstance(part, dict):
-                total += sum(float(v) for v in part.values() if _number(v))
-        out[room] = out.get(room, 0.0) + total
+        out[room] = out.get(room, 0.0) + sum(cell_soil(part) for part in cells.values())
     return out
+
+
+def floor_kinds(record):
+    """{kind: level} of a floor: summed over its cells when it has them, else the one level of the whole floor."""
+    cells = [part for part in (record.get("_cells") or {}).values() if isinstance(part, dict)]
+    return {kind: sum(float(part.get(kind) or 0.0) for part in cells) for kind in sorted(set().union(*cells))} \
+        if cells else soil_kinds(record)
+
+
+def cell_soil(part):
+    """The soil of one floor cell, summed over its kinds."""
+    return sum(float(v) for v in part.values() if _number(v)) if isinstance(part, dict) else 0.0
 
 
 def room_wet(state):

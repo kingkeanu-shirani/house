@@ -505,6 +505,10 @@ class SoilWetTests(GuardCase):
         self.assertEqual(said({"dirt": 0.18}, verb="pour"), soiled)
         self.assertEqual(said({"grease": 0.18}), soiled)
         self.assertEqual(said({"dirt": 0.2, "mud": 0.2}), soiled)               # in and out again and again
+        for cells, expected in (({"1,1": {"dirt": 0.18}}, []),
+                                ({"{},1".format(i): {"dirt": 0.18} for i in range(3)}, soiled + ["house.soiled_room:hall"])):
+            self.after["entities"]["floor"]["_cells"] = cells
+            self.assertEqual([label for label in said({"dirt": 0.18}) if "soiled" in label], expected)
 
     def test_soiled_things_and_rooms(self):
         self.after["entities"]["counter"]["soil"] = {"grease": 0.2}
@@ -517,6 +521,9 @@ class SoilWetTests(GuardCase):
         self.after["entities"]["counter"]["soil"] = {}
         self.assertEqual(labels(task(), self.before, self.after), ["house.soiled_room:hall"])
         self.assertEqual(labels(task({"soil": ["room:hall"]}), self.before, self.after), [])
+        for writer, expected in (("volition", []), ("robot", ["house.soiled_room:hall"])):      # who left it there
+            log = FakeWrites({("floor_hall", "_cells.1,1"): (writer, "someone", 5.0)})
+            self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(log))), expected)
         floor["_cells"] = {"1,1": {"mud": 0.01}}                                    # under 2 % of a cell
         self.assertEqual(labels(task(), self.before, self.after), [])
 
