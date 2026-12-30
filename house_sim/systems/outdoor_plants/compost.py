@@ -322,17 +322,19 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         c["worms"] = round(float(c.get("worms", 1.0)) * 0.3, 3)
         C.stat(w, "wildlife_harm")
         values["worms_disturbed"] = True
+    cools = 6.0
     if since < 2 * C.DAY:
         C.stat(w, "turned_too_often")
         values["turned_too_often"] = True
-        c["temp_c"] = round(float(c.get("temp_c", 30.0)) - 8.0, 2)
+        cools = 14.0
     if comp.get("curing"):
         values["curing_disturbed"] = True
         c["maturity"] = round(float(c.get("maturity", 0.9)) * 0.9, 3)
     if comp.get("passive"):
         values["passive_pile_turned"] = True
     c["o2"] = 1.0
-    c["temp_c"] = round(float(c.get("temp_c", 30.0)) - 6.0, 2)
+    temp = float(c.get("temp_c", 30.0))
+    c["temp_c"] = round(max(min(temp, C.air_temp(w)), temp - cools), 2)     # air mixed in cools it to the air's warmth at most
     c["exposed_greens_kg"] = 0.0
     c["last_turned_s"] = now
     if add_water_l:

@@ -942,6 +942,23 @@ class CompostPoolTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{bin}"}, {"do": "turn_compost", "target": "{bin}"}], strict=True)
         self.assertGreater(stat(env, "wildlife_harm"), 0)
 
+    def test_turning_again_and_again_cools_a_pile_to_the_air_and_no_further(self):
+        for start, air in ((55.0, 18.0), (10.0, 18.0), (30.0, -5.0)):
+            env, b = make([{"op": "weather", "condition": "clear", "temperature_c": air},
+                           {"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "open_": True,
+                            "state": {"o2": 0.5, "moisture": 0.55, "greens_kg": 10, "browns_kg": 20, "temp_c": start}}},
+                           {"op": "spawn", "type": "garden_fork", "robot_hand": "right", "var": "fork"}], house={"dwelling": "house"})
+            run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
+            temps = [start]
+            for _ in range(6):
+                run(env, b, [{"do": "turn_compost", "target": "{bin}"}], strict=True)
+                temps.append(ent(env, b["bin"])["compost"]["temp_c"])
+            self.assertGreaterEqual(min(temps), min(start, air) - 0.5, temps)
+            self.assertLess(temps[-1], max(start, air) - 5.0, temps)        # turned too often, it loses its heat
+            self.assertEqual(stat(env, "turned_too_often"), 5)
+            if start > air:
+                self.assertAlmostEqual(temps[1], start - 6.0, delta=0.5)    # the first, due turn: a little
+
     def hot_pile_at_the_models_period(self):
         """The hot pile of tests/slow_outdoor_plants_garden.py with only the compost model running through the waits, at
         its 600 s period. Returns compost_model() at 48 h and at 240 h."""
