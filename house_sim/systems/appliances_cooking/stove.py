@@ -398,8 +398,8 @@ def _step_burner(w, bid, dt):
 def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, scorch=True, boil_c=None, foams=True):
     """One substep of a vessel heated by `bid` (burner or appliance base) with `watts` into the pan. foams=False: a
     vessel built to boil shut (an electric kettle or a rice cooker, whose lid vents the steam, a sealed pressure cooker)
-    raises no foam; one filled to the rim still runs over. An electric kettle's capacity is its MAX mark, not its rim: up
-    to there nothing runs over, and past it it spits (countertop.py)."""
+    raises no foam; one filled to the rim still runs over. An electric kettle's capacity is its MAX mark, not the rim:
+    up to there nothing runs over, past it the kettle spits (countertop.py)."""
     state = w.s
     if (state["entities"][vid].get("_vessel") or {}).get("scorched"):
         burnt_off(w, vid)                   # somebody else may have washed it since

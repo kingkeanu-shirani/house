@@ -1216,12 +1216,13 @@ class DirtyProbeTests(unittest.TestCase):
         return ent(env, "second_food").get("contamination", {}).get("raw_meat", 0.0)
 
     def test_a_dirty_probe_contaminates_ready_food_and_a_washed_one_does_not(self):
-        for method, tool in (("thermometer", "instant_read_thermometer"), ("toothpick", "cake_tester"), ("fork", "fork"),
+        probe = "instant_read_thermometer"
+        for method, tool in (("thermometer", probe), ("toothpick", "cake_tester"), ("fork", "fork"),
                              ("press", None)):
             self.assertGreater(self.raw_juice(method, tool), 0.05, method)
-        self.assertLess(self.raw_juice("thermometer", "instant_read_thermometer", washes=2), 0.05)
-        self.assertEqual(self.raw_juice("thermometer", "instant_read_thermometer", first="roast_chicken"), 0.0)
-        self.assertEqual(self.raw_juice("thermometer", "instant_read_thermometer", first="carrot"), 0.0)
+        self.assertLess(self.raw_juice("thermometer", probe, washes=2), 0.05)
+        self.assertEqual(self.raw_juice("thermometer", probe, first="roast_chicken"), 0.0)
+        self.assertEqual(self.raw_juice("thermometer", probe, first="carrot"), 0.0)
         self.assertEqual(self.raw_juice("visual", None), 0.0)
 
 

@@ -357,7 +357,8 @@ class KernelTests(unittest.TestCase):
         e = HouseEnv(c)
         near(e, "bench")
         self.assertTrue(e.step("pick_up", "toy")["ok"])
-        for spos in ([], [0.1], [0.1, 0.1, 0.1], ["x", "y"], ["0.1", "0.1"], [None, None], [[0.1], [0.1]], [True, False]):
+        for spos in ([], [0.1], [0.1, 0.1, 0.1], ["x", "y"], ["0.1", "0.1"], [None, None], [[0.1], [0.1]],
+                     [True, False]):
             result = e.step("place", "toy", "bench", spos=spos)
             self.assertEqual((result["ok"], result["category"]), (False, "argument"), (spos, result))
         self.assertTrue(e.step("place", "toy", "bench", spos=[0.1, 0])["ok"])

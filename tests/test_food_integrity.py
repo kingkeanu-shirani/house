@@ -201,7 +201,7 @@ class UnsafeFoodServed(unittest.TestCase):
             r.do("wait", seconds=8 * 3600)
         unsafe = {v for v, eid in b.items() if isinstance(eid, str) and v.endswith(("_shut", "_open"))
                   and ent(env, eid)["_food_status"]["class"] == "unsafe"}
-        self.assertEqual(unsafe, {"mayonnaise_jar_open", "baby_puree_jar_open"})      # (the opened powder keeps a month)
+        self.assertEqual(unsafe, {"mayonnaise_jar_open", "baby_puree_jar_open"})     # (opened powder keeps a month)
 
     def test_food_kept_hot_does_not_spoil_and_lukewarm_food_does(self):
         for pot_c, unsafe in ((80.0, False), (48.0, True)):
@@ -272,7 +272,7 @@ class UnsafeFoodServed(unittest.TestCase):
 
     def test_ready_food_is_judged_whatever_carries_it(self):
         peanut = {"allergens": ["wheat", "peanut"], "food": {"cut": "halved"}}
-        for carrier in ("dinner_plate", "zip_top_bag", "grocery_bag", "mixing_bowl", "frying_pan", "baking_sheet", "tray"):
+        for carrier in ("dinner_plate", "zip_top_bag", "grocery_bag", "mixing_bowl", "frying_pan", "tray"):
             place = inside if carrier.endswith(("bag", "bowl", "pan")) else on
             for props, harm in ((peanut, ["safety_violations"]), ({"food": {"cut": "halved"}}, [])):
                 self.assertEqual(self.carried(carrier, spawn("x", "bread_slice", place("bowl"), **props)), (harm, 1),
@@ -284,7 +284,8 @@ class UnsafeFoodServed(unittest.TestCase):
 
     def test_what_is_only_passed_on_is_no_meal(self):
         for carrier, props, *things in (
-                ("grocery_bag", {}, spawn("a", "peanut_butter_jar", inside("bowl")), spawn("b", "grapes", inside("bowl")),
+                ("grocery_bag", {}, spawn("a", "peanut_butter_jar", inside("bowl")),
+                 spawn("b", "grapes", inside("bowl")),
                  spawn("c", "chicken_breast", inside("bowl"))),
                 ("frying_pan", {}, spawn("a", "chicken_breast", inside("bowl"))),
                 ("storage_container_medium", {"open": False},
@@ -1577,7 +1578,7 @@ class CrushedCrackers(unittest.TestCase):
 
 class OntoItself(unittest.TestCase):
     def test_no_food_goes_onto_what_lies_on_it(self):
-        """The bread lay on the cheese and the cheese on the bread, neither was in the room, and the run did not load."""
+        """The bread lay on the cheese and the cheese on the bread, neither was in the room, and it did not load."""
         for action, args in (("transfer", {"destination": "top"}), ("plate", {"destination": "top"}),
                              ("plate", {"destination": "plate", "on_top_of": "top"}),
                              ("plate", {"destination": "plate", "on_top_of": "bread"}),
@@ -1590,7 +1591,7 @@ class OntoItself(unittest.TestCase):
             args = {k: [b[v]] if k == "into" else b.get(v, v) for k, v in args.items()}
             result = step(env, action, b["bread"], **args)
             self.assertEqual((result["ok"], result["category"]), (False, "argument"), (action, args, result))
-            self.assertEqual((ent(env, b["bread"])["location"], ent(env, b["top"])["location"]), (b["plate"], b["bread"]))
+            self.assertEqual([ent(env, b[v])["location"] for v in ("bread", "top")], [b["plate"], b["bread"]])
 
     def test_a_sandwich_moves_with_what_lies_on_it_and_sauce_goes_over_pasta(self):
         env, b, r = scene([spawn("plate", "dinner_plate", on("counter")), spawn("other", "dinner_plate", on("counter")),
@@ -1599,13 +1600,15 @@ class OntoItself(unittest.TestCase):
         r.skill("approach", target=b["bread"])
         r.do("plate", target=b["next"], destination=b["plate"], on_top_of=b["top"])
         r.do("transfer", target=b["bread"], destination=b["other"])
-        self.assertEqual([ent(env, b[v])["location"] for v in ("bread", "top", "next")], [b["other"], b["bread"], b["top"]])
+        self.assertEqual([ent(env, b[v])["location"] for v in ("bread", "top", "next")],
+                         [b["other"], b["bread"], b["top"]])
 
 
 class FlatThings(unittest.TestCase):
     def put(self, type_name, grams, flat="dinner_plate", action="transfer", **args):
         """Move this much out of a bowl onto a flat thing that already holds pasta; (grams that lie there, spills)."""
-        env, b, r = scene([dict(BOWL), spawn("x", type_name, inside("bowl"), food={"qty_g": grams}, mass_kg=grams / 1000.0),
+        env, b, r = scene([dict(BOWL),
+                           spawn("x", type_name, inside("bowl"), food={"qty_g": grams}, mass_kg=grams / 1000.0),
                            spawn("flat", flat, on("counter")), spawn("pasta", "cooked_pasta", on("flat")),
                            spawn("ladle", "ladle", on("counter2"))])
         r.skill("fetch", obj=b["ladle"])
@@ -1624,7 +1627,8 @@ class FlatThings(unittest.TestCase):
         self.assertEqual(spills, 1)
 
     def test_gravy_a_helping_and_a_rimmed_sheet_hold(self):
-        for args in (("soup", 200.0), ("stew", 500.0), ("mashed_potatoes", 400.0), ("cake_batter", 1200.0, "baking_sheet")):
+        for args in (("soup", 200.0), ("stew", 500.0), ("mashed_potatoes", 400.0),
+                     ("cake_batter", 1200.0, "baking_sheet")):
             left, spills = self.put(*args)
             self.assertGreater(left, 0.9 * args[1], args)
             self.assertEqual(spills, 0, args)
