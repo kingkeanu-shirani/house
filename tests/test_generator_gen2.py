@@ -221,6 +221,22 @@ class Profiles(unittest.TestCase):
         same = sum(profile.profile_person(rng, {"role": "child", "age": 8}, "us", "vegan")["diet"] == "vegan" for _ in range(2000))
         within(self, same / 2000.0, 0.9 + 0.1 * 0.03, 2000, msg="child diet")
 
+    def test_the_minors_of_a_house_follow_the_first_adults_diet(self):
+        rooms, followed = _rooms("master_bedroom", "bedroom", "bedroom", "bedroom", "bedroom", "living_room"), []
+        for seed in range(1500):
+            comp = profile.compose(random.Random("profile:{}".format(seed)),
+                                   {"residents": {"composition": "couple_with_children"}, "pets": "none"})
+            config = {"rooms": rooms, "start_room": "living_room_1",
+                      "people": profile.people_records(random.Random(seed), comp, rooms, "living_room_1")}
+            profile.apply_profiles(random.Random("profile:{}:people".format(seed)), config, comp, "2026-10-09T10:00:00",
+                                   "autumn", "us")
+            diets = {pid: p["profile"]["diet"] for pid, p in config["people"].items()}
+            self.assertEqual(diets, {pid: p["preferences"]["diet"] for pid, p in config["people"].items()})
+            if diets["resident_1"] != "omnivore":
+                followed += [d == diets["resident_1"] for pid, d in diets.items() if pid.startswith("child_")]
+        self.assertGreater(len(followed), 200)
+        self.assertGreater(sum(followed) / len(followed), 0.85)
+
     def test_weekly_patterns_by_age(self):
         rng = random.Random("w")
         self.assertEqual(profile.weekly_pattern(rng, {"role": "child", "age": 8}), "school")

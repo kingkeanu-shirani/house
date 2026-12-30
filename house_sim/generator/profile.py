@@ -557,7 +557,8 @@ def apply_profiles(rng, config, composition, start, season, region, beds=True):
     household = config.setdefault("household", {})
     first_diet = None
     members = {}
-    for pid in sorted(people):
+    # householders first: the minors follow the diet of the first one
+    for pid in sorted(people, key=lambda p: (not householder(people[p], relations.get(p, "self")), p)):
         person = people[pid]
         prof = person.setdefault("profile", {})
         for key, value in profile_person(rng, person, region, first_diet).items():
