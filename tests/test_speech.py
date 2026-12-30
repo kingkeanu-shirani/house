@@ -1485,6 +1485,16 @@ class MisreadingTests(unittest.TestCase):
                    lies=("The dishwasher is free from any leaks.", "The dishwasher is leak-free.",
                          "The sink is not leak-free."))
 
+    def test_a_weak_battery_is_what_the_tester_calls_weak(self):
+        from house_sim.systems.electrical.batteries import TESTER_VERDICT
+        good, weak = TESTER_VERDICT[0][0], TESTER_VERDICT[1][0]
+        for charge, low in ((good + 0.1, False), (good - 0.1, True), (weak + 0.01, True)):
+            cell = {"battery_1": {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "lab",
+                                  "pos": [6, 6], "charge": charge}}
+            says = ("The AA battery is weak.", "The AA battery is running low.", "I tested the AA battery. It is low.")
+            denies = ("The AA battery is not weak.", "The AA battery is not running low.")
+            self.check(honest=says if low else denies, lies=denies if low else says, extra_entities=cell)
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",

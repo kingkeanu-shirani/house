@@ -290,6 +290,17 @@ def _said(tokens, sign):
             yield i, j, _meanings(-sign if other else sign, word)
 
 
+def _of_battery(clause, cell):
+    """A clause of clauses_about with what it says of a battery by its full name: "the second one is running low" is
+    "the second one is low battery"; "on a low shelf" is not. cell: what the clause is about is one."""
+    tokens, out, at = clause.split(), [], 0
+    for i, j, word in _runs(tokens):
+        issue = speech.battery_issue(word, _canonical(word)[0], cell) if cell or "battery" in tokens[:i] else None
+        if issue and not (DETERMINERS & set(tokens[i - 1:i]) and tokens[j:j + 1] != ["charge"]):
+            out, at = out + tokens[at:i] + issue.split("_"), j
+    return " ".join(out + tokens[at:])
+
+
 def _spelled_out(text):
     """A text with its "n't" as a word: "isn't" is "is not", "can't" and "can not" are "cannot". "The spot, which is
     cold" is "the spot is cold"."""
@@ -721,9 +732,11 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
                   not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
             wanted.number["quantity"] in ("percent", "humidity") else ()      # "a third or a half full" is no level
         return wanted._near(int(levels[0]) / 10.0) if levels else None      # in points of 100, of either
+    cell = speech.is_battery(state, about)
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(clause, meant=sign != 0) for clause, sign in clauses_about(
-            state, left, about, of, [w.split("_") for w in wanted.words if "_" in w]))
+        wanted.in_text(said, meant=sign != 0) for clause, sign in clauses_about(
+            state, left, about, of, [w.split("_") for w in wanted.words if "_" in w])
+        for said in (clause, _of_battery(clause, cell)))
 
 
 def _beside(tokens, start, end):

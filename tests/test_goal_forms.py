@@ -576,6 +576,25 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual((told(env, any=[word]), told(env, any=["not " + word])), (not denied, denied), text)
 
+    def test_low_and_weak_and_dead_are_said_of_a_battery(self):
+        cell = {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "shelf_1", "relation": "on",
+                "size_m": [0.02, 0.02, 0.05]}
+        for text, held in (("The second battery is low.", (True, False)), ("The second battery is running low.", (True, False)),
+                           ("The first battery is fine and the second one is a bit low.", (True, False)),
+                           ("The first battery is fine. The second one is getting weak.", (True, False)),
+                           ("The first battery is fine and the second one is dead.", (False, True)),
+                           ("The second battery is not running low.", (False, False)),
+                           ("The second battery is on a low shelf.", (False, False)),
+                           ("The first battery is low and the second one is fine.", (False, False))):
+            env = env_for(entities={"battery_1": cell, "battery_2": cell})
+            look_at(env, "battery_1")
+            look_at(env, "battery_2")
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(tuple(told(env, about="battery_2", any=[w]) for w in ("low_battery", "dead_battery")), held, text)
+        env = env_for()                     # a pipe that is low has no battery
+        do(env, "speak", text="The pipe is running low.", to="ann")
+        self.assertFalse(told(env, any=["low_battery"]))
+
     def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
         for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
                            ("The pipe perhaps leaks.", False), ("The cup is fine and so does the pipe leak", False)):

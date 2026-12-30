@@ -488,6 +488,18 @@ def _word_index():
     return _DATA["words"]
 
 
+def battery_issue(word, issue, cell):
+    """The issue a word names when it is said of a battery (cell), or in a clause with one: "low" and "weak" are
+    low_battery, and a cell that is "dead" or "flat" is a dead_battery; else None."""
+    issues = _word_index()[1]
+    found = issues.get("battery_is_" + word) or issues.get("battery_is_{}".format(issue))
+    return found if cell or found == "low_battery" else None
+
+
+def is_battery(state, ids):
+    return bool(ids) and all(((state.get("entities") or {}).get(i) or {}).get("category") == "battery" for i in ids)
+
+
 def opposite(state_word):
     """A state word's vocabulary opposite (closed -> open), else None."""
     spec = _vocab()["states"].get(state_word) or {}
@@ -3118,8 +3130,9 @@ class _Parse(object):
         if nothing is not None:
             subjects = [nothing]            # "nothing is leaking"; "nothing is leaking at the sink" names its place
         own = self._within(i, ms)
-        if not subjects and own is not None and own.j < j and "_".join(ws[own.j:j]) in _word_index()[0]:
-            subjects = [own]                # "the back door is locked and the [front door unlocked]"
+        if not subjects and own is not None and own.j < j and (
+                "_".join(ws[own.j:j]) in _word_index()[0] or own.i < i and is_battery(self.state, own.ids)):
+            subjects = [own]                # "the back door is locked and the [front door unlocked]", "the AA [battery is low]"
         kinds = ("entity", "room", "person", "pet", "pronoun")
         part = self._part(a, i, ms, value) if not subjects else None
         if part is not None:
@@ -3138,8 +3151,8 @@ class _Parse(object):
             subjects.append(self.last_subject)      # "the dishwasher is old but not leaking"
         tense = "past" if any(ws[x] in lex["past_copulas"] for x in range(max(a, i - 3), i)) or \
             ws[i] in lex["past_issues"] else None
-        if value == "low" and {"battery", "batteries"} & set(ws[a:i]):
-            value = "low_battery"           # "the battery of the front door lock is low"
+        if {"battery", "batteries"} & set(ws[a:i]) and not any(s.kind in ("person", "pet") for s in subjects):
+            value = battery_issue("_".join(ws[i:j]), value, False) or value     # "the battery of the lock is weak"
         if "will" in ws[max(a, i - 3):i] or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
             tense = "future"                # "the pipe will leak", "keep the pipe from leaking"
         if not subjects:
@@ -3163,6 +3176,8 @@ class _Parse(object):
             if self._cut_off(m, i):
                 c["ambiguous"] = True
             m = self.resolve(m)
+            if m is not None and is_battery(self.state, m.ids):
+                c["value"] = battery_issue("_".join(ws[i:j]), value, True) or value     # "I tested it. It is dead."
             if _FOUND & set(ws[a:i]):
                 c["found"] = True
             if c["polarity"] == -1 and (lex["ended"] & set(ws[a:b]) or stopped_at(ws, a, i) is not None):
@@ -4086,6 +4101,8 @@ def _field(state, kind, sid, rec, field):
             return MISSING
         amount = clog.get("amount") or 0.0 if clog.get("kind") not in (None, "", "none") else 0.0
         return amount >= 0.3 if amount < 0.05 or amount >= 0.3 else UNSCORED
+    if field == "$cell":                # the charge of a battery itself, not of what runs on one
+        return rec.get("charge") if rec.get("category") == "battery" else MISSING
     if field == "$cord":
         return rec.get("_cord_damage") or ("none" if "plug_type" in rec else MISSING)
     if field == "$burning":
@@ -4737,7 +4754,7 @@ def _fields_read(conds):
         out |= {"ajar", "valve_open"} if field == "$valve_open" else {"_leak"} if field == "$leak" else \
             {"wetness", "_core_wetness"} if field == "$wetness" else \
             {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
-            {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
+            {"charge"} if field == "$cell" else {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
             {"open", "opened"} if field == "$opened" else {"_tank", "_leak_lpm"} if field == "$tank" else \
             {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
