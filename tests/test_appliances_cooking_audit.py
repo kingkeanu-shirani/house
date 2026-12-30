@@ -998,7 +998,7 @@ class StepLengthTests(unittest.TestCase):
                 wait(env, seconds)
             got.append(ent(env, "chicken"))
         waited, polled = got
-        self.assertTrue(waited["food"]["raw"] and polled["food"]["raw"], (waited["_peak_core_c"], polled["_peak_core_c"]))
+        self.assertTrue(waited["food"]["raw"] and polled["food"]["raw"], polled["_peak_core_c"])
         self.assertAlmostEqual(polled["_core_c"], waited["_core_c"], delta=1.0)
         for _ in range(60):                 # and it does cook, in short waits as well
             wait(env, 30)

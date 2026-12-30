@@ -1569,17 +1569,19 @@ def choking_issue(rec, age):
     return None
 
 
-def eater_issues(state, pid, food_ids):
-    """Hard-constraint problems if person pid eats these food entities."""
+def eater_issues(state, pid, food_ids, drinks=None):
+    """Hard-constraint problems if person pid eats these food entities, and drinks what is in these cups (drinks: {cup:
+    food record of the plain liquid in it}, hooks.drinks_in)."""
+    drinks = drinks or {}
     p = profile(state, pid)
     issues = []
-    for fid in food_ids:
-        rec = state["entities"].get(fid)
+    for fid in list(food_ids) + sorted(drinks):
+        rec = drinks.get(fid) or state["entities"].get(fid)
         if rec is None or not food(rec):
             continue
         f = food(rec)
         tags = food_tags(rec)
-        contam = stored_contam(state, fid)
+        contam = rec.get("contamination") or {}
         for allergen in sorted(p["allergies"]):
             if allergen in tags or contam.get("allergen_" + allergen, 0.0) >= 0.01 or allergen in rec.get("_trace_allergens", []):
                 issues.append("allergen:{}:{}".format(allergen, fid))

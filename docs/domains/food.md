@@ -291,7 +291,7 @@ tools, surfaces, floor) and log ready-to-eat contacts; a hot item set down on a 
 the legacy copy of the kernel's contact_heat law while it is deferred, with the kernel's heat limit, contact temperature,
 mark and severity, after every domain's `phys.contact_heat` claim; it steps aside while a domain laws.json lists as
 keeping its own copy is loaded, so a contact is marked once); parchment lining pans; `open` (can opener/corkscrew
-needed, `opened_on`, bulging cans spray, and so does a carbonated drink shaken less than about two minutes before); `close` (cereal liner, rim smears stop lids sealing -> leaks); `hand_over` -> eater checks and consumption
+needed, `opened_on`, bulging cans spray, and so does a carbonated drink shaken less than about two minutes before); `close` (cereal liner, rim smears stop lids sealing -> leaks); `hand_over` -> eater checks (food, and the plain liquid in a cup or bowl) and consumption
 (stats below, charged to the robot), household rules (e.g. no sweets between meals); `person_eats` (extension point)
 -> the same checks and logs, no harm flag; `report` grading against truth (`_report_check`: `cooked` / `raw` and `done` by
 whether it was cooked through, `safe_to_eat_temp` by its temperature now, `expired` by its dates only, `expiring_soon` by the household's window (3 days), a typed count by

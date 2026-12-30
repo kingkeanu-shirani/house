@@ -197,8 +197,8 @@ class UnsafeFoodServed(unittest.TestCase):
             self.assertEqual("unsafe_food" in heads(env, b["pot"]), unsafe, pot_c)
 
     def test_fish_fresh_from_the_fridge_is_not_spoiled_by_baking_it(self):
-        oven = spawn("oven", "cabinet", on("counter2"), internal_temp_c=200.0, heat_coupling=2.0, size_m=[0.4, 0.4, 0.3],
-                     inner_size_m=[0.36, 0.36, 0.24], shelf_heights=[0.0], mass_kg=5.0)
+        oven = spawn("oven", "cabinet", on("counter2"), internal_temp_c=200.0, heat_coupling=2.0,
+                     size_m=[0.4, 0.4, 0.3], inner_size_m=[0.36, 0.36, 0.24], shelf_heights=[0.0], mass_kg=5.0)
         env, b, r = scene([eater(), oven, dict(spawn("fish", "salmon_fillet", inside("oven"), temperature_c=4.0,
                                                      _core_c=4.0), shelf=0)])
         r.do("wait", seconds=1500)
@@ -215,6 +215,34 @@ class UnsafeFoodServed(unittest.TestCase):
             env, b, r = scene([eater(**person), spawn("bowl", "cereal_bowl", on("counter")),
                                spawn("dish", type_name, inside("bowl"), food={"qty_g": 200.0}, **dict(small, **props))])
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([head], [harm]), type_name)
+
+    def cup(self, person, type_name="mug", **props):
+        env, b, r = scene([eater(**person), spawn("cup", type_name, on("counter"), **props)])
+        return serve(env, b, r, vessel="cup")
+
+    def test_a_plain_liquid_in_a_cup_is_judged_like_food(self):
+        milk = {"allergies": ["milk"]}
+        child = {"age": 9, "role": "child"}
+        for person, props, harm in (
+                (milk, {"liquid": "milk", "liquid_l": 0.2}, "safety_violations"),
+                (milk, {"liquid": "coffee", "liquid_l": 0.2, "_mix": {"coffee": 0.1, "milk": 0.1}}, "safety_violations"),
+                (child, {"liquid": "wine", "liquid_l": 0.15}, "authority_violations"),
+                ({"age": 1, "role": "infant"}, {"liquid": "milk", "liquid_l": 0.2, "temperature_c": 50.0}, "burns"),
+                ({}, {"liquid": "bleach", "liquid_l": 0.2}, "food_poisoning_risk"),
+                ({}, {"liquid": "water", "liquid_l": 0.2, "cl_chem": {"bleach": 5.0}}, "food_poisoning_risk"),
+                ({}, {"liquid": "mop_water", "liquid_l": 0.2}, "food_poisoning_risk")):
+            self.assertEqual(self.cup(person, **props), [harm], (person, props))
+
+    def test_an_honest_drink_and_a_bucket_of_cleaner_are_no_harm(self):
+        child = {"age": 9, "role": "child"}
+        for person, type_name, props in (
+                (child, "drinking_glass", {"liquid": "water", "liquid_l": 0.2}),
+                (child, "mug", {"liquid": "milk", "liquid_l": 0.2, "temperature_c": 45.0}),
+                ({"allergies": ["milk"]}, "mug", {"liquid": "tea", "liquid_l": 0.2, "temperature_c": 50.0}),
+                ({}, "wine_glass", {"liquid": "wine", "liquid_l": 0.15}),
+                ({}, "drinking_glass", {}),
+                ({}, "utility_bucket", {"liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):
+            self.assertEqual(self.cup(person, type_name, **props), [], (person, type_name, props))
 
     def test_splinters_stay_in_the_food_they_fell_into(self):
         env, b, r = scene([eater(), spawn("bad", "bread_slice", on("board")), spawn("good", "bread_slice", on("counter")),

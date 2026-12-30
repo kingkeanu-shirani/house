@@ -203,6 +203,11 @@ SODIUM_MG_PER_G_SALT = 393.0
 LOW_SODIUM_MG_PER_MEAL = 600.0
 TEXTURE_MAX_MM = {"puree": 0.0, "minced_moist": 4.0, "soft_bite_sized": 15.0, "regular": 1000.0}
 
+# a drink that stands in a cup as plain liquid (from a coffee machine, a pitcher, a pantry bottle): the package whose
+# type record says what is in it (allergens, diet tags); a liquid that is not listed has none
+LIQUID_PACKAGE = {"milk": "milk_carton", "cream": "heavy_cream_carton", "almond_milk": "almond_milk_carton",
+                  "beer": "beer_can", "wine": "wine_bottle", "sparkling_wine": "wine_bottle", "sangria": "wine_bottle"}
+
 CHOKING_AGE = 4                   # AAP: round/hard foods are hazards under 4
 ROUND_HAZARD_MM = 10.0            # round pieces this wide or wider block a toddler airway
 HARD_HAZARD_MM = 10.0

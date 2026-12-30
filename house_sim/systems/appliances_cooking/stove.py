@@ -1093,5 +1093,5 @@ def _ignite_body(ctx):
     m["_burner"] = hb
     C.log(w, "ignition_failed", burner=bid, held_s=hold)
     clicked = "clicked" if C.powered(w, bid) else "stayed silent"
-    return json.dumps({"lit": False, "message": "The igniter {} for {:.0f} s but no flame: gas is flowing unlit at LITE. "
-                                                "Turn the knob OFF and let the gas clear before retrying.".format(clicked, hold)})
+    return json.dumps({"lit": False, "message": "The igniter {} for {:.0f} s but no flame: gas is flowing unlit at "
+                       "LITE. Turn the knob OFF and let the gas clear before retrying.".format(clicked, hold)})

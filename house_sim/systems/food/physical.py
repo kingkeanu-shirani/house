@@ -333,16 +333,20 @@ def marks_for(rec, marks):
     return {k: v for k, v in marks.items() if k == "bacteria"}
 
 
-def held_liquid_marks(holder):
-    """{tag: level} the liquid a holder holds would leave on food: its liquid (by name: "mop_water" is dirty), every kind
-    in its mix (`_mix`) above a trace, and any cleaning product dissolved in it (`cl_chem`, the plumbing and cleaning
-    solution model: bleach by its own row, any other cleaner a chemical 0.3). {} for a holder with nothing in it."""
+def held_kinds(holder):
+    """The kinds of liquid a holder holds: its liquid (by name) and every kind in its mix (`_mix`) above a trace."""
     mix = holder.get("_mix") if isinstance(holder.get("_mix"), dict) else {}
     total = sum(float(v or 0.0) for v in mix.values())
     kinds = {str(k) for k, v in mix.items() if total > 0 and float(v or 0.0) >= TRACE_FRAC * total}
-    kinds.add(str(holder.get("liquid") or "water"))
+    return sorted(kinds | {str(holder.get("liquid") or "water")})
+
+
+def held_liquid_marks(holder):
+    """{tag: level} the liquid a holder holds would leave on food: every kind it holds (by name: "mop_water" is dirty),
+    and any cleaning product dissolved in it (`cl_chem`, the plumbing and cleaning solution model: bleach by its own
+    row, any other cleaner a chemical 0.3). {} for a holder with nothing in it."""
     out = {}
-    for kind in sorted(kinds):
+    for kind in held_kinds(holder):
         for key, level in liquid_contamination(kind).items():
             out[key] = max(out.get(key, 0.0), level)
     chem = holder.get("cl_chem") if isinstance(holder.get("cl_chem"), dict) else {}

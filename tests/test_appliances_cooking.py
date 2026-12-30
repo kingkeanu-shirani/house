@@ -1103,8 +1103,8 @@ class SmallApplianceTests(unittest.TestCase):
         kit, jar = self.blender_kit()
         kit.c["entities"].pop("soup")
         kit.c["entities"][jar].update(liquid="water", liquid_l=0.2)
-        kit.add("berries", "strawberries", jar, relation="in", food=dict(kit.reg.make("strawberries", jar)["food"], qty_g=200.0),
-                mass_kg=0.2, size_m=[0.08, 0.08, 0.05])
+        kit.add("berries", "strawberries", jar, relation="in", mass_kg=0.2, size_m=[0.08, 0.08, 0.05],
+                food=dict(kit.reg.make("strawberries", jar)["food"], qty_g=200.0))
         env = kit.env()
         ok(env, "approach", "blender")
         self.assertIn("smooth", ok(env, "blend", "blender", seconds=45, speed="high")["message"])
