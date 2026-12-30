@@ -1066,6 +1066,12 @@ def require_welcome(state, dest):
     require_entry(state, dest)
 
 
+def require_lit(ctx, dest):
+    """The robot walks into no dark room, by itself (move) or with a load (manipulation's walk_robot)."""
+    if not ctx.env.perception.lit(ctx.w.s, dest):
+        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -1090,8 +1096,7 @@ def move(ctx):
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
     # after the door: whether the room behind a closed one is lit is not seen from here
-    if not ctx.env.perception.lit(state, dest):
-        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
+    require_lit(ctx, dest)
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)

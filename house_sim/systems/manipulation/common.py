@@ -1192,14 +1192,13 @@ def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     stairs = connection is not None and (state["connections"].get(connection) or {}).get("kind") == "stairs"
     ctx.require_mobile(stairs=stairs)
     if connection is not None:
-        from ..core import require_welcome
+        from ..core import require_lit, require_welcome
         require_welcome(state, room)
         did = state["connections"][connection].get("door")
         door = state["entities"].get(did or "")
         require(door is None or door.get("open") and not door.get("locked"),
                 "Open the {} first".format(name_of(ctx, did, (door or {}).get("label", "door"))))
-        if not ctx.env.perception.lit(state, room):
-            raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=room)
+        require_lit(ctx, room)
     goal = list((state["connections"][connection].get("cells") or {}).get(here, cell)) if connection else list(cell)
     if goal == start and connection is None:
         return True
