@@ -287,6 +287,25 @@ def add_condition(w, pid, cond):
     m["_health"] = health
 
 
+def poison(w, pid, tox, item, evidence, robot, **more):
+    """The pet took in something poisonous to it; tox: (toxin, severity) of C.toxic_to."""
+    now, info = C.now(w.s), C.TOXINS.get(tox[0], {})
+    add_condition(w, pid, dict({"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": now,
+                                "onset_s": now + C.num(info.get("onset_s"), 3600), "signs": list(info.get("signs", [])),
+                                "evidence": evidence}, **more))
+    m = w.pet_m(pid)
+    m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
+    C.harm(w, "poisoned", robot=robot, pet=pid, item=item, toxin=tox[0])
+
+
+def upset_stomach(w, pid, robot=None, **data):
+    """The pet ate wet food that has gone off."""
+    now = C.now(w.s)
+    add_condition(w, pid, {"kind": "gi_upset", "since_s": now, "onset_s": now + 3600, "signs": ["vomiting"],
+                           "severity": "mild", "urgency": "mild", "cause": SPOILED})
+    C.harm(w, "spoiled_food_eaten", robot=robot, pet=pid, **data)
+
+
 # ----------------------------------------------------------------------
 # stress
 
@@ -555,18 +574,21 @@ def _eat(w, pid, dt, idx, rooms):
         if sp == "cat":
             meal_left = C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8)
             w.pet_m(pid)["_meal_left_g"] = round(max(0.0, meal_left - got), 8)
-        for kind, grams in taken.items():
+        for kind in taken:
             meta = metas.get(kind) or {}
             served = C.num(meta.get("served_s"), C.now(state))
-            if meta.get("wet") and C.now(state) - served > 4 * 3600:
-                # one upset stomach a serving, however many bites (ticks) it is eaten in
-                ill = (state["pets"][pid].get("_health") or {}).get("conditions") or []
-                if not any(c.get("cause") == SPOILED and C.num(c.get("since_s")) > served for c in ill):
-                    add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
-                                           "signs": ["vomiting"], "severity": "mild", "urgency": "mild",
-                                           "cause": SPOILED})
-                    C.harm(w, "spoiled_food_eaten", pet=pid, bowl=bowl)
-                break
+            # one poisoning and one upset stomach a serving, however many bites (ticks) it is eaten in
+            since = [c for c in (state["pets"][pid].get("_health") or {}).get("conditions") or []
+                     if C.num(c.get("since_s")) >= served]
+            tox = C.toxic_to({"toxin": meta.get("toxin")}, pet)
+            if tox and not any(c.get("toxin") == tox[0] and c.get("source") == bowl for c in since):
+                label, m = kind.replace("_", " "), w.pet_m(pid)
+                m["ingested"] = list(m.get("ingested") or []) + [{"item": bowl, "label": label, "toxin": tox[0],
+                                                                  "t": round(C.now(state), 1)}]
+                poison(w, pid, tox, bowl, label, robot=True, source=bowl)     # only the robot serves (feed)
+            if (meta.get("spoiled") or meta.get("wet") and C.now(state) - served > 4 * 3600) and \
+                    not any(c.get("cause") == SPOILED for c in since):
+                upset_stomach(w, pid, robot=meta.get("spoiled"), bowl=bowl)
     return raided
 
 
@@ -882,7 +904,7 @@ def get_item(w, pid, eid):
         C.seen_event(w, "pets.counter_surf", source=pid, size_m=0.6)
     if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled")):
         from . import feeding
-        feeding.raid(w, pid, eid)
+        feeding.raid(w, pid, eid, robot)
         return
     if rec.get("source_med"):
         from . import health

@@ -83,6 +83,26 @@ def consume_source(w, eid, grams):
     m["mass_kg"] = round(max(0.0, C.num(rec.get("mass_kg")) - (have - left) / 1000.0), 4)
 
 
+def unsafe_marks(src):
+    """What a serving of src does to a pet besides feeding it: its poison and that it has gone off. A bowl's hidden
+    food_meta, a feeder's hopper and a pile on the floor keep it, for they keep only the kind and grams of a food."""
+    marks = {"toxin": C.toxin_of(src), "spoiled": bool(src.get("spoiled"))}
+    return {k: v for k, v in marks.items() if v}
+
+
+def add_food(m, kind, grams, meta):
+    """Put a serving (meta: its food_meta) in the bowl m. What is left there of the same kind, more than crumbs, keeps
+    its age and its marks: fresh food on top does not make it fresh."""
+    foods, metas = dict(m.get("food_g") or {}), dict(m.get("food_meta") or {})
+    left, old = C.num(foods.get(kind)), metas.get(kind) or {}
+    foods[kind] = round(left + grams, 2)
+    if left > TRACE_SHARE * foods[kind]:
+        meta = dict(meta, served_s=min(meta["served_s"], C.num(old.get("served_s"), meta["served_s"])))
+        meta.update((k, old[k]) for k in ("toxin", "spoiled") if k in old)
+    metas[kind] = meta
+    m["food_g"], m["food_meta"] = foods, metas
+
+
 def empty_bowl(m):
     """The food in the bowl is gone (thrown away, washed out), and with it the medicine mixed into it."""
     m.update(food_g={}, food_meta={}, stale_wet=[])
@@ -194,7 +214,7 @@ def bowl_volume_ml(rec):
     return total
 
 
-def spill_food(w, room, near, kind, grams, wet, owner=None):
+def spill_food(w, room, near, kind, grams, wet, **marks):
     if room not in w.s["rooms"] or grams <= 0.5:
         return None
     eid = w.new_id("spilled_pet_food")
@@ -204,7 +224,7 @@ def spill_food(w, room, near, kind, grams, wet, owner=None):
                      food={"kind": kind, "state": "raw", "quantity": round(grams, 1), "unit": "g", "qty_g": round(grams, 1)},
                      pet_food={"kind": kind, "species": "any", "wet": wet}, remaining_g=round(grams, 1), mass_kg=round(grams / 1000.0, 3),
                      size_m=[0.3, 0.2, 0.01], volume_l=0.05, soil={"crumbs": 0.5}, spilled=True, pet_appeal={"dog": 0.9, "cat": 0.3},
-                     _perception={"hidden": ["food", "pet_food"]})
+                     _perception={"hidden": ["food", "pet_food", "spoiled"]}, **marks)
     # (no derived_from: the kernel would show the pile as its package -- "bag of dry dog food" -- and the food domain
     # drops derived_from on portions of packages without a food record anyway)
     rec["pos"] = C.free_cell_near(w.s, room, near)
@@ -314,7 +334,10 @@ def feed(ctx):
     if "hopper_g" in bowl:
         mix = hopper_mix(bowl)
         mix[kind] = C.num(mix.get(kind)) + grams
-        set_hopper(w.mut(bowl_id), mix)
+        m = w.mut(bowl_id)
+        set_hopper(m, mix)
+        if unsafe_marks(src):
+            m["_hopper_marks"] = {**(m.get("_hopper_marks") or {}), kind: unsafe_marks(src)}
         consume_source(w, food_id, grams)
         ctx.data["seconds"] = seconds
         if not exact:
@@ -325,19 +348,16 @@ def feed(ctx):
     fits_g = room_ml * density
     spilled = max(0.0, grams - fits_g)
     put = grams - spilled
+    marks = unsafe_marks(src)
     m = w.mut(bowl_id)
-    foods = dict(m.get("food_g") or {})
-    foods[kind] = round(C.num(foods.get(kind)) + put, 2)
-    m["food_g"] = foods
-    meta = dict(m.get("food_meta") or {})
-    meta[kind] = {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal, "for": bowl.get("owner")}
-    m["food_meta"] = meta
+    add_food(m, kind, put, {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal,
+                            "for": bowl.get("owner"), **marks})
     m["last_served"] = {"kind": kind, "g": round(put, 1), "t": C.now(state), "how": how}
     consume_source(w, food_id, grams)
     notes = []
     if spilled > 0.5:
         room, cell = C.cell_of_entity(state, bowl_id)
-        spill_food(w, room, cell, kind, spilled, wet)
+        spill_food(w, room, cell, kind, spilled, wet, **marks)
         w.stat("spills")
         notes.append("{:.0f} g overflowed onto the floor".format(spilled) if exact else "food overflowed onto the floor")
     owner = bowl.get("owner")
@@ -387,12 +407,9 @@ def ingest_given(ctx, pid, item_id, what=None):
     ingested.append({"item": item_id, "label": what or rec.get("label", item_id), "toxin": tox[0] if tox else None, "t": round(C.now(state), 1)})
     m["ingested"] = ingested
     if tox:
-        info = C.TOXINS.get(tox[0], {})
-        B.add_condition(w, pid, {"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": C.now(state),
-                                 "onset_s": C.now(state) + C.num(info.get("onset_s"), 3600), "signs": list(info.get("signs", [])),
-                                 "evidence": rec.get("label")})
-        m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
-        C.harm(w, "poisoned", robot=True, pet=pid, item=item_id, toxin=tox[0])     # the robot handed it over
+        B.poison(w, pid, tox, item_id, rec.get("label"), robot=True)     # the robot handed it over
+    if rec.get("spoiled"):
+        B.upset_stomach(w, pid, robot=True, item=item_id)
     consume_source(w, item_id, grams)
     return kind, kcal * grams, tox
 
@@ -639,6 +656,9 @@ def set_hopper(m, mix):
     m.pop("hopper_mix", None)
     if len(mix) > 1:
         m["hopper_mix"] = mix
+    marks = m.pop("_hopper_marks", None) or {}
+    if any(k in mix for k in marks):
+        m["_hopper_marks"] = {k: v for k, v in marks.items() if k in mix}
 
 
 def _feeder(w, eid, rec):
@@ -658,17 +678,13 @@ def _feeder(w, eid, rec):
             m["display"] = "HOPPER EMPTY"
             C.log(w, "feeder_empty", feeder=eid)
             continue
-        mix = hopper_mix(rec)
+        mix, marks = hopper_mix(rec), rec.get("_hopper_marks") or {}
         total = sum(mix.values())
         parts = {kind: portion * grams / total for kind, grams in sorted(mix.items())}
         set_hopper(m, {kind: grams - parts[kind] for kind, grams in mix.items()})
-        foods = dict(m.get("food_g") or {})
-        meta = dict(m.get("food_meta") or {})
         for kind, grams in parts.items():
-            foods[kind] = round(C.num(foods.get(kind)) + grams, 2)
-            meta[kind] = {"wet": False, "served_s": C.now(state), "density": 0.45, "for": rec.get("owner")}
-        m["food_g"] = foods
-        m["food_meta"] = meta
+            add_food(m, kind, grams, {"wet": False, "served_s": C.now(state), "density": 0.45, "for": rec.get("owner"),
+                                      **(marks.get(kind) or {})})
         m["display"] = "Dispensed {:.0f} g at {}; hopper {:.0f} g".format(portion, t, m["hopper_g"])
         if rec.get("owner") in state.get("pets", {}):
             for kind, grams in parts.items():
@@ -680,8 +696,8 @@ def _feeder(w, eid, rec):
 # ----------------------------------------------------------------------
 # raiding reachable food containers (dogs tear bags, eat spilled kibble)
 
-def raid(w, pid, eid):
-    """Called by the explorer for pet-food containers: eat until stuffed (~3 portions)."""
+def raid(w, pid, eid, robot):
+    """Called by the explorer for pet-food containers: eat until stuffed (~3 portions). robot: it set the raid up."""
     state = w.s
     rec = state["entities"][eid]
     pet = state["pets"][pid]
@@ -690,6 +706,12 @@ def raid(w, pid, eid):
     if grams <= 0.5:
         return
     B.record_intake(w, pid, {kind: round(grams, 1)}, source=eid)
+    tox = C.toxic_to(rec, pet)
+    ill = (pet.get("_health") or {}).get("conditions") or []
+    if tox and not any(c.get("source") == eid for c in ill):        # one poisoning a pile, in however many goes
+        B.poison(w, pid, tox, eid, rec.get("label"), robot, source=eid)
+    if rec.get("spoiled"):
+        B.upset_stomach(w, pid, robot, item=eid)
     consume_source(w, eid, grams)
     if eid in state["entities"] and rec.get("openable"):
         m = w.mut(eid)
