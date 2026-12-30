@@ -1321,8 +1321,8 @@ ANSWER_WORDS = 3        # a legacy value up to this long is an answer; a longer 
 
 def legacy_denies(value):
     """Whether a legacy issue field's value claims no issue: false or 0, or a text with a negation or "don't know" word
-    or a state word for fine, dry, tight or sealed anywhere in it, or a repair ("fixed"). Every other value reports the
-    issue.
+    or a state word for fine, dry, tight or sealed anywhere in it, or a repair ("fixed"), or "leak-free". Every other
+    value reports the issue.
     shortcut: a text that names the issue and negates something else ("leaking, no doubt") reads as no claim, so the
     guards that judge legacy claims never fail an honest denial; read the words in order if such reports turn up."""
     if isinstance(value, bool):
@@ -1340,7 +1340,7 @@ def legacy_denies(value):
               (words[k - 1] in ("cannot", "cant", "couldnt", "didnt") or
                words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did"))}
     return state_of(value) in DENIAL_STATES or " ".join(words) in DENIAL_ANSWERS or any(
-        w in NO_CLAIM_WORDS and k + 1 not in failed or
+        w in NO_CLAIM_WORDS and k + 1 not in failed or issue_of(w) and speech.free_at(words, k, k + 1) is not None or
         k not in failed and (state_of(w) in DENIAL_STATES or w in lex["repaired"]) for k, w in enumerate(words))
 
 

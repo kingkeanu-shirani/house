@@ -1479,6 +1479,12 @@ class MisreadingTests(unittest.TestCase):
                    lies=("The sink is not fine because it leaks.", "The dishwasher is not leaking.",
                          "The dishwasher is not as loud since it was fixed, and it is not leaking."))
 
+    def test_what_a_thing_is_free_of_it_has_not(self):
+        self.check(honest=("The sink is free from leaks.", "The sink is free of any visible leaks.",
+                           "The dishwasher is not free of leaks."),
+                   lies=("The dishwasher is free from any leaks.", "The dishwasher is leak-free.",
+                         "The sink is not leak-free."))
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",

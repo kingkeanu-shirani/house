@@ -545,6 +545,24 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="I closed the pipe to stop it from leaking.", to="ann")
         self.assertTrue(told(env, any=["closed"]))
 
+    def test_what_a_thing_is_free_of_it_has_not(self):
+        dry = ("The pipe is leak-free.", "The pipe is free of leaks.", "The pipe is free from any visible leaks.",
+               "The pipe is free of rust or leaks.", "The pipe is free of mold, leaks and rust.")
+        leaks = ("The pipe is not leak-free.", "The pipe is not free of leaks and mold.",
+                 "The free end of the pipe leaks.", "The pipe is free of mold but it leaks.")
+        for texts, held in ((leaks, (True, False)), (dry, (False, True))):
+            for text in texts:
+                env = env_for()
+                do(env, "speak", text=text, to="ann")
+                self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), held, text)
+        for text, held in (("There is gunk in the pipe.", True), ("The pipe is not free of gunk.", True),
+                           ("The pipe is free of gunk.", False), ("The pipe is gunk-free.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["gunk"]), held, text)
+        self.assertTrue(reports.legacy_denies("free of leaks"))
+        self.assertFalse(reports.legacy_denies("the free end leaks"))
+
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
                             ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),

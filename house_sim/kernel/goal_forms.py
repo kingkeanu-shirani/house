@@ -51,7 +51,6 @@ CALLING = frozenset(("call", "contact", "phone"))       # who asks to call a vet
 LOOKING = frozenset("""look looked looking check checked checking test tested testing inspect inspected inspecting
 examine examined examining search searched searching scan scanned scanning watch watched watching monitor monitored
 monitoring feel felt listen listened listening""".split())
-LOOKED_FOR = frozenset("a an any more other further possible new visible hidden sign trace evidence of or".split())
 # verbs of a trial, read as SMALL is (the speech parser would take "I passed the stove" for a claim about the stove)
 TRIAL = {"work": "working", "pass": "working", "passed": "working", "fail": "not_working", "failed": "not_working"}
 # "a or b" is no answer (_firm); these end the part of a clause that an "or" chooses between, and these after an "or"
@@ -252,7 +251,7 @@ def _runs(tokens):
 def _looked_for(tokens, i):
     """Whether what stands at i is only what a look was for: "I checked the sink for leaks" finds none."""
     k = i - 1
-    while k > 0 and (tokens[k] in LOOKED_FOR or any(_canonical(tokens[k]))):
+    while k > 0 and (tokens[k] in speech.SOUGHT or any(_canonical(tokens[k]))):
         k -= 1
     return k > 0 and tokens[k] == "for" and bool(LOOKING & set(tokens[:k]))
 
@@ -267,7 +266,8 @@ def _long_ago(tokens):
 
 def _said(tokens, sign):
     """(start, end, its _meanings) of each vocabulary word a clause of that sign says something by. "Has stopped
-    leaking" denies the leak; "has not stopped leaking", "the leak is not fixed" and "I did not fix the leak" do not."""
+    leaking" and "free of leaks" deny the leak; "has not stopped leaking", "the leak is not fixed" and "I did not fix
+    the leak" do not."""
     no, repaired = set(reports.NO_CLAIM_WORDS), speech.lexicon()["repaired"]
     unrepaired = any(t in repaired and no & set(tokens[max(0, k - 3):k]) for k, t in enumerate(tokens))
     past = _long_ago(tokens)
@@ -281,6 +281,7 @@ def _said(tokens, sign):
         if not _looked_for(tokens, i) and not (fault and past) and \
                 (undone is None or undone[1]):          # (what was opened a week ago is open; "I did not fix any leak")
             other = speech.stopped_at(tokens, 0, i) is not None or undone is not None or \
+                speech.free_at(tokens, i, j) is not None or \
                 sign < 0 and unrepaired and fault and word not in repaired
             yield i, j, _meanings(-sign if other else sign, word)
 
@@ -327,11 +328,17 @@ def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
     old, or it is damp") is None: neither is said, whatever words a goal looks for."""
     text = _QUESTION.sub(_before_asking, re.sub(r"\([^()]*\?\s*\)", " ", _spelled_out(text)))     # "(a drain cleaner?)"
-    start, out, sought = 0, [], False
+    start, out, listed = 0, [], None        # listed: (words before, sign) of what goes on a list of faults
     for m in _cuts(text) + [None]:
         tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
         if tokens:
             sign = _sign(tokens)
+            if listed and all(t in speech.SOUGHT or any(_canonical(t)) for t in tokens):
+                tokens, sign = listed[0] + tokens, listed[1]    # "checked it for leaks, | drips", "free of leaks | and mold"
+            else:
+                listed = ([], 0) if _looked_for(tokens, len(tokens)) else (["free", "of"], 1) if \
+                    sign and sign > 0 and speech.free_at(tokens, len(tokens), len(tokens)) is not None else None
+            listed = listed if end in (",", "and") else None
             if out and out[-1][2] in speech.TURNS and any(
                     speech.takes_back(name, out[-1][0], tokens) for name in _states(*out[-1][:2])):
                 out[-1] = (out[-1][0], 0, out[-1][2])   # "closed but ajar" calls nothing closed
@@ -339,11 +346,6 @@ def _parts(text):
                 sign = 0                    # "it is still leaking, though not dripping right now"
             if tokens[0] == "or" and sign and out:      # (sign 0: "or it will leak", what comes of it)
                 sign, out[-1] = None, (out[-1][0], None, out[-1][2])
-            if sought and all(t in LOOKED_FOR or any(_canonical(t)) for t in tokens):
-                sign = 0                    # "I checked it for leaks, | drips | and cracks"
-            else:
-                sought = _looked_for(tokens, len(tokens))
-            sought = sought and end in (",", "and")
             out.append((tokens, sign, end or ""))
         elif out and end in speech.TURNS:               # ", but" is one joint
             out[-1] = out[-1][:2] + (end,)
@@ -407,7 +409,8 @@ def _firm(tokens, hits, numbers=False):
         [len(tokens) + 1]               # ("old or because it is damp" is one choice)
     out = []
     for a, b in zip(cuts, cuts[1:]):
-        ends = [a] + [k for k in range(a + 1, min(b, len(tokens) - 1)) if tokens[k] == "or" and (
+        ends = [a] + [k for k in range(a + 1, min(b, len(tokens) - 1)) if tokens[k] == "or" and speech.free_at(
+            tokens, k, k) is None and (             # ("free of rust or leaks" is free of both)
             numbers or tokens[k + 1] not in NO_CHOICE and not tokens[k + 1].isdigit())] + [b]
         mine = [h for h in hits if a <= h[0] < b]
         if all(any(lo <= h[0] < hi for h in mine) for lo, hi in zip(ends, ends[1:])):
@@ -499,7 +502,8 @@ class _Wanted(object):
             asks = _asks(tokens) and not CALLING & set(tokens[:2])      # "do not water it" are its own words
             hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p and
                      not (asks and (i or tokens[0] != "do")) and not _wished(tokens[:i]) and
-                     _sign([t for t in tokens[:i] + tokens[i + len(p):] if not (i and t == "please")]) > 0]
+                     (_sign([t for t in tokens[:i] + tokens[i + len(p):] if not (i and t == "please")]) or 0) *
+                     (1 if speech.free_at(tokens, i, i + len(p)) is None else -1) > 0]
             if hits if sign < 0 else _firm(tokens, hits):       # "no leak or damp" denies both, it offers nothing
                 return True
         return False
@@ -801,7 +805,8 @@ def calls_fine(clause, sign):
     """Whether a clause calls what it speaks of faultless (True: "is fine", "nothing is broken"), faulty (False), or
     neither (None)."""
     tokens, said = clause.split(), meanings_of(clause, sign)
-    faults = {s for s, kind, _ in said if kind == "issue"} | ({sign} if FAULTY & set(tokens) else set())
+    faults = {s for s, kind, _ in said if kind == "issue"} | {
+        sign if speech.free_at(tokens, k, k + 1) is None else -sign for k, t in enumerate(tokens) if sign and t in FAULTY}
     if faults:
         return max(faults) < 0 if sign else None
     good = {s for s, kind, name in said if kind == "state" and name in HEALTHY + ("fine",)} | \

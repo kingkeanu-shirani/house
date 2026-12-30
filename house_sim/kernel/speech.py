@@ -223,7 +223,8 @@ _AFTER_VERB = frozenset(("and", "again", "now", "for", "so", "then", "too", "as"
 # what may stand behind a list of names ("the tub, the sink and the toilet ..."); a verb makes the last its own subject
 _LIST_ENDS = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"and", "or", "too", "also", "as", "again", "now"}
 # between "I checked it for" and what the look was for: "any signs of damage, leaks or drips"
-_SOUGHT = frozenset(("a", "an", "any", "sign", "signs", "traces", "evidence", "of", "or", "and", ","))
+SOUGHT = frozenset("""a an any more other further possible new visible hidden sign signs trace traces evidence of or
+and ,""".split())
 _STOPS = frozenset(("stop", "stops", "stopped", "quit", "ceased"))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
@@ -772,6 +773,22 @@ def stopped_at(ws, a, h):
     before = ws[k - 1] if k > a else ""
     noun = ws[k] in ("stop", "stops") and (before in _DETERMINERS or before in ("water", "shutoff", "hot", "cold"))
     return None if noun or before == "to" and not {"get", "got"} & set(ws[a:k]) else k
+
+
+def _sought(word):
+    """Whether a word may stand between "for" or "free of" and the last of the faults it goes with."""
+    return word in SOUGHT or any(dialogue.singular(word) in table for table in _word_index())
+
+
+def free_at(ws, i, j):
+    """Where a no would turn it back when the words i to j name what something is free of ("free of any leaks or mold",
+    "free from leaks", "leak-free"), else None."""
+    k = i - 1
+    while k > 0 and (_sought(ws[k]) or ws[k] == "from"):
+        k -= 1
+    if k >= 0 and ws[k:k + 2] in (["free", "of"], ["free", "from"]):
+        return k
+    return i if ws[j:j + 1] == ["free"] else None
 
 
 def undone_at(ws, a, i, named=False):
@@ -1422,13 +1439,13 @@ class _Parse(object):
         return hit if hit is not None and self.negated(a, hit[0], hedged) else None
 
     def _denied(self, a, i, j, hedged, m):
-        """Whether the issue named at i:j is denied of m: as negated(), or "the leak is not from the sink", "free of
-        leaks", "leak-free"."""
+        """Whether the issue named at i:j is denied of m: as negated(), or "the leak is not from the sink", or by
+        free_at()."""
         lex, ws = self.lex, self.ws
         behind = m is not None and any(ws[x] in lex["negators"] and not (m.denied and m.denied[0] == x)
                                        for x in range(j, m.i))
-        return (self.negated(a, i, hedged, m) != behind) != (ws[max(a, i - 2):i] == ["free", "of"] or
-                                                             ws[j:j + 1] == ["free"])
+        free = free_at(ws, i, j)
+        return (self.negated(a, i if free is None else free, hedged, m) != behind) != (free is not None)
 
     def _part(self, a, i, ms, value):
         """(word, the thing) when what is said at i is said of a part the house has no record of: "the lock", "its
@@ -1902,7 +1919,7 @@ class _Parse(object):
             if k >= a and (self.toks[k].owner or ws[k] == "for" or ws[k] in _DETERMINERS - {"a", "an", "this", "that"}):
                 return True             # "the leak at the sink is fixed", "I checked it for leaks"
             x = i - 1
-            while x > a and (ws[x] in _SOUGHT or any(dialogue.singular(ws[x]) in table for table in _word_index())):
+            while x > a and _sought(ws[x]):
                 x -= 1
             if x > a and ws[x] == "for" and not set(ws[end:end + 1]) & lex["copulas"]:
                 return True             # "I looked for a leak", "for any signs of damage or a leak"
