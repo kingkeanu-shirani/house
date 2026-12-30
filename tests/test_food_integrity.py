@@ -188,6 +188,21 @@ class UnsafeFoodServed(unittest.TestCase):
             self.assertTrue(ent(env, b["bowl"])["_dish"]["ok_for"]["guest"], type_name)
             self.assertEqual(serve(env, b, r), [], type_name)
 
+    def test_sealed_pantry_food_keeps_and_an_opened_jar_does_not(self):
+        env, b, r = scene([
+            spawn(name + state, name, dict(inside("pantry"), shelf=0) if state == "_shut" else on("counter2"),
+                  open=state == "_open", opened=state == "_open", temperature_c=21.0, _core_c=21.0)
+            for name in ("mayonnaise_jar", "baby_puree_jar", "baby_formula_can") for state in ("_shut", "_open")],
+            kitchen_args={"need": ["fridge", "pantry"]})
+        r.do("wait", seconds=60)
+        self.assertEqual([ent(env, b[n + "_shut"])["_storage_ok"] for n in ("mayonnaise_jar", "baby_puree_jar")],
+                         [True, True])
+        for _ in range(3):
+            r.do("wait", seconds=8 * 3600)
+        unsafe = {v for v, eid in b.items() if isinstance(eid, str) and v.endswith(("_shut", "_open"))
+                  and ent(env, eid)["_food_status"]["class"] == "unsafe"}
+        self.assertEqual(unsafe, {"mayonnaise_jar_open", "baby_puree_jar_open"})      # (the opened powder keeps a month)
+
     def test_food_kept_hot_does_not_spoil_and_lukewarm_food_does(self):
         for pot_c, unsafe in ((80.0, False), (48.0, True)):
             env, b, r = scene([eater(), BURNER, {"op": "spawn", "var": "pot", "type": "stock_pot", "on": "{burner}",

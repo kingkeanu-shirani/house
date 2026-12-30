@@ -1236,6 +1236,12 @@ def zone_of(state, eid):
     return info
 
 
+def shelf_stable(rec):
+    """A pantry package nobody has opened or damaged: it keeps to its date at room temperature."""
+    return bool(rec.get("package") and not (rec.get("open") or rec.get("opened") or _damaged_package(rec)) and
+                (rec.get("storage") or "pantry") == "pantry")
+
+
 def allowed_zones(state, rec):
     f = food(rec) or {}
     rules = (state.get("household") or {}).get("food_storage") or {}
@@ -1253,7 +1259,8 @@ def allowed_zones(state, rec):
     if rec.get("fridge_ok"):
         allowed.add("fridge")
     if rec.get("perishable") and storage not in ("freezer",):
-        allowed = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
+        cold = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
+        allowed = allowed | cold if shelf_stable(rec) else cold
     if f.get("cat") == "prepared" and storage == "fridge":
         allowed.add("freezer")      # a cooked dish may be frozen for later
     return allowed

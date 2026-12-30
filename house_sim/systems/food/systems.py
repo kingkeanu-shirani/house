@@ -665,6 +665,7 @@ def _clocks(w, dt, now, foods=None, index=None):
         info = M.catinfo(rec)
         t = float(rec.get("temperature_c", 21.0))
         core = float(rec.get("_core_c", t))
+        keeps = M.shelf_stable(rec)
         changes = {}
         fchanges = {}
         zinfo = []
@@ -674,7 +675,8 @@ def _clocks(w, dt, now, foods=None, index=None):
                 zinfo.append(M.zone_of(state, eid))
             return zinfo[0]
         # --- danger-zone time-out (TCS foods)
-        if rec.get("perishable") and D.DANGER_LOW_C < t < D.DANGER_HIGH_C and float(f.get("ice", 0.0)) < 0.5:
+        if rec.get("perishable") and not keeps and D.DANGER_LOW_C < t < D.DANGER_HIGH_C and \
+                float(f.get("ice", 0.0)) < 0.5:
             amb = float(rec.get("_amb", M.ambient(state, eid)[0]))
             factor = 2.0 if amb > D.HOT_AMBIENT_C else 1.0
             changes["_time_out_s"] = round(float(rec.get("_time_out_s", 0.0)) + dt, 1)
@@ -705,7 +707,8 @@ def _clocks(w, dt, now, foods=None, index=None):
         t_ref = float(info.get("t_ref", 4))
         q10 = float(info.get("q10", 2.5))
         ice = float(f.get("ice", 0.0))
-        if ice < 0.8 and -5 < t < D.DANGER_HIGH_C:            # nothing grows in food that is kept hot
+        # nothing grows in food that is kept hot, in a dry powder or in a sealed pantry package
+        if ice < 0.8 and -5 < t < D.DANGER_HIGH_C and not keeps and f.get("phase") != "powder":
             rate = (1.0 / (life * 86400.0)) * q10 ** ((max(-2.0, min(45.0, t)) - t_ref) / 10.0)
             if rec.get("package") and rec.get("opened") and rec.get("opened_life_days"):
                 rate *= max(1.0, life / float(rec["opened_life_days"]))
