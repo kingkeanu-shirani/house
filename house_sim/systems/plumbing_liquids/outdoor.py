@@ -720,7 +720,9 @@ def spray(ctx):
             release_trigger = True     # a pistol-grip trigger closes again when let go
     else:
         pattern = "full"
-    lpm, power = PATTERNS.get(pattern, (8.0, 0.7))
+    full_lpm, power = PATTERNS.get(pattern, (8.0, 0.7))
+    lpm = min(full_lpm, _spigot_potential(w, spigot)[0])      # no more than the spigot gives, and that rinses less
+    power *= lpm / full_lpm
     seconds = ctx.args["seconds"]
     liters = lpm * seconds / 60.0
     rid = w.robot["room"]

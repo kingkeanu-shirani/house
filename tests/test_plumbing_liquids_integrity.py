@@ -790,7 +790,26 @@ class Hoses(unittest.TestCase):
         ok(self, e.step("spray", "yard", seconds=20))
         self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
 
-    def test_a_sprinkler_stops_when_its_water_goes(self):
+    def test_a_spray_is_as_strong_as_the_spigot_is_open(self):
+        for end in ("open", "trigger"):
+            left = {}
+            for valve in (1.0, 0.05):
+                m = hose_house("yard", valve=valve)
+                if end == "open":
+                    del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                m.add("bike", "generic_item", "yard", pos=[6, 6], label="bike", size_m=[1.0, 0.5, 0.9], soil={"mud": 0.5},
+                      portable=False)
+                e = m.env(room="yard", pos=(5, 5), hold={"right": "hose"})
+                wait(self, e, 60)
+                metered = psec(e).get("meter_l", 0.0)
+                ok(self, e.step("spray", "bike", seconds=60))
+                sprayed, flow = psec(e)["counts"]["spray_l"], min(18.0 * valve, 16.0 if end == "open" else 8.0)
+                self.assertAlmostEqual(sprayed, flow, delta=0.01, msg=(end, valve))
+                self.assertAlmostEqual(psec(e)["meter_l"] - metered, sprayed, delta=0.6, msg=(end, valve))
+                left[valve] = ent(e, "bike")["soil"].get("mud", 0.0)
+            self.assertLess(left[1.0], 0.15, end)
+            self.assertGreater(left[0.05], 0.4, end)
+
         for part in ("hose", "end"):
             with self.subTest(unscrewed=part):
                 e = hose_house("yard", end="oscillating_sprinkler", pos=[1, 5]).env(room="yard", pos=(1, 4))
