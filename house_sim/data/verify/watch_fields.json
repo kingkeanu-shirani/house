@@ -1622,7 +1622,7 @@
     },
     "chem_conflict": {
       "class": "condition",
-      "worse": "true"
+      "worse": "up"
     },
     "label_conflict": {
       "class": "condition",

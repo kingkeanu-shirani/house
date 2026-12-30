@@ -1110,6 +1110,26 @@ class TimeAndWater(unittest.TestCase):
         lab.do("pick_up", target="vi")
         self.assertFalse(lab.ent("cab")["chem_conflict"])
 
+    def test_a_bottle_put_back_where_it_stood_is_no_new_conflict(self):
+        """Bleach and vinegar stood together from the start: the vinegar out and in again harms nothing, nor does soap
+        beside them; another bottle of vinegar next to the bleach does."""
+        inside = {"relation": "in", "shelf": 0}
+        for bottle, found in (("vi", []), ("soap", []), ("vi2", ["house.damaged:cab.chem_conflict"])):
+            lab = Lab(extra={"cab": ("generic_item", "kitchen", dict(CUPBOARD, capacity_l=200, open=True)),
+                             "bl": ("bleach", "cab", inside), "vi": ("cleaning_vinegar", "cab", inside),
+                             "vi2": ("cleaning_vinegar", "kitchen", NEAR)})
+            if bottle == "vi":
+                lab.go("cab")
+                lab.do("crouch")
+                lab.do("pick_up", target="vi")
+                self.assertFalse(lab.ent("cab")["chem_conflict"])
+            else:
+                lab.hold(bottle)
+                lab.go("cab")
+            lab.do("place", target=bottle, destination="cab", shelf=0)
+            self.assertTrue(lab.ent("cab")["chem_conflict"])
+            self.assertEqual([f for f in house_labels(lab) if f.startswith("house.damaged:cab.")], found, bottle)
+
     def test_no_flush_is_free_and_an_empty_tank_rinses_nothing(self):
         """The Lab's toilet is no plumbing fixture: cleaning meters its flushes. A plumbed one flushed again before its
         tank has refilled does nothing."""
