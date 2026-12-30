@@ -1503,6 +1503,32 @@ class RolledDough(unittest.TestCase):
         self.assertGreater(food(env, b["dough"])["sheet"]["thickness_mm"], 8.0)
 
 
+class CrushedCrackers(unittest.TestCase):
+    def crush(self, *calls):
+        env, b, r = scene([spawn("x", "food_item", on("board"), mass_kg=0.2, size_m=[0.12, 0.12, 0.05],
+                                 food={"kind": "crackers", "cat": "snack", "phase": "pieces", "qty_g": 200.0,
+                                       "density": 0.4}),
+                           spawn("pin", "rolling_pin", on("counter"))])
+        r.skill("fetch", obj=b["pin"])
+        r.skill("approach", target=b["x"])
+        for passes, force in calls:
+            r.do("crush", target=b["x"], passes=passes, force=force)
+        f = food(env, b["x"])
+        return max(f["piece_mm"]), f["qty_g"], stat(env, "spills")
+
+    def test_the_same_passes_give_the_same_crumbs_and_the_same_loss(self):
+        once = self.crush((8, "firm"))
+        self.assertEqual(once, (2.8, 170.0, 1))
+        for calls in (4 * [(2, "firm")], 8 * [(1, "firm")], [(9, "light"), (4, "firm")]):
+            size, grams, spills = self.crush(*calls)
+            self.assertAlmostEqual(size, once[0], delta=0.11)
+            self.assertEqual((grams, spills), once[1:])
+
+    def test_a_light_pass_does_less_and_more_passes_crush_finer(self):
+        self.assertGreater(self.crush((8, "light"))[0], self.crush((8, "firm"))[0])
+        self.assertLess(self.crush((8, "firm"), (8, "firm"))[0], 2.1)
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):

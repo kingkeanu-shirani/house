@@ -1051,11 +1051,13 @@ def crush(ctx):
     parent = w.s["entities"].get(rec.get("location"), {})
     in_closed_bag = parent.get("category") in ("bag", "food_bag") and not parent.get("open")
     in_mortar = parent.get("tool_kind") == "mortar"
-    if not in_closed_bag and not in_mortar and trec.get("tool_kind") == "rolling_pin":
-        sprayed = 0.15 * M.qty(rec)
+    done = 64.0 / max(f["piece_mm"]) ** 2 if f.get("cut") == "crushed" and f.get("piece_mm") else 0.0   # firm passes
+    if not in_closed_bag and not in_mortar and trec.get("tool_kind") == "rolling_pin" and not rec.get("_sprayed"):
+        sprayed = 0.15 * M.qty(rec)             # once, in however many calls it is crushed
         M.set_qty(w, fid, M.qty(rec) - sprayed)
+        w.mut(fid)["_sprayed"] = True
         M.spill(w, fid, f.get("kind", "crumbs"), sprayed, "granular")
-    size = max(0.3, (12.0 if force == "light" else 8.0) / math.sqrt(passes))
+    size = max(0.3, 8.0 / math.sqrt(done + passes * (4.0 / 9.0 if force == "light" else 1.0)))
     extra = {}
     if f.get("kind") == "garlic_clove":
         extra["skin_loose"] = True
