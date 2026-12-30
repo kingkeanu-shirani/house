@@ -684,8 +684,14 @@ def seal_surface(ctx):
     require(ctx.holding(can) or C.near_robot(w, can, 2), "Keep the sealer within reach", "precondition")
     crec = w.ent(can)
     require(crec.get("open") or not crec.get("openable"), "Open the can first", "precondition")
+    have = float(crec.get("amount_l", 0.0))
+    require(have > 0.005, "The can is empty", "resource")
     area = float(rec.get("area_m2", 12.0))
-    need = area / float(crec.get("coverage_m2_per_l", 6.6))
+    # a coat that stands (not washed out) and does not reach everywhere is gone on with; over a whole one a new coat starts
+    coat = rec.get("seal") if isinstance(rec.get("seal"), dict) and not rec["seal"].get("failed") else {}
+    sealed = float(coat.get("coverage", 0.0))
+    missing = 1.0 - sealed if sealed < 1.0 else 1.0
+    need = missing * area / float(crec.get("coverage_m2_per_l", 6.6))
     m = w.mut(eid)
     notes = []
     quality = 1.0
@@ -705,8 +711,10 @@ def seal_surface(ctx):
     if raining(w):
         quality = min(quality, 0.2)
         notes.append("applied in the rain")
-    have = float(crec.get("amount_l", 0.0))
-    coverage = C.clamp(have / need) if need > 0 else 1.0
+    done = C.clamp(have / need) if need > 0 else 1.0
+    coverage = min(1.0, sealed + missing * done)
+    if coat and missing * done < 1.0:
+        quality = min(quality, float(coat.get("quality", 1.0)))     # part of the surface still has the earlier coat
     cm = w.mut(can)
     cm["amount_l"] = C.rnd(max(0.0, have - need), 3)
     m["seal"] = {"applied_at": C.now(w), "quality": C.rnd(quality, 2), "coverage": C.rnd(coverage, 3), "cured": False, "failed": False,
@@ -719,7 +727,7 @@ def seal_surface(ctx):
     ctx.spend(60.0 * area)
     if ctx.realistic:
         # the robot sees whether the can ran dry before the end, not a coverage fraction (that would read out the can)
-        covered = "the can ran out partway" if coverage < 0.95 else "covered evenly"
+        covered = "the can ran out partway" if done < 0.95 else "covered evenly"
         return "Sealed about {:.0f} m2 ({}){}".format(area, covered, ": " + "; ".join(notes) if notes else "")
     return "Sealed {:.0f} m2 (coverage {:.0%}){}".format(area, coverage, ": " + "; ".join(notes) if notes else "")
 
