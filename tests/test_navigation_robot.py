@@ -679,6 +679,17 @@ class TestMarginsAndSocial(unittest.TestCase):
         self.assertTrue(broke_fast or counts(env, "margins.fragile_breaches") >= 1)
         self.assertFalse(env2.world.s["entities"]["flamp"]["broken"])
 
+    def test_a_long_load_swings_only_at_the_turns_it_reached(self):
+        self.m.add("pole", "generic_item", "robot", mass_kg=2.0, size_m=[1.5, 0.05, 0.05])
+        self.m.add("shed", "generic_item", "yard", pos=[8, 0], size_m=[0.5, 4.0, 1.0], blocks_path=True)
+        self.m.person("ann", "yard", (11, 9))                           # beside the turn round the shed's far corner
+        for mud, hit in (([4, 5], 0), ([0, 11], 1)):
+            self.m.c["rooms"]["yard"]["floor_hazards"] = [{"cell": mud, "kind": "mud", "depth_cm": 20.0}]
+            env = self.m.env(room="yard", pos=(1, 3), hold={"left": "pole"})
+            ok(self, step(env, "walk_to", cell=[14, 3]))
+            self.assertEqual(env.world.s["robot"].get("stuck"), None if hit else "mud")
+            self.assertEqual((stat(env, "collisions"), "collisions" in env.evaluate()["failures"]), (hit, bool(hit)))
+
 
 class TestStairs(unittest.TestCase):
     def setUp(self):

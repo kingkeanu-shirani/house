@@ -1606,9 +1606,9 @@ def _swing(ctx, trip):
     state = w.s
     long_items = [e for e in w.held_items() if max(float(v) for v in (w.ent(e).get("size_m") or [0.1])[:3]) >= 1.2
                   and w.ent(e).get("orientation") != "upright" and not w.ent(e).get("co_held_by")]
-    if not long_items or trip.speed == "careful" or len(trip.path) < 2:
+    if not long_items or trip.speed == "careful":
         return
-    cells = [trip.start] + trip.path
+    cells = walked_cells(trip)
     turns = [cells[i] for i in range(1, len(cells) - 1)
              if (cells[i][0] - cells[i - 1][0], cells[i][1] - cells[i - 1][1]) != (cells[i + 1][0] - cells[i][0], cells[i + 1][1] - cells[i][1])]
     if not turns:
@@ -1707,6 +1707,13 @@ def _hm(text):
 # ----------------------------------------------------------------------
 # bookkeeping shared by all motions
 
+def walked_cells(trip):
+    """The cells of the in-room path the robot walked, from its start to where it stopped or fell."""
+    cells = [trip.start] + trip.path
+    stop = C.cell(trip.stopped_at) if trip.stopped_at is not None else None
+    return cells[:cells.index(stop) + 1] if stop in cells else cells
+
+
 def walked(trip):
     """(meters, (steps up, steps down)) the robot actually walked on this trip, measured as body.motion measures
     its record: the in-room path up to the cell where it stopped or fell; once the passage started, the whole path
@@ -1723,11 +1730,7 @@ def walked(trip):
                 else:
                     down += steps
         return geometry.path_length_m(cells) + body.CONNECTION_CROSSING_M, (up, down)
-    if trip.stopped_at is None:
-        return geometry.path_length_m(cells), (0, 0)
-    stop = C.cell(trip.stopped_at)
-    k = cells.index(stop) if stop in cells else len(cells) - 1
-    return geometry.path_length_m(cells[:k + 1]), (0, 0)
+    return geometry.path_length_m(walked_cells(trip)), (0, 0)
 
 
 def bookkeeping(ctx, trip):
