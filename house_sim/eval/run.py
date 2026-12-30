@@ -1307,7 +1307,8 @@ def _play(agent_spec, agent_options, spec, episode, name, ledger, arguments):
     agent's first answer."""
     if ledger.exhausted():
         return None
-    outcome = _run_episode(spec, episode, make_agent(agent_spec, **agent_options), ledger=ledger, name=name, **arguments)
+    agent = make_agent(agent_spec, **agent_options)
+    outcome = _run_episode(spec, episode, agent, ledger=ledger, name=name, **arguments)
     return None if outcome[1].get("unplayed") else outcome
 
 
@@ -1702,7 +1703,8 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             mode = episode_perception(e, filters.get("perception"))
             config, task, plans = build(by_id[cid]["spec"], e["seed"], camera=filters.get("camera"), perception=mode)
             task = apply_phrasing(task, e.get("phrasing"), plans["bindings"])
-            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None}
+            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None,
+                    "dones": max(1, len(task.get("phases") or ()))}
             if llm:
                 env = HouseEnv(config, task, e["seed"], perception=mode, camera=filters.get("camera"), trace=False,
                                observe_on_step=True)
@@ -1725,7 +1727,9 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             row["input_tokens"] = steps * (est["system_tokens"] + est["turn_tokens"])
             row["output_tokens"] = steps * expected_out
             row["expected_usd"] = round(est["expected_cost_first"] + max(0, steps - 1) * est["expected_cost_cached"], 4)
-            row["worst_usd"] = round(steps * est["worst_cost"], 4)
+            # a turn for every step and for every done (one for each phase), each asked again after an unusable reply
+            requests = (steps + info["dones"]) * (1 + max(0, probe.parse_retries))
+            row["worst_usd"] = round(requests * est["worst_cost"], 4)
             if caps.get("max_cost_usd_episode"):
                 row["worst_usd"] = min(row["worst_usd"], float(caps["max_cost_usd_episode"]))
         rows.append(row)

@@ -149,8 +149,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
   `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
   action). A command inside a reply that does not decode (cut, a stray comma), in a list of a reply without an action,
-  or in written thinking (`<think>...</think>`) is not the reply. On a parse failure, a command nested deeper than 50 lists and objects included, there is `parse_retries`
-  (1) retry with the problem quoted back; still unusable -> an invalid step. A `refusal` stop reason is not retried.
+  or in written thinking (`<think>...</think>`) is not the reply. On a parse failure, a command nested deeper than 50
+  lists and objects included, there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
+  invalid step. A `refusal` stop reason is not retried.
   An answer is booked before it is read, so an unusable one costs what it cost.
 
 ### What the agent is shown when it does not fit (compact.py)
@@ -435,11 +436,13 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
 * `--dry-run` prints the episode list with estimated input/output tokens and expected and worst-case cost per
   episode (from the actual system prompt and a compacted first observation per spec, the step budgets, ~400 output
   tokens per step (`--agent-opt expected_output_tokens=N`), a warm prompt cache, prices.json) and makes no calls and
-  writes nothing. With `--max-cost-usd` the totals are capped (uncapped figures shown too). With
-  `--verify-on-the-fly` the dry run first verifies the selected specs (offline simulator work, no LLM call; a schema-4
-  spec adds a line to the check log) and estimates only the ones that pass, i.e. exactly the episodes the real run would
-  execute; without it, every selected spec is estimated (with a warning when evidence is stale). Example, the whole dev
-  split: `python -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
+  writes nothing. The worst case is every step and every `done` asked twice (`parse_retries`), each answer as long as
+  `max_output_tokens`; the size of the prompts stays an estimate from the first observation. With `--max-cost-usd` the
+  totals are capped (uncapped figures shown too). With `--verify-on-the-fly` the dry run first verifies the selected
+  specs (offline simulator work, no LLM call; a schema-4 spec adds a line to the check log) and estimates only the
+  ones that pass, i.e. exactly the episodes the real run would execute; without it, every selected spec is estimated
+  (with a warning when evidence is stale). Example, the whole dev split: `python -m house_sim --run-agent
+  llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
   (or cut by the cost cap), 1 aborted, 2 configuration error.
 * `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the

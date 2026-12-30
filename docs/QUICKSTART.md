@@ -97,7 +97,7 @@ python3 -m house_sim bench --agent llm:anthropic --dry-run
 ```text
 (shortened)
 DRY RUN: llm:anthropic:claude-opus-5-5 on split dev - 8 episode(s); no LLM calls are made.
-  TOTAL: up to 1350 steps, ~49266250 input tokens (...); expected ~$42.29, worst case $462.33
+  TOTAL: up to 1350 steps, ~81184250 input tokens (...); expected ~$55.47, worst case $1251.20
 ```
 
 A real run needs `--allow-network` and a key in the environment, and should have `--max-cost-usd`. Without

@@ -481,8 +481,9 @@ class TestCaps(Temp):
         for cap, played in ((0.24, 2), (0.0001, 0)):
             out = self.tmp / str(cap)
             summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": cap}, verify="none",
-                            seeds=[0, 1, 2, 41], emit=None, agent_options={"responses": [{"action": "done"}], "usage": self.BIG,
-                                                                         "max_output_tokens": 1000})
+                            seeds=[0, 1, 2, 41], emit=None,
+                            agent_options={"responses": [{"action": "done"}], "usage": self.BIG,
+                                           "max_output_tokens": 1000})
             info = json.loads((out / "run.json").read_text(encoding="utf-8"))
             self.assertEqual((info["episodes_run"], info["episodes_skipped"]), (played, 4 - played))
             self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
@@ -556,7 +557,7 @@ class TestCaps(Temp):
 
     def test_a_request_waits_for_what_the_others_reserved(self):
         """A worst case is many times what a request costs: parallel episodes ended as run_cost_cap with nearly all the
-        money unspent. A request waits for the reservations in flight, and is refused once the money spent rules it out."""
+        money unspent. A request waits for those in flight; it is refused once the money spent rules it out."""
         with R._RunState(ctx=multiprocessing.get_context("spawn")) as manager:
             for cost, granted in ((0.1, True), (0.5, False)):       # what the request in flight turns out to cost
                 ledger, answer = manager.CostLedger(1.0), []
@@ -1065,19 +1066,20 @@ class TestAnthropicProvider(Temp):
                          {"action": "set", "target": "obj_1", "value": 3})
 
     def test_a_command_inside_a_broken_reply_or_in_written_thinking_is_not_the_reply(self):
-        """An order cut by the token limit, or with a stray comma, unlocked the door at once instead of when it rains."""
+        """An order cut by the token limit, or with a stray comma, unlocked the door at once, not when it rains."""
         order = {"action": "watch", "params": {"condition": {"weather": "rain"},
                                                "commands": [{"action": "unlock", "target": "obj_1"}]}}
         whole, look = json.dumps(order), '{"action": "look"}'
         self.assertEqual(L.to_command(whole)[0], dict(order["params"], action="watch"))
         noted = json.dumps(dict({"note": 'a } and a { " in it'}, **order))
         nameless = json.dumps({"params": order["params"]})
-        for text in (whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), whole.replace('"rain"', "rain"),
-                     nameless, "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait."):
+        unquoted = whole.replace('"rain"', "rain")
+        for text in (whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), unquoted, nameless,
+                     "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait."):
             self.assertEqual(L.to_command(text), (None, None), text)
-        for before in ("", "Sure: ", "I {really} mean ", "<think>Should I say {\"action\": \"done\"}? No</think>\n",
-                       "Should I say {\"action\": \"done\"}? No.</think>", "The form is {\"action\": NAME, \"params\": {...}}. ",
-                       "{", '{"seen": {"door": "open"}} ', whole.replace('"rain"', "rain") + " no: "):
+        for before in ("", "Sure: ", "I {really} mean ", '<think>Should I say {"action": "done"}? No</think>\n',
+                       'Should I say {"action": "done"}? No.</think>', 'The form is {"action": NAME, "params": {}}. ',
+                       "{", '{"seen": {"door": "open"}} ', unquoted + " no: "):
             self.assertEqual(L.to_command(before + look + " }")[0], {"action": "look"}, before)
         self.assertEqual(L.to_command('{"command": ' + look + "}")[0], {"action": "look"})
         agent = L.MockLLMAgent([whole[:-1], look, {"action": "done"}])     # asked again, and the second reply counts
@@ -1339,7 +1341,7 @@ class TestBookedCost(Temp):
         self.assertNotIn("usage_estimated", self.play(lambda u, h, b: known, **self.GATEWAY)[0].transcript()[0])
 
     def test_an_answer_that_cannot_be_read_is_paid_for_and_asked_again(self):
-        """A model stuck on a bracket, or nesting without end, ended the episode as agent_error; the stuck one for $0."""
+        """A model stuck on a bracket, or nesting without end, ended the episode as agent_error (stuck: for $0)."""
         def nested(n, close=True):
             return '{"action": "wait", "params": {"seconds": ' + "[" * n + ("]" * n + "}}" if close else "")
         usage = {"input_tokens": 1000, "output_tokens": 100}
@@ -1347,7 +1349,8 @@ class TestBookedCost(Temp):
         tool["content"] = [{"type": "tool_use", "name": "act", "id": "t", "input": json.loads(nested(300))}]
         null = dict(tool, content=[{"type": "text", "text": None}])
         for name, bad in (("stuck", nested(20000, False)), ("deep", nested(600)), ("deeper", nested(20000)),
-                          ("params as text", {"action": "wait", "params": nested(20000)}), ("tool input", tool), ("null", null)):
+                          ("params as text", {"action": "wait", "params": nested(20000)}), ("tool input", tool),
+                          ("null", null)):
             agent = L.MockLLMAgent([bad, bad, bad, {"action": "done"}], usage=usage)
             rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp / name)
             self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 1, 1), name)
@@ -1761,6 +1764,20 @@ class TestEndToEnd(Temp):
         self.assertIn("DRY RUN", out.getvalue())
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
+
+    def test_the_dry_runs_worst_case_covers_the_worst_model(self):
+        """Every reply unusable once and as long as allowed: the run cost 2.4 times the "worst case" it was promised."""
+        from tests.test_phases import SPEC
+        for name, spec, dones in (("one request", record(WET), 1), ("two phases", SPEC, 2)):
+            settings = dict(verify="none", emit=None, seeds=[0], caps={"max_steps": 3})
+            report = R.run("mock", "dev", [spec], None, dry_run=True, **settings)
+            row = report["episodes"][0]
+            usage = {"cache_creation_input_tokens": row["input_tokens"] // row["steps"], "output_tokens": 8000}
+            replies = ["Let me think."] * 6 + ["Let me think.", {"action": "done"}] * dones
+            real = R.run("mock", "dev", [spec], self.tmp / name, agent_options={"responses": replies, "usage": usage},
+                         **settings)
+            self.assertEqual((real["end_reasons"], real["llm_responses"]), ({"done": 1}, 2 * (3 + dones)), name)
+            self.assertAlmostEqual(report["totals"]["worst_usd"], real["cost_usd"], places=3, msg=name)
 
     def test_cli(self):
         out, err = io.StringIO(), io.StringIO()
