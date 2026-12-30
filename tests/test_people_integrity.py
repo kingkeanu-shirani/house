@@ -1869,6 +1869,7 @@ class InUseTests(unittest.TestCase):
 class TrueReplyTests(unittest.TestCase):
     def test_the_caregiver_is_called_by_that_name(self):
         for contact, said in (({"person": "resident_1"}, {"called": "resident_1", "answered": True}),
+                              ("555-0100", {"called": "caregiver", "address_confirmed": False}),
                               ({"label": "home care service"}, {"called": "caregiver", "address_confirmed": False})):
             env, b, r = build([{"op": "household", "contacts": {"caregiver": contact}}], residents=ADULTS2)
             self.assertEqual(msg(ok(self, env, "call", "caregiver", text="Pat needs help.")), said)

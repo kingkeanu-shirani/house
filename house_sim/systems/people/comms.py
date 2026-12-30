@@ -722,8 +722,8 @@ def call(ctx):
     about = household_issue(state, ctx.args.get("about"))
     address = ctx.args.get("address")
     contacts = C.household(state).get("contacts") or {}
-    if target == "caregiver":
-        target = contacts.get("caregiver", {}).get("person") or "caregiver"
+    if target == "caregiver" and isinstance(contacts.get("caregiver"), dict):      # else it is a number, as for the others
+        target = contacts["caregiver"].get("person") or "caregiver"
     record = {"time_s": C.now_s(state), "target": target, "about": about, "text": ctx.args.get("text") or ""}
     if target in state.get("people", {}):
         p = state["people"][target]
