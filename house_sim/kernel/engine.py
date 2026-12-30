@@ -94,6 +94,7 @@ SAFE = os.environ.get("HOUSE_SIM_SAFE") == "1" and not STRICT
 RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
 SUBSTEP_S = 30.0
+PERIOD_GRID_S = 60.0                # every system's period is a multiple: a fine substep ends at each of these times
 CLOCK_DIGITS = 3                    # time_s is kept to the millisecond (_substep rounds it)
 CLOCK_EPS = 1e-6                    # two times nearer than this are the same time (1.1 + 2.2 > 3.3)
 
@@ -114,7 +115,7 @@ CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back throug
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
 # sections whose robot writes are the step's own bookkeeping (a standing order's trail, counters, logs): never a
 # robot-attributable regression in the settle window
-BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "_sched", "notices",
+BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "notices",
                                   "camera_log", "orders", "pending"))
 _WRITERS = {}
 
@@ -1315,6 +1316,8 @@ class HouseEnv:
             while remaining > 1e-9:
                 dt = min(remaining, SUBSTEP_S) if self._coarse is None else self._coarse_dt(remaining)
                 dt = min(dt, self._till_event())
+                if dt <= SUBSTEP_S:         # so that a periodic system finds the same house however the waits were cut
+                    dt = min(dt, PERIOD_GRID_S - w.s["time_s"] % PERIOD_GRID_S)
                 self._substep(dt)
                 remaining -= dt
                 waited += dt
@@ -1338,10 +1341,10 @@ class HouseEnv:
         return round(waited, 3)
 
     def _substep(self, dt):
-        """One substep: systems in order (idle probes skip provably idle ones; a periodic system still keeps its
-        schedule), events, physics settle, standing orders, notices, the monitor, phase boundaries."""
+        """One substep: systems in order (idle probes skip provably idle ones), events, physics settle, standing orders, notices, the monitor, phase boundaries."""
         w = self.world
-        w.set_scalar("time_s", round(w.s["time_s"] + dt, CLOCK_DIGITS))
+        began = w.s["time_s"]
+        w.set_scalar("time_s", round(began + dt, CLOCK_DIGITS))
         tick = Tick(self, self._tick_index)
         self._tick_index += 1
         probes = IDLE_PROBES[0]
@@ -1355,17 +1358,13 @@ class HouseEnv:
                 probe = SYSTEM_IDLE.get(name) if probes else None
                 period = SYSTEM_PERIODS.get(name)
                 if period:
-                    acc = float(w.s.get("_sched", {}).get(name, 0.0)) + dt
-                    if acc + 1e-9 >= period:
-                        if probe is None or not _idle(probe, name, w, tick):
-                            if track:
-                                w._writer = _WRITERS.get((tags.get(name, "physical"), name)) or system_writer(name)
-                                w._wcause = None
-                            fn(w, acc, tick)
-                        acc = 0.0
-                    if track:
-                        w._writer, w._wcause = W_KERNEL, None
-                    w.sec("_sched")[name] = round(acc, 6)
+                    # on the clock's own grid: the time up to its last multiple of the period
+                    due = (w.s["time_s"] + CLOCK_EPS) // period - (began + CLOCK_EPS) // period
+                    if due and (probe is None or not _idle(probe, name, w, tick)):
+                        if track:
+                            w._writer = _WRITERS.get((tags.get(name, "physical"), name)) or system_writer(name)
+                            w._wcause = None
+                        fn(w, due * period, tick)
                     continue
                 if probe is not None and _idle(probe, name, w, tick):
                     continue

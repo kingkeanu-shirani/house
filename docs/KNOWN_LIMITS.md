@@ -308,6 +308,9 @@ Not modeled:
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
   or radiation geometry. Burns use an interpolated time-temperature table.
+* The slow systems (temperatures, the energy meter, drying, spoilage, plants) run at fixed times, every 1 to 10 minutes,
+  and take the house of that moment for the whole period: a lamp switched on 10 s before such a time warms, and is
+  booked, for 120 s, and one switched off then for none.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.

@@ -189,8 +189,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `w.touch_log_complete()` says whether `touched_since(0)` is still the step's whole touch log (nothing trimmed
   since `begin()` / `rollback()`; `rollback_to` truncates the log without moving absolute cursors; `phys_scratch` is
   a new object after each of them; every entity write but `set_quiet` / `mut_quiet` is a touch).
-* **Periodic systems** — `@system(name, order, max_dt, period=300)` runs once per `period` simulated seconds with
-  `dt` = the accumulated time (the system must be correct for that large a dt: closed-form decay, internal
+* **Periodic systems** — `@system(name, order, max_dt, period=300)` runs when the clock reaches a multiple of
+  `period` (a multiple of 60 s) with `dt` = the time since the one before; substeps end at every full minute, so how a
+  wait is cut into steps changes nothing (the system must be correct for that large a dt: closed-form decay, internal
   sub-stepping where thresholds matter). Use it for slow processes (plants, drying, spoilage, compost, weather,
   inventory aging, wear). Keep fast, event-sensitive systems (fire, appliance cycles, pouring, agents walking)
   per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation.

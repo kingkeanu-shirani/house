@@ -130,7 +130,7 @@ def refused(env, *args, **kw):
 
 def wait(env, seconds):
     while seconds > 0:
-        chunk = min(3600, int(seconds))
+        chunk = min(3600, max(1, int(seconds)))
         env.step("wait", seconds=chunk)
         seconds -= chunk
 
