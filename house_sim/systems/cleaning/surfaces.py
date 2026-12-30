@@ -1385,7 +1385,7 @@ def disinfect(ctx):
     ctx.data["seconds"] = disinfect_seconds(len(faces))
     if S.realistic(ctx):
         # the contact time is on the label: known only from a label the robot has read
-        contact = "; contact time {} s".format(pinfo["kill_s"]) if trec.get("label_text") and S.knows(ctx, tool, "read") else ""
+        contact = "; contact time {} s".format(pinfo["kill_s"]) if S.label_known(ctx, tool) else ""
         return "Applied {} to {} ({}){}".format(S.product_text(ctx, product, tool), target, ", ".join(faces), contact)
     return "Applied {} to {} ({}); contact time {} s".format(product.replace("_", " "), target, ", ".join(faces), pinfo["kill_s"])
 

@@ -1042,6 +1042,34 @@ class OwnWritingTests(unittest.TestCase):
         self.act(env, "inspect", "cup_1")
         self.assertNotEqual(self.seen(env, "cup_1").get("liquid", "hidden"), "bleach")
 
+    def test_own_words_on_a_spray_do_not_name_what_it_sprays(self):
+        for own, said in (({"label_text": None}, "what is in"), ({}, "disinfectant to")):      # blank, then as printed
+            for act in ("apply_cleaner", "disinfect"):
+                with self.subTest(act, own=own):
+                    env = self.env(spray_1=dict({"type": "disinfectant_spray"}, **own))
+                    if own:
+                        self.write(env, "label", "spray_1")
+                    self.act(env, "read", "spray_1")
+                    self.act(env, "place", "maker_1", destination=env.realism.handles.handle("counter_1"))
+                    self.act(env, "pick_up", "spray_1")
+                    message = self.act(env, act, "counter_1", tool=env.realism.handles.handle("spray_1"))
+                    self.assertIn(said, message)
+                    self.assertEqual("contact time" in message, act == "disinfect" and not own)
+
+    def test_own_words_on_a_jar_do_not_name_its_layers(self):
+        for text, named in ((None, False), ("", False), ("FLOUR", True)):
+            with self.subTest(text):
+                jar = dict(object_record("jar", "counter_1", portable=True, size_m=[0.1, 0.1, 0.2]), material="glass",
+                           looks_like="white_powder_jar", bulk_store=True, capacity_l=2.0, label_text=text,
+                           layers=[{"product": "bread_flour", "l": 1.0}])
+                jar.pop("pos", None)
+                env = self.env(jar_1=jar)
+                if not named:
+                    self.write(env, "label", "jar_1")
+                self.act(env, "read", "jar_1")
+                layers = json.loads(self.act(env, "inspect", "jar_1", where="closely"))["layers"]
+                self.assertEqual("product" in layers[0], named)
+
 
 class ClosedThingsTests(unittest.TestCase):
     """What is behind a closed cover, lid or zip shows only once that is open: full and empty look alike."""
