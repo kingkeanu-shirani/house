@@ -830,8 +830,8 @@ class ToldTests(unittest.TestCase):
             self.assertEqual(sorted(env.evaluate()["milestones"]), [] if way == "dark" else ["open"], way)
 
     def test_a_switch_beside_the_doorway_of_a_dark_hall_is_no_dark_shape(self):
-        """What is too small for a shape and listed all the same (a switch within reach beside the doorway) is shown to a
-        milestone as to the robot."""
+        """What is too small for a shape and listed all the same (a switch within reach beside the doorway) is shown to
+        a milestone as to the robot."""
         house = config()
         cid, door = next((c, v) for c, v in HouseEnv(copy.deepcopy(house), seed=5).world.s["connections"].items()
                          if sorted(v["rooms"]) == ["hall", "lab"])

@@ -484,8 +484,9 @@ class AcuityAndFaceTests(unittest.TestCase):
         """Inspected and read without learning what it is, put elsewhere by somebody, seen again from across the room:
         nothing of the look before that a look-alike keeps to itself (a date, the colour of its own kind)."""
         for kind, field, dim in (("expired_medication", "expiration", 1.0), ("glass_cleaner", "color", 0.15)):
-            env = env_of({"bottle": {"type": kind, "label_text": None, "location": "lab", "pos": [1, 1], "mounted": True,
-                                     "mount_height_m": 1.4, "size_m": [0.3, 0.05, 0.3]}}, pos=(2, 1), facing=180.0)
+            env = env_of({"bottle": {"type": kind, "label_text": None, "location": "lab", "pos": [1, 1],
+                                     "mounted": True, "mount_height_m": 1.4, "size_m": [0.3, 0.05, 0.3]}},
+                         pos=(2, 1), facing=180.0)
             env.observe()
             for action in ("inspect", "read"):
                 result = env.step(action, handle(env, "bottle"))

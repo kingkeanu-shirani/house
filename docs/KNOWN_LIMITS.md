@@ -482,8 +482,8 @@ read only its own record.
   observation and in the robot's memory even when a close look recognized the face.
 * Soil that was under something when the robot inspected the surface shows kind by kind, as if it had been inspected, once
   the thing is taken away, also from a distance.
-* The robot remembers a value that has changed since it looked, but not a field that has gone from the thing's record since:
-  that one is left out, which tells that something about the thing changed.
+* The robot remembers a value that has changed since it looked, but not a field that has gone from the thing's record
+  since: that one is left out, which tells that something about the thing changed.
 * Open perception items: an unresolved look-alike puddle shows its
   liquid's hazard kind in `grid.hazards` ("slip" vs "wet"; the fix needs the domains' path_blocked and
   visible_floor_hazard hooks to follow); core place's "Protected or valuable item must not be discarded" refusal is
