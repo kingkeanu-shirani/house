@@ -1488,6 +1488,15 @@ class PlayTests(unittest.TestCase):
         self.assertIn("over the fence", r["message"])
         self.assertTrue(ent(env, "ball")["lost"])
 
+    def test_no_throw_goes_farther_than_a_throw_reaches(self):
+        env = self._env()
+        for cell in ([100000, 5], [3, -10 ** 9]):
+            r = step(env, "play_fetch", "ball", cell=cell, pet="dog_1")
+            self.assertEqual((r["ok"], r["category"]), (False, "argument"))
+            self.assertEqual(ent(env, "ball")["location"], "robot")
+        self.assertLess(env.world.s["time_s"], 60.0)
+        ok(self, step(env, "play_fetch", "ball", cell=[60, 5], pet="dog_1"))        # 28 m: a long throw
+
     def test_snatching_from_guarding_dog_bites(self):
         h = House()
         h.pet("dog_1", "dog", room="living", pos=[6, 4], _guard_intensity=0.9)
