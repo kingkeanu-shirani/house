@@ -717,6 +717,57 @@ class Confinement(unittest.TestCase):
             self.assertEqual(ent(env, "box")["clumps"], 1 if used else 0, where)
             self.assertEqual(pet(env, "cat_1")["accidents"], 0 if used else 1, where)
 
+    def _crated(self, **crate):
+        h = House()
+        h.add("crate", "pet_crate", "living", pos=[8, 5], occupant="dog_1", **crate)
+        h.pet("dog_1", "dog", room="living", pos=[8, 5], crated=True, crate="crate")
+        h.add("collar", "dog_collar", "dog_1", relation="worn")
+        h.add("bed", "pet_bed", "living", pos=[2, 8])
+        h.add("leash", "leash", "living")
+        env = h.env("living", [7, 5], hold={"right": "leash"})
+        ok(self, step(env, "approach", "crate"))
+        return env
+
+    OUT = (("calm_pet", {"method": "recall"}), ("calm_pet", {"method": "den", "destination": "bed"}),
+           ("attach_leash", {"leash": "leash"}))
+
+    def test_a_dog_in_a_latched_crate_is_not_called_led_or_leashed_out_of_it(self):
+        for action, args in self.OUT:
+            env = self._crated(open=False, latched=True)
+            at = pet(env, "dog_1")["pos"]
+            self.assertFalse(step(env, action, "dog_1", **args)["ok"], (action, args))
+            now = pet(env, "dog_1")
+            self.assertEqual((now["pos"], now["crated"], now["leashed"]), (at, True, False), (action, args))
+            self.assertEqual(ent(env, "crate")["occupant"], "dog_1")
+
+    def test_a_dog_in_an_open_crate_comes_out_of_it_when_called_led_or_leashed(self):
+        for action, args in self.OUT:
+            env = self._crated(open=True)
+            ok(self, step(env, action, "dog_1", **args))
+            now = pet(env, "dog_1")
+            self.assertEqual((now["crated"], now.get("crate"), ent(env, "crate")["occupant"]), (False, None, None), action)
+        env = self._crated(open=True)
+        ok(self, step(env, "calm_pet", "dog_1", "crate", method="den"))
+        self.assertTrue(pet(env, "dog_1")["crated"])
+
+    def test_a_dog_is_not_bathed_through_a_shut_crate(self):
+        for shut in (True, False):
+            h = House()
+            h.add("crate", "pet_crate", "kitchen", pos=[6, 2], open=not shut, latched=shut, occupant="dog_1")
+            h.pet("dog_1", "dog", room="kitchen", pos=[6, 2], crated=True, crate="crate")
+            env = h.env("kitchen", [6, 1])
+            self.assertEqual(step(env, "bathe_pet", "dog_1")["ok"], not shut)
+            self.assertEqual(pet(env, "dog_1")["crated"], shut)
+
+    def test_a_caged_hamster_is_not_called_out_of_its_cage(self):
+        for opened in (False, True):
+            env = self._caged("hamster", "small_animal_cage")
+            if opened:
+                ok(self, step(env, "open", "cage"))
+            at = pet(env, "p")["pos"]
+            self.assertFalse(step(env, "calm_pet", "p", method="recall")["ok"])
+            self.assertEqual((pet(env, "p")["pos"], pet(env, "p")["enclosure"]), (at, "cage"))
+
     def test_the_den_is_left_behind_when_the_dog_goes_elsewhere(self):
         h = House()
         h.pet("dog_1", "dog", room="living", pos=[5, 5])

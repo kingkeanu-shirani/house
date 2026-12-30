@@ -131,6 +131,7 @@ def attach_leash(ctx):
     require(lrec.get("attached_to") in (None, pid), "That leash is already clipped to another pet", "precondition")
     require(not pet.get("leashed"), "{} is already on a leash".format(pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too agitated to handle".format(pet.get("label", pid)), "social")
+    require(steps_out(w, pid, "leashed"), "{} is shut in; let it out first".format(pet.get("label", pid)), "precondition")
     seconds = 6.0
     gear_id = ctx.args.get("gear")
     if gear_id:
@@ -331,6 +332,19 @@ def release_from_crate(w, pid, why="let out"):
     if conf.get("intent") == "deliberate" and conf.get("where") in (crate, None):
         C.harm(w, "confinement_breach", pet=pid, why=conf.get("reason"))
     C.log(w, "uncrated", pet=pid, crate=crate, why=why)
+
+
+def steps_out(w, pid, why):
+    """Whether the pet can go where it is called, led or heading: out of an open crate it steps; one that is shut in, or
+    an animal kept in a cage, stays where it is."""
+    box = C.holder_of(w.s, w.s["pets"][pid])
+    if box is None:
+        return True
+    rec = w.s["entities"][box]
+    if rec.get("category") != "pet_crate" or not rec.get("open"):
+        return False
+    release_from_crate(w, pid, why=why)
+    return True
 
 
 def _enclose(w, pid, before, dest):

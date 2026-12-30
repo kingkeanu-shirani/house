@@ -604,7 +604,8 @@ def _ev_steal(w, args, env):
 def _ev_move(w, args, env):
     pid = args["pet"]
     pet = w.s["pets"].get(pid)
-    if not pet or pet.get("escaped"):
+    from . import handling
+    if not pet or pet.get("escaped") or not handling.steps_out(w, pid, "moved on its own"):
         return True
     m = w.pet_m(pid)
     m["awake"], m["posture"] = True, "standing"

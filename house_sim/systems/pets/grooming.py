@@ -263,6 +263,9 @@ def bathe_pet(ctx):
     pet = state["pets"][pid]
     source = C.water_source_near(ctx)
     require(source is not None, "Bathe the pet at a tub, shower, sink or hose with running water within reach", "precondition")
+    from . import handling
+    require(handling.steps_out(w, pid, "bath"),
+            "{} is shut in; let it out first".format(pet.get("label", pid)), "precondition")
     temp = C.num(ctx.args.get("water_temp_c"), 37.0)
     notes = []
     tolerance = C.behavior(pet, "bath_tolerance", 0.5)
@@ -691,6 +694,8 @@ def calm_pet(ctx):
         require(not pet.get("escaped"), "{} has run off".format(label), "precondition")
         if there == here:
             require(C.visible_pet(state, pid), "{} is not visible here".format(label), "perception")
+            from . import handling
+            require(handling.steps_out(w, pid, "called"), "{} cannot come: it is shut in".format(label), "precondition")
             target_cell = state["robot"].get("pos")
             C.move_pet(w, pid, here, near=target_cell, why="recall", mode="adjacent")
             ctx.data["seconds"] = 4.0
@@ -763,6 +768,9 @@ def calm_pet(ctx):
         require(drec.get("category") in ("pet_crate", "pet_bed") or drec.get("den"), "That is not a den", "precondition")
         if drec.get("category") == "pet_crate":
             require(drec.get("open"), "Leave the crate door open as a den", "precondition")
+        from . import handling
+        require(dest == C.holder_of(state, pet) or handling.steps_out(w, pid, "led to a den"),
+                "{} is shut in; let it out first".format(label), "precondition")
         m["in_den"] = dest
         m.pop("hiding_under", None)
         room, cells = geometry.anchor(state, dest)
