@@ -21,8 +21,8 @@ PRODUCTS = {
 PACKS = frozenset(("pack", "pk", "package", "packet", "multipack", "case", "carton"))
 # what a name says of the size, the container or the number, not of the product
 SIZES = PACKS | frozenset(("bottle", "box", "jug", "roll", "refill", "spare", "count", "ct", "gal", "gallon", "l", "litre",
-                           "liter", "ml", "fl", "fluid", "oz", "quart", "qt", "pint", "pt", "g", "gram", "kg", "lb", "pound",
-                           "x", "dozen", "piece", "pc", "ply", "pouch", "large", "small", "big", "mega", "jumbo", "double",
+                           "liter", "ml", "fl", "fluid", "oz", "quart", "qt", "pint", "pt", "g", "gram", "kg", "lb",
+                           "pound", "x", "dozen", "piece", "pc", "ply", "pouch", "large", "small", "big", "mega", "jumbo", "double",
                            "family", "value", "bulk", "size", "new", "more", "extra", "unit", "supply"))
 # what a list entry says of the need, not of the product ("out of ...", "running low on ...")
 NEEDED = frozenset(("out", "low", "running", "short", "almost", "need", "buy", "get", "restock", "reorder"))

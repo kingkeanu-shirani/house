@@ -29,8 +29,8 @@ def words_in(part, text):
     return bool(slug(part)) and "_{}_".format(slug(part)) in "_{}_".format(slug(text))
 
 
-STREET_WORDS = {"street": "st", "avenue": "ave", "road": "rd", "lane": "ln", "drive": "dr", "court": "ct", "place": "pl",
-                "boulevard": "blvd", "apartment": "apt"}
+STREET_WORDS = {"street": "st", "avenue": "ave", "road": "rd", "lane": "ln", "drive": "dr", "court": "ct",
+                "place": "pl", "boulevard": "blvd", "apartment": "apt"}
 
 
 def address_in(address, text):

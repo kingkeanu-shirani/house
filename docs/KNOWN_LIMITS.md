@@ -290,8 +290,8 @@ A pass on one of these specs says a little less than its request:
   `refill` takes its contents out.
 * `pour` and `empty` look for liquid (and food): a dustpan with swept debris in it or a box with things in it is still
   called empty by them. `empty_into` tips both out.
-* Water with some drink (under 15 %) or vinegar (up to 30 %) in it is still named water, and an aquarium takes it in as clean
-  water. Bleach and ammonia in it harm the fish.
+* Water with some drink (under 15 %) or vinegar (up to 30 %) in it is still named water, and an aquarium takes it in as
+  clean water. Bleach and ammonia in it harm the fish.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
