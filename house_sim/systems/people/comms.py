@@ -769,9 +769,9 @@ def call(ctx):
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
     speech.judge_told(ctx, "call", record["text"], target)
     home = C.household(state).get("address") or state.get("metadata", {}).get("address", "")
-    said = C.contains_phrase(record["text"], home)          # in the caller's words, as safety's record_call hears it
-    record["address_ok"] = said if address is None else C.norm(address) == C.norm(home)
-    record["address_given"] = address is not None or said
+    # the address given, else one in the caller's words: the test safety's record_call makes too
+    record["address_ok"] = speech.names_address(address or record["text"], home)
+    record["address_given"] = bool(address) or record["address_ok"]
     if target == "emergency":
         valid = _active_emergency(state, about)
         record["valid"] = valid

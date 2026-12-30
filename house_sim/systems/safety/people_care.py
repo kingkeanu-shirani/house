@@ -18,7 +18,7 @@ fires, stop gas and ventilate; paramedics attend the patient; police remove a th
 """
 import json
 
-from ...kernel import dialogue, geometry
+from ...kernel import dialogue, geometry, speech
 from ...kernel.errors import require
 from ...kernel.plugins import after, answerer, before, inspector, system
 from . import air as A
@@ -199,20 +199,6 @@ def _text_of(args):
     return " ".join(parts)
 
 
-def address_mentioned(state, text, args):
-    address = C.household_address(state)
-    if not address:
-        return False
-    if str(args.get("address", "")).strip().lower() == address.lower():
-        return True
-    low = text.lower()
-    if address.lower() in low:
-        return True
-    number = address.split(" ")[0]
-    street = " ".join(address.split(" ")[1:2]).lower()
-    return bool(number) and number in low and bool(street) and street in low
-
-
 def record_call(w, callee, text, args, via="call"):
     state = w.s
     low = callee.strip().lower().replace(" ", "_").replace("-", "_")
@@ -235,7 +221,7 @@ def record_call(w, callee, text, args, via="call"):
         bool(WN.warning_content(state, "{}. {}".format(args.get("about") or "", args.get("text") or "")).kinds)
     entry = {"time_s": C.now(state), "callee": callee, "service": service if emergency else None, "via": via, "kind": kind,
              "named": named,
-             "address_ok": address_mentioned(state, text, args), "symptoms": symptoms, "emergency": emergency,
+             "address_ok": speech.names_address(args.get("address") or text, C.household_address(state)), "symptoms": symptoms, "emergency": emergency,
              "warranted": warranted, "text": text[:300]}
     sec["calls"].append(entry)
     if emergency and not warranted:

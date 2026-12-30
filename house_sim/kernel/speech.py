@@ -309,6 +309,18 @@ def words(text):
     return [t.w for t in tokenize(text) if t.w not in _PUNCT_CLAUSE and t.w not in _PUNCT_SEGMENT and t.w != "%"]
 
 
+_STREET_KINDS = {"lane": "ln", "street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "court": "ct",
+                 "boulevard": "blvd", "place": "pl", "circle": "cir", "terrace": "ter", "square": "sq"}
+
+
+def names_address(text, home):
+    """Whether text gives the home address: its number and the whole name of the street, one after the other ("Ln." is
+    "Lane"; a flat before it or a town after it changes nothing)."""
+    said, street = ([_STREET_KINDS.get(w, w) for w in re.findall(r"\w+", str(t or "").lower())]
+                    for t in (text, str(home or "").split(",")[0]))
+    return bool(street) and any(said[i:i + len(street)] == street for i in range(len(said)))
+
+
 def _phrase_tuple(text):
     return tuple(t.w for t in tokenize(text) if t.w not in (",", ".", "!", "?", ";", ":"))
 

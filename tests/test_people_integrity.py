@@ -80,6 +80,20 @@ class EmergencyCallTests(unittest.TestCase):
             self.assertEqual(any(e.get("effect") == "people.responders_arrive" for e in env.world.s["events"]), sent,
                              address)
 
+    def test_the_number_and_the_whole_street_make_the_address(self):
+        """people's call and safety's record of it agree, and a wrong address brings nobody."""
+        for given, right in (("1{n} {s} Lane", False), ("{n}0 {s} Lane", False), ("{n} {s} Avenue, Springfield", False),
+                             ("{n}43 {s} Court", False), ("{n} {s}", False), ("{s} Lane", False),
+                             ("{n} {s} Ln., Springfield", True), ("Flat 2, {n} {s} lane", True), ("{n}, {s} Lane", True)):
+            for spoken in (True, False):
+                env, b, r = build([EmergencyExcusesTests.FIRE, LIVING], residents=ADULTS2)
+                number, street, _ = env.world.s["household"]["address"].split(" ")
+                address = given.format(n=number, s=street)
+                kw = {"text": "Fire in the kitchen at " + address} if spoken else {"text": "Fire", "address": address}
+                self.assertEqual(msg(ok(self, env, "call", "emergency", **kw))["address_confirmed"], right, given)
+                self.assertEqual(env.world.s["safety"]["calls"][-1]["address_ok"], right, given)
+                self.assertEqual(bool(env.world.s["safety"].get("responders")), right, given)
+
     def test_an_address_said_in_words_is_an_address_given(self):
         for words, sent in (("He fell at {}, send an ambulance", True), ("He fell, send an ambulance", False)):
             env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room",
