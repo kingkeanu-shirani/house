@@ -610,7 +610,7 @@ def _gutter(p, config, registry, rid, edge, height, label):
     gid = p.mount(rid, "gutter", cell=list(cells[0]), height=round(height, 2), label=label, cells=cells, length_m=length,
                   debris_kg=round(p.rng.uniform(0.2, 3.5), 2), size_m=[length, 0.13, 0.1], rot=_edge_rot(edge))
     clog, leaves = round(p.rng.uniform(0.0, 0.3), 2), round(p.rng.uniform(0.0, 0.4), 2)
-    cell = downspout_cell(p.state(), rid, cells)
+    cell = downspout_cell(p.state(), rid, cells, p._connectivity(rid, "all"))
     if cell is not None:
         # the downspout comes down the wall to a floor-level outlet: a floor-standing mount (kernel floor_standing)
         p.mount(rid, "downspout", cell=cell, label=label.replace("gutter", "downspout"), gutter=gid, clog=clog, outlet_leaves_kg=leaves,
@@ -618,10 +618,11 @@ def _gutter(p, config, registry, rid, edge, height, label):
     return gid
 
 
-def downspout_cell(state, rid, cells):
+def downspout_cell(state, rid, cells, keeps_access):
     """Where a downspout comes down along its gutter: an end cell if possible, otherwise the gutter cell nearest
     to the far end, outside door clearance (it is a tall floor-standing pipe), not on anything floor-standing, with
-    reachable ground beside it (its outlet is cleared and flow-tested from the ground). None if none."""
+    reachable ground beside it (its outlet is cleared and flow-tested from the ground), and not across the only way to a
+    doorway or to anything else (keeps_access: Placer._connectivity). None if none."""
     if not cells:
         return None
     room = state["rooms"][rid]
@@ -636,7 +637,7 @@ def downspout_cell(state, rid, cells):
     for c in order:
         if c in taken or not geometry.in_grid(room, c):
             continue
-        if (geometry.near_cells([c], room) - {c}) & reach:
+        if (geometry.near_cells([c], room) - {c}) & reach and keeps_access(c, 1, 1):
             return [c[0], c[1]]
     return None
 

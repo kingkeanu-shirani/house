@@ -8,7 +8,8 @@ import random
 import types
 import unittest
 
-from house_sim.generator import REGIONS, generate_house, layout, profile
+from house_sim.generator import REGIONS, _generate, generate_house, layout, profile
+from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
 
@@ -196,6 +197,27 @@ class NobodySleepsThroughWork(unittest.TestCase):
             person = generate_house(1, gen=2, pets="none", start=start)["people"]["resident_2"]
             self.assertEqual(person["profile"]["weekly_pattern"], "shift")
             self.assertEqual((person["awake"], "in_bed" in person), (awake, not awake), start)
+
+
+class DownspoutsLeaveTheWayFree(unittest.TestCase):
+    """A downspout stood on the last free cell of the way along the house wall to the driveway."""
+
+    def test_the_front_yard_leads_to_the_driveway_and_every_gutter_has_its_pipe(self):
+        for seed in (6014, 6377, 6416):
+            for gen in (1, 2):
+                report = []
+                house = _generate(seed, gen=gen, dwelling="house", residents="none", pets="none", report=report)
+                with self.subTest(seed=seed, gen=gen):
+                    self.assertEqual([line for line in report if line.startswith("split front_yard")], [])
+                    kinds = [r["type"] for r in house["entities"].values()]
+                    self.assertEqual(kinds.count("downspout"), kinds.count("gutter"))
+                    way = next(c for c in house["connections"].values() if sorted(c["rooms"]) == ["driveway_1", "front_yard_1"])
+                    others = [c for c in house["connections"].values() if "front_yard_1" in c["rooms"] and c is not way]
+                    env = HouseEnv(house, trace=False)
+                    for other in others:
+                        env.world.robot_m().update(room="front_yard_1", pos=list(other["cells"]["front_yard_1"]), docked=False)
+                        result = env.step("move", "driveway_1")
+                        self.assertTrue(result["ok"], (other["rooms"], result["message"]))
 
 
 if __name__ == "__main__":
