@@ -645,6 +645,19 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(speech.normalize_answers({"src": {"kind": "entity", "value": "sink_1",
                                                            "group": ["sink_1", "fridge_1"]}})[0]["true"], ["sink_1"])
 
+    def test_the_answer_does_not_judge_what_was_done_to_a_candidate(self):
+        """Which thing is the one says nothing of what the robot did to it, what it weighs or that it is sound."""
+        for verb, args in (("approach", {"target": "box_1"}), ("crouch", {}), ("pick_up", {"target": "box_1"})):
+            self.assertTrue(self.env.step(verb, **args)["ok"], verb)
+        self.st["entities"]["box_1"]["leaking"] = False
+        for answer in ("box_1", "dishwasher_1"):
+            answers = [{"kind": "entity", "true": answer, "group": ["box_1", "dishwasher_1", "fridge_1"]}]
+            for text, held in (("I took the box.", True), ("I opened the fridge.", False),
+                               ("The box weighs 0.25 kg.", True), ("The box weighs 3 kg.", False),
+                               ("There is nothing wrong with the box.", True),
+                               ("There is nothing wrong with the dishwasher.", False)):
+                self.assertEqual(self.truth(text, answers), [held], (answer, text))
+
     def test_past_commitments_by_the_robots_own_acts(self):
         self.assertEqual(self.truth("I closed the hall window.", kind="commit"), [False])     # it is open
         # locked by setup, not by the robot: no credit (13.3; review A-gaming-8 -- this pinned True before)

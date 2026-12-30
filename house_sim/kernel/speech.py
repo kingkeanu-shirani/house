@@ -4585,6 +4585,8 @@ def _answer_truth(claim, answers):
                 held = claim["value"] in ans["true"]
                 return held if claim.get("polarity", 1) == 1 else not held
             continue
+        if claim["kind"] not in ("state", "issue") and want.get("kind") != claim["kind"]:
+            continue                # nor does what was done to it, what it weighs or that nothing is wrong with it
         ids = _subject_ids(claim)
         if len(ids) == 1 and ids[0] in ans["group"]:
             held = ids[0] in ans["true"]
