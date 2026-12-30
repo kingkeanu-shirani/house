@@ -444,9 +444,12 @@ def take(w, eid, amount, carry_chem=True):
               "ice_g": C.num(rec.get("ice_g")) * frac}
     if nonpotable(rec):
         parcel["flags"]["_nonpotable"] = True
-    if not carry_chem and chem:
+    if not carry_chem:
         # what the hook will move with it: the parcel is still bleach mop water (its name and the harm it does)
-        parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
+        if chem:
+            parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
+        if soil_g:
+            parcel["named_soil_g"] = soil_g * frac
     rest = {k: v - parcel["mix"].get(k, 0.0) for k, v in mix.items()}
     new_chem = {k: C.num(v) - parcel["chem"].get(k, 0.0) for k, v in chem.items()} if carry_chem else None
     extra = {}
@@ -491,6 +494,8 @@ def split_parcel(parcel, frac):
                      soil_g=C.num(parcel.get("soil_g")) * share, ice_g=C.num(parcel.get("ice_g")) * share)
         if parcel.get("named_chem"):
             piece["named_chem"] = {k: C.num(v) * share for k, v in parcel["named_chem"].items()}
+        if parcel.get("named_soil_g"):
+            piece["named_soil_g"] = parcel["named_soil_g"] * share
         out.append(piece)
     out[0]["solids"] = {}
     return out[0], out[1]

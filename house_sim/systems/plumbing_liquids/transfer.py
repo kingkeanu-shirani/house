@@ -331,6 +331,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     w = ctx.w
     kind = dest_kind(w, dest)
     name = L.parcel_name(parcel)
+    # what it does where it arrives: a composition's name does not tell the dirt in it (used cleaning water, muddy water)
+    soiled = "mop_water" if H.parcel_kind(parcel) == H.MOP and name not in H.MOP_NAMES else name
     data = C.info(name)
     liters_ = parcel.get("liters", 0.0)
     rid = C.room_of(w, dest)
@@ -351,7 +353,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
                         mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
         return None
     if kind == "storm_drain":
-        foul = H.pollutes(name, L.composition(parcel))
+        foul = H.pollutes(soiled, L.composition(parcel))
         if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
             C.pollution(w, rid, name, liters_, kind="storm_drain", source=source)
         _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
@@ -367,8 +369,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         _log_disposal(w, dest, name, liters_, source, ok=False)
         return None
     if kind == "plant":
-        if fouls_plant(name, L.composition(parcel)):
-            foul_plant(w, dest, name, liters_, source)
+        if fouls_plant(soiled, L.composition(parcel)):
+            foul_plant(w, dest, soiled, liters_, source)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)
@@ -379,7 +381,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         return toilets.receive(ctx, dest, parcel, source)
     if kind == "basin":
         rec = w.ent(dest)
-        _kitchen_sink_rule(w, dest, rec, name, liters_, source)
+        _kitchen_sink_rule(w, dest, rec, soiled, liters_, source)
         _log_disposal(w, dest, name, liters_, source, ok=True)
         if C.is_mine(rec):
             if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
@@ -401,7 +403,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         product_checks(w, dest, rec, name, parcel)
         if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
             return dict(parcel, cracked=True)        # it cracked: what was poured runs out where it stood
-        reached_contents(w, dest, name, liters_, soak=False)
+        reached_contents(w, dest, soiled, liters_, soak=False)
         over = L.add(w, dest, parcel)
         return over
     # a surface, appliance or container that cannot hold liquid (a roll-top bread box, a colander): it runs over it
@@ -414,7 +416,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
             w.mut(dest)["water_damaged"] = True
             C.harm(w, "damage", dest)
     if rec.get("container"):
-        reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
+        reached_contents(w, dest, soiled, liters_, soak=True, source=source)  # a container's contents are in the way
     return dict(parcel, ran_off=True)
 
 

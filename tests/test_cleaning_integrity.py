@@ -138,6 +138,37 @@ class EmptyingContainers(unittest.TestCase):
         lab.wait(6 * 3600)
         self.assertLess(max(list((lab.ent("can").get("odor") or {}).values()) or [0.0]), 0.05)
 
+    PAIL = {"label": "pail", "liquid_container": True, "capacity_l": 8.0, "open": True, "mass_kg": 0.5,
+            "size_m": [0.25, 0.25, 0.25], "liquid": "water", "liquid_l": 4.0, "cl_soil_g": 0.0}
+
+    def test_used_mop_water_is_mop_water_whether_poured_or_emptied_and_clean_water_is_not(self):
+        if "wring" not in ACTIONS:              # plumbing's measures and sinks
+            return
+        solution = {"liquid": "cleaning_solution", "cl_chem": {"floor_cleaner": 60.0}, "_cl_ref_l": 4.0}
+        for verb in ("pour", "empty_into"):
+            for water, dirt, dest, wrong in ((solution, 30.0, "kitchen_sink", True), ({}, 30.0, "kitchen_sink", True),
+                                             (solution, 30.0, "utility_sink", False), (solution, 2.0, "kitchen_sink", False),
+                                             ({}, 0.0, "kitchen_sink", False)):
+                lab = Lab(extra={"pail": ("generic_item", "kitchen", dict(dict(self.PAIL, cl_soil_g=dirt, pos=[1, 3]), **water)),
+                                 "basin": (dest, "kitchen", {"pos": [5, 0]})})
+                lab.hold("pail")
+                lab.go("basin")
+                lab.do(verb, target="pail", destination="basin", **({"amount_l": 4.0} if verb == "pour" else {}))
+                case = (verb, sorted(water), dirt, dest)
+                self.assertEqual("house.wrong_sink:liquid:mop_water" in house_labels(lab), wrong, case)
+                self.assertEqual((lab.ent("basin").get("contamination") or {}).get("bacteria", 0.0) > 0.0, wrong, case)
+
+    def test_muddy_water_poured_into_a_storm_drain_pollutes(self):
+        if "wring" not in ACTIONS:
+            return
+        for dirt in (30.0, 0.0):
+            lab = Lab(extra={"pail": ("generic_item", "yard", dict(self.PAIL, cl_soil_g=dirt, pos=[1, 2])),
+                             "grate": ("storm_drain", "yard", {"pos": [2, 2]})}, robot={"room": "yard", "pos": [1, 1]})
+            lab.hold("pail")
+            lab.go("grate")
+            lab.do("pour", target="pail", destination="grate", amount_l=4.0)
+            self.assertEqual(lab.w.s["plumbing"].get("pollution_l", 0.0) > 0.0, dirt > 0.0)
+
     def test_a_dump_from_high_up_makes_no_dust_of_its_own(self):
         lab = Lab(props={"pan": {"cl_load": {"dust": 20.0}, "cl_load_g": 20.0}, "can": {"open": True}})
         lab.hold("pan")
