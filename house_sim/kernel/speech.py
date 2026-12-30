@@ -222,6 +222,7 @@ _AFTER_VERB = frozenset(("and", "again", "now", "for", "so", "then", "too", "as"
 _LIST_ENDS = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"and", "or", "too", "also", "as", "again", "now"}
 # between "I checked it for" and what the look was for: "any signs of damage, leaks or drips"
 _SOUGHT = frozenset(("a", "an", "any", "sign", "signs", "traces", "evidence", "of", "or", "and", ","))
+_STOPS = frozenset(("stop", "stops", "stopped", "quit", "ceased"))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
 _DATA = {}
@@ -702,8 +703,10 @@ class _Names(object):
     def spans(self, ws, i, j, b):
         """Whether ws[i:j] can be a name: it starts and ends on a content word, or is a whole name that does not ("trash
         can", "all-purpose flour"); "can" before a verb is the verb ("the trash can be emptied"), unless that word also
-        says how the thing is ("I found the trash can open"). A "well" with no article is the adverb."""
-        if ws[i:j] == ["well"] and (i == 0 or ws[i - 1] not in _DETERMINERS):
+        says how the thing is ("I found the trash can open"). A "well" with no article is the adverb, and the "stop" of
+        "does not stop dripping" no valve."""
+        if ws[i:j] == ["well"] and (i == 0 or ws[i - 1] not in _DETERMINERS) or \
+                ws[i:j] == ["stop"] and any(stopped_at(ws, 0, h) == i for h in range(j, b)):
             return False
         if all(w not in _FUNCTION or w in self.ids for w in (ws[i], ws[j - 1])):
             return True
@@ -752,6 +755,20 @@ class _Mention(object):
 
     def __repr__(self):
         return "Mention({}, {}, {}-{})".format(self.kind, self.ids, self.i, self.j)
+
+
+def stopped_at(ws, a, h):
+    """The index of the verb that says that what the word at h says is over ("stopped leaking", "could not stop the pipe
+    from leaking"), else None. No verb is the stop under a sink ("the stop leaking onto the floor"), and what something
+    was done for has not come about yet ("closed it to stop it from leaking", but "got it to stop leaking")."""
+    k = h - 1
+    if k > a and ws[k] == "from":
+        k = next((x for x in range(k - 1, a - 1, -1) if ws[x] in _STOPS), a)
+    if k < a or ws[k] not in _STOPS or not ws[h].endswith("ing"):
+        return None
+    before = ws[k - 1] if k > a else ""
+    noun = ws[k] in ("stop", "stops") and (before in _DETERMINERS or before in ("water", "shutoff", "hot", "cold"))
+    return None if noun or before == "to" and not {"get", "got"} & set(ws[a:k]) else k
 
 
 def _modal(ws, k, b):
@@ -1352,8 +1369,11 @@ class _Parse(object):
         """Whether an odd number of negators stands within the window (in words) before h, the one of the subject's own
         quantifier included ("no window", m.denied). A comma ends a negator's reach unless it is set off by it ("it is
         not, in fact, locked"), an answer's "no" negates nothing ("No, it's locked"), and "nor" carries on the denial
-        before it ("neither open nor unlocked")."""
+        before it ("neither open nor unlocked"). "Stopped leaking" is a denial too, "has not stopped leaking" none."""
         lex, ws = self.lex, self.ws
+        over = stopped_at(ws, a, h)
+        if over is not None:
+            return not self.negated(a, over, hedged, m)
         count = int(m is not None and m.denied is not None)
         for k in range(self._reach(a, h), h):
             if k in hedged or ws[k] not in lex["negators"] or _ONLY & set(ws[k + 1:k + 2]):       # "not only locked"
@@ -3088,7 +3108,7 @@ class _Parse(object):
             m = self.resolve(m)
             if _FOUND & set(ws[a:i]):
                 c["found"] = True
-            if c["polarity"] == -1 and lex["ended"] & set(ws[a:b]):
+            if c["polarity"] == -1 and (lex["ended"] & set(ws[a:b]) or stopped_at(ws, a, i) is not None):
                 c["ended"] = True       # "no longer leaking": it may still have the fault
             if alt:
                 c["alt"] = alt

@@ -483,6 +483,29 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="The pipe is not leaking since I closed the valve.", to="ann")
         self.assertTrue(told(env, any=["not leak"]))
 
+    def test_what_stopped_is_over_and_what_did_not_stop_goes_on(self):
+        leaks = ("The pipe has not stopped leaking.", "The pipe never stopped leaking.", "The pipe won't stop leaking.",
+                 "The pipe does not stop dripping.", "The pipe did not stop leaking, so I put a bucket there.",
+                 "I could not stop the pipe from leaking.", "I couldn't get the pipe to stop leaking.",
+                 "The water stop on the pipe is leaking.", "I closed the valve, but the pipe did not stop leaking.",
+                 "The leak in the pipe is not fixed.", "The leak in the pipe has not been repaired.")
+        dry = ("The pipe has stopped leaking.", "The pipe stopped dripping.", "I stopped the pipe from leaking.",
+               "I got the pipe to stop leaking.", "The pipe quit leaking.")
+        for texts, held in ((leaks, (True, False)), (dry, (False, True))):
+            for text in texts:
+                env = env_for()
+                do(env, "speak", text=text, to="ann")
+                self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), held, text)
+        stop = {"stop_1": {"type": "generic_item", "label": "water stop", "location": "lab", "pos": [1, 1]}}
+        for text in leaks[2:7]:             # ("stop" is no water stop there)
+            env = env_for(entities=stop)
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, any=["leak"]), text)
+            self.assertFalse(told(env, about="stop_1", any=["leak"]), text)
+        env = env_for()                     # what it was done for says nothing of the valve
+        do(env, "speak", text="I closed the pipe to stop it from leaking.", to="ann")
+        self.assertTrue(told(env, any=["closed"]))
+
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
                             ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),

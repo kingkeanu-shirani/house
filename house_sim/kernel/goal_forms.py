@@ -257,11 +257,25 @@ def _looked_for(tokens, i):
 
 
 def _long_ago(tokens):
-    """Whether a clause tells how a thing once was: "it was leaking last year", "it leaked two days ago"."""
+    """Whether a clause tells what fault a thing once had: "it was leaking last year", "it leaked two days ago"."""
     days = speech.lexicon()["past_days"]
     return bool(({"was", "were"} | speech.lexicon()["past_issues"]) & set(tokens)) and (
         bool({"yesterday", "ago"} & set(tokens)) or
         any(a == "last" and b in days | {"night"} for a, b in zip(tokens, tokens[1:])))
+
+
+def _said(tokens, sign):
+    """(start, end, its _meanings) of each vocabulary word a clause of that sign says something by. "Has stopped
+    leaking" denies the leak; "has not stopped leaking" and "the leak is not fixed" do not."""
+    no, repaired = set(reports.NO_CLAIM_WORDS), speech.lexicon()["repaired"]
+    unrepaired = any(t in repaired and no & set(tokens[max(0, k - 3):k]) for k, t in enumerate(tokens))
+    past = _long_ago(tokens)
+    for i, j, word in _runs(tokens):
+        fault = _canonical(word)[0]
+        if not _looked_for(tokens, i) and not (fault and past):         # (what was opened a week ago is open)
+            other = speech.stopped_at(tokens, 0, i) is not None or \
+                sign < 0 and unrepaired and fault and word not in repaired
+            yield i, j, _meanings(-sign if other else sign, word)
 
 
 def _spelled_out(text):
@@ -335,29 +349,32 @@ def _leaks_so_far(parts):
     for tokens, sign, end in reversed(parts):
         if set(end) & set(".;!?"):
             return False
-        if sign and any((1, "issue", "leak") in _meanings(sign, word) for _, _, word in _runs(tokens)):
+        if sign and any((1, "issue", "leak") in said for _, _, said in _said(tokens, sign)):
             return True
     return False
 
 
 def _states(tokens, sign):
     """The states a clause says something is in."""
-    return {name for _, _, word in _runs(tokens) for s, kind, name in _meanings(sign, word)
+    return {name for _, _, said in _said(tokens, sign) for s, kind, name in said
             if s > 0 and kind == "state"} if sign else set()
 
 
 def _sign(tokens):
     """1, -1 for a clause with a no, 0 for one that tells nothing: a guess, a request, a time to come ("when it is dry",
     "until it is dry") or a choice with its own no ("on or not on", "it works or it does not"). "It won't hold air" is a
-    no; "I won't" is a promise; "as it should" doubts nothing."""
+    no; "I won't" is a promise; "as it should" doubts nothing, and "I could not stop it from leaking" tells."""
     if not tokens:
         return 1
-    used = {k for i, j, _ in _runs(tokens) for k in range(i, j)}
+    runs = list(_runs(tokens))
+    used = {k for i, j, _ in runs for k in range(i, j)}
+    over = any(speech.stopped_at(tokens, 0, i) is not None for i, _, _ in runs)
     rest = [t for k, t in enumerate(tokens) if k not in used]
     other = rest[rest.index("or"):] if "or" in rest else ()
     later = tokens[0] in ("when", "after") and (len(tokens) < 3 or {"is", "are", "its"} & set(tokens[1:4]))
     wont = {k for k in range(len(rest)) if rest[k:k + 2] == ["will", "not"] and rest[max(0, k - 1)] not in ("i", "we")
-            or rest[k] == "should" and rest[max(0, k - 2):k] in (["as", "it"], ["as", "they"])}
+            or rest[k] == "should" and rest[max(0, k - 2):k] in (["as", "it"], ["as", "they"])
+            or over and rest[k:k + 2] == ["could", "not"]}
     if {t for k, t in enumerate(rest) if k not in wont} & HEDGES or _asks(tokens) or later or \
             set(other) & set(reports.NO_CLAIM_WORDS):
         return 0
@@ -396,8 +413,8 @@ def says(text):
     shortcut: a no or not turns its whole clause; let the speech parser read it if a report needs more."""
     out = set()
     for tokens, sign in _clauses(text):
-        for _, _, word in _runs(tokens) if sign else ():
-            out |= _meanings(sign, word)
+        for _, _, said in _said(tokens, sign) if sign else ():
+            out |= said
     return out
 
 
@@ -471,8 +488,7 @@ class _Wanted(object):
         for tokens, sign in _clauses(text):
             if sign is None:
                 continue
-            hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings
-                    and not _looked_for(tokens, i) and not _long_ago(tokens)]
+            hits = [(i, j) for i, j, said in _said(tokens, sign) if said & self.meanings] if sign and meant else []
             asks = _asks(tokens) and not CALLING & set(tokens[:2])      # "do not water it" are its own words
             hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p and
                      not (asks and (i or tokens[0] != "do")) and not _wished(tokens[:i]) and
@@ -777,15 +793,16 @@ def blankets(state, text, eid):
 
 def meanings_of(clause, sign):
     """What the words of a clause of clauses_about say by the vocabulary."""
-    return set().union(*(_meanings(sign, word) for _, _, word in _runs(clause.split()))) if sign else set()
+    return set().union(*(said for _, _, said in _said(clause.split(), sign))) if sign else set()
 
 
 def calls_fine(clause, sign):
     """Whether a clause calls what it speaks of faultless (True: "is fine", "nothing is broken"), faulty (False), or
     neither (None)."""
     tokens, said = clause.split(), meanings_of(clause, sign)
-    if FAULTY & set(tokens) or any(kind == "issue" for _, kind, _ in said):
-        return sign < 0 if sign else None
+    faults = {s for s, kind, _ in said if kind == "issue"} | ({sign} if FAULTY & set(tokens) else set())
+    if faults:
+        return max(faults) < 0 if sign else None
     good = {s for s, kind, name in said if kind == "state" and name in HEALTHY + ("fine",)} | \
         ({sign} if {"good", "ok", "okay", "well", "great"} & set(tokens) and sign else set())
     return max(good) > 0 if good else None
@@ -951,8 +968,9 @@ def _is_name(tokens, i, j, somebody):
     if before in ("its", "their") or word in ("outside", "inside") and before == "the" or \
             j - i == 1 and word.isdigit() and (reports.unit_of(" ".join(tokens[j:j + 1]))[0] or before.isdigit() or
                                                tokens[j:j + 1] and tokens[j].isdigit()) or \
-            j - i == 1 and word == "well" and before not in ("the", "a", "this", "that"):
-        return False
+            j - i == 1 and word == "well" and before not in ("the", "a", "this", "that") or \
+            j - i == 1 and word == "stop" and any(speech.stopped_at(tokens, 0, h) == i for h in range(j, len(tokens))):
+        return False                # ("the tap does not stop dripping" names no water stop)
     if j - i == 1 and (before in MODALS or before == "to" and tokens[j:j + 1] == ["up"] or
                        word in ADJECTIVES and (before in BEFORE_STATE or before in ("not", "too", "very"))):
         return False
