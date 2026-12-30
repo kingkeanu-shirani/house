@@ -1233,6 +1233,32 @@ class SlowModelTests(Case):
             wait(env, 3600)
             self.assertEqual(env.world.s["weather"].get("rain_24h_mm", 0.0) > 0, wet, now)
 
+    def weathered(self, chunk, **weather):
+        """Ten minutes of weather in waits of chunk seconds: the totals, a cushion, a covered table, the walk."""
+        y = Yard(weather=weather)
+        y.add("cushion", "outdoor_cushion", "yard", pos=[8, 8])
+        y.add("bench", "table", "yard", pos=[10, 10], size_m=[1.2, 0.8, 0.7])
+        y.add("sheet", "furniture_cover", "bench", spos=[0.0, 0.0], covers="bench", deployed=True)
+        y.c["entities"][y.walk].update(snow_cm=0.0, wetness=0.0)
+        env = y.env()
+        with only_systems("outdoor_plants.*"):
+            for _ in range(600 // chunk):
+                self.assertTrue(env.step("wait", seconds=chunk)["ok"])
+        wx = env.world.s["weather"]
+        return {"day": wx.get("rain_24h_mm"), "week": wx.get("rain_7d_mm"), "cushion": ent(env, "cushion").get("wetness"),
+                "pool": ent(env, "sheet").get("pooled_water_l"), "walk": ent(env, y.walk).get("wetness"),
+                "snow": ent(env, y.walk).get("snow_cm")}
+
+    def test_light_rain_and_snow_are_the_same_however_the_time_is_cut(self):
+        for weather, seen in (({"condition": "rain", "rain_mm_h": 1.0}, ("day", "week", "cushion", "pool", "walk")),
+                              ({"condition": "snow", "snow_cm_h": 0.5, "temperature_c": -3.0}, ("snow", "cushion"))):
+            whole = self.weathered(600, **weather)
+            for chunk in (1, 7):
+                cut = self.weathered(chunk, **weather)
+                for name in seen:
+                    self.assertGreater(whole[name], 0.0, name)
+                    self.assertAlmostEqual(cut[name] / whole[name], 1.0, delta=0.015, msg=(name, chunk, cut, whole))
+
     def test_new_snow_shows_in_the_status_of_a_cleared_walk(self):
         y = Yard(weather={"temperature_c": -3.0, "condition": "snow", "snow_cm_h": 3.0})
         y.c["entities"][y.walk]["snow_cm"] = 0.0
