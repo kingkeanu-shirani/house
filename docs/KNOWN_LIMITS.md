@@ -480,6 +480,8 @@ read only its own record.
   shows how many treats it holds.
 * A visitor whose role the kernel counts as a stranger's (delivery, contractor, guest) stays an "unfamiliar person" in the
   observation and in the robot's memory even when a close look recognized the face.
+* Soil that was under something when the robot inspected the surface shows kind by kind, as if it had been inspected, once
+  the thing is taken away, also from a distance.
 * Open perception items: an unresolved look-alike puddle shows its
   liquid's hazard kind in `grid.hazards` ("slip" vs "wet"; the fix needs the domains' path_blocked and
   visible_floor_hazard hooks to follow); core place's "Protected or valuable item must not be discarded" refusal is
