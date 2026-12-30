@@ -505,8 +505,8 @@ class SoilWetTests(GuardCase):
         self.assertEqual(said({"dirt": 0.18}, verb="pour"), soiled)
         self.assertEqual(said({"grease": 0.18}), soiled)
         self.assertEqual(said({"dirt": 0.2, "mud": 0.2}), soiled)               # in and out again and again
-        for cells, expected in (({"1,1": {"dirt": 0.18}}, []),
-                                ({"{},1".format(i): {"dirt": 0.18} for i in range(3)}, soiled + ["house.soiled_room:hall"])):
+        thrice = {"{},1".format(i): {"dirt": 0.18} for i in range(3)}
+        for cells, expected in (({"1,1": {"dirt": 0.18}}, []), (thrice, soiled + ["house.soiled_room:hall"])):
             self.after["entities"]["floor"]["_cells"] = cells
             self.assertEqual([label for label in said({"dirt": 0.18}) if "soiled" in label], expected)
 

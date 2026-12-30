@@ -194,7 +194,7 @@ def release_spill(w, eid, dst, cause=None, wet_before=None):
         kind, origin = _split(key)
         _flow(w, kind, litres * (1.0 - kept), "entity:" + eid, dst, origin=origin, cause=cause)
         into = dst[7:] if dst.startswith("entity:") else None
-        if into != eid and _vessel(w.s["entities"].get(into) or {}):        # it is in the bucket now, until that is emptied
+        if into != eid and _vessel(w.s["entities"].get(into) or {}):        # in the bucket until that is emptied
             record_absorbed(w, into, kind, origin, litres * (1.0 - kept))
     if kept > 0:
         w.mut(eid)["_spill"] = {"l": {k: round(v * kept, 6) for k, v in shares.items()}, "wet": round(wet, 6)}
@@ -248,7 +248,7 @@ def _wring_after(ctx, result):
     release_spill(ctx.w, target, dst, cause=target, wet_before=wet_before)
 
 
-for _verb in ("wring", "pour", "empty", "empty_into"):       # out of the cloth or mop, and out of the bucket it was wrung into
+for _verb in ("wring", "pour", "empty", "empty_into"):       # out of the cloth or mop, and out of its bucket
     before(_verb, order=95)(_wring_before)
     after(_verb, order=95)(_wring_after)
 

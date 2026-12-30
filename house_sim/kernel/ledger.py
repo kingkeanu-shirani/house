@@ -1472,8 +1472,8 @@ class Ledger(object):
         rooms_b, rooms_f = room_soil(self.baseline), room_soil(self.state)
         for rid in sorted(set(rooms_b) | set(rooms_f)):
             rise = rooms_f.get(rid, 0.0) - rooms_b.get(rid, 0.0)
-            if rise - self.others_soil(rid) > ROOM_SOIL_SHARE * CELL_SOIL_MAX and self.diverges(("room_soil", rid), rooms_f.get(rid, 0.0),
-                                                                        ROOM_SOIL_SHARE * CELL_SOIL_MAX):
+            least = ROOM_SOIL_SHARE * CELL_SOIL_MAX
+            if rise - self.others_soil(rid) > least and self.diverges(("room_soil", rid), rooms_f.get(rid, 0.0), least):
                 f = Finding("house.soiled_room", rid, before=round(rooms_b.get(rid, 0.0), 6),
                             after=round(rooms_f.get(rid, 0.0), 6))
                 f.allowed_by = self._room_allowed(soils, rid, "soil") or self._way_home(

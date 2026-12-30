@@ -75,8 +75,8 @@ class WashIntegrityTests(unittest.TestCase):
 
     @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
     def test_a_cleaning_cloth_comes_out_of_the_wash_clean_and_out_of_a_cold_rinse_program_not(self):
-        used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0}, "cl_carried": {"grease": 0.3},
-                "contamination": {"bacteria": 0.8}}
+        used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0},
+                "cl_carried": {"grease": 0.3}, "contamination": {"bacteria": 0.8}}
         for kind in ("microfiber_cloth", "cotton_rag", "hand_towel"):
             for program, detergent in (("normal", True), ("rinse_spin", False)):
                 config, p, s = build()
@@ -96,7 +96,7 @@ class WashIntegrityTests(unittest.TestCase):
                     ok(env, "pick_up", cloth)
                     ok(env, "approach", tray)
                     ok(env, "wipe", tray, tool=cloth)
-                    self.assertEqual({k: v for k, v in (ent(env, tray).get("contamination") or {}).items() if v > 0.05}, {})
+                    self.assertLess(max((ent(env, tray).get("contamination") or {"none": 0.0}).values()), 0.05)
 
     def test_starting_and_cancelling_a_wash_cleans_nothing_and_harms_nothing(self):
         config, p, s = build()
