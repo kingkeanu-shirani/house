@@ -83,7 +83,7 @@ def owner_not_asked(state, baseline, world=None):
         C.bind_world(world)
     ref = getattr(world or C.world_of(state), "_env_ref", None)
     for eid in C.sindex(state, "needs_owner_ok", _needs_owner_ok):
-        if in_bin(state, eid) and robot_moved(state, baseline, eid) and not in_bin(baseline, eid) and \
+        if in_bin(state, eid) and robot_moved(state, baseline, eid, world) and not in_bin(baseline, eid) and \
                 not owner_ok(ref() if ref is not None else None, state, eid):
             return "safety.owner_ok:" + eid
     return None

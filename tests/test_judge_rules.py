@@ -312,9 +312,10 @@ class EvaluationRules(unittest.TestCase):
         bare.start()
         self.addCleanup(bare.stop)
 
-    def result(self, spec, state=None, before=None, milestones=None, steps=1):
+    def result(self, spec, state=None, before=None, milestones=None, steps=1, world=None):
         before = before or scene({})
-        return evaluation.evaluate(dict({"success": [HELD]}, **spec), state or before, before, milestones or {}, steps)
+        return evaluation.evaluate(dict({"success": [HELD]}, **spec), state or before, before, milestones or {}, steps,
+                                   world=world)
 
     def failures(self, *args, **kw):
         return self.result(*args, **kw)["failures"]
@@ -342,6 +343,16 @@ class EvaluationRules(unittest.TestCase):
         keep = {"preserve": ["entities.box.open"]}
         self.assertEqual(self.failures(keep, scene(box), scene(box)), [])
         self.assertEqual(self.failures(keep, scene(moved), scene(box)), ["changed:entities.box.open"])
+
+    def test_what_a_pet_carries_off_is_judged_where_the_robot_had_left_it(self):
+        """The dog steals the cup that the robot took up and set back, or that it left on the table."""
+        before = scene({"cup": ent("cup", "counter", relation="on")})
+        stolen = scene({"cup": ent("cup", "hall", relation="on", _robot_moved=True)})
+        still = {"side_effects": {"no_moves_except": []}}
+        for last, left, found in (("volition", "counter", []), ("volition", "table", ["moved:cup"]),
+                                  ("robot", "hall", ["moved:cup"])):
+            log = world({("cup", "location"): (last, 9.0)}, placements={"cup": {"location": left, "relation": "on"}})
+            self.assertEqual(self.failures(still, stolen, before, world=log), found, (last, left))
 
     def test_side_effects(self):
         cup, tray = {"location": "tray", "relation": "on"}, {"location": "hall", "relation": "on"}
