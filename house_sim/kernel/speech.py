@@ -1364,6 +1364,9 @@ class _Parse(object):
             cut = ws[k + 1] in _PUNCT_SEGMENT if k + 1 < h else False
             if any(ws[x] in _PUNCT_SEGMENT for x in range(k + 1, h)) and not (cut and ws[k] != "no"):
                 continue
+            if any(ws[x] in ("because", "since", "due") or
+                   ws[x] in ("as", "so") and ws[x + 1] in ("it", "they", "there") for x in range(k + 2, h)):
+                continue                    # "not fine because it leaks"; but "not because it leaks"
             if ws[k] == "no" and (k == a or ws[k - 1] in _PUNCT_SEGMENT) and k + 1 < h and \
                     (ws[k + 1] in _DETERMINERS or ws[k + 1] in _S_IS or ws[k + 1] in lex["pronouns"] or
                      ws[k + 1] in lex["first_person"]):

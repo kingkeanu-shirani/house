@@ -465,6 +465,24 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertTrue(told(env, any=["leak"]), text)
 
+    def test_a_no_before_a_reason_does_not_deny_the_reason(self):
+        for text in ("The pipe can't be used because it is leaking.", "The pipe can't be used since it is leaking.",
+                     "The pipe does not work as it is leaking.", "The pipe isn't usable due to a leak.",
+                     "The pipe is not fine because it leaks.", "The pipe is not dry so it is leaking.",
+                     "You can't use the pipe because of a leak."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), (True, False), text)
+        for text in ("The pipe is not leaking because I closed the valve.", "The pipe is not leaking as it did before.",
+                     "The stain on the pipe is not due to a leak.",
+                     "The pipe has not leaked since Monday.", "The pipe is no longer leaking so far."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, any=["leak"]), text)
+        env = env_for()
+        do(env, "speak", text="The pipe is not leaking since I closed the valve.", to="ann")
+        self.assertTrue(told(env, any=["not leak"]))
+
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
                             ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),

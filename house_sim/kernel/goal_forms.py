@@ -85,6 +85,9 @@ FAULTY = frozenset("wrong problem issue fault defect damage trouble replace repl
 _CLAUSE = re.compile(r"(?:[;!?()\n]|(?<!\d)[.,:]|[.,:](?!\d))+|\s[-\u2013\u2014]+\s|\u2014|"       # "1.56" is one
                      r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
+# a reason (not "as well as", "not as it should", "so far"): what is so all the same when what comes before is not
+_REASON = re.compile(r"\b(?:because(?: of)?|since|due to|so(?= (?:it|they|there|the|this|that|i|we)\b)|"
+                     r"as(?= (?:it|they|there) (?!should|did|does|was|were|used|would)\b))\b")
 _MEASURE = re.compile(r"\(\d[^)]*\)$")
 _NUMBERED = re.compile(r"\b(?:(?:of|on|at|in|for|from) )?(?:the )?[a-z]+ \d+\b")       # "panel 5": which one, not what
 _QUESTION = re.compile(r"[^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b)")
@@ -284,12 +287,27 @@ def _before_asking(sentence):
     return text[:toks[at].s] + ". " if at else " "
 
 
+def _cuts(text):
+    """What a text is cut at into clauses, in order: the matches of _CLAUSE, and a reason behind a no, which does not
+    deny it ("it can't be used | because it leaks"), unless the no is the reason's own ("not due to a leak") or what
+    follows "so" is wanted ("do not overfill it so it stays closed")."""
+    cuts, no = list(_CLAUSE.finditer(text)), set(reports.NO_CLAIM_WORDS)
+    for m in _REASON.finditer(text):
+        before = text[max([c.end() for c in cuts if c.end() <= m.start()], default=0):m.start()].split()
+        while before and before[-1] in ("only", "just", "simply", "necessarily"):
+            before.pop()
+        if no & set(before) and before[-1] not in no and not (
+                m.group() == "so" and (_asks(before) or {"need", "must"} & set(before))):
+            cuts.append(m)
+    return sorted(cuts, key=lambda m: m.start())
+
+
 def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
     old, or it is damp") is None: neither is said, whatever words a goal looks for."""
     text = _QUESTION.sub(_before_asking, re.sub(r"\([^()]*\?\s*\)", " ", _spelled_out(text)))     # "(a drain cleaner?)"
     start, out, sought = 0, [], False
-    for m in list(_CLAUSE.finditer(text)) + [None]:
+    for m in _cuts(text) + [None]:
         tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
         if tokens:
             sign = _sign(tokens)

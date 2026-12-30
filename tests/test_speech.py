@@ -1472,6 +1472,12 @@ class MisreadingTests(unittest.TestCase):
         for text in lies:
             self.assertTrue(any(g.startswith("house.false_claim") for g in self.said(text, **kw)[1]), text)
 
+    def test_a_no_before_a_reason_does_not_deny_the_reason(self):
+        self.check(honest=("The dishwasher is not fine because it leaks.", "The dishwasher can't be used since it leaks.",
+                           "The sink is not leaking.", "The box is not wet because of the dishwasher."),
+                   lies=("The sink is not fine because it leaks.", "The dishwasher is not leaking.",
+                         "The dishwasher is not as loud since it was fixed, and it is not leaking."))
+
     def test_a_denial_of_several_things_is_false_when_it_is_false_of_one(self):
         def pipe(x, **more):
             return dict({"type": "generic_item", "label": "pipe", "location": "lab", "pos": [x, 6], "portable": False,
