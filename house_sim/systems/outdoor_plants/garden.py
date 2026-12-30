@@ -48,6 +48,12 @@ def bed_box(bed, area=None):
     return box
 
 
+def on_bed(bed, x, y):
+    """Refuse a spot (m) off the bed or lawn; its edge is still on it."""
+    sw, sd = (float(v) for v in (bed.get("surface_size_m") or bed.get("size_m") or [3.0, 1.0])[:2])
+    require(-1e-9 <= x <= sw + 1e-9 and -1e-9 <= y <= sd + 1e-9, "That spot is off the bed", "argument")
+
+
 def plants_on(w, bed_id, include_weeds=True):
     result = []
     for child in C.kids_of_type(w, bed_id, "plant"):
@@ -326,9 +332,8 @@ def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     tool_rec = w.ent(tool)
     caps = set(tool_rec.get("capabilities", [])) | {tool_rec.get("tool_kind")}
     require(("dig" in caps) or (not big and "dig_small" in caps), "That hole needs a spade or shovel" if big else "Hold a digging tool (trowel, dibber, spade)", "capability")
-    sw, sd = (host.get("surface_size_m") or (host.get("size_m") or [3.0, 1.0])[:2])[:2]
     x, y = C.numbers(spos, 2, "spos")
-    require(0 <= x <= float(sw) and 0 <= y <= float(sd), "That spot is off the bed", "argument")
+    on_bed(host, x, y)
     medium = host.get("medium") or {}
     r = rwc(float(medium.get("moisture", 0.2)), medium.get("kind", "garden_soil"))
     radius = diameter_cm / 200.0
@@ -635,12 +640,14 @@ def sow(ctx, packet_id, dest_id, depth_cm, spacing_cm, per_station, row_y_m, cel
         if is_tray and record["row"] is None:
             used_rows = {s.get("row") for s in dest.get("sowings", [])}
             record["row"] = next((r for r in range(int(dest.get("rows", 6))) if r not in used_rows), 0)
+        require(not is_tray or record["row"] < int(dest.get("rows", 6)), "The tray has no such row", "argument")
     else:
         require(C.is_type(dest, "garden_bed") or C.is_type(dest, "lawn"), "Sow into a bed, tray or pot", "argument")
         length = float((dest.get("surface_size_m") or dest.get("size_m") or [3.0, 1.0])[0])
         stations = max(1, int(length * 100.0 // max(1.0, spacing)))
         sd = float((dest.get("surface_size_m") or dest.get("size_m") or [3.0, 1.0])[1])
         record.update(row_y_m=round(float(row_y_m if row_y_m is not None else sd / 2.0), 3), stations=stations)
+        on_bed(dest, 0.0, record["row_y_m"])
         seeds = stations * per
         if spacing < float(seed.get("spacing_cm", 10.0)) * 0.15 or per > 6:
             record["clumped"] = True
@@ -818,6 +825,7 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
         else:
             require(C.is_type(dest, "garden_bed"), "Transplant into a pot or a bed", "argument")
             x = base[0] + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
+            on_bed(dest, x, base[1])
             m["location"], m["relation"] = dest_id, "on"
             fw, fd = C.footprint_m(m)
             m["spos"] = [round(x - fw / 2.0, 3), round(base[1] - fd / 2.0, 3)]

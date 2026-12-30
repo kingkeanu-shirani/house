@@ -697,6 +697,30 @@ class ArgumentTests(Case):
             self.assertEqual((st["labeled_rows"], st["labels_ok"]), (1, True), row)
         self.assertFalse(self.sow("tray", label="Kale", row=5)["labels_ok"])
 
+    def test_a_row_off_the_bed_or_the_tray_is_not_sown(self):
+        y = Yard()                                      # the bed is 1.5 x 1.0 m, the tray has 6 rows
+        y.hold("packet", "seed_packet")
+        y.add("tray", "seed_tray", "yard", pos=[6, 5], **self.TRAY)
+        env = y.env()
+        self.assertIn("off the bed", self.refused(env, "sow", "packet", destination=y.bed, row_y_m=1.2))
+        self.assertIn("no such row", self.refused(env, "sow", "packet", destination="tray", row=6))
+        for row_y_m in (0.0, 1.0):
+            do(self, env, "sow", "packet", destination=y.bed, row_y_m=row_y_m)
+
+    def test_a_seedling_is_not_set_out_beside_the_bed(self):
+        y = Yard()
+        y.drop("fern")
+        y.add("sprout", "seedling", "pot", relation="in", species="tomato", role="crop", health=1.0)
+        y.add("tray", "seed_tray", "yard", pos=[6, 5], medium=self.TRAY["medium"],
+              sowings=[{"crop": "lettuce", "row": 0, "stations": 12, "germinated": True, "seedlings": 12, "seeds": 24}])
+        env = y.env()
+        for spos in ([50.0, -20.0], [1.6, 0.5], [0.5, -0.1]):
+            self.assertIn("off the bed", self.refused(env, "transplant", "sprout", destination=y.bed, spos=spos))
+        row = {"destination": y.bed, "spos": [0.3, 0.5], "spacing_cm": 40.0}
+        self.assertIn("off the bed", self.refused(env, "transplant", "tray", count=5, **row))
+        do(self, env, "transplant", "tray", count=4, **row)          # the fourth stands on the edge, at 1.5 m
+        do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.0, 1.0])
+
     def test_a_cell_off_the_lawn_is_no_other_patch(self):
         y = Yard()
         y.hold("spade", "spade")
