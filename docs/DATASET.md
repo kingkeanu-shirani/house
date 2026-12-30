@@ -117,7 +117,8 @@ translated to handles before they are stored (e.g. `broke:obj_8cacd041`).
 
 ## Formats
 
-One JSONL file per format (UTF-8, one JSON object per line, keys sorted). Every record has `format`, `id` and `meta`.
+One JSONL file per format (UTF-8, one JSON object per line). Keys keep the order the simulator gives them, which for an
+observation is the order an evaluated model reads it in. Every record has `format`, `id` and `meta`.
 
 **sft** (`sft.jsonl`, reference plans):
 ```json

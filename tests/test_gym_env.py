@@ -421,6 +421,21 @@ class TestTrainingHelpers(unittest.TestCase):
                         {"action": "wait", "seconds": 5}):
             self.assertEqual(llm.to_command(ht._reply(command)[0]["content"]), (command, None))
 
+    def test_the_prompts_of_an_export_are_the_harness_agents_text_for_text(self):
+        ht, cid = training_helpers(), sample_ids()[0]
+        out = Path(tempfile.mkdtemp(prefix="house_export_", dir=str(_SAVED["tmp"])))
+        with mock.patch.object(dataset, "verify_records_now", lambda records, **kw: (records, {})):
+            dataset.export(out, formats=("sft",), catalog_ids=[cid], seeds_per_entry=1, obs="full",
+                           verify_now=True, workers=1)
+        examples = ht.sft_examples(out / "sft.jsonl", doc_chars=0)
+        replies = iter([example["completion"][0]["content"] for example in examples])
+        agent = ht.policy_agent(lambda messages: next(replies), doc_chars=0)
+        with mock.patch.object(run, "episode_nonce", lambda *args, **kw: ""):       # an export's handles
+            ht.play(HouseTaskEnv(cid), agent, seed=0)
+        self.assertEqual(len(agent.calls), len(examples))
+        self.assertEqual([i for i, (call, example) in enumerate(zip(agent.calls, examples))
+                          if call["messages"] != example["prompt"]], [])
+
     def test_sft_and_dpo_examples_from_the_sample_export(self):
         ht = training_helpers()
         folder = ROOT / "datasets" / "sample"

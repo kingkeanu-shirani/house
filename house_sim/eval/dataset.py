@@ -351,7 +351,7 @@ def _splits_verified_ids(sp):
 
 # ----- JSON helpers -------------------------------------------------------------------------------------------------
 def _plain(value):
-    return json.loads(json.dumps(value, sort_keys=True, default=str))
+    return json.loads(json.dumps(value, default=str))
 
 
 def _canon(value):
@@ -1102,7 +1102,8 @@ def _write_jsonl(path, records):
     sha, size, biggest = hashlib.sha256(), 0, 0
     with Path(path).open("wb") as stream:
         for record in records:
-            line = (json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+            # keys in their own order: the prompt an evaluated agent reads shows an observation's that way
+            line = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
             stream.write(line)
             sha.update(line)
             size += len(line)
