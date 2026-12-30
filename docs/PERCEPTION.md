@@ -221,6 +221,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
   list the merged groups and the types each covers.
 * What a container holds (`liquid`, `contents`, `product`, `chemical`... -- core `CONTENT_FIELDS`) never counts as a
   label: an unlabelled member stays unidentified after reading.
+  So does one whose only label the robot wrote itself while it could not tell what the thing (or what was poured into
+  it) was: read back, its own words are shown as print and identify nothing.
 * Portions (`"derived_from": <source id>`) are identified when the source is (at the source's knowledge level), or
   by the portion's own label / an inspect-resolved look at it -- reading a label-less portion identifies nothing.
   Unresolved, a portion shows the group's `portion_descriptor` (default "contents of <descriptor>"); identified, its

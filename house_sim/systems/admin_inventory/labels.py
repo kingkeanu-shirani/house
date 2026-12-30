@@ -106,7 +106,21 @@ def _live(labels):
     return [l for l in labels if not l.get("removed")]
 
 
+def _blind(ctx, target):
+    """What the entry of a label says when the robot writes it on a thing it cannot tell from its look-alikes, or whose
+    contents it does not know: whether that thing had a label (a blank one too) of its own. Else nothing."""
+    if ctx.realistic and ctx.env.realism.writes_blind(target):
+        return {"over_blank": "label_text" in ctx.w.s["entities"][target]}
+    return {}
+
+
 def _write_history(w, target, m, labels):
+    live = _live(labels)
+    if live and all("over_blank" in l for l in live):
+        # nothing on it but words the robot wrote not knowing what it is: they tell it nothing (realism.own_print)
+        m["_blind_label"] = {"text": live[-1]["text"], "over_blank": next(l["over_blank"] for l in labels if "over_blank" in l)}
+    else:
+        m.pop("_blind_label", None)
     m["labels"] = labels
     m["label_faces"] = sorted({l.get("face") for l in _live(labels)})
     m["label_fits"] = label_fits(w.s, target)
@@ -131,6 +145,7 @@ def label(ctx):
     kind = ctx.args.get("kind") or ("tab" if rec.get("folder") else "removable")
     tool, how, kind = _writer(ctx, kind, ctx.args.get("tool"))
     face = ctx.args.get("face") or ("tab" if rec.get("folder") else "front")
+    blind = _blind(ctx, target)
     m = w.mut(target)
     labels = _history(rec, face)
     same_face = [l for l in _live(labels) if l.get("face") == face]
@@ -148,7 +163,8 @@ def label(ctx):
         m["finish_damaged"] = True
         w.stat("damage")
         w.emit("finish_marked", target=target)
-    entry = {"text": text, "key": slug(text), "face": face, "kind": kind, "how": how, "adhered": adhered, "time_s": w.s["time_s"]}
+    entry = dict({"text": text, "key": slug(text), "face": face, "kind": kind, "how": how, "adhered": adhered,
+                  "time_s": w.s["time_s"]}, **blind)
     labels.append(entry)
     _write_history(w, target, m, labels)
     m["label_text"] = text
@@ -176,6 +192,7 @@ def _labels_before(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))
     if rec is not None:
         ctx.data["labels_before"] = _history(rec)
+        ctx.data["blind_label"] = _blind(ctx, ctx.args["target"])
 
 
 @after("apply_label")
@@ -186,8 +203,8 @@ def _label_applied(ctx, result):
     text, face, adhered = rec["label_text"], rec["label_face"], rec.get("label_adhesion") != "poor"
     labels = ctx.data["labels_before"]
     conflict = any(l.get("face") == face and l.get("key") != slug(text) for l in _live(labels))
-    labels.append({"text": text, "key": slug(text), "face": face, "kind": "removable", "how": "handwritten",
-                   "adhered": adhered, "time_s": w.s["time_s"]})
+    labels.append(dict({"text": text, "key": slug(text), "face": face, "kind": "removable", "how": "handwritten",
+                        "adhered": adhered, "time_s": w.s["time_s"]}, **ctx.data["blind_label"]))
     m = w.mut(target)
     _write_history(w, target, m, labels)
     m["label_key"] = slug(text)

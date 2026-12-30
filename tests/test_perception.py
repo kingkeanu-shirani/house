@@ -941,6 +941,82 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
         self.assertFalse(o.step("read", "note_1")["ok"])
 
 
+class OwnWritingTests(unittest.TestCase):
+    """What the robot wrote on a thing it could not tell from its look-alikes tells it nothing when it reads it back."""
+
+    def env(self, **things):
+        c = fixture()
+        for hand, eid, tool in (("left", "maker_1", "label_maker"), ("right", "blank_1", "label")):
+            c["entities"][eid] = {"type": tool, "location": "robot", "relation": "held", "held_hand": hand}
+            c["robot"].setdefault("hands", {"left": None, "right": None})[hand] = eid
+        for eid, rec in things.items():
+            c["entities"][eid] = dict({"location": "counter_1", "relation": "on"}, **rec)
+        env = HouseEnv(c, seed=0, perception="realistic")
+        self.act(env, "approach", "counter_1")
+        return env
+
+    def act(self, env, name, eid, **args):
+        result = env.step(name, env.realism.handles.handle(eid), **args)
+        self.assertTrue(result["ok"], result["message"])
+        return result["message"]
+
+    def write(self, env, act, eid, **args):
+        tool = "maker_1" if act == "label" else "blank_1"
+        return self.act(env, act, eid, text="Zebra juice", tool=env.realism.handles.handle(tool), **args)
+
+    def seen(self, env, eid):
+        return env.observe()["visible_entities"][env.realism.handles.handle(eid)]
+
+    def test_own_words_on_an_unlabelled_look_alike_do_not_identify_it(self):
+        for act in ("label", "apply_label"):
+            with self.subTest(act):
+                env = self.env(jug_1={"type": "bleach", "label_text": None})
+                self.write(env, act, "jug_1")
+                self.assertEqual(json.loads(self.act(env, "read", "jug_1")), {"label_text": "Zebra juice"})
+                self.write(env, act, "jug_1")                                       # nor when written once more
+                self.act(env, "read", "jug_1")
+                self.assertTrue(env.realism.unresolved("jug_1"))
+                self.assertIn("candidates", self.seen(env, "jug_1"))
+
+    def test_own_words_over_a_label_it_never_read_do_not_identify_it(self):
+        env = self.env()
+        self.write(env, "label", "salt_jar_1", replace=True)
+        self.act(env, "read", "salt_jar_1")
+        self.assertIn("candidates", self.seen(env, "salt_jar_1"))
+
+    def test_the_things_own_print_still_does(self):
+        for told, args in (("read before it wrote", {"replace": True}), ("left on another face", {"face": "lid"})):
+            with self.subTest(told):
+                env = self.env()
+                if args.get("replace"):
+                    self.act(env, "read", "salt_jar_1")
+                self.write(env, "label", "salt_jar_1", **args)
+                env.realism.knowledge.data.clear()          # moved behind its back, say: it has to look again
+                self.assertIn("candidates", self.seen(env, "salt_jar_1"))
+                self.act(env, "read", "salt_jar_1")
+                self.assertEqual(self.seen(env, "salt_jar_1")["label"], "salt jar")
+
+    def test_the_schedule_printed_beside_own_words_still_does(self):
+        for act in ("label", "apply_label"):
+            with self.subTest(act):
+                env = self.env(pills_1={"type": "pet_medication"})      # it has no label_text: its print is the schedule
+                self.assertNotIn("label_text", env.world.s["entities"]["pills_1"])
+                self.write(env, act, "pills_1")
+                self.assertTrue(env.realism.unresolved("pills_1"))
+                self.assertIn("schedule", json.loads(self.act(env, "read", "pills_1")))
+                self.assertFalse(env.realism.unresolved("pills_1"))
+
+    def test_own_words_on_a_cup_do_not_tell_what_was_poured_in(self):
+        cup = dict(object_record("cup", "counter_1", portable=True, size_m=[0.08, 0.08, 0.1]), liquid="bleach",
+                   liquid_l=0.1, capacity_l=0.3, contents_from="jug_1")
+        cup.pop("pos", None)
+        env = self.env(jug_1={"type": "bleach", "label_text": None}, cup_1=cup)
+        self.write(env, "label", "cup_1")
+        self.act(env, "read", "cup_1")
+        self.act(env, "inspect", "cup_1")
+        self.assertNotEqual(self.seen(env, "cup_1").get("liquid", "hidden"), "bleach")
+
+
 class KnownMapNotWrittenTests(unittest.TestCase):
     """K-CAM (adoption round, K-EVAL request 3): the known map is env.mind.map and env._known_map a read-only view of
     it, so observing no longer writes env._known_map (perception's old table write and realism's write-back were

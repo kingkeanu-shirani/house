@@ -1623,7 +1623,7 @@ class Realism:
         source = record.get("contents_from")
         if not isinstance(source, str) or source == eid:
             return None
-        if any(record.get(k) for k in ("label_text", "text", "name_label")) and \
+        if any(own_print(record).get(k) for k in ("label_text", "text", "name_label")) and \
                 self.knowledge.entity_level(eid, record) >= READ:
             return None          # its own label, read, says what it holds
         if not self.unresolved(source):
@@ -1949,6 +1949,7 @@ class Realism:
     def _label_fields(self, group, record):
         """The fields whose print identifies a look-alike by reading: the group's label_fields, else any read-tier
         field that is not a content field, plus label_text/text/name_label (none for a blank label)."""
+        record = own_print(record)
         blank = ("label_text" in record or "text" in record) and not any(record.get(k) for k in ("label_text", "text", "name_label"))
         if group.get("label_fields"):
             return list(group["label_fields"])
@@ -1960,6 +1961,7 @@ class Realism:
 
     def _labeled(self, group, record):
         """Whether reading the record can identify it: a non-empty label field (_label_fields)."""
+        record = own_print(record)
         return any(record.get(k) for k in self._label_fields(group, record))
 
     def _read_identifies(self, record, fields):
@@ -1970,7 +1972,7 @@ class Realism:
         _name, group = self.group_of(record)
         if group is None or group.get("resolve") != "read":
             return False
-        wanted = set(fields)
+        wanted, record = set(fields), own_print(record)
         return any(record.get(k) for k in self._label_fields(group, record) if k in wanted)
 
     def _resolved(self, group, record, level):
@@ -2004,6 +2006,12 @@ class Realism:
         if record.get("novel"):
             return True
         return _unidentified(self._identify(eid, record, self.knowledge.entity_level(eid, record))[0], record)
+
+    def writes_blind(self, eid):
+        """True when a label the robot writes on eid now cannot tell it anything later: it does not know what the thing
+        is, or what was poured into it. Who writes one says so on the record (own_print)."""
+        record = self.env.world.s["entities"][eid]
+        return self.unresolved(eid, record) or self._provenance(eid, record, "contents") is not None
 
     def novel_unidentified(self, eid, record=None):
         """True when the robot takes eid for an unfamiliar thing (a novel object, or a portion of one), whatever it is."""
@@ -3992,6 +4000,19 @@ def _lens(state):
     """Lens clarity as the body reports it (body.sensors_view(state)["clarity"]: camera_clean capped by lens
     scratches)."""
     return body.clarity(state)
+
+
+def own_print(record):
+    """The record without the words the robot wrote on it while it could not tell what the thing was: read back, they
+    say nothing about it. _blind_label (admin_inventory/labels.py) holds them, and whether the thing has a label_text of
+    its own at all (a blank label prints nothing; without one, its other print still counts)."""
+    blind = record.get("_blind_label")
+    if not blind or record.get("label_text") != blind["text"]:
+        return record
+    out = {k: v for k, v in record.items() if k != "label_text"}
+    if blind["over_blank"]:
+        out["label_text"] = None
+    return out
 
 
 def read_tier_fields(registry, record):
