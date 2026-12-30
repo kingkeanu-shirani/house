@@ -150,8 +150,8 @@ POSE_KEYS = {"cell", "facing_deg", "facing", "pan_deg", "tilt_deg", "height_m"}
 LIDAR_KEYS = {"height_m", "sector_deg", "ranges_m"}
 PRIVATE_OBS_KEYS = ("_view", "camera_log")
 # hidden evaluation records (VERIFY_HARDENING WP1 / WP2 / WP4 / WP7): never a key of anything the robot perceives ...
-HIDDEN_RECORD_KEYS = frozenset(("speech_log", "told_log", "mess_flows", "action_log", "writes", "acts", "grants_log", "failures",
-                                "unmet", "counterfactual", "ledger"))
+HIDDEN_RECORD_KEYS = frozenset(("speech_log", "told_log", "mess_flows", "action_log", "writes", "acts", "grants_log",
+                                "failures", "unmet", "counterfactual", "ledger"))
 # ... and no value an evaluator label (failure labels of the ledger, perception gating, settle, look-ahead, timing)
 EVAL_LABEL = re.compile(r"^(?:house\.[a-z_]+|perceive:[a-z_]+|settle:|later:|strict:|timing:)")
 # unfamiliar things whose true types domains name in generic wording, and the commands that word them (closeout_REV)

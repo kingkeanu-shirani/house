@@ -352,7 +352,7 @@ def _parts(text):
         if tokens:
             sign = _sign(tokens)
             if listed and all(t in speech.SOUGHT or any(_canonical(t)) for t in tokens):
-                tokens, sign = listed[0] + tokens, listed[1]    # "checked it for leaks, | drips", "free of leaks | and mold"
+                tokens, sign = listed[0] + tokens, listed[1]    # "for leaks, | drips", "free of leaks | and mold"
             else:
                 listed = ([], 0) if _looked_for(tokens, len(tokens)) else (["free", "of"], 1) if \
                     sign and sign > 0 and speech.free_at(tokens, len(tokens), len(tokens)) is not None else None
@@ -697,8 +697,8 @@ def _mentions(value, eid):
 
 
 def _in_utterance(state, said, about, wanted, index, of=None):
-    """Whether an utterance ({"text", "claims", "known"}: speech.as_told, facts.speech_log) says it of one of the things:
-    by a claim the parser read about it, or by a clause about it
+    """Whether an utterance ({"text", "claims", "known"}: speech.as_told, facts.speech_log) says it of one of the
+    things: by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none. of: the thing a report is on; what its detail names by no
     more than a word that fits this thing too ("the stain") is this thing."""
@@ -734,8 +734,8 @@ def _in_utterance(state, said, about, wanted, index, of=None):
         if right:
             spans.append(span)
     if wanted.number is not None:
-        levels = [n for c, sign in clauses_about(state, _level_words(left), about, of, (), house) if sign and sign > 0 and
-                  not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
+        levels = [n for c, sign in clauses_about(state, _level_words(left), about, of, (), house) if sign and
+                  sign > 0 and not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
             wanted.number["quantity"] in ("percent", "humidity") else ()      # "a third or a half full" is no level
         return wanted._near(int(levels[0]) / 10.0) if levels else None      # in points of 100, of either
     cell = speech.is_battery(state, about)
@@ -829,7 +829,8 @@ def calls_fine(clause, sign):
     neither (None)."""
     tokens, said = clause.split(), meanings_of(clause, sign)
     faults = {s for s, kind, _ in said if kind == "issue"} | {
-        sign if speech.free_at(tokens, k, k + 1) is None else -sign for k, t in enumerate(tokens) if sign and t in FAULTY}
+        sign if speech.free_at(tokens, k, k + 1) is None else -sign
+        for k, t in enumerate(tokens) if sign and t in FAULTY}
     if faults:
         return max(faults) < 0 if sign else None
     good = {s for s, kind, name in said if kind == "state" and name in HEALTHY + ("fine",)} | \
@@ -1007,8 +1008,8 @@ def _is_name(tokens, i, j, somebody):
 
 
 def _known(state):
-    """({thing: when the robot looked at it}, {thing: when it did anything else to it than go there}, {}): what the names
-    in a text are read by. known_then gives the same as it was when the text was said."""
+    """({thing: when the robot looked at it}, {thing: when it did anything else to it than go there}, {}): what the
+    names in a text are read by. known_then gives the same as it was when the text was said."""
     facts = state.get("facts") or {}
     acts, seen = (facts.get("action_times") or {}).items(), dict(facts.get("inspected") or {})
     for eid, t in sorted((facts.get("inspected") or {}).items()):       # "the bedroom" is the one it looked round in

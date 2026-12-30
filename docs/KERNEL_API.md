@@ -1679,7 +1679,8 @@ report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an 
 `say`, but for what the message of the relay's `key` or its `sender` told the robot (`speech.given_to_robot`): a sender may
 be mistaken, a key or a sender of no words covers none. Where claims are kept, it keeps those of a question, a report's
 detail, an alert, a call or a relay on `facts.told_log` (`speech.keep_told`), and `told` reads them there, not the words
-anew; `known` is what the robot had looked at by then (`goal_forms.known_then`). `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+anew; `known` is what the robot had looked at by then (`goal_forms.known_then`). `speech.relayed(own, heard, text)`
+compares a relay with a sender's own words. A schema 2 or 3
 episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
 wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
 target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in

@@ -570,17 +570,20 @@ class ToldTests(unittest.TestCase):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertEqual((told(env, any=["low"]), told(env, any=["not low"])), (low, not low), text)
-        for text, word, denied in (("The pipe is not running hot.", "hot", True), ("The pipe is not working loose.", "loose", True),
-                                   ("The pipe is not running.", "idle", False), ("The pipe is not working.", "broken", False),
+        for text, word, denied in (("The pipe is not running hot.", "hot", True),
+                                   ("The pipe is not working loose.", "loose", True),
+                                   ("The pipe is not running.", "idle", False),
+                                   ("The pipe is not working.", "broken", False),
                                    ("The pipe is not running now.", "idle", False)):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertEqual((told(env, any=[word]), told(env, any=["not " + word])), (not denied, denied), text)
 
     def test_low_and_weak_and_dead_are_said_of_a_battery(self):
-        cell = {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "shelf_1", "relation": "on",
-                "size_m": [0.02, 0.02, 0.05]}
-        for text, held in (("The second battery is low.", (True, False)), ("The second battery is running low.", (True, False)),
+        cell = {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "shelf_1",
+                "relation": "on", "size_m": [0.02, 0.02, 0.05]}
+        for text, held in (("The second battery is low.", (True, False)),
+                           ("The second battery is running low.", (True, False)),
                            ("The first battery is fine and the second one is a bit low.", (True, False)),
                            ("The first battery is fine. The second one is getting weak.", (True, False)),
                            ("The first battery is fine and the second one is dead.", (False, True)),
@@ -591,13 +594,14 @@ class ToldTests(unittest.TestCase):
             look_at(env, "battery_1")
             look_at(env, "battery_2")
             do(env, "speak", text=text, to="ann")
-            self.assertEqual(tuple(told(env, about="battery_2", any=[w]) for w in ("low_battery", "dead_battery")), held, text)
+            found = tuple(told(env, about="battery_2", any=[w]) for w in ("low_battery", "dead_battery"))
+            self.assertEqual(found, held, text)
         env = env_for()                     # a pipe that is low has no battery
         do(env, "speak", text="The pipe is running low.", to="ann")
         self.assertFalse(told(env, any=["low_battery"]))
 
     def test_what_was_told_stays_what_it_meant_where_it_was_said(self):
-        hall = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "hall", "pos": [2, 2], "leaking": False},
+        hall = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "hall", "pos": [2, 2]},
                 "lamp_2": {"type": "lamp", "location": "hall", "pos": [0, 0], "on": True}}
         words = "The pipe leaks."
         ways = {"question": lambda e: do(e, "ask", target="ann", about="house", aspect="ok",
@@ -628,9 +632,10 @@ class ToldTests(unittest.TestCase):
             if how == "announce":
                 do(env, "announce", text=text)
             else:
-                do(env, "ask", target="ann", about="house", aspect="ok", question=text + " May I go on?", channel="phone")
+                do(env, "ask", target="ann", about="house", aspect="ok", question=text + " May I go on?",
+                   channel="phone")
         for how in ("announce", "ask"):
-            env = env_for(entities=cups)            # "the cup" is the one it had looked at, also after it looks at the next
+            env = env_for(entities=cups)            # "the cup" is the one it had looked at, also after the next look
             look_at(env, "cup_1")
             say(env, how, "The cup is cracked.")
             look_at(env, "cup_2")
@@ -659,8 +664,9 @@ class ToldTests(unittest.TestCase):
             self.assertFalse(told(env, about="cup_1", any=["cracked"]), how)
 
     def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
-        for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
-                           ("The pipe perhaps leaks.", False), ("The cup is fine and so does the pipe leak", False)):
+        for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False),
+                           ("Perhaps the pipe leaks.", False), ("The pipe perhaps leaks.", False),
+                           ("Does the pipe leak", False)):
             env = env_for()
             do(env, "speak", text=text, to="ann")
             self.assertEqual(told(env, any=["leak"]), held, text)

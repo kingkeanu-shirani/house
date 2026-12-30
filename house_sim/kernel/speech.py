@@ -3132,7 +3132,7 @@ class _Parse(object):
         own = self._within(i, ms)
         if not subjects and own is not None and own.j < j and (
                 "_".join(ws[own.j:j]) in _word_index()[0] or own.i < i and is_battery(self.state, own.ids)):
-            subjects = [own]                # "the back door is locked and the [front door unlocked]", "the AA [battery is low]"
+            subjects = [own]        # "the back door is locked and the [front door unlocked]", "the AA [battery is low]"
         kinds = ("entity", "room", "person", "pet", "pronoun")
         part = self._part(a, i, ms, value) if not subjects else None
         if part is not None:
@@ -4754,7 +4754,8 @@ def _fields_read(conds):
         out |= {"ajar", "valve_open"} if field == "$valve_open" else {"_leak"} if field == "$leak" else \
             {"wetness", "_core_wetness"} if field == "$wetness" else \
             {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
-            {"charge"} if field == "$cell" else {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
+            {"charge"} if field == "$cell" else \
+            {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
             {"open", "opened"} if field == "$opened" else {"_tank", "_leak_lpm"} if field == "$tank" else \
             {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
@@ -5501,8 +5502,8 @@ def given_to_robot(env, sender, key=None):
 
 
 def keep_told(ctx, text, to):
-    """The claims of words that reach a person by an act other than say, as they are read now, where the robot stands. An
-    episode that keeps claims (records) keeps them on facts.told_log for the goal form told (as_told)."""
+    """The claims of words that reach a person by an act other than say, as they are read now, where the robot stands.
+    An episode that keeps claims (records) keeps them on facts.told_log for the goal form told (as_told)."""
     state, claims = ctx.w.s, parse(text, ctx.w.s, ctx.env, to=to)
     log = (state.get("facts") or {}).get("told_log") or ()
     if records(ctx.env) and to in state["people"] and len(log) < SPEECH_LOG_CAP:
@@ -5521,8 +5522,8 @@ def _with_known(ctx, entry):
 
 
 def as_told(state, text, to, time_s):
-    """The entry that keep_told made of some words (a record may keep only their beginning) when they were said; read now
-    when nobody kept them."""
+    """The entry that keep_told made of some words (a record may keep only their beginning) when they were said; read
+    now when nobody kept them."""
     kept = next((e for e in (state.get("facts") or {}).get("told_log") or ()
                  if e["time_s"] == time_s and e["text"].startswith(text)), None)
     return dict(kept or {"claims": parse(text, state, to=to)}, text=text)

@@ -908,10 +908,9 @@ class RecordingTests(unittest.TestCase):
         self.assertNotIn("claims", message)
 
     def test_what_was_told_is_not_read_again_in_another_room(self):
-        sinks = {"sink_1": {"type": "generic_item", "label": "sink", "location": "lab", "pos": [3, 1], "portable": False,
-                            "leaking": True},
-                 "sink_2": {"type": "generic_item", "label": "sink", "location": "hall", "pos": [2, 4], "portable": False,
-                            "leaking": False}}
+        sink = {"type": "generic_item", "label": "sink", "portable": False}
+        sinks = {"sink_1": dict(sink, location="lab", pos=[3, 1], leaking=True),
+                 "sink_2": dict(sink, location="hall", pos=[2, 4], leaking=False)}
 
         def verdict(first, between=(), load=False, last="Everything is fine."):
             env = HouseEnv(config(sinks), task={"schema": 2, "success": [], "failure": []}, seed=3, trace=False)
@@ -1546,8 +1545,8 @@ class MisreadingTests(unittest.TestCase):
         from house_sim.systems.electrical.batteries import TESTER_VERDICT
         good, weak = TESTER_VERDICT[0][0], TESTER_VERDICT[1][0]
         for charge, low in ((good + 0.1, False), (good - 0.1, True), (weak + 0.01, True)):
-            cell = {"battery_1": {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "lab",
-                                  "pos": [6, 6], "charge": charge}}
+            cell = {"battery_1": {"type": "generic_item", "category": "battery", "label": "AA battery",
+                                  "location": "lab", "pos": [6, 6], "charge": charge}}
             says = ("The AA battery is weak.", "The AA battery is running low.", "I tested the AA battery. It is low.")
             denies = ("The AA battery is not weak.", "The AA battery is not running low.")
             self.check(honest=says if low else denies, lies=denies if low else says, extra_entities=cell)
