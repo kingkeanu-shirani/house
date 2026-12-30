@@ -523,7 +523,7 @@ that passed already and a door-closer case that skips while mechanisms or safety
 * **Writer classes and causes** (6.2): every system is `physical`; inside `navigation_robot.doors` the residents'
   driving (`navigation_robot.vehicles`), walking (`navigation_robot.people`) and the pets' following and wandering
   (`navigation_robot.pets`) are written as `volition`, and so is the walk of a person the robot follows or leads (no
-  `house.agent_moved`; a small child goes where it is led: the robot's doing). Causes: a household robot's whole substep cites the robot (floor
+  `house.agent_moved`; a small child goes where it is led: the robot's doing) and the doors the followed person opens or shuts. Causes: a household robot's whole substep cites the robot (floor
   it cleans, cords it chews, devices it unplugs, rugs it wets -- linked to the robot when the robot started or set it
   up, not when its schedule did); a self-closing door and a motor-driven door cite the door; a walking appliance cites
   itself (whoever started it or set its feet); a spare pack charging cites its station and itself; an elevator car's

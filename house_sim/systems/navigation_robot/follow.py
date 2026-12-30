@@ -74,6 +74,12 @@ def _place_person(w, pid, rid, near, by="volition"):
         m["pos"] = list(cell or near)
 
 
+def _their_door(w, door, **fields):
+    """The person whom the robot follows unlocks, opens or shuts a door: their doing, as their walk is."""
+    with w.writing("volition"):
+        w.mut(door).update(fields)
+
+
 def _hop_m(state, rid, start, goal):
     path = geometry.find_path(state, rid, C.cell(start), [C.cell(goal)])
     return geometry.path_length_m([C.cell(start)] + (path or [])) + 1.0
@@ -136,16 +142,14 @@ def follow(ctx):
             door = conn.get("door")
             seconds += _hop_m(w.s, here, w.s["people"][pid].get("pos") or [0, 0], conn["cells"][here]) / max(0.2, v)
             if door and not w.s["entities"][door].get("open"):
-                dm = w.mut(door)
-                dm["locked"] = False
-                dm["open"] = True
+                _their_door(w, door, locked=False, open=True)
             _place_person(w, pid, nxt, conn["cells"][nxt])
             private_leg = leg.get("private") and nxt == dest
             if private_leg:
                 pm = w.person_m(pid)
                 pm["activity"] = leg.get("activity", "toilet")
                 if door:
-                    w.mut(door)["open"] = False
+                    _their_door(w, door, open=False)
                 status = "waiting_outside"
                 spot = _behind_cell(w.s, w.robot["room"], conn["cells"].get(w.robot["room"], w.robot.get("pos")), 1.0,
                                     w.robot.get("pos") or [0, 0])
@@ -155,7 +159,7 @@ def follow(ctx):
                 break
             if distance > 2.5 and ((leg.get("close_door") and door) or conn.get("kind") == "stairs"):
                 if door and leg.get("close_door"):
-                    w.mut(door)["open"] = False
+                    _their_door(w, door, open=False)
                 status = "lost"
                 C.log(w, "lost_track", person=pid, at=here)
                 break
@@ -167,7 +171,7 @@ def follow(ctx):
                 break
             hops_done += 1
             if leg.get("close_door") and door:
-                w.mut(door)["open"] = False
+                _their_door(w, door, open=False)
         if status != "arrived":
             break
         pm = w.person_m(pid)
