@@ -505,6 +505,15 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse([w for w in data["meta"]["warnings"] if "diverge" in w or "differs" in w], data["meta"]["warnings"])
         self.assertNotIn("recorded_from", data["meta"])
         self.assertEqual(data["meta"]["recorded_success"], bool(record["success"]))
+        self.assertFalse([w for w in data["meta"]["warnings"] if "record says" in w], data["meta"]["warnings"])
+        # a false success in episodes.jsonl is shown and reported, though the log beside it tells the truth
+        self.assertFalse(record["success"])
+        lie = dict(record, success=True, goal_fraction=1.0, failures=[], done_declared=True)
+        (run / "episodes.jsonl").write_text(json.dumps(lie) + "\n", encoding="utf-8")
+        for source in (run / "episodes.jsonl", run / record["log"]):
+            meta = viewer.build_viewer_data(source, view="oracle")["meta"]
+            self.assertTrue(meta["recorded_success"], source)
+            self.assertIn("The episode record says success=True but the re-run gives success=False.", meta["warnings"])
 
     def test_divergence_falls_back_to_recorded_changes(self):
         replay = replays.read(self.oracle_path)
