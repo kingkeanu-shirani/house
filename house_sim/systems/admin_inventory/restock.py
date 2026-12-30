@@ -8,7 +8,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as phys_liquids, support as phys_support, thermal as phys_thermal
-from ...kernel.plugins import after
+from ...kernel.plugins import after, hook
 from ..core import add_soil, mark_contents_from
 from .common import domain_section, drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
@@ -173,6 +173,16 @@ def _contents(rec):
         total = sum(float(l.get("l", 0.0)) for l in layers)
         return (layers[-1].get("product") if layers else None), total
     return None, 0.0
+
+
+@hook("kept_in")
+def _kept_in(rec):
+    """Counted packs and bulk jars, for the verbs that find neither liquid nor food in them (core.refuse_if_kept)."""
+    if rec.get("bulk_store") and _contents(rec)[1] > 1e-6:
+        return "refill pours dry goods into another container"
+    if rec.get("unit_type") and (rec.get("units_count") or 0) > 0:
+        return "take_unit takes units out of it"
+    return None
 
 
 def _capacity(rec):

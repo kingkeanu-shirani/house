@@ -315,6 +315,45 @@ class OtherCommandTests(unittest.TestCase):
         self.assertGreater(ent(env, "pack")["units_count"], 0)
         self.assertIn("Nothing comes out", env.step("empty_into", "pack", destination="bin")["message"])
 
+    def _held(self, kind, perception="oracle", **props):
+        m = Mini()
+        m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+              waste_stream="trash", container=True, capacity_l=50.0, portable=False)
+        m.add("full", kind, "kitchen", **props)
+        env = m.env(room="kitchen", pos=(3, 3), hold={"right": "full"}, perception=perception)
+        return env, ent(env, "full")
+
+    def test_a_full_thing_is_not_called_empty_and_the_refusal_names_its_verb(self):
+        jar = {"bulk_store": True, "container": True, "capacity_l": 2.0, "layers": [{"product": "flour", "l": 1.0}]}
+        for kind, props, verb, gone in (
+                ("dog_kibble_bag", {"open": True}, "feed ", {"remaining_g": 0.0}),
+                ("fish_food", {"open": True}, "feed_fish", {"remaining_g": 0.0}),
+                ("pet_treat_jar", {"open": True}, "give_treat", {"count": 0}),
+                ("cat_litter_bag", {"open": True}, "refill_litter", {"remaining_kg": 0.0}),
+                ("bedding_bag", {"open": True}, "change_litter step=fill", {"remaining_l": 0.0}),
+                ("litter_box", {"litter_kg": 3.0}, "change_litter step=empty", {"litter_kg": 0.0}),
+                ("dog_food_bowl", {"food_g": {"dog_kibble": 80.0}}, "bag_waste", {"food_g": {}}),
+                ("napkin_pack", {"open": True}, "take_unit", {"units_count": 0}),
+                ("generic_item", jar, "refill", {"layers": []})):
+            for state, words in ((props, verb), (dict(props, **gone), "empty")):
+                env, _rec = self._held(kind, **state)
+                for act in ("pour", "empty", "transfer", "scoop"):
+                    r = env.step(act, "full", destination="bin") if act != "scoop" else env.step(act, "full")
+                    self.assertFalse(r["ok"], (kind, act))
+                    self.assertIn(words, r["message"], (kind, act))
+                    self.assertEqual("not empty" in r["message"], words is verb, (kind, act, r["message"]))
+
+    def test_the_refusal_does_not_tell_what_a_closed_or_unidentified_bag_holds(self):
+        for props, words in (({"open": False}, "Open it first"), ({"open": True}, None)):
+            told = []
+            for left in (6800.0, 0.0) if not props["open"] else (6800.0,):
+                env, _rec = self._held("dog_kibble_bag", "realistic", remaining_g=left, **props)
+                told.append(env.step("pour", env.realism.handles.handle("full"), destination=env.realism.handles.handle("bin"))["message"])
+            self.assertEqual(len(set(told)), 1)
+            self.assertNotIn("feed", told[0])
+            self.assertNotIn("It is empty", told[0])
+            self.assertIn(words or "", told[0])
+
     def _tank(self, lid=True, litres=8.0, **bucket):
         """An aquarium with 50 of 75 l, and a bucket of conditioned water in the robot's hand."""
         m = Mini()

@@ -1676,6 +1676,16 @@ def fit_instead(ctx, part_id, device_id, slot=None):
     return ctx.env.perform({"action": "install", "target": part_id, "destination": device_id, "slot": slot}, ctx)
 
 
+def refuse_if_kept(ctx, eid):
+    """For a verb about to call a thing empty that holds neither liquid nor food items: the domain that keeps what is in
+    it in fields of its own names the verb that takes it out (hook kept_in, fn(record) -> "feed serves pet food" or
+    None). What an unresolved look-alike holds is not told."""
+    said = next((text for text in run_hooks("kept_in", ctx.w.ent(eid)) if text), None)
+    if said:
+        ctx.refuse_unidentified(eid)
+        raise ActionError("It is not empty: " + said, "precondition")
+
+
 def _slot_access(ctx, device_id, record, slot_info):
     access = slot_info.get("access")
     if access == "open":

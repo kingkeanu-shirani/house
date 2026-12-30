@@ -34,6 +34,7 @@ from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.phys import thermal as PT
 from ...kernel.plugins import ACTIONS, after, before
+from ..core import refuse_if_kept
 from . import common as C
 from . import fixtures as F
 from . import hardening as H
@@ -597,6 +598,8 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     srec = w.ent(src)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is empty", "resource")
     want = _target_amount(w, dest, amount, to_frac, until, have)
     require(want > 0.0005, "Nothing to pour: the destination is already at that level", "precondition")
@@ -840,6 +843,8 @@ def empty(ctx):
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is already empty", "precondition")
     msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")
     if C.info(srec.get("liquid")).get("grease") or C.info(srec.get("liquid")).get("product"):

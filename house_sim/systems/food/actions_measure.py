@@ -12,7 +12,7 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import props as phys_props
-from ..core import release_from_hands
+from ..core import refuse_if_kept, release_from_hands
 from . import common as C
 from . import data as D
 from . import hardening as H
@@ -36,6 +36,8 @@ def _source_food(ctx, sid, item=None, whole=False):
         return sid, rec, rec.get("location")
     require(not (rec.get("openable") and not rec.get("open")), "Open it first", "precondition")
     foods = M.vessel_foods(w.s, sid)
+    if not foods:
+        refuse_if_kept(ctx, sid)
     if item:
         require(item in foods, "That food is not in it", "argument")
         foods = [item]
