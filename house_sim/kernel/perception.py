@@ -125,7 +125,7 @@ def _max_dim(entity):
 
 
 def slot_closed(parent, slot):
-    """Whether the cover or the door in front of a device's slot is shut: what is in it, if anything, is out of sight."""
+    """Whether the cover or the door in front of a device's slot is shut: what it holds, if anything, is unseen."""
     return slot.get("access") == "cover" and not parent.get("cover_open") or \
         slot.get("access") == "open" and bool(parent.get("openable")) and not parent.get("open")
 

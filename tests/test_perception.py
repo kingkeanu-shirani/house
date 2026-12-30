@@ -861,7 +861,7 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
         env = self.env()
         env.step("remember", "counts", value=counts)
         kept = json.loads(env.step("recall", "counts")["message"])["counts"]["value"]
-        self.assertEqual(kept, {"shelf-1": 3, "shelf-2": 5, "salt-jar-1": 7, "box": 1})    # an id that exists, and two that do not
+        self.assertEqual(kept, {"shelf-1": 3, "shelf-2": 5, "salt-jar-1": 7, "box": 1})      # only the jar exists
         raw = env.realism.inbound({"entries": counts}, action="record_inventory")
         self.assertEqual(raw["entries"], {"something": 3, "something (2)": 5, "something (3)": 7, "box": 1})
 
@@ -1009,7 +1009,7 @@ class OwnWritingTests(unittest.TestCase):
     def test_the_schedule_printed_beside_own_words_still_does(self):
         for act in ("label", "apply_label"):
             with self.subTest(act):
-                env = self.env(pills_1={"type": "pet_medication"})      # it has no label_text: its print is the schedule
+                env = self.env(pills_1={"type": "pet_medication"})     # it has no label_text: its print is the schedule
                 self.assertNotIn("label_text", env.world.s["entities"]["pills_1"])
                 self.write(env, act, "pills_1")
                 self.assertTrue(env.realism.unresolved("pills_1"))
@@ -1028,7 +1028,7 @@ class OwnWritingTests(unittest.TestCase):
 
 
 class ClosedThingsTests(unittest.TestCase):
-    """What is behind a closed cover, lid or zip shows only once that is open: a full thing and an empty one look alike."""
+    """What is behind a closed cover, lid or zip shows only once that is open: full and empty look alike."""
 
     def look(self, things, eid, opened=None):
         """(message, record) of an inspection of eid, its cover or lid opened first with the `opened` command."""
@@ -1044,22 +1044,26 @@ class ClosedThingsTests(unittest.TestCase):
         return env, json.loads(result["message"]), env.observe()["visible_entities"][handle]
 
     def test_a_closed_device_does_not_tell_what_is_in_its_slots(self):
+        floor, counter = {"location": "room_1", "pos": [4, 4]}, {"location": "counter_1", "relation": "on"}
         devices = {
-            "bin_1": ({"type": "kitchen_trash_can", "location": "room_1", "pos": [4, 4]}, "liner", "trash_liner_13gal", "open"),
-            "dryer_1": ({"type": "clothes_dryer", "location": "room_1", "pos": [4, 4]}, "lint_screen", "dryer_lint_screen", "open"),
-            "remote_1": ({"type": "remote_control", "location": "counter_1", "relation": "on"}, "cell_1", "aaa_battery", "open_cover")}
+            "bin_1": (dict(floor, type="kitchen_trash_can"), "liner", "trash_liner_13gal", "open"),
+            "dryer_1": (dict(floor, type="clothes_dryer"), "lint_screen", "dryer_lint_screen", "open"),
+            "remote_1": (dict(counter, type="remote_control"), "cell_1", "aaa_battery", "open_cover")}
         for eid, (device, slot, part, opens) in devices.items():
             with self.subTest(eid):
                 kind = default_registry().make(device["type"], "room_1")
                 slots = json.loads(json.dumps(kind["slots"]))
                 slots[slot]["item"] = "part_1"
-                full = {eid: dict(device, slots=slots), "part_1": {"type": part, "location": eid, "relation": "part", "slot": slot}}
+                full = {eid: dict(device, slots=slots),
+                        "part_1": {"type": part, "location": eid, "relation": "part", "slot": slot}}
                 env, message, record = self.look(full, eid)
                 self.assertEqual((message, record), self.look({eid: device}, eid)[1:])
                 self.assertIn(slot, record["slots"])
                 self.assertNotIn("part_1", env.realism.handles.by_id)
                 env, _, record = self.look(full, eid, opened=opens)
                 self.assertEqual(record["slots"][slot]["item"], env.realism.handles.handle("part_1"))
+        bare = {"dryer_1": dict(devices["dryer_1"][0], slots={})}          # a dryer set up without the slot
+        self.assertEqual(self.look(bare, "dryer_1")[1]["lint_screen"], "missing")
 
 
     def test_a_closed_bag_does_not_tell_what_was_packed_or_how_much(self):

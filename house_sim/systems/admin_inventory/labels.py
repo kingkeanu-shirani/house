@@ -118,7 +118,8 @@ def _write_history(w, target, m, labels):
     live = _live(labels)
     if live and all("over_blank" in l for l in live):
         # nothing on it but words the robot wrote not knowing what it is: they tell it nothing (realism.own_print)
-        m["_blind_label"] = {"text": live[-1]["text"], "over_blank": next(l["over_blank"] for l in labels if "over_blank" in l)}
+        m["_blind_label"] = {"text": live[-1]["text"],
+                             "over_blank": next(l["over_blank"] for l in labels if "over_blank" in l)}
     else:
         m.pop("_blind_label", None)
     m["labels"] = labels

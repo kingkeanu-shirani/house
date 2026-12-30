@@ -2405,7 +2405,8 @@ class RealisticPerceptionTests(unittest.TestCase):
         for step in ("wait", "approach", "inspect"):        # a close look at a stranger tells no name either
             for pid in ("worker_1", "medic_1", "nurse_1") if step != "wait" else (None,):
                 shown = (env.step(step, pid) if pid else env.step(step, seconds=5))["observation"]["people"]
-                self.assertEqual({p: env.mind.seen[p]["label_seen"] for p in shown}, {p: v["label"] for p, v in shown.items()})
+                self.assertEqual({p: env.mind.seen[p]["label_seen"] for p in shown},
+                                 {p: v["label"] for p, v in shown.items()})
         self.assertEqual([shown[p]["label"] for p in ("worker_1", "medic_1", "nurse_1")],
                          ["unfamiliar person", "unfamiliar person", "Dana"])
         recalled = env.step("recall", "seen:")["message"]
