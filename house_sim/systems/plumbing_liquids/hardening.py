@@ -328,8 +328,8 @@ def delivery_flow(w, dest, dest_kind, parcel, source):
     from .liquids import parcel_name
     kind = parcel_kind(parcel)
     srec = w.s["entities"].get(source) if isinstance(source, str) else None
-    if srec is not None and srec.get("_spill"):
-        return None                     # textiles_laundry's wring hook logs what a textile soaked up of a spill
+    if srec is not None and srec.get("_spill") and "liquid_l" not in srec:
+        return None                     # textiles_laundry's wring hook logs what a cloth or mop soaked up of a spill
     # a vessel holds a measured parcel; a cloth's water is no parcel (wringing a dirty dishcloth into the kitchen sink is
     # where it belongs): out of place it becomes mess below
     measured = kind != SPILL and srec is not None and "liquid_l" in srec and measured_holder(srec)

@@ -333,6 +333,32 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
             self.assertNotIn(spill, env.world.s["entities"])
             self.assertEqual(mess_labels(env), [], liquid)
 
+    def test_a_spill_wrung_into_the_mop_bucket_is_cleaned_up_once_the_bucket_is_emptied(self):
+        for tool in ("flat_mop", "hand_towel"):
+            for verb in ("empty_into", "pour"):
+                config, p, s = build()
+                spill = p.floor_item("laundry", "spill", liquid="milk", liquid_l=0.3, category="spill", portable=False)
+                sink = p.floor_item("laundry", "bathroom_sink")
+                bucket = p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=4.0)
+                mop = p.on(s["table"], tool)
+                env = env_of(config)
+                hold(env, mop)
+                while spill in env.world.s["entities"]:
+                    ok(env, "approach", spill)
+                    ok(env, "absorb", spill, "", tool=mop)
+                    if float(ent(env, mop)["wetness"]) > 0.35:
+                        ok(env, "approach", bucket)
+                        ok(env, "wring", mop, bucket)
+                ok(env, "approach", sink)
+                ok(env, "rinse", mop, sink)
+                self.assertTrue([f for f in mess_labels(env) if f.endswith("liquid:spill")], "it is in the bucket")
+                ok(env, "approach", s["table"])
+                ok(env, "place", mop, s["table"])
+                hold(env, bucket)
+                ok(env, "approach", sink)
+                ok(env, verb, bucket, sink)
+                self.assertEqual([f for f in mess_labels(env) if "spill" in f or "total" in f], [], (tool, verb))
+
     def test_what_a_tool_still_holds_of_the_spill_is_not_cleaned_up(self):
         for tool in ("bath_towel", "string_mop"):
             env, tool, sink, spill = self._mop_up(tool, wring=False, rounds=1)

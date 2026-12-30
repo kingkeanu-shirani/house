@@ -73,9 +73,17 @@ def liquid_kinds_registered():
     return [k for k in LIQUID_KINDS if k in MESS_KINDS]
 
 
+def _vessel(rec):
+    """A bucket or bowl that keeps what is wrung into it (a sink's, toilet's or drain's water is gone)."""
+    return rec.get("liquid_l") is not None and not (rec.get("drain") or rec.get("toilet") or rec.get("water_source"))
+
+
 def _wet(state, eid):
-    """How wet a thing is (0..1): what it holds in shares of what it can hold."""
-    return min(1.0, max(0.0, float((_entities(state).get(eid) or {}).get("wetness") or 0.0)))
+    """How much a thing holds: the litres in a vessel, else how wet it is (0..1)."""
+    rec = _entities(state).get(eid) or {}
+    if _vessel(rec):
+        return max(0.0, float(rec["liquid_l"]))
+    return min(1.0, max(0.0, float(rec.get("wetness") or 0.0)))
 
 
 def spill_kind(rec):
@@ -185,6 +193,9 @@ def release_spill(w, eid, dst, cause=None, wet_before=None):
     for key, litres in shares.items():
         kind, origin = _split(key)
         _flow(w, kind, litres * (1.0 - kept), "entity:" + eid, dst, origin=origin, cause=cause)
+        into = dst[7:] if dst.startswith("entity:") else None
+        if into != eid and _vessel(w.s["entities"].get(into) or {}):        # it is in the bucket now, until that is emptied
+            record_absorbed(w, into, kind, origin, litres * (1.0 - kept))
     if kept > 0:
         w.mut(eid)["_spill"] = {"l": {k: round(v * kept, 6) for k, v in shares.items()}, "wet": round(wet, 6)}
     else:
@@ -196,7 +207,7 @@ def spill_dried(w, eid, wet_before, wet_after):
     """The air dried eid from wet_before to wet_after: the water-class share of the spill liquid it held went to
     loss:evaporation in proportion."""
     rec = w.s["entities"].get(eid) or {}
-    if wet_after >= wet_before or not rec.get("_spill"):
+    if wet_after >= wet_before or not rec.get("_spill") or _vessel(rec):
         return
     before, after = _shares(rec["_spill"], wet_before), _shares(rec["_spill"], wet_after)
     for key, litres in before.items():
@@ -237,8 +248,9 @@ def _wring_after(ctx, result):
     release_spill(ctx.w, target, dst, cause=target, wet_before=wet_before)
 
 
-before("wring", order=95)(_wring_before)
-after("wring", order=95)(_wring_after)
+for _verb in ("wring", "pour", "empty", "empty_into"):       # out of the cloth or mop, and out of the bucket it was wrung into
+    before(_verb, order=95)(_wring_before)
+    after(_verb, order=95)(_wring_after)
 
 
 @after("rinse", order=95)
