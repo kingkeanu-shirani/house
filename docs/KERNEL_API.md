@@ -1359,8 +1359,8 @@ gate, garage, elevator_door; not stairs or hatches; both rooms on one floor), th
 door passes its `view` porosity as `factor`, an opaque one closes it); the opening is the connection's `width_m`
 (else the door's, else 0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the
 door's height (2.0 m). A gate is lower than its opening: over a `gate` connection there is air, a gate in a doorway leaves
-the 2.0 m open, and a closed one passes its porosity below its top only (`into.leaf`, `into.passes`). Fields: `id`, `rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range),
-`z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
+the 2.0 m open, and a closed one passes its porosity below its top only (`into.leaf`, `into.passes`). Fields: `id`,
+`rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range), `z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
 the rooms abut across the wall, `other`'s doorway cell one cell beyond `rid`'s) and `into` (the `Opening` in `other`'s
 frame). `doorway_views(state, eye)` lists the eye room's apertures; `aperture_wedge(ap, eye)`; `to_room(ap, x, y)` /
 `from_room(ap, x, y)` / `to_room_deg(ap, deg)`. `through_transmission(state, ap, eye, p, rel=None, geom=None,
