@@ -800,6 +800,8 @@ class World:
         for key, segs in self._wseg.items():
             self._wflush_key(key, segs)
             self._wdone.setdefault(key, set()).update(seg[0][0] for seg in segs)
+        for eid in self._wqfields:
+            self._wdone.setdefault(("entities", eid), set())    # its next segment starts from what it is now, too
         if self._wlog is not None:
             if self._wpend:
                 self._wlog.absorb(self._wpend)

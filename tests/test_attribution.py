@@ -388,6 +388,24 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual(logs[1].pop(("b", "temp_c")), [("physical", "place"), ("physical", "wind")])
         self.assertEqual(logs[0], logs[1])
 
+    def test_a_quiet_write_is_not_the_next_writers_when_the_robots_try_was_taken_back_before_it(self):
+        """What cooled by itself after a refused order was logged as changed by the robot's next command."""
+        w, log = self.world()
+        w.begin()
+        sp = w.savepoint()
+        with w.writing("robot", "refused"):
+            w.mut("a")["v"] = 9
+        w.rollback_to(sp)
+        with w.writing("physical", "thermal"):
+            w.set_quiet("a", "temp_c", 30.0)
+        w.log_writes()
+        with w.writing("robot", "open"):
+            w.mut("a")["v"] = 2
+        self.assertFalse(w.wrote_this_step("physical", "a"))        # (a quiet write is no touch)
+        w.commit()
+        self.assertEqual([[(h["class"], h["name"]) for h in log.history("a", f)] for f in ("temp_c", "v")],
+                         [[("physical", "thermal")], [("robot", "open")]])
+
     def test_many_writer_changes_flush_early_and_stay_exact(self):
         w, log = self.world()
         w.begin()
