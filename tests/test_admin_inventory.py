@@ -955,6 +955,22 @@ class RestockTests(unittest.TestCase):
         self.assertTrue(gfr["product_mismatch"])
         self.assertTrue(gfr["_infested"])
 
+    def test_poured_dry_goods_take_their_weight_along(self):
+        def store(label, neck, litres, kg):
+            return {"label": label, "bulk_store": True, "capacity_l": 3.0, "openable": True, "open": True, "neck_mm": neck, "mass_kg": kg,
+                    "layers": [{"product": "rice", "l": litres, "lot": "a"}] if litres else [], "size_m": [0.15, 0.15, 0.25]}
+        for neck, first in ((90, 1.0), (40, 1.0), (90, None)):      # a wide neck, one that spills, all at once
+            env, b, r = build(SHELF + [{"op": "spawn", "var": var, "type": "generic_item", "in": "{shelf}", "shelf": 1, "props": props}
+                                       for var, props in (("bag", store("rice bag", 150, 2.0, 1.7)), ("jar", store("jar", neck, 0, 0.5)))],
+                              require=())
+            r.skill("fetch", obj=b["bag"])
+            ok(self, env, "refill", b["jar"], source=b["bag"], **({"amount_l": first} if first else {}))
+            poured = 0.8 * (first or 2.0)
+            piles = [e["mass_kg"] for e in env.world.s["entities"].values() if e.get("product") == "rice"]
+            self.assertAlmostEqual(ent(env, b["bag"])["mass_kg"], 1.7 - poured, places=3)
+            self.assertEqual(bool(piles), neck < 60)
+            self.assertAlmostEqual(ent(env, b["jar"])["mass_kg"] + sum(piles), 0.5 + poured, places=3)
+
     def test_napkin_holder_overstuffs_and_wet_floor_ruins_paper(self):
         env, b, r = build(SHELF + [{"op": "spawn", "var": "holder", "type": "napkin_holder", "in": "{shelf}", "shelf": 1},
                                    {"op": "spawn", "var": "pack", "type": "napkin_pack", "in": "{shelf}", "shelf": 1, "props": {"open": True}}],
