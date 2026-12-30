@@ -125,7 +125,9 @@ record's `meta.seed` from an export). The episode nonce (handles and fixed noise
 under `nonce_key` (a public default), so the same seed and the same actions give the same observations and rewards in
 every process; pass your own `nonce_key` for other handles. The first reset of a task and seed builds a whole house and
 runs what the episode is judged against: expect seconds (a schema-4 task: tens of seconds). Every later one, also in
-another process, reads that from `reports/cache/` (a few tenths of a second), until the simulator's code changes.
+another process, reads that from `reports/cache/` (a few tenths of a second), until the simulator's code changes or
+newer entries push it out: what the episodes are judged against is kept to 2 GB. The built houses beside it, 0.15 MB
+each, stay until the code changes.
 A rare house has no place for what a task sets up: `reset` then raises `SpecError`; take another index, as
 `train_grpo.py` does.
 
