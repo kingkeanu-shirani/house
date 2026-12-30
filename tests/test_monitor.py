@@ -358,6 +358,29 @@ class FootprintTests(unittest.TestCase):
             self.assertEqual(results[0], results[1], trial)
 
 
+    def test_a_form_nested_in_a_quantifiers_check_is_sampled(self):
+        """A mess that lies there from 95 s to 300 s, inside one wait: every rule here turns with it."""
+        mess = {"where": {"category": "test_mess"}}
+        spill = {"exists": mess}
+        told = {"told": {"about": "box", "to": "resident_1"}}
+        for nested in (spill, {"not": {"forall": dict(mess, check={"path": "$id", "op": "eq", "value": "x"})}},
+                       {"count": mess, "op": "gte", "value": 1},
+                       {"agg": dict(mess, fn="count"), "op": "gte", "value": 1},
+                       {"all": [{"path": "$id", "op": "eq", "value": "box"}, spill]}):
+            for within in ({"where": {"ids": ["box"]}}, {"in": "people", "where": {"ids": ["resident_1"]}}):
+                if "all" in nested and "in" in within:
+                    continue
+                rule = {"exists": dict(within, check=nested)}
+                env = make_env({"never": [{"pred": rule, "label": "mess"}], "milestones": {"seen": rule}}, [
+                    {"at_s": 95, "effect": "test_monitor.spill", "args": {"id": "m1"}},
+                    {"at_s": 300, "effect": "test_monitor.spill", "args": {"id": "m1", "remove": True}}])
+                env.step("wait", seconds=600)
+                with self.subTest(rule=rule):
+                    self.assertEqual(env.evaluate()["failures"], ["never:mess"])
+                    self.assertIn("seen", env._milestones)
+        self.assertTrue(monitor_mod.footprint({"exists": {"where": {"ids": ["box"]}, "check": told}}).always)
+
+
 class PersistenceTests(unittest.TestCase):
     def test_save_load_and_replay_keep_the_temporal_record(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}}, "never": [{"pred": OPEN, "after": 400}],
