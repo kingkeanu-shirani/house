@@ -269,6 +269,10 @@ class WaitTests(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assertLess(found.pop(), 80.0)
 
+    def test_a_period_no_substep_is_sure_to_end_at_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "multiple of 60"):
+            plugins.system("zz_test_bad_period", period=90)
+
     def test_until_already_true_ends_at_once(self):
         env = env_of()
         result = env.step("wait", seconds=600, until={"path": "entities.box.open", "op": "eq", "value": False})

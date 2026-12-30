@@ -142,7 +142,7 @@ def system(name, order=100, max_dt=60.0, period=None, idle=None, writer="physica
 
     period: a multiple of 60 s. Run when the clock reaches a multiple of it, with dt = the time since the multiple
     before (the system must be correct for large dt, e.g. closed-form decay). A substep ends at every full minute, so
-    the runs fall on the same times and find the same house however the time was cut into actions. Without a period
+    the runs fall on the same times however the time was cut into actions. Without a period
     the system runs every substep, split into chunks of at most max_dt.
 
     idle (kernel v3.1, TIER1_SWEEP 6.7): fn(w) -> True when the system would change nothing this substep (no active
@@ -153,6 +153,8 @@ def system(name, order=100, max_dt=60.0, period=None, idle=None, writer="physica
     substep of a step, every N substeps) can have an exact probe (navigation_robot's adoption request 5)."""
     if idle is not None and not callable(idle):
         raise TypeError("System {}: idle must be a callable fn(w) -> bool".format(name))
+    if period and period % 60:
+        raise ValueError("System {}: period must be a multiple of 60 s".format(name))
     if writer not in SYSTEM_WRITER_CLASSES:
         raise ValueError("System {}: writer must be one of {}".format(name, ", ".join(SYSTEM_WRITER_CLASSES)))
 

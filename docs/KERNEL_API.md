@@ -191,7 +191,7 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   a new object after each of them; every entity write but `set_quiet` / `mut_quiet` is a touch).
 * **Periodic systems** — `@system(name, order, max_dt, period=300)` runs when the clock reaches a multiple of
   `period` (a multiple of 60 s) with `dt` = the time since the one before; substeps end at every full minute, so how a
-  wait is cut into steps changes nothing (the system must be correct for that large a dt: closed-form decay, internal
+  wait is cut into steps does not move them (the system must be correct for that large a dt: closed-form decay, internal
   sub-stepping where thresholds matter). Use it for slow processes (plants, drying, spoilage, compost, weather,
   inventory aging, wear). Keep fast, event-sensitive systems (fire, appliance cycles, pouring, agents walking)
   per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation.
