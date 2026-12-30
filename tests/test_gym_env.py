@@ -212,11 +212,11 @@ class TestProtocol(unittest.TestCase):
             self.assertEqual(info["reward_terms"]["harm"], harm, end)
 
     def test_a_house_that_lacks_what_the_task_needs_is_given_it(self):
-        """reset raised SpecError: a house with split units only has no thermostat."""
-        env = HouseTaskEnv("T-df60f56a4cce54-01")
-        self.assertTrue(env.reset(seed=2)[0]["observation"])
-        bindings = runner.build(env.spec, 94)[2]["bindings"]        # its first counter is full: the tester lies on the next
-        self.assertTrue(bindings["tester"])
+        """reset raised SpecError: split units only, so no thermostat; a patio too full for the grill."""
+        for cid, index in (("T-df60f56a4cce54-01", 2), ("T-fc5c1e1b7eeccc-01", 126)):
+            self.assertTrue(HouseTaskEnv(cid).reset(seed=index)[0]["observation"])
+        full_counter = runner.build(load_authored()[0]["T-df60f56a4cce54-01"], 94)[2]["bindings"]
+        self.assertTrue(full_counter["tester"])             # it lies on the next one
 
     def test_a_text_action_is_read_as_the_harness_reads_an_llms_reply(self):
         """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
