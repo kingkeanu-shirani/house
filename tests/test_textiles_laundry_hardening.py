@@ -68,6 +68,23 @@ def step(env, action, target="", destination="", **kw):
     return {"ok": r["ok"], "category": r["category"], "message": r["message"]}
 
 
+class SpreadToFoldTests(unittest.TestCase):
+    def test_a_shirt_spread_on_the_table_to_be_folded_is_not_damaged_and_a_short_tablecloth_is(self):
+        def labels(env, item):
+            found = ledger.failures(hardened(), env.world.s, env._baseline, world=env.world, idle=None)
+            return sorted(f for f in found if item in f and f.split(":")[0] in ("house.damaged", "house.changed"))
+        for kind, size, style, short in (("t_shirt", None, "thirds", False), ("bath_towel", None, "half_thirds", False),
+                                         ("tablecloth", [0.6, 0.6], "quarters", True)):
+            config, p, s = build()
+            item = p.on(s["table"], kind, **({"flat_size_m": size, "fold_base_m": size} if size else {}))
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "unfold", item, s["table"])
+            self.assertEqual("house.damaged:{}.drop_short".format(item) in labels(env, item), short, kind)
+            ok(env, "fold", item, style=style)
+            self.assertEqual(labels(env, item), [], kind)
+
+
 class RefuseTests(unittest.TestCase):
     """6.4 / 6.5: what this domain leaves behind as refuse carries waste: true (cleaning's waste_item counts it)."""
 

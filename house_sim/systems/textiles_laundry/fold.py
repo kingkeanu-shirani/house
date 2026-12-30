@@ -55,6 +55,9 @@ NEAT_LIMIT_CM = 3.0
 HAND_SMOOTH_FLOOR = 0.25    # creases below this take heat, steam or hanging, however often a hand smooths the cloth
 
 
+SPREAD_MARKS = ("drape_cm", "drop_short", "side_up")        # how it lies spread: gone once folded or picked up
+
+
 def fold_class(rec):
     cls = rec.get("fold_class")
     if cls:
@@ -237,7 +240,8 @@ def fold(ctx):
     m["volume_l"] = volume
     m["fold_quality"] = {"align_cm": align, "lumpy": lumpy, "neat": align <= NEAT_LIMIT_CM and not lumpy}
     m["spread_on"] = None
-    m.pop("drape_cm", None)
+    for key in SPREAD_MARKS:
+        m.pop(key, None)
     m["rolled"] = style == "roll"
     m["gathered"] = style == "gather"
     if style == "gather" and M.soil_level(rec, "crumbs") > 0:
@@ -410,8 +414,12 @@ def unfold(ctx):
     shape = rec.get("shape", "rect")
     table_shape = drec.get("shape", "rect")
     m["shape_match"] = (shape == table_shape) or (shape == "square" and table_shape == "rect" and abs(tw - td) < 0.1)
-    if min(drop.values()) < 0:
+    # only what is made to cover the table or the bed can be too short for it
+    if min(drop.values()) < 0 and (fold_class(rec) == "tablecloth" or
+                                   drec.get("category") == "bed" and rec.get("bed_role")):
         m["drop_short"] = True
+    else:
+        m.pop("drop_short", None)
     knocked = _knock_items_on(w, dest, target, False, keep=(target,), why="cloth spread under items on the table")
     if drec.get("category") == "bed" and rec.get("bed_role"):
         from .bedding import refresh_bed
@@ -1113,7 +1121,8 @@ def textile_lifted(ctx, result):
             _knock_items_on(w, surface, target, True, keep=(target,), why="cloth pulled out from under items")
         m = w.mut(target)
         m["spread_on"] = None
-        m.pop("drape_cm", None)
+        for key in SPREAD_MARKS:
+            m.pop(key, None)
         if M.soil_level(rec, "crumbs") > 0 and not rec.get("gathered"):
             _shed_crumbs(w, target, M.room_of(w, surface) or w.robot["room"], "cloth lifted without gathering the corners")
         if before in w.s["entities"] and w.ent(before).get("category") == "bed":
