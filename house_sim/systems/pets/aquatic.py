@@ -460,11 +460,12 @@ def _fish_slot(state, rec):
                                          "amount_l": {"type": "number", "optional": True, "min": 0.01},
                                          "media": "?entity", "filter": "?entity", "cleaner": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 120.0), energy=0.03, noise=0.1, category="physical",
-        doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a bucket within reach), "
-            "condition (dose a held conditioner: into the tank, or into bucket=), refill (from bucket=, all or amount_l of it, or straight from a "
-            "faucet source= at temp_c; untreated tap water carries chlorine), rinse_media (a held filter part in a bucket of old tank water "
-            "- or under the tap/hot water/soap, which kill the bacteria), prime (fill a hang-on-back filter= before restarting), "
-            "remove_debris (held net: uneaten food).")
+        doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a "
+            "bucket within reach), condition (dose a held conditioner: into the tank, or into bucket=), refill "
+            "(from bucket=, all or amount_l of it, or straight from a faucet source= at temp_c; untreated tap "
+            "water carries chlorine), rinse_media (a held filter part in a bucket of old tank water - or under "
+            "the tap/hot water/soap, which kill the bacteria), prime (fill a hang-on-back filter= before "
+            "restarting), remove_debris (held net: uneaten food).")
 def change_aquarium_water(ctx):
     w = ctx.w
     state = w.s
@@ -595,8 +596,8 @@ def change_aquarium_water(ctx):
         water["temp_c"] = round(mix_t, 2)
         for key in ("ammonia_ppm", "nitrite_ppm"):
             water[key] = round(C.num(water.get(key)) * vol / max(1.0, vol + add), 4)
-        water["chlorine_ppm"] = round((C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM + cleaner_ml * CLEANER_MG_ML)
-                                      / max(1.0, vol + add), 4)
+        chlorine_mg = C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM + cleaner_ml * CLEANER_MG_ML
+        water["chlorine_ppm"] = round(chlorine_mg / max(1.0, vol + add), 4)
         m = w.mut(tank)
         m["water"] = water
         m["water_l"] = round(total, 3)

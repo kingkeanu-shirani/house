@@ -766,16 +766,18 @@ class InventoryTests(unittest.TestCase):
         for writes, count in (
                 ([garage, closet], 15), ([garage, closet, {"count": 15}], 15), ([garage, closet, {"count": 14}], None),
                 ([{"count": 15}, garage, closet], 15),
-                ([garage, closet, {"count": 4, "location": "the closet"}], 16),       # a recount replaces its own line only
-                ([{"count": 15}, {"count": 13}], 13), ([garage, {"count": 15}], 15), ([garage, dict(garage, count=2)], 2),
-                ([{"count": 15}, {"flags": ["low"]}], 15), ([garage, closet, {"flags": ["low"], "location": "closet"}], 15),
+                ([garage, closet, {"count": 4, "location": "the closet"}], 16),     # a recount replaces its own line
+                ([{"count": 15}, {"count": 13}], 13), ([garage, {"count": 15}], 15),
+                ([garage, dict(garage, count=2)], 2), ([{"count": 15}, {"flags": ["low"]}], 15),
+                ([garage, closet, {"flags": ["low"], "location": "closet"}], 15),
                 ([garage, closet, {"flags": ["low"]}, {"level": 0.5, "location": "garage"}], 15)):
             env, b, r = build(SHELF, require=())
             for fields in writes:
                 ok(self, env, "record_inventory", "paper goods", item="toilet paper", **fields)
             household = env.world.s["household"]
             self.assertEqual(household["stock"]["paper_goods"]["toilet_paper"]["count"], count, writes)
-            self.assertEqual([line.get("flags") for line in household["inventory"]["paper_goods"].values() if "flags" in line],
+            lines = household["inventory"]["paper_goods"].values()
+            self.assertEqual([line["flags"] for line in lines if "flags" in line],
                              [f["flags"] for f in writes if "flags" in f])
         ok(self, env, "record_inventory", "paper goods", item="toilet paper", count=1, replace=True)
         self.assertEqual([line["count"] for line in household["inventory"]["paper_goods"].values()], [1])

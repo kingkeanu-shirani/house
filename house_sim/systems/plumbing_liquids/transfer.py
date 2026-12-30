@@ -566,7 +566,8 @@ def _clipped_error(ctx, sigma):
 def _open_tank(w, dest):
     """An aquarium with its lid off: pets keeps its water (water_l), and its own verb takes the new water in."""
     rec = w.s["entities"].get(dest) or {}
-    return "change_aquarium_water" in ACTIONS and rec.get("category") == "aquarium" and (rec.get("open") or not rec.get("openable"))
+    return "change_aquarium_water" in ACTIONS and rec.get("category") == "aquarium" and \
+        (rec.get("open") or not rec.get("openable"))
 
 
 def _target_amount(w, dest, amount, to_frac, until, have):

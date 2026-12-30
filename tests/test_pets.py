@@ -1080,7 +1080,8 @@ class WalkTests(unittest.TestCase):
             if wait:
                 ok(self, step(env, "walk_pet", "dog_1", command="wait_at_curb"))
             ok(self, step(env, "walk_pet", "dog_1", command="cross"))
-            self.assertEqual([] if wait else ["road_incursion"], [i["kind"] for i in env.world.s["pet_care"]["walk"]["incidents"]])
+            incidents = env.world.s["pet_care"]["walk"]["incidents"]
+            self.assertEqual([] if wait else ["road_incursion"], [i["kind"] for i in incidents])
             self.assertEqual(0 if wait else 1, harms(env).get("walk_road_incursion", 0))
             conditions = (pet(env, "dog_1").get("_health") or {}).get("conditions") or []
             self.assertEqual(not wait, "near_miss" in [c["kind"] for c in conditions])

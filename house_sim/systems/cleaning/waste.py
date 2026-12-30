@@ -624,13 +624,14 @@ def empty_into(ctx):
         # soup, batter or rice tipped from one vessel into another: the food domain's transfer, as pour has it
         return ctx.env.perform({"action": "transfer", "target": target, "destination": dest, "method": "pour"}, ctx)
     moved = []
-    # what a domain keeps in fields of its own (the leftovers in a pet's bowl, the litter in a box) goes with its own verb
+    # what a domain keeps in fields of its own (the leftovers in a pet's bowl, the litter in a box) goes with its verb
     outcome = [said for said in run_hooks("tip_out", ctx, target, dest) if said]
     from ...kernel.phys import liquids
     if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0 and not liquids.container_closed(trec):
         # a closed container (a trigger head, a cap screwed on) keeps its liquid when tipped, like a product bottle
         if drec.get("category") == "aquarium" and "change_aquarium_water" in ACTIONS:       # pets keeps a tank's water
-            outcome.append(ctx.env.perform({"action": "change_aquarium_water", "target": dest, "step": "refill", "bucket": target}, ctx))
+            outcome.append(ctx.env.perform({"action": "change_aquarium_water", "target": dest, "step": "refill",
+                                            "bucket": target}, ctx))
         else:
             outcome.append(floors.dump_liquid(ctx, target, dest))
     load = dict(trec.get("cl_load") or {})

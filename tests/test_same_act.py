@@ -296,8 +296,8 @@ class OtherCommandTests(unittest.TestCase):
                 ("litter_box", {"litter_kg": 3.0, "clumps": 2, "feces": 1, "openable": False}, "litter"),
                 ("bird_seed_dish", {"food_g": {"bird_seed": 5.0}, "hull_g": 2.0}, "food_scraps")):
             m = Mini()
-            m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can", waste_stream="trash",
-                  container=True, capacity_l=50.0, portable=False)
+            m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+                  waste_stream="trash", container=True, capacity_l=50.0, portable=False)
             m.add("box", kind, "kitchen", pos=[3, 2], **props)
             env = m.env(room="kitchen", pos=(3, 3))
             ok(self, env.step("empty_into", "box", destination="bin"))
@@ -308,8 +308,8 @@ class OtherCommandTests(unittest.TestCase):
 
     def test_tipping_out_a_thing_that_keeps_its_contents_is_not_called_emptied(self):
         m = Mini()
-        m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can", waste_stream="trash",
-              container=True, capacity_l=50.0, portable=False)
+        m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+              waste_stream="trash", container=True, capacity_l=50.0, portable=False)
         m.add("pack", "napkin_pack", "kitchen", pos=[3, 2], open=True)
         env = m.env(room="kitchen", pos=(3, 3))
         self.assertGreater(ent(env, "pack")["units_count"], 0)
@@ -324,8 +324,9 @@ class OtherCommandTests(unittest.TestCase):
         return m.env(room="kitchen", pos=(3, 3), hold={"right": "bucket"})
 
     def test_water_poured_into_the_tank_is_in_the_tank(self):
-        whole = [("change_aquarium_water", "tank", {"step": "refill", "bucket": "bucket"}), ("pour", "bucket", {"destination": "tank"}),
-                 ("fill", "tank", {"source": "bucket"}), ("empty", "bucket", {"destination": "tank"}),
+        whole = [("change_aquarium_water", "tank", {"step": "refill", "bucket": "bucket"}),
+                 ("pour", "bucket", {"destination": "tank"}), ("fill", "tank", {"source": "bucket"}),
+                 ("empty", "bucket", {"destination": "tank"}),
                  ("empty_into", "bucket", {"destination": "tank"})]
         tanks = []
         for verb, target, args in whole:
@@ -338,8 +339,8 @@ class OtherCommandTests(unittest.TestCase):
     def test_part_of_the_bucket_or_up_to_a_level(self):
         env = self._tank(litres=10.0)
         ok(self, env.step("change_aquarium_water", "tank", step="refill", bucket="bucket", amount_l=4.0))
-        self.assertEqual((ent(env, "tank")["water_l"], ent(env, "bucket")["liquid_l"], ent(env, "bucket")["conditioned_l"]),
-                         (54.0, 6.0, 6.0))
+        tank, bucket = ent(env, "tank"), ent(env, "bucket")
+        self.assertEqual((tank["water_l"], bucket["liquid_l"], bucket["conditioned_l"]), (54.0, 6.0, 6.0))
         ok(self, env.step("fill", "tank", source="bucket", to_frac=0.75))
         self.assertAlmostEqual(ent(env, "tank")["water_l"], 0.75 * 75.0, delta=0.3)
         self.assertAlmostEqual(ent(env, "tank")["water_l"] + ent(env, "bucket")["liquid_l"], 60.0, delta=0.01)
