@@ -338,9 +338,10 @@ through `furnish.connect`: (1) an existing receptacle the robot can stand at (wi
 or sleepers) whose cord run is hazard-free (walkway, doorway, rug, water, heat) and acceptable by the CordCheck rule;
 (2) else a receptacle mounted on a nearby reachable wall cell with such a run (GFCI in wet rooms, outdoor type outside;
 counter height in kitchens and baths, over the counter); (3) else the best acceptable run with hazards; (4) else a
-loose floor device moves beside a reachable receptacle; (5) else the cord is dressed. Reference plans that re-plug a
-device therefore never create a hazard the baseline did not have. With an explicit outlet the device moves beside it
-when its cord would cut a route, else the cord is dressed (`obstruct: true` keeps the raw run); a cord that does not
+loose floor device moves beside a reachable receptacle; (5) else the cord is dressed, and when it does not reach that
+receptacle the device gets a floor outlet beside it (nobody could plug it in again otherwise). Reference plans that
+re-plug a device therefore never create a hazard the baseline did not have. With an explicit outlet the device moves
+beside it when its cord would cut a route, else the cord is dressed (`obstruct: true` keeps the raw run); a cord that does not
 reach is a SpecError. A portable heater the setup left standing on a rug first moves to the nearest free floor cell off
 every rug (keep_access; not with `obstruct`), and one moved beside a receptacle never lands on a rug: a running heater on
 a rug scorches and ignites it (textiles' heater contact model), an unintended staged fire that failed the idle run of
