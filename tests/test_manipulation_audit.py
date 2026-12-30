@@ -954,6 +954,36 @@ class BuiltInThingsTests(unittest.TestCase):
                 refused(self, r, "sitting on it") if seated else ok(self, r)
                 self.assertEqual(ent(e, "c")["location"], "living" if seated else "robot")
 
+    def test_what_is_built_in_is_not_pushed_dragged_turned_or_tilted(self):
+        for kind in ("toilet", "bathtub", "furnace", "water_heater", "shower_stall", "floor_drain", "tree"):
+            for verb, args in (("push", {"direction": "east", "distance_m": 0.3}), ("slide", {"direction": "east"}),
+                               ("drag", {"direction": "east", "distance_m": 0.3}), ("rotate", {"by_deg": 90}),
+                               ("tilt", {"angle_deg": 10}), ("set_orientation", {"orientation": "on_side"})):
+                with self.subTest(kind=kind, verb=verb):
+                    m = Mini()
+                    m.add("it", kind, "living", pos=[2, 3])
+                    e = m.env()
+                    refused(self, e.step(verb, "it", **args), "fixed in place")
+                    self.assertEqual((ent(e, "it")["pos"], ent(e, "it").get("orientation"), harms(e)), ([2, 3], None, {}))
+
+    def test_a_door_is_opened_not_pushed_along_the_wall(self):
+        m = Mini()
+        m.add("door", "door", "living", pos=[9, 3], open=False, connects=["living", "kitchen"])
+        m.c["connections"]["c_lk"]["door"] = "door"
+        e = m.env(pos=(8, 3))
+        for verb, args in (("push", {}), ("drag", {}), ("tilt", {"angle_deg": 30}), ("set_orientation", {"orientation": "upside_down"})):
+            refused(self, e.step(verb, "door", **args), "open or close it")
+        self.assertEqual((ent(e, "door")["pos"], harms(e)), ([9, 3], {}))
+        ok(self, e.step("open", "door"))
+
+    def test_a_washer_a_cart_and_a_shelf_are_still_moved(self):
+        for kind in ("top_load_washer", "trash_cart", "shelf_unit", "backyard_compost_bin"):
+            with self.subTest(kind=kind):
+                m = Mini()
+                m.add("it", kind, "garage", pos=[4, 5], on_sliders=True)
+                e = m.env(room="garage", pos=(3, 5))
+                self.assertIn("Moved it", ok(self, e.step("push", "it", direction="east", distance_m=0.3))["message"])
+
 
 # ======================================================================================
 class CoCarryTests(unittest.TestCase):
