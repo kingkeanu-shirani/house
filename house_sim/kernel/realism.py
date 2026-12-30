@@ -1185,12 +1185,11 @@ class Realism:
             parent = record.get("location")
             prec = state["entities"].get(parent)
             if prec is not None:
-                children = self._children(state, parent)
                 if self.knowledge.entity_level(parent, prec) >= INSPECT:
                     entry = self.knowledge.data.get(parent, {})
-                    if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(sorted(children))]:
+                    if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(self._in_view(state, parent))]:
                         return True
-                clutter = max(0, len(children) - 1)
+                clutter = max(0, len(self._in_view(state, parent, record.get("relation", "on"))) - 1)
         p = sight.detect_probability(px, clutter)
         if p <= 0.0:
             return False
@@ -2038,9 +2037,9 @@ class Realism:
         prec = state["entities"].get(parent)
         if prec is not None and self.knowledge.entity_level(parent, prec) >= INSPECT:
             entry = self.knowledge.data.get(parent, {})
-            if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(sorted(self._children(state, parent)))]:
+            if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(self._in_view(state, parent))]:
                 return False
-        clutter = len(self._children(state, parent)) if prec is not None else 0
+        clutter = len(self._in_view(state, parent, record.get("relation", "on"))) if prec is not None else 0
         p = 0.04 + 0.05 * max(0, ctx["dist"] - 1) + 0.06 * max(0, clutter - 3)
         if ctx["light"] < 0.35:
             p += 0.25
@@ -2059,6 +2058,18 @@ class Realism:
 
     def _children(self, state, eid):
         return self.env.perception.held_by(state, eid)
+
+    def _in_view(self, state, eid, relation=None):
+        """The things of eid (of one relation: in the same place) that nothing hides, sorted. What lies unseen behind,
+        under or shut in it must not decide which small things on it are found."""
+        out = []
+        for child in self._children(state, eid):
+            record = state["entities"][child]
+            where = record.get("relation", "on")
+            if relation in (None, where) and (where not in ("under", "behind") or record.get("revealed")) and \
+                    self.env.perception.contained(state, child):
+                out.append(child)
+        return out
 
     # ----- what a condition sees (wait until, watch, guards: kernel/timeline.py; review L1) ----------------------
     def shown_entity(self, state, eid, info=None, remote=False):
@@ -2384,7 +2395,7 @@ class Realism:
                 # inspecting a surface/container finds the small things on/in it
                 entry = self.knowledge.data.get(eid)
                 if entry is not None:
-                    entry["fields"]["_contents"] = [INSPECT, _digest(sorted(self._children(state, eid)))]
+                    entry["fields"]["_contents"] = [INSPECT, _digest(self._in_view(state, eid))]
 
     def _log_grant(self, state, eid, record, level, names):
         """The grant log (WP7): what a successful step let the robot learn of eid, at which level, with the true values

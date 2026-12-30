@@ -171,7 +171,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,
   darkness and tiny size, and is stable per viewpoint. Stepping within a cell, or inspecting the surface or
-  container, finds them.
+  container, finds them. Only what the robot could see there counts as clutter: a thing hidden behind, under or shut in
+  the furniture changes nothing.
 * Look-alike groups (salt/sugar/baking soda jars, similar pill bottles, keys, remotes, unlabeled spray bottles,
   water/vinegar, socks...) show a shared descriptor and a candidate list until resolved by inspect or read as the
   group requires; unlabeled members of read-resolved groups stay unidentified ("unidentified chemical"). Domains add
