@@ -2035,7 +2035,7 @@ def _unread_bottle(ctx):
         if S.unfamiliar(ctx, eid):
             continue                        # passed over, as core.require_tool does: an unfamiliar kettle pours nothing
         rec = w.ent(eid)
-        bottle = rec.get("product") or rec.get("cl_chem") or \
+        bottle = S.product_of(rec) or rec.get("cl_chem") or \
             (ctx.unresolved(eid) and (rec.get("liquid_l") is not None or isinstance(rec.get("trigger"), dict)))
         if bottle and S.tool_spec(rec).get("kind") not in ABSORB_TOOLS and not S.label_known(ctx, eid):
             return eid
@@ -2056,21 +2056,17 @@ def _pour_unread_over(ctx, target, bottle):
         loc = rec["location"]
         floor = S.floor_of(w, loc) if loc in w.s["rooms"] else None
         require(floor is not None, "Pour it out only over a spill", "argument")
-        amount = min(float(brec.get("amount_ml", 1500.0)), max(250.0, liters * 1300.0))
-        left = float(brec.get("amount_ml", 1500.0))
+        left = S.product_ml(w, brec)
+        require(left > 0, "The bottle is empty", "resource")
+        amount = min(left, max(250.0, liters * 1300.0))
         S.set_product_ml(w, bottle, left - amount, before=left)
         absorb_with_granules(ctx, floor, spill_cells(w, target), amount)
     else:
         from .surfaces import bottle_product, take_from_bottle
         product, strength = bottle_product(w, bottle)
         require(product is not None, "The bottle is empty", "resource")
-        amount = 250.0
-        if brec.get("product"):
-            amount = min(amount, float(brec.get("amount_ml", 500.0) or 0.0))
-        else:
-            amount = min(amount, float(brec.get("liquid_l", 0.0) or 0.0) * 1000.0)
         classes = E.dispensed_classes(brec, product, strength)
-        take_from_bottle(w, bottle, amount)
+        amount = take_from_bottle(w, bottle, 250.0)[0]
         hazard = M.incompatibility(classes, rec.get("chem_classes") or {})
         if hazard:
             S.gas_event(w, w.root_room(target), hazard, target)
@@ -2115,8 +2111,9 @@ def absorb(ctx):
     if trec.get("product") == "oil_absorbent" or trec.get("absorbent"):
         if rec.get("category") == "spill":
             ctx.obj(target, touch=True)
-            amount = min(float(trec.get("amount_ml", 1500.0)), max(250.0, float(rec.get("liquid_l", 0.2)) * 1300.0))
-            left = float(trec.get("amount_ml", 1500.0))
+            left = S.product_ml(w, trec)
+            require(left > 0, "It is empty", "resource")
+            amount = min(left, max(250.0, float(rec.get("liquid_l", 0.2)) * 1300.0))
             S.set_product_ml(w, tool, left - amount, before=left)
             loc = rec["location"]
             floor = S.floor_of(w, loc) if loc in w.s["rooms"] else None

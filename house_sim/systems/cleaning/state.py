@@ -1139,17 +1139,43 @@ def product_full_ml(w, rec):
     return full if full > 0 else max(float(rec.get("amount_ml", 0.0) or 0.0), 1.0)
 
 
+def product_of(rec):
+    """The product a container is sold with, by its name (outdoor_plants' bags keep a dict of figures under that key)."""
+    product = rec.get("product")
+    return product if isinstance(product, str) and product else None
+
+
+def product_amount(w, rec):
+    """(the key a product's container states its amount in, the ml one unit of it is; a gram of powder or paste counts
+    as a ml): amount_ml, or another domain's liquid_l, amount_l or amount_kg, or else `amount`, the share left of what
+    it weighs new without 50 g of packing."""
+    for key, unit in (("amount_ml", 1.0), ("liquid_l", 1000.0), ("amount_l", 1000.0), ("amount_kg", 1000.0)):
+        if rec.get(key) is not None:
+            return key, unit
+    reg = getattr(w, "reg", None)
+    new = reg.resolve(rec["type"]) if reg is not None and reg.known(rec.get("type") or "") else rec
+    return "amount", max(0.0, float(new.get("mass_kg", 0.5) or 0.0) - 0.05) * 1000.0
+
+
+def product_ml(w, rec):
+    """What a product's own container still holds, in ml."""
+    key, unit = product_amount(w, rec)
+    return float(rec.get(key, 1.0) or 0.0) * unit
+
+
 def set_product_ml(w, eid, ml, before=None):
     """A product bottle's amount after some was used (here, or poured out by another domain: before = its amount
-    then): amount_ml, its mass (the bottle and what is left in it, 1 g per ml) and fill_level (the amount over the
-    full amount: the closed bottle's fill that other domains' container rules read -- manipulation's shake feels it
-    slosh -- never shown)."""
+    then): the amount where the container states it (product_amount), its mass (the bottle and what is left in it, 1 g
+    per ml; litres in liquid_l are not in mass_kg) and fill_level (the amount over the full amount: the closed bottle's
+    fill that other domains' container rules read -- manipulation's shake feels it slosh -- never shown)."""
     rec = w.ent(eid)
-    old = float(rec.get("amount_ml", 0.0) or 0.0) if before is None else float(before)
+    old = product_ml(w, rec) if before is None else float(before)
     new = max(0.0, float(ml))
+    key, unit = product_amount(w, rec)
     m = w.mut(eid)
-    m["amount_ml"] = rnd(new, 1)
-    m["mass_kg"] = rnd(max(0.05, float(rec.get("mass_kg", 0.5) or 0.5) - (old - new) / 1000.0), 3)
+    m[key] = rnd(new, 1) if key == "amount_ml" else rnd(new / max(unit, 1.0), 5)
+    if key != "liquid_l":
+        m["mass_kg"] = rnd(max(0.05, float(rec.get("mass_kg", 0.5) or 0.5) - (old - new) / 1000.0), 3)
     if rec.get("product") and "fill_level" in rec:      # cleaning's products (their type hides it)
         m["fill_level"] = rnd(min(1.0, new / product_full_ml(w, rec)), 3)
 
@@ -1450,7 +1476,7 @@ def dispenser(rec):
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(rec.get("product") or rec.get("cl_chem") or
+    return bool(product_of(rec) or rec.get("cl_chem") or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 

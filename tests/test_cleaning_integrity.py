@@ -434,6 +434,70 @@ class ProductAmounts(unittest.TestCase):
             lab.do("apply_cleaner", target="counter", tool="b", amount_ml=500)
             self.assertEqual(lab.soil("counter", "dirt") > 0.02, soil_g > 0)
 
+    def test_a_garden_product_is_no_cleaner_whatever_figures_its_bag_carries(self):
+        bag = {"bag": item("bottle", product={"kind": "liquid_fertilizer", "qty": 250.0, "unit": "ml"}),
+               "sp": ("spill", "kitchen", {"pos": [1, 2], "liquid": "water", "liquid_l": 0.2})}
+        for perception in ("oracle", "realistic"):
+            for verb, target in (("apply_cleaner", "counter"), ("disinfect", "counter"), ("descale", "counter"),
+                                 ("absorb", "sp")):
+                lab = Lab(extra=bag, perception=perception)
+                lab.hold("bag")
+                lab.go(target)
+                with self.assertRaisesRegex(Exception, "Hold "):
+                    lab.do(verb, target=target, tool="bag")
+        lab = Lab(extra=bag)
+        lab.hold("bag", "apc")              # it is not taken for the cleaner in the other hand
+        lab.go("counter")
+        lab.do("apply_cleaner", target="counter")
+        self.assertEqual(lab.ent("apc")["amount_ml"], 742.0)
+
+    def test_wipes_come_out_of_their_tub_one_by_one(self):
+        for count in (0, 5):
+            lab = Lab(extra={"tub": ("disinfecting_wipes", "table", {"count": count})},
+                      props={"counter": {"contamination": {"bacteria": 0.8}}})
+            lab.hold("tub")
+            lab.go("counter")
+            refused(self, lab, "apply_cleaner", "wipes: use wipe", target="counter", tool="tub")
+            self.assertEqual(lab.step("disinfect", "counter", tool="tub")["ok"], count > 0)
+            lab.wait(400)
+            self.assertEqual(lab.ent("counter")["contamination"].get("bacteria", 0.0) < 0.01, count > 0)
+            self.assertEqual((lab.ent("tub")["count"], lab.ent("tub").get("amount_ml")), (max(0, count - 1), None))
+
+    def test_a_product_gives_what_its_container_says_it_holds_and_no_more(self):
+        for amount, ml, left in (({"amount_l": 3.78, "mass_kg": 4.2}, 3780, {"amount_l": 0.0, "mass_kg": 0.42}),
+                                 ({"amount_kg": 0.45, "mass_kg": 0.5}, 450, {"amount_kg": 0.0, "mass_kg": 0.05}),
+                                 ({"liquid_l": 0.3, "mass_kg": 0.1}, 300, {"liquid_l": 0.0, "mass_kg": 0.1}),
+                                 ({"amount_ml": 200.0, "mass_kg": 0.3}, 200, {"amount_ml": 0.0, "mass_kg": 0.1})):
+            lab = Lab(extra={"jug": item("jug", product="antifreeze", **amount)})
+            lab.hold("jug")
+            lab.go("sink")
+            said = lab.do("apply_cleaner", target="sink", tool="jug", amount_ml=5000)["message"]
+            self.assertIn("{} ml of antifreeze".format(ml), said)
+            self.assertEqual({k: lab.ent("jug").get(k) for k in left}, left)
+            refused(self, lab, "apply_cleaner", "empty", target="sink", tool="jug")
+
+    def test_a_tin_that_only_states_its_share_holds_what_it_weighs(self):
+        tin = default_registry().resolve("generic_item")["mass_kg"] * 1000 - 50.0
+        for share in (1.0, 0.5):
+            lab = Lab(extra={"tin": item("tin", product="car_wax", amount=share)})
+            lab.hold("tin")
+            lab.go("sink")
+            lab.do("apply_cleaner", target="sink", tool="tin", amount_ml=5000)
+            self.assertAlmostEqual(sum(lab.ent("sink")["cl_chem"].values()), tin * share, delta=0.1)
+            self.assertEqual(lab.ent("tin")["amount"], 0.0)
+
+    def test_granules_soak_up_what_the_bag_still_holds(self):
+        left = {}
+        for kg in (0.0, 0.1, 0.5):
+            lab = Lab(extra={"bag": item("bag", product="absorbent_powder", absorbent=True, amount_kg=kg),
+                             "sp": ("spill", "kitchen", {"pos": [1, 2], "liquid": "water", "liquid_l": 0.3})})
+            lab.hold("bag")
+            self.assertEqual(lab.step("absorb", "sp", tool="bag")["ok"], kg > 0)
+            left[kg] = (lab.w.s["entities"].get("sp") or {}).get("liquid_l", 0.0)
+        self.assertAlmostEqual(left[0.0], 0.3, delta=0.002)
+        self.assertAlmostEqual(left[0.1], 0.3 - 0.08, delta=0.002)
+        self.assertEqual(left[0.5], 0.0)
+
 
 class ProductsAreLoggedAndMeet(unittest.TestCase):
     CELL = [[2, 2]]

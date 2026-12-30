@@ -283,6 +283,11 @@ POUR_ML = 250.0         # a pour this small stays where it was put, however smal
 MIST_ML_M2 = 40.0       # a spray this light stays on a mirror's glass; more runs down and behind its edge
 
 
+def _pourable(rec):
+    """A dispenser the product itself comes out of: a tub of wipes gives its sheets (wipe, disinfect), no liquid."""
+    return S.dispenser(rec) and S.tool_spec(rec).get("kind") != "wipe"
+
+
 @action("apply_cleaner", params={"target": "entity", "tool": "?entity", "amount_ml": {"type": "number", "min": 0.5, "max": 5000, "optional": True},
                                  "face": FACE_PARAM, "method": "?str:spray|squeeze|pour|paste|fill|wrap", "cells": "?list"},
         duration=lambda ctx: ctx.data.get("seconds", 3.0), energy=0.005, noise=0.02, category="physical",
@@ -292,8 +297,8 @@ MIST_ML_M2 = 40.0       # a spray this light stays on a mirror's glass; more run
 def apply_cleaner(ctx):
     w = ctx.w
     target = ctx.args["target"]
-    bottle = S.held_tool(ctx, predicate=S.dispenser,
-                         message="Hold the cleaner bottle or spray bottle")
+    bottle = S.held_tool(ctx, predicate=_pourable,
+                         message="Hold the cleaner bottle or spray bottle (wipes: use wipe or disinfect)")
     brec = w.ent(bottle)
     require(target != bottle, "Choose what to apply it to", "argument")
     method = ctx.args.get("method")
@@ -386,7 +391,7 @@ def run_off(w, target, bottle, liquid, amount_ml, holds_ml):
 def bottle_product(w, bottle):
     rec = w.ent(bottle)
     if rec.get("product"):
-        if float(rec.get("amount_ml", 1.0)) <= 0:
+        if S.product_ml(w, rec) <= 0:
             return None, 0.0
         return rec["product"], 1.0
     S.norm_solution(w, bottle)
@@ -409,7 +414,7 @@ def take_from_bottle(w, bottle, amount_ml):
     rec = w.ent(bottle)
     m = w.mut(bottle)
     if rec.get("product"):
-        left = float(rec.get("amount_ml", 500.0))
+        left = S.product_ml(w, rec)
         require(left > 0, "The bottle is empty", "resource")
         S.set_product_ml(w, bottle, left - amount_ml, before=left)
         amount_ml = min(amount_ml, left)
@@ -435,7 +440,7 @@ def dose_container(ctx, target, product, amount, poured, bottle, dirt):
     rid = w.root_room(target) or w.robot["room"]
     classes = S.reacting_classes({"liquid_l": amount / 1000.0, "cl_chem": poured})
     present = S.reacting_classes(rec)
-    if rec.get("product") and float(rec.get("amount_ml", 1.0)) > 0:       # a product's own bottle still holds it
+    if rec.get("product") and S.product_ml(w, rec) > 0:       # a product's own bottle still holds it
         present = dict(M.product_classes(rec["product"]), **present)
     hazard = M.incompatibility(classes, present) or M.incompatibility(classes, S.residue_of(rec))
     if hazard:
@@ -1464,7 +1469,7 @@ def _disinfect_with_other(ctx, target, tool, trec, product, strength):
 def descale(ctx):
     w = ctx.w
     target = ctx.args["target"]
-    tool = S.held_tool(ctx, predicate=S.dispenser, message="Hold the descaler")
+    tool = S.held_tool(ctx, predicate=_pourable, message="Hold the descaler")
     product, strength = bottle_product(w, tool)
     require(product is not None, "The bottle is empty", "resource")
     classes = M.product_classes(product)

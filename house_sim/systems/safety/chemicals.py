@@ -124,9 +124,10 @@ CLEANING_VERBS = ("spray", "apply_cleaner", "wipe", "scrub", "disinfect", "mop",
 
 
 def _held_unknown(w):
-    """{held bottle of an unknown chemical: (ml of product, 500 when unset, litres of liquid) left in it}."""
+    """{held bottle of an unknown chemical: what is left in it, by every key a container states it in}."""
     held = {h: w.ent(h) for h in w.held_items()}
-    return {h: (float(rec.get("amount_ml", 500.0) or 0.0), float(rec.get("liquid_l") or 0.0))
+    keys = ("amount_ml", "liquid_l", "amount_l", "amount_kg", "amount")     # not stated yet: full
+    return {h: tuple(float(rec.get(key, math.inf) or 0.0) for key in keys)
             for h, rec in held.items() if rec.get("unlabeled_chemical") or rec.get("_unknown_chemical")}
 
 
