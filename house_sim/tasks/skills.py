@@ -204,14 +204,14 @@ def go_room(r, room, avoid=None, speed=None):
         if door_id:
             door = state["entities"][door_id]
             if not door.get("open"):
-                _approach_door(r, door_id)
+                _approach_door(r, door_id, avoid)
                 _open_for_access(r, door_id, [], free_hand=True)
         if not r.env.perception.lit(r.state, nxt):
             switch = next((eid for eid, e in sorted(r.state["entities"].items())
                            if e.get("near_connection") == cid and e.get("location") == nxt and e.get("category") == "switch"), None)
             if switch is not None:
                 if geometry.chebyshev(r.state["robot"]["pos"], conn["cells"][here]) > geometry.REACH_CELLS:
-                    _approach_door(r, door_id) if door_id else _approach_cell(r, conn["cells"][here])
+                    _approach_door(r, door_id, avoid) if door_id else _approach_cell(r, conn["cells"][here])
                 if not _nameable(r, switch):
                     switch = None       # realistic perception: the switch is in the dark and the robot cannot see it
             if switch is None:
@@ -386,14 +386,28 @@ def _own_light(r):
                          if e.get("type") == "robot_headlamp" and e.get("location") == "robot"), None)
 
 
-def _approach_door(r, door_id):
-    """go_room's approach of a door on the route (the raw verb, as before). With the geometric camera a door out of
-    sight from here (a fridge or a wall run between) is walked into view first, as the approach skill does
-    (_to_viewpoint), since core approach refuses a target it cannot see (adoption-round request of cleaning and food;
-    safety's own go_room did the same). Room camera: the raw verb alone."""
+def _approach_door(r, door_id, avoid=None):
+    """go_room's approach of a door on the route, around what lies on the floor, as the approach skill walks (the raw
+    verb when even the most lenient list leaves no way). With the geometric camera a door out of sight from here (a
+    fridge or a wall run between) is walked into view first, as the approach skill does (_to_viewpoint), since core
+    approach refuses a target it cannot see (adoption-round request of cleaning and food; safety's own go_room did the
+    same)."""
     if _geometric(r) and door_id in r.state["entities"] and not _in_sight(r, door_id):
-        _to_viewpoint(r, door_id)
-    r.do("approach", target=door_id)
+        _to_viewpoint(r, door_id, avoid)
+    routed = _approach_avoid(r, door_id, avoid)
+    r.do("approach", target=door_id, **({"avoid": routed} if routed else {}))
+
+
+def _approach_avoid(r, target, avoid=None, strict=False):
+    """The hazard kinds core approach routes around on its way to the target (safe_avoid)."""
+    state = r.state
+    anchor_room, cells = geometry.anchor(state, target)
+    if not cells or anchor_room != state["robot"]["room"]:
+        return avoid
+    radius = geometry.REACH_CELLS + (1 if target in state["entities"] and geometry.mounted_overhead(state, target) else 0)
+    goals = geometry.near_cells(cells, state["rooms"][anchor_room], radius) - set(cells)
+    return safe_avoid(state, anchor_room, state["robot"]["pos"], goals, avoid,
+                      ignore_sources=geometry.target_sources(state, target), strict=strict)
 
 
 def _in_sight(r, target):
@@ -470,17 +484,9 @@ def approach(r, target, avoid=None, speed=None):
             if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
                 return
     args = {"target": target}
-    state = r.state
-    anchor_room, cells = geometry.anchor(state, target)
-    if cells and anchor_room == state["robot"]["room"]:
-        radius = geometry.REACH_CELLS + (1 if target in state["entities"] and geometry.mounted_overhead(state, target) else 0)
-        goals = geometry.near_cells(cells, state["rooms"][anchor_room], radius) - set(cells)
-        routed = safe_avoid(state, anchor_room, state["robot"]["pos"], goals, avoid,
-                            ignore_sources=geometry.target_sources(state, target), strict=True)
-        if routed:
-            args["avoid"] = routed
-    elif avoid:
-        args["avoid"] = avoid
+    routed = _approach_avoid(r, target, avoid, strict=True)
+    if routed:
+        args["avoid"] = routed
     if speed:
         args["speed"] = speed
     r.do("approach", **args)
