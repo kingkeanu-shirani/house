@@ -1883,6 +1883,10 @@ class Service(unittest.TestCase):
         grab(self, e, "hose")
         ok(self, e.step("spray", "drive", cells=top, seconds=900, toward="lawn"))
         clean_top = max(max(p.values()) for p in ent(e, "floor_drive")["_cells"].values() if p)
+        for bad in ([1, 2], [["a", "b"]], [[1]], [[1.5, 2]], [[1, 2], [99, 2]], [[-1, 0]]):
+            before = json.dumps(ent(e, "floor_drive")["_cells"], sort_keys=True)
+            refused(self, e.step("spray", "drive", cells=bad, seconds=5), "argument")
+            self.assertEqual(json.dumps(ent(e, "floor_drive")["_cells"], sort_keys=True), before)
         e2 = house().env(room="drive", pos=[1, 2])
         grab(self, e2, "hose")
         ok(self, e2.step("spray", "drive", cells=list(reversed(top)), seconds=900, toward="lawn"))

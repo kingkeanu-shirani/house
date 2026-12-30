@@ -744,7 +744,11 @@ def spray(ctx):
         hardscape = C.floor_material(w, rid) in ("concrete", "stone", "asphalt", "brick", "pavers", "tile", "wood")
         cols, rows = geometry.grid_size(w.s["rooms"][rid])
         cells = ctx.args.get("cells") or [[c, r] for r in range(rows) for c in range(cols)]
-        keys = ["{},{}".format(int(c[0]), int(c[1])) for c in cells]
+        for cell in cells:
+            require(isinstance(cell, list) and len(cell) == 2 and all(type(v) is int for v in cell),
+                    "cells must be [[col,row], ...]", "argument")
+            require(geometry.in_grid(w.s["rooms"][rid], cell), "Cell {} is outside this area".format(cell), "argument")
+        keys = ["{},{}".format(c, r) for c, r in cells]
         area = len(keys) * 0.25
         passes = C.clamp(seconds / max(1.0, area * 4.0), 0.0, 3.0)
         if floor:
