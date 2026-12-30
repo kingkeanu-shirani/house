@@ -810,6 +810,7 @@ class Hoses(unittest.TestCase):
             self.assertLess(left[1.0], 0.15, end)
             self.assertGreater(left[0.05], 0.4, end)
 
+    def test_a_sprinkler_stops_when_its_water_goes(self):
         for part in ("hose", "end"):
             with self.subTest(unscrewed=part):
                 e = hose_house("yard", end="oscillating_sprinkler", pos=[1, 5]).env(room="yard", pos=(1, 4))
