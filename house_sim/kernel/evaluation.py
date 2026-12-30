@@ -690,7 +690,7 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
              passed=False):
     """idle: the idle counterfactual (counterfactual.Projections) for a hardened task's ledger (None: env.idle of
     the world's env, else the baseline). passed: a schema 2 / 3 run that had passed when the robot declared done: what
-    came after is judged for harm though the time budget has run out, the goal has lapsed or the idle house fails too."""
+    came after is judged for harm though the time budget ran out, the goal lapsed or the idle house fails too."""
     stats = state.get("stats", {})
     failures, successes = [], []
     rubric_score = None

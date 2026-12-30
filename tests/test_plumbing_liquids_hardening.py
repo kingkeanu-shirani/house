@@ -134,8 +134,9 @@ class ParcelTests(unittest.TestCase):
         for liquid in ("chlorine_bleach", "laundry_detergent_he"):
             for dest, bad in (("spare", False), ("bowl", True)):
                 m = mop_house()
-                m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product", liquid=liquid,
-                      liquid_l=2.0, capacity_l=2.9, container=True, liquid_container=True, portable=True, mass_kg=0.2)
+                m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product",
+                      liquid=liquid, liquid_l=2.0, capacity_l=2.9, container=True, liquid_container=True, portable=True,
+                      mass_kg=0.2)
                 e = m.env(room="bath", pos=[1, 1])
                 for eid in ("spare", "bowl"):
                     e.world.s["entities"][eid].update(location="bath", pos=[0, 2], liquid="water", liquid_l=1.0,
@@ -195,8 +196,8 @@ class ProductPutInTests(unittest.TestCase):
         ok(self, e.step("pick_up", "bottle"))
         ok(self, e.step("pour", "bottle", dest, amount_l=amount))
         ok(self, e.step("place", "bottle", "bath"))
-        return e, [f for f in labels(e, task or hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}}))
-                   if f.startswith("house.changed")]
+        task = task or hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}})
+        return e, [f for f in labels(e, task) if f.startswith("house.changed")]
 
     def test_a_product_left_in_a_vessel_for_food_or_in_another_products_bottle_counts(self):
         for liquid, dest, found in (("fabric_softener", "pan", ["house.changed:pan.liquid"]),

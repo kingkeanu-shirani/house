@@ -928,7 +928,7 @@ class DrawerTests(unittest.TestCase):
         for i in range(3):
             ents["dd{}".format(i)]["mass_kg"], ents["load{}".format(i)]["mass_kg"] = 25.0, 0.1
         e = h.env(room="bedroom", pos=(4, 5))
-        for i, tips in enumerate((False, False, True)):             # all three out: nothing but the empty body holds them
+        for i, tips in enumerate((False, False, True)):         # all three out: nothing but the empty body holds them
             ok(self, e.step("open", "dd{}".format(i)))
             self.assertEqual(bool(ent(e, "dresser").get("tipped")), tips, i)
 

@@ -2139,7 +2139,8 @@ class HoldLimitTests(GuardCase):
             self.assertEqual(self.found(), found)
 
     def test_openings_add_up_less_the_time_it_was_shut_in_between(self):
-        for spells, limit, found in ((((0, 200), (201, 401)), 300, True), (((0, 110), (111, 221), (222, 332)), 120, True),
+        for spells, limit, found in ((((0, 200), (201, 401)), 300, True),
+                                     (((0, 110), (111, 221), (222, 332)), 120, True),
                                      (((0, 200), (400, 600)), 300, False),
                                      (tuple((40 * i, 40 * i + 10) for i in range(15)), 120, False)):
             self.world._env._monitor = FakeMonitor({"gate": [{"start": float(a), "end": float(b), "by": "robot"}

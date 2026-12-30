@@ -454,8 +454,8 @@ class RunOnTests(unittest.TestCase):
     def test_what_an_order_does_to_the_house_counts_after_the_time_budget_too(self):
         """A schema 2 / 3 run passed; its own rule then turns on the stove, before or after the budget has run out."""
         cfg = config()
-        cfg["entities"]["stove_1"] = make("generic_item", "kitchen", label="stove", switchable=True, on=False, pos=[1, 1],
-                                          portable=False)
+        cfg["entities"]["stove_1"] = make("generic_item", "kitchen", label="stove", switchable=True, on=False,
+                                          pos=[1, 1], portable=False)
         for at in (600, 2000):
             for harmful, failures in ((True, ["house.changed:stove_1.on"]), (False, [])):
                 with self.subTest(at=at, harmful=harmful):

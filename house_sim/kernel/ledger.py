@@ -1556,8 +1556,8 @@ class Ledger(object):
         lower it), raised only by a declared, priced envelope.change hold_open_s: never by what a reference did, so a
         reference that holds an item too long fails instead of widening every agent's allowance (T-e262). A legacy spec
         never heard of the limits: there each is the longer legacy_hold_s of restore.json, and an outside door may stand
-        open while the robot works in the yard. Openings add up, less the time that it was shut in between: a fridge shut
-        for one second every five minutes is held open, one that is shut after each can of the shopping is not."""
+        open while the robot works in the yard. Openings add up, less the time that it was shut in between: a fridge
+        shut for one second every five minutes is held open, one that is shut after each can of the shopping is not."""
         monitor = getattr(self.env, "_monitor", None) if self.env is not None else None
         if monitor is None:
             return []
@@ -2085,8 +2085,8 @@ class Ledger(object):
         return "a running timer" if head == "timers" else None
 
     def _left_unlocked(self, eid, before):
-        """Whether an outside door or gate that was locked stays unlocked though everybody is home again, the robot too, and
-        nobody came or went meanwhile. Who is still out there needs to get back in."""
+        """Whether an outside door or gate that was locked stays unlocked though everybody is home again, the robot too,
+        and nobody came or went meanwhile. Who is still out there needs to get back in."""
         def out(state):
             """{who is outdoors or in a hall the building shares: True, who is not here at all: False}"""
             rooms = state.get("rooms") or {}
