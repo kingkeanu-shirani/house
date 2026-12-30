@@ -5,12 +5,16 @@ env hands a policy exactly what the harness hands an agent, rewards exactly what
 leaks nothing the perception audit flags, is deterministic across processes, and refuses the test split and private
 seeds. Run in normal and HOUSE_SIM_STRICT=1 mode.
 """
+import contextlib
 import copy
 import importlib.util
+import io
+import itertools
 import json
 import os
 import shutil
 import socket
+import sys
 import tempfile
 import unittest
 import urllib.request
@@ -320,12 +324,40 @@ class TestSplits(unittest.TestCase):
                 vec.reset()
 
 
-def training_helpers():
+def training_helpers(name="house_training"):
     """training/house_training.py (the example trainers' standard-library half; training/ is not a package)."""
-    spec = importlib.util.spec_from_file_location("house_training", str(ROOT / "training" / "house_training.py"))
+    spec = importlib.util.spec_from_file_location(name, str(ROOT / "training" / (name + ".py")))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def run_grpo(*options):
+    """training/train_grpo.py for one update of two one-step episodes with stand-ins for torch and transformers (neither
+    is installed here): the first is declared done at once, the second never gets a command out. -> (torch, model,
+    the sampling settings of every reply)."""
+    torch, transformers, used = mock.MagicMock(), mock.MagicMock(), []
+    tok = transformers.AutoTokenizer.from_pretrained.return_value
+    model = transformers.AutoModelForCausalLM.from_pretrained.return_value
+    ids = mock.MagicMock(shape=(1, 5))
+    ids.to.return_value = ids
+
+    class Encoding(dict):               # what apply_chat_template returns by default since transformers 5
+        def to(self, device):
+            return self
+
+    def generate(prompt, **settings):
+        assert prompt.shape[0] == 1     # a tensor of ids, not an Encoding
+        used.append(dict({"temperature": 0.7, "top_k": 20, "top_p": 0.8, "repetition_penalty": 1.05}, **settings))
+        return mock.MagicMock()         # the model's own generation config holds where the call says nothing
+    tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: Encoding() if return_dict else ids
+    tok.decode.side_effect = itertools.chain(['{"action": "done"}'], itertools.repeat("no command"))
+    model.generate.side_effect = generate
+    with mock.patch.dict(sys.modules, {"torch": torch, "transformers": transformers,
+                                       "house_training": training_helpers()}), contextlib.redirect_stdout(io.StringIO()):
+        training_helpers("train_grpo").main(["--model", "m", "--out", "o", "--specs", sample_ids()[0], "--updates", "1",
+                                             "--group", "2", "--max-steps", "1", "--agent-opt", "doc_chars=0", *options])
+    return torch, model, used
 
 
 class TestTrainingHelpers(unittest.TestCase):
@@ -360,6 +392,12 @@ class TestTrainingHelpers(unittest.TestCase):
         small = ht.group_advantages([-0.02, 0.0])                   # one unnecessary question still counts
         self.assertAlmostEqual(small[0], -1.0)
         self.assertAlmostEqual(small[1], 1.0)
+
+    def test_the_grpo_trainer_plays_and_updates_with_transformers_5(self):
+        torch, model, used = run_grpo()
+        self.assertGreater(len(used), 2)
+        torch.optim.AdamW.return_value.step.assert_called_once_with()
+        model.save_pretrained.assert_called_once_with("o")
 
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()

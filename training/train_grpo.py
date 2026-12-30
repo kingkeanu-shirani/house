@@ -42,7 +42,8 @@ def main(argv=None):
 
     def sampler(steps):
         def generate(messages):
-            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt").to(model.device)
+            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt",
+                                             return_dict=False).to(model.device)
             with torch.no_grad():
                 out = model.generate(prompt, do_sample=True, temperature=args.temperature,
                                      max_new_tokens=args.max_new_tokens, pad_token_id=tok.eos_token_id)
