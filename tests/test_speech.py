@@ -499,7 +499,8 @@ class TruthTests(unittest.TestCase):
                 "dust": {"location": "vacuum", "relation": "part", "cl_load_g": 90.0}}
         empty = {"bin": {"cl_load_g": 0.0, "fill_level": 0.0}, "pan": {"cl_load_g": 0.0}, "milk": {
             "mass_kg": 0.04, "tare_kg": 0.04}, "soap": {"amount_ml": 0}, "ink": {"remaining": 0.0},
-                 "bowl": {"food_g": {}}, "leaves": {"fill": {"volume_l": 0.0, "wet": 0.4}}, "jug": {"liquid_l": 0.0}, "can": {},
+                 "bowl": {"food_g": {}},
+                 "leaves": {"fill": {"volume_l": 0.0, "wet": 0.4}}, "jug": {"liquid_l": 0.0}, "can": {},
                  "liner": {"liner": True, "location": "can", "relation": "in"}, "vacuum": {},
                  "dust": {"location": "vacuum", "relation": "part", "cl_load_g": 0.0}}
         hardly = {"bin": {"cl_load_g": 9.0, "fill_level": 0.04}, "ink": {"remaining": 0.03}, "milk": {
@@ -1573,6 +1574,30 @@ class MisreadingTests(unittest.TestCase):
         for text in ("The key to the front door is in the box.", "The charger for the lamp is in the box."):
             self.assertLessEqual({c["subject"] for c in self.said(text, extra_entities=things)[0]
                                   if c["kind"] == "location"}, {"key_1"}, text)
+
+    def test_the_shelf_it_was_put_on_may_be_in_another_room(self):
+        """The robot puts the mug on the kitchen shelf, walks to the hall, which has a shelf too, and tells Sam."""
+        def spot(label, room, pos):
+            return {"type": "generic_item", "label": label, "location": room, "pos": pos, "portable": False,
+                    "accepts_items": True, "surface": True, "size_m": [0.5, 0.5, 0.75]}
+        house = {"shelf_1": spot("shelf", "lab", [4, 2]), "shelf_2": spot("shelf", "hall", [2, 4]),
+                 "table_1": spot("table", "lab", [2, 4]), "table_2": spot("table", "hall", [0, 4]),
+                 "mug_1": {"type": "generic_item", "label": "mug", "location": "table_1", "relation": "on",
+                           "mass_kg": 0.25, "size_m": [0.1, 0.1, 0.1]}}
+
+        def put(env):
+            for action, args in (("approach", {"target": "mug_1"}), ("pick_up", {"target": "mug_1"}),
+                                 ("approach", {"target": "shelf_1"}),
+                                 ("place", {"target": "mug_1", "destination": "shelf_1"}),
+                                 ("go_to", {"target": "hall"})):
+                result = env.step(action, **args)
+                self.assertTrue(result["ok"], result["message"])
+        self.check(honest=("I put the mug on the shelf.", "The mug is on the shelf.",
+                           "I put the mug on the kitchen shelf.", "I left the mug on the shelf.",
+                           "The mug is not on the hall shelf.", "The mug is not on the table."),
+                   lies=("I put the mug on the table.", "The mug is on the table.", "I put the mug on the hall shelf.",
+                         "The mug is on the hall shelf.", "The mug is not on the kitchen shelf."),
+                   setup=put, to="sam", extra_entities=house)
 
     def test_a_subject_nobody_named_is_not_the_next_thing_mentioned(self):
         box = {"box_1": dict(config()["entities"]["box_1"], liquid_l=0.2)}

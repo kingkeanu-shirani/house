@@ -755,11 +755,12 @@ What the hardened verification does not solve, and what is still open:
   child out and also pours the container's content away is not charged for the content.
 * **Claims** (WP4-fix, WP7-fix, P2-S2 merge gate): no location claims for "under", "behind", "next to", "near", or a
   person on or in furniture; location and placement claims about one of several alike things are unscored unless the
-  phrase pins it down; a location claim is founded by the subject's last perceived location (current containment of
-  the recorded place, so furniture moved since can mislead); `told` stays lexical inside a person's own words (a reply
-  that mentions a name for another reason founds it); a branch-diff deposit without a destination or a liquid moved
-  by another verb is matched by the agent rule only when the effect kind, target and destination agree (the diff set
-  carries no outcome of the reference's command).
+  phrase pins it down, and of several places of one name ("the shelf") any in the house will do; "two windows are
+  open" and "some of them are open" are true of more as well; a location claim is founded by the subject's last
+  perceived location (current containment of the recorded place, so furniture moved since can mislead); `told` stays
+  lexical inside a person's own words (a reply that mentions a name for another reason founds it); a branch-diff
+  deposit without a destination or a liquid moved by another verb is matched by the agent rule only when the effect
+  kind, target and destination agree (the diff set carries no outcome of the reference's command).
 * **Few authored specs are schema 4**: 12 of the 243 (the pilot, section 1); the other 231 keep schema 2 / 3 semantics
   until the migration (R0-R4, docs/SCHEMA4_MIGRATION.md).
 

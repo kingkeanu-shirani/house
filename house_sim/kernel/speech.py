@@ -2368,7 +2368,7 @@ class _Parse(object):
                     subj.kind == "entity":
                 dest = self._destination(raw, b, ms)
                 if dest is not None:
-                    c["place"] = dest.ids[0] if len(dest.ids) == 1 else sorted(dest.ids)
+                    c["place"] = self._spots(dest, subj, c["polarity"])
                     c["place_kind"] = dest.kind
                 if subj.wide:
                     c["ambiguous"] = True   # which of the house's boxes it moved is not known
@@ -2438,9 +2438,8 @@ class _Parse(object):
             if c["tense"] == "past" and c["act"] == "leave" and raw is not None and raw.kind == "entity":
                 dest = self._destination(raw, b, ms)            # "I left the box in the hall": it is there now
                 if dest is not None:
-                    self.add(_claim("location", (dest.i, dest.j), value=dest.ids[0] if len(dest.ids) == 1 else
-                                    sorted(dest.ids), place_kind=dest.kind, relation="in", polarity=c["polarity"]),
-                             subj)
+                    self.add(_claim("location", (dest.i, dest.j), value=self._spots(dest, subj, c["polarity"]),
+                                    place_kind=dest.kind, relation="in", polarity=c["polarity"]), subj)
                     self.claims[-1]["left"] = True
                     if subj.wide:
                         self.claims[-1]["ambiguous"] = True
@@ -2814,6 +2813,13 @@ class _Parse(object):
             return _Mention("room", self._rooms_of(m), m.room_after, m.j)
         return None
 
+    @staticmethod
+    def _spots(place, subj, polarity):
+        """Where a thing is said to be: of the places of that name any in the house will do ("the shelf" the box was put
+        on may be in another room than the robot is in by now), for a denial the ones here."""
+        ids = sorted((place.named if place.wide and polarity == 1 else set(place.ids)) - set(subj.ids))
+        return ids[0] if len(ids) == 1 else ids
+
     def _rooms_of(self, m):
         return sorted({root_room(self.state, e) for e in m.ids})
 
@@ -2865,10 +2871,10 @@ class _Parse(object):
             relation = "on" if ws[k] == "on" else "in"
             if any(lex["keep_verbs"].at(ws, x, m.i) is not None for x in range(a, m.i)):
                 tense = "future"            # "make sure the box is in the hall", "I'll make sure ...": wanted, not so
-            c = _claim("location", (k, place.j), value=place.ids[0] if len(place.ids) == 1 else sorted(place.ids),
-                       place_kind=place.kind, relation=relation, tense=tense)
+            c = _claim("location", (k, place.j), place_kind=place.kind, relation=relation, tense=tense)
             if none or self.negated(a, k, hedged, m):
                 c["polarity"] = -1
+            c["value"] = self._spots(place, subj, c["polarity"])
             for other in self._joined(m, a, ms):
                 if not set(other.ids) & set(place.ids) and not (other.kind in ("person", "pet") and
                                                                 place.kind != "room"):
