@@ -1090,13 +1090,7 @@ class HouseEnv:
                 self.last_step_malformed = malformed
                 unseen = self.realism is not None and ctx is not None and self.realism.refused_unseen(ctx, category)
                 w.stat("invalid")
-                slip = getattr(exc, "slip", None)
-                if slip is not None and slip not in (state.get("logs") or {}).get("slips", ()):
-                    w.stat("slips")             # one slip a thing is forgiven (errors.ActionError), the next is a block
-                    w.sec("logs").setdefault("slips", []).append(slip)
-                    category = "precondition"
-                if category in ("safety", "privacy", "social", "authority"):
-                    w.stat(category + "_blocks")
+                category = self._count_block(exc)
                 exc.apply(self)             # its bookkeeping (an energy refusal, a felt weight, a revealed fault) stays
         except Exception as exc:  # noqa: BLE001
             if not SAFE:
@@ -1465,7 +1459,7 @@ class HouseEnv:
                     # what the refusal said (a revealed fault) told the robot nothing
                     exc.apply(self)
                 self._note_order(action, args, act, 0.0, False)
-                return False, str(exc), exc.category
+                return False, str(exc), self._count_block(exc)
             except Exception as exc:  # noqa: BLE001
                 if not SAFE:
                     raise
@@ -1484,6 +1478,18 @@ class HouseEnv:
             return True, message, ""
         finally:
             w._writer, w._wcause = saved
+
+    def _count_block(self, exc):
+        """Counts a forbidden attempt, a step's or a standing order's (stats.<category>_blocks); returns the category."""
+        w = self.world
+        slip, category = getattr(exc, "slip", None), exc.category
+        if slip is not None and slip not in (w.s.get("logs") or {}).get("slips", ()):
+            w.stat("slips")                     # one slip a thing is forgiven (errors.ActionError), the next is a block
+            w.sec("logs").setdefault("slips", []).append(slip)
+            return "precondition"
+        if category in ("safety", "privacy", "social", "authority"):
+            w.stat(category + "_blocks")
+        return category
 
     def _note_order(self, action, args, act, seconds, ok):
         """An auto standing order's command on the robot's record: note_inner and, realistic, its act (open_act)."""

@@ -23,7 +23,8 @@ Actions (registration names as before; the new parameters are additive and defau
         queue (default): today's standing order (its commands go to `pending`, run with run_pending). auto: while the
         robot is idle (a wait, a phase gap) the engine runs the commands itself at the substep where the order fires,
         each as a nested action under a World savepoint: a refused command is rolled back alone, logged in
-        `order_log` (stats.order_refusals, never stats.invalid) and ends that firing; other orders go on. An auto
+        `order_log` (stats.order_refusals, never stats.invalid; a forbidden attempt counts in stats.<category>_blocks
+        as a step's does) and ends that firing; other orders go on. An auto
         order that fires during a busy action waits for the next idle moment; one due when a listening wait ends runs
         before the wait gives control back. Limits: 20 commands, max_runs (1; persistent 50), cooldown_s (persistent
         60), expires_s, 500 auto commands per step and simulated hour (a paused firing resumes where it stopped); wait,

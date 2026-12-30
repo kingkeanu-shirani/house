@@ -477,6 +477,31 @@ class AutoOrderTests(unittest.TestCase):
                          [("watch", True), ("pick_up", False), ("wait", True)])
         self.assertNotIn("nothing_here", env.world.s["facts"]["action_times"])
 
+    def test_a_forbidden_attempt_counts_the_same_by_order(self):
+        """strict_blocks fails a run for a refused private, unsafe or unauthorized attempt: an order tried it for free.
+        The first slip about a thing (a dark room entered without a light) is forgiven, whoever ran the command."""
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "failure": [{"path": "stats.privacy_blocks", "op": "gt", "value": 0}]}
+        enter = {"action": "move", "target": "room_2"}
+        for by_order in (False, True):
+            env = HouseEnv(dark_fixture(door_open=True), task)
+            seen = []
+            for state in ({}, {}, {"private": True}):
+                w = env.world
+                w.begin()
+                w.room_m("room_2").update(state)
+                w.commit()
+                if by_order:
+                    self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [enter])
+                    env.step("wait", seconds=1)
+                else:
+                    self.assertFalse(env.step(**enter)["ok"])
+                stats = env.world.s["stats"]
+                seen.append((stats.get("slips", 0), stats["safety_blocks"], stats["privacy_blocks"],
+                             env.evaluate()["success"]))
+            self.assertEqual(seen, [(1, 0, 0, True), (1, 1, 0, True), (1, 1, 1, False)], by_order)
+            self.assertEqual(stats["invalid"], 0 if by_order else 3)
+
     def test_queue_mode_is_unchanged(self):
         env = env_of()
         self.assertEqual(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 30},
