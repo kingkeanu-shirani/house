@@ -156,9 +156,10 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(sorted(p.relative_to(lib) for p in lib.rglob("*")), before)
         self.assertEqual(sorted(p.name for p in away.iterdir()), ["catalog", "reports"])     # the log and the caches
         self.assertIn("authored", python("-m", "house_sim", "--list-tasks", cwd=str(away), env=env))
-        reads = ("import json; from house_sim.tasks import escapes, lint, seeds; "
-                 "print(json.dumps([lint.analysis_record('A-04b40946bea880-01'), seeds.load_features(), "
-                 "escapes.EXEMPTIONS.read_text('utf-8'), sorted(lint.latched_fields())]))")
+        reads = ("import json; from house_sim import audit; from house_sim.tasks import escapes, lint, seeds, verify; "
+                 "cid = 'A-04b40946bea880-01'; print(json.dumps([lint.analysis_record(cid), seeds.load_features(), "
+                 "escapes.EXEMPTIONS.read_text('utf-8'), sorted(lint.latched_fields()), verify._analysis_record(cid), "
+                 "verify._entry(cid), audit.fingerprint()]))")
         self.assertEqual(python("-c", reads, cwd=str(away), env=env), python("-c", reads, cwd=str(ROOT)))
 
 

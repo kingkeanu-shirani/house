@@ -105,6 +105,7 @@ import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor
 
+from ..catalog import ROOT
 from ..kernel import camera as camera_mod
 from ..kernel.errors import SpecError
 from ..kernel.plugins import enabled_domains, load_domains
@@ -1222,30 +1223,10 @@ def operates_restore_appliance(plan, bindings, config):
 
 def _analysis_record(catalog_id):
     """The analysis record of a catalog id (catalog/records/part_*.jsonl), or None."""
-    global _ANALYSIS
-    if _ANALYSIS is None:
-        table = {}
-        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                              "catalog", "records")
-        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
-            if not (name.startswith("part_") and name.endswith(".jsonl")):
-                continue
-            with open(os.path.join(folder, name), encoding="utf-8") as stream:
-                for line in stream:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        row = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(row, dict) and row.get("id"):
-                        table.setdefault(row["id"], row)
-        _ANALYSIS = table
-    return _ANALYSIS.get(catalog_id)
+    from . import lint as lint_mod
+    return lint_mod.analysis_record(catalog_id)
 
 
-_ANALYSIS = None
 _ENTRIES = None
 
 
@@ -1254,8 +1235,7 @@ def _entry(catalog_id):
     global _ENTRIES
     if _ENTRIES is None:
         table = {}
-        path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tasks",
-                            "specs.jsonl")
+        path = ROOT / "tasks" / "specs.jsonl"
         try:
             with open(path, encoding="utf-8") as stream:
                 for line in stream:
