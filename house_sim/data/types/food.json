@@ -4035,6 +4035,7 @@
      0.11,
      0.07
     ],
+    "volume_l": 2.3,
     "mass_kg": 0.05,
     "material": "cardboard",
     "date_type": "best_before",
@@ -4279,6 +4280,7 @@
      0.13,
      0.07
     ],
+    "volume_l": 2.3,
     "mass_kg": 0.3,
     "material": "cardboard"
    }
@@ -4763,6 +4765,7 @@
      0.32,
      0.11
     ],
+    "volume_l": 11.3,
     "mass_kg": 0.8,
     "material": "ceramic",
     "tags": [
@@ -5882,6 +5885,7 @@
      0.22,
      0.2
     ],
+    "volume_l": 9.7,
     "mass_kg": 0.8,
     "food_safe": true
    },
@@ -6430,6 +6434,7 @@
      0.12,
      0.25
     ],
+    "volume_l": 4.5,
     "mass_kg": 1.5,
     "material": "wood"
    }
@@ -6820,6 +6825,7 @@
      0.19,
      0.11
     ],
+    "volume_l": 5.4,
     "mass_kg": 0.35,
     "serving": true,
     "food_safe": true
@@ -10785,6 +10791,7 @@
      0.09,
      0.17
     ],
+    "volume_l": 1.4,
     "mass_kg": 0.4,
     "food_safe": true,
     "serving": true
@@ -11080,6 +11087,7 @@
      0.13,
      0.17
     ],
+    "volume_l": 2.9,
     "mass_kg": 0.9,
     "material": "ceramic",
     "watertight": true

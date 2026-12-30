@@ -681,12 +681,12 @@
     "bird_seed_dish": {
       "is_a": "pet_food_bowl",
       "doc": "Cage seed cup (60 ml). food_g holds edible seed; hull_g the empty husks left on top (they look like food from a distance).",
-      "props": {"label": "seed cup", "size_m": [0.08, 0.06, 0.05], "bowl_capacity_l": 0.06, "material": "plastic", "mass_kg": 0.03,
+      "props": {"label": "seed cup", "size_m": [0.08, 0.06, 0.05], "volume_l": 0.24, "bowl_capacity_l": 0.06, "material": "plastic", "mass_kg": 0.03,
                 "hull_g": 0.0, "for_species": "bird"}
     },
     "bird_water_dish": {
       "is_a": "pet_water_bowl",
-      "props": {"label": "bird water cup", "size_m": [0.08, 0.06, 0.05], "capacity_l": 0.06, "bowl_capacity_l": 0.06, "material": "plastic",
+      "props": {"label": "bird water cup", "size_m": [0.08, 0.06, 0.05], "volume_l": 0.24, "capacity_l": 0.06, "bowl_capacity_l": 0.06, "material": "plastic",
                 "mass_kg": 0.03, "for_species": "bird", "droppings": 0.0}
     },
     "cage_water_bottle": {

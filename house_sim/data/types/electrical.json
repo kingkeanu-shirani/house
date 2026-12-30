@@ -2759,6 +2759,7 @@
      0.2,
      0.06
     ],
+    "volume_l": 3.2,
     "mass_kg": 0.3,
     "designated_for": "batteries"
    },
@@ -3743,6 +3744,7 @@
      0.31,
      0.01
     ],
+    "volume_l": 1.1,
     "mass_kg": 0.02,
     "soft_sided": true
    }
