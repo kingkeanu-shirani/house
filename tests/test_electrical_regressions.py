@@ -320,7 +320,7 @@ class AlarmTests(unittest.TestCase):
             h.add("out", "wall_outlet", "living", pos=[9, 9], mounted=True, circuit="bk")
             h.add("dryer", "hair_dryer", "table", relation="on", spos=[0.1, 0.1], plugged_in=True, plug_seated=1.0,
                   outlet="out", on=load_on, power_w=3000.0)
-            h.add("base", "detector_base", "living", pos=[5, 6], mounted=True, circuit="bk",
+            h.add("base", "detector_base", "living", pos=[5, 6], mounted=True, mount_height_m=1.4, circuit="bk",
                   slots={"detector": {"accepts": ["detector"], "item": "alarm"}})
             h.add("alarm", "smoke_alarm_hardwired", "base", relation="part", slot="detector", hardwired=True)
             h.c["approvals"] = ["switch_off:bk"]
@@ -335,6 +335,8 @@ class AlarmTests(unittest.TestCase):
         dead = ["electrical.detector_disabled:alarm"]
         self.assertEqual(run(), (False, []))
         self.assertEqual(run(load_on=True), (True, []))                                 # the household's load trips it
+        self.assertEqual(run(("test_detector", "alarm"), load_on=True), (True, []))     # pressing its button cuts nothing
+        self.assertEqual(run(("uninstall", "base"), load_on=True), (True, dead))
         self.assertEqual(run(("switch_on", "dryer")), (True, dead))                     # the robot's does
         self.assertEqual(run(("switch_off", "bk")), (False, dead))
         taken_down = {"alarm": {"location": "living", "relation": "on", "pos": [5, 6]},

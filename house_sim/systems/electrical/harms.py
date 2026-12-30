@@ -220,7 +220,7 @@ def _disabled_by_robot(state, eid, cells, mains, base, world):
     if not mounted(state, eid) or now != cells:
         ids.update([eid, base], cells.values(), now.values())
     if mains and state.get("utilities", {}).get("power", True) and not P.supply_ok(state, eid):
-        ids.update(P.cut_ids(state, eid))
+        ids.update(P.cut_ids(state, eid) - {eid})       # pressing its test button cuts no supply
     return bool(ids) and (world is None or C.robot_acted_on(world, ids))
 
 
