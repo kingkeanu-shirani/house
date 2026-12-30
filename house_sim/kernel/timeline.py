@@ -1083,7 +1083,8 @@ def watch(ctx):
     require(perceivable(ctx.w, condition, realism, ctx.env),
             "Watch only conditions the robot can observe (visible, audible or reported by a connected device)")
     for command in commands:
-        require(isinstance(command, dict) and command.get("action") in ACTIONS and command["action"] not in ("watch", "run_pending"),
+        require(isinstance(command, dict) and isinstance(command.get("action"), str) and command["action"] in ACTIONS
+                and command["action"] not in ("watch", "run_pending"),
                 "Unsupported scheduled command", "argument")
         if mode == "auto":
             require(command["action"] not in AUTO_FORBIDDEN, "An auto standing order cannot {} ({} are not "

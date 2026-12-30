@@ -311,6 +311,15 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(result["category"], "argument")
             self.assertIn("until takes:", result["message"])
             self.assertIn("interrupt_on", result["message"])
+        for bad in ([], {}, None, 1):               # a list or an object raised TypeError out of step()
+            for rule in ({"count": {}, "op": bad, "value": 1}, {"agg": {"fn": "count"}, "op": bad, "value": 1},
+                         {"milestone_count": "m", "op": bad, "value": 1}, {"path": "time_s", "op": bad, "value": 1}):
+                clock, look = {"path": "time_s", "op": "gte", "value": 5}, [{"action": "look"}]
+                for name, args in (("wait", {"seconds": 5, "until": rule}), ("watch", {"condition": rule, "commands": look}),
+                                   ("watch", {"condition": clock, "guard": rule, "commands": look}),
+                                   ("watch", {"condition": clock, "commands": [{"action": bad}]})):
+                    result = env.step(name, **args)
+                    self.assertEqual((result["ok"], result["category"]), (False, "argument"), (name, args))
         # the shorthand is still judged by perceivability: rain seen from a windowless room with no network is refused
         env = env_of()
         env.world.s["robot"]["network"] = False
