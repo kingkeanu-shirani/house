@@ -1051,6 +1051,38 @@ class WatchTests(unittest.TestCase):
         # never an interval credited ahead of time (it read 90 s with last_s at 90)
         self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 60.0))
 
+    def test_a_view_watch_needs_light_an_open_eye_and_enough_pixels(self):
+        ann = {"person": "ann"}
+        viewers = {"ann": ann, "corner": {"room": "lab", "cell": [2, 5], "yaw": 0.0}, "cam": {"entity": "cam_1"},
+                   "night_cam": {"entity": "cam_2"}, "street": {"aperture": "window_1"}}
+        camera_at = dict(size=(0.09, 0.03, 0.03), pos=[2, 4], mounted=True, mount_height_m=1.5)
+        scene = {"gift_1": item("lab", size=(0.3, 0.3, 0.3), pos=[5, 3], mounted=True, mount_height_m=1.2),
+                 "pin_1": item("lab", size=(0.003, 0.003, 0.003), pos=[5, 5], mounted=True, mount_height_m=1.4),
+                 "cam_1": item("lab", view={"camera": {"hfov_deg": 78, "facing_deg": 0.0}}, **camera_at),
+                 "cam_2": item("lab", view={"camera": {"hfov_deg": 78, "facing_deg": 0.0, "ir": True}}, **camera_at),
+                 "window_1": {"type": "window", "category": "window", "location": "lab", "pos": [5, 0], "mounted": True,
+                              "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0}}
+
+        def seen(light, awake=True, **robot):
+            cfg = config(scene, pos=(6, 6), facing=249.0, light=light,
+                         people={"ann": {"location": "lab", "pos": [2, 1], "facing_deg": 0.0, "awake": awake}},
+                         camera_log={"watch_specs": {k: {"viewer": v, "targets": ["gift_1", "pin_1", "robot"]}
+                                                     for k, v in viewers.items()}})
+            cfg["clock"] = {"start": "2026-06-15T23:00:00"}
+            cfg["robot"].update(robot)
+            env = HouseEnv(cfg, seed=0, camera="geometric")
+            env.step("wait", seconds=60)
+            watch = env.world.s["camera_log"]["watch"]
+            self.assertTrue(all(e["clear"] == (not e["visible"]) for e in watch.values()))
+            self.assertEqual("gift_1" in camera.device_frame(env.world.s, "cam_1"), "gift_1" in watch["cam"]["visible"])
+            return {k: watch[k]["visible"] for k in viewers}
+        both = ["gift_1", "robot"]
+        self.assertEqual(seen(True), dict.fromkeys(viewers, both))
+        self.assertEqual(seen(True, awake=False), dict(dict.fromkeys(viewers, both), ann=[]))
+        self.assertEqual(seen(False), dict(dict.fromkeys(viewers, []), night_cam=["robot"]))    # a warm shape
+        # the robot's own lamp shows the robot and what it lights
+        self.assertEqual(seen(False, headlamp_on=True), dict.fromkeys(viewers, both))
+
 
 # ----- visual events (8.6) ------------------------------------------------------------------------------------------
 

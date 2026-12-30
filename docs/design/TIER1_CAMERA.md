@@ -914,7 +914,9 @@ Setup ops (geometric specs only; SpecError otherwise):
 | `view_watch` | `{"op": "view_watch", "name": n, "viewer": {...}, "targets": [ids or "robot"], "every_s": 60}` | `config["camera_log"]["watch_specs"][name]` |
 
 - **`view_watch` viewer forms:** `{"aperture": id, "outside_m", "eye_z"}` (phase 3), `{"entity": device_id}`,
-  `{"person": pid, "attention": bool}`, or `{"room": rid, "cell": [c, r], "z", "yaw", "hfov", "range_m"}`.
+  `{"person": pid, "attention": bool}`, or `{"room": rid, "cell": [c, r], "z", "yaw", "hfov", "range_m"}`. A target
+  counts when it is in frame and line of sight, lit to 0.05 (an `ir` device camera in the dark: at least 0.4 m) and at
+  least 24 px across; a person who sleeps sees nothing.
 - **`spawn ... inside`** gains `"row": "front" | "back"`, which computes `inner_spos`.
 
 Spec field `"camera": "room" | "geometric"` is added to `spec.ALLOWED`. Spec sensors are unchanged; geometric mode

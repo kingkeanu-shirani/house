@@ -2530,7 +2530,7 @@ def _spec_viewer(state, spec):
     """The Viewer of a view_watch spec: {"entity": device id}, {"person": pid, "attention": bool}, {"room": rid,
     "cell": [c, r], "z", "yaw", "hfov", "range_m"} or {"aperture": window / door / connection id, "outside_m" (3.0),
     "eye_z" (1.6)} (sight.aperture_viewer: someone outside looking in through it, phase 3); None for anything
-    unplaced or closed."""
+    unplaced or closed and for a person who sleeps."""
     v = spec.get("viewer") or {}
     if v.get("aperture"):
         return sight.aperture_viewer(state, v["aperture"], _finite(v.get("outside_m"), 3.0), _finite(v.get("eye_z"), 1.6))
@@ -2538,7 +2538,7 @@ def _spec_viewer(state, spec):
         return sight.device_viewer(state, v["entity"]) if v["entity"] in state["entities"] else None
     if v.get("person"):
         person = state.get("people", {}).get(v["person"])
-        if person is None or not person.get("pos"):
+        if person is None or not person.get("pos") or not person.get("awake", True):
             return None
         return sight.person_viewer(state, v["person"], bool(v.get("attention")))
     if v.get("room") in state["rooms"] and isinstance(v.get("cell"), list) and len(v["cell"]) == 2:
@@ -2572,10 +2572,29 @@ def _robot_seen_by(state, viewer):
     return sight.quarter(seen / len(points))
 
 
+def _beams_in(state, rid):
+    """The robot's lit beams for another viewer of room rid."""
+    if state["robot"].get("room") != rid:
+        return ()
+    head = head_viewer(state)
+    return sight.robot_beams(state, (head.x, head.y, head.z), head.yaw, head.tilt)
+
+
+def _shows(viewer, centre, size, fraction, light, ir):
+    """What another viewer than the robot (a device camera, a person, somebody outside) has in view shows when it is at
+    least 24 px across and lit to 0.05 (or, for an "ir" camera in the dark, at least 0.4 m)."""
+    if light < sight.LIGHT["detect"]:
+        return bool(ir) and size >= sight.SIZE_IR_MIN_M - EPS
+    d = max(_dist3((viewer.x, viewer.y, viewer.z), centre), sight.MIN_DIST_M)
+    px = sight.px_on_target(size, d, viewer.focal_px)
+    return sight.effective_px(px, fraction, 1.0, sight.k_light(light)) >= sight.PX["detect_sure"] - EPS
+
+
 def _watch_specs(w, specs):
-    """Evaluate the view_watch specs due now: visible / ever / fraction per target, clear / ever_clear (no target
-    visible), robot_in_view_s (the time the robot was in the viewer's frame: each interval since the previous
-    evaluation counts when the robot was in frame at its start, so the first evaluation credits nothing yet)."""
+    """Evaluate the view_watch specs due now: visible / ever / fraction per target (in the viewer's frame and line of
+    sight, and lit and large enough to show, _shows), clear / ever_clear (no target visible), robot_in_view_s (the
+    time the robot was in the viewer's frame: each interval since the previous evaluation counts when the robot was in
+    frame at its start, so the first evaluation credits nothing yet)."""
     state = w.s
     now = state.get("time_s", 0.0)
     log = state.get("camera_log") or {}
@@ -2597,16 +2616,32 @@ def _watch_specs(w, specs):
         viewer = _spec_viewer(state, spec)
         visible, fractions = [], {}
         robot_seen = 0.0
+        if viewer is not None:
+            ambient, beams = ambient_light(state, viewer.rid, w), _beams_in(state, viewer.rid)
+            device = (spec.get("viewer") or {}).get("entity")
+            ir = device and (sight.view_props(state, device).get("camera") or {}).get("ir")
         for target in spec.get("targets") or []:
             if viewer is None:
                 break
             if target == "robot":
                 f = _robot_seen_by(state, viewer)
-                robot_seen = f
+                if f > 0.0:
+                    size = sight.agent_top(state, "robot")
+                    centre = _cell_xy(state["robot"]["pos"]) + (0.6 * size,)
+                    # its own lamp shows where it is
+                    light = 1.0 if beams else sight.light_at(state, viewer.rid, centre, (), ambient)
             elif target in state["entities"] or target in state.get("people", {}) or target in state.get("pets", {}):
                 f = sight.sees_entity(state, viewer, target)
+                if f > 0.0:
+                    box = sight.entity_box(state, target)
+                    size, centre = max(_box_size(box), sight.lying_length_m(state, target)), _box_centre(box)
+                    light = sight.light_at(state, viewer.rid, centre, beams, ambient)
             else:
                 continue
+            if f > 0.0 and not _shows(viewer, centre, size, f, light, ir):
+                f = 0.0
+            if target == "robot":
+                robot_seen = f
             fractions[target] = f
             if f > 0.0:
                 visible.append(target)
@@ -3197,13 +3232,13 @@ def floor_visible_ahead(state, d_m):
 
 def device_frame(state, eid):
     """Ids a device camera (an entity with view.camera: doorbell, webcam, security camera) shows now: entities,
-    people and pets of its room in its frame with line of sight, at least 24 px across, lit to 0.05 (or, for an "ir"
-    camera in the dark, at least 0.4 m). Sorted; [] without a camera."""
+    people and pets of its room in its frame with line of sight that show there (_shows). Sorted; [] without a
+    camera."""
     viewer = sight.device_viewer(state, eid)
     if viewer is None:
         return []
     spec = sight.view_props(state, eid).get("camera") or {}
-    ambient = ambient_light(state, viewer.rid)
+    ambient, beams = ambient_light(state, viewer.rid), _beams_in(state, viewer.rid)
     geom = sight.room_geom(state, viewer.rid)
     cmap = sight.children_map(state)
     ids = [e for e in sorted(state["entities"]) if e != eid and root_room(state, e) == viewer.rid and
@@ -3219,13 +3254,8 @@ def device_frame(state, eid):
             continue
         centre = _box_centre(box)
         size = max(_box_size(box), sight.lying_length_m(state, target))
-        d = max(_dist3((viewer.x, viewer.y, viewer.z), centre), sight.MIN_DIST_M)
-        light = sight.light_at(state, viewer.rid, centre, (), ambient, geom)
-        px = sight.px_on_target(size, d, viewer.focal_px)
-        if light >= sight.LIGHT["detect"] and sight.effective_px(px, fraction, 1.0, sight.k_light(light)) >= \
-                sight.PX["detect_sure"] - EPS:
-            out.append(target)
-        elif spec.get("ir") and light < sight.LIGHT["detect"] and size >= sight.SIZE_IR_MIN_M - EPS:
+        light = sight.light_at(state, viewer.rid, centre, beams, ambient, geom)
+        if _shows(viewer, centre, size, fraction, light, spec.get("ir")):
             out.append(target)
     return sorted(out)
 
