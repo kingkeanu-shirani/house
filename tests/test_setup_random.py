@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import _generate, disk_cache, generate_house
 from house_sim.generator.place import Placer
@@ -821,6 +822,18 @@ class DiskCacheTests(unittest.TestCase):
         self.assertEqual(payload["key"], disk_cache.house_key(self.SEED, self.ARGS))
         self.assertEqual(list(payload["config"]), list(fresh))         # key order kept
         self.assertEqual(sorted(os.listdir(str(path.parent))), [path.name])  # no temporary file left
+
+    def test_a_folder_that_cannot_be_used_keeps_no_house_and_stops_no_build(self):
+        fresh = generate_house(self.SEED, **self.ARGS)
+        block = os.path.join(self.tmp, "a_file")
+        Path(block).write_text("x", encoding="utf-8")
+        read_only = mock.patch.object(tempfile, "mkstemp", side_effect=PermissionError(13, "Permission denied"))
+        before = disk_cache.STATS["unwritable"]
+        for root in (block, os.path.join(block, "below")):
+            self.assertTrue(disk_cache._exact(disk_cache.house(self.SEED, self.ARGS, root=root), fresh), root)
+        with read_only:
+            self.assertTrue(disk_cache._exact(disk_cache.house(self.SEED, self.ARGS, root=self.tmp), fresh))
+        self.assertEqual(disk_cache.STATS["unwritable"] - before, 3)
 
     def test_environments_built_from_it_are_the_same(self):
         cached = disk_cache.house(self.SEED, self.ARGS, root=self.tmp)

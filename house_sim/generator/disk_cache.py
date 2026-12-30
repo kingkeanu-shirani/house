@@ -15,7 +15,8 @@ Where: HOUSE_SIM_HOUSE_CACHE names the cache directory ("off": no disk cache, ev
 reports/cache/houses/ in the project (git-ignored), or root= per call. One subdirectory per fingerprint, one file per
 (seed, house arguments): <root>/<fingerprint[:16]>/<seed>_<sha256(key)[:16]>.json.gz holding {"format", "fingerprint",
 "key", "config"}. Files are written to a temporary name and renamed, so a concurrent reader never sees half a file;
-two processes building the same house write the same bytes.
+two processes building the same house write the same bytes. A folder that cannot be made or written keeps no houses
+(STATS["unwritable"] counts them) and stops no build.
 
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
 (HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
@@ -52,7 +53,7 @@ OUTPUTS = ("registry", "report", "trace")                    # generate_house ar
 
 _FINGERPRINT = {}
 _VERIFIED = set()
-STATS = {"hits": 0, "misses": 0, "writes": 0, "verified": 0, "uncacheable": 0, "corrupt": 0}
+STATS = {"hits": 0, "misses": 0, "writes": 0, "verified": 0, "uncacheable": 0, "corrupt": 0, "unwritable": 0}
 
 
 class CacheError(RuntimeError):
@@ -221,10 +222,13 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if not _exact(back, config):
         STATS["uncacheable"] += 1
         return config
-    first = not path.parent.is_dir()
-    _write(path, key, fp, config)
-    if first:
-        prune(root=root)
+    try:
+        first = not path.parent.is_dir()
+        _write(path, key, fp, config)
+        if first:
+            prune(root=root)
+    except OSError:                   # the folder cannot be made or written: the house is built, only not kept
+        STATS["unwritable"] += 1
     return back
 
 
