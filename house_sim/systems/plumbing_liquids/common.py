@@ -685,6 +685,24 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     return spill
 
 
+def gathered(w, liters, *key):
+    """Litres of the time systems' slow water, kept in plumbing.floor_pending[key] until they make a puddle (MIN_SPILL_L;
+    0 before): a drip cut into short steps gives less per step than what it lands in keeps count of. What an action lets
+    go is passed on as it is."""
+    if not in_system() or liters <= 0:
+        return liters
+    sec = psec(w)
+    key = "|".join(str(part) for part in key)
+    kept = num((sec.get("floor_pending") or {}).get(key))
+    liters += kept
+    if liters < MIN_SPILL_L:
+        sec.setdefault("floor_pending", {})[key] = rnd(liters, 6)
+        return 0.0
+    if kept:
+        del sec["floor_pending"][key]
+    return liters
+
+
 def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
                     mix=None):
     """Water reaching a floor: a spill, a wet cell, and flood accounting per source (plumbing.floor_water). The flood
@@ -695,18 +713,8 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
         return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin, cause=cause,
                              mess_kind=mess_kind, mix=mix)
     sec = psec(w)
-    reached = liters
-    if in_system():
-        # a slow leak adds less per short step than a puddle is made of (make_spill): keep the drops until they are one
-        drops = "|".join((str(source), rid, str(liquid)))
-        kept = num((sec.get("floor_pending") or {}).get(drops))
-        reached += kept
-        if reached < MIN_SPILL_L:
-            sec.setdefault("floor_pending", {})[drops] = rnd(reached, 6)
-        elif kept:
-            del sec["floor_pending"][drops]
-    spill = make_spill(w, rid, liquid, reached, cell=cell, source=source, unidentified=unidentified, origin=origin,
-                       mess_kind=mess_kind)
+    spill = make_spill(w, rid, liquid, gathered(w, liters, source, rid, liquid), cell=cell, source=source,
+                       unidentified=unidentified, origin=origin, mess_kind=mess_kind)
     floods = sec.setdefault("floor_water", {})
     key = source or rid
     before = num(floods.get(key))
@@ -731,6 +739,9 @@ def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False,
                   mix=None):
     """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing, the robot's by harm_by
     of cause, default the source). mix: what it is made of, when known (hardening.pollutes)."""
+    liters = gathered(w, liters, source, rid, liquid)
+    if liters <= 0:
+        return None
     ground = floor_material(w, rid)
     from . import hardening
     if hardening.pollutes(liquid, mix):
@@ -738,7 +749,7 @@ def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False,
     if ground in ("grass", "soil", "mulch"):
         sec = psec(w)
         soak = sec.setdefault("ground_soak_l", {})
-        soak[rid] = rnd(num(soak.get(rid)) + liters, 3)
+        soak[rid] = rnd(num(soak.get(rid)) + liters, 5)
         return None
     spill = make_spill(w, rid, liquid, liters, cell=cell, source=source, count=False, unidentified=unidentified, origin=origin,
                        mess_kind=mess_kind)

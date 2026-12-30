@@ -102,7 +102,8 @@ S for controller modes. Hidden ground truth uses `_` keys (`_leak`, `_clog`, `_w
 * **Where water goes.** Every liter is accounted: `utilities.water_l` and `plumbing.meter_l` decrease/increase; floors
   get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
   `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or below 0
-  C); a leak too slow to make a puddle in one step keeps its drops in `plumbing.floor_pending` until they do; storm
+  C); a leak or drip too slow to make 2 ml in one step keeps its drops in `plumbing.floor_pending` until they do, wherever
+  they go, so that its water and damage do not depend on how long the robot's steps are; storm
   drains and gardens record pollution, judged by what a liquid is made of (`hardening.pollutes`: bleach stretched with
   juice is still bleach).
 

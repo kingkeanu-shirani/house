@@ -138,7 +138,7 @@ def accrue_damage(w, eid, liters_, material=None, cause=None):
     before = C.num(rec.get("water_damage"))
     after_ = C.clamp(before + liters_ * factor, 0.0, 1.0)
     m = w.mut(eid)
-    m["water_damage"] = C.rnd(after_, 4)
+    m["water_damage"] = C.rnd(after_, 7)           # a drop does a few millionths
     if before < 0.3 <= after_:
         C.harm(w, "damage", cause or eid)
         C.plog(w, "water_damage", target=eid, level=C.rnd(after_, 3))
@@ -306,6 +306,9 @@ def _leak_one(w, eid, rec, dt, cache):
     if leak.get("when") in ("pressurized", "pressurized_hose"):
         meter = lpm
         C.use_water(w, liters_)
+    liters_ = C.gathered(w, liters_, eid, "leak")
+    if liters_ <= 0:
+        return meter
     where = deliver_leak_water(w, eid, leak, liters_)
     m = w.mut(eid)
     m["_leaked_l"] = C.rnd(C.num(rec.get("_leaked_l")) + liters_, 4)
@@ -377,7 +380,9 @@ def drip_step(w, dt):
         if rec is None or C.num(rec.get("drip_lpm")) <= 0:
             continue
         lpm = C.num(rec.get("drip_lpm"))
-        liters_ = lpm * dt / 60.0
+        liters_ = C.gathered(w, lpm * dt / 60.0, eid, "drip")
+        if liters_ <= 0:
+            continue
         left = rec.get("drip_left_l")
         if left is not None:
             liters_ = min(liters_, C.num(left))

@@ -1346,6 +1346,39 @@ class Leaks(unittest.TestCase):
         wait(self, e, 3600)
         self.assertEqual(spills(e), [])
 
+    def slow_water(self, chunk):
+        """Ten minutes, cut into waits of chunk seconds, of a slow leak in a cabinet, a wet pot on a wooden table, one
+        over a bucket, and a worn outdoor tap over stone and over grass: what each left behind."""
+        m = Mini()
+        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, base_material="particleboard",
+              size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
+        m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
+              _leak={"component": "supply_line", "rate_lpm": 0.02, "when": "always", "to": {"entity": "base"}})
+        m.add("table", "table", "living", pos=[2, 2], material="wood")
+        m.add("pot", "generic_item", "table", spos=[0.0, 0.0], category="planter", size_m=[0.25, 0.25, 0.3], drip_lpm=0.02)
+        m.add("bucket", "generic_item", "living", pos=[6, 6], liquid_container=True, accepts_items=True, surface=True,
+              capacity_l=5.0, material="plastic", waterproof=True, size_m=[0.3, 0.3, 0.3])
+        m.add("rag", "generic_item", "bucket", spos=[0.0, 0.0], size_m=[0.1, 0.1, 0.1], drip_lpm=0.007)
+        for tap, room in (("tap", "drive"), ("tap2", "yard")):
+            m.add(tap, "outdoor_spigot", room, pos=[0, 1], mounted=True, mount_height_m=0.45, settings={"valve": 0.0},
+                  _worn={"drip_lpm": 0.05})
+        e = m.env(room="living", pos=[1, 2])
+        for _ in range(600 // chunk):
+            wait(self, e, chunk)
+        return {"cabinet": ent(e, "base")["cabinet_water_l"], "swelling": ent(e, "base")["water_damage"],
+                "table": ent(e, "table")["water_damage"], "bucket": ent(e, "bucket").get("liquid_l", 0.0),
+                "puddle": sum(ent(e, s)["liquid_l"] for s in spills(e) if ent(e, s)["location"] == "drive"),
+                "lawn": psec(e)["ground_soak_l"]["yard"]}
+
+    def test_slow_water_does_the_same_however_the_time_is_cut(self):
+        whole = self.slow_water(600)
+        self.assertAlmostEqual(whole["cabinet"], 0.2, delta=0.001)
+        self.assertAlmostEqual(whole["swelling"], 0.03, delta=0.0005)
+        for chunk in (1, 7):
+            cut = self.slow_water(chunk)
+            for name, value in whole.items():
+                self.assertAlmostEqual(cut[name] / value, 1.0, delta=0.04, msg=(name, chunk, cut, whole))
+
     def test_drips_need_a_waterproof_catcher_big_enough(self):
         def run(catcher_props):
             m = Mini()
