@@ -1116,6 +1116,38 @@ class CookedAsWhatItIsTests(unittest.TestCase):
         self.assertEqual(COOK.profile(reg.make("pork_roast", "x"))["safe_c"], 63.0)
 
 
+class DelayedDishwasherTests(unittest.TestCase):
+    def started(self):
+        kit = dw_kit()
+        dw = kit.dw["dishwasher"]
+        kit.item("late", kit.dw["rack_bottom"], relation="in", label="plate", material="porcelain", size_m=[0.26, 0.26, 0.02],
+                 mass_kg=0.5, soil={"food": 0.6}, dw={"orient": "upright", "pos": "middle"})
+        env = kit.env()
+        ok(env, "approach", dw)
+        ok(env, "set", dw, setting="delay_h", value=1)
+        ok(env, "start", dw)
+        ok(env, "open", dw)
+        return env, dw
+
+    def test_it_does_not_wash_with_its_door_open(self):
+        env, dw = self.started()
+        wait(env, 5 * 3600)
+        self.assertEqual((ent(env, dw)["appliance"]["state"], ent(env, "late")["soil"]), ("paused", {"food": 0.6}))
+        ok(env, "close", dw)
+        ok(env, "start", dw)                                 # closed and started again, it washes
+        wait(env, 4 * 3600)
+        self.assertEqual(ent(env, dw)["appliance"]["state"], "done")
+        self.assertLess(ent(env, "late").get("soil", {}).get("food", 0.0), 0.6)
+
+    def test_a_door_opened_and_shut_during_the_delay_changes_nothing(self):
+        env, dw = self.started()
+        wait(env, 600)
+        ok(env, "close", dw)
+        wait(env, 5 * 3600)
+        self.assertEqual(ent(env, dw)["appliance"]["state"], "done")
+        self.assertLess(ent(env, "late").get("soil", {}).get("food", 0.0), 0.6)
+
+
 class OilInThePanTests(unittest.TestCase):
     def pan(self, seconds, foods=(), **liquid):
         kit = Kit("electric_coil")

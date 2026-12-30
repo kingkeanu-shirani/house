@@ -696,6 +696,10 @@ def _dw_tick(w, eid, step):
         w.mut(eid)["_dw"] = hd
         C.set_if(w, eid, display="Delay {}h".format(int(math.ceil(left / 3600.0))))
         return
+    if hd.get("phase") == "delay" and rec.get("open"):      # it waits until the door is shut and it is started again
+        w.mut(eid)["appliance"]["state"] = "paused"
+        C.set_if(w, eid, display="Door open")
+        return
     frac = (elapsed - delay) / max(1.0, duration)
     program = canonical(rec, machine.get("program"))
     spec = (machine.get("programs") or {}).get(machine.get("program"), {})
