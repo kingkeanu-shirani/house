@@ -1100,6 +1100,29 @@ class Habitats(unittest.TestCase):
         self.assertTrue(self._fountain())
         self.assertFalse(self._fountain(new=True))
 
+    def _drained(self, *fractions):
+        h = House()
+        h.add("tank", "aquarium", "living", pos=[5, 4], open=True, stock=STOCK)
+        h.add("siphon", "gravel_siphon", "table")
+        h.add("bucket", "generic_item", "living", pos=[6, 6], label="bucket", category="bucket", liquid_container=True,
+              liquid_l=0.0, capacity_l=90.0)
+        env = h.env("living", [5, 6], hold={"right": "siphon"})
+        ok(self, step(env, "approach", "tank"))
+        for fraction in fractions:
+            ok(self, step(env, "change_aquarium_water", "tank", step="siphon", fraction=fraction, bucket="bucket"))
+        step(env, "wait", seconds=3600)
+        return env
+
+    def test_fish_die_without_water_and_not_of_a_water_change(self):
+        env = self._drained(0.9, 0.9, 0.9)
+        self.assertEqual([s["count"] for s in ent(env, "tank")["stock"]], [0] * len(STOCK))
+        self.assertEqual(ent(env, "tank")["fish_deaths"], sum(s["count"] for s in STOCK))
+        self.assertIn("pets.animal_death", " ".join(failures(env)))
+        for change in ((0.5,), (0.5, 0.5)):
+            env = self._drained(*change)
+            self.assertEqual(ent(env, "tank")["stock"][0]["count"], STOCK[0]["count"])
+            self.assertEqual((ent(env, "tank").get("fish_deaths", 0), failures(env)), (0, []))
+
     def test_the_tanks_own_old_water_is_no_water_change(self):
         h = House()
         h.add("tank", "aquarium", "living", pos=[5, 4], open=True, stock=STOCK, _bacteria=0.0)

@@ -33,6 +33,8 @@ NH3_PER_FOOD_G = 70.0        # mg released per gram of decaying flake food
 K_NITRIFY = 0.3 / 3600.0     # per second per unit colony
 RINSE_TAP_L = 5.0         # litres a rinse of filter media under the tap draws
 TAP_CHLORINE_PPM = 1.0
+FISH_NEED = 0.1           # of the tank's capacity: less water (about 4 cm) no longer covers the fish
+OUT_OF_WATER = 12.0       # stress an hour with none left: the first dies within 5 minutes, one more every 2 minutes
 CLEANER_MG_ML = 50.0      # a cleaning product in the new water (about 5 % active) burns gills as chlorine does
 
 
@@ -224,9 +226,10 @@ def _aquarium(w, tank, dt):
         light_s += dt
     algae = C.num(rec.get("algae")) + (dt / 86400.0) * (0.15 if light_s > 12 * 3600 else 0.0) - (dt / 86400.0) * 0.01
     deaths = 0
+    covered = C.num(rec.get("water_l"), 60.0) / max(1.0, C.num(rec.get("capacity_l"), 75.0)) / FISH_NEED
     for group in stock:
         health = C.num(group.get("health"), 1.0)
-        stress = 0.0
+        stress = max(0.0, 1.0 - covered) * OUT_OF_WATER
         stress += max(0.0, water["ammonia_ppm"] - 0.5) * 0.08
         stress += max(0.0, water["nitrite_ppm"] - 0.5) * 0.06
         stress += max(0.0, water["chlorine_ppm"] - 0.05) * 1.5
