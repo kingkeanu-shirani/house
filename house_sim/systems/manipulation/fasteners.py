@@ -53,6 +53,7 @@ def attach(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     rec = w.ent(eid)
     if _pad_kind(rec):
         return _attach_pads(ctx, eid, dest, rec, drec)
@@ -283,6 +284,7 @@ def fasten(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         fitted = fit_instead(ctx, eid, dest)
         if fitted is not None:
             return fitted
@@ -423,6 +425,7 @@ def _vent_or_spray(w, container, vent):
 
 def _engage(ctx, part, base, direction, turns, torque_limit, aligned):
     w = ctx.w
+    C.require_apart(w, part, base)
     prec = w.ent(part)
     thread = dict(_thread(prec))
     tighten = "cw" if thread.get("hand", "right") == "right" else "ccw"
@@ -646,6 +649,7 @@ def clip(ctx):
     C.held_or_fail(ctx, eid)
     spec = _clip_spec(w.ent(eid))
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     jaw = C.num(spec.get("jaw_width_m"), 0.08)
     capacity_mm = C.num(spec.get("max_thickness_mm"), 12.0)
     result = {}
@@ -827,6 +831,7 @@ def snap(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         drec = ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         require(rec.get("snap_cap") or rec.get("lid_fit") or rec.get("fits"), "That is not a snap lid or cap", "precondition")
         matches = rec.get("fits") == dest or (rec.get("lid_fit") is not None and rec.get("lid_fit") == drec.get("lid_fit"))
         corners_needed = int(C.num(rec.get("corners"), 1))
@@ -1012,6 +1017,7 @@ def tie(ctx):
         return "Tied {} with a {} knot".format(eid, knot.replace("_", " "))
     if dest:
         drec = ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         m = w.mut(eid)
         m["tied_to"] = dest
         if is_label(rec) and ctx.holding(eid):

@@ -871,6 +871,51 @@ class TurningTests(unittest.TestCase):
 
 
 # ======================================================================================
+class NothingHoldsItselfTests(unittest.TestCase):
+    """A thing put on, in or round itself, or something it carries, would be in no room any more."""
+
+    THREAD = {"thread": {"turns_to_seat": 1.5}}
+    CASES = {"attach": {"connector": {"mates": ["hose"]}, "tags": ["hose"]}, "fasten": {}, "clip": {"clip": {"jaw_width_m": 0.08}},
+             "snap": {"lid_fit": "a"}, "twist": THREAD, "screw_together": THREAD, "tie": {"category": "label", "tags": ["label"]},
+             "insert": {"prop_need": {"kind": "lean"}}, "pack": {"container": True}, "throw": {"container": True}, "stack": {},
+             "tape": {}, "arrange": {}}
+
+    def test_no_verb_puts_a_thing_on_itself_or_what_it_carries(self):
+        for verb, props in self.CASES.items():
+            for dest in ("thing", "inner"):
+                with self.subTest(verb=verb, dest=dest):
+                    m = Mini()
+                    m.add("thing", "generic_item", "living", label="thing", accepts_items=True, **props)
+                    m.add("inner", "generic_item", "thing", label="inner", accepts_items=True, relation="on", spos=[0, 0],
+                          size_m=[0.02, 0.02, 0.02], **props)
+                    m.add("roll", "generic_item", "living", label="tape", tape_kind="packing", length_m=9.0)
+                    e = m.env(hold={"right": "thing", "left": "roll"})
+                    args = {"tape": {"tool": "roll"}, "arrange": {"relative_to": dest, "side": "on"}}.get(verb, {})
+                    r = refused(self, e.step(verb, "thing", **({} if verb == "arrange" else {"destination": dest}), **args),
+                                "itself or something it carries")
+                    self.assertEqual((r["category"], ent(e, "thing")["location"], ent(e, "inner")["location"]),
+                                     ("argument", "robot", "thing"))
+
+    def test_a_vase_is_not_wrapped_or_covered_with_the_towel_it_stands_on(self):
+        for verb in ("wrap", "cover"):
+            with self.subTest(verb=verb):
+                m = table_house()
+                m.add("towel", "bath_towel", "table", spos=[0, 0], accepts_items=True)
+                m.add("vase", "vase", "towel", spos=[0.1, 0.1])
+                e = m.env()
+                ok(self, e.step("pick_up", "towel"))
+                refused(self, e.step(verb, "vase", tool="towel"), "something it carries")
+                self.assertEqual((ent(e, "vase")["location"], ent(e, "towel")["location"]), ("towel", "robot"))
+                # stood on the table first, it is wrapped or covered as ever
+                ok(self, e.step("place", "towel", "table", spos=[0.0, 0.0]))
+                ok(self, e.step("pick_up", "vase"))
+                ok(self, e.step("place", "vase", "table", spos=[0.8, 0.3]))
+                ok(self, e.step("pick_up", "towel"))
+                ok(self, e.step(verb, "vase", tool="towel"))
+                self.assertEqual((ent(e, "vase")["location"], ent(e, "towel")["location"]), ("table", "vase"))
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

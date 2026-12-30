@@ -829,6 +829,7 @@ def throw(ctx):
         C.drop_item(w, eid, 1.0 + speed_h, rid, cell, cause="thrown")
         return "Threw {} onto the floor".format(eid)
     require(dest in w.s["entities"] and ctx.visible(dest), "That is not visible here", "perception")
+    C.require_apart(w, eid, dest)
     target = w.ent(dest)
     require(C.room_of(w, dest) == rid, "It must be in this room", "precondition")
     pose = C.world_pose(w, dest)

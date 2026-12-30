@@ -98,6 +98,7 @@ def wrap(ctx):
         if C.num(w.ent(tool)["length_m"]) <= 0.01:
             w.mut(tool)["empty"] = True
     else:
+        C.require_apart(w, tool, eid)
         area = _available_area(trec)
         coverage = min(1.0, area / need) if need > 0 else 1.0
         if ctx.holding(tool):
@@ -292,7 +293,7 @@ def cover(ctx):
     eid, tool = ctx.args["target"], ctx.args["tool"]
     rec = ctx.obj(eid, touch=True)
     require(ctx.holding(tool), "Hold the cover first", "precondition")
-    require(tool != eid, "Cannot cover something with itself", "argument")
+    C.require_apart(w, tool, eid)
     trec = w.ent(tool)
     area = C.num(trec.get("cover_area_m2"), _unfolded_area(trec))
     need = cover_need(rec)
@@ -494,6 +495,7 @@ def tape(ctx):
     if dest:
         drec = ctx.obj(dest, touch=True)
         require(ctx.holding(eid), "Hold what you want to tape up", "precondition")
+        C.require_apart(w, eid, dest)
         release_from_hands(w, eid)
         m = w.mut(eid)
         for key in ("spos", "pos", "shelf", "held_hand", "xy_m"):

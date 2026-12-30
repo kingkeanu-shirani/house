@@ -1034,6 +1034,13 @@ def held_or_fail(ctx, eid, message="Hold it first"):
     return ctx.w.ent(eid)
 
 
+def require_apart(w, eid, dest):
+    """core.place_item's rule, for the verbs that write a location themselves: a thing that ended up on, in or round
+    itself or something it carries would be in no room any more, and w.descendants would never end."""
+    require(dest != eid and dest not in w.descendants(eid), "Cannot put an object on, in or round itself or something it carries",
+            "argument")
+
+
 def xy_arg(ctx, key):
     """An optional [x, y] list argument (spos, offset...), validated: None or two finite numbers."""
     value = ctx.args.get(key)

@@ -341,7 +341,7 @@ def stack(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     C.safe_handling(ctx, eid)
-    require(dest != eid and dest not in w.descendants(eid), "Cannot stack an object on itself", "argument")
+    C.require_apart(w, eid, dest)
     drec = C.robj(ctx, dest, touch=True)
     rec = w.ent(eid)
     if not (drec.get("portable") and (drec.get("stackable") or drec.get("stack_member") or drec.get("nest_group") or C.is_kind(drec, "box", "storage_bin", "book", "plate", "bowl", "chair", "bin"))):
@@ -672,6 +672,7 @@ def insert(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     rec = w.ent(eid)
     if drec.get("prop_need"):
         return _prop(ctx, eid, dest, drec, rec)
@@ -1140,6 +1141,7 @@ def pack(ctx):
     C.held_or_fail(ctx, eid)
     C.safe_handling(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     require(drec.get("container") or drec.get("accepts_in"), "That is not a container you can pack", "precondition")
     require(not drec.get("openable") or drec.get("open"), "Open it first")
     zipper = drec.get("zipper") or {}
@@ -1385,6 +1387,7 @@ def arrange(ctx):
         w.log_move(eid, "robot", dest)
         return "Arranged {} on the floor".format(eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     # references are aimed at as the robot sees them (an unresolved look-alike: its group's size, not its own)
     seen = C.perceived_view(ctx, ref, ctx.args.get("facing"), ctx.args.get("frame"))
     if ref and side and side not in ("on",):
