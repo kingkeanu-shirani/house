@@ -2336,16 +2336,17 @@ def _normalise_item(text):
 
 
 def _ref_forms(ref, bindings):
-    """The canonical label prefix a protect reference resolves to (7.3) on a seed, bindings substituted; None for
-    flag: and the forms whose liveness is not a failure label (preserve:, question:, success:)."""
+    """The canonical label prefix a protect reference resolves to (7.3) on a seed, bindings substituted: an unmet
+    success:<label> reads goal:<label>, a preserve:<path> that changed changed:<path>; None for flag:."""
     ref = str(ref).split("@", 1)[0]
     try:
         ref = substitute(ref, bindings)
     except SpecError:
         return None
-    if ref.startswith("flag:") or ref.startswith(("preserve:", "success:")):
+    if ref.startswith("flag:"):
         return None
-    return ref
+    kind, _, rest = ref.partition(":")
+    return {"success": "goal:", "preserve": "changed:"}[kind] + rest if kind in ("success", "preserve") else ref
 
 
 def protect_record(spec, analysis, mode_outs, proven=None):

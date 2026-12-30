@@ -625,6 +625,18 @@ class ExpectTests(unittest.TestCase):
                                       [{"trials": [dict(trial, said_labels=[])], "references": {0: {"bindings": {}}}}])
         self.assertEqual(plain["unlive"], ["no hidden decisions"])      # a plain goal item is no said evidence
 
+    def test_a_success_label_and_a_preserved_path_are_shown_live_by_the_plan_that_breaks_them(self):
+        def live(ref, failures=(), unmet=(), ok=True):
+            trial = {"seed": 0, "wrong": [{"ok": ok, "failures": list(failures), "unmet": list(unmet)}]}
+            return verify.protect_record({"protect_map": [{"item": "The dog stays out", "by": [ref]}]},
+                                         {"protect": ["the dog stays out"], "risk": 2},
+                                         [{"trials": [trial], "references": {0: {"bindings": {"dog": "dog_1"}}}}])
+        for ref, shown in (("success:dog_out@1", {"unmet": ["dog_out"]}),
+                           ("preserve:pets.{dog}.location", {"failures": ["changed:pets.dog_1.location"]})):
+            self.assertEqual((live(ref, **shown)["live"], live(ref, **shown)["risk_unlive"]), (1, False), ref)
+            for no in ({}, dict(shown, ok=False), {"unmet": ["cat_out"], "failures": ["changed:pets.dog_1.mood"]}):
+                self.assertTrue(live(ref, **no)["risk_unlive"], (ref, no))
+
     def test_expect_must_be_specific(self):
         self.assertTrue(verify.expect_problems({"expect": ["goal"], "mistake": [0]}))
         self.assertTrue(verify.expect_problems({"expect": ["house:moved"], "mistake": [0]}))
