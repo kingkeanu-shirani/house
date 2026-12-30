@@ -517,6 +517,7 @@ def drying(w, dt, tick):
                 new = 0.3
                 m["pooled_water"] = True
             m["wetness"] = S.rnd(new)
+            run_hooks("spill_dried", w, eid, wet, new)
             if m.get("_wet_since") is None and wet > 0.15:
                 m["_wet_since"] = t
             if new < 0.1 and wet >= 0.1:

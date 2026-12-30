@@ -1225,7 +1225,6 @@ def _fabric_run(w, dt):
             env_cache[rid] = environment(w, rid)
         env = env_cache[rid]
         spill = rec.get("_spill")
-        held = P.water_held_l(w.s, eid) if spill else 0.0
         # a textile's own creasing, souring, drips and heat damage are consequences of where it was left and of the
         # heaters near it (the house ledger's causal link: VERIFY_HARDENING 6.2)
         near = [h for h in heaters if M.room_of(w, h) == rid] if heaters else ()
@@ -1242,7 +1241,7 @@ def _fabric_run(w, dt):
             continue
         if spill:
             from .hardening import spill_dried
-            spill_dried(w, eid, held, P.water_held_l(w.s, eid))
+            spill_dried(w, eid, wet, float(rec.get("wetness") or 0.0))
         if rec is not None and mode in ("bunched", "enclosed") and float(rec.get("wetness", 0.0)) > 0.0:
             groups.setdefault(rec.get("location"), []).append(eid)
     if not groups:

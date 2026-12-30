@@ -73,11 +73,9 @@ def liquid_kinds_registered():
     return [k for k in LIQUID_KINDS if k in MESS_KINDS]
 
 
-def _held_l(state, eid):
-    try:
-        return P.water_held_l(state, eid)
-    except (KeyError, TypeError, ValueError):
-        return 0.0
+def _wet(state, eid):
+    """How wet a thing is (0..1): what it holds in shares of what it can hold."""
+    return min(1.0, max(0.0, float((_entities(state).get(eid) or {}).get("wetness") or 0.0)))
 
 
 def spill_kind(rec):
@@ -118,39 +116,31 @@ def _split(key):
     return kind, origin or None
 
 
-def record_absorbed(w, eid, kind, origin, litres):
-    """Note that textile eid soaked up `litres` of a spill of `kind` (origin: the spill's origin id)."""
+def record_absorbed(w, eid, kind, origin, litres, wet_before=None):
+    """Note that eid (a textile, sponge or mop) soaked up `litres` of a spill of `kind` (origin: the spill's origin id).
+    wet_before: how wet it was before it did (None: as wet as now); what was wrung out of it by then is not in it."""
     if litres <= 0 or eid not in w.s["entities"]:
         return
-    rec = w.ent(eid)
-    found = dict(rec.get("_spill") or {})
-    shares = dict(found.get("l") or {})
-    held = _held_l(w.s, eid)
-    ratio = _share(found, held)
-    shares = {k: round(v * ratio, 6) for k, v in shares.items() if v * ratio > 1e-6}
+    wet = _wet(w.s, eid)
+    found = w.ent(eid).get("_spill") or {}
+    shares = _shares(found, wet if wet_before is None else wet_before)
     key = _key(kind, origin)
-    shares[key] = round(shares.get(key, 0.0) + float(litres), 6)
-    w.mut(eid)["_spill"] = {"l": shares, "ref_l": round(held, 6)}
+    shares[key] = shares.get(key, 0.0) + float(litres)
+    w.mut(eid)["_spill"] = {"l": {k: round(v, 6) for k, v in sorted(shares.items())}, "wet": round(wet, 6)}
 
 
-def _share(found, held):
-    """The share of the recorded spill liquid still held: the water the textile holds now over what it held when the
-    liquid was recorded (1 when nothing was measurable then: a domain's absorb that does not raise the kernel's
-    water reading)."""
-    ref = float(found.get("ref_l") or 0.0)
-    if ref <= 0:
-        return 1.0
-    return max(0.0, min(1.0, held / ref))
+def _shares(found, wet):
+    """{key: litres} of the recorded spill liquid still held by a thing that is `wet` now: scaled by that over how wet
+    it was when the liquid was recorded (all of it when it was dry then: an absorb that does not wet the thing)."""
+    ref = float(found.get("wet") or 0.0)
+    ratio = max(0.0, min(1.0, wet / ref)) if ref > 0 else 1.0
+    return {k: v * ratio for k, v in sorted((found.get("l") or {}).items()) if v * ratio > 1e-9}
 
 
 def held_spill(state, eid):
-    """{key: litres} of spill liquid textile eid still holds (each share scaled by its water now over ref_l)."""
+    """{key: litres} of spill liquid eid still holds."""
     rec = _entities(state).get(eid) or {}
-    found = rec.get("_spill")
-    if not isinstance(found, dict):
-        return {}
-    ratio = _share(found, _held_l(state, eid))
-    return {k: v * ratio for k, v in sorted((found.get("l") or {}).items()) if v * ratio > 1e-9}
+    return _shares(rec["_spill"], _wet(state, eid)) if isinstance(rec.get("_spill"), dict) else {}
 
 
 def absorbed_parcels(state, kind=None):
@@ -182,87 +172,69 @@ def _flow(w, kind, amount, src, dst, origin=None, cause=None):
     return w.mess_flow(kind, round(float(amount), 6), src, dst, origin=origin, cause=cause)
 
 
-def release_spill(w, eid, dst, cause=None, fraction=1.0, water_only=False):
-    """Log that `fraction` of the spill liquid eid holds left it for dst (a location key string) and keep the rest
-    (fraction 1: clear the record). water_only: only the water-class share (evaporation)."""
+@hook("spill_rinsed")
+def release_spill(w, eid, dst, cause=None, wet_before=None):
+    """Log that the spill liquid eid holds left it for dst (a location key string) and clear the record. wet_before:
+    only the share that went as it got from that wet to as wet as it is now; the rest stays recorded."""
     rec = w.s["entities"].get(eid) or {}
-    found = rec.get("_spill")
-    if not isinstance(found, dict):
+    if not isinstance(rec.get("_spill"), dict):
         return
-    shares = held_spill(w.s, eid)
-    for key, litres in sorted(shares.items()):
+    wet = _wet(w.s, eid)
+    kept = 0.0 if wet_before is None else min(1.0, wet / wet_before) if wet_before > 0 else 1.0
+    shares = _shares(rec["_spill"], wet if wet_before is None else wet_before)
+    for key, litres in shares.items():
         kind, origin = _split(key)
-        if water_only and kind != "liquid:spill":
-            continue
-        _flow(w, kind, litres * fraction, "entity:" + eid, dst, origin=origin, cause=cause)
-    if fraction >= 1.0 and not water_only:
+        _flow(w, kind, litres * (1.0 - kept), "entity:" + eid, dst, origin=origin, cause=cause)
+    if kept > 0:
+        w.mut(eid)["_spill"] = {"l": {k: round(v * kept, 6) for k, v in shares.items()}, "wet": round(wet, 6)}
+    else:
         w.mut(eid).pop("_spill", None)
 
 
-def spill_dried(w, eid, before_l, after_l):
-    """The fabric system dried textile eid from before_l to after_l litres held: the water-class share of the spill
-    liquid it held went to loss:evaporation in proportion."""
-    if before_l <= 0 or after_l >= before_l or not (w.s["entities"].get(eid) or {}).get("_spill"):
+@hook("spill_dried")
+def spill_dried(w, eid, wet_before, wet_after):
+    """The air dried eid from wet_before to wet_after: the water-class share of the spill liquid it held went to
+    loss:evaporation in proportion."""
+    rec = w.s["entities"].get(eid) or {}
+    if wet_after >= wet_before or not rec.get("_spill"):
         return
-    rec = w.ent(eid)
-    found = rec["_spill"]
-    ref = float(found.get("ref_l") or 0.0)
-    if ref <= 0:
-        return
-    for key, litres in sorted((found.get("l") or {}).items()):
+    before, after = _shares(rec["_spill"], wet_before), _shares(rec["_spill"], wet_after)
+    for key, litres in before.items():
         kind, origin = _split(key)
         if kind == "liquid:spill":
-            _flow(w, kind, litres * (before_l - after_l) / ref, "entity:" + eid, "loss:evaporation", origin=origin,
-                  cause=eid)
+            _flow(w, kind, litres - after.get(key, 0.0), "entity:" + eid, "loss:evaporation", origin=origin, cause=eid)
 
 
-def _absorb_before(ctx):
+@hook("spill_soaked")
+def spill_soaked(w, eid, spill, litres, wet_before):
+    """cleaning's soak_up took `litres` off a spill: they are in eid now (a textile, a sponge, a mop, paper that became
+    refuse). eid None: in paper sheets that are thrown away with it; plain water dries out of them."""
     if not liquid_kinds_registered():
         return
-    tool, spill = ctx.args.get("tool"), ctx.args.get("target")
-    ents = ctx.w.s["entities"]
-    if not (isinstance(tool, str) and tool in ents and isinstance(spill, str) and spill in ents):
-        return
-    if not M.is_fabric_candidate(ents[tool]):
-        return
-    ctx.data["_tl_absorb"] = (tool, spill, float(ents[spill].get("liquid_l", 0.0) or 0.0),
-                              spill_kind(ents[spill]))
-
-
-def _absorb_after(ctx, result):
-    found = ctx.data.get("_tl_absorb")
-    if not found:
-        return
-    tool, spill, before_l, (kind, origin) = found
-    ents = ctx.w.s["entities"]
-    after_l = float((ents.get(spill) or {}).get("liquid_l", 0.0) or 0.0) if spill in ents else 0.0
-    taken = max(0.0, before_l - after_l)
-    if taken > 0 and tool in ents:
-        record_absorbed(ctx.w, tool, kind, origin, taken)
-
-
-before("absorb", order=95)(_absorb_before)
-after("absorb", order=95)(_absorb_after)
+    rec = w.ent(spill)
+    kind, origin = spill_kind(rec)
+    if eid is not None:
+        record_absorbed(w, eid, kind, origin, litres, wet_before)
+    elif kind == "liquid:spill":
+        src = ("floor:" if rec.get("location") in w.s["rooms"] else "entity:") + str(rec.get("location"))
+        _flow(w, kind, litres, src, "loss:evaporation", origin=origin, cause=spill)
 
 
 def _wring_before(ctx):
     target = ctx.args.get("target")
     rec = ctx.w.s["entities"].get(target) if isinstance(target, str) else None
     if rec is not None and rec.get("_spill"):
-        ctx.data["_tl_wring"] = (target, _held_l(ctx.w.s, target))
+        ctx.data["_tl_wring"] = (target, _wet(ctx.w.s, target))
 
 
 def _wring_after(ctx, result):
     found = ctx.data.get("_tl_wring")
     if not found:
         return
-    target, before_l = found
-    after_l = _held_l(ctx.w.s, target)
-    if before_l <= 0 or after_l >= before_l:
-        return
+    target, wet_before = found
     dest = ctx.args.get("destination") or ctx.w.robot["room"]
     dst = ("entity:" + dest) if dest in ctx.w.s["entities"] else ("floor:" + str(dest))
-    release_spill(ctx.w, target, dst, cause=target, fraction=(before_l - after_l) / before_l)
+    release_spill(ctx.w, target, dst, cause=target, wet_before=wet_before)
 
 
 before("wring", order=95)(_wring_before)

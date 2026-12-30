@@ -283,6 +283,52 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
         allowed = hardened({"mess": {"liquid:spill": {"transit_ok": [towel]}}})
         self.assertEqual(mess_labels(env, allowed), [])
 
+    def _mop_up(self, tool, verb="absorb", litres=0.3, liquid="red_wine", named=True, rounds=8, wring=True):
+        """A spill taken up with a tool, wrung into a real bathroom sink after every round."""
+        config, p, s = build()
+        spill = p.floor_item("laundry", "spill", liquid=liquid, liquid_l=litres, category="spill", portable=False)
+        sink = p.floor_item("laundry", "bathroom_sink")
+        tool = p.on(s["table"], tool)
+        env = env_of(config)
+        hold(env, tool)
+        for _ in range(rounds):
+            if spill not in env.world.s["entities"]:
+                break
+            ok(env, "approach", spill)
+            ok(env, verb, spill, "", **({"tool": tool} if named else {}))
+            if wring and float(ent(env, tool).get("wetness") or 0.0) > 0.35:
+                ok(env, "approach", sink)
+                ok(env, "wring", tool, sink)
+        return env, tool, sink, spill
+
+    def test_every_way_to_soak_a_spill_up_is_accounted_for(self):
+        for tool, verb, named in (("bath_towel", "absorb", True), ("bath_towel", "absorb", False),
+                                  ("bath_towel", "wipe", True), ("hand_towel", "dry", True),
+                                  ("microfiber_cloth", "absorb", True), ("sponge", "absorb", True),
+                                  ("flat_mop", "absorb", True), ("string_mop", "absorb", True)):
+            env, tool, sink, spill = self._mop_up(tool, verb, named=named)
+            self.assertNotIn(spill, env.world.s["entities"], (tool, verb))
+            ok(env, "approach", sink)
+            ok(env, "rinse", tool, sink)
+            self.assertEqual(mess_labels(env), [], (tool, verb, named))
+        for liquid in ("water", "milk"):
+            env, tool, sink, spill = self._mop_up("paper_towel_roll", liquid=liquid)
+            self.assertNotIn(spill, env.world.s["entities"])
+            self.assertEqual(mess_labels(env), [], liquid)
+
+    def test_what_a_tool_still_holds_of_the_spill_is_not_cleaned_up(self):
+        for tool in ("bath_towel", "string_mop"):
+            env, tool, sink, spill = self._mop_up(tool, wring=False, rounds=1)
+            self.assertGreater(sum(H.held_spill(env.world.s, tool).values()), 0.1)
+            self.assertIn("house.mess_in_transit:liquid:spill", mess_labels(env), tool)
+
+    def test_wringing_logs_what_left_the_towel_and_soaking_again_counts_nothing_twice(self):
+        env, tool, sink, spill = self._mop_up("bath_towel", litres=1.0)
+        flowed = sum(f["amount"] for f in env.world.s["logs"]["mess_flows"] if f["dst"] == "entity:" + sink)
+        held = sum(H.held_spill(env.world.s, tool).values())
+        left = float((env.world.s["entities"].get(spill) or {}).get("liquid_l") or 0.0)
+        self.assertAlmostEqual(flowed + held + left, 1.0, delta=0.01)
+
     def test_rinsing_the_towel_under_the_tap_sends_the_spill_down_the_drain(self):
         config, p, s = build()
         sink = p.floor_item("laundry", "generic_item", label="utility sink", water_source=True, drain=True, container=True,

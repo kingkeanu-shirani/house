@@ -13,7 +13,7 @@ import math
 from ...kernel import geometry, physics
 from ...kernel.actions import action, motion_record
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import after, before, hook, run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -483,9 +483,12 @@ def soak_up(ctx, spill, tool, method="blot", direction="inward"):
         if rec.get("hazardous_waste") or rec.get("liquid") in ("motor_oil", "gasoline", "antifreeze"):
             tm["hazardous_waste"] = True
             tm["cl_soaked_with"] = rec.get("liquid")
+        holder = tool
     else:
+        holder = None
         if rec.get("contamination") or "biohazard" in rec.get("hazards", []) or rec.get("hazardous_waste"):
-            soiled_waste(w, spill, rec)
+            holder = soiled_waste(w, spill, rec)
+    run_hooks("spill_soaked", w, holder, spill, taken, wet)
     if method == "rub" or direction == "outward":
         spread(w, spill, 1.45)
         if rec.get("on_carpet"):
@@ -1423,7 +1426,7 @@ def ingest(w, vac, item, brushroll_on):
 
 def noise_event(ctx, rid, db):
     """Loud cleaning noise: wakes sleepers (unless the people domain handles noise) and stresses pets."""
-    from ...kernel.plugins import HOOKS, run_hooks
+    from ...kernel.plugins import HOOKS
     w = ctx.w
     w.stat("noise", db / 100.0)
     S.glog(w, "noise", room=rid, db=db)
@@ -1926,6 +1929,7 @@ def mop(ctx):
         bm = w.mut(bucket)
         if float(bm.get("liquid_l", 0.0)) <= 0:
             bm["cl_chem"] = {}
+        run_hooks("spill_rinsed", w, tool, "entity:" + bucket)
         tm = w.mut(tool)
         tm["wetness"] = S.rnd(wet)
         tm["soil_load"] = S.rnd(M.clamp(float(tm.get("soil_load", 0.0) or 0.0) * 0.3 + turb / 60.0))
