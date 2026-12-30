@@ -129,14 +129,14 @@ def deposit_waste(w, container, composition, source=None):
     return None
 
 
-def apply_floor_or_spill(ctx, target, verb):
+def apply_floor_or_spill(ctx, target, verb, tool):
     rec = ctx.w.ent(target)
     if rec.get("category") == "spill":
         from . import floors
         return floors.wipe_spill(ctx, target, verb)
     if S.is_floor(rec) or S.is_stairs(rec):
         from . import floors
-        return floors.clean_floor_cells(ctx, target, verb)
+        return floors.clean_floor_cells(ctx, target, verb, tool)
     return None
 
 
@@ -233,7 +233,7 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
     tool = S.held_tool(ctx, kinds=kinds_allowed, message="Hold a {}-capable cloth, sponge, pad or brush".format(verb))
     if robot_hand_target(target):
         return clean_robot_hand(ctx, verb, target, tool)
-    special = apply_floor_or_spill(ctx, target, verb)
+    special = apply_floor_or_spill(ctx, target, verb, tool)
     if special is not None:
         return special
     rec = E.reach_target(ctx, target, tool)
@@ -1111,7 +1111,7 @@ def rinse(ctx):
     tool = S.held_tool(ctx, kinds=("cloth", "towel", "sponge", "hose"), predicate=lambda r: bool(r.get("spray_water")),
                        message="Rinse at a sink (destination), or hold a cloth dampened with clean water or a hose nozzle")
     rec = E.reach_target(ctx, target, tool)
-    special = apply_floor_or_spill(ctx, target, "rinse")
+    special = apply_floor_or_spill(ctx, target, "rinse", tool)
     if special is not None:
         return special
     trec_tool = w.ent(tool)
@@ -1274,7 +1274,7 @@ def dry(ctx):
         ctx.data["seconds"] = 120.0
         return "Heat-dried {}".format(target)
     tool = S.held_tool(ctx, kinds=("cloth", "towel", "paper", "squeegee"), message="Hold a clean, dry towel or cloth")
-    special = apply_floor_or_spill(ctx, target, "dry")
+    special = apply_floor_or_spill(ctx, target, "dry", tool)
     if special is not None:
         return special
     rec = E.reach_target(ctx, target, tool)

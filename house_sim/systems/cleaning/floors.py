@@ -551,12 +551,11 @@ def floor_cells_param(ctx, floor_id, spec=None):
     return chosen, skipped
 
 
-def clean_floor_cells(ctx, floor_id, verb):
+def clean_floor_cells(ctx, floor_id, verb, tool):
     w = ctx.w
     rec = floor_target(ctx, floor_id)
     if S.is_stairs(rec):
-        return stairs_pass(ctx, floor_id, verb)
-    tool = S.held_tool(ctx, message="Hold a cloth, sponge, brush or towel")
+        return stairs_pass(ctx, floor_id, verb, tool)
     spec = S.tool_spec(w.ent(tool), side=ctx.args.get("side"))
     if spec.get("kind") not in ("mop",):
         require(w.robot.get("posture") in ("crouching", "kneeling"), "Crouch or kneel to work the floor by hand", "precondition")
@@ -1196,11 +1195,10 @@ def stairs_access(ctx, rec):
                 "Stand at the stairs first (approach them)", "precondition")
 
 
-def stairs_pass(ctx, stairs, verb, tool=None):
+def stairs_pass(ctx, stairs, verb, tool):
     w = ctx.w
     rec = w.ent(stairs)
     stairs_access(ctx, rec)
-    tool = tool or S.held_tool(ctx)
     faces = [f.strip() for f in str(ctx.args.get("face") or "").split(",") if f.strip()] or None
     order = ctx.args.get("order") or "top_down"
     treads = tread_order(rec, faces, order)
@@ -2106,7 +2104,7 @@ def absorb(ctx):
         ctx.obj(target, touch=True)
         return soak_up(ctx, target, tool, method=method)
     if S.is_floor(rec):
-        return clean_floor_cells(ctx, target, "dry")
+        return clean_floor_cells(ctx, target, "dry", tool)
     ctx.obj(target, touch=True)
     S.use_sheets(w, tool)
     moisture = float(rec.get("moisture_inner", 0.0) or 0.0)

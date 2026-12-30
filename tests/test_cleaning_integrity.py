@@ -1269,6 +1269,29 @@ class SweptFromUnderFurniture(unittest.TestCase):
         self.assertEqual(house_labels(lab, prefix="house.mess_unaccounted"), [])
 
 
+class TheClothNotTheBottle(unittest.TestCase):
+    def test_a_floor_is_worked_with_the_held_thing_that_fits_whichever_hand_holds_it(self):
+        left = []
+        for held in (("cloth", "apc"), ("apc", "cloth")):
+            lab = Lab(floor_cells={"kitchen": {"2,2": {"sticky": 0.6}}}, props={"cloth": {"wetness": 0.4}})
+            lab.hold(*held)
+            lab.do("crouch")
+            lab.do("wipe", target="floor_kitchen", cells=[[2, 2]])
+            left.append(lab.ent("floor_kitchen")["_cells"]["2,2"].get("sticky"))
+            self.assertFalse(lab.ent("apc").get("soil_load"))
+        self.assertEqual(left[0], left[1])
+
+    def test_the_water_goes_into_the_cloth(self):
+        for verb in ("dry", "absorb"):
+            lab = Lab(props={"cloth": {"wetness": 0.0}})
+            lab.hold("cloth", "apc")
+            lab.do("crouch")
+            S.set_film(lab.w, "kitchen", "2,2", 0.3)
+            lab.do(verb, target="floor_kitchen", cells=[[2, 2]])
+            self.assertGreater(lab.ent("cloth")["wetness"], 0.1)
+            self.assertFalse(lab.ent("apc").get("wetness"))
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}
