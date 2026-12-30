@@ -153,20 +153,21 @@ def _put(p, config, registry, rng, container, type_name, shelf=None, strict=Fals
         return p.inside(container, type_name, shelf=shelf, **props)
     rating = M.shelf_rating(parent)
     ents = config["entities"]
+    held = {eid: rec for eid, rec in ents.items() if rec.get("location") == container}
     resolved = registry.resolve(type_name)
     mass = float(props.get("mass_kg", resolved.get("mass_kg", 0.5)) or 0.5)
     probe = dict(resolved, **{k: v for k, v in props.items() if k in ("size_m", "category", "stackable")})
     probe["type"] = type_name
     inner = parent.get("inner_size_m")
     floor = float(inner[0]) * float(inner[1]) if inner else None
-    by_room = sorted(range(len(heights)), key=lambda s: (round(_shelf_area(ents, container, s), 3), -s))
+    by_room = sorted(range(len(heights)), key=lambda s: (round(_shelf_area(held, container, s), 3), -s))
     if shelf is not None:
         order = [int(shelf)] + ([] if strict else [s for s in by_room if s != int(shelf)])
     else:
         order = by_room
     size = probe.get("size_m") or [0.1, 0.1, 0.1]
     for level in order:
-        if _chemical_shelf(ents, container, level):
+        if _chemical_shelf(held, container, level):
             continue      # never on a shelf with cleaners or detergent
         if rating is not None and M.shelf_load(ents, container, level) + mass > FILL * rating:
             continue
@@ -175,7 +176,7 @@ def _put(p, config, registry, rng, container, type_name, shelf=None, strict=Fals
             extra["pack_orientation"] = "on_edge"
         probe.pop("pack_orientation", None)
         probe.update(extra)
-        if floor is not None and _shelf_area(ents, container, level) + _added_area(ents, container, level, probe) > AREA_FILL * floor:
+        if floor is not None and _shelf_area(held, container, level) + _added_area(held, container, level, probe) > AREA_FILL * floor:
             continue      # keep shelf floor for what other domains and residents put there (kibble bags, appliances)
         return p.inside(container, type_name, shelf=level, **dict(props, **extra))
     return None

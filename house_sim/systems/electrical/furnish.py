@@ -124,7 +124,7 @@ def wall_cells(p, rid, height=0.3, taken=(), state=None, hazard_free=False):
     within reach_radius(height). hazard_free: reachable without stepping on any floor hazard (loose items, cords, dock
     keep-clear zones: geometry.placement_hazards), the access the layout audit asks for. Rooms without doorway cells
     (legacy layouts) accept any free neighbour."""
-    state = state or p.state()
+    state = geometry.listed(state or p.state())
     room = p.c["rooms"][rid]
     cells = _perimeter_free(p, rid, set(taken))
     blocked = set(geometry.blocked_cells(state, rid, include_agents=False))
@@ -806,8 +806,8 @@ def mount_cells_taken(config, rid, height, top=None, ignore=()):
 def _outlet_cells_taken(p, config, rid, height=None):
     """Wall cells a new receptacle must not use: other receptacles' cells, and (with `height`) cells where another
     wall mount overlaps the receptacle's height range."""
-    out = {tuple(config["entities"][o]["pos"]) for o in p.find(None, room=rid)
-           if config["entities"][o].get("category") == "outlet" and config["entities"][o].get("pos")}
+    out = {tuple(config["entities"][o]["pos"]) for o in p.find(None, room=rid, where={"category": "outlet"})
+           if config["entities"][o].get("pos")}
     if height is not None:
         out |= {c for c in mount_cells_taken(config, rid, C.num(height, 0.3)) if c not in out}
     return out
@@ -901,7 +901,7 @@ def rank_outlets(config, device, candidates=None, reachable=False, safe=False, r
     reach are left out. Plug-in-place devices (wall adapters) rank by distance."""
     from . import power as P
     from .cords import CordCheck, cell_of, cord_options
-    state = Placer(config, None, None).state()
+    state = geometry.listed(Placer(config, None, None).state())
     rid, cell = cell_of(state, device)
     if rid is None or cell is None:
         return []

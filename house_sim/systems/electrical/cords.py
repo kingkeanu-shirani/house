@@ -58,9 +58,10 @@ def walkway_cells(state, rid):
         if free:
             centre = min(free, key=lambda c: (abs(c[0] - cols // 2) + abs(c[1] - rows // 2), c[1], c[0]))
     targets = list(doors[1:]) + [centre]
+    walls = geometry.path_walls(dict(state, people={}, pets={}), rid)
     for i, a in enumerate(doors):
         for b in [t for t in targets if t != a]:
-            path = geometry.find_path(dict(state, people={}, pets={}), rid, a, [b])
+            path = geometry.shortest_path(room, walls, a, {b})
             if path:
                 cells.update(path)
     return cells
@@ -271,7 +272,7 @@ class CordCheck:
         hit = self._rooms.get(rid)
         if hit is not None:
             return hit
-        st, dev = self.state, self.device
+        st, dev = geometry.listed(self.state), self.device
         room = st["rooms"][rid]
         static = set(geometry.blocked_cells(st, rid, include_agents=False))
         own = {tuple(h["cell"]) for h in room.get("floor_hazards", []) if h.get("source") == dev and h.get("cord")}
@@ -313,6 +314,7 @@ def cord_options(state, device, outlet, routes=("along_wall", "direct"), check=N
     """Candidate cord runs from device to outlet, one per route the cord reaches along: dicts with ok (CordCheck
     verdict, True without a check), n (hazard kinds), length, route, cells, hazards, trip. Sorted best first:
     acceptable, fewest hazards, then the order of `routes` (preferred route first; along the wall by default)."""
+    state = geometry.listed(state)
     rec = state["entities"][device]
     have = C.num(rec.get("cord_length_m"), 1.8) if cord_m is None else cord_m
     out = []

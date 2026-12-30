@@ -24,6 +24,8 @@ import operator
 import warnings
 from pathlib import Path
 
+from .world import clone
+
 TYPE_DIR = Path(__file__).resolve().parent.parent / "data" / "types"
 # keys a file-level look-alike group may set (besides "members"); see kernel/realism.py and docs/PERCEPTION.md
 GROUP_KEYS = ("descriptor", "resolve", "kind", "candidates", "label_fields", "portion_descriptor", "color", "size_m",
@@ -58,8 +60,9 @@ BASE_PROPS = {
 }
 
 
-def _merge(base, extra):
-    result = copy.deepcopy(base)
+def _merge(base, extra, own=False):
+    """extra merged into a copy of base (own: into base, which is the caller's own copy)"""
+    result = base if own else clone(base)
     for key, value in extra.items():
         if key.startswith("+"):
             name = key[1:]
@@ -67,7 +70,7 @@ def _merge(base, extra):
             current.extend(v for v in value if v not in current)
             result[name] = current
         elif isinstance(value, dict) and isinstance(result.get(key), dict) and value and key not in ("soil",):
-            result[key] = _merge(result[key], value)
+            result[key] = _merge(result[key], value, own=True)
         else:
             result[key] = copy.deepcopy(value)
     return result
@@ -315,8 +318,7 @@ class TypeRegistry:
         return self._view_cache[name]
 
     def make(self, name, location, **overrides):
-        record = copy.deepcopy(self.resolve(name))
-        record = _merge(record, overrides) if overrides else record
+        record = _merge(self.resolve(name), overrides)
         record["type"] = name
         record["is_a"] = self.ancestors(name)
         record["location"] = location

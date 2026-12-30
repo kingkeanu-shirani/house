@@ -2,6 +2,7 @@
 one worked out with nothing kept."""
 import copy
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,9 +11,10 @@ from unittest import mock
 from house_sim import audit
 from house_sim.eval import run
 from house_sim.generator import generate_house
-from house_sim.kernel import dialogue, goal_forms, perception, speech
+from house_sim.generator.place import Placer
+from house_sim.kernel import dialogue, geometry, goal_forms, perception, speech
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.registry import TypeRegistry
+from house_sim.kernel.registry import TypeRegistry, default_registry
 
 
 class NameTests(unittest.TestCase):
@@ -160,6 +162,69 @@ class TypeTableTests(unittest.TestCase):
             one.load_file(second)
             self.assertEqual(tables(one), ("never", "kept_group"))
             self.assertEqual(tables(two), before)
+
+
+def plain_access_report(room, blocked, targets):
+    """geometry.access_report cell by cell."""
+    cols, rows = geometry.grid_size(room)
+    comp = geometry.components({(x, y) for y in range(rows) for x in range(cols) if (x, y) not in blocked})
+    doors = {k: comp.get(cells[0]) for k, (cells, _, _) in targets.items() if k[0:1] == ("door",)}
+    main = {c for c in doors.values() if c is not None}
+    if not main and comp:
+        sizes = {c: list(comp.values()).count(c) for c in comp.values()}
+        main = {max(sorted(sizes), key=lambda c: sizes[c])}
+    groups = {}
+    for key, c in doors.items():
+        if c is not None:
+            groups.setdefault(c, set()).add(key)
+    ok = {key for key, (cells, radius, standable) in targets.items()
+          if any(comp.get(c) in main for c in (cells if standable else geometry.near_cells(cells, room, radius) - set(cells)))}
+    return {"groups": frozenset(frozenset(g) for g in groups.values()), "ok": ok}
+
+
+class RoomTests(unittest.TestCase):
+    """The rooms of a house being built: cells as bits, and every room's things listed once per question."""
+
+    def test_the_bits_answer_as_the_cells_do(self):
+        rng = random.Random(5)
+        for _ in range(400):
+            cols, rows = rng.randint(1, 9), rng.randint(1, 9)
+            room = {"size_m": [cols * geometry.CELL, rows * geometry.CELL]}
+
+            def some(n, edge=0):
+                return [(rng.randrange(-edge, cols + edge), rng.randrange(-edge, rows + edge)) for _ in range(n)]
+            blocked = set(some(rng.randint(0, cols * rows), edge=1))
+            targets = {("door", i): (some(1, edge=rng.random() < 0.1), 0, True) for i in range(rng.randint(0, 3))}
+            targets.update({"thing_{}".format(i): (some(rng.randint(1, 4), edge=rng.random() < 0.1), rng.randint(1, 2), rng.random() < 0.2)
+                            for i in range(rng.randint(0, 6))})
+            self.assertEqual(geometry.access_report({"rooms": {"r": room}}, "r", blocked, targets),
+                             plain_access_report(room, blocked, targets), (cols, rows, blocked, targets))
+
+    def test_a_thing_that_moved_is_seen_by_the_next_placement(self):
+        config = {"rooms": {r: {"size_m": [2.0, 2.0]} for r in ("den", "hall")}, "entities": {}, "people": {}, "pets": {},
+                  "connections": {"way": {"rooms": ["den", "hall"], "cells": {"den": [0, 0], "hall": [0, 0]}}}}
+        p = Placer(config, default_registry(), random.Random(1))
+        chair = p.floor_item("den", "chair", near=[3, 3], blocks_path=True, size_m=[0.5, 0.5, 0.9])
+        self.assertEqual(config["entities"][chair]["pos"], [3, 3])
+        second = p.floor_item("den", "chair", near=[3, 3], blocks_path=True, size_m=[0.5, 0.5, 0.9])
+        self.assertNotEqual(config["entities"][second]["pos"], [3, 3])
+        config["entities"][chair]["location"] = "hall"          # as furnishers and repairs do
+        self.assertNotIn((3, 3), p._occupied("den") - geometry.door_clearance(p.state(), "den"))
+        third = p.floor_item("den", "chair", near=[3, 3], blocks_path=True, size_m=[0.5, 0.5, 0.9])
+        self.assertEqual(config["entities"][third]["pos"], [3, 3])
+        self.assertEqual(geometry.room_entities(p.state(), "hall"), [chair])
+
+    def test_a_new_thing_shares_nothing_with_its_type_or_its_twin(self):
+        registry = default_registry()
+        plain = copy.deepcopy(registry.resolve("chair"))
+        given = {"soil": {"dust": 1.0}, "tags": ["mine"]}
+        one = registry.make("chair", "den", **given)
+        for record in (one, registry.make("chair", "den")):
+            record["size_m"][0], record["affordances"], record["soil"]["mud"] = 9.0, record["affordances"] + ["fly"], 1.0
+            record["tags"].append("changed")
+        self.assertEqual(registry.resolve("chair"), plain)
+        self.assertEqual(given, {"soil": {"dust": 1.0}, "tags": ["mine"]})
+        self.assertEqual(registry.make("chair", "den")["size_m"], plain["size_m"])
 
 
 if __name__ == "__main__":

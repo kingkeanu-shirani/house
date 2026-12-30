@@ -37,8 +37,9 @@ def ring(cells, room, radius=1):
 def floor_entities(state, rid):
     """Entities lying directly on a room's floor (not furniture contents)."""
     out = []
-    for eid, rec in state["entities"].items():
-        if rec.get("location") != rid or not rec.get("pos") or "connects" in rec:
+    for eid in geometry.room_entities(state, rid):
+        rec = state["entities"][eid]
+        if not rec.get("pos") or "connects" in rec:
             continue
         if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or C.on_flight(state, rec):
             continue
@@ -179,8 +180,9 @@ def derived(state, rid, exclude=(), kinds=None):
     # one pass over the entities: loose floor items, and wall-hung fragile decor (pictures, mirrors, sconces) that is
     # brushed from the cell in front of it
     floor_ids, wall_ids = [], []
-    for eid, rec in state["entities"].items():
-        if rec.get("location") != rid or not rec.get("pos"):
+    for eid in geometry.room_entities(state, rid):
+        rec = state["entities"][eid]
+        if not rec.get("pos"):
             continue
         if rec.get("mounted"):
             if (rec.get("fragile") or rec.get("wall_decor")) and 0.5 <= C.num(rec.get("mount_height_m"), 1.5) <= 2.0 \
