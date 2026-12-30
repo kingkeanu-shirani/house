@@ -216,8 +216,10 @@ class WrongPlanRecordTests(unittest.TestCase):
         if env.world.s["robot"].get("posture") == "standing":
             noop = {"name": "stands, then reaches for nothing",
                     "plan": [{"do": "stand"}, {"do": "pick_up", "target": "no_such_thing"}]}
-            record = verify.run_trial(spec(SAYS_TWO, noop), 0)["wrong"][1]
-            self.assertEqual((record["error_class"], record["attempted"], record["acted"]), ("NeverActed", 2, False))
+            for plan in (noop["plan"], noop["plan"][:1]):       # also when nothing was refused
+                record = verify.run_trial(spec(SAYS_TWO, dict(noop, plan=plan)), 0)["wrong"][1]
+                self.assertEqual((record["error_class"], record["attempted"], record["acted"]),
+                                 ("NeverActed", len(plan), False))
 
     def test_a_wrong_plan_that_attempts_nothing_is_no_evidence(self):
         """Nothing refused and nothing done is the idle check once more. A plan whose mistake is to wait declares it."""

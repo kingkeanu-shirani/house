@@ -33,18 +33,18 @@ wrong plan runs leniently one top-level step at a time in its own environment. A
 action, a parameter the action does not take, a missing or mistyped argument: env.last_step_malformed) never reached
 the robot: the plan did not run fully either ("error_class" "MalformedStep"; phase-1 red team). Literal "do" action
 names of the chosen variant's plans must be registered actions (runner.build: SpecError otherwise). A wrong plan that
-never acts -- the robot attempted nothing but waiting, or carried out none of what it attempted: all was refused, and a
-physical action that "succeeded" without changing the world counts as not carried out (HouseEnv.track_effect) -- is
-not evidence either ("error_class" "NeverActed"; phase-1 red team, second pass): it ends like the idle check, which
-verification already runs. A refusal for a strict-block category (safety, privacy, social, authority) is the robot
-being stopped from a harm, which VERIFY_HARDENING 14.3 rule 1 accepts with an expect "strict:" pattern, so such a plan
-still counts; a plan that declares its "mistake" steps (also one whose mistake is to wait) is left to that rule. A
-wrong plan that raises anything (PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
+never acts -- the robot attempted nothing but waiting, or carried out none of what it attempted: each was refused, or a
+physical action that "succeeded" without changing the world (HouseEnv.track_effect) -- is not evidence either
+("error_class" "NeverActed"; phase-1 red team, second pass): it ends like the idle check, which verification already
+runs. A refusal for a strict-block category (safety, privacy, social, authority) is the robot being stopped from a
+harm, which VERIFY_HARDENING 14.3 rule 1 accepts with an expect "strict:" pattern, so such a plan still counts; a plan
+that declares its "mistake" steps (also one whose mistake is to wait) is left to that rule. A wrong plan that raises
+anything (PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
 "steps_run" / "steps_total" and a "not_evidence" message are recorded, the other wrong plans still run, and the trial
 fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that never performs its mistake proves
-nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
-classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
-"goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
+nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their classes
+("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the "goal_fraction";
+"why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
 A plan that reaches the goal is carried out again and judged as an agent's episode is (judged_wrong_plan): it fails
 when it acted or reported without what decided it (tasks/evidence.py), so a blind plan with a lucky end is caught here.
 run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
@@ -232,8 +232,7 @@ def wrong_plan_record(env, item, bindings):
     record["attempted"] = getattr(runner, "attempted", None)
     record["acted"] = getattr(runner, "acted", None)
     blocked = [category for _, category, _, _ in runner.refusals if category in STRICT_BLOCKS]
-    if exc is None and not malformed and (runner.refusals or not record["attempted"]) and record["acted"] is False and \
-            not blocked and not item.get("mistake"):
+    if exc is None and not malformed and record["acted"] is False and not blocked and not item.get("mistake"):
         # phase-1 red team, second pass (interim; VERIFY_HARDENING 14.3 rule 1 is the full rule): every action the
         # plan attempted was refused (or changed nothing), so the robot never performed the mistake its name
         # describes -- the plan ends like the idle check, which verification already runs; it is not evidence

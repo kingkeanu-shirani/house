@@ -44,7 +44,8 @@ Tools:
    is refused for its form (an unknown action, a parameter the action does not take, a missing or mistyped argument:
    "MalformedStep"), fails the spec, and a literal `"do"` name that is no registered action fails the build (phase-1
    red team; VERIFY_HARDENING 14.3 rule 1 will allow refused steps only inside the declared `mistake`). So does one that
-   attempts nothing but waiting ("NeverActed"), unless waiting is the mistake and the plan names that step in `mistake`.
+   attempts nothing but waiting, or only acts that change nothing, such as standing up while it stands ("NeverActed"),
+   unless waiting is the mistake and the plan names that step in `mistake`.
 6. **Idle must fail:** waiting out the whole time budget must not satisfy the goal (events and systems keep running).
 7. **Reference plan** uses skills/actions through `env.step`; it must pass on all 5 seeds without any refused step.
    Keep budgets realistic (`budget.steps`, `budget.time_s`): `--check` prints a `budget:` line for a legacy reference
