@@ -904,6 +904,8 @@ def coat(ctx):
         portion, grams = M.take(w, cid, grams)
         if not ctx.args.get("tool") and method in ("grease", "rub"):
             C.soil_hands(ctx, C.coating_soil(crec) or "oil", 0.3)     # butter or oil rubbed on with the fingers
+            C.touch_food(ctx, cid, 0.3)
+        M.contact(w, tid, cid, 0.6)
         m = w.mut(tid)
         m["greased"] = True
         m["grease_g"] = round(float(m.get("grease_g", 0.0)) + grams, 2)

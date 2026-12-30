@@ -917,8 +917,8 @@ def _dw_complete(w, eid, *_):
             m["soil_faces"] = faces
             m["_soil_sync"] = dict(soil)
         contam = dict(m.get("contamination") or {}) if isinstance(m.get("contamination"), dict) else {}
-        for k in ("bacteria", "raw_meat", "biohazard"):
-            if k in contam:
+        for k in sorted(contam):
+            if k in ("bacteria", "raw_meat", "biohazard") or k.startswith("allergen_"):
                 contam[k] = C.rnd(C.num(contam[k]) * (0.02 if exp >= 0.6 and temp >= 60 else 0.5), 4)
         if contam:
             m["contamination"] = contam

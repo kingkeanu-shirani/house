@@ -1390,6 +1390,21 @@ class Straining(unittest.TestCase):
         self.assertTrue(10.0 < bowl["temperature_c"] < 30.0, bowl["temperature_c"])
 
 
+class GreasedPan(unittest.TestCase):
+    def test_butter_in_the_pan_reaches_a_milk_allergy_and_oil_does_not(self):
+        for fat, issues in (("butter_unsalted", ["allergen"]), ("olive_oil_bottle", [])):
+            env, b, r = scene([eater(allergies=["milk"]), spawn("pan", "frying_pan", on("counter")),
+                               spawn("fat", fat, on("counter"), open=True, opened=True),
+                               spawn("fish", "salmon_fillet", on("counter"), food={"cooked": True, "raw": False})])
+            r.skill("approach", target=b["pan"])
+            r.do("coat", target=b["pan"], coating=b["fat"], method="grease")
+            self.assertTrue(ent(env, b["pan"])["greased"])
+            r.skill("fetch", obj=b["fish"])
+            r.skill("approach", target=b["pan"])
+            r.do("place", target=b["fish"], destination=b["pan"])
+            self.assertEqual([i for i in heads(env, b["pan"]) if "allergen" in i], issues, fat)
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):
