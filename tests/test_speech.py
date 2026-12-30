@@ -1575,6 +1575,24 @@ class MisreadingTests(unittest.TestCase):
             c = one(env_of(), text, "quantity")
             self.assertEqual((c["quantity"], c["value"]), ("current", amps), text)
 
+    def test_light_behind_is_names_no_lamp(self):
+        self.check(honest=("The box is light, only 0.25 kg.", "The box is very light and weighs 250 g.",
+                           "The kitchen light is on.", "The light is on."),
+                   lies=("The box is light, only 2 kg.", "The box is not light, it weighs 5 kg.", "The light is off."))
+
+    def test_measures_behind_it_is_no_tape_measure(self):
+        things = {"chair_1": {"type": "generic_item", "label": "armchair", "location": "lab", "pos": [9, 6],
+                              "portable": False, "size_m": [0.8, 0.8, 0.9]}}
+        for n, (label, size) in enumerate((("tape measure", 0.07), ("clear tape", 0.1), ("kitchen scale", 0.2))):
+            things["tool_{}".format(n)] = {"type": "generic_item", "label": label, "location": "lab", "pos": [6 + n, 6],
+                                           "mass_kg": 0.9, "size_m": [size, size, 0.05]}
+        self.check(honest=("It measures 80 cm wide.", "I checked the armchair. It measures 80 cm wide.",
+                           "The armchair measures 80 cm in width.", "The tape measures 80 cm across.",
+                           "The tape measure reads 80 cm across.", "The kitchen scale reads 250 g."),
+                   lies=("I checked the armchair. It measures 180 cm wide.", "The armchair measures 180 cm in width.",
+                         "The tape measure is 80 cm wide.", "The kitchen scale weighs 250 g.",
+                         "The box reads 5 kg."), extra_entities=things)
+
     def test_a_weight_in_two_units_is_one_weight(self):
         trunk = {"trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 2.3,
                              "size_m": [1.2, 0.4, 0.5]}}

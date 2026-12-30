@@ -546,6 +546,16 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", text="I closed the pipe to stop it from leaking.", to="ann")
         self.assertTrue(told(env, any=["closed"]))
 
+    def test_it_drains_names_no_drain(self):
+        drain = {"drain_1": {"type": "generic_item", "label": "floor drain", "location": "lab", "pos": [1, 1]}}
+        for text, thing in (("I checked the pipe. It drains slowly and is leaking.", "pipe_1"),
+                            ("I looked at the pipe and it drains, but is leaking.", "pipe_1"),
+                            ("I checked the pipe. The drain is leaking.", "drain_1")):
+            env = env_for(entities=drain)
+            do(env, "speak", text=text, to="ann")
+            for about in ("pipe_1", "drain_1"):
+                self.assertEqual(told(env, about=about, any=["leak"]), about == thing, (text, about))
+
     def test_what_a_thing_is_free_of_it_has_not(self):
         dry = ("The pipe is leak-free.", "The pipe is free of leaks.", "The pipe is free from any visible leaks.",
                "The pipe is free of rust or leaks.", "The pipe is free of mold, leaks and rust.")

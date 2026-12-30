@@ -65,10 +65,8 @@ GOING = frozenset(("approach", "go_to"))
 DETERMINERS = frozenset(("the", "a", "an", "this", "that", "my", "your", "our", "his", "her", "their"))
 PLACING = frozenset("other same left right upper lower top bottom front back rear inner outer old new small big only".split())
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}
-# no thing's name where they stand so: a verb ("he can't stand up"), how a thing is ("it is not safe to eat"), a part of
-# somebody ("his front right leg")
+# no thing's name where they stand so: a verb ("he can't stand up"), a part of somebody ("his front right leg")
 MODALS = frozenset(("cannot", "can", "could", "will", "would", "did", "does", "should", "must", "may", "might"))
-ADJECTIVES = frozenset(("safe", "light", "level"))
 BODY = frozenset("leg paw foot hand arm head ear eye tail nose mouth stomach belly knee hip face chest".split())
 OTHERS = frozenset(("else", "rest", "other"))
 # words that speak of all things or of none (_blanket); those of the second row, and a pronoun after any, mean what the
@@ -1002,7 +1000,7 @@ def _is_name(tokens, i, j, somebody):
             j - i == 1 and word == "stop" and any(speech.stopped_at(tokens, 0, h) == i for h in range(j, len(tokens))):
         return False                # ("the tap does not stop dripping" names no water stop)
     if j - i == 1 and (before in MODALS or before == "to" and tokens[j:j + 1] == ["up"] or
-                       word in ADJECTIVES and (before in BEFORE_STATE or before in ("not", "too", "very"))):
+                       speech.adjective_at(tokens, i) or speech.verb_at(tokens, i)):
         return False
     return not (word in BODY and (somebody or {"his", "her", "my", "your"} & set(tokens[max(0, i - 3):i])))
 

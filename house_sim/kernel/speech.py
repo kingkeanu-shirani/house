@@ -180,6 +180,8 @@ _PREFIX_SKIP = frozenset(("just", "also", "now", "then", "go", "and", "be", "def
                           "right", "first", "soon", "immediately", "gonna", "try", "to", "please", "already",
                           "finally", "successfully", "went", "have", "did", "still", "certainly", "surely", "only"))
 _ONLY = frozenset(("only", "just", "merely", "simply"))
+_GAUGES = frozenset(("scale", "scales", "tape", "measure", "ruler"))
+_READS = frozenset(("reads", "read", "shows", "showed", "measures", "measured"))
 _NEARLY = frozenset(("about", "around", "roughly", "approximately", "exactly", "nearly", "almost", "just", "only", "another",
                      "out", "off"))
 _MORE = frozenset(("over", "above", "exceeds", "exceed", "more", "heavier", "hotter", "warmer", "longer", "wider",
@@ -225,6 +227,9 @@ _LIST_ENDS = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"and", "or", "too"
 # between "I checked it for" and what the look was for: "any signs of damage, leaks or drips"
 SOUGHT = frozenset("""a an any more other further possible new visible hidden sign signs trace traces evidence of or
 and ,""".split())
+# names of things that are also how a thing is, and what stands before them then, beside "is" (adjective_at)
+_ADJECTIVES = frozenset(("safe", "light", "level"))
+_DEGREES = frozenset(("not", "n't", "too", "very", "quite", "so", "really", "fairly", "pretty", "rather", "still"))
 _STOPS = frozenset(("stop", "stops", "stopped", "quit", "ceased"))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
@@ -721,7 +726,9 @@ class _Names(object):
         can", "all-purpose flour"); "can" before a verb is the verb ("the trash can be emptied"), unless that word also
         says how the thing is ("I found the trash can open"). A "well" with no article is the adverb, and the "stop" of
         "does not stop dripping" no valve."""
-        if ws[i:j] == ["well"] and (i == 0 or ws[i - 1] not in _DETERMINERS) or \
+        if j - i == 1 and adjective_at(ws, i) or ws[i].endswith("s") and verb_at(ws, i) or \
+                ws[j - 1] == "measures" and _number_at(ws, j, b) is not None or \
+                ws[i:j] == ["well"] and (i == 0 or ws[i - 1] not in _DETERMINERS) or \
                 ws[i:j] == ["stop"] and any(stopped_at(ws, 0, h) == i for h in range(j, b)):
             return False
         if all(w not in _FUNCTION or w in self.ids for w in (ws[i], ws[j - 1])):
@@ -785,6 +792,17 @@ def stopped_at(ws, a, h):
     before = ws[k - 1] if k > a else ""
     noun = ws[k] in ("stop", "stops") and (before in _DETERMINERS or before in ("water", "shutoff", "hot", "cold"))
     return None if noun or before == "to" and not {"get", "got"} & set(ws[a:k]) else k
+
+
+def adjective_at(ws, i):
+    """Whether the word at i says how a thing is, though there are things of that name ("the box is light", "not safe")."""
+    return ws[i] in _ADJECTIVES and i > 0 and (ws[i - 1] in lexicon()["copulas"] or ws[i - 1] in _DEGREES)
+
+
+def verb_at(ws, i):
+    """Whether the word at i is a verb though there are things of that name: "it locks", "it measures 80 cm", but not
+    "give it screws"."""
+    return i > 0 and ws[i - 1] in ("it", "he", "she") and not (i > 1 and ws[i - 2] in lexicon()["act_words"])
 
 
 def _sought(word):
@@ -1763,6 +1781,8 @@ class _Parse(object):
         if word in ("against", "versus", "vs") or word == "of" and k > a and (
                 ws[k - 1] in lex["limits"] or ws[k - 1] == "out" or _number_at(ws, k - 1, i)):
             return 0
+        if quantity in ("mass", "length") and word in _READS and k > a and ws[k - 1] in _GAUGES:
+            return 0                        # "the scale reads 2 kg", "the tape measures 80 cm": of what is measured
         verb = lex["acts_base"].at(ws, k, i) if k >= a and quantity in ("mass", "volume") else None
         return 0 if verb is not None and verb[0] == k + 1 or word in ("lose", "shed", "remove", "add") else None
 
