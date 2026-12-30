@@ -36,7 +36,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
+from ...kernel.phys import contain, impact as kimpact, statics as kstatics, support as ksupport
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
@@ -1154,8 +1154,7 @@ def pack(ctx):
     if orientation in ("on_edge",):
         size = sorted(size, reverse=True)
         size = [size[0], size[2], size[1]]
-    inner = drec.get("inner_size_m")
-    require(geometry.fits_inside(size, inner), "It does not fit inside", "precondition")
+    require(geometry.fits_inside(size, contain.inner_size(drec)), "It does not fit inside", "precondition")
     cap = C.num(drec.get("capacity_l"))
     if cap > 0 and not rec.get("void_fill"):
         volume = used_volume(w, dest) + C.num(rec.get("volume_l"), 0.5)
