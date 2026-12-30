@@ -563,12 +563,14 @@ def _visitor_view(state, pid, env=None, dark=False, own_camera=False):
 
 @observer("safety.outside_view", order=130)
 def outside_view(env, w, obs):
-    """People outside seen through the windows of the robot's room. Geometric camera: only while a window of the room is
-    in a frame of this step (camera.in_frame) and the cameras image; the view through the glass itself waits for the
-    camera's window apertures (TIER1_CAMERA 5.8, phase 3)."""
+    """People outside seen through the windows of the robot's room, but not through a drawn curtain or a closed blind
+    (covered 0.85 or more: a standard curtain drawn all the way is 0.9, a sheer one 0.4). Geometric camera: only while
+    such a window is in a frame of this step (camera.in_frame) and the cameras image; the view through the glass itself
+    waits for the camera's window apertures (TIER1_CAMERA 5.8, phase 3)."""
     state = w.s
     rid = state["robot"]["room"]
-    windows = [e for e in C.windows(state) if state["entities"][e].get("location") == rid]
+    windows = [e for e in C.windows(state) if state["entities"][e].get("location") == rid
+               and float(state["entities"][e].get("covered") or 0.0) < 0.85]
     if not windows:
         return
     if camera.mode(state) == "geometric" and not (body.imaging(state) and any(camera.in_frame(state, e, world=w) for e in windows)):

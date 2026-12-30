@@ -2710,6 +2710,9 @@ class PerceptionHardening(unittest.TestCase):
         night = RLab(extra=fx(self.PORCH), people=copy.deepcopy(self.VISITORS), robot={"room": "hall", "pos": [2, 9]},
                      clock="2026-10-09T23:30:00")
         self.assertEqual({v["who"] for v in night.look()["outside_view"]}, {"person"}, "in the dark only a figure shows")
+        for covered, seen in ((0.4, True), (0.9, False)):       # a sheer curtain, a standard one: both drawn
+            lab.edit(lambda w: w.mut("window_h").update(covered=covered))
+            self.assertEqual("outside_view" in lab.look(), seen, covered)
         cam = json.loads(night.ok("inspect", "bell_1")["message"])["camera_view"]
         self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
                          "the camera sees in the dark (IR), still no name")
