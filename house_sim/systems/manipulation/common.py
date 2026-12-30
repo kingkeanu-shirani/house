@@ -1179,13 +1179,6 @@ def set_label_face(w, eid, face):
         w.mut(eid)["label_facing"] = face
 
 
-def turn_label(w, eid, mapping):
-    """An orientation change carries the label's face with it (FLIP_FACE: turned over; SIDE_FACE: laid on its side)."""
-    face = label_face(w, eid)
-    if face in mapping:
-        set_label_face(w, eid, mapping[face])
-
-
 def require_way(ctx, connection, room):
     """What core move asks of the next room and its door: welcome, not blocked, open, lit. A verb that looks at the
     floor over there asks this first: its refusal would tell what stands behind a closed door."""
@@ -1197,6 +1190,13 @@ def require_way(ctx, connection, room):
     require(door is None or door.get("open") and not door.get("locked"),
             "Open the {} first".format(name_of(ctx, did, (door or {}).get("label", "door"))))
     require_lit(ctx, room)
+
+
+def turn_label(w, eid, mapping):
+    """An orientation change carries the label's face with it (FLIP_FACE: turned over; SIDE_FACE: laid on its side)."""
+    face = label_face(w, eid)
+    if face in mapping:
+        set_label_face(w, eid, mapping[face])
 
 
 def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
