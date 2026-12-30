@@ -40,7 +40,7 @@ from collections import deque
 
 from ..plugins import run_hooks
 from ..predicates import MISSING
-from . import impact, lawbook, liquids, observe, support
+from . import impact, lawbook, liquids, observe, support, thermal
 
 SIG_FIELDS = ("location", "relation", "shelf", "spos", "pos", "orientation", "rot", "open", "mass_kg", "liquid_l",
               "size_m", "anchored", "secured", "tilt_deg")
@@ -98,7 +98,7 @@ def _arranged(before, now):
 
 
 def _touched(w, scratch):
-    """(dirty ids, destroyed ids, old locations {id: location before}, arranged ids) from the touches since the
+    """(dirty ids, destroyed ids, old places {id: (location, relation) before}, arranged ids) from the touches since the
     cursor; updates the signature cache and the cursor. arranged: the dirty ids whose change was more than an open or
     close (the attribution marker's set)."""
     ids, cursor = w.touched_since(scratch.get("cursor", 0), CONSUMER)
@@ -119,7 +119,7 @@ def _touched(w, scratch):
         if before == now:
             continue
         if before is not None:
-            old[eid] = before[0]
+            old[eid] = before[:2]
         if now is None:
             gone.append(eid)
         else:
@@ -145,10 +145,10 @@ def _roots(state, dirty, gone, old, cmap):
     for eid in dirty:
         roots.add(eid)
         roots.update(_chain(state, eid))
-        roots.update(_from_chain(state, old.get(eid)))
+        roots.update(_from_chain(state, old.get(eid, (None,))[0]))
         roots.update(c for c in cmap.get(eid, ()) if entities[c].get("relation", "on") in CHILD_RELATIONS)
     for eid in gone:
-        roots.update(_from_chain(state, old.get(eid)))
+        roots.update(_from_chain(state, old.get(eid, (None,))[0]))
         roots.update(cmap.get(eid, ()))              # orphans: they still name the destroyed support
     from ..plugins import HOOKS
     if HOOKS.get("phys.items_above"):
@@ -248,6 +248,12 @@ def _settle(env, w, scratch, phase, ctx):
     action = phase == "action"
     if action and arranged:
         _mark(w, arranged)
+    room = state["robot"].get("room")
+    before = scratch.setdefault("room", (w.journal_before("section", "robot") or state["robot"]).get("room"))
+    scratch["room"] = room
+    moved = {eid: old.get(eid) for eid in dirty
+             if old.get(eid) != (state["entities"][eid].get("location"), state["entities"][eid].get("relation"))}
+    thermal.moved(w, moved, before)
     travel = None
     if action and lawbook.active("carry") and any((state["robot"].get("hands") or {}).values()):
         travel = travel_of(env, ctx)

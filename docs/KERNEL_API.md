@@ -193,7 +193,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `dt` = the accumulated time (the system must be correct for that large a dt: closed-form decay, internal
   sub-stepping where thresholds matter). Use it for slow processes (plants, drying, spoilage, compost, weather,
   inventory aging, wear). Keep fast, event-sensitive systems (fire, appliance cycles, pouring, agents walking)
-  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation.
+  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation; what changed place, is new or
+  went to another room in the robot's hands since the last run is brought up to date by every settle pass until the
+  next one (`phys.thermal.moved`), so each place counts for the time spent in it.
   Benchmark: `python tools/bench_systems.py 40 0 1 2 3 --domain <name>`; target for the whole engine < 15 ms per
   30 s substep on ~900-entity houses.
 * **Hooks** — `@hook("episode_start")` `fn(w, env)` runs at reset before the baseline (derive fields, refresh flows).
@@ -1625,8 +1627,8 @@ A frame's writes reach the log at its commit, and before that where `w.log_write
 verdict and before each command of an auto standing order. `util.command_records(env)` lists what the robot did, its
 standing orders' commands included (the `"orders"` of the step's history record).
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`), and `w.new_id` gives none of its ids out
-again. Mess flows: `w.mess_flow(kind, amount, src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
-`logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
+again. Mess flows: `w.mess_flow(kind, amount, src, dst, origin=None, cause=None)` and
+`w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
 `loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None, run_on_s=None) -> evaluation`
 (the declared-done goal, for schema 2 and 3 once what the robot started has met it; the settle window, open while an
 armed auto order has yet to run after done; the look-ahead; `consumed`, `settle`, `lookahead`, `run_on_s` in the result);

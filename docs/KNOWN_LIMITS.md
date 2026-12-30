@@ -307,7 +307,9 @@ Not modeled:
   leaves the floor dry; only windows let rain in.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
-  or radiation geometry. Burns use an interpolated time-temperature table.
+  or radiation geometry. Burns use an interpolated time-temperature table. A body that stays put is looked at every
+  120 s and takes the ambient of that moment for all of them (an oven that heats up around it, a person who carries it
+  outside).
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
