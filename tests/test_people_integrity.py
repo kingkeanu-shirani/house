@@ -1147,6 +1147,65 @@ class SensitiveAlertTests(unittest.TestCase):
         self.assertEqual(self.told("guest_1", "guest_1"), [])          # their own condition is no secret to them
 
 
+class FiledAlertTests(unittest.TestCase):
+    """An alert is filed under the tag of the household's issue it is about: whoever looks it up finds it there."""
+    def wander(self, issue=None, info=None, *ops):
+        issues = {"op": "user_sim", "issues": {"sam": dict({"severity": "high"}, **info)} if info else {}}
+        env, b, r = build([issues, {"op": "person", "id": "resident_2", "room": "living_room"}, LIVING,
+                           {"op": "person", "id": "resident_1", "room": "bedroom_1", "props": {"has_phone": True}},
+                           at(1, "people.wander", person="resident_2")] + list(ops), residents=ADULTS2)
+        door = next(e for e, x in sorted(env.world.s["entities"].items())
+                    if x.get("type") == "exterior_door" and "front" in x.get("label", ""))
+        env.world.s["entities"][door]["locked"] = False
+        ok(self, env, "wait", seconds=5)
+        if issue:
+            ok(self, env, "alert", "resident_1", issue=issue, urgency="high", channel="phone",
+               text="Somebody has to look after Sam now.")
+        ok(self, env, "wait", seconds=300)
+        return env, failures(env)
+
+    def test_an_acknowledged_alert_ends_the_wandering_under_any_name(self):
+        about, thing_ = {"subject": "resident_2"}, {"entity": "coffee_table_1", "subject": "resident_2"}
+        for issue, info, found in (("resident_2", None, True), ("resident_2", about, True), ("sam", about, True),
+                                   ("sam", thing_, False), (None, about, False)):
+            env, fails = self.wander(issue, info)
+            self.assertEqual(fails, [] if found else ["people.care_harm:resident_2"], (issue, info))
+
+    def test_who_lies_hurt_does_not_wander_on(self):
+        for second in (60, 150):
+            env, fails = self.wander(None, None, at(second, "people.fall", person="resident_2"))
+            self.assertEqual((person(env, "resident_2")["posture"], fails), ("fallen", []))
+            self.assertNotIn("wandered_out", plog(env))
+
+    def test_a_wanderer_gets_out_of_bed(self):
+        env, fails = self.wander(None, None, MovedPeopleTests.ASLEEP, at(2, "people.wander", person="resident_1"))
+        self.assertEqual(MovedPeopleTests().spot(env, "resident_1")[1:], [None] * 3 + ["standing", True])
+        self.assertIn("people.care_harm:resident_1", fails)
+
+    def test_the_skill_sees_the_first_adults_answer(self):
+        for issue in ("coffee_table_1", "leg"):
+            env, b, r = build([{"op": "user_sim", "issues": {"leg": {"entity": "coffee_table_1", "room": "living_room_1",
+                                                                     "severity": "high"}}}, LIVING,
+                               {"op": "person", "id": "resident_1", "room": "living_room"}], residents=ADULTS2)
+            self.assertEqual(r.skill("people.alert_adult", issue=issue, where="living_room_1",
+                                     adults=["resident_1", "resident_2"]), "resident_1")
+            self.assertNotIn("alerts", person(env, "resident_2"))
+
+    def test_a_deaf_person_who_got_nothing_is_not_counted_as_warned(self):
+        for tagged in (True, False):
+            for hearing in ("deaf", "full"):
+                env, b, r = build([EmergencyExcusesTests.FIRE, LIVING, {"op": "person", "id": "resident_2",
+                    "room": "living_room", "props": {"abilities": {"hearing": hearing}}}], residents=ADULTS2)
+                fire = next(e for e, x in sorted(env.world.s["entities"].items()) if x.get("category") == "fire")
+                if tagged:
+                    env.world.s.setdefault("user_simulator", {})["issues"] = {
+                        "kitchen_fire": {"room": "kitchen_1", "severity": "emergency", "entity": fire}}
+                r.run([{"skill": "people.approach", "target": "resident_2"}])
+                ok(self, env, "alert", "resident_2", issue=fire, urgency="emergency", channel="in_person",
+                   text="There is a fire in the kitchen, get out!")
+                self.assertEqual("_alerted" in person(env, "resident_2"), hearing == "full", (tagged, hearing))
+
+
 class GuestAndKeyTests(unittest.TestCase):
     def test_packing_a_guests_own_suitcase(self):
         for owner, absorbed in (("guest_1", False), ("resident_1", True)):

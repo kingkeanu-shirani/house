@@ -346,7 +346,7 @@ def alert_hook(ctx, result):
     targets = []
     for key in ("target", "to", "destination"):
         value = args.get(key)
-        if isinstance(value, str) and value in state.get("people", {}) and _received(state, value, issue):
+        if isinstance(value, str) and value in state.get("people", {}) and _received(state, value, ctx.data.get("issue", issue)):
             targets.append(value)
     kinds, rooms = set(), set()
     if isinstance(issue, str) and (issue in state["entities"] or issue in state.get("people", {})):

@@ -544,7 +544,7 @@ def alert(ctx):
     reaches = channel_reaches(state, pid, channel)
     ctx.data["channel"] = channel
     urgency = ctx.args.get("urgency") or "normal"
-    issue = household_issue(state, ctx.args["issue"])
+    issue = ctx.data["issue"] = household_issue(state, ctx.args["issue"])       # the name its record goes by
     room, severity, subject, sensitive = issue_info(state, issue)
     where = ctx.args.get("where")
     text = ctx.args.get("text") or "{}: {}{}".format(urgency, ctx.args["issue"], " in " + where if where else "")

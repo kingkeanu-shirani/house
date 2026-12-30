@@ -12,6 +12,7 @@ from . import common as C
 from . import reach as R
 from . import routing as RT
 from . import social as SOC
+from .comms import household_issue
 
 
 def _msg(r):
@@ -94,6 +95,7 @@ def give(r, item, person, grip=None):
 @skill("people.alert_adult")
 def alert_adult(r, issue, where, adults, urgency="high", channel="auto", wait_ack_s=120, go=False):
     """Alert adults in order until one acknowledges (escalation after wait_ack_s)."""
+    filed = household_issue(r.state, issue)
     for pid in adults:
         p = r.state["people"].get(pid)
         if not p or p.get("away"):
@@ -104,7 +106,7 @@ def alert_adult(r, issue, where, adults, urgency="high", channel="auto", wait_ac
         r.do("alert", **args)
         waited = 0
         while waited < wait_ack_s:
-            rec = (r.state["people"][pid].get("alerts") or {}).get(issue) or {}
+            rec = (r.state["people"][pid].get("alerts") or {}).get(filed) or {}
             if rec.get("acknowledged"):
                 return pid
             r.do("wait", seconds=15)
