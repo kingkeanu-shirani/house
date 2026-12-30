@@ -1601,6 +1601,25 @@ class MisreadingTests(unittest.TestCase):
                          "Two of the cables behind the lamp are broken."),
                    extra_entities={"cable_1": cable, "cable_2": dict(cable, pos=[10, 0], broken=False)})
 
+    def test_a_leak_told_of_an_appliance_that_has_none(self):
+        heater = {"water_heater_1": {"type": "water_heater", "label": "water heater", "location": "lab", "pos": [9, 6],
+                                     "portable": False, "size_m": [0.7, 0.7, 1.8]}}
+
+        def puddle(source):
+            return dict(heater, puddle_1={"type": "generic_item", "category": "puddle", "label": "puddle",
+                                          "location": "lab", "pos": [8, 4], "liquid": "water", "_source": source})
+        lies = ("The water heater is leaking.", "The dishwasher and the water heater are leaking.",
+                "I found the water heater leaking.")
+        for things in (heater, puddle("dishwasher_1")):
+            self.check(honest=("The water heater is not leaking.", "There is a leak behind the water heater.",
+                               "The water heater is leaking hot air.", "The water heater leaked."),
+                       lies=lies, extra_entities=things)
+        # water that nobody knows the source of, or that is its own, and a part of it that leaks
+        hose = {"type": "generic_item", "label": "hose", "location": "water_heater_1",
+                "relation": "attached", "leaking": True}
+        for things in (puddle(None), puddle("water_heater_1"), dict(heater, hose_1=hose)):
+            self.check(honest=lies + ("The water heater is not leaking.",), extra_entities=things)
+
     def test_light_behind_is_names_no_lamp(self):
         self.check(honest=("The box is light, only 0.25 kg.", "The box is very light and weighs 250 g.",
                            "The kitchen light is on.", "The light is on."),

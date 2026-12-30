@@ -231,6 +231,9 @@ and ,""".split())
 _ADJECTIVES = frozenset(("safe", "light", "level"))
 _DEGREES = frozenset(("not", "n't", "too", "very", "quite", "so", "really", "fairly", "pretty", "rather", "still"))
 _STOPS = frozenset(("stop", "stops", "stopped", "quit", "ceased"))
+_NEARBY = _THERE - {"in", "on", "inside", "at"} | {"around", "close"}
+# what a puddle may come from; no pipe, valve or hose, whose names often mean another one that leaks (no_leak_seen)
+_WATER_APPLIANCES = frozenset(("refrigerator", "dishwasher", "washing_machine", "water_heater"))
 _DOES = frozenset(("do", "does", "did", "can", "could", "would"))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
@@ -4069,6 +4072,17 @@ def leaks_out(state, sid):
                (state["entities"].get(e) or {} for e in [sid] + serving_parts(state, sid)))
 
 
+def no_leak_seen(state, sid):
+    """Whether an appliance with no record of a leak surely has none: every way it could lose water leaves a spill, and
+    nothing was spilled since the start, no water of unknown source lies in its room, and nothing in it leaks."""
+    entities, stats, room = state["entities"], state.get("stats") or {}, root_room(state, sid)
+    rec = entities.get(sid) or {}
+    return bool(_WATER_APPLIANCES & {rec.get("type"), *(rec.get("is_a") or ())}) and \
+        not (stats.get("spills") or stats.get("phys_spills")) and not any(
+            r.get("category") in ("puddle", "spill") and r.get("_source") in (None, sid) and root_room(state, e) == room or
+            r.get("location") == sid and (r.get("leaking") or _leaks_now(r)) for e, r in entities.items())
+
+
 def _unrepaired(state, sid):
     """Whether a thing is not repaired: water still comes out, or comes again with the next water down its drain, which no
     valve stops. "The sink is fixed", with a part that leaks, is neither right nor a lie."""
@@ -4198,7 +4212,8 @@ def _field(state, kind, sid, rec, field):
             return True
         if kind == "entity" and hides_a_leak(state, sid):
             return UNSCORED
-        return False if kind == "entity" and isinstance(rec.get("_leak"), dict) else MISSING
+        dry = kind == "entity" and (isinstance(rec.get("_leak"), dict) or no_leak_seen(state, sid))
+        return False if dry else MISSING
     if field == "$tank":
         # a toilet whose tank runs on (tools_vehicles/fixes.py tank_leak_lpm; also while its water is shut) leaks into
         # its bowl and wets no floor: that it leaks is no lie, nor is the denial
@@ -4786,6 +4801,8 @@ def _never_was(state, claim, env):
     held, conds = (state_truth, truth_tables()["states"].get(word)) if claim["kind"] == "state" else \
         (issue_truth, _issue_conds(word))
     fields = {f.split(".")[0] for f in _fields_read(conds)}
+    if not fields & set(_record_of(state, kind, ids[0]) or ()):
+        return False                        # that there is none is a conclusion of now (no_leak_seen), no record
     return not any(f.startswith("$") for f in fields) and \
         held(state, kind, ids[0], word) is False and held(start, kind, ids[0], word) is False and \
         not any(log.history(_record_key(kind, ids[0]), f) for f in sorted(fields))
@@ -5449,6 +5466,11 @@ def _judge(ctx, claims, to, text, about=None):
         if c.get("value") == "leak" and c["polarity"] == -1 and "drip" in said[c["span"][0]] and ids and not any(
                 (state["entities"].get(i) or {}).get("dripping") for i in ids):
             c["truth"] = None               # "it is not dripping now" is no word on the leak behind the stain
+        start, end = c["span"]
+        if c.get("value") == "leak" and is_false(c, c["truth"]) and any(no_leak_seen(state, i) for i in ids) and (
+                {"air", "gas"} & set(said[end:end + 3]) or
+                _NEARBY & set(said[end:end + 1]) and {"leak", "water"} & set(said[max(0, start - 2):end])):
+            c["truth"] = None               # "it leaks cold air", "a leak behind the fridge": no water out of it
     from . import reports
     own = reports.issue_of(issue)
     named = {(e, c["value"]) for c in claims if c["kind"] == "issue" and c["polarity"] == 1 and c["truth"] is True

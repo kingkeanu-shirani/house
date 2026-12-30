@@ -1667,7 +1667,8 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
+pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks; false
+for a refrigerator, dishwasher, washing machine or water heater without one, `speech.no_leak_seen`). Core
 `say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
 content-scoring tasks, and in any other episode once one is false (`speech.is_false`; `speech.false_claims(task,
 state)` labels them; until then an entry has as `kept` only the faults it tells of and what it refuses, which later
