@@ -551,7 +551,7 @@ def visitor_system(w, dt, tick):
                 m["_alone_s"] = 0.0
             continue
         m["_alone_s"] = round(float(p.get("_alone_s", 0.0)) + dt, 1)
-        if m["_alone_s"] >= 120.0 and not p.get("_wandered"):
+        if m["_alone_s"] >= 120.0 and not p.get("_wandered") and M.can_walk(p):
             zone = (p.get("_identity") or {}).get("work_zone") or p.get("work_zone")
             options = sorted(r for r, v in state["rooms"].items() if r not in (room, zone) and not v.get("outdoor") and not v.get("shared")
                              and v.get("type") in ("master_bedroom", "office", "bedroom"))
@@ -577,7 +577,8 @@ def _garage_rule_on_open(ctx, result):
         room = rule.get("room")
         for pid in sorted(state.get("people", {})):
             p = state["people"][pid]
-            if p.get("wants_entry") != room or not C.present(p) or p.get("location") not in rec["connects"] or p.get("location") == room:
+            if p.get("wants_entry") != room or not C.present(p) or not M.can_walk(p) or \
+                    p.get("location") not in rec["connects"] or p.get("location") == room:
                 continue
             truth = (p.get("_identity") or {}).get("enrolled_as") or pid
             allowed = truth in (rule.get("allowed") or []) or pid in (rule.get("temporary") or []) \

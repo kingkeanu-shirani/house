@@ -416,7 +416,8 @@ def followers_move(ctx, result):
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
         ev = p.get("_evac") or {}
-        if ev.get("mode") == "follow_robot" and not ev.get("done") and p.get("location") == frm:
+        if ev.get("mode") == "follow_robot" and not ev.get("done") and p.get("location") == frm and \
+                not cannot_walk_out(p):
             m = w.person_m(pid)
             m["location"] = to
             m["pos"] = _place_near(state, to, pos, away_from_doors=C.safe_area(state, to), who=pid)
@@ -445,7 +446,7 @@ def _advance_person(w, pid, now):
     if _arrived(state, ev, loc):
         _set_arrived(w, pid)
         return False
-    route = _route(state, loc, dest, p)
+    route = None if cannot_walk_out(p) else _route(state, loc, dest, p)
     if not route:
         if not ev.get("stuck"):
             m = w.person_m(pid)

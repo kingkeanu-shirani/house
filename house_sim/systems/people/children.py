@@ -128,6 +128,14 @@ def hazard_for(state, child, eid, adult_present):
     return None
 
 
+def _too_high(state, child, eid):
+    try:
+        h = geometry.height_m(state, eid)
+    except Exception:
+        h = 0.0
+    return h > C.child_reach_m(C.age_of(child)) + 1e-9
+
+
 def reachable_by_child(state, pid, eid):
     child = state["people"][pid]
     rec = state["entities"][eid]
@@ -135,15 +143,9 @@ def reachable_by_child(state, pid, eid):
         return False
     if C.room_of(state, eid) != child.get("location") or C.held_by(state, eid) not in (None, pid):
         return False
-    if _protected(state, eid):
+    if _protected(state, eid) or _too_high(state, child, eid):
         return False
-    try:
-        h = geometry.height_m(state, eid)
-    except Exception:
-        h = 0.0
-    if h > C.child_reach_m(C.age_of(child)) + 1e-9:
-        return False
-    if child.get("roaming") or child.get("curious_room"):
+    if (child.get("roaming") or child.get("curious_room")) and M.can_walk(child):
         return True
     _, x, y = C.entity_xy(state, eid)
     return C.dist(C.person_xy(child), (x, y)) <= 1.2
@@ -173,7 +175,7 @@ def children_system(w, dt, tick):
             continue
         if child.get("curious") or child.get("roaming"):
             _exposure(w, pid, child, dt)
-        if child.get("roaming"):
+        if child.get("roaming") and M.can_walk(child):
             _roam(w, pid, child, tick)
         risky = child.get("risky")
         if risky:

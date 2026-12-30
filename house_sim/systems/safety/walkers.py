@@ -287,6 +287,7 @@ def walker_system(w, dt, tick):
     for group in ("people", "pets"):
         for aid in sorted(state.get(group, {})):
             walk = state[group][aid].get("_walk")
-            if not walk or walk.get("done") or now < float(walk.get("at_s", 0.0)):
+            if not walk or walk.get("done") or now < float(walk.get("at_s", 0.0)) or \
+                    state[group][aid].get("posture") in ("fallen", "pinned"):
                 continue
             _step_agent(w, group, aid, now, dt)

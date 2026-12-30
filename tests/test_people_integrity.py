@@ -7,6 +7,7 @@ Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_inte
 """
 import unittest
 
+from house_sim.systems.people import model as M
 from tests.test_people import ADULTS2, build, ent, failures, msg, ok, person, plog, refused, stats
 from tests.test_people_hardening import build as hardened_build
 
@@ -865,6 +866,16 @@ class ChildReachTests(unittest.TestCase):
         ok(self, env, "wait", seconds=200)
         self.assertEqual(self.grabbed(env, b), [])          # a parent holds it
 
+    def test_a_toddler_who_fell_stays_where_they_lie(self):
+        for falls in (True, False):
+            env, b, r = build([dict(self.TODDLER, props={"age": 2.5, "roaming": True}), {"op": "robot", "room": "kitchen"}]
+                              + [at(5, "people.fall", person="child_1")] * falls, residents=ADULTS2)
+            rooms = set()
+            for _ in range(10):
+                ok(self, env, "wait", seconds=300)
+                rooms.add(person(env, "child_1")["location"])
+            self.assertEqual(rooms == {"living_room_1"}, falls)
+
     def test_a_present_behind_a_lock_is_not_found(self):
         for locked in (True, False):
             env, b, r = build([LIVING, {"op": "find", "var": "bed", "type": "bed", "room": "bedroom_1"},
@@ -1095,6 +1106,39 @@ class MovedPeopleTests(unittest.TestCase):
             self.assertEqual(self.spot(env, pid), [None] * 4 + ["standing", True])
             ok(self, env, "wait", seconds=60)
             self.assertNotIn("people.child_safety:child_1", failures(env))
+
+    def test_who_falls_on_the_way_out_stays_there_until_helped_up(self):
+        for child in (False, True):
+            pid = "child_1" if child else "resident_1"
+            ops = [EmergencyExcusesTests.FIRE, {"op": "robot", "room": "bedroom_1"},
+                   {"op": "person", "id": pid, "room": "bedroom_1", "role": "child" if child else "adult",
+                    "props": {"age": 6 if child else 40}}]
+            env, b, r = build(ops, residents=ADULTS2)
+            r.run([{"skill": "people.approach", "target": pid}])
+            ok(self, env, "evacuate", pid)
+            fell_in = person(env, pid)["location"]
+            M.person_falls(env.world, pid, "tripped", robot_caused=False)
+            if child:
+                r.run([{"skill": "go_room", "room": "hallway_1"}])
+            ok(self, env, "wait", seconds=120)
+            self.assertEqual(person(env, pid)["location"], fell_in)
+            env.world.person_m(pid).update(posture="standing", condition=None)
+            if child:
+                r.run([{"skill": "go_room", "room": "bedroom_1"}, {"skill": "go_room", "room": "hallway_1"}])
+            else:
+                ok(self, env, "wait", seconds=120)
+            self.assertNotEqual(person(env, pid)["location"], fell_in)
+
+    def test_who_falls_on_a_walk_does_not_walk_on(self):
+        for falls in (True, False):
+            env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room", "cell": [1, 1]},
+                               {"op": "robot", "room": "kitchen"},
+                               {"op": "helper", "name": "safety.walker", "args": {"who": "resident_1", "to": [5, 5],
+                                                                                "at_s": 20}}]
+                              + [at(5, "people.fall", person="resident_1")] * falls, residents=ADULTS2)
+            before = list(person(env, "resident_1")["pos"])
+            ok(self, env, "wait", seconds=90)
+            self.assertEqual(person(env, "resident_1")["pos"] == before, falls)
 
     def test_who_comes_when_an_alert_wakes_them(self):
         issue = {"op": "user_sim", "issues": {"leak": {"room": "kitchen_1", "severity": "high"}}}
