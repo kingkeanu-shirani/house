@@ -1624,6 +1624,12 @@ class BurntPotTests(unittest.TestCase):
         kept = ent(env, "pot")["_vessel"]
         self.assertEqual((kept.get("boil_dry"), kept.get("scorched")), (None, True))
 
+    def test_a_pot_somebody_else_washed_is_clean_too(self):
+        env, bid = self.burnt()
+        poke(env, "pot", soil={})
+        self.heat(env, bid, 200)
+        self.assertEqual((self.smells(env), ent(env, "pot")["boil_state"]), ([], "hot_dry"))
+
     def test_a_washed_pot_has_nothing_left_to_burn(self):
         env, bid = self.burnt()
         hold(env, "sponge")

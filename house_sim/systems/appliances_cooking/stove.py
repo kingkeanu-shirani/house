@@ -25,6 +25,7 @@ from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import hardening as H
 from . import percept as P
+from .dishwasher import burnt_off
 
 H_CONV = 12.0              # W/m2K natural convection of a hot pot side wall
 EVAP_COEF = 2.8e-3         # kg/(s m2) open-surface evaporation at 100 C (simmering pot ~0.3 L/h for 0.03 m2)
@@ -399,6 +400,8 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     vessel built to boil shut (an electric kettle or a rice cooker, whose lid vents the steam, a sealed pressure cooker)
     raises no foam; one filled to the rim still runs over, and a kettle's overfill spitting is modelled by its owner."""
     state = w.s
+    if (state["entities"][vid].get("_vessel") or {}).get("scorched"):
+        burnt_off(w, vid)                   # somebody else may have washed it since
     rec = state["entities"][vid]
     prof = contents_profile(state, vid)
     hv = dict(rec.get("_vessel") or {})
