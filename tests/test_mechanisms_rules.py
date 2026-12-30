@@ -435,6 +435,14 @@ class ExtentTests(unittest.TestCase):
         _, win = moved("raise", 0.0, was_open=True)              # the lower one stands open, as the house was made
         self.assertEqual((win["open"], C.mech_of(win)["open_frac"]), (True, 1.0))
 
+    def test_a_window_set_up_with_its_upper_sash_open_has_the_lower_one_shut(self):
+        h = House()
+        from house_sim.tasks.setup import apply_setup
+        apply_setup(h.c, [{"op": "helper", "name": "mechanisms.window", "args": {
+            "room": "living", "mech": {"kind": "sash_window", "upper_open_frac": 0.1}}}], h.reg, 0, {"catalog_id": "test"})
+        win = h.c["entities"]["win_living"]
+        self.assertEqual((win["open"], C.mech_of(win)["open_frac"], win["mech"]["upper_open_frac"]), (True, 0.0, 0.1))
+
     def test_the_upper_sash_obeys_the_lock_and_the_paint(self):
         h = House()
         h.mech("win_living", {"kind": "sash_window"}, locked=True)

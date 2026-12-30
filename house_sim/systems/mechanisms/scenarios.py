@@ -286,6 +286,7 @@ def window_helper(ctx, room="living_room", window=None, mech=None, hidden=None, 
     elif rec.get("open"):
         m["open_frac"] = 1.0
     if C.num(m.get("upper_open_frac")) > 0.005:
+        m.setdefault("open_frac", 0.0)          # only the upper sash
         rec["open"] = True
         rec["locked"] = False
     out = {"window": window, "room": rec["location"]}
