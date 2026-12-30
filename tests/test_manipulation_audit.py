@@ -1507,6 +1507,54 @@ class TurnedFootprintTests(unittest.TestCase):
 
 
 # ======================================================================================
+class PluggedInTests(unittest.TestCase):
+    """A plugged-in thing goes as far as its cord: the plug comes out, with harm, when the cord is taut and not before."""
+
+    def lamp(self, cord_m, outlet=True):
+        m = table_house()
+        m.add("wall", "wall_outlet", "living", pos=[0, 2])
+        m.add("lamp", "generic_item", "table", spos=[0.1, 0.1], size_m=[0.15, 0.15, 0.3], mass_kg=1.0, plug_required=True,
+              plugged_in=True, cord_length_m=cord_m, **({"outlet": "wall"} if outlet else {}))
+        e = m.env(pos=(1, 3))
+        ok(self, e.step("pick_up", "lamp"))
+        return e
+
+    def test_the_plug_comes_out_when_the_cord_is_taut(self):
+        for outlet in (True, False):            # a receptacle nobody recorded: measured from where it was lifted
+            for cord_m, cells, pulled in ((3.0, [[2, 3], [3, 3]], False), (3.0, [[8, 3]], True), (1.2, [[4, 3]], True),
+                                          (3.0, [[3, 3], [5, 3], [8, 3]], True)):           # little by little too
+                with self.subTest(outlet=outlet, cord_m=cord_m, cells=cells):
+                    e = self.lamp(cord_m, outlet)
+                    for cell in cells:
+                        ok(self, e.step("walk_to", cell=cell))
+                    self.assertEqual((ent(e, "lamp")["plugged_in"], stat(e, "damage")), (not pulled, int(pulled)))
+
+    def test_carried_into_the_next_room_it_is_pulled_out_and_unplugged_first_it_is_not(self):
+        for unplug in (False, True):
+            with self.subTest(unplug=unplug):
+                e = self.lamp(1.8)
+                if unplug:
+                    ok(self, e.step("crouch"))
+                    ok(self, e.step("unplug", "lamp"))
+                    ok(self, e.step("stand"))
+                ok(self, e.step("walk_to", cell=[8, 3]))
+                ok(self, e.step("move", "kitchen"))
+                self.assertEqual((ent(e, "lamp")["plugged_in"], stat(e, "damage")), (False, int(not unplug)))
+
+    def test_a_smart_plug_detached_from_the_wall_is_unplugged(self):
+        m = table_house()
+        m.add("wall", "wall_outlet", "living", pos=[0, 2])
+        m.add("sp", "smart_plug", "wall", relation="attached", plugged_in=True, outlet="wall", plug_in_place="wall")
+        e = m.env(pos=(1, 3))
+        ok(self, e.step("crouch"))
+        ok(self, e.step("detach", "sp"))
+        self.assertEqual((ent(e, "sp")["location"], ent(e, "sp")["plugged_in"]), ("robot", False))
+        ok(self, e.step("stand"))
+        ok(self, e.step("walk_to", cell=[8, 3]))
+        self.assertEqual(stat(e, "damage"), 0)
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

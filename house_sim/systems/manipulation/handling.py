@@ -15,7 +15,7 @@ Models (P-approx unless noted):
   (a taped box bottom, a soaked paper bag, a load supported from below) for when it is active.
 * Carrying: motion factor from speed mode (careful 0.5 / normal 1.0 / fast 1.7), stairs x1.8 and thresholds x1.15:
   items sliding off a rushed tray, a carried plate stack shedding its top, heaped containers shedding items, drip
-  trails from leaks, cord yanks and stair stumbles with a view-blocking load (sight.carried_occluder). Liquid slosh
+  trails from leaks and stair stumbles with a view-blocking load (sight.carried_occluder). Liquid slosh
   and riders tipping over are the kernel's carry law once it is active (this domain's copy runs while it is deferred).
 * Placing: hot items on finishes (contact_heat), wet bases on water-sensitive finishes (wet_contact) and fast
   set-downs of fragile ware (setdown) while those laws are deferred; soft surfaces (trays tip), packing physics for
@@ -111,6 +111,8 @@ def lifted(ctx, eid, origin):
     rid = origin.get("room") or w.robot["room"]
     lift_h = C.num(origin.get("height")) + 0.15
     rec = w.ent(eid)
+    if rec.get("plug_required") and rec.get("plugged_in") and rec.get("outlet") not in w.s["entities"]:
+        w.mut(eid)["_lifted_from"] = [w.robot["room"], list(w.robot["pos"])]      # its cord is measured from here
     hands = 2 if rec.get("held_hand") == "both" else 1
     w.sec("facts").setdefault("hefted", {})[eid] = round(C.subtree_mass(w, eid), 2)
     # the grip it is held by: the command's, else the one the body's grasp planner chose and core stored (a pinch for
@@ -632,11 +634,7 @@ def carry_dynamics(ctx, kind):
             C.note_event(w, "stumble", eid, detail="view blocked on stairs")
             body_faults.drop_held(w, eid, kbody.hand_drop_m(w.s) + STUMBLE_EXTRA_M, "stumbled_on_stairs")
             continue
-        # cords and tethers
-        if rec.get("plug_required") and rec.get("plugged_in"):
-            m = w.mut(eid)
-            m["plugged_in"] = False
-            C.mark_damage(w, eid, "cord_yanked", "carried away while plugged in", broken=False)
+        # tethers (a plugged-in cord pulled taut: electrical's _tether_check)
         for tethered in list(rec.get("tethered_to") or []):
             if tethered in w.s["entities"] and not w.within(tethered, "robot") and tethered != eid:
                 trec = w.ent(tethered)

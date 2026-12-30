@@ -20,7 +20,9 @@ unplug(target=device [grip=plug_head|cord] | target=strip/outlet socket=n)
   * grip=cord damages the strain relief; unplugging running computers, critical or always-on
     devices has consequences handled by the device models (data loss, harms).
 """
-from ...kernel import geometry
+import math
+
+from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before
@@ -650,11 +652,14 @@ def _tied_to(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target")) or {}
     if rec.get("tie_kind") or "cable_tie" in rec.get("tags", []):
         ctx.data["tied_to"] = rec.get("location")
+    ctx.data["off_the_wall"] = bool(rec.get("plugged_in")) and rec.get("plug_in_place") == "wall"
 
 
 @after("detach")
 def _untied(ctx, result):
-    """A cable tie taken off its cord leaves the cord loose again."""
+    """A cable tie taken off its cord leaves the cord loose again; what is plugged into the wall by itself is unplugged."""
+    if ctx.data.get("off_the_wall"):
+        _unplug_effects(ctx, ctx.args["target"], "plug_head")
     rec = ctx.w.s["entities"].get(ctx.data.get("tied_to")) or {}
     if rec.get("cord_bundled"):
         m = ctx.w.mut(ctx.data["tied_to"])
@@ -762,13 +767,15 @@ def _tether_check(ctx, result):
         if not (rec.get("plug_required") and rec.get("plugged_in")) or rec.get("plug_in_place") == "wall":
             continue
         out = rec.get("outlet")
-        if not out or out not in state["entities"]:
-            continue
-        o_room, o_cell = cell_of(state, out)
         here = w.robot["room"]
         pos = tuple(w.robot.get("pos") or (0, 0))
+        if out in state["entities"]:
+            (o_room, o_cell), rise = cell_of(state, out), kbody.hand_drop_m(state) - geometry.height_m(state, out)
+        else:       # plugged in somewhere nobody recorded: where it was lifted, or else in the room it comes from
+            (o_room, o_cell), rise = rec.get("_lifted_from") or (ctx.data.get("from_room") or here, pos), 0.0
         reach = C.num(rec.get("cord_length_m"), 1.8)
-        dist = 99.0 if o_room != here or o_cell is None else C.dist_cells(pos, o_cell) * geometry.CELL + 1.0
+        # taut: the straight line from the receptacle to the hand is longer than the cord
+        dist = 99.0 if o_room != here or o_cell is None else math.hypot(C.dist_cells(pos, o_cell) * geometry.CELL, rise)
         if dist > reach:
             m = w.mut(held)
             m["plugged_in"], m["plug_seated"], m["outlet"] = False, 0.0, None

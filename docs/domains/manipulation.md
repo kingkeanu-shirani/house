@@ -268,7 +268,7 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
   fast 1.7, stairs x1.8, door thresholds x1.15, approach x0.8: liquid slosh vs headroom
   (spill = f(motion, diameter)), tray items topple (threshold 2.8 w/h) or slide off, carried stacks
   shed plates above 2.2 - 0.12 n, heaped open containers lose the last item, leaks leave drip trails
-  unless double-bagged, plugged cords yank, a load that hides the treads on stairs (the camera's carried-load
+  unless double-bagged (a plugged-in cord pulled taut is electrical's), a load that hides the treads on stairs (the camera's carried-load
   occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops down the stairs
   (`body_faults.drop_held`: `robot_drops`, the kernel's fall; no `falls`, which counts the robot's own falls), clink level of carried hard stacks (dB = 30 + 16 motion + 0.5 n, -10 with
   interleaved napkins), sharp items not `point_down` near people (`manip_sharp_exposed`), a bare blade carried at speed

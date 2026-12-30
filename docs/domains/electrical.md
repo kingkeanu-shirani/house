@@ -130,7 +130,8 @@ sleepers), `set` (TV settings via remote, dimmer level, lamp level, smart bulb b
 powered and paired, app-controlled settings such as a smart plug's `relay` (kernel v2.1 remote `set`, no walking) only
 when the device is powered and paired, volume-near-sleeper check), `install`/`uninstall` (bulbs need the fixture off and a cool bulb,
 cells/alarms re-evaluated), `open_cover` (opening a plugged-in appliance casing is a shock hazard), `pick_up`/`place`
-(ESD), `move`/`approach`/`walk_to` (tethered plugs yanked, static build-up), `inspect` (tracing, testers, grounding).
+(ESD), `move`/`approach`/`walk_to` (a held device's plug yanked once the straight line from
+its receptacle to the hand is longer than `cord_length_m`; static build-up), `inspect` (tracing, testers, grounding).
 
 ## 4. Systems (every 30 s substep)
 
