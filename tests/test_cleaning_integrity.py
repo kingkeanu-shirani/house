@@ -643,6 +643,13 @@ class FloorWork(unittest.TestCase):
             lab.do("shake_out", target="tc")
             self.assertEqual(max(lab.soil(e, "dust") for e in ("counter", "table", "floor_kitchen")) > 0.05, dirties)
 
+    def test_a_slightly_dusty_floor_can_be_swept(self):
+        for dust in (0.02, 0.05):
+            lab = Lab(floor_cells={"kitchen": {"2,2": {"dust": dust, "crumbs": 0.4}}})
+            lab.hold("broom")
+            self.assertTrue(lab.step("sweep", "floor_kitchen", cells=[[2, 2]], toward=[2, 3])["ok"])
+            self.assertLess(lab.soil("floor_kitchen", "crumbs"), 0.4)
+
     def test_debris_is_not_swept_through_a_shut_door(self):
         def door(ents, add):
             add("door1", "door", "hall", connects=["kitchen", "hall"], open=False, locked=True, pos=[0, 0])

@@ -386,7 +386,7 @@ def add_face_soil(w, eid, face, kind, amount):
     part = mut_face(w, eid, face)
     part[kind] = rnd(M.clamp(float(part.get(kind, 0.0)) + float(amount)))
     sync(w, eid)
-    return part[kind]
+    return part.get(kind, 0.0)
 
 
 def items_on(w, surface_id):
