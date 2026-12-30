@@ -72,10 +72,9 @@ def hold_footing(w):
     """The robot stands on an aid only as long as that stays open, on its feet and under it: whoever folds it, turns it,
     tips it or takes it away, the robot falls."""
     robot = w.robot
-    aid = robot.get("standing_on")
-    if not aid:
+    rec = w.s["entities"].get(robot.get("standing_on") or "") or {}
+    if rec.get("occupied_by") != "robot":           # climb_on marks what it climbed
         return
-    rec = w.s["entities"].get(aid) or {}
     if rec.get("location") != robot["room"] or not rec.get("pos") or C.cell(rec["pos"]) != C.cell(robot["pos"]):
         problems = ["it was moved away under the robot"]
     else:
