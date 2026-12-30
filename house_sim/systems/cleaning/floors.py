@@ -2430,7 +2430,7 @@ def dump_liquid(ctx, container, dest):
             dm = w.mut(dest)
             dm["clog"] = S.rnd(M.clamp(float(drec.get("clog", 0.0)) + liters * 0.8))
             S.glog(w, "grease_down_drain", drain=dest)
-        S.add_residue(w, dest, classes, 0.2)
+        S.add_residue(w, dest, S.solution_classes(dict(rec, cl_chem=S.products_in(rec))), 0.2)
         if kind:
             S.flow(w, kind, liters, src, ("drain", dest))
     else:

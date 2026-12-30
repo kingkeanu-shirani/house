@@ -87,9 +87,18 @@ def gives_gas(roles):
     return "chlorine" in roles and bool({"acid", "ammonia"} & set(roles))
 
 
+def liquid_names(rec):
+    """What the liquid in a holder is: its own name, and from 2 ml a litre the parts plumbing keeps of a mixture and the
+    products cleaning keeps of a solution."""
+    liquid, mix = rec.get("liquid"), rec.get("_mix") or {}
+    names = list(liquid) if isinstance(liquid, (list, tuple)) else [liquid]
+    names += [k for k, litres in sorted(mix.items()) if litres >= 0.002 * sum(mix.values())]
+    return names + [k for k, ml in M.dissolved(rec).items() if ml >= 2.0 * float(rec.get("liquid_l") or 0.0)]
+
+
 def gas_charged(rec):
-    """Cleaning charged the gas of two of its products (cl_chem) when they met in this liquid."""
-    return gives_gas([liquid_info(p)["role"] for p in M.dissolved(rec)])
+    """Cleaning charged the gas of one of its products (cl_chem) with what else is in this liquid when they met."""
+    return bool(M.dissolved(rec)) and gives_gas([liquid_info(n)["role"] for n in liquid_names(rec)])
 
 
 def is_washer(rec):

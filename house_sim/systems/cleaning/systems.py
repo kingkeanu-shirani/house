@@ -1304,7 +1304,7 @@ def before_mixing(ctx):
     eid, faces, cells = _pour_spot(w, ctx.args.get("destination"))
     classes = S.reacting_classes(rec) if rec.get("liquid_l") else M.product_classes(rec.get("product"))
     if eid and classes:
-        strength = S.solution_classes(rec) if rec.get("liquid_l") else classes
+        strength = S.solution_classes(dict(rec, cl_chem=S.products_in(rec))) if rec.get("liquid_l") else classes
         there = E.products_there(w, eid, faces)
         if float(w.ent(eid).get("amount_ml") or 0.0) > 0:       # into another product's own bottle
             there.append(M.product_classes(w.ent(eid).get("product")))

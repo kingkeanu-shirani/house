@@ -1072,6 +1072,19 @@ def norm_solution(w, eid):
         w.mut(eid)["_cl_ref_l"] = liters
 
 
+SAME_PRODUCT = {"chlorine_bleach": "bleach", "white_vinegar": "vinegar"}       # other domains' names of a product
+
+
+def products_in(rec):
+    """cl_chem ({product: ml}) and the products another domain's bottle or cup brought (laundry bleach, kitchen vinegar):
+    those are known by the liquid's name, or in a mixture by plumbing_liquids' _mix (litres by name)."""
+    liters, name = float(rec.get("liquid_l", 0.0) or 0.0), rec.get("liquid")
+    mix = rec.get("_mix") or ({name: liters} if isinstance(name, str) else {})
+    kept = min(1.0, liters / max(1e-9, sum(mix.values())))
+    named = {SAME_PRODUCT.get(k, k): 1000.0 * float(v) * kept for k, v in sorted(mix.items())}
+    return dict({k: ml for k, ml in named.items() if k in M.PRODUCTS}, **(rec.get("cl_chem") or {}))
+
+
 def solution_classes(rec):
     """Chemistry classes of a liquid: {class: strength 0..1.5} (1.0 = label strength)."""
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
@@ -1094,11 +1107,11 @@ REACT_ML_PER_L = 1.0        # less of a product in its water is the trace a rins
 
 
 def reacting_classes(rec):
-    """{class: power} of the products dissolved in a liquid that others can react with: one amount per litre for all of
-    them, not a share of their very different label strengths, so it is the same which of two went in first."""
+    """{class: power} of the products in a liquid that others can react with: one amount per litre for all of them, not a
+    share of their very different label strengths, so it is the same which of two went in first."""
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
     classes = {}
-    for product, ml in sorted((rec.get("cl_chem") or {}).items()):
+    for product, ml in sorted(products_in(rec).items()):
         if liters > 0 and float(ml) >= REACT_ML_PER_L * liters:
             for cls, power in M.product_classes(product).items():
                 classes[cls] = max(classes.get(cls, 0.0), power)

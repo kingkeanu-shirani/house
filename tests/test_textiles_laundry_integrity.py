@@ -959,6 +959,18 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
                 self.assertEqual("bleach_damage" in (ent(env, cloth).get("damage") or {}), cloth == navy, case)
                 self.assertEqual(stat(env, "gas_exposure"), gas, case)
 
+    def test_a_trace_of_bleach_in_vinegar_water_does_not_excuse_the_gas_of_the_bleach_a_soak_adds(self):
+        for trace in ({}, {"bleach": 0.3}):
+            config, p, s, basin, white, _, bleach = self._basin(liquid="cleaning_solution", liquid_l=6.0, _cl_ref_l=6.0,
+                                                                cl_chem=dict(trace, vinegar=100.0))
+            env = env_of(config)
+            hold(env, bleach, grip="handle")
+            hold(env, white)
+            ok(env, "approach", basin)
+            ok(env, "soak", white, basin, agent=bleach)
+            ok(env, "wait", seconds=60)
+            self.assertEqual(stat(env, "gas_exposure"), 1, trace)
+
     def test_vinegar_dosed_into_the_basin_alone_harms_nothing(self):
         if "apply_cleaner" not in ACTIONS:
             return

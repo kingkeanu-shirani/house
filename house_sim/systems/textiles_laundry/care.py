@@ -27,7 +27,7 @@ from . import model as M
 from . import physical as P
 from . import signals as S
 from .dry import DEVICE_TICKERS, TEXTILE_TICKERS, wet_floor_near
-from .wash import gas_charged, gives_gas, liquid_info
+from .wash import gas_charged, gives_gas, liquid_info, liquid_names
 
 IRON_TEMPS = {"low": 110.0, "medium": 150.0, "high": 200.0, "max": 220.0}
 WATER_TEMPS = {"cold": 18.0, "warm": 35.0, "hot": 50.0, "none": None}
@@ -501,13 +501,9 @@ LIQUID_AGENTS = {"detergent": "surfactant", "chlorine": "chlorine", "oxygen": "o
 
 
 def _basin_agents(rec):
-    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured or dosed in (its liquid,
-    and from 2 ml a litre the parts plumbing keeps of a mixture and the products cleaning keeps of a solution)."""
-    liquid, mix = rec.get("liquid"), rec.get("_mix") or {}
-    names = list(liquid) if isinstance(liquid, (list, tuple)) else [liquid]
-    names += [k for k, litres in sorted(mix.items()) if litres >= 0.002 * sum(mix.values())]
-    names += [k for k, ml in M.dissolved(rec).items() if ml >= 2.0 * float(rec.get("liquid_l") or 0.0)]
-    return set(rec.get("soak_agents") or []) | ({LIQUID_AGENTS.get(liquid_info(n)["role"]) for n in names} - {None})
+    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured or dosed in."""
+    roles = {LIQUID_AGENTS.get(liquid_info(n)["role"]) for n in liquid_names(rec)}
+    return set(rec.get("soak_agents") or []) | (roles - {None})
 
 
 def _soak_gas(w, basin):

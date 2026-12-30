@@ -644,6 +644,29 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
                 self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events),
                                  (ml, verb))
 
+    @unittest.skipUnless("pour" in ACTIONS and "soak" in ACTIONS, "the laundry's bleach poured by plumbing_liquids")
+    def test_a_product_known_by_the_name_of_the_liquid_reacts_like_cleanings_own(self):
+        def cup(liquid):
+            return ("generic_item", "counter", dict(label="cup", container=True, liquid_container=True, capacity_l=0.5,
+                                                    size_m=[0.1, 0.1, 0.12], mass_kg=0.3, liquid=liquid, liquid_l=0.3))
+
+        def bottle(kind):
+            return (kind, "counter", {"open": True})
+        for other, events in ((bottle("cleaning_vinegar"), 1), (cup("vinegar"), 1), (bottle("ammonia_cleaner"), 1),
+                              (bottle("bleach"), 0), (cup("water"), 0)):
+            for where in ("b", "sink"):
+                for order in (("one", "two"), ("two", "one")):
+                    lab = Lab(extra={"b": BUCKET, "one": bottle("chlorine_bleach_bottle"), "two": other})
+                    lab.hold("two")
+                    lab.go("counter")
+                    lab.do("pick_up", target="one", grip="handle")
+                    lab.go(where)
+                    for vessel in order:
+                        self.assertEqual(lab.stat("gas_exposure"), 0)
+                        lab.do("pour", target=vessel, destination=where, amount_l=0.1)
+                    self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events),
+                                     (other, where, order))
+
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
             bottle = ("spray_bottle", "kitchen", dict(NEAR, liquid="cleaning_solution", liquid_l=0.5, cl_chem=chem,
