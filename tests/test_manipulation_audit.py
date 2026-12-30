@@ -1038,6 +1038,43 @@ class IntoTheNextRoomTests(unittest.TestCase):
 
 
 # ======================================================================================
+class ToldFromAfarTests(unittest.TestCase):
+    """open, close and pick_up say why a thing cannot be moved only to a robot that is at it."""
+
+    CASES = (("open", "back", {"back": {"locked": True}}, "locked"),
+             ("open", "back", {"back": {"_mech": {"stuck": "swollen"}}}, "will not budge"),
+             ("open", "envelope", {"envelope": {"sealed": True}}, "sealed"),
+             ("close", "box", {"thing": {"volume_l": 5.0}}, "ulge"),
+             ("pick_up", "chair", {"ann": {"seat": "chair", "posture": "sitting"}}, "sitting on it"))
+
+    def step(self, verb, target, changes, pos, perception):
+        m = Mini()
+        m.c["connections"]["c_ky"]["door"] = "back"
+        m.add("back", "door", "kitchen", pos=[7, 9], connects=["kitchen", "yard"], openable=True, open=False, lockable=True)
+        m.add("t", "table", "kitchen", pos=[3, 8], size_m=[1.5, 0.6, 0.75], surface_size_m=[1.5, 0.6])
+        m.add("envelope", "generic_item", "t", label="envelope", envelope=True, openable=True, open=False, spos=[1.0, 0.1])
+        m.add("box", "generic_item", "t", label="box", spos=[0, 0], openable=True, open=True, container=True, accepts_items=True,
+              capacity_l=2.0, size_m=[0.3, 0.3, 0.3])
+        m.add("thing", "generic_item", "box", label="thing", relation="in", volume_l=0.5, size_m=[0.1, 0.1, 0.1])
+        m.add("chair", "chair", "kitchen", pos=[7, 7])
+        m.person("ann", "kitchen", (6, 6))
+        for eid, props in changes.items():
+            (m.c["people"] if eid in m.c["people"] else m.c["entities"])[eid].update(props)
+        e = m.env(room="kitchen", pos=pos, perception=perception)
+        if pos != (0, 1):
+            ok(self, e.step("crouch"))
+        return e.step(verb, e.realism.handles.handle(target) if perception else target)["message"]
+
+    def test_the_reason_is_told_at_the_thing_and_not_across_the_room(self):
+        for perception in (None, "realistic"):
+            for verb, target, changes, reason in self.CASES:
+                with self.subTest(verb=verb, changes=changes, perception=perception):
+                    far = [self.step(verb, target, c, (0, 1), perception) for c in (changes, {})]
+                    self.assertEqual(far, ["Approach it first; it is out of arm's reach"] * 2)
+                    self.assertIn(reason, self.step(verb, target, changes, (6, 8), perception))
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

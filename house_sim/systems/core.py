@@ -1854,6 +1854,15 @@ def _open_close(ctx, opening):
     return "{} {}".format("Opened" if opening else "Closed", target)
 
 
+@before("open", order=0)
+@before("close", order=0)
+@before("pick_up", order=0)
+def _within_reach_first(ctx):
+    """The verb's own first check, ahead of every domain's hook: what a hook refuses for (locked, jammed, overfull,
+    somebody sits on it) is not told of a thing the robot cannot see or touch from where it stands."""
+    ctx.obj(ctx.args["target"], touch=True)
+
+
 @action("open", params={"target": "entity"}, duration=2.0, category="physical", inverse=_toggle_inverse("close"),
         doc="Open a door, window, lid, drawer, cabinet, gate, container or appliance door.", operates=True)
 def open_(ctx):
