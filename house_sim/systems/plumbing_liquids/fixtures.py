@@ -235,7 +235,7 @@ def _force_effect(ctx, eid, rec, force):
         worn = dict(rec.get("_worn") or {})
         C.damage(w, eid, "washer crushed by over-tightening", kind="washer_crushed", severity=0.4)
         m = w.mut(eid)
-        m["_worn"] = {"drip_lpm": max(0.05, C.num(worn.get("drip_lpm")) * 3.0 + 0.04)}
+        m["_worn"] = C.robot_leak(w, {"drip_lpm": max(0.05, C.num(worn.get("drip_lpm")) * 3.0 + 0.04)})
         if worn:
             m["_damage_flow_lpm"] = 0.15
         return "; the handle squeaked past snug (washer crushed)"

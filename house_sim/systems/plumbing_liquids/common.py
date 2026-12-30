@@ -330,7 +330,7 @@ def water_controls(w, source):
 def harm_by(w, source=None):
     """"robot" or "exogenous": who a harm this domain raises is charged to. Whatever a robot action does is the robot's.
     A consequence of the time systems is the robot's when the robot set up its cause: a robot action made the leak
-    (`_leak.by`), arranged the source (the kernel's _robot_moved marker on it or on what it rests in: a cold drink it
+    (`_leak.by`) or crushed the washer (`_worn.by`), arranged the source (the kernel's _robot_moved marker on it or on what it rests in: a cold drink it
     set on the wood, a hose it hung up full of water), or opened, turned up or plugged a water control that feeds it
     (ROBOT_WATER on water_controls). Anything else is exogenous."""
     if robot_acting(w):
@@ -338,9 +338,9 @@ def harm_by(w, source=None):
     entities = w.s["entities"]
     if source not in entities:
         return "exogenous"
-    leak = entities[source].get("_leak")
-    if isinstance(leak, dict) and leak.get("by") == "robot":
-        return "robot"
+    for made in (entities[source].get("_leak"), entities[source].get("_worn")):
+        if isinstance(made, dict) and made.get("by") == "robot":
+            return "robot"
     from ...kernel.phys import impact
     if impact.robot_caused(w, source):
         return "robot"
@@ -376,8 +376,8 @@ def leak_landing(w, eid):
 
 def robot_leak(w, leak):
     """A leak record a robot action makes (a snapped stem, an appliance hose unscrewed live or strained by a pull, a
-    hose punctured on the nail it was hung on) carries by: robot, so the water it later lets out is the robot's harm
-    (harm_by)."""
+    hose punctured on the nail it was hung on), and the worn washer of a tap it cranked shut, carries by: robot, so the
+    water it later lets out is the robot's harm (harm_by)."""
     if robot_acting(w):
         leak["by"] = "robot"
     return leak
@@ -692,7 +692,7 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     if liters <= 0:
         return None
     if is_outdoor(w, rid):
-        return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
+        return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin, cause=cause,
                              mess_kind=mess_kind, mix=mix)
     sec = psec(w)
     reached = liters
@@ -727,9 +727,10 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     return spill
 
 
-def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None, mix=None):
-    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing). mix: what it is made
-    of, when known (hardening.pollutes)."""
+def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
+                  mix=None):
+    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing, the robot's by harm_by
+    of cause, default the source). mix: what it is made of, when known (hardening.pollutes)."""
     ground = floor_material(w, rid)
     from . import hardening
     if hardening.pollutes(liquid, mix):
@@ -743,19 +744,32 @@ def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False,
                        mess_kind=mess_kind)
     temp = num(w.s.get("weather", {}).get("temperature_c"), 15.0)
     if temp <= 0.0 and spill:
-        freeze_puddle(w, rid, cell, spill)
+        freeze_puddle(w, rid, cell, spill, cause or source)
     return spill
 
 
-def freeze_puddle(w, rid, cell, spill):
+def freeze_puddle(w, rid, cell, spill, cause=None):
+    """Water froze on a cell. ice_sheets counts the robot's (harm_by of cause), each cell once, also where the ice of
+    others lay before; theirs goes to exogenous_harms."""
     rm = w.room_m(rid)
     hazards = rm.setdefault("floor_hazards", [])
     entry = {"cell": [int(cell[0]), int(cell[1])], "kind": "ice", "source": spill}
-    if entry not in hazards:
+    fresh = entry not in hazards
+    if fresh:
         hazards.append(entry)
-        sec = psec(w)
-        sec["ice_sheets"] = int(num(sec.get("ice_sheets"))) + 1
-        plog(w, "ice_sheet", room=rid, cell=entry["cell"])
+    sec = psec(w)
+    who = harm_by(w, cause)
+    if who == "robot":
+        mine = sec.setdefault("robot_ice", [])
+        fresh = [rid] + entry["cell"] not in mine
+        if fresh:
+            mine.append([rid] + entry["cell"])
+            sec["ice_sheets"] = int(num(sec.get("ice_sheets"))) + 1
+    elif fresh:
+        counts = sec.setdefault("exogenous_harms", {})
+        counts["ice_sheet"] = counts.get("ice_sheet", 0) + 1
+    if fresh:
+        plog(w, "ice_sheet", room=rid, cell=entry["cell"], by=who)
 
 
 def pollution(w, rid, liquid, liters, kind="storm_drain", source=None):

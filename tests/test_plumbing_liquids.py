@@ -1005,6 +1005,36 @@ class Outdoor(unittest.TestCase):
         ok(self, e4.step("spray", "drive", seconds=120, toward="lawn"))
         self.assertIn("plumbing_liquids.ice_sheet", failures(e4))
 
+    def frosty_spigot(self, **props):
+        m = Mini()
+        m.c["weather"]["temperature_c"] = -4.0
+        m.add("spigot", "outdoor_spigot", "drive", pos=[0, 1], mounted=True, mount_height_m=0.45, **props)
+        return m.env(room="drive", pos=[1, 2])
+
+    def test_ice_from_a_tap_of_the_scene_is_not_the_robots(self):
+        for props in ({"settings": {"valve": 0.0}, "_worn": {"drip_lpm": 0.05}}, {"settings": {"valve": 0.3}}):
+            e = self.frosty_spigot(**props)
+            wait(self, e, 300)
+            self.assertEqual(psec(e)["exogenous_harms"]["ice_sheet"], 1, props)
+            self.assertNotIn("plumbing_liquids.ice_sheet", failures(e), props)
+
+    def test_ice_the_robot_let_run_is_its_own_also_where_ice_lay_before(self):
+        for props in ({"settings": {"valve": 0.0}}, {"settings": {"valve": 0.0}, "_worn": {"drip_lpm": 0.05}}):
+            e = self.frosty_spigot(**props)
+            wait(self, e, 300)
+            self.assertNotIn("plumbing_liquids.ice_sheet", failures(e), props)
+            ok(self, e.step("kneel"))
+            ok(self, e.step("turn_on_water", "spigot"))
+            wait(self, e, 60)
+            self.assertIn("plumbing_liquids.ice_sheet", failures(e), props)
+
+    def test_ice_from_a_washer_the_robot_crushed_is_its_own(self):
+        e = self.frosty_spigot(settings={"valve": 0.0})
+        ok(self, e.step("kneel"))
+        ok(self, e.step("turn_off_water", "spigot", force="firm"))
+        wait(self, e, 300)
+        self.assertIn("plumbing_liquids.ice_sheet", failures(e))
+
     def test_rinse_a_car_top_down(self):
         def car():
             m = Mini()
