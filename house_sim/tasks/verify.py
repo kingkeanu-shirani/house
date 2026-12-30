@@ -654,16 +654,29 @@ def verify_spec(spec, level=None, seeds=None, perception=None, camera=None, gen=
 
 
 def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
-    record = {"catalog_id": spec.get("catalog_id"), "spec_hash": spec_hash(spec), "trials": [], "passed": False}
+    record = {"catalog_id": spec.get("catalog_id"), "spec_hash": spec_hash(spec), "trials": [], "passed": False,
+              "fidelity": spec.get("fidelity", "S")}
+    problems = structure_problems(spec)
+    if problems:            # the compiler marks such a spec INVALID: no trial can make it pass
+        record["trials"].append({"seed": None, "passed": False, "error": "invalid spec: " + "; ".join(problems)})
+        return record
     for seed in seeds:
         record["trials"].append(run_trial(spec, seed, perception, camera, gen=gen) if gen is not None
                                 else run_trial(spec, seed, perception, camera))
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
-    record["fidelity"] = spec.get("fidelity", "S")
     tight = tight_budgets(spec, record["trials"])
     if tight:
         record["budget_warnings"] = tight
     return record
+
+
+def structure_problems(spec):
+    """What the compiler finds wrong with a spec before any run (spec.check_structure of the expanded spec)."""
+    from .spec import check_structure
+    try:
+        return check_structure(expand(spec))
+    except SpecError as exc:
+        return [str(exc)]
 
 
 def tight_budgets(spec, trials):

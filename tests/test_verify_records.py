@@ -16,7 +16,9 @@ Phase 1 of the stabilisation after the independent review (REVIEW_REPORT H17, P5
 """
 import copy
 import io
+import json
 import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -227,6 +229,29 @@ class WrongPlanRecordTests(unittest.TestCase):
         self.assertTrue(verify.run_trial(spec(SAYS_TWO, dict(waits, mistake=[0])), 0)["passed"])
         self.assertTrue([p for p in check_structure(spec(dict(waits, plan=[]))) if "is empty" in p])
         self.assertFalse([p for p in check_structure(spec(waits)) if "is empty" in p])
+
+    def test_a_spec_the_compiler_calls_invalid_fails_the_check(self):
+        """--check printed PASS and exited 0 for a legacy spec that --compile marks INVALID."""
+        from house_sim.cli import check_file
+        from house_sim.tasks.spec import legacy_ids, catalog_ids
+
+        def check(changed):
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "specs.json")
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump({"specs": [changed]}, stream)
+                with redirect_stdout(io.StringIO()) as out:
+                    code = check_file(path, workers=1, seeds=(0,))
+            return code, out.getvalue()
+        good = spec(SAYS_TWO)
+        self.assertEqual(check(good)[0], 0)
+        new_id = min(catalog_ids() - legacy_ids())
+        for change, text in (({"phrasings": ["Say one."]}, "three phrasings"), ({"risk_level": 9}, "risk_level"),
+                             ({"catalog_id": new_id}, "L-SCHEMA"), ({"frobnicate": 1}, "frobnicate")):
+            code, out = check(dict(good, **change))
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL", out)
+            self.assertIn(text, out)
 
     def test_the_runners_looks_to_name_a_thing_are_not_the_plans_actions(self):
         """Realistic perception: before a step names a thing the robot has not been shown, the runner looks for it

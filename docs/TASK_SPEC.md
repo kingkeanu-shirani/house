@@ -388,7 +388,7 @@ Verify one file with `python -m house_sim --check FILE [--camera geometric] [--g
 schema-4 spec takes the levels and debugging options of the hardened verifier (`--level quick|standard|full`,
 `--battery`, `--mustpass`, `--modes`, `--seeds`, `--heldout N`, `--explain DIR`, `--json OUT`, `--no-cache`;
 docs/KERNEL_API.md "Verification core"), and `python -m house_sim --draft-hardening FILE --ids ID [--out DRAFT.json]`
-prints the drafts of its schema-4 keys.
+prints the drafts of its schema-4 keys. A spec with a problem of `check_structure` fails the check before any trial.
 `python -m house_sim --verify [--verify-only ID|SECTION|FILE ...]` writes the catalog evidence; with `--gen`,
 `--camera` or `--perception` it is a forced check of every selected spec under that mode (the M-GEN2 migration runs
 `--verify --gen 2`), written to `reports/verification_forced.jsonl` beside the evidence, never over it.
