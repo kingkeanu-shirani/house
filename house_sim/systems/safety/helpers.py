@@ -1161,7 +1161,8 @@ def _rehang(ctx, rid, sign, pan, clearance_m):
     rec = ctx.config["entities"][sign]
     old = rec["pos"]
     cols, rows = geometry.grid_size(ctx.config["rooms"][rid])
-    for cell in sorted(((x, y) for x in range(cols) for y in range(rows)), key=lambda c: (geometry.chebyshev(c, old), c)):
+    cells = [(x, y) for x in range(cols) for y in range(rows)]
+    for cell in sorted(cells, key=lambda c: (geometry.chebyshev(c, old), c)):
         rec["pos"] = list(cell)
         if _clear_of_stove(ctx.placer.state(), pan, [sign], clearance_m):
             rec["pos"] = ctx.placer._mount_cell(rid, rec, near=cell)
@@ -1176,7 +1177,7 @@ def _rehang(ctx, rid, sign, pan, clearance_m):
 # floor later: a thing in the flame catches after 12 s, after 13.5 s the fire asks for more soda than a small one, the
 # cabinet above catches after 24 s.
 WAY_IN_THE_FLAME, WAY_TO_SODA, WAY_TO_LID = 2, 3, 9
-CROUCH_CELLS = 3            # bending down for a thing on the floor and rising takes as long as this many cells there and back
+CROUCH_CELLS = 3            # bending down for a thing on the floor and rising: as long as this many cells and back
 
 
 def _way(ctx, rid, burner, thing):
@@ -1184,8 +1185,9 @@ def _way(ctx, rid, burner, thing):
     for a thing on the floor."""
     state, room = ctx.placer.state(), ctx.config["rooms"][rid]
     walls = set(geometry.blocked_cells(state, rid)) | set(geometry.hazard_cells(state, rid))
-    at_burner, at_thing = (geometry.near_cells(geometry.anchor(dict(state, robot={"room": rid, "hands": {}, "pos": None}),
-                                                               eid)[1] or [], room) - walls for eid in (burner, thing))
+    seen = dict(state, robot={"room": rid, "hands": {}, "pos": None})
+    at_burner, at_thing = (geometry.near_cells(geometry.anchor(seen, eid)[1] or [], room) - walls
+                           for eid in (burner, thing))
     ways = [geometry.shortest_path(room, walls, cell, at_thing) for cell in sorted(at_burner)]
     low = CROUCH_CELLS if ctx.config["entities"][thing].get("location") == rid else 0
     return min((len(way) + low for way in ways if way is not None), default=99)

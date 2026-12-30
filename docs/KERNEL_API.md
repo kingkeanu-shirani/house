@@ -231,8 +231,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
 * `geometry.free_floor_cell(state, rid, near, ignore, record=None, clearance=True, reachable=True)` keeps doorway cells
   and their four neighbours (door swing) clear, checks the record's whole footprint, and only returns cells adjacent
   to doorway-reachable floor. `Placer.floor_item` uses it, so furnished floor items no longer sit in door swings.
-  `geometry.door_clearance(state, rid)`, `geometry.reachable_cells(state, rid)` and `geometry.keep_clear_cells(state, eid)`
-  (the floor to keep free at a breaker panel or a thing with a `keep_clear_m`) are public.
+  `geometry.door_clearance(state, rid)`, `geometry.reachable_cells(state, rid)` and
+  `geometry.keep_clear_cells(state, eid)` (the floor to keep free at a breaker panel or a thing with a `keep_clear_m`)
+  are public.
 * `Placer.mount` (no explicit cell) picks a wall cell whose footprint fits, does not overlap blocking furniture or
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.

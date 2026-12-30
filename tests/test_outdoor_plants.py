@@ -597,7 +597,7 @@ class WeatherPatioTests(unittest.TestCase):
         self.assertGreater(ent(env, c2)["wetness"], 0.9)
 
     def test_a_patio_without_room_for_what_was_asked_is_no_house_for_the_task(self):
-        """On seeds 42, 48 and 51 of T-118437362c4ab8-01 the episode started without the deck box the cushions belong in."""
+        """On seeds 42, 48 and 51 of T-118437362c4ab8-01 the episode began without the deck box for the cushions."""
         for args, what in (({"deck_box": {"size_m": [30.0, 30.0, 0.6]}}, "the deck box"), ({"chairs": 99}, "a chair")):
             with self.assertRaisesRegex(SpecError, "no space for " + what):
                 make([{"op": "helper", "name": "outdoor_plants.patio_set", "args": args}])

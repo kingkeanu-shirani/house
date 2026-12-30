@@ -2263,7 +2263,8 @@ class LayoutRound(unittest.TestCase):
         chest = {"label": "chest", "portable": False, "blocks_path": True, "size_m": [0.5, 0.5, 0.6]}
         lab = Lab(extra=fx({"chest_%d" % x: ("generic_item", "hall", dict(chest, pos=[x, 2])) for x in range(3)}),
                   people={"kid": {"role": "child", "age": 6, "location": "kitchen", "pos": [2, 3]}},
-                  pets={"rex": {"species": "dog", "location": "kitchen", "pos": [1, 3]}}, robot={"room": "hall", "pos": [0, 0]})
+                  pets={"rex": {"species": "dog", "location": "kitchen", "pos": [1, 3]}},
+                  robot={"room": "hall", "pos": [0, 0]})
         for group, who in (("people", "kid"), ("pets", "rex")):
             lab.s[group][who].update(location="hall", pos=C.agent_cell(lab.s, "hall", near=[0, 0], who=who))
         self.assertIsNotNone(geometry.find_path(lab.s, "hall", (0, 0), [(3, 11)]),

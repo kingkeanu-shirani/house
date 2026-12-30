@@ -478,11 +478,14 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
         return eid
     out = {"room": rid, "chairs": [], "cushions": [], "covers": []}
     tables = p.find("outdoor_table", rid)
-    tbl = tables[0] if tables else (placed(p.furniture(rid, "outdoor_table", wall=False), "the table") if table else None)
+    tbl = tables[0] if tables else None
+    if table and tbl is None:
+        tbl = placed(p.furniture(rid, "outdoor_table", wall=False), "the table")
+    beside = cfg["entities"][tbl].get("pos") if tbl else None
     out["table"] = tbl
     have = p.find("outdoor_chair", rid)
     for i in range(int(chairs)):
-        ch = have[i] if i < len(have) else placed(p.furniture(rid, "outdoor_chair", wall=False, near=cfg["entities"][tbl]["pos"] if tbl else None), "a chair")
+        ch = have[i] if i < len(have) else placed(p.furniture(rid, "outdoor_chair", wall=False, near=beside), "a chair")
         cfg["entities"][ch]["seat_kind"] = "chair"
         if wet_chairs:
             cfg["entities"][ch]["wetness"] = 0.8
@@ -493,7 +496,8 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
             cfg["entities"].pop(eid)
     box = None
     if deck_box is not None:
-        box = placed(p.furniture(rid, "deck_box", wall=True, **deck_box) or p.furniture(rid, "deck_box", wall=False, **deck_box), "the deck box")
+        box = placed(p.furniture(rid, "deck_box", wall=True, **deck_box)
+                     or p.furniture(rid, "deck_box", wall=False, **deck_box), "the deck box")
         out["deck_box"] = box
     for i, ch in enumerate(out["chairs"]):
         fits = (cushion_fits or {}).get(str(i), "chair_seat")
@@ -530,7 +534,7 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
             crec["fit"] = True
             cfg["entities"][target]["covered_by"] = cid
         else:
-            cid = placed(F.floor_place(p, rid, type_name, near=cfg["entities"][tbl]["pos"] if tbl and cfg["entities"][tbl].get("pos") else None, **cv), "a cover")
+            cid = placed(F.floor_place(p, rid, type_name, near=beside, **cv), "a cover")
         out["covers"].append(cid)
     return out
 

@@ -539,7 +539,8 @@ def _free_cells(ctx, room, near=None, avoid_doors=True, taken=(), fp=(1, 1), hei
     try:
         state = ctx.state()
         kept_clear = {c for eid in geometry.room_entities(state, room) for c in geometry.keep_clear_cells(state, eid)}
-        cell = geometry.free_floor_cell(state, room, near=near, record=record, keep_access=True, strict=True, avoid=kept_clear)
+        cell = geometry.free_floor_cell(state, room, near=near, record=record, keep_access=True, strict=True,
+                                        avoid=kept_clear)
         if cell is None:
             options = spot_options(ctx, room, record, wall=False, exclude=kept_clear, ranked=True)
             if options:
