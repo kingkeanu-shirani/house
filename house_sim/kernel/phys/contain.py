@@ -118,8 +118,9 @@ def _contents(state, container, skip=None):
 
 
 def nested_volume_l(state, container):
-    """Volume (l) the items now `in` a container occupy, nest groups stacked and textiles compressed."""
-    return _effective_volume(_contents(state, container))
+    """Volume (l) the items now `in` a container occupy, nest groups stacked and textiles compressed. What is rooted in
+    it takes none: its roots are in the soil, and the rest grows out of it."""
+    return _effective_volume([entry for entry in _contents(state, container) if not entry[1].get("rooted")])
 
 
 def fits(state, item, container, count_existing=True):
