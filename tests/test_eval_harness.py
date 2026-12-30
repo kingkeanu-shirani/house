@@ -1361,6 +1361,33 @@ class TestBookedCost(Temp):
         reply = {"action": "watch", "params": {k: v for k, v in order.items() if k != "action"}}
         self.assertEqual(L.to_command(json.dumps(reply)), (order, None))
 
+    def test_a_gateway_error_with_status_200_is_retried_and_neither_booked_nor_cached(self):
+        """It was the model's invalid step, booked at the worst case, and every rerun got it from the cache."""
+        errors = [{"error": {"message": "upstream rate limit", "code": 429}}, {"error": {"code": 502}, "choices": []}]
+        done = {"choices": [{"message": {"content": '{"action": "done"}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 10}}
+        overloaded = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+        for spec, answers in (("llm:openai-compatible:m@http://localhost:1/v1", errors + [done]),
+                              ("llm:anthropic:" + self.OPUS, [overloaded, L.anthropic_response({"action": "done"})])):
+            left, name = list(answers), str(len(answers))
+            for hits in (0, 1):
+                fake = L.FakeTransport(lambda url, headers, body: left.pop(0))
+                run = R.run(spec, "dev", [record(WET)], self.tmp / (name + str(hits)), verify="none", emit=None, seeds=[0],
+                            transport=fake, cache_dir=self.tmp / ("cache" + name), agent_options={"backoff_base": 0})
+                self.assertEqual((run["end_reasons"], run["invalid_steps"], run["llm_responses"], run["llm_cache_hits"]),
+                                 ({"done": 1}, 0, 1, hits), spec)
+                self.assertEqual(run["tokens"]["output"], 10 if "openai" in spec else 50)
+            self.assertEqual(left, [])
+        # one that stays is the endpoint's failure, not the model's
+        agent, ledger, error = self.play(lambda u, h, b: overloaded, model=self.OPUS, cap=10.0, max_retries=1)
+        self.assertIsInstance(error, L.LLMError)
+        self.assertIn("Overloaded", str(error))
+        self.assertEqual((ledger.spent, ledger.reserved, agent.usage()["invalid"]), (0.0, 0.0, 0))
+        deep = {"error": json.loads("[" * 500 + "]" * 500)}
+        self.assertIsInstance(self.play(lambda u, h, b: deep, model=self.OPUS, cap=10.0, max_retries=0)[2], L.LLMError)
+        # a model that says nothing has answered
+        self.assertIsNone(self.play(lambda u, h, b: dict(L.anthropic_response(""), content=[]), model=self.OPUS)[2])
+
     def test_a_json_answer_that_is_no_object_is_a_transport_error(self):
         """It is retried like a body that is no JSON, never cached, and its reservation is released."""
         sent = []

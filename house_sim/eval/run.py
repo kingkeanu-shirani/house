@@ -903,6 +903,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
 
     if not private and split in ("dev", "train"):
         log["seed"] = seed
+
     def failed(exc):
         extra["error"] = log["error"] = error_text(exc, private, scrub_error)
         if private:

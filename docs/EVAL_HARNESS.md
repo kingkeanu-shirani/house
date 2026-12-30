@@ -396,9 +396,11 @@ environment, and replaces the secret values it knows wherever it writes or print
   directory is refused before anything is written; pass a private directory outside the repository to share a cache
   between test runs. `run.json` then records `"llm_cache_dir": null` and `"llm_cache_private": true`.
 * **Retries**: 408, 409, 425, 429, 500, 502, 503, 504 and 529, connection errors and a 200 answer that is not a JSON
-  object, up to `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s;
-  `retry-after` is followed up to `backoff_max`). Every other status is fatal: the episode ends with `agent_error` and
-  the run stops scheduling new episodes (`status: aborted`).
+  object or holds no reply (no `choices`, for Anthropic no `content`: a gateway passing on an upstream's error), up to
+  `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` is
+  followed up to `backoff_max`). None of these is booked or cached; when the retries are used up the episode ends with
+  `agent_error`. Every other status is fatal: the episode ends with `agent_error` and the run stops scheduling new
+  episodes (`status: aborted`). An error a gateway puts inside a choice still counts as an unusable reply of the model.
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
 * **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
   with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode

@@ -870,6 +870,11 @@ class AnthropicProvider:
         return None, None, text, "max_tokens" if response.get("stop_reason") == "max_tokens" else "no_command"
 
     @staticmethod
+    def answered(response):
+        """Whether the model replied, if only with nothing: a gateway can send an upstream's error with status 200."""
+        return response.get("content") is not None
+
+    @staticmethod
     def usage(response):
         u = (response or {}).get("usage") or {}
         return {"input_tokens": int(u.get("input_tokens") or 0), "output_tokens": int(u.get("output_tokens") or 0),
@@ -930,6 +935,10 @@ class OpenAICompatibleProvider:
         if command is not None:
             return command, note, text, None
         return None, None, text, "max_tokens" if finish == "length" else "invalid_json"
+
+    @staticmethod
+    def answered(response):
+        return bool(response.get("choices"))
 
     @staticmethod
     def usage(response):
@@ -1232,6 +1241,9 @@ class LLMAgent(Agent):
                 response = self.transport.post(url, headers, body, self.timeout_s)
                 if not isinstance(response, dict):
                     raise TransportError("the answer is not a JSON object")
+                if not self.provider.answered(response):
+                    raise TransportError("a 200 answer without the model's reply: " + (
+                        "nested too deep" if _too_deep(response) else json.dumps(response, ensure_ascii=False)))
                 return response, retries
             except LLMFatalError:
                 raise
@@ -1245,7 +1257,7 @@ class LLMAgent(Agent):
                 delay = self._backoff(retries, exc.retry_after)
             except TransportError as exc:
                 if retries >= self.max_retries:
-                    raise LLMError("transport error after {} retries: {}".format(retries, scrub(exc))) from None
+                    raise LLMError("transport error after {} retries: {}".format(retries, scrub(exc)[:500])) from None
                 delay = self._backoff(retries, None)
             retries += 1
             self.sleep(delay)
