@@ -702,6 +702,27 @@ class OcclusionTests(unittest.TestCase):
                 self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
             self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
 
+    def test_an_eye_straight_above_a_point_does_not_see_through_what_stands_between(self):
+        s = Scene(8, 8)
+        s.add("bin", "box", pos=[3, 4], size_m=[0.4, 0.4, 0.4], open=True)                      # x 1.5-1.9, y 2.0-2.4
+        s.add("key", "generic_item", "bin", relation="under", size_m=[0.08, 0.08, 0.02])
+        s.add("sock", "generic_item", "bin", relation="in", size_m=[0.1, 0.1, 0.05], inner_spos=[0.15, 0.15])
+        s.add("tab", "table", pos=[5, 4], size_m=[1.0, 1.0, 0.75])
+        s.add("ball", "generic_item", "tab", relation="under", size_m=[0.08, 0.08, 0.08])
+        s.add("cup", "generic_item", "tab", size_m=[0.08, 0.08, 0.1])
+        seen = {}
+        for eid in ("key", "sock", "ball", "cup"):
+            box = sight.entity_box(s.state, eid)
+            x, y = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
+            for off in (0.0, 0.03, 0.06):
+                seen[eid, off] = sight.visible_fraction(s.state, eid, sight.Eye("r", x + off, y, 1.5, ("robot",)))[0]
+        self.assertEqual(seen, {(e, off): float(e in ("sock", "cup")) for e in ("key", "sock", "ball", "cup")
+                                for off in (0.0, 0.03, 0.06)})
+        geom = sight.room_geom(s.state, "r")                                      # a floor cell under a table, too
+        above = sight.Eye("r", 2.75, 2.25, 1.5, ("robot",))
+        self.assertEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, above), above,
+                                                  (2.75, 2.25, 0.02)), 0.0)
+
     def test_an_open_door_in_a_corner_does_not_hide_the_switch_beside_its_doorway(self):
         # the grid puts the corner doorway, its open leaf (flat against the north wall) and its switch into one cell
         s = Scene(8, 8)

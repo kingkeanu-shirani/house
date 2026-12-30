@@ -2104,8 +2104,9 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         return 0.0
     dx, dy = px - ex, py - ey
     d = math.sqrt(dx * dx + dy * dy)
-    if d < MIN_DIST_M:
-        return 1.0
+    if d < MIN_DIST_M:          # straight above or below the point there is no slope to test
+        return 1.0 if abs(pz - ez) < MIN_DIST_M else \
+            _segment_transmission(geom, (ex, ey, ez), (px, py, pz), skip, support, agents)
     s = (pz - ez) / d
     t = 1.0
     for lo, hi, porosity, src in data:
@@ -2184,6 +2185,30 @@ def _segment_box(p0, p1, x0, y0, x1, y1, z0, z1):
         if t0 >= t1 - 1e-9:
             return False
     return t0 < 1.0 - 1e-9 and t1 > 1e-9
+
+
+def _segment_transmission(geom, p0, p1, skip, support, agents):
+    """Transmission along the segment from the eye p0 to p1, tested exactly against every occluder box (but those p0
+    is inside), the parts of a support and the agents; the load the robot carries ahead of it is not on a line down
+    from its own head."""
+    t = 1.0
+    for x0, y0, x1, y1, z_lo, z_hi, porosity, src, _ in geom.boxes:
+        if src in skip or not _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi) or \
+                _inside(x0, y0, x1, y1, z_lo, z_hi, p0[0], p0[1], p0[2]):
+            continue
+        if porosity < 0.5:
+            return 0.0
+        t *= porosity
+    for x0, y0, x1, y1, spans in support or ():
+        for z_lo, z_hi, porosity in spans:
+            if _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi):
+                if porosity < 0.5:
+                    return 0.0
+                t *= porosity
+    for x0, y0, x1, y1, top, porosity, aid in agents:
+        if x0 is not None and aid not in skip and _segment_box(p0, p1, x0, y0, x1, y1, 0.0, top):
+            t *= porosity
+    return t
 
 
 def _sample_transmission(geom, vs, p, rel, agents):
@@ -2315,20 +2340,8 @@ def los(state, rid, p0, p1, ignore=(), geom=None):
     """Transmission along the segment from the eye p0 to p1 in a room, tested exactly against every occluder box and
     agent (no viewshed): 0 when a solid span crosses it, else the product of the porous ones. A box p0 is inside does
     not count (as in the viewshed)."""
-    geom = geom or room_geom(state, rid)
     skip = frozenset(ignore)
-    t = 1.0
-    for x0, y0, x1, y1, z_lo, z_hi, porosity, src, _ in geom.boxes:
-        if src in skip or not _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi) or \
-                _inside(x0, y0, x1, y1, z_lo, z_hi, p0[0], p0[1], p0[2]):
-            continue
-        if porosity < 0.5:
-            return 0.0
-        t *= porosity
-    for x0, y0, x1, y1, top, porosity, aid in _agents(state, rid, skip):
-        if _segment_box(p0, p1, x0, y0, x1, y1, 0.0, top):
-            t *= porosity
-    return t
+    return _segment_transmission(geom or room_geom(state, rid), p0, p1, skip, None, _agents(state, rid, skip))
 
 
 # ----- viewers and frames -----------------------------------------------------------------------------------------------

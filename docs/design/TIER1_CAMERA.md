@@ -65,8 +65,8 @@ Engine facts the design missed (they change the plan):
 - **C7 Person heights.** Person eye heights come from the people model (1.55 / 1.15 / 0.8 m; child 0.6 + 0.07 x age,
   max 1.55). Body top = eye + 0.12 m. The design's table (1.7 m; child 0.6 + 0.06 x age) put a child's eye above
   their head.
-- **C8 Target size.** The target size `s` in the pixel formula is the largest dimension (a lying person: as long as they stand tall). The design's 0.8 factor
-  contradicted its own range table.
+- **C8 Target size.** The target size `s` in the pixel formula is the largest dimension (a lying person: as long as they
+  stand tall). The design's 0.8 factor contradicted its own range table.
 - **C9 Under/behind concealment.** In geometric mode, concealment under or behind a support is decided by geometry,
   not by the `revealed` flag. Otherwise the under/behind formulas would never apply. Light portable supports
   (cushions, pillows, rugs, mats, laundry, mass <= 5 kg) are lifted by `inspect`/`peek where=under`, with no gap
