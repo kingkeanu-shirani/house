@@ -761,6 +761,25 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}, "napkin": {"count": 500, "counted": False},
                                      "toilet_paper_pack": {"count": 1, "counted": True}, "tissue": {"count": 0, "counted": False}})
 
+    def test_an_inventory_written_line_by_line_keeps_what_it_said(self):
+        garage, closet = {"count": 12, "location": "garage"}, {"count": 3, "location": "closet"}
+        for writes, count in (
+                ([garage, closet], 15), ([garage, closet, {"count": 15}], 15), ([garage, closet, {"count": 14}], None),
+                ([{"count": 15}, garage, closet], 15),
+                ([garage, closet, {"count": 4, "location": "the closet"}], 16),       # a recount replaces its own line only
+                ([{"count": 15}, {"count": 13}], 13), ([garage, {"count": 15}], 15), ([garage, dict(garage, count=2)], 2),
+                ([{"count": 15}, {"flags": ["low"]}], 15), ([garage, closet, {"flags": ["low"], "location": "closet"}], 15),
+                ([garage, closet, {"flags": ["low"]}, {"level": 0.5, "location": "garage"}], 15)):
+            env, b, r = build(SHELF, require=())
+            for fields in writes:
+                ok(self, env, "record_inventory", "paper goods", item="toilet paper", **fields)
+            household = env.world.s["household"]
+            self.assertEqual(household["stock"]["paper_goods"]["toilet_paper"]["count"], count, writes)
+            self.assertEqual([line.get("flags") for line in household["inventory"]["paper_goods"].values() if "flags" in line],
+                             [f["flags"] for f in writes if "flags" in f])
+        ok(self, env, "record_inventory", "paper goods", item="toilet paper", count=1, replace=True)
+        self.assertEqual([line["count"] for line in household["inventory"]["paper_goods"].values()], [1])
+
     def test_a_stock_line_is_known_when_the_robot_looked(self):
         from house_sim.systems.admin_inventory.products import stock
         there = ["toilet paper 12-pack"] + ["toilet paper roll"] * 15 + ["tissue box"]

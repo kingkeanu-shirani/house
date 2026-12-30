@@ -8,7 +8,7 @@ claims, which task specs compare with the ground truth they set up.
 """
 import copy
 
-from ...kernel import camera, geometry, ledger
+from ...kernel import camera, dialogue, geometry, ledger
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
@@ -403,6 +403,19 @@ def _looked_at(state, counts):
             if places & set(ledger.chain(state, eid)) or eid in places] if places else None
 
 
+def _line_key(record, item, location):
+    """The key of the line an entry writes. An item has one line a place; without a place its only line is meant, or,
+    beside the lines of several places, its total."""
+    key, place = slug(item), dialogue.phrase(location) or ""
+    lines = {dialogue.phrase(line.get("location")) or "": k for k, line in sorted(record.items())
+             if slug(line.get("name") or k) == key}
+    if place in lines:
+        return lines[place]
+    if len(lines) == 1 and ("" in lines or not place):
+        return next(iter(lines.values()))
+    return key + "_" + (slug(place) or "total") if lines else key
+
+
 def _record_seconds(ctx):
     entries = ctx.args.get("entries") or {}
     return 1.0 + 0.5 * max(1, len(entries))
@@ -412,7 +425,7 @@ def _record_seconds(ctx):
                                     "flags": "?list", "unit": "?str", "note": "?text", "expires": "?str", "entries": "?dict",
                                     "replace": {"type": "bool", "default": False}},
         duration=_record_seconds, energy=0.0, category="cognitive", stopped_ok=True,
-        doc="Write inventory lines into the household record `target` (e.g. pantry, paper_goods): item, count, location, level 0..1, flags (expired, damaged, low, duplicate, missing, unknown, untested, partial, in_use), unit, expires, note. entries={item: {...}} writes several; replace=true clears the record first.")
+        doc="Write inventory lines into the household record `target` (e.g. pantry, paper_goods): item, count, location, level 0..1, flags (expired, damaged, low, duplicate, missing, unknown, untested, partial, in_use), unit, expires, note. entries={item: {...}} writes several; the same item at another location is a line of its own (they add up); replace=true clears the record first.")
 def record_inventory(ctx):
     w = ctx.w
     hh = household(w)
@@ -426,8 +439,7 @@ def record_inventory(ctx):
     record = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {}))
     for item, fields in sorted(entries.items()):
         require(isinstance(fields, dict), "Each entry must be an object", "argument")
-        key = slug(item)
-        require(key, "Empty item name", "argument")
+        require(slug(item), "Empty item name", "argument")
         clean = {"name": item}
         for field, value in fields.items():
             require(field in ("count", "location", "level", "flags", "unit", "note", "expires", "in_use", "partial", "days_supply", "loads_left"),
@@ -442,7 +454,11 @@ def record_inventory(ctx):
                 value = sorted({slug(v) for v in value})
             clean[field] = value
         clean["time_s"] = w.s["time_s"]
-        record[key] = clean
+        key = _line_key(record, item, clean.get("location"))
+        line = dict(record.get(key) or {}, **clean)
+        if "count" in clean and not clean.get("location"):
+            line.pop("location", None)          # a new number that names no place is the item's, not that place's
+        record[key] = line
     records[name] = record
     counts = admin_facts(w).get("counts") or {}
     hh.setdefault("stock", {})[name] = stock(record, counts, _looked_at(w.s, counts))
