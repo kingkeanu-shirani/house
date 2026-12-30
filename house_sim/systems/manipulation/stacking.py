@@ -1323,7 +1323,6 @@ def _frame_vectors(w, frame, surface, robot_side=True):
     spose = C.world_pose(w, surface)
     if frame:
         fpose = C.world_pose(w, frame)
-        require(fpose is not None, "Unknown reference frame", "argument")
         fx, fy = spose[1] - fpose[1], spose[2] - fpose[2]
         if frame in w.s["entities"] and C.is_kind(w.ent(frame), "seat", "chair"):
             rect = C.floor_rect(w.ent(frame))
@@ -1384,17 +1383,20 @@ def arrange(ctx):
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "You can only arrange things in the current room")
         _release_if_held(ctx, eid)
-        place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
-        _set_down(ctx, eid)
-        if yaw is not None:
+        if yaw is not None:         # turned first: the spot has to be free for it as it will stand
             w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.mut(eid)["rot"] = C.rot_for_yaw(yaw)
+        place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
+        _set_down(ctx, eid)
         w.log_move(eid, "robot", dest)
         return "Arranged {} on the floor".format(eid)
     drec = ctx.obj(dest, touch=True)
     C.require_apart(w, eid, dest)
     # references are aimed at as the robot sees them (an unresolved look-alike: its group's size, not its own)
     seen = C.perceived_view(ctx, ref, ctx.args.get("facing"), ctx.args.get("frame"))
+    for other in filter(None, (ref, ctx.args.get("facing"), ctx.args.get("frame"))):
+        pose = C.world_pose(seen, other)
+        require(pose is not None and pose[0] == C.room_of(w, dest), "The reference must be in the same room", "argument")
     if ref and side and side not in ("on",):
         parent_dims = C.surface_wd(drec)
         if side == "center":
@@ -1416,7 +1418,6 @@ def arrange(ctx):
             spos = [round(local[0] - iw / 2.0, 3), round(local[1] - idp / 2.0, 3)]
     if ctx.args.get("facing"):
         target_pose = C.world_pose(seen, ctx.args["facing"])
-        require(target_pose is not None, "Unknown facing target", "argument")
         feature = ctx.args.get("feature") or "front"
         offset = C.num((rec.get("features") or {}).get(feature, 0.0))
         parent_yaw = C.world_pose(w, dest)[3] if dest in w.s["entities"] else 0.0
@@ -1529,6 +1530,7 @@ def align(ctx):
     if mode == "center":
         if ref and ref != loc:
             rpose = C.world_pose(C.perceived_view(ctx, ref), ref)      # as the robot sees it
+            require(rpose is not None and rpose[0] == C.room_of(w, eid), "The reference must be in the same room", "argument")
             local = C.surface_local(w, loc, rpose[1], rpose[2])
             x, y = local[0] - iw / 2.0, local[1] - idp / 2.0
         else:

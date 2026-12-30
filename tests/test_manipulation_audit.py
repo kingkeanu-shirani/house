@@ -7,6 +7,7 @@ import os
 import sys
 import unittest
 
+from house_sim.kernel import geometry
 from house_sim.kernel.plugins import load_domains
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1118,6 +1119,44 @@ class OneVolumeRuleTests(unittest.TestCase):
         from house_sim.systems.manipulation.stacking import void_fraction
         self.assertEqual(void_fraction(self.hamper(inside=True, count=6).world, "hamper"), 0.0)
         self.assertEqual(void_fraction(self.hamper(inside=True, count=3).world, "hamper"), 0.5)
+
+
+# ======================================================================================
+class ArrangeAndAlignTests(unittest.TestCase):
+    def test_a_bench_arranged_with_a_turn_needs_room_for_the_turned_bench(self):
+        for cell, yaw, fits in (([5, 6], 90, False), ([5, 6], 0, True), ([3, 6], 90, True)):
+            with self.subTest(cell=cell, yaw=yaw):
+                m = Mini()
+                m.add("sofa", "sofa", "living", pos=[5, 7], size_m=[2.0, 0.9, 0.8])
+                m.add("bench", "generic_item", "living", label="bench", size_m=[1.4, 0.4, 0.3], mass_kg=3.0, yaw_deg=0)
+                e = m.env(pos=(4, 6), hold={"right": "bench"})
+                r = e.step("arrange", "bench", "living", cell=cell, yaw_deg=yaw)
+                if fits:
+                    ok(self, r)
+                    self.assertEqual((ent(e, "bench")["pos"], ent(e, "bench")["yaw_deg"], ent(e, "bench")["rot"]), (cell, yaw, yaw))
+                    self.assertFalse(set(geometry.footprint(ent(e, "bench"))) & set(geometry.footprint(ent(e, "sofa"))))
+                else:
+                    refused(self, r, "in the way")
+                    self.assertEqual((ent(e, "bench")["location"], ent(e, "bench")["yaw_deg"], ent(e, "bench").get("rot", 0)),
+                                     ("robot", 0, 0))
+
+    def test_a_reference_is_a_thing_in_the_same_room(self):
+        m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+        for i, eid in enumerate(("card", "cup")):
+            m.add(eid, "generic_item", "table", label=eid, size_m=[0.1, 0.1, 0.05], spos=[0.1 + 0.6 * i, 0.2])
+        m.add("rack", "shelf_unit", "kitchen", pos=[1, 3])
+        for ref in ("living", "rack"):
+            for verb, args in (("align", {"mode": "center", "reference": ref}), ("align", {"mode": "parallel", "reference": ref}),
+                               ("arrange", {"destination": "table", "spos": [0.6, 0.2], "facing": ref}),
+                               ("arrange", {"relative_to": "cup", "side": "left", "frame": ref})):
+                with self.subTest(ref=ref, verb=verb, args=args):
+                    e = m.env(pos=(1, 3))
+                    r = e.step(verb, "card", **args)
+                    self.assertEqual((r["ok"], r["category"], r["message"]),
+                                     (False, "argument", "The reference must be in the same room"))
+        e = m.env(pos=(1, 3))
+        ok(self, e.step("align", "card", mode="center"))
+        ok(self, e.step("arrange", "card", relative_to="cup", side="left", frame="robot"))
 
 
 # ======================================================================================
