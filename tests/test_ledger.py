@@ -435,6 +435,34 @@ class FieldGuardTests(GuardCase):
             self.after["entities"]["radio"].update(self.before["entities"]["radio"], **change)
             self.assertEqual(labels(allowed, self.before, self.after), found, change)
 
+    def test_a_thing_left_the_wrong_way_up_is_changed(self):
+        dish = {"category": "dish"}
+        for eid, was, now, envelope, found in (
+                ("vase", {}, {"orientation": "upside_down"}, {}, "orientation"),
+                ("vase", {}, {"orientation": "on_side"}, {}, "orientation"),
+                ("vase", {}, {"face_up": "B"}, {}, "face_up"),
+                ("vase", {}, {"orientation": "upside_down"}, {"change": {"vase": ["orientation"]}}, None),
+                ("vase", {}, {"orientation": "upright"}, {}, None),                 # put back as it stood
+                ("vase", {}, {"orientation": "flat"}, {}, None),                    # a knife, a book or a tool laid down
+                ("vase", {"orientation": "on_side"}, {"orientation": "on_side"}, {}, None),
+                ("vase", {"orientation": "on_side"}, {"orientation": "upright"}, {}, None),
+                ("cup", dish, {"orientation": "upside_down"}, {}, None),            # a glass dries so
+                ("cup", dish, {"orientation": "on_side"}, {}, "orientation"),
+                ("radio", {}, {"orientation": "upside_down", "tines": "down"}, {}, None)):          # how a rake lies safely
+            self.setUp()
+            self.before["entities"][eid].update(was)
+            self.after["entities"][eid].update(was, **now)
+            want = ["house.changed:{}.{}".format(eid, found)] if found else []
+            got = [f for f in labels(task(envelope), self.before, self.after) if "tines" not in f]
+            self.assertEqual(got, want, (eid, was, now, envelope))
+
+    def test_how_a_thing_lies_where_the_job_puts_it_is_the_jobs(self):
+        allowed = task({"move": {"vase": {"to": ["box"]}}})
+        self.after["entities"]["vase"]["orientation"] = "on_side"
+        self.assertEqual(labels(allowed, self.before, self.after), ["house.changed:vase.orientation"])   # not moved at all
+        self.move("vase", "box", "in")
+        self.assertEqual(labels(allowed, self.before, self.after), [])
+
     def test_a_change_within_the_tolerance_is_nothing(self):
         self.after["entities"]["thermostat"]["setpoint_c"] = 20.004
         self.assertEqual(labels(task(), self.before, self.after), [])

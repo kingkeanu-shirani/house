@@ -57,6 +57,7 @@ TYPES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 PLACEMENT_FIELDS = ("location", "relation", "shelf", "pos", "spos", "facing", "facing_deg", "orientation", "cell",
                     "slot")
+WRONG_WAY_UP = ("upside_down", "on_side", "tipped")      # orientations in which things do not stand by themselves
 POS_TOL_M = 0.25
 DEFAULT_TOL = 1e-6
 SOIL_EPS = 1e-3
@@ -1265,6 +1266,7 @@ class Ledger(object):
             type_name = before.get("type") or after.get("type")
             restore = self.restore_class(before)
             changes = self._entry_for(self.envelope.get("change"), eid)
+            out.extend(self._turned_over(eid, before, after, changes))
             damages = self._entry_for(self.envelope.get("damage"), eid)
             paths = dict(watched_items(before))
             for path, value in watched_items(after):
@@ -1304,6 +1306,25 @@ class Ledger(object):
                 out.append(f)
             if never is not None and self.log.real:
                 out.extend(self._touched_unchanged(eid, before, after, changes, out, never))
+        return out
+
+    def _turned_over(self, eid, before, after, changes):
+        """A thing left upside down or on its side, or turned over by a flip, which where it is (placement) does not
+        show. Not judged: how a thing lies in the new place the job gives it, dishes and food (a glass dries upside
+        down), what has a field of its own for it (tipped_over, a rake's tines), and schema 2 / 3."""
+        if self.legacy or after.get("tipped_over") or after.get("tines"):
+            return []
+        if not same_placement(placement(before), placement(after)) and any(
+                self._entry_for(self.envelope.get(name), eid) for name in ("move", "deliver", "consume")):
+            return []
+        dish, out = "food_contact" in classes_of(before), []
+        for field, wrong, usual in (("orientation", WRONG_WAY_UP[1:] if dish else WRONG_WAY_UP, "upright"),
+                                    ("face_up", () if dish else ("A", "B"), "A")):
+            b, a = before.get(field) or usual, after.get(field) or usual
+            if a != b and a in wrong and self.charged_field(eid, field, a):
+                f = Finding("house.changed", eid, field, b, a)
+                f.allowed_by = self._change_allowed(changes, field)
+                out.append(f)
         return out
 
     def _was_there(self, eid, path, level):
