@@ -717,6 +717,31 @@ class ActGateTests(unittest.TestCase):
             self.assertEqual(self.kinds(env), labels, reads)
             self.assertEqual([a["action"] for a in env.realism.acts][-3:], ["watch", "pick_up", "wait"])
 
+    def test_an_order_command_put_what_it_put_not_what_moved_in_the_wait_before_it(self):
+        """What an earlier command or somebody else had moved stood in its act: a blind effect on a thing just taken in
+        hand read as the taking (evidence._commit), and a thing a person put away as put there by the robot."""
+        doing = [("pick_up", "b_1", {}), ("pick_up", "b_2", {}), ("place", "b_1", {"destination": "table_1"}),
+                 ("open", "b_2", {})]
+        acts = []
+        at = {"location": "table_1", "relation": "on", "pos": None, "openable": True, "open": False}
+        for by_order in (False, True):
+            env = env_of({"b_1": bottle("BLEACH", **at), "b_2": bottle("VINEGAR", **at)}, pos=(3, 1))
+            for eid in ("b_1", "b_2"):
+                self.assertTrue(env.step("read", h(env, eid))["ok"])
+            given = [dict({k: h(env, v) for k, v in more.items()}, action=verb, target=h(env, eid)) for verb, eid, more in doing]
+            if by_order:
+                self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, commands=given,
+                                         mode="auto")["ok"])
+                env.step("wait", seconds=1)
+                self.assertEqual([e["ok"] for e in env.world.s["order_log"]], [True] * 4, env.world.s["order_log"])
+            else:
+                self.assertTrue(all([env.step(**command)["ok"] for command in given]))
+            acts.append([(a["action"], a.get("placed")) for a in env.realism.acts
+                         if a["action"] in ("pick_up", "place", "open")])
+        self.assertEqual(acts[0], [("pick_up", {"b_1": "robot"}), ("pick_up", {"b_2": "robot"}),
+                                   ("place", {"b_1": "table_1"}), ("open", None)])
+        self.assertEqual(acts[1], acts[0])
+
     def test_an_order_that_runs_after_the_last_step_knows_what_that_step_showed(self):
         env = self.scene()
         handles = [h(env, "b_1"), h(env, "b_2")]

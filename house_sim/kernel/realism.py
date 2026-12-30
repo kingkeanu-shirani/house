@@ -2201,38 +2201,37 @@ class Realism:
                    "ids": [target] if isinstance(target, str) and target in state["entities"] else [], "targets": {}}
         self._log_act(act, str(last.get("action") or ""), ok)
 
+    def open_order(self, args):
+        """open_act of an auto standing order's command; "placed" holds where everything is until close_act."""
+        return dict(self.open_act(args), order=True, placed={
+            eid: record.get("location") for eid, record in self.env.world.s["entities"].items()})
+
     def close_act(self, act, action, ok):
         """An auto standing order's command, completed: it stands before the act of the step it ran in, marked "order".
         One that ran after the last step (a phase gap, the end of the episode) acted on all that step had shown."""
         trail = self.env.world.s.get("action_log") or [None]
-        act.update(order=True, step=act["step"] + (trail[-1] is self._trail_last))
+        act["step"] += trail[-1] is self._trail_last
         self._log_act(act, action, ok)
 
     def _log_act(self, act, action, ok):
         act["action"], act["ok"] = action, bool(ok)
-        placed = self._placements() if ok else {}
+        was = act.pop("placed", None)
+        placed = self._placements(was) if ok else {}
         if placed:
             act["placed"] = placed
         self.acts.append(act)
 
-    def _placements(self):
+    def _placements(self, was=None):
         """{id: location} of every thing whose location the step in progress changed (from the world journal, before
-        it is committed): where the step put things, whatever the verb -- perceive's agent rule matches a command that
-        puts a branch's thing at the branch's destination by this, not by its name (review A-gaming-4)."""
+        it is committed; was: from these locations instead, an order's command): where it put things, whatever the verb
+        -- perceive's agent rule matches a command that puts a branch's thing at the branch's destination by this, not
+        by its name (review A-gaming-4)."""
         world = self.env.world
-        journal = getattr(world, "_journal", None)
-        if not isinstance(journal, dict) or not journal:
-            return {}
-        entities = world.s["entities"]
-        out = {}
-        for key, before in journal.items():
-            if not (isinstance(key, tuple) and len(key) == 2 and key[0] == "entities") or not isinstance(before, dict):
-                continue
-            after = entities.get(key[1])
-            if isinstance(after, dict) and after.get("location") != before.get("location") and \
-                    isinstance(after.get("location"), str):
-                out[key[1]] = after["location"]
-        return dict(sorted(out.items()))
+        if was is None:
+            was = {key[1]: before.get("location") for key, before in (getattr(world, "_journal", None) or {}).items()
+                   if key[0] == "entities" and isinstance(before, dict)}
+        now = {eid: (world.s["entities"].get(eid) or {}).get("location") for eid in sorted(was)}
+        return {eid: at for eid, at in now.items() if isinstance(at, str) and at != was[eid]}
 
     def _note_move(self, eid, before, after):
         """A thing the robot had knowledge of changed placement during the step in progress (and not in the robot's

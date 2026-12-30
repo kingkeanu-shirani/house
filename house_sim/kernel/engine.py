@@ -1471,7 +1471,7 @@ class HouseEnv:
         mode = self._advance_mode
         saved = (w._writer, w._wcause)
         action, args = str(command.get("action")), {k: v for k, v in command.items() if k != "action"}
-        act = self.realism.open_act(args) if self.realism is not None else None
+        act = self.realism.open_order(args) if self.realism is not None else None
         taught, done = len(self.realism.pending) if self.realism is not None else 0, False
         w.log_writes()          # as after a step: what it says it did is judged by what the commands before it wrote
         sp = w.savepoint()
@@ -1528,7 +1528,7 @@ class HouseEnv:
 
     def _note_order(self, action, args, act, seconds, ok):
         """An auto standing order's command on the robot's record: note_inner, the history (util.command_records) and,
-        realistic, its act (open_act)."""
+        realistic, its act (open_order)."""
         self.note_inner(action, args, seconds, ok)
         if ok:
             self._order_records.append({"command": dict(copy.deepcopy(args), action=action), "ok": True})
