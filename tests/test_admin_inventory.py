@@ -462,7 +462,7 @@ class MailTests(unittest.TestCase):
         self.assertTrue(ent(env, b["env"])["sealed"])
         refused(self, env, "open", b["env"])
 
-    def _outgoing(self, sheets):
+    def _outgoing(self, sheets, number="12"):
         ops = OFFICE + [{"op": "spawn", "var": "env", "type": "envelope", "on": "{desk}"},
                         {"op": "helper", "name": "admin_inventory.document",
                          "args": {"location": "{desk}", "key": "letter", "title": "Letter to Grandma", "pages": sheets, "var": "doc"}},
@@ -474,7 +474,7 @@ class MailTests(unittest.TestCase):
                         {"op": "robot", "near": "{desk}"}]
         env, b, r = build(ops, start="2026-10-09T12:30:00")
         ok(self, env, "pick_up", b["pen"])
-        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, 12 Oak Street, Springfield")
+        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, {} Oak Street, Springfield".format(number))
         ok(self, env, "place", b["pen"], b["desk"])
         ok(self, env, "fold_paper", b["doc"], style="letter_fold")
         ok(self, env, "pick_up", b["doc"])
@@ -495,6 +495,11 @@ class MailTests(unittest.TestCase):
         ok(self, env2, "wait", seconds=3600)
         self.assertIn(b2["env"], env2.world.s["entities"])
         self.assertEqual(ent(env2, b2["env"])["carrier_note"], "postage due")
+
+    def test_a_house_number_that_only_ends_in_grandmas_is_undeliverable(self):
+        env, b = self._outgoing(sheets=3, number="112")
+        ok(self, env, "wait", seconds=3600)
+        self.assertEqual(ent(env, b["env"])["carrier_note"], "undeliverable address")
 
     def test_postal_scale_display(self):
         env, b, r = self._mail([{"op": "spawn", "var": "scale", "type": "postal_scale", "on": "{desk}"}])
@@ -530,6 +535,18 @@ class PackageTests(unittest.TestCase):
         env, b, r = self._pkg(props={"recipient": "K. Patel"},
                               extra=[{"op": "helper", "name": "admin_inventory.roster", "args": {"former_occupants": ["K. Patel"]}}])
         self.assertEqual(msg(ok(self, env, "verify_label", b["pkg"]))["verdict"], "former_occupant")
+
+    def test_a_house_number_that_ends_in_ours_is_not_our_address(self):
+        home = [{"op": "household", "address": "12 Oak St"}]
+        for address, ours in (("12 Oak St", True), ("Unit 4, 12 Oak St., Springfield 12345", True), ("112 Oak St", False),
+                              ("12 Oak Stables", False)):
+            env, b, r = self._pkg(props={"recipient": "Ana Smith", "address": address}, extra=home)
+            env.world.mut(b["pkg"]).pop("_addressee")       # (what the scenario knows: here only the label speaks)
+            out = msg(ok(self, env, "verify_label", b["pkg"]))
+            self.assertEqual((out["address_ok"], out["verdict"]),
+                             (ours, "resident:resident_1" if ours else "wrong_address"), address)
+            if not ours:
+                refused(self, env, "open_package", b["pkg"], category="privacy")
 
     def test_open_package_blade_depth_and_authorization(self):
         vase = [{"type": "generic_item", "eid": "vase", "props": {"label": "vase", "fragile": True, "material": "ceramic"}}]
