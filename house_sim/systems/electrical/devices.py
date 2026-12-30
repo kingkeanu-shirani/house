@@ -222,6 +222,8 @@ def _shutdown(ctx, result):
         m["power_state"] = "standby"
     else:
         m["power_state"] = "off"
+    if "online" in rec:
+        m["online"] = False
     m.pop("boot_remaining_s", None)
     if C.shared_equipment(rec):
         C.harm(w, "electrical.always_on_interrupted:" + eid, cause="switched_off")
@@ -346,6 +348,8 @@ def _device_power_lost(w, eid, cause):
         _network_down(w, eid, cause)
     if electronics(rec):
         m["power_state"] = "off"
+        if "online" in rec:
+            m["online"] = False
         if not rec.get("always_on"):
             m["on"] = False
         m.pop("boot_remaining_s", None)
@@ -395,6 +399,29 @@ def _modem_for(state, router_id, w=None):
     ents = state["entities"]
     modems = [e for e in _network_ids(state, w) if e in ents and (ents[e].get("type") == "cable_modem" or (ents[e].get("category") == "network" and "online" in ents[e]))]
     return modems[0] if modems else None
+
+
+def _modem_up(state, modem):
+    rec = state["entities"].get(modem) or {}
+    return rec.get("power_state") == "on" and bool(rec.get("online", rec.get("wan_ok")))
+
+
+def _follow_modem(w, router):
+    """A running router's internet goes with its modem and comes back with it (one that booted without its modem finds
+    none until it is restarted)."""
+    rec = w.ent(router)
+    modem = None if rec.get("integrated_modem") else _modem_for(w.s, router, w)
+    if modem is None or rec.get("power_state") != "on":
+        return False
+    up = _modem_up(w.s, modem)
+    if rec.get("wan_ok") and not up:
+        w.mut(router).update(wan_ok=False, _wan_lost=True)
+        C.log(w, "router_no_internet", router=router, modem=modem)
+        return True
+    if rec.get("_wan_lost") and up:
+        w.mut(router).update(wan_ok=True, _wan_lost=False)
+        return True
+    return False
 
 
 def network_ok(state, w=None):
@@ -466,8 +493,8 @@ def _devices_step(w, dt, tick):
                         m["wan_ok"] = not rec.get("_isp_outage") and not rec.get("_needs_restart")
                     else:
                         modem = _modem_for(state, eid, w)
-                        mrec = ents.get(modem or "") or {}
-                        m["wan_ok"] = bool(modem and mrec.get("power_state") == "on" and mrec.get("online") and not rec.get("_needs_restart"))
+                        m["wan_ok"] = _modem_up(state, modem) and not rec.get("_needs_restart")
+                        m.pop("_wan_lost", None)
                     if not m["wan_ok"]:
                         C.log(w, "router_no_internet", router=eid, modem=modem)
                 C.event(w, "device_ready", eid)
@@ -501,6 +528,9 @@ def _devices_step(w, dt, tick):
             m["transfer_remaining_s"] = round(max(0.0, left), 1)
             if left <= 0:
                 m["job"] = None
+    for eid in C.ids(w, "network"):
+        if "wan_ok" in (ents.get(eid) or {}):
+            changed |= _follow_modem(w, eid)
     sync_robot_network(w, network_ok(state, w))
     if changed:
         C.refresh(w)

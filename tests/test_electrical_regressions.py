@@ -72,6 +72,28 @@ class NetworkRestartTests(unittest.TestCase):
         r.skill("approach", target=b["rt"])
         return env, b["rt"], r
 
+    def test_the_house_is_online_only_while_its_modem_is(self):
+        env, b, r = build([{"op": "find", "var": "router", "type": "wifi_router", "pick": "first"},
+                           {"op": "find", "var": "modem", "type": "cable_modem", "pick": "first"}])
+
+        def online():
+            return (ent(env, b["modem"])["online"], ent(env, b["router"])["wan_ok"], bool(env.world.robot["network"]))
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual(online(), (True, True, True))
+        outlet = ent(env, b["modem"])["outlet"]
+        r.skill("electrical.unplug", device=b["modem"])
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(online(), (False, False, False))
+        self.assertEqual(ent(env, b["router"])["power_state"], "on")
+        r.skill("electrical.plug_in", device=b["modem"], outlet=outlet)
+        ok(self, env, "wait", seconds=30)
+        self.assertEqual(online(), (False, False, False), "it still boots")
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual(online(), (True, True, True), "the router was up all the time")
+        env, rt, r = self._gateway()
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual((ent(env, rt)["wan_ok"], bool(env.world.robot["network"])), (True, True), "no modem of its own")
+
     def test_a_gateway_that_boots_without_internet_does_not_crash_the_episode(self):
         for props, method, online in (({}, "factory_reset", False),
                                       ({"_isp_outage": True, "wan_ok": False}, "power_cycle", False),
