@@ -430,7 +430,8 @@ def require_movable(ctx, eid):
     require(rec.get("location") == w.robot["room"], "It must be on the floor of this room", "precondition")
     require_rug_free(w, eid, ctx)
     require("connects" not in rec, "It hangs in its frame; open or close it instead", "precondition")
-    fixed = any(rec.get(key) for key in ("anchored", "mounted", "rooted", "fixed_in_place", "ground_layer"))
+    fixed = any(rec.get(key) for key in ("anchored", "mounted", "rooted", "fixed_in_place", "ground_layer")) or \
+        any(C.is_kind(w.ent(c), "pipe", "valve", "sink") for c in w.children(eid))      # the cabinet under a sink
     require(rec.get("portable") or not fixed and rec.get("movable", True) is not False and not C.is_kind(rec, *BUILT_IN),
             "It is fixed in place or anchored to the wall", "precondition")
     who = C.occupied_by(w, eid)
