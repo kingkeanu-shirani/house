@@ -101,7 +101,7 @@ STORAGE = {"is_a": ("storage_furniture", "storage_bin", "wall_shelf", "shoe_rack
 COLD_STORE = {"is_a": ("refrigerator", "chest_freezer")}       # for what is eaten, drunk or taken, nothing else
 PERISHABLE = ("food", "pantry_item", "egg", "pet_food", "pet_treats", "fish_food", "medication", "pet_medication",
               "ice_pack", "ice_tray", "ice_bin")
-NO_SURFACE = ("sink", "bathtub", "shower", "toilet", "appliance_part", "burner", "bin", "floor")
+NO_SURFACE = ("sink", "bathtub", "shower", "toilet", "appliance", "appliance_part", "burner", "bin", "floor")
 
 
 # ----------------------------------------------------------------------------------------------------------------

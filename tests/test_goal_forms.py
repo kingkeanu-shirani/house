@@ -1051,6 +1051,15 @@ class PlacedTests(unittest.TestCase):
             got = {name for name, spot in spots.items() if self.where(place, **spot)}
             self.assertEqual(got, right, place)
 
+    def test_an_appliance_is_no_surface(self):
+        """TASK_SPEC: a surface is not an appliance, neither the stove top nor what stands on a counter itself."""
+        device = {"type": "table", "category": "appliance", "surface": True, "accepts_items": True}
+        stove, toaster = dict(device, location="lab", pos=[1, 1]), dict(device, location="counter_1", relation="on")
+        tray = {"type": "tray", "accepts_items": True, "location": "stove_1", "relation": "on"}
+        for spot, relation in (("stove_1", "on"), ("tray_9", "on"), ("toaster_1", "in")):
+            state = self.state({"location": spot, "relation": relation}, stove_1=stove, toaster_1=toaster, tray_9=tray)
+            self.assertFalse(check(state, {"placed": {"thing": "cup", "in": ["surface"]}}), spot)
+
     def test_a_refrigerator_is_for_food_and_drink(self):
         fridge = {"type": "refrigerator", "category": "appliance", "location": "lab", "pos": [1, 1], "container": True,
                   "accepts_items": True, "openable": True, "open": False, "portable": False}
