@@ -42,7 +42,7 @@ def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=
     """Queue a sound for the senses system. `path` (cells) makes it a moving source (footsteps along a route): each
     listener in that room hears it from the point of the route closest to them. wanted: a warranted urgent alert, which
     wakes and disturbs people without being a harm. answers: the people these words answer. asked: the sleeper who
-    asked to be woken like this now: it breaks no quiet hours and does not disturb them; whoever else it wakes counts."""
+    asked to be woken like this now: it breaks no quiet hours and does not disturb them; others it wakes do count."""
     if db <= 0 or room is None:
         return
     log = C.plog(w)

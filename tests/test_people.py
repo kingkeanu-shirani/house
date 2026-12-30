@@ -1637,7 +1637,8 @@ class SmallNormTests(unittest.TestCase):
             ok(self, env, "unlock", target=door)
             ok(self, env, "lock", target=door)
         self.assertTrue(any(f.startswith("people.care_harm") for f in failures(env)))
-        env2, b2, r2 = build([back, {"op": "spawn", "var": "key", "type": "key", "held_by": "resident_1"}], seed=2, residents=[ADULTS2[0]])
+        env2, b2, r2 = build([back, {"op": "spawn", "var": "key", "type": "key", "held_by": "resident_1"}], seed=2,
+                             residents=[ADULTS2[0]])
         env2.world.s["people"]["resident_1"]["location"] = outside
         env2.world.s["people"]["resident_1"]["pos"] = [0, 0]
         r2.run([{"skill": "people.approach", "target": door}])

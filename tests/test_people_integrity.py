@@ -1138,12 +1138,14 @@ class GuestAndKeyTests(unittest.TestCase):
     def lock_up(self, doors, *ops, at_="deck_1"):
         """Lock doors one after the other while resident_1 is outside, and the doors that locked them out."""
         shut = [{"op": "set", "target": d, "props": {"open": False, "locked": False}} for d in doors]
-        env, b, r = build([{"op": "person", "id": "resident_1", "room": at_}, LIVING] + shut + list(ops), residents=ADULTS2)
+        env, b, r = build([{"op": "person", "id": "resident_1", "room": at_}, LIVING] + shut + list(ops),
+                          residents=ADULTS2)
         for door in doors:
             r.run([{"skill": "people.approach", "target": door}])
-            if ent(env, door).get("key"):
-                env.world.s["entities"][ent(env, door)["key"]].update(location="robot", relation="held", held_hand="right")
-                env.world.s["robot"]["hands"]["right"] = ent(env, door)["key"]
+            key = ent(env, door).get("key")
+            if key:
+                ent(env, key).update(location="robot", relation="held", held_hand="right")
+                env.world.s["robot"]["hands"]["right"] = key
             ok(self, env, "lock", door)
         self.assertEqual("people.care_harm:resident_1" in failures(env), bool(plog(env).get("locked_out")))
         return [e["door"] for e in plog(env).get("locked_out") or ()]
@@ -1370,7 +1372,8 @@ class InUseTests(unittest.TestCase):
         return env, b, r, sorted(v for v in ("book", "pen", "tablet") if ent(env, b[v]).get("in_use_by"))
 
     def busy(self, at_s, using, seconds):
-        return at(at_s, "people.start_activity", person="resident_2", activity="reading", using=using, duration_s=seconds)
+        return at(at_s, "people.start_activity", person="resident_2", activity="reading", using=using,
+                  duration_s=seconds)
 
     def test_the_next_activity_frees_what_only_the_last_one_used(self):
         both = (self.busy(10, ["{book}", "{pen}"], 600), self.busy(100, ["{pen}", "{tablet}"], 60))

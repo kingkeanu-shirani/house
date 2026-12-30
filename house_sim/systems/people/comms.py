@@ -703,8 +703,8 @@ def _active_emergency(state, about):
 
 def _worth_waking(state, issue):
     """Whether what an alert, a call, a knock or the robot's words are about is worth waking somebody for: the household
-    issue is a high one or an emergency, an emergency is on, or a storm to shelter from is coming. One rule for every way
-    to wake them, for speaking to somebody busy or upset and for quiet hours."""
+    issue is a high one or an emergency, an emergency is on, or a storm to shelter from is coming. One rule for every
+    way to wake them, for speaking to somebody busy or upset and for quiet hours."""
     return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue) or \
         any(run_hooks("shelter_warning", state))
 
