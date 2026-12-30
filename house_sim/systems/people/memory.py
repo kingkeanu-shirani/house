@@ -152,7 +152,7 @@ def wandering_system(w, dt, tick):
             m["activity"] = "settled"
             C.log_event(w, "wander_resolved", person=pid)
             continue
-        if not M.can_walk(p):
+        if not M.free_to_go(state, p):
             continue            # who lies hurt on the floor goes nowhere until they are helped up
         elapsed = now - float(wander["since_s"])
         door = wander.get("door")

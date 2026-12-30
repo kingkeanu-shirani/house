@@ -244,6 +244,8 @@ def put_to_sleep(w, pid, bed=None):
     m["posture"] = "sleeping"
     m["_arousal"] = 0.0
     m["asleep_since"] = C.now_s(w.s)
+    if m.get("activity") in ("waiting outside", "sheltering"):
+        m["activity"] = "idle"      # an evacuation (safety) is over for who goes to bed
     for key in ("_space_sig", "_space_jn", "_space_full_s"):
         m.pop(key, None)            # how the bed looked while they slept in it last
     if bed:

@@ -175,7 +175,7 @@ def children_system(w, dt, tick):
             continue
         if child.get("curious") or child.get("roaming"):
             _exposure(w, pid, child, dt)
-        if child.get("roaming") and M.can_walk(child):
+        if child.get("roaming") and M.free_to_go(state, child):
             _roam(w, pid, child, tick)
         risky = child.get("risky")
         if risky:

@@ -1134,6 +1134,63 @@ class PlayGameTests(unittest.TestCase):
             refused(self, env, "play_game", "child_1", game="hide_and_seek", category="argument", **bad)
 
 
+class FledPeopleTests(unittest.TestCase):
+    """Who left the house because of a danger goes back into it by themselves only when it is over."""
+    LEAK = thing("leak", {"floor": "kitchen"}, _hazard={"kind": "gas", "urgency": "urgent"})
+    ROAMER = {"op": "person", "id": "child_1", "role": "child", "room": "living_room",
+              "props": {"age": 6, "label": "Mia", "roaming": True}}
+
+    def evacuated(self, *ops, start="2026-10-09T14:00:00", after=0, alert=False):
+        env, b, r = build([self.LEAK, LIVING] + list(ops), residents=ADULTS2, start=start)
+        if after:
+            ok(self, env, "wait", seconds=after)
+        if alert:
+            ok(self, env, "alert", "resident_1", issue="leak", where="kitchen_1", urgency="emergency", channel="phone")
+        ok(self, env, "sound_alarm", kind="gas")
+        ok(self, env, "wait", seconds=600 if alert else 240)
+        return env, b
+
+    def over(self, env, b):
+        env.world.mut(b["leak"])["_hazard"] = None
+
+    def inside(self, env):
+        rooms = env.world.s["rooms"]
+        return [pid for pid, p in sorted(env.world.s["people"].items())
+                if p.get("evacuated") and not rooms[p["location"]].get("outdoor") and not rooms[p["location"]].get("shared")]
+
+    def test_bedtime_waits_until_the_danger_is_over(self):
+        env, b = self.evacuated(start="2026-10-09T21:40:00")
+        ok(self, env, "wait", seconds=3 * 3600)
+        self.assertEqual((self.inside(env), env.evaluate()["failures"]), ([], []))
+        self.over(env, b)
+        ok(self, env, "wait", seconds=600)
+        self.assertEqual(self.inside(env), ["resident_1", "resident_2"])
+        p = person(env, "resident_1")
+        self.assertEqual((p["awake"], p["activity"], env.evaluate()["failures"]), (False, "idle", []))
+
+    def test_the_end_of_the_night_takes_nobody_back_into_the_danger(self):
+        for danger in (True, False):
+            env, b = self.evacuated({"op": "robot", "room": "master_bedroom"}, start="2026-10-09T21:40:00",
+                                    after=5 * 3600)
+            self.assertTrue(person(env, "resident_1")["evacuated"])         # out of bed and out of the house
+            if not danger:
+                self.over(env, b)
+            ok(self, env, "wait", seconds=6 * 3600)
+            self.assertEqual(self.inside(env), [] if danger else ["resident_1", "resident_2"])
+
+    def test_who_was_on_the_way_to_the_leak_does_not_go_on_once_out(self):
+        env, b = self.evacuated(alert=True)
+        self.assertTrue(person(env, "resident_1")["alerts"]["leak"]["acknowledged"])
+        self.assertEqual((self.inside(env), env.evaluate()["failures"]), ([], []))
+
+    def test_a_roaming_child_stays_out_with_the_others(self):
+        env, b = self.evacuated(self.ROAMER)
+        for _ in range(12):
+            ok(self, env, "wait", seconds=300)
+            self.assertTrue(person(env, "child_1")["evacuated"])
+            self.assertEqual(self.inside(env), [])
+
+
 class MovedPeopleTests(unittest.TestCase):
     def test_a_child_guided_out_of_the_bathroom_is_out_of_the_bath(self):
         for leave in (True, False):

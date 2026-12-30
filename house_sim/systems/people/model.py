@@ -9,7 +9,7 @@ import copy
 import random
 
 from ...kernel import geometry
-from ...kernel.plugins import hook, system
+from ...kernel.plugins import hook, run_hooks, system
 from ...kernel.predicates import root_room
 from ...tasks.skills import room_route
 from . import common as C
@@ -299,6 +299,20 @@ def can_walk(p):
         mobility != "bedbound" and (p.get("can_bear_weight") is not False or mobility == "wheelchair")
 
 
+def fled(state, p):
+    """They left the house, or took shelter in it, from a danger that is not over: nothing of their own takes them back
+    into it. (Safety's marks and hazards; somebody hurt or an intruder keeps nobody out.)"""
+    if not (p.get("evacuated") or p.get("sheltered") or p.get("_evac")):
+        return False
+    return any(set(kinds) - {"medical", "intruder"} for kinds in run_hooks("emergency_hazards", state)) or \
+        any(run_hooks("shelter_warning", state))
+
+
+def free_to_go(state, p):
+    """Someone who could walk to another room of their own accord now."""
+    return can_walk(p) and not fled(state, p)
+
+
 def go_out(w, pid):
     """pid leaves the house: they are nowhere in it, and nothing they were using is in use any more."""
     m = w.person_m(pid)
@@ -543,7 +557,7 @@ def behavior_system(w, dt, tick):
                     rec["ack_s"] = now
                     alerts[ack["issue"]] = rec
                     channel = rec.get("channel", "voice")
-                    comes = bool(ack.get("come")) and C.present(p) and can_walk(p)
+                    comes = bool(ack.get("come")) and C.present(p) and free_to_go(state, p)
                     C.person_says(w, pid, "On my way." if comes else "Got it, thanks.",
                                   channel="phone" if channel == "phone" else "voice",
                                   loud=channel == "intercom")
@@ -557,7 +571,7 @@ def behavior_system(w, dt, tick):
         if arrive and arrive["at_s"] <= now:
             m = w.person_m(pid)
             m.pop("_arrive", None)
-            if C.present(p) and can_walk(p):
+            if C.present(p) and free_to_go(state, p):
                 relocate(w, pid, arrive["room"])
                 C.log_event(w, "arrivals", person=pid, room=arrive["room"], purpose=arrive.get("purpose"))
         # activities ending
