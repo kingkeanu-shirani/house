@@ -1767,6 +1767,28 @@ class TestElevator(unittest.TestCase):
         self.assertGreaterEqual(counts(env, "social.elevator_held"), 1)
 
 
+    def test_the_doors_keep_their_time_however_the_wait_is_cut(self):
+        def after(cuts, pos=(2, 9)):
+            c = building()
+            c["robot"]["pos"] = list(pos)
+            env = HouseEnv(c, seed=1)
+            ok(self, step(env, "call_elevator"))
+            for seconds in cuts:
+                ok(self, step(env, "wait", seconds=seconds))
+            return env, env.world.s["rooms"]["car"]["elevator"]
+        # due at 18 s, open for 8 s: a robot beside the doorway finds them open at 23 s, shut at 33 s
+        for seconds, doors in ((20, "open"), (30, "closed")):
+            seen = [after(cuts)[1] for cuts in ([seconds], [seconds // 2] * 2, [1] * seconds)]
+            self.assertEqual([el["doors"] for el in seen], [doors] * 3)
+            self.assertEqual({el["doors_close_at_s"] for el in seen}, {26.0})
+        # in the doorway it holds them open, as long however the wait is cut
+        self.assertEqual([after(cuts, (3, 10))[1]["held_s"] for cuts in ([90], [45, 45], [1] * 90)], [67.0] * 3)
+        # a robot that waits for the chime gets in: the wait ends when the doors open, not at the end of its 30 s
+        env, _ = after([])
+        ok(self, step(env, "wait", seconds=120, interrupt_on=["elevator"]))
+        ok(self, step(env, "move", "car"))
+
+
 class TestDoorsPets(unittest.TestCase):
     def setUp(self):
         self.m = Mini()
