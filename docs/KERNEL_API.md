@@ -1839,7 +1839,8 @@ carefully also when the rail it inspected is loose.
   for a physical write without a recorded cause; finish's settle rule passes `unknown=False`); a cause record reaches
   the robot when its write of any of the record's fields stood while the citing write was made
   (`world.WriterLog.during(rid, field, t0, t)`, `WriterLog.entry(rid, field, before=None)`). `env.save(path)` stores
-  the idle counterfactual's digest and checkpoint count and the last score; `HouseEnv.load(path, idle=None)` checks a
+  the idle counterfactual's digest and checkpoint count, the last score and whether steps are traced, observed and
+  judged (`engine.STEP_FLAGS`); `HouseEnv.load(path, idle=None)` checks a
   re-attached counterfactual against that digest, and `env.idle` raises `IdleMissing` on a fork that owes one.
   `env.finish` rounds `settle_s`, `lookahead_s` and the end time to the clock's millisecond grid (`CLOCK_DIGITS = 3`).
 * Content (WP4-fix): claim kind `location` (`speech.KINDS`, `speech.FACTUAL`: "the box is in the hall", value the

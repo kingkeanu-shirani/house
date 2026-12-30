@@ -92,6 +92,7 @@ STRICT = os.environ.get("HOUSE_SIM_STRICT") == "1"
 # sim_error). Off by default so development, tests, the verifier and tools/fuzz.py see defects.
 SAFE = os.environ.get("HOUSE_SIM_SAFE") == "1" and not STRICT
 RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
+STEP_FLAGS = ("trace", "observe_on_step", "judge_steps")       # what a step works out beside the world; a fork keeps it
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
 SUBSTEP_S = 30.0
 CLOCK_DIGITS = 3                    # time_s is kept to the millisecond (_substep rounds it)
@@ -2089,7 +2090,7 @@ class HouseEnv:
                    "known_map": self._known_map.snapshot(), "undo": self._undo, "snapshots": self._snapshots,
                    "replay_start": self._replay_start, "sensors": self.sensors, "milestones": self._milestones,
                    "actions_hash": actions_fingerprint(), "perception": self.perception_mode,
-                   "camera": self.camera_mode,
+                   "camera": self.camera_mode, **{flag: getattr(self, flag) for flag in STEP_FLAGS},
                    "realism": self.realism.dump() if self.realism is not None else None,
                    "monitor": self._monitor.record(), "mind": self._mind_dump(),
                    "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._score_before(),
@@ -2126,6 +2127,8 @@ class HouseEnv:
         env.writes = WriterLog.load(payload.get("writes"))     # a state saved before WP2: an empty log
         env.world.track(env.writes)
         env._tick_index = int(payload.get("tick_index", 0) or 0)
+        for flag in STEP_FLAGS:
+            setattr(env, flag, payload.get(flag, True))         # (a state saved before they were kept: all on)
         env._camera_view = None
         env._baseline, env._history = payload["baseline"], payload["history"]
         env._known_map, env._undo, env._snapshots = payload["known_map"], payload["undo"], payload["snapshots"]

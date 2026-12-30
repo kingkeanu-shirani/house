@@ -276,7 +276,7 @@ def main(argv=None):
             for section, n in sorted(Counter(r["section"] for r in records if r.get("spec")).items()):
                 print("  {}: {} authored".format(section, n))
             return 0
-        from .kernel.engine import HouseEnv
+        from .kernel.engine import STEP_FLAGS, HouseEnv
         if args.describe:
             env = HouseEnv(seed=args.seed)
             print(json.dumps(env.describe_action(args.describe), indent=2)); return 0
@@ -288,6 +288,8 @@ def main(argv=None):
         oracle = None
         if args.load_state:
             env = HouseEnv.load(args.load_state)
+            for flag in STEP_FLAGS:
+                setattr(env, flag, True)        # a session shows what each step gives, whoever saved the state
         elif args.task or args.demo:
             from .tasks.runner import build
             record = find_record(args.task or args.demo)

@@ -342,6 +342,26 @@ class KernelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HouseEnv.load(state)
 
+    def test_a_loaded_env_works_out_after_a_step_what_the_saved_one_did(self):
+        """The verifier's envs trace, observe and judge nothing after a step; their forks did all three."""
+        with tempfile.TemporaryDirectory() as directory:
+            path, old = Path(directory) / "state.json", Path(directory) / "old.json"
+            for on in (False, True):
+                e = HouseEnv(fixture(), trace=on, observe_on_step=on)
+                e.judge_steps = on
+                near(e, "box")
+                e.save(path)
+                body = json.loads(path.read_text())
+                for flag in ("trace", "observe_on_step", "judge_steps"):
+                    self.assertIs(body["payload"].pop(flag), on)
+                body["sha256"] = digest(body["payload"], allow_nan=True)
+                old.write_text(json.dumps(body))
+                for env, does in ((e, on), (HouseEnv.load(path), on), (HouseEnv.load(old), True)):
+                    result = env.step("open", "box")
+                    self.assertEqual((result["observation"] is not None, "evaluation" in result,
+                                      "changes" in env._history[-1]), (does,) * 3)
+                    self.assertEqual(digest(env.world.s), digest(e.world.s))
+
     def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
         """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was
         accepted (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
