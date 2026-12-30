@@ -31,8 +31,8 @@ This module adds what the kernel does not record:
         thermostat or mini-split
         it raised to HOT_SET_C or whose cooling it stopped or raised past COOL_OFF_C (heat), or whose heating it stopped
         or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off or
-        without its supply (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or a running device of
-        that kind it put there. Help the other way
+        without its supply (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or
+        a running device of that kind it put there. Help the other way
         (heating switched on for a cold resident or turned down for a hot one, a window closed in the frost) takes
         nothing over;
     the central system's harms (frozen coil, stressed heat exchanger, high static pressure, no or wrapped filter, blocked
