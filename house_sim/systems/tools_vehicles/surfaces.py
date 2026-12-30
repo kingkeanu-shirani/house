@@ -351,17 +351,20 @@ def paint(ctx):
             elif h.get("state") in ("open", "nail", "recessed", "gouged"):
                 notes.append("the hole/low spot still shows through the paint")
             if crec.get("primer"):
-                h["primed"] = h.get("state") in ("sanded", "filled") or h.get("primed", False)
+                h["primed"] = h.get("state") in ("sanded", "filled", "painted") or h.get("primed", False)
                 h["primed_at"] = now
+                h["coats"] = 0                     # the primer hides every coat under it, right or wrong
             else:
                 if h.get("coats", 0) and now - float(h.get("painted_at", 0.0)) < float(crec.get("recoat_s", 7200.0)) * 0.5:
                     h["lifted"] = True
                     notes.append("recoated too soon: the first coat lifted")
                 h["coats"] = int(h.get("coats", 0)) + 1
                 h["painted_at"] = now
-                h["color_ok"] = color_ok if h.get("color_ok", True) else False
-                h["sheen_ok"] = sheen_ok if h.get("sheen_ok", True) else False
+                h["color_ok"] = color_ok
+                h["sheen_ok"] = sheen_ok
                 h["flashing"] = not h.get("primed")
+                if not (color_ok and sheen_ok):
+                    h["primed"] = False            # one thin coat does not hide a wrong one: prime it again first
                 h["state"] = "painted" if h.get("state") == "sanded" else h.get("state")
             h["visible"] = touch_up_visible(h)
         else:
@@ -386,10 +389,16 @@ def paint(ctx):
         if last is not None and now - float(last) < float(crec.get("recoat_s", 7200.0)) * 0.5:
             m["paint_lifted"] = True
             notes.append("rolled the second coat before the first dried: it lifted")
-        coats = int(m.get("paint_coats", 0)) + (0 if crec.get("primer") else 1)
+        # the coats on top that look alike: a primer coat, and the first right coat after a wrong one, start the count anew
+        match = color_ok and sheen_ok
+        if crec.get("primer"):
+            coats = 0
+            m.pop("paint_color_ok", None)
+        else:
+            coats = 1 + (int(m.get("paint_coats", 0)) if m.get("paint_color_ok", match) == match else 0)
+            m["paint_color_ok"] = match
         m["paint_coats"] = coats
         m["paint_coverage"] = C.rnd(1.0 - 0.25 ** coats, 4) if coats else 0.0
-        m["paint_color_ok"] = color_ok and sheen_ok and m.get("paint_color_ok", True)
         m["paint_last_coat_at"] = now
         m["paint_wet_until"] = now + 3600.0
         cm["amount_l"] = C.rnd(max(0.0, float(crec.get("amount_l", 0.95)) - need), 4)

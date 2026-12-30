@@ -1200,6 +1200,30 @@ class SurfaceTests(unittest.TestCase):
         ok(self, env.step("paint", "wall", paint="wrongpaint", spot="h1"))
         self.assertTrue(ent(env, "wall")["holes"][0]["visible"])
 
+    def test_a_wrong_touch_up_shows_until_it_is_primed_and_painted_again(self):
+        env = self.wall(holes=((6.0, "sanded"),)).env(pos=(3, 1), hold={"right": "brush"})
+        shows = []
+        for can in ("primer", "wrongpaint", "paint", "paint", "primer", "paint", "primer"):
+            ok(self, env.step("paint", "wall", paint=can, spot="h1"))
+            shows.append(ent(env, "wall")["holes"][0].get("visible"))
+            ok(self, env.step("wait", seconds=7200))
+        self.assertEqual(shows, [True, True, True, True, True, False, True])
+
+    def test_a_wall_is_judged_by_the_coats_on_top(self):
+        for cans, coats, right in ((("paint", "paint"), 2, True), (("primer", "paint", "paint"), 2, True),
+                                   (("wrongpaint", "paint", "paint"), 2, True), (("wrongpaint", "wrongpaint", "paint"), 1, True),
+                                   (("paint", "paint", "wrongpaint"), 1, False), (("paint", "paint", "primer"), 0, None)):
+            m = self.wall(holes=())
+            for can in ("paint", "primer", "wrongpaint"):
+                m.c["entities"][can]["amount_l"] = 3.7
+            env = m.env(pos=(3, 1), hold={"right": "brush"})
+            for can in cans:
+                ok(self, env.step("paint", "wall", paint=can, area="wall"))
+                ok(self, env.step("wait", seconds=7200))
+            wall = ent(env, "wall")
+            self.assertEqual((wall["paint_coats"], wall.get("paint_color_ok")), (coats, right), cans)
+            self.assertEqual(wall["paint_coverage"], round(1 - 0.25 ** coats, 4), cans)
+
     def test_large_hole_shrinks_and_needs_second_pass(self):
         env = self.wall(holes=((16.0, "open"),)).env(pos=(3, 1), hold={"right": "knife"})
         ok(self, env.step("patch", "wall", spot="h1", material="spackle"))
