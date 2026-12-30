@@ -173,16 +173,16 @@ class TestRewardMatchesHarnessAndVerifier(unittest.TestCase):
 
 
 class TestProtocol(unittest.TestCase):
-    def test_the_next_reset_frees_the_last_house_without_the_collector(self):
-        env = HouseTaskEnv(sample_ids()[0])
-        env.reset(seed=0)
-        env.step({"action": "look"})
-        env.step({"action": "done"})
-        world = weakref.ref(env._env.world)
+    def test_houses_are_freed_as_episodes_go_by_without_the_collector(self):
+        env, worlds = HouseTaskEnv(sample_ids()[0]), []
         gc.disable()
         try:
-            env.reset(seed=0)
-            self.assertIsNone(world())
+            for _ in range(3):
+                env.reset(seed=0)
+                worlds.append(weakref.ref(env._env.world))
+                env.step({"action": "wait", "params": {"seconds": 900}})        # the systems' memos move to this house
+                env.step({"action": "done"})
+            self.assertIsNone(worlds[0]())
         finally:
             gc.enable()
 

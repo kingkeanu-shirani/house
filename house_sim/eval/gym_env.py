@@ -153,8 +153,8 @@ class HouseTaskEnv(object):
 
     def close(self):
         if self._env is not None:
-            # an env, its world and its perception point at each other: cut loose, their house is freed now and not when
-            # the collector comes round
+            # an env, its perception and its mind point at each other: cut loose, the house goes as soon as the systems
+            # have moved to the next one, and not when the collector comes round
             vars(self._env).clear()
         self._env, self._over = None, True
 
