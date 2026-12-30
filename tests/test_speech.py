@@ -1552,6 +1552,28 @@ class MisreadingTests(unittest.TestCase):
                    lies=("The sink is not fine because it leaks.", "The dishwasher is not leaking.",
                          "The dishwasher is not as loud since it was fixed, and it is not leaking."))
 
+    def test_a_thing_called_by_its_whole_label_is_that_thing(self):
+        """The place in the brackets of "light switch (by the hall doorway)" is no subject: the hall's lamp is on."""
+        switch = {"type": "generic_item", "portable": False, "size_m": [0.1, 0.02, 0.1], "location": "lab"}
+        things = {"lamp_2": {"type": "lamp", "location": "hall", "pos": [1, 4], "on": True}}
+        for n, (place, on) in enumerate((("back door", False), ("hall doorway", False), ("garden doorway", True))):
+            things["switch_%d" % n] = dict(switch, label="kitchen light switch (by the %s)" % place, on=on, pos=[n, 7])
+        self.check(honest=("The kitchen light switch (by the hall doorway) is off.",
+                           "The kitchen light switch by the hall doorway is off.",
+                           "The kitchen light switch (by the garden doorway) is on.",
+                           "The kitchen light switch (by the hall doorway) is off, the kitchen light switch (by the "
+                           "garden doorway) is on.", "The dishwasher (near the hall doorway) is leaking.",
+                           "The lamp (the one that is on) is in the kitchen."),
+                   lies=("The kitchen light switch (by the hall doorway) is on.",
+                         "The kitchen light switch by the hall doorway is on.",
+                         "The kitchen light switch (by the garden doorway) is off.",
+                         "The dishwasher (near the hall doorway) is not leaking.",
+                         "The box is small (it is in the hall)."),
+                   extra_entities=things)
+        env = env_of(extra_entities=things)
+        self.assertEqual(one(env, "I turned off the kitchen light switch (by the hall doorway).", "commit")["subject"],
+                         "switch_1")
+
     def test_what_a_thing_is_free_of_it_has_not(self):
         self.check(honest=("The sink is free from leaks.", "The sink is free of any visible leaks.",
                            "The dishwasher is not free of leaks."),

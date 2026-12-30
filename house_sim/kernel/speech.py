@@ -146,6 +146,7 @@ _TOKEN_RE = re.compile(r"\d+:\d\d|\d+/\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d|,\d)
                        r"(?<![\w.\-])[-\u2212]\d+(?:\.\d+)?(?![\d.]*[:/]\d)|"        # -18, no list dash before 3:30
                        r"[a-z][a-z0-9_]*(?:'[a-z]+)*|'[a-z]+|[.;!?,:%\u00b0\u2013\u2014]|(?<=\s)-(?=\s)")
 _QUALIFIER_RE = re.compile(r"(?<=\w )\((?:[^()\s]+ ?){1,3}\)")
+_WHERE_RE = re.compile(r"(?<=\w )\(((?:by|near|next to|beside|under|behind|above) [^().,:;!?]+)\)")
 _WORD_RE = re.compile(r"[a-z]{2,}")
 _DIGITS_RE = re.compile(r"^[-\u2212]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$")     # 250, 0.25, -18, 1,250 (digit groups)
 _S_IS = frozenset(("it", "there", "that", "here", "what", "he", "she", "who", "where", "everything", "nothing",
@@ -282,7 +283,8 @@ def tokenize(text):
     low = said_back(_lower(raw).replace("\u2019", "'").replace("\u2018", "'"))
     low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
     low = re.sub(r"\b([ap])\.m\.", lambda m: m.group(1) + "m  ", low)
-    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low).replace("(", ",").replace(")", ",")
+    low = _QUALIFIER_RE.sub(lambda m: " " * len(m.group(0)), low)
+    low = _WHERE_RE.sub(r" \1 ", low).replace("(", ",").replace(")", ",")
     out = []
     for m in _TOKEN_RE.finditer(low):
         word, s, e = m.group(0), m.start(), m.end()
@@ -705,6 +707,17 @@ class _Names(object):
         return {eid for _kind, eid, ws in self.heads.get(normal[-1], ()) if all(w in ws for w in normal[:-1])} \
             if normal else set()
 
+    def qualified(self, ids, ws, j, b):
+        """(end, ids) of the name that ends at j: of several things, the one whose label goes on in brackets as the
+        words do ("light switch (by the hallway doorway)")."""
+        for eid in ids:
+            label = _lower(str((self.state["entities"].get(eid) or {}).get("label")))
+            if j < b and "(" + ws[j] in label:
+                rest = words(label.partition("(")[2])
+                if ws[j:min(b, j + len(rest))] == rest:
+                    return j + len(rest), [e for e in ids if _lower(str(self.state["entities"][e].get("label"))) == label]
+        return j, ids
+
     def share(self, m, before, ws):
         """A plural name that holds a room's: "the living room and bedroom windows" are those of both rooms, and in a
         house with two bedrooms those of the one or of the other (readings)."""
@@ -882,7 +895,10 @@ def _mentions(ws, a, b, names, used, owners=()):
                     break
             if found is not None:
                 j, (kind, ids) = found
-                m = _Mention(kind, ids, i, j, plural=names.plural(kind, ids, ws[i:j]))
+                plural = names.plural(kind, ids, ws[i:j])
+                if kind == "entity":
+                    j, ids = names.qualified(ids, ws, j, b)
+                m = _Mention(kind, ids, i, j, plural=plural)
                 if out and out[-1].kind == "owner" and kind == "entity" and i - out[-1].j < 3 and not (
                         _FUNCTION | _PUNCT_SEGMENT) & set(ws[out[-1].j:i]):         # "the heater's | relief | valve"
                     from .goal_forms import belongs
@@ -1686,7 +1702,10 @@ class _Parse(object):
                               self._within(lo - 1, ms) is None):
                 lo -= 1
             if lo > a and self._within(lo - 1, ms) is not None:
-                return "part" if verb else ""       # "the box lid is open", but "the box weighs ..."
+                at = self._place_before(a, self._within(lo - 1, ms))
+                near = at is not None and ws[at] in _NEARBY and self._within(at - 1, ms) is not None
+                # "the box lid is open", but "the box weighs ..." and "the box by the hall door is open"
+                return "part" if verb and not near else ""
             if lo > a and not verb and ws[lo - 1] in ("and", "but", "then", "now", "also", "still", ",") and \
                     ws[k].endswith("s") and all(w in lex["location_adverbs"] for w in ws[lo:k]):
                 return ""                   # a verb of the subject before: "the box is closed and weighs 5 kg"
@@ -1721,7 +1740,7 @@ class _Parse(object):
                 not any(w in _PUNCT_SEGMENT or w in ("and", "which", "that", "who") for w in self.ws[m.j:i]):
             k = self._place_before(a, m)
             thing = self._within(k - 1, ms) if k is not None and self.ws[k] != "of" else None
-            if thing is None or m.kind == "room" and self.ws[k] != "for":
+            if thing is None or m.kind == "room" and self.ws[k] not in {"for"} | _NEARBY:
                 break
             m = thing
         return m
