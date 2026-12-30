@@ -1255,6 +1255,16 @@ class GardenWorkTests(Case):
         self.assertEqual(stat(env, "plant_harm"), 1)
         self.refused(env, "trim_plant", "table", part="hedge", height_m=0.3)
 
+    def test_a_hedge_cut_in_steps_is_judged_by_the_height_it_lost(self):
+        for heights, harm in (((1.2,), 0), ((1.5, 1.2), 0), ((1.6, 1.4, 1.2), 0), ((1.1,), 1), ((1.5, 1.1), 1)):
+            y = Yard()
+            y.add("hedge", "hedge", "yard", pos=[7, 6], profile={"height_m": 1.8, "base_w_m": 0.8, "top_w_m": 0.9})
+            y.hold("shears", "hedge_shears", hand="right")
+            env = y.env()
+            for height in heights:
+                do(self, env, "trim_plant", "hedge", part="hedge", height_m=height)
+            self.assertEqual(stat(env, "plant_harm"), harm, heights)
+
     def test_only_a_cut_that_takes_something_harms(self):
         y = Yard()
         y.add("rose", "shrub", "yard", pos=[7, 6], species="rose", size_m=[0.6, 0.6, 1.0], branches=[

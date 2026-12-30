@@ -985,7 +985,8 @@ def trim_hedge(ctx, target, rec, collect):
         pr["top_w_m"] = round(min(float(pr.get("top_w_m", 0.9)), base * 0.8), 3)
     else:
         pr["top_w_m"] = round(max(float(pr.get("top_w_m", 0.9)), base * 1.05), 3)
-    m["_removed_frac"] = round(float(rec.get("_removed_frac", 0.0)) + frac, 3)      # in one go or in several
+    # the share of the height it once had, in one go or in several
+    m["_removed_frac"] = round(1.0 - (1.0 - float(rec.get("_removed_frac", 0.0))) * (1.0 - frac), 3)
     if frac > 0 and m["_removed_frac"] > 0.34:
         P.harm(w, target, 0.2, "hedge cut back more than a third")
     target_h = float((rec.get("_target") or {}).get("height_m", height))
