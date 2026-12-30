@@ -249,7 +249,9 @@ own rating applies; only weight the robot adds can make it give way.
   masses m1 < m2 within the robot's capacity, if `pick_up` holds m2 it holds m1 (independent review H11 defect 1: a
   50 N normal grip dropped 7.65-8.0 kg items the plan handed to one hand, while 8.01 kg was held with two). The
   cross-layer test is `tests/test_physics_forces.py` `LiftMonotonicityTests`.
-* `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume:
+* `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume,
+  where a thing counts its `volume_l` but no more than its `size_m` box, `contain.volume_l`; loose food, refuse and
+  crumpled filling have no box of their own:
   "It does not fit inside", "It does not fit through the opening", "Not enough room inside"), refuses a collapsed shelf
   ("That shelf is broken") and a support that gave way or broke to pieces ("It is broken and cannot hold anything"),
   and sets the item down (the set-down law, while it is active: deferred until manipulation and food adopt it).
