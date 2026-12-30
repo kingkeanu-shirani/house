@@ -618,6 +618,11 @@ process, and only for an episode that would otherwise pass. The kernel side:
   look-ahead (`later:<label>`); not a step, recorded in the history and replayed. Arguments default to the task's
   hardening block. `HouseEnv.fast_forward(seconds, tick=300)` is a plain wait on coarse substeps where nothing needs
   fine time.
+* A run that is not schema 4 and shows a harm at its end is compared with the same house and an idle robot
+  (`HouseEnv._idle_harms`), which waits as long as the run lasted. The harness keeps that answer (`run.idle_harms`,
+  `run._kept`: in the process and, for a public seed, in the run cache) under all it is worked out from: the house, the
+  task with the episode's nonce, the seed, the modes, the end time, the code and the environment. So a second episode
+  in the same house that idles to the end of its budget waits only for itself.
 * `env.idle` (None): the idle counterfactual (`counterfactual.Projections`) the ledger judges harm against; the
   harness sets it from a cached idle rollout of the same seed (`verify.idle_rollout`, below, or
   `counterfactual.rollout(env, horizon_s, counterfactual.interval_for(budget))`); without one every change counts as

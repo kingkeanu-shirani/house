@@ -277,7 +277,11 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   after, new_keys)`, `components(cells)`, `articulation_cells(cells)` (4-connected, matching find_path's no-corner-cut
   moves), `placement_hazards(state, rid)` = hazard_cells + `@hook("derived_hazards")` fn(state, rid) -> iterable of
   (cell, kind, source) for hazards a system only derives at run time (dock keep-clear zones, cord runs): register one
-  so generation/setup placement can see them.
+  so generation/setup placement can see them. For many questions about one room: `RoomAccess(room, targets)` answers
+  `report(walk)` like `access_report`, with sets of cells as the bits of one int (`CellBits`).
+* `path_walls(state, rid)` and `shortest_path(room, walls, start, goals)`: `find_path` in its two halves, for many paths
+  in one unchanged room. `listed(state)`: the state for a function that moves nothing; `room_entities` lists each room's
+  things once for it. Never keep it.
 * `free_floor_cell(..., strict=None, keep_access=False)`: never returns a cell in door clearance when strict
   (default strict for records >= 0.15 m tall or path-blocking); keep_access (generation/setup) refuses cells that cut
   a hazard-free route or the only access to something, and requires the new thing itself to be reachable without

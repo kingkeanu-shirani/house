@@ -408,7 +408,14 @@ and the `*_m()` calls add to it when they hand a record out, not when the caller
 between the hand-out and the write, later lookups miss the write until the next World write call. A write past the
 World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. The rule is
 checked: either call raises `RuntimeError` when it returns if it made a World write call. Strict mode
-(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
+(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls no signature is memoized.
+
+**One look.** Those two calls, `Perception.observe()` and `Perception.perceived_ids()` are looks (`Perception.looking()`):
+the light of a room (`light`, `lit`) and what is in or on a thing (`held_by`) are worked out once per look, for the World's
+own state and only while `World.mutation_count` stands still, and forgotten when the look ends. Strict mode checks every
+hit. The tables per object type and look-alike group (tiers, groups, shared words) belong to the registry
+(`TypeRegistry.realism_tables()`): every environment uses the same ones until a file is loaded or a type, a perception
+block, a group or a tier list is replaced.
 
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
 it could be (`Realism.unfamiliar_names()`), so a domain's generic wording ("Hold the padlock") reads the same for every

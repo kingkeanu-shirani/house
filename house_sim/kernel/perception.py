@@ -56,6 +56,7 @@ import copy
 
 from . import body, clock, geometry, proprio
 from .plugins import HOOKS, OBSERVERS, run_hooks
+from .world import STRICT_INDEX
 
 # Domains may hide entities with @hook("visible_veto") fn(state, eid, entity) -> True to hide.
 VETO = HOOKS["visible_veto"]
@@ -289,7 +290,8 @@ class Perception:
     @contextlib.contextmanager
     def looking(self):
         """Nothing writes the world while the robot looks at it, so what one part of a look works out holds for the next.
-        A look within a look goes on with the outer one's; nothing is kept when it ends."""
+        A look within a look goes on with the outer one's; nothing is kept when it ends. Strict mode works out every
+        answer again."""
         outer, world = self._look, self.env.world
         if outer is None:
             self._look = _Look(world.s, getattr(world, "mutation_count", None))
@@ -311,6 +313,8 @@ class Perception:
             return light_level(state, rid)
         if rid not in look.light:
             look.light[rid] = light_level(state, rid)
+        elif STRICT_INDEX and look.light[rid] != light_level(state, rid):
+            raise RuntimeError("A look's light of {} is stale: something changed without a World write".format(rid))
         return look.light[rid]
 
     def lit(self, state, rid):
@@ -330,7 +334,10 @@ class Perception:
             look.holds = {}
             for child, record in state["entities"].items():
                 look.holds.setdefault(record.get("location"), []).append(child)
-        return sorted(look.holds.get(eid, ()))
+        found = sorted(look.holds.get(eid, ()))
+        if STRICT_INDEX and found != self.env.world.children(eid):
+            raise RuntimeError("A look's things in {} are stale: something moved without a World write".format(eid))
+        return found
 
     def _sense(self, state):
         """(powered, imaging, lens clarity): the robot's sensors now (body.is_on, body.imaging, body.clarity;
