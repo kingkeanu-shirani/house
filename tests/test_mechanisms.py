@@ -1930,14 +1930,16 @@ class AuditMechanicsTests(unittest.TestCase):
     def test_detach_takes_an_open_padlock_off_its_hasp_and_leaves_a_shut_one(self):
         def shed(**pad):
             h = House()
-            h.mech("shed_door", {"kind": "hinged_door", "hasp": {"closed": True, "padlock": "lock_1", "through_staple": True}}, locked=True)
+            hasp = {"closed": True, "padlock": "lock_1", "through_staple": True}
+            h.mech("shed_door", {"kind": "hinged_door", "hasp": hasp}, locked=True)
             h.add("lock_1", "padlock", "back", pos=[15, 0], relation="attached", hanging_on="shed_door", mounted=True,
                   key="shed_key", **pad)
             h.add("shed_key", "key", "back", pos=[14, 1])
             return h
 
         def state(e):
-            return (ent(e, "lock_1")["location"], ent(e, "shed_door")["locked"], ent(e, "shed_door")["mech"]["hasp"]["padlock"])
+            door = ent(e, "shed_door")
+            return (ent(e, "lock_1")["location"], door["locked"], door["mech"]["hasp"]["padlock"])
         e = shed().env(room="back", pos=(14, 1), hold={"right": "shed_key"})
         no(self, e.step("detach", "lock_1"), "unlatch it first")
         self.assertEqual(state(e), ("back", True, "lock_1"))

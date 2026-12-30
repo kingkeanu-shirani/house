@@ -297,7 +297,8 @@ def _walked_off(w, job):
     """Whether the robot has carried what it holds in place for somebody away from there: further than its arm makes up
     for (one cell) from where it last held it steady."""
     rid, cell = job.get("held_from") or (None, None)
-    return rid is not None and (w.robot["room"] != rid or geometry.chebyshev(w.robot["pos"], cell) > geometry.REACH_CELLS)
+    return rid is not None and (w.robot["room"] != rid or
+                                geometry.chebyshev(w.robot["pos"], cell) > geometry.REACH_CELLS)
 
 
 def _pose_error(job):

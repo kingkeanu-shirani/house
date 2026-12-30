@@ -354,17 +354,19 @@ class OtherCommandTests(unittest.TestCase):
                 self.assertEqual((ent(env, "door")["mech"].get("propped_by") == "wedge"), held, (verb, cell))
 
     def test_a_paper_arranged_on_a_box_is_put_back_like_one_placed_there(self):
-        for verb, args in (("place", {"destination": "box", "relation": "on"}), ("arrange", {"relative_to": "box", "side": "on"}),
+        for verb, args in (("place", {"destination": "box", "relation": "on"}),
+                           ("arrange", {"relative_to": "box", "side": "on"}),
                            ("arrange", {"destination": "living"})):
             m = Mini()
             m.add("box", "generic_item", "living", pos=[3, 3], label="shoe box", container=True, accepts_items=True,
                   size_m=[0.3, 0.3, 0.2], openable=True, open=False, stackable=True)
-            m.add("letter", "generic_item", "living", label="letter", material="paper", size_m=[0.2, 0.2, 0.001], mass_kg=0.01,
-                  _fan_blown=True, scattered=True)
+            m.add("letter", "generic_item", "living", label="letter", material="paper", size_m=[0.2, 0.2, 0.001],
+                  mass_kg=0.01, _fan_blown=True, scattered=True)
             env = m.env(room="living", pos=(3, 2), hold={"right": "letter"})
             ok(self, env.step(verb, "letter", **args))
             on_box = ent(env, "letter")["location"] == "box"
-            self.assertEqual((ent(env, "letter")["relation"], bool(ent(env, "letter").get("scattered"))), ("on", not on_box))
+            self.assertEqual((ent(env, "letter")["relation"], bool(ent(env, "letter").get("scattered"))),
+                             ("on", not on_box))
 
     def test_fastening_a_screw_says_what_turns_it(self):
         m = Mini()

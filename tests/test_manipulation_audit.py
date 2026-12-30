@@ -309,7 +309,8 @@ class CoverAndWrapTests(unittest.TestCase):
 class WindTests(unittest.TestCase):
     def test_wind_takes_only_what_lies_free(self):
         light = {"wind_lift_mps": 3.0, "mass_kg": 0.05, "size_m": [0.2, 0.2, 0.02]}
-        box = {"container": True, "accepts_items": True, "openable": True, "size_m": [0.5, 0.4, 0.4], "capacity_l": 40.0}
+        box = {"container": True, "accepts_items": True, "openable": True, "size_m": [0.5, 0.4, 0.4],
+               "capacity_l": 40.0}
         for eid, place, relation, blown in (
                 ("in a shut box", "shut", "in", False), ("on a shut box", "shut", "on", True),
                 ("in an open box", "open", "in", True), ("held by a person", "ann", "held", False),
@@ -331,11 +332,11 @@ class WindTests(unittest.TestCase):
     def test_a_cover_is_as_open_to_the_wind_as_what_it_lies_on(self):
         for shut in (True, False):
             m = Mini()
-            m.add("cooler", "generic_item", "yard", label="cooler", pos=[3, 3], container=True, accepts_items=True, openable=True,
-                  open=True, size_m=[0.8, 0.6, 0.6], capacity_l=200.0)
+            m.add("cooler", "generic_item", "yard", label="cooler", pos=[3, 3], container=True, accepts_items=True,
+                  openable=True, open=True, size_m=[0.8, 0.6, 0.6], capacity_l=200.0)
             m.add("bowl", "generic_item", "cooler", relation="in", label="bowl", size_m=[0.2, 0.2, 0.1])
-            m.add("cloth", "portable_object", "yard", label="cloth", category="cover", material="cotton", cover_area_m2=1.0,
-                  size_m=[0.2, 0.2, 0.01], mass_kg=0.1, wind_lift_mps=3.0)
+            m.add("cloth", "portable_object", "yard", label="cloth", category="cover", material="cotton",
+                  cover_area_m2=1.0, size_m=[0.2, 0.2, 0.01], mass_kg=0.1, wind_lift_mps=3.0)
             e = m.env(room="yard", pos=(2, 3), hold={"right": "cloth"})
             ok(self, e.step("cover", "bowl", tool="cloth"))
             if shut:
@@ -620,7 +621,8 @@ class OnePlaceTests(unittest.TestCase):
         from house_sim.kernel.phys import lawbook
         with lawbook.forced(wind=True):
             m = Mini()
-            m.add("carton", "generic_item", "yard", label="carton", material="cardboard", size_m=[0.4, 0.4, 0.4], mass_kg=0.3)
+            m.add("carton", "generic_item", "yard", label="carton", material="cardboard", size_m=[0.4, 0.4, 0.4],
+                  mass_kg=0.3)
             e = m.env(room="yard", pos=(8, 4), hold={"right": "carton"})
             ok(self, e.step("place", "carton", cell=[8, 3]))
             e.world.s["weather"]["wind_mps"] = 14.0
@@ -1352,7 +1354,8 @@ class CoCarryTests(unittest.TestCase):
             return e, e.world.s["manipulation"]["jobs"]["hold"]
         for away in ((), (("walk_to", {"cell": [2, 4]}),)):         # an arm makes up for one step
             e, job = hold(*away)
-            self.assertEqual((job["state"], job.get("quality_ok"), ent(e, "board")["location"]), ("done", True, "living"))
+            self.assertEqual((job["state"], job.get("quality_ok"), ent(e, "board")["location"]),
+                             ("done", True, "living"))
         for away in ((("walk_to", {"cell": [8, 11]}),),
                      (("walk_to", {"cell": [8, 3]}), ("move", {"target": "kitchen"}))):
             e, job = hold(*away)
