@@ -1292,6 +1292,33 @@ class TheClothNotTheBottle(unittest.TestCase):
             self.assertFalse(lab.ent("apc").get("wetness"))
 
 
+class MopsOnRugs(unittest.TestCase):
+    RUG = ("generic_item", "kitchen", {"label": "rug", "category": "rug", "material": "wool", "pos": [5, 3],
+                                       "size_m": [1.0, 1.0, 0.01], "soil": {"dust": 0.5}})
+
+    def lab(self, mop, **extra):
+        lab = Lab(extra=dict(extra, rug=self.RUG, m=(mop[0], "kitchen", dict({"pos": [1, 1]}, **mop[1]))))
+        lab.hold("m")
+        lab.go("rug")
+        return lab
+
+    def test_a_dry_dust_mop_takes_dust_off_and_no_water_goes_in(self):
+        lab = self.lab(("dust_mop", {}))
+        lab.do("mop", target="rug", wetness="dry")
+        self.assertFalse(lab.ent("rug").get("wetness"))
+        self.assertEqual((lab.damage("rug"), lab.stat("damage")), ({}, 0))
+        self.assertGreater(lab.ent("m")["cl_load"]["dust"], 0)
+        self.assertTrue(0.4 < lab.soil("rug", "dust") < 0.5)            # no vacuum cleaner: the pile keeps most
+
+    def test_a_wet_mop_still_soaks_it_whatever_wetness_is_named(self):
+        for mop, args in ((("string_mop", {"wetness": 0.6}), {}), (("string_mop", {"wetness": 0.6}), {"wetness": "dry"}),
+                          (("dust_mop", {"wetness": 0.6}), {})):
+            lab = self.lab(mop)
+            lab.do("mop", target="rug", **args)
+            self.assertEqual((lab.ent("rug")["wetness"] > 0.5, lab.stat("damage")), (True, 1), (mop, args))
+        refused(self, self.lab(("string_mop", {})), "mop", "the mop is dry", target="rug")
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}

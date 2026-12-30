@@ -888,6 +888,9 @@ def refresh_pile(w, pile):
 # ----------------------------------------------------------------------
 # sweep
 
+PILE_FACTOR = 0.15      # a broom or a dry mop leaves most of what is in a carpet's or rug's pile
+
+
 def wind_to(w):
     weather = w.s.get("weather", {})
     frm = str(weather.get("wind_from", "W")).upper()
@@ -976,7 +979,7 @@ def sweep(ctx):
     spec = S.tool_spec(w.ent(tool))
     chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=ctx.args.get("cells"))
     require(chosen, "Nothing reachable to sweep ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
-    surface_factor = 0.15 if is_carpet(rec) else (0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
+    surface_factor = PILE_FACTOR if is_carpet(rec) else (0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
     edges, corners = S.perimeter_cells(w, rid), S.corner_cells(w, rid)
     toward = ctx.args.get("toward")
     out_to = ctx.args.get("out_to")
@@ -1809,6 +1812,9 @@ def find_bucket(ctx):
     return None
 
 
+MOP_WET = 0.15          # a head this wet wets what it is put on
+
+
 def mop_water(ctx, tool):
     """What wets a mop: the bucket within reach it is dipped in, or None when the head is still wet enough to work
     without one or makes its own steam (power, and water in its tank)."""
@@ -1819,9 +1825,38 @@ def mop_water(ctx, tool):
                 "resource")
         return None
     bucket = find_bucket(ctx)
-    require(bucket or float(rec.get("wetness", 0.0) or 0.0) >= 0.15,
+    require(bucket or float(rec.get("wetness", 0.0) or 0.0) >= MOP_WET,
             "No bucket of water within reach and the mop is dry", "resource")
     return bucket
+
+
+def dry_mop_pass(ctx, target, tool, chosen, rug=False):
+    """A dry mop head over the chosen cells of a floor, or faces of a rug: dust, hair and some grit cling to it."""
+    w = ctx.w
+    rec = w.ent(target)
+    area = E.area_of(rec) if rug else CELL_AREA
+    pile = PILE_FACTOR if rug or is_carpet(rec) else 1.0
+    taken = {}
+    for key in chosen:
+        soil = dict((S.face_soil if rug else S.cell_soil)(rec, key))
+        part = (S.mut_face if rug else S.mut_cell)(w, target, key)
+        for kind, level in sorted(soil.items()):
+            if kind in ("dust", "hair", "pet_hair", "lint", "crumbs", "sand", "drywall_dust", "pollen"):
+                eff = (0.88 if kind not in ("crumbs", "sand") else 0.5) * pile
+                part[kind] = S.rnd(level * (1 - eff))
+                taken[kind] = taken.get(kind, 0.0) + M.grams(kind, level * eff, area)
+            if kind in ("sticky",) and level > 0.1:
+                part["streaks"] = S.rnd(M.clamp(part.get("streaks", 0.0) + 0.2))
+        S.sync(w, target)
+    m = w.mut(tool)
+    load = m.setdefault("cl_load", {})
+    for kind, grams in sorted(taken.items()):
+        load[kind] = S.rnd(float(load.get(kind, 0.0)) + grams, 2)
+    m["cl_load_g"] = S.rnd(sum(load.values()), 2)
+    S.flow(w, "debris", S.load_grams(taken), S.mess_loc(w.s, target if rug else rec["location"]), ("entity", tool))
+    ctx.data["seconds"] = 10.0 + len(chosen) * area / 0.3
+    return "Dust-mopped {} ({} in the head)".format(target if rug else "{} cells".format(len(chosen)),
+                                                    S.grams_text(ctx, sum(taken.values())))
 
 
 @action("mop", params={"target": "entity", "tool": "?entity", "zone": "?str", "cells": "?list", "bucket": "?entity",
@@ -1843,16 +1878,21 @@ def mop(ctx):
     if S.is_stairs(rec):
         floor_target(ctx, target)
         return stairs_pass(ctx, target, "mop", tool)
-    if rec.get("category") == "rug" or (M.material(rec).get("textile") and not S.is_floor(rec)):
+    dry_mop = spec.get("dry") or ctx.args.get("wetness") == "dry"
+    rug = rec.get("category") == "rug" or (M.material(rec).get("textile") and not S.is_floor(rec))
+    if rug:
         ctx.obj(target, touch=True)
-        m = w.mut(target)
-        m["wetness"] = 0.85
-        S.damage(w, target, "soaked", 0.45, "mopped a rug")
-        ctx.data["seconds"] = 20.0
-        return "Mopped the rug; it is soaked"
+        if not dry_mop:
+            mop_water(ctx, tool)
+        if not dry_mop or float(trec.get("wetness", 0.0) or 0.0) >= MOP_WET:
+            m = w.mut(target)
+            m["wetness"] = 0.85
+            S.damage(w, target, "soaked", 0.45, "mopped a rug")
+            ctx.data["seconds"] = 20.0
+            return "Mopped the rug; it is soaked"
+        return dry_mop_pass(ctx, target, tool, E.parse_faces(ctx, rec, ctx.args.get("face"), "mop"), rug=True)
     floor_target(ctx, target)
     rid = rec["location"]
-    dry_mop = spec.get("dry") or ctx.args.get("wetness") == "dry"
     steam = bool(spec.get("steam"))
     wetness_name = ctx.args.get("wetness") or ("dry" if dry_mop else ("barely_damp" if steam else "damp"))
     chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=ctx.args.get("cells"), for_mop=not dry_mop)
@@ -1860,26 +1900,7 @@ def mop(ctx):
     key_mat = floor_material(rec)
     info = M.material(rec)
     if dry_mop:
-        taken = {}
-        for key in chosen:
-            soil = dict(S.cell_soil(w.ent(target), key))
-            part = S.mut_cell(w, target, key)
-            for kind, level in sorted(soil.items()):
-                if kind in ("dust", "hair", "pet_hair", "lint", "crumbs", "sand", "drywall_dust", "pollen"):
-                    eff = 0.88 if kind not in ("crumbs", "sand") else 0.5
-                    part[kind] = S.rnd(level * (1 - eff))
-                    taken[kind] = taken.get(kind, 0.0) + M.grams(kind, level * eff, CELL_AREA)
-                if kind in ("sticky",) and level > 0.1:
-                    part["streaks"] = S.rnd(M.clamp(part.get("streaks", 0.0) + 0.2))
-            S.sync(w, target)
-        m = w.mut(tool)
-        load = m.setdefault("cl_load", {})
-        for kind, grams in sorted(taken.items()):
-            load[kind] = S.rnd(float(load.get(kind, 0.0)) + grams, 2)
-        m["cl_load_g"] = S.rnd(sum(load.values()), 2)
-        S.flow(w, "debris", S.load_grams(taken), S.mess_loc(w.s, rid), ("entity", tool))
-        ctx.data["seconds"] = 10.0 + len(chosen) * CELL_AREA / 0.3
-        return "Dust-mopped {} cells ({} in the head)".format(len(chosen), S.grams_text(ctx, sum(taken.values())))
+        return dry_mop_pass(ctx, target, tool, chosen)
     bucket = mop_water(ctx, tool)
     ctx.data["mop_bucket"] = bucket      # pets/exposure.py reads which bucket it was
     wet = M.WETNESS_LEVEL.get(wetness_name, 0.4)
