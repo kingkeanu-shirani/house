@@ -1209,6 +1209,70 @@ class PushedChairTests(unittest.TestCase):
         self.assertEqual((ent(env, chair)["location"], ent(env, chair)["pos"]), ("entryway_1", p["pos"]))
 
 
+class WheelchairOutTests(unittest.TestCase):
+    """Who needs a wheelchair gets nowhere without it, and it goes where they go."""
+
+    def scene(self, *ops):
+        env, b, r = build([{"op": "helper", "name": "people.brace_scene", "args": {}},
+                           {"op": "helper", "name": "safety.fire", "args": {"room": "kitchen", "fuel": "wastebasket"}}]
+                          + list(ops))
+        r.run([{"skill": "people.approach", "target": "elder_1"}])
+        return env, person(env, "elder_1")["seat"]
+
+    def ways(self, env, **change):
+        """Change the connections of the elder's room that lead outside; returns where they lead."""
+        rooms, here = env.world.s["rooms"], person(env, "elder_1")["location"]
+        out = [c for c in env.world.s["connections"].values()
+               if here in c["rooms"] and any(rooms[x].get("outdoor") for x in c["rooms"])]
+        for conn in out:
+            conn.update(change)
+        return {x for conn in out for x in conn["rooms"]} - {here}
+
+    def assert_together(self, env, chair):
+        p = person(env, "elder_1")
+        self.assertEqual((p["posture"], p["seat"]), ("sitting", chair))
+        self.assertEqual((ent(env, chair)["location"], ent(env, chair)["pos"]), (p["location"], p["pos"]))
+
+    def test_an_evacuation_takes_the_chair_along(self):
+        for verb, args, kw in (("evacuate", ["elder_1"], {}), ("sound_alarm", [], {"kind": "fire"})):
+            env, chair = self.scene()
+            ok(self, env, verb, *args, **kw)
+            ok(self, env, "wait", seconds=120)
+            self.assertTrue(person(env, "elder_1").get("evacuated"), verb)
+            self.assert_together(env, chair)
+
+    def test_a_chair_takes_no_stairs_and_no_narrow_door_but_another_way(self):
+        for change in ({"kind": "stairs"}, {"width_m": 0.5}):
+            env, chair = self.scene()
+            here = person(env, "elder_1")["location"]
+            closed = self.ways(env, **change)
+            self.assertTrue(closed)
+            ok(self, env, "evacuate", "elder_1")
+            ok(self, env, "wait", seconds=240)
+            self.assertTrue(person(env, "elder_1").get("evacuated"), change)
+            self.assertNotIn(person(env, "elder_1")["location"], closed, change)
+            self.assert_together(env, chair)
+            env, chair = self.scene()
+            for conn in env.world.s["connections"].values():
+                conn.update(change)
+            self.assertIn("No usable way out", msg(refused(self, env, "evacuate", "elder_1")))
+            self.assertEqual(ent(env, chair)["location"], here)
+
+    def test_the_chair_goes_along_on_every_other_way_too(self):
+        env, chair = self.scene(at(2, "people.walk", person="elder_1", room="entryway_1"))
+        ok(self, env, "wait", seconds=30)
+        self.assertEqual(person(env, "elder_1")["location"], "entryway_1")
+        self.assert_together(env, chair)
+
+    def test_who_can_walk_leaves_a_borrowed_chair_behind(self):
+        env, chair = self.scene({"op": "set", "target": "elder_1", "props": {"abilities": {"mobility": "cane"}}})
+        here = ent(env, chair)["location"]
+        ok(self, env, "evacuate", "elder_1")
+        ok(self, env, "wait", seconds=120)
+        p = person(env, "elder_1")
+        self.assertEqual((p["posture"], p.get("seat"), ent(env, chair)["location"]), ("standing", None, here))
+
+
 class PlayGameTests(unittest.TestCase):
     def scene(self):
         kids = [{"op": "person", "id": "child_{}".format(i), "role": "child", "room": "living_room",
@@ -1344,7 +1408,7 @@ class MovedPeopleTests(unittest.TestCase):
     def test_who_cannot_get_out_of_bed_does_not_walk_out_of_a_fire(self):
         for props, walks in (({"abilities": {"mobility": "bedbound"}}, False), ({"can_bear_weight": False}, False),
                              ({"abilities": {"mobility": "walker"}}, True),
-                             ({"abilities": {"mobility": "wheelchair"}, "can_bear_weight": False}, True)):
+                             ({"abilities": {"mobility": "wheelchair"}}, False)):        # the chair is not here
             for awake in (True, False):
                 ops = [EmergencyExcusesTests.FIRE, {"op": "robot", "room": "master_bedroom"}]
                 env, b, r = build(ops + sleeper("resident_1", "master_bedroom", awake=awake, **props),

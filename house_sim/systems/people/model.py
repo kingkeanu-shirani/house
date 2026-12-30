@@ -230,21 +230,32 @@ def _settle(w):
 def relocate(w, pid, rid, cell=None):
     state = w.s
     before = state["people"].get(pid) or {}
-    near = before.get("pos") if before.get("location") == rid else None
+    moved = before.get("location") != rid
+    near = None if moved else before.get("pos")
     m = w.person_m(pid)
-    if before.get("location") != rid:
+    if moved:
         leave_spot(w, pid)
     m["location"] = rid
     m["away"] = False
     m["pos"] = list(cell) if cell else fallback_cell(state, rid, pid=pid, near=near)
+    if moved and _in_own_wheelchair(state, m):
+        m["posture"] = "sitting"
+        w.mut(m["seat"]).update(location=rid, pos=list(m["pos"]))
+        return
     m.pop("seat", None)
     if m.get("posture") == "sitting":
         m["posture"] = "standing"
 
 
+def _in_own_wheelchair(state, p):
+    """Whether p sits in a wheelchair and gets nowhere without one."""
+    return state["entities"].get(p.get("seat") or "", {}).get("aid_kind") == "wheelchair" and \
+        (C.abilities(p)["mobility"] == "wheelchair" or p.get("can_bear_weight") is False)
+
+
 def leave_spot(w, pid):
-    """pid leaves the bath, the bed and the seat they were in, but not their wheelchair. They stand, unless they are
-    carried asleep or cannot."""
+    """pid leaves the bath, the bed and the seat they were in, but not the wheelchair they need. They stand, unless
+    they are carried asleep or cannot."""
     m = w.person_m(pid)
     up = m.get("posture") == "sitting"
     if m.get("in_bath"):
@@ -252,7 +263,7 @@ def leave_spot(w, pid):
     if m.get("in_bed"):
         m["in_bed"] = None
         up = up or m.get("posture") == "lying"
-    if w.s["entities"].get(m.get("seat") or "", {}).get("aid_kind") == "wheelchair":
+    if _in_own_wheelchair(w.s, m):
         return
     m.pop("seat", None)
     if up and not S.asleep(m) and can_walk(m):

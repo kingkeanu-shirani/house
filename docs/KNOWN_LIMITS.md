@@ -544,6 +544,9 @@ Approximations to know about:
   issue about a thing that has this person as its subject: the alert is filed under that issue and counts for the thing.
 * Glass, a puddle or something infectious on the floor harms who walks over it by themselves (`_walk`), but not who the
   robot guides over it: of the floor's dangers a guide knows only what makes the led person trip.
+* Who needs a wheelchair and does not sit in it when the alarm sounds stays where they are: nobody gets into the chair
+  by themselves, even when it stands beside the bed. A resident with mobility wheelchair has no chair unless the
+  scenario puts one there.
 * Water poured on a fire is no spill, but from 4 L on it counts as a flood, as on any floor, however big the fire is;
   water thrown at it (`aim`, `discharge`) never does.
 * Residents, guests and pets are rule-based agents (roles, authority and consent, abilities, schedules, needs, moods,
