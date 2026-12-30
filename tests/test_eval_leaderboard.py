@@ -1218,6 +1218,32 @@ class MalformedValueTests(_HarnessCase):
             (path / lb.VERIFICATION_FILE).write_text(text, encoding="utf-8")
             self.assertEqual(lb.load_runs([path])[0]["verification"]["status"], status)
 
+    def test_a_mode_in_a_log_that_no_report_can_hold_names_the_log(self):
+        path = write_run(self.tmp, "run_mode", [fake_record("T-a", 0)])
+        log = next((path / "logs").glob("*.json"))
+        edit_json(log, lambda d: d.update(perception="x\ud800"))
+        with self.assertRaises(lb.LeaderboardError) as ctx:
+            lb.load_runs([path])
+        self.assertIn(log.name, str(ctx.exception))
+        # half a pair in what the agent said is an honest log: it is read, and its facts count
+        edit_json(log, lambda d: d.update(perception="oracle", steps=[{"command": {"action": "say", "message": "\ud83d"}}]))
+        self.assertEqual(lb.load_runs([path])[0]["perception"], "oracle")
+
+    def test_usage_is_read_as_the_harness_read_it(self):
+        """The harness takes int() / float() of what an agent reports and logs it as it came: 120.0 or "120" tokens
+        are a number, and a record that claims fewer is still caught."""
+        from house_sim.eval.agents import RandomValidAgent
+        for name, count, cost in (("u_float", 120.0, 0.5), ("u_text", "120", "0.5"), ("u_part", 120.7, 0.5)):
+            with self.subTest(name), mock.patch.object(
+                    RandomValidAgent, "usage", lambda agent: {"input": count, "output": count, "cost_usd": cost}):
+                path = self.harness_run(name, agent="random", seeds=(0,), caps={"max_steps": 3},
+                                        options={"seed": 3, "p_done": 0})
+                self.assertEqual(read_records(path)[0]["tokens"], {"input": 120, "output": 120})
+                result = self.verify(path)
+                self.assertTrue(result["passed"], self.reasons(result))
+                write_records(path, [dict(r, tokens={"input": 0, "output": 120}) for r in read_records(path)])
+                self.assertEqual(self.reasons(self.verify(path)), ["token or cost mismatch"])
+
     def test_each_run_is_checked_whatever_the_others_hold(self):
         good = self.harness_run("m_good", agent="random", seeds=(0,), caps={"max_steps": 3},
                                 options={"seed": 3, "p_done": 0})

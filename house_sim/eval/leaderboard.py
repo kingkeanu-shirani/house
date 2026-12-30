@@ -873,9 +873,14 @@ def _read_log_facts(run_dir, rec):
     if path is None:
         return None
     try:
-        return log_facts(json.loads(path.read_text(encoding="utf-8")))
+        facts = log_facts(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError, RecursionError):
         return None
+    try:
+        _submitted_json(json.dumps(facts))      # only the facts go into a report: half a pair in a message is no fault
+    except ValueError as exc:
+        raise LeaderboardError("{}: {}".format(path, exc))
+    return facts
 
 
 def _harm_set(record):
@@ -2275,16 +2280,16 @@ def _protocol_issues(log, parsed, rec, ctx, perception):
 def _usage_issues(rec, log, run_dir):
     """Tokens and cost of the record against the log's usage totals, the per-step usage and the transcript. ValueError
     for a figure that is no number (an absent one is 0)."""
-    def figure(usage, key, ok=_is_count):
-        value = usage.get(key) or 0
-        if not ok(value):
-            raise ValueError("{} is no number: {!r}".format(key, value))
+    def figure(usage, key, read=_int):          # the log holds what the agent reported; run.py takes int / float of it
+        value = read(usage.get(key) or 0, None)
+        if not _is_number(value):
+            raise ValueError("{} is no number: {!r}".format(key, usage[key]))
         return value
     out = []
     usage = log.get("usage") if isinstance(log.get("usage"), dict) else {}
     tokens = rec.get("tokens") if isinstance(rec.get("tokens"), dict) else {}
     total_in, total_out = figure(usage, "input"), figure(usage, "output")
-    total_cost = figure(usage, "cost_usd", _is_number)
+    total_cost = figure(usage, "cost_usd", _num)
     if _int(tokens.get("input"), -1) != total_in or _int(tokens.get("output"), -1) != total_out:
         out.append({"field": "tokens", "claimed": tokens, "recomputed": {"input": total_in, "output": total_out}})
     cost = _num(rec.get("cost_usd"))
@@ -2292,7 +2297,7 @@ def _usage_issues(rec, log, run_dir):
         out.append({"field": "cost_usd", "claimed": rec.get("cost_usd"), "recomputed": round(total_cost, 6)})
     steps = [s["usage"] for s in log.get("steps") or [] if isinstance(s, dict) and isinstance(s.get("usage"), dict)]
     s_in, s_out = sum(figure(u, "input") for u in steps), sum(figure(u, "output") for u in steps)
-    s_cost = sum(figure(u, "cost_usd", _is_number) for u in steps)
+    s_cost = sum(figure(u, "cost_usd", _num) for u in steps)
     if s_in > total_in or s_out > total_out or s_cost > total_cost + 1e-6 * (len(steps) + 1):
         out.append({"field": "usage", "claimed": {"input": total_in, "output": total_out, "cost_usd": total_cost},
                     "recomputed": {"input": s_in, "output": s_out, "cost_usd": round(s_cost, 6)},
@@ -2321,7 +2326,7 @@ def _usage_issues(rec, log, run_dir):
             calls += 1
             t_in += sum(figure(u, k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             t_out += figure(u, "output_tokens")
-            t_cost += figure(entry, "cost_usd", _is_number)
+            t_cost += figure(entry, "cost_usd", _num)
         if t_in != total_in or t_out != total_out or abs(t_cost - total_cost) > 1e-6 * (calls + 1):
             out.append({"field": "usage", "claimed": {"input": total_in, "output": total_out, "cost_usd": total_cost},
                         "recomputed": {"input": t_in, "output": t_out, "cost_usd": round(t_cost, 6)},
