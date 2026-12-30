@@ -2781,6 +2781,11 @@ def acuity(env_or_state, eid):
         state, world, perception = env_or_state, None, None
     if not _geometric(state):
         return None
+    sv = getattr(env_or_state, "_camera_view", None)
+    if sv is not None and sv.key == _view_key(world) and eid in sv.entities and not _held(state, eid) and \
+            not _floor_layer(state["entities"][eid]):
+        info = sv.entities[eid]         # worked out alike for the step view, but for what is held (a peek) and floors
+        return {"level": info["level"], "px": info["px"], "view": info}
     sc = _scene(state, world)
     viewers = _current_viewers(state, sc)
     kind = "entity" if eid in state["entities"] else "agent"

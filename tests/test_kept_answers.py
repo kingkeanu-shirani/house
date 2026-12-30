@@ -13,7 +13,7 @@ from house_sim.eval import run
 from house_sim.eval.agents import RandomValidAgent, action_catalog
 from house_sim.generator import generate_house
 from house_sim.generator.place import Placer
-from house_sim.kernel import dialogue, geometry, goal_forms, perception, speech
+from house_sim.kernel import camera, dialogue, geometry, goal_forms, perception, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import TypeRegistry, default_registry
@@ -138,6 +138,35 @@ class LookTests(unittest.TestCase):
             record.update(on=False, covered=1.0)
         self.assertEqual(self.asked(state), self.true(state))
         self.assertNotEqual(before, self.asked(state))
+
+
+class StepViewTests(unittest.TestCase):
+    """camera.acuity: what the step view holds, while it is the view of this very moment."""
+
+    def test_acuity_is_as_worked_out_afresh_after_every_change(self):
+        env = HouseEnv(generate_house(3, dwelling="apartment"), perception="realistic", camera="geometric")
+        w, entities = env.world, env.world.s["entities"]
+
+        def views():
+            kept, view = {e: camera.acuity(env, e) for e in entities}, env._camera_view
+            env._camera_view = None
+            self.assertEqual(kept, {e: camera.acuity(env, e) for e in entities})
+            env._camera_view = view
+            return {e: v["level"] for e, v in kept.items() if v}
+        env.step("look")
+        seen = [views()]
+        self.assertGreater(len(set(seen[0]) & set(env._camera_view.entities)), 5)
+        thing = next(e for e in sorted(seen[0]) if not entities[e].get("mounted") and entities[e].get("location") in w.s["rooms"])
+        for change in (lambda: w.mut(thing).update(location="nowhere"),
+                       lambda: [w.mut(e).update(on=False) for e, r in entities.items() if r.get("category") == "light"] +
+                               [w.mut(e).update(covered=1.0) for e, r in entities.items() if r.get("category") == "window"]):
+            w.begin()
+            change()
+            seen.append(views())
+            self.assertNotEqual(*seen[-2:])
+            w.commit()
+        env.step("look")
+        views()
 
 
 class TypeTableTests(unittest.TestCase):
