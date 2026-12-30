@@ -531,6 +531,8 @@ Approximations to know about:
   mounted on a long wall is reached from anywhere along that wall.
 * A robot still standing in a reversing car's path, or under a closing garage door, is struck when the motion ends, not at
   the second the car or the leaf would reach it; people and pets in the way are taken to step aside.
+* Nobody is led, followed or guided out of a shut car, but the pets' verbs (leash, walk) do not ask whether the pet sits
+  in one; and `guide`, unlike `lead`, takes an infant who is standing for somebody who walks.
 * A robot vacuum asks whether open, step-free floor joins the rooms, not whether its way inside a room is free, and its
   trip to the room it cleans and back to its dock takes no time and is not seen.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts
