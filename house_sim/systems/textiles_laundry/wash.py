@@ -141,7 +141,8 @@ def _laundry_hazard(rec):
         return hazard
     label = " {} {}".format(rec.get("label") or "", rec.get("type") or "").lower().replace("_", " ")
     label = label.replace("paper clip", "clip")
-    for words, kind in (((" pen", "marker"), "ink"), (("crayon",), "wax_dye"), (("tissue",), "lint"),     # no "open" jar
+    for words, kind in (((" pen", "marker"), "ink"),            # the space: an "open" jar is no pen
+                        (("crayon",), "wax_dye"), (("tissue",), "lint"),
                         (("lip balm", "chapstick", "lipstick"), "grease"),
                         (("cash", "bill", "receipt", "note", "notebook", "paper", "paperback", "ticket"), "paper"),
                         (("earbud", "phone", "airpod", "headphone"), "electronic")):

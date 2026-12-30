@@ -1336,8 +1336,9 @@ class TheClothNotTheBottle(unittest.TestCase):
             self.assertGreater(lab.ent("cloth").get("soil_load", 0.0), 0.0, thing)
             self.assertFalse(lab.ent("thing").get("soil_load"), thing)
         for label, kind in (("dishcloth", "microfiber_cloth"), ("old rags", "cotton_rag"), ("dishrag", "cotton_rag"),
-                            ("handbrush", "scrub_brush"), ("washcloths", "microfiber_cloth"), ("paper towels", "paper_towel"),
-                            ("clothes brush", "scrub_brush"), ("scrub brushes", "scrub_brush")):
+                            ("handbrush", "scrub_brush"), ("washcloths", "microfiber_cloth"),
+                            ("paper towels", "paper_towel"), ("clothes brush", "scrub_brush"),
+                            ("scrub brushes", "scrub_brush")):
             self.assertEqual(S.tool_kind({"label": label, "type": "generic_item"}), kind, label)
 
 

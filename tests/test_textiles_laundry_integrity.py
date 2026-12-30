@@ -342,8 +342,9 @@ class WashIntegrityTests(unittest.TestCase):
 
     def test_only_pens_stain_a_load_with_ink_and_only_paper_turns_to_pulp(self):
         for thing, props, stained, harm in (
-                ("spent_button_battery", {}, False, {}), ("can_opener", {}, False, {}), ("soap_dispenser", {}, False, {}),
-                ("generic_item", {"label": "paper clip"}, False, {}), ("generic_item", {"label": "open jar"}, False, {}),
+                ("spent_button_battery", {}, False, {}), ("can_opener", {}, False, {}),
+                ("soap_dispenser", {}, False, {}), ("generic_item", {"label": "open jar"}, False, {}),
+                ("generic_item", {"label": "paper clip"}, False, {}),
                 ("pen", {}, True, {}), ("generic_item", {"label": "marker pens"}, True, {}),
                 ("generic_item", {"label": "folded banknote"}, False, {"damage": 1})):
             config, p, s = build()
