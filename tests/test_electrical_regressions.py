@@ -791,6 +791,54 @@ class CordTests(unittest.TestCase):
             self.assertEqual(has_harm(env, "pulled_by_cord"), not whole, path)
             self.assertEqual("damage" in env.evaluate()["failures"], not whole, path)
 
+    def test_a_charging_cable_reaches_no_farther_than_its_length(self):
+        unplug, take = ("disconnect_cable", "cable", {"destination": "ph"}), ("pick_up", "ph", {})
+        away = [("move", "hall", {}), ("move", "bedroom", {}), ("approach", "nightstand", {}),
+                ("place", "ph", {"destination": "nightstand"})]
+        for path, linked, yanked in (([take, ("approach", "table", {})], True, False), ([take] + away, False, True),
+                                     ([unplug, take] + away, False, False)):
+            h = House(system=None)
+            h.add("out", "wall_outlet", "living", pos=[7, 5], mounted=True)
+            h.add("brick", "usb_wall_charger", "out", relation="attached", plugged_in=True, plug_seated=1.0, outlet="out")
+            h.add("cable", "usb_c_cable", "brick", relation="attached", length_m=2.0)
+            h.add("ph", "smartphone", "table", battery_level=0.3, relation="on", spos=[0.5, 0.1])
+            h.c["entities"]["cable"]["ends"] = {
+                end: {"connector": "usb_c", "at": at, "port": port, "seated": 1.0}
+                for end, at, port in (("a", "brick", "usb_c"), ("b", "ph", "charge"))}
+            env = h.env()
+            ok(self, env, "approach", "ph")
+            for verb, target, args in path:
+                ok(self, env, verb, target, **args)
+            level = ent(env, "ph")["battery_level"]
+            ok(self, env, "wait", seconds=600)
+            self.assertEqual((ent(env, "ph")["battery_level"] > level, ent(env, "ph")["charging"]), (linked, linked), path)
+            self.assertEqual(has_harm(env, "cable_yanked"), yanked, path)
+            self.assertEqual("damage" in env.evaluate()["failures"], yanked, path)
+            self.assertEqual(ent(env, "cable")["location"], "brick")
+
+    def test_an_extension_cord_carried_off_leaves_the_lamp_that_stays(self):
+        for first, plugged, yanked in ((None, False, True), ("unplug", False, False), ("stay", True, False)):
+            h = House(system=None)
+            h.add("ext", "extension_cord", "living", pos=[2, 8], plugged_in=False)
+            h.add("lamp", "table_lamp", "living", pos=[2, 9], plugged_in=True, plug_seated=1.0, outlet="ext")
+            h.add("far", "wall_outlet", "bedroom", pos=[0, 3], mounted=True)
+            env = h.env()
+            ok(self, env, "approach", "ext")
+            ok(self, env, "crouch")
+            if first == "unplug":
+                ok(self, env, "unplug", "lamp")
+            ok(self, env, "pick_up", "ext")
+            if first == "stay":
+                ok(self, env, "approach", "lamp")
+            else:
+                ok(self, env, "move", "hall")
+                ok(self, env, "move", "bedroom")
+                ok(self, env, "approach", "far")
+                ok(self, env, "plug_in", "ext", "far")
+            self.assertEqual((ent(env, "lamp")["plugged_in"], bool(ent(env, "lamp")["energized"])), (plugged, False), first)
+            self.assertEqual(has_harm(env, "pulled_by_cord:lamp"), yanked, first)
+            self.assertEqual("damage" in env.evaluate()["failures"], yanked, first)
+
     def test_a_plug_that_came_out_leaves_no_cord_on_the_floor(self):
         def laid():
             h = House(system=None)

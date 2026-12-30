@@ -33,6 +33,7 @@ from . import percept
 from . import power as P
 
 LATCHING = {"rj45", "displayport"}
+SLACK_M = 0.3           # a cable reaches this much past its length between the cells its two devices stand on
 
 
 def ports(rec):
@@ -117,7 +118,7 @@ def _reach_ok(state, a, b, length):
     if ca is None or cb is None:
         return True
     dist = C.dist_cells(ca, cb) * geometry.CELL + abs(geometry.height_m(state, a) - geometry.height_m(state, b))
-    return dist <= length + 0.3
+    return dist <= length + SLACK_M
 
 
 @action("connect_cable", params={"target": "entity", "destination": "entity", "port": "str", "end": "?str:a|b",
@@ -153,13 +154,11 @@ def connect_cable(ctx):
         end = matching[0] if matching else free[0]
         other = "b" if end == "a" else "a"
         other_at = (crec["ends"].get(other) or {}).get("at")
-        length = C.num(crec.get("length_m"), 1.0)
     else:
         end = captive_end(crec)
         require(end, "It has no plug or cable to connect", "argument")
         require(not end_info(crec, end).get("at"), "Its plug is already connected; disconnect it first")
         other_at = cid
-        length = C.num(crec.get("captive_length_m"), C.num(crec.get("cable_length_m"), 1.5))
     connector = end_info(crec, end).get("connector")
     force = bool(ctx.args.get("force"))
     if connector != pinfo.get("connector"):
@@ -177,7 +176,7 @@ def connect_cable(ctx):
         _bend(w, dev, port, cid, "forced upside down")
         return "Forced the plug in upside down: pins bent, no connection"
     if other_at and other_at != dev:
-        require(_reach_ok(state, other_at, dev, length), "The cable is too short to reach between {} and {}".format(other_at, dev))
+        require(_reach_ok(state, other_at, dev, lead_m(crec)), "The cable is too short to reach between {} and {}".format(other_at, dev))
     seated = 1.0 if (ctx.args.get("seat") or "full") == "full" else 0.5
     extra = {}
     if connector == "rj45":
@@ -288,11 +287,7 @@ def disconnect_cable(ctx):
         else:
             _bend(w, dev, port, cid, "pulled without pressing the latch")
     if grip == "cable":
-        m = w.mut(cid)
-        m["damaged"] = True
-        m["strain_damage"] = True
-        w.stat("damage")
-        C.harm(w, "electrical.cable_yanked:" + cid)
+        _strain(w, cid)
         _drag_other_end(ctx, cid, end)
     _set_end(w, cid, end, None, None, 0.0)
     crec = w.ent(cid)
@@ -313,6 +308,30 @@ def disconnect_cable(ctx):
             w.log_move(cid, dev, "robot")
     C.refresh(w)
     return "Disconnected {} from {} {}".format(cid, dev, port)
+
+
+def _strain(w, cid):
+    m = w.mut(cid)
+    m["damaged"] = True
+    m["strain_damage"] = True
+    w.stat("damage")
+    C.harm(w, "electrical.cable_yanked:" + cid)
+
+
+def slip_out(w, cid):
+    """A cable (or a captive plug) whose one device was carried past its length: it stays with the device it hangs on
+    and comes out of the other one."""
+    crec = w.ent(cid)
+    end = next(e for e in "ab" if crec["ends"][e]["at"] != crec.get("location")) if is_cable(crec) else captive_end(crec)
+    _strain(w, cid)
+    _set_end(w, cid, end, None, None, 0.0)
+
+
+def lead_m(rec):
+    """How far a cable or a captive plug's lead reaches."""
+    if is_cable(rec):
+        return C.num(rec.get("length_m"), 1.0)
+    return C.num(rec.get("captive_length_m"), C.num(rec.get("cable_length_m"), 1.5))
 
 
 def _storage_at(state, cid, end, dev):

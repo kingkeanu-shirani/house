@@ -86,8 +86,12 @@ Dev loop: `python -m unittest tests/test_electrical.py` (all domains; add `HOUSE
   receptacle behind or above it) only needs the height difference. `cord_route` is `along_wall`, `direct`, or
   `dressed` (clipped along the baseboard / behind furniture: no floor cells, no hazards; the last resort), or `held`
   while the robot holds the plugged-in device: `place` then lays the cord `direct` from where the device is set down (also
-  when a plugged device is put down somewhere else than its cord starts), refused when the cord does not reach. A robot that walks farther than the cord reaches from its hand
-  yanks the plug (damage, `pulled_by_cord`), and the cord leaves the floor with it. Known limit:
+  when a plugged device is put down somewhere else than its cord starts), refused when the cord does not reach. A robot that walks
+  farther than a cord reaches from its hand pulls the plug (damage, `pulled_by_cord`), and the cord leaves the floor
+  with it: the plug of the device it carries, or of a device that stays while its strip or extension cord is carried. A
+  data or charging cable (or a charger's captive plug) with one device in the hands comes out of the device it does not
+  hang on once the other is more than its length + 0.3 m away (damage, `cable_yanked`). Known limits:
+  what rides on a cart or on furniture that is pushed pulls nothing;
   a `dressed` cord has no recorded cells, so it stays `dressed` when its plugged-in device is picked up and set down elsewhere. The device's
   own floor footprint is never part of its cord, for the labels (`cord_hazard`) as for CordCheck: a strip or heater
   standing in a walkway or on a rug is itself the obstacle there (the kernel's `floor_item` hazard), not a trip cord or
