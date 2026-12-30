@@ -405,7 +405,9 @@ simulated time and at its end. `Pi` holds every entity's existence and placement
 origin, location key), the amounts the physical systems' mess flows moved, the open state of restore-class items, the
 resource meters, and each person's and pet's room and reachable-room set (6.4, hole 20). A quantity at evaluation time t
 **diverges from idle** when it differs beyond its tolerance from both checkpoints that bracket t (a meter is
-interpolated; `house.waste` compares with the higher of the two, since a furnace runs in bursts). The agent harness computes the same idle rollout once per (spec, seed, mode, fingerprint) and caches it
+interpolated; `house.waste` compares with the higher of the two, since a furnace runs in bursts; an amount may also lie
+within what the checkpoints around t - 60 s and t + 60 s span, because the run cuts time into other substeps, and a
+condition that is not there yet at the earlier checkpoint counts as nothing there). The agent harness computes the same idle rollout once per (spec, seed, mode, fingerprint) and caches it
 (WP10).
 
 **Chargeable changes** (each field or parcel that differs between B and F; F is the state after settle):

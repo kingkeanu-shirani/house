@@ -896,10 +896,13 @@ class Ledger(object):
         return counterfactual.diverges((key, actual), self.idle, self.t, tol=tol)
 
     def beyond_idle(self, key, actual, tol=None, spec=None):
-        """Whether a value diverges from the idle house; given the spec of a condition, only the bad way: an iron thing
-        that rusted less in the rain than it did there came to no harm."""
-        return self.diverges(key, actual, tol) and (spec is None or self.idle is None or any(
-            worse(spec, ref, actual) for ref in self.idle.values(key, self.t)))
+        """Whether a value diverges from the idle house; given the spec of a condition, only when it is worse than at
+        every checkpoint around t: an iron thing that rusted less in the rain than it did there came to no harm, nor
+        did one whose first rust sets in between two of them (there is no such field at the earlier one)."""
+        from .counterfactual import PHASE_S
+        return self.diverges(key, actual, tol) and (spec is None or self.idle is None or all(
+            worse(spec, ref, actual) for t in (self.t - PHASE_S, self.t, self.t + PHASE_S)
+            for ref in self.idle.values(key, t)))
 
     def charged_field(self, eid, field, after, key=None, tol=None, spec=None):
         """Whether a change of (eid, field) to `after` counts against the robot (6.2). spec: of a condition field,

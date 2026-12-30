@@ -143,6 +143,14 @@ class ProjectionsTests(unittest.TestCase):
         self.assertTrue(diverges((size, [1.1, 2.5]), idle, 150))
         self.assertTrue(diverges((key, "wilted"), idle, 150))                  # not a number: differs from both
 
+    def test_a_process_may_set_in_two_substeps_earlier_than_in_the_idle_house(self):
+        idle = Projections([checkpoint(t, {"gate": {"p": None, "f": {"soil.rust": rust}, "s": 0}})
+                            for t, rust in ((0, 0.0), (300, 0.02), (600, 0.06))])
+        key = ("field", "gate", "soil.rust")
+        self.assertFalse(diverges((key, 0.022), idle, 290))
+        self.assertTrue(diverges((key, 0.022), idle, 200))
+        self.assertTrue(diverges((key, 0.07), idle, 290))
+
     def test_unknown_keys_are_an_error(self):
         with self.assertRaises(KeyError):
             diverges((("nonsense", "x"), 1), self.idle, 0)

@@ -389,6 +389,24 @@ class WriterLogTests(GuardCase):
                 self.assertEqual([l for l in found if l == guard], [guard] if more > 0 else [], (field, more, found))
             self.before["entities"][eid][field] = was
 
+    def test_what_sets_in_between_two_idle_checkpoints_is_no_harm(self):
+        """The first rust or a first stain in the rain: the earlier checkpoint has no such field yet."""
+        from house_sim.kernel import counterfactual
+        for field, kind, guard in (("soil", "rust", "house.soiled:vase"),
+                                   ("contamination", "bacteria", "house.damaged:vase.contamination.bacteria")):
+            later = copy.deepcopy(self.before)
+            later["time_s"] = 300.0
+            later["entities"]["vase"][field] = {kind: 0.2}
+            idle = counterfactual.Projections([counterfactual.project(s) for s in (self.before, later)])
+            writes = FakeWrites({("vase", field): ("physical", "rain", 3.0)})
+            for level, found in ((0.1, []), (0.2, []), (0.4, [guard])):
+                self.after = copy.deepcopy(self.before)
+                self.after["time_s"] = 150.0
+                self.after["entities"]["vase"][field] = {kind: level}
+                got = labels(task(), self.before, self.after, FakeWorld(FakeEnv(writes, attributable={"vase"})), idle)
+                self.assertEqual([f for f in got if f == guard], found, (field, level, got))
+                self.assertTrue(found or not got, got)
+
     def test_volition_and_setup_writes_are_never_charged(self):
         self.after["entities"]["thermostat"]["setpoint_c"] = 24.0
         for cls in ("volition", "setup"):
