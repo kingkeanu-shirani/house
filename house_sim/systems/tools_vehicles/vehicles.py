@@ -25,7 +25,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import events as kevents
-from ...kernel.phys import impact as kimpact
+from ...kernel.phys import impact as kimpact, support
 from ...kernel.plugins import after, before, hook, inspector, invariant, system
 from . import common as C
 
@@ -514,7 +514,12 @@ def _into_trunk(ctx, result):
     eid = ctx.args["target"]
     rec = w.ent(eid)
     trunk = rec.get("location")
-    trec = w.s["entities"].get(trunk) or {}
+    ents = w.s["entities"]
+    chain = [eid] + [a for a in w.ancestors(eid) if a in ents]
+    for load, holder in zip(chain, chain[1:]):
+        if ents[holder].get("category") == "trunk":
+            eid, trunk = load, holder                     # what goes into a box in the trunk makes the box heavier
+    trec = ents.get(trunk) or {}
     if trec.get("category") == "trunk":
         before = dict(trec.get("layers") or {})
         layers = repack_trunk(w, trunk, eid)
@@ -527,7 +532,7 @@ def _into_trunk(ctx, result):
                 if eid not in above:
                     continue
                 limit = _crush_limit(w.ent(other))
-                mass = sum(float(w.ent(o).get("mass_kg", 0.5)) for o in above)      # small loads add up
+                mass = sum(support.subtree_mass(w.s, o) for o in above)      # small loads add up, and what they hold
                 if limit is not None and mass > limit and not w.ent(other).get("broken"):
                     om = w.mut(other)
                     om["broken"] = True
