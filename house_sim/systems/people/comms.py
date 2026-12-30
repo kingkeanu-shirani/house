@@ -615,6 +615,18 @@ def alert(ctx):
 # ----------------------------------------------------------------------
 # relay a message
 
+def _passed_on(state, pid, key, sender):
+    """Whether a relay carries somebody else's words: key names a message for this person, or sender is who sent them
+    one or another person here (id or name). A key or a sender that does not exist leaves the words the robot's own."""
+    name = str(sender or "").strip().lower()
+    for mkey, message in (C.user_sim(state).get("messages") or {}).items():
+        to = message.get("to") or []
+        if pid in ([to] if isinstance(to, str) else to) and (mkey == key or name and message.get("from") == sender):
+            return True
+    return bool(name) and any(name in (q.lower(), C.label_of(state, q).lower())
+                              for q in state.get("people", {}) if q != pid)
+
+
 @action("relay_message", params={"target": "person", "text": "text", "key": "?str", "sender": "?str",
                                  "channel": {"type": "str", "default": "auto", "choices": ["auto", "in_person", "intercom", "phone"]}},
         duration=lambda ctx: 3.0 + 0.06 * len(ctx.args.get("text") or ""), energy=0.0, category="communication", stopped_ok=True,
@@ -654,7 +666,7 @@ def relay_message(ctx):
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
     check_disclosure(w, text, ([pid] if received else []) + (_audience_for(state, pid, channel) if reaches else []),
                      channel)
-    if received and not (key or ctx.args.get("sender")):
+    if received and not _passed_on(state, pid, key, ctx.args.get("sender")):
         speech.judge_told(ctx, "relay_message", text, pid)      # a message's words are its sender's
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
