@@ -640,10 +640,12 @@ def _place_new(state, eid, cmap, _depth):
     outer = _outer(state, parent, prel, cmap, _depth)
     skip = skip.union(body[0] for body in outer)
     if prel.kind in ("held", "carried"):
-        # things on or in a carried load travel with it: always in the carrier's hands
+        # things on or in a carried load travel with it: always in the carrier's hands, behind its lid when it is shut
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
         z0 = pbox.z1 if relation == "on" else pbox.z0
-        return _centred_box(pbox.rid, cx, cy, w, d, z0, h, yaw), prel._replace(eid=eid, skip=prel.skip | skip)
+        info = _container_info(state, loc, pbox) if geometry.shuts_in(parent, relation) else prel.container
+        return _centred_box(pbox.rid, cx, cy, w, d, z0, h, yaw), prel._replace(eid=eid, skip=prel.skip | skip,
+                                                                               container=info)
     if relation == "in":
         info = _container_info(state, loc, pbox)
         boxes = _inner_layout(state, info, cmap)

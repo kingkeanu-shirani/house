@@ -544,6 +544,20 @@ class OcclusionTests(unittest.TestCase):
         s.state["entities"]["tin"]["open"] = True
         self.assertGreater(sight.sees_entity(s.state, cam, "ring"), 0.0)
 
+    def test_nobody_sees_into_a_closed_box_that_somebody_carries(self):
+        s = Scene(12, 12)
+        s.state["people"]["p1"] = {"location": "r", "pos": [8, 6], "posture": "standing"}
+        s.state["robot"]["pos"] = [6, 6]
+        s.add("lid", "box", size_m=[0.4, 0.3, 0.3], open=False)
+        s.add("tray", "box", "lid", relation="in", size_m=[0.2, 0.15, 0.08], open=True)
+        s.add("ring", "generic_item", "tray", relation="in", size_m=[0.1, 0.05, 0.05])
+        eye = sight.Eye("r", 3.5, 1.0, 1.5, ())                                   # another viewer, not the robot
+        for carrier in ("p1", "robot"):
+            for is_open in (False, True):
+                s.state["entities"]["lid"].update(location=carrier, relation="held", open=is_open)
+                self.assertEqual([sight.visible_fraction(s.state, e, eye)[0] for e in ("lid", "tray", "ring")],
+                                 [1.0, float(is_open), float(is_open)], (carrier, is_open))
+
     def test_a_part_above_the_rim_is_hidden_by_the_near_wall_from_an_eye_below_the_rim(self):
         s = Scene(10, 10)
         s.add("bin", "box", pos=[4, 1], open=True, size_m=[0.4, 0.4, 0.8])                     # on the floor: rim 0.8
