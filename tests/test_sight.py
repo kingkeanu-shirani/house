@@ -702,6 +702,27 @@ class OcclusionTests(unittest.TestCase):
                 self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
             self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
 
+    def test_an_open_door_in_a_corner_does_not_hide_the_switch_beside_its_doorway(self):
+        # the grid puts the corner doorway, its open leaf (flat against the north wall) and its switch into one cell
+        s = Scene(8, 8)
+        s.state["rooms"]["h"] = {"size_m": [3.0, 4.0], "type": "hallway"}
+        s.state["connections"]["c1"] = {"rooms": ["r", "h"], "cells": {"r": [0, 0], "h": [5, 0]}, "door": "d1"}
+        s.add("d1", "door", "r", pos=[0, 0], connects=["r", "h"], swing_into="r", open=False)
+        s.add("switch", "light_switch", pos=[0, 0], near_connection="c1", mounted=True, mount_height_m=1.2)
+        s.add("hook", "generic_item", pos=[1, 0], size_m=[0.08, 0.02, 0.1], mounted=True, mount_height_m=1.2)
+        cells = [(c, r) for c in range(1, 8) for r in range(1, 8)]
+        self.assertGreater(min(s.vis(e, c, r) for c, r in cells for e in ("switch", "hook")), 0.0)
+        s.state["entities"]["d1"]["open"] = True
+        self.assertGreater(min(s.vis("switch", c, r) for c, r in cells), 0.0)
+        self.assertEqual(max(s.vis("hook", c, r) for c, r in cells), 0.0)       # anything else there is behind the leaf
+        # a leaf that stands out into the room is not over the switch: it hides it as it hides everything
+        s.state["connections"]["c1"]["cells"]["r"] = s.state["entities"]["d1"]["pos"] = [0, 4]
+        s.state["entities"]["switch"]["pos"] = [0, 3]
+        s.add("lamp", "generic_item", pos=[0, 3], size_m=[0.08, 0.02, 0.12], mounted=True, mount_height_m=1.2)
+        seen = [(s.vis("switch", c, r), s.vis("lamp", c, r)) for c in range(1, 8) for r in range(8)]
+        self.assertTrue(all(a == b for a, b in seen))
+        self.assertEqual(min(a for a, _ in seen), 0.0)
+
     def test_an_eye_on_a_cell_boundary_keeps_finite_slopes(self):
         # a device camera can sit exactly on a grid line; the first crossed cell then starts at distance 0
         s = Scene(8, 4)

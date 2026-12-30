@@ -593,7 +593,7 @@ def _place_new(state, eid, cmap, _depth):
             x0, y0 = _wall_snap(state["rooms"][loc], rec, x0, y0, fw, fd)
         z0 = geometry.height_m(state, eid)
         box = Box(loc, _r3(x0), _r3(y0), _r3(x0 + fw), _r3(y0 + fd), _r3(z0), _r3(z0 + h), yaw)
-        return box, _Rel("room", eid, frozenset([eid]))
+        return box, _Rel("room", eid, frozenset([eid]).union(_covering_leaf(state, rec, box)))
     if loc == "robot":
         robot = state["robot"]
         if not robot.get("pos") or robot.get("room") not in state["rooms"]:
@@ -1695,12 +1695,9 @@ def _build_geom(state, rid, sig, world):
         door = entities.get(door_id or "")
         if not door or not door.get("open"):
             continue
-        srid, cells = geometry.door_swing(state, door_id)
-        if srid != rid or not cells:
-            continue
         porosity = min(view_props(state, door_id)["porosity"], 0.6)    # a glazed leaf keeps its frame and rails
         height = _num((door.get("size_m") or [0.9, 0.05, 2.0])[2], 2.0)
-        for k, (x0, y0, x1, y1) in enumerate(_open_leaves(door, conn["cells"][rid], cells, cols, rows)):
+        for k, (x0, y0, x1, y1) in enumerate(_open_leaves(state, conn, rid)):
             geom.boxes.append((x0, y0, x1, y1, 0.0, height, porosity, door_id, (door_id, k)))
             geom.rects[(door_id, k)] = (x0, y0, x1, y1)
             leaves.append((x0, y0, x1, y1, 0.0, height, porosity, door_id))
@@ -1721,16 +1718,33 @@ def _build_geom(state, rid, sig, world):
 LEAF_T_M = 0.04             # an interior door leaf is about 35-45 mm thick
 
 
-def _open_leaves(door, doorway, cells, cols, rows):
-    """The rectangles (x0, y0, x1, y1) of an open hinged door's leaves in the swing room. geometry.door_swing sweeps
-    the inward cell and the diagonal on the lateral side, so the hinge is on the opposite (-lateral) jamb of the
-    doorway cell ("far" mirrors it), unless the doorway is the last cell of its wall on the lateral side (the closed
-    leaf could not reach across the opening that way: it then hangs at that corner); the leaf stands open at 90
-    degrees at its hinge jamb, perpendicular to the wall,
-    LEAF_T_M thick, reaching its width into the room (a double door: two half-width leaves, one at each jamb). A leaf
-    whose hinge jamb is a corner lies flat against the side wall. door_swing's cells stay the navigation rule; the
-    camera sees the leaf where it stands, not a solid block over its swept area."""
-    x, y = int(doorway[0]), int(doorway[1])
+def _covering_leaf(state, rec, box):
+    """[door] when the open leaf of the doorway a control is mounted beside (near_connection) lies where the grid puts
+    the control, else []. A switch is on the side of the doorway its door does not cover, but in a corner the doorway,
+    the leaf and the switch share one cell: that leaf then hides nothing of the switch."""
+    conn = (state.get("connections") or {}).get(rec.get("near_connection") or "") or {}
+    door = state["entities"].get(conn.get("door") or "") or {}
+    if not door.get("open") or not any(x0 < box.x1 and box.x0 < x1 and y0 < box.y1 and box.y0 < y1
+                                       for x0, y0, x1, y1 in _open_leaves(state, conn, box.rid)):
+        return []
+    return [conn["door"]]
+
+
+def _open_leaves(state, conn, rid):
+    """The rectangles (x0, y0, x1, y1) of the leaves of a connection's hinged door standing open, [] when they do not
+    swing into room rid. geometry.door_swing sweeps the inward cell and the diagonal on the lateral side, so the hinge
+    is on the opposite (-lateral) jamb of the doorway cell ("far" mirrors it), unless the doorway is the last cell of
+    its wall on the lateral side (the closed leaf could not reach across the opening that way: it then hangs at that
+    corner); the leaf stands open at 90 degrees at its hinge jamb, perpendicular to the wall, LEAF_T_M thick, reaching
+    its width into the room (a double door: two half-width leaves, one at each jamb). A leaf whose hinge jamb is a
+    corner lies flat against the side wall. door_swing's cells stay the navigation rule; the camera sees the leaf
+    where it stands, not a solid block over its swept area."""
+    door = state["entities"][conn["door"]]
+    srid, cells = geometry.door_swing(state, conn["door"])
+    if srid != rid or not cells:
+        return []
+    cols, rows = geometry.grid_size(state["rooms"][rid])
+    x, y = (int(v) for v in conn["cells"][rid])
     inward, lateral = geometry.wall_inward({"size_m": [cols * CELL, rows * CELL]}, (x, y))
     if door.get("hinge") == "far":
         lateral = (-lateral[0], -lateral[1])

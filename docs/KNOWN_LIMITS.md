@@ -425,7 +425,8 @@ read only its own record.
     the left half of the open base, leaves the leaking hot stop a 10-24 px detection draw; asked to step aside, they
     move and it shows).
 * Camera approximations:
-  * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
+  * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors); in a room's
+    corner the grid puts the leaf over the switch beside the doorway, so that leaf is taken not to hide that switch;
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,
     or in front of a fitting there (a sink base's stops and trap), where things may share space and then do not hide
     each other (the front row still hides the back); a thing deeper than the room left in front of a fitting overlaps it
