@@ -982,6 +982,16 @@ class ShortStepsAddUp(unittest.TestCase):
         self.assertLess(litres[0], 0.4)
         self.assertAlmostEqual(litres[0], litres[1], places=3)
 
+    def test_a_slow_leak_empties_the_bottle_whatever_the_robot_does(self):
+        for step in (1, 100):
+            lab = Lab(extra={"jug": ("generic_item", "kitchen", {
+                "pos": [3, 4], "category": "chemical", "tags": ["chemical", "chem:chlorine"], "liquid": "bleach",
+                "liquid_l": 0.5, "leaking": True, "leak_ml_s": 0.04, "size_m": [0.1, 0.1, 0.2]})})
+            for _ in range(100 // step):
+                lab.ok("wait", seconds=step)
+            self.assertAlmostEqual(lab.ent("jug")["leaked_ml"], 4.0, places=2)
+            self.assertAlmostEqual(lab.ent("jug")["liquid_l"], 0.496, places=4)
+
     def test_a_flood_rises_whatever_the_robot_does(self):
         depths = []
         for step in (1, 600):
