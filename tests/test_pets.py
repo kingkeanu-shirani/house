@@ -272,7 +272,7 @@ class FeedingTests(unittest.TestCase):
             self.assertEqual(pet(env, "dog_1")["double_fed"], again)
 
     def test_a_can_is_one_meal_for_a_cat_that_eats_wet_food_only(self):
-        """Nobody set its portion, so it is the default one, in grams of dry food: 32 g, as much energy as 115 g of wet."""
+        """Nobody set its portion, so it is the default one, in grams of dry food: 32 g, the energy of 115 g of wet."""
         for grams, double in ((85.0, False), (300.0, True)):
             h = House(start="2026-10-09T06:30:00")
             h.pet("cat_1", "cat", room="bedroom", pos=[4, 1], diet={"foods": ["cat_wet"]})

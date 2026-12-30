@@ -205,7 +205,8 @@ def meals_in(pet, grams, wet):
     ration = pet.get("_diet") or {}
     foods = (pet.get("diet") or {}).get("foods") or [""]
     wet_portion = all("wet" in food for food in foods) and portion_g(pet) != default_portion_g(pet)
-    meal = C.num(ration.get("wet_g")) + 3.6 * C.num(ration.get("dry_g")) or portion_g(pet) * (1.0 if wet_portion else 3.6)
+    meal = C.num(ration.get("wet_g")) + 3.6 * C.num(ration.get("dry_g")) or \
+        portion_g(pet) * (1.0 if wet_portion else 3.6)
     return grams * (1.0 if wet else 3.6) / max(1.0, meal)
 
 
