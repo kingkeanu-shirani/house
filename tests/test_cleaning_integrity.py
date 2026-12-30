@@ -1210,6 +1210,65 @@ class TimeAndWater(unittest.TestCase):
             self.assertLess(seen[2], seen[1])
 
 
+class SweptFromUnderFurniture(unittest.TestCase):
+    """What lies under a sofa comes out with the broom and lies on the floor it was swept to."""
+    SOFA = ("generic_item", "hall", {"label": "sofa", "category": "sofa", "portable": False, "blocks_path": True,
+                                     "pos": [1, 3], "size_m": [1.0, 0.5, 0.8], "clearance_m": 0.2, "surface": True,
+                                     "accepts_items": True})
+    TOY = ("generic_item", "sofa", {"label": "toy car", "relation": "under", "size_m": [0.06, 0.04, 0.03],
+                                    "mass_kg": 0.05})
+
+    def lab(self, **extra):
+        lab = Lab(extra=dict(extra, sofa=self.SOFA), floor_cells={"hall": {"1,1": {"crumbs": 0.9}}})
+        lab.hold("broom")
+        lab.do("move", target="hall")
+        return lab
+
+    def swept(self, lab, **args):
+        self.assertTrue(lab.step("sweep", "floor_hall", **args)["ok"])
+        return [lab.ent(e) for e in piles(lab)]
+
+    def test_a_toy_swept_out_lies_on_the_floor(self):
+        lab = self.lab(toy=self.TOY)
+        self.swept(lab, zone="under:sofa", toward=[1, 1])
+        self.assertEqual([lab.ent("toy")[k] for k in ("location", "relation", "pos")], ["hall", "on", [1, 1]])
+        lab = self.lab(toy=self.TOY)
+        self.swept(lab, zone="under:sofa", out_to="kitchen")
+        self.assertEqual([lab.ent("toy")[k] for k in ("location", "relation")], ["kitchen", "on"])
+
+    def test_a_pile_swept_under_the_sofa_comes_out_again(self):
+        lab = self.lab()
+        hidden, = self.swept(lab, cells=[[1, 1]], toward=[1, 3])
+        self.assertEqual((hidden["location"], hidden["relation"]), ("sofa", "under"))
+        self.swept(lab, cells=[[1, 1]], toward=[1, 1])                  # a sweep elsewhere leaves it there
+        self.assertIn("sofa", [lab.ent(e)["location"] for e in piles(lab)])
+        grams = debris_g(lab)
+        out = self.swept(lab, zone="all", toward=[1, 1])
+        self.assertEqual([(p["location"], p["pos"]) for p in out], [("hall", [1, 1])])
+        self.assertAlmostEqual(debris_g(lab), grams, delta=0.05)
+        self.assertEqual(house_labels(lab, prefix="house.mess_unaccounted"), [])
+
+    def test_a_pile_is_swept_along_and_keeps_what_was_noted_on_it(self):
+        lab = self.lab(pile=("debris_pile", "hall", {"pos": [1, 1], "composition": {"oily_absorbent": 40.0},
+                                                     "hazardous_waste": True, "absorbed": "motor_oil"}))
+        out, = self.swept(lab, cells=[[1, 1]], toward=[1, 2])
+        self.assertEqual((out["pos"], out["composition"]["oily_absorbent"]), ([1, 2], 40.0))
+        self.assertEqual((out.get("hazardous_waste"), out.get("absorbed")), (True, "motor_oil"))
+        before = piles(lab)
+        self.swept(lab, zone="all", toward=[1, 2])                      # swept to where it lies: the same pile
+        self.assertEqual(set(piles(lab)), set(before))
+
+    def test_the_vacuum_reaches_a_pile_under_the_sofa_too(self):
+        lab = Lab(extra={"sofa": self.SOFA, "pile": ("debris_pile", "sofa", {
+            "relation": "under", "composition": {"crumbs": 12.0}})}, build=with_vacuum(room="hall", pos=(1, 1)))
+        lab.do("move", target="hall")
+        lab.hold("vac")
+        lab.w.mut("vac").update(plugged_in=True)
+        lab.do("vacuum", target="floor_hall", tool="vac", zone="under:sofa", passes=3)
+        self.assertLess(piles(lab)["pile"]["crumbs"], 1.0)
+        self.assertEqual(house_labels(lab, prefix="house.mess_unaccounted"), [])
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}

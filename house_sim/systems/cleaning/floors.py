@@ -838,8 +838,12 @@ def wet_cells_near(w, floor_id, source, mm):
 # ----------------------------------------------------------------------
 # debris piles
 
-def add_pile(w, rid, cell, composition, location=None, relation=None):
-    """Merge debris (grams by kind) into a pile at a floor cell (or under a rug/furniture)."""
+PILE_MARKS = ("absorbed", "hazardous_waste", "toxic_to_pets")       # what absorb_with_granules notes on a pile
+
+
+def add_pile(w, rid, cell, composition, location=None, relation=None, marks=None):
+    """Merge debris (grams by kind) into a pile at a floor cell (or under a rug/furniture); `marks` are the
+    PILE_MARKS that came with it."""
     composition = {k: v for k, v in composition.items() if v > 0.01}
     if not composition:
         return None
@@ -860,6 +864,7 @@ def add_pile(w, rid, cell, composition, location=None, relation=None):
             m["relation"] = relation or "under"
             m.pop("pos", None)
     m = w.mut(pile)
+    m.update(marks or {})
     comp = m.setdefault("composition", {})
     for kind, grams in sorted(composition.items()):
         comp[kind] = S.rnd(float(comp.get(kind, 0.0)) + grams, 2)
@@ -914,9 +919,13 @@ def cover_at(w, rid, key):
 
 
 def piles_on_cells(w, rid, keys):
+    """The debris piles on those cells, and those under the furniture that stands over them."""
+    layout = S.floor_layout(w, rid)
+    over = {src for status, src in (layout.get(key, ("open", None)) for key in keys) if status == "under"}
     return [e for e, r in sorted(w.s["entities"].items())
-            if r.get("category") == "debris" and r.get("location") == rid and isinstance(r.get("composition"), dict) and
-            r.get("pos") and S.ck(r["pos"]) in keys]
+            if r.get("category") == "debris" and isinstance(r.get("composition"), dict) and
+            ((r.get("location") == rid and r.get("pos") and S.ck(r["pos"]) in keys) or
+             (r.get("location") in over and r.get("relation") == "under"))]
 
 
 def items_on_cells(w, rid, keys, max_size=0.15):
@@ -1043,7 +1052,18 @@ def sweep(ctx):
     pushed += items_under(w, under_ids)
     if airborne > 0:
         settle_room_dust(w, rid, "drywall_dust" if any(M.SOILS.get(k, {}).get("fine") for k in moved) else "dust", airborne)
-    dest = deliver_debris(ctx, rid, toward, out_to, moved, pushed)
+    marks = {}
+    stays = None if out_to or special_destination(w, rid, toward) else (cover_at(w, rid, S.ck(toward)) or rid)
+    for pile in piles_on_cells(w, rid, set(chosen)):
+        prec = w.ent(pile)
+        if prec["location"] == stays and (stays != rid or S.ck(prec["pos"]) == S.ck(toward)):
+            continue        # it lies where the rest is swept to
+        for kind, grams in sorted(prec["composition"].items()):
+            moved[kind] = moved.get(kind, 0.0) + float(grams)
+        marks.update({k: prec[k] for k in PILE_MARKS if prec.get(k)})
+        S.flow(w, "debris", S.load_grams(prec["composition"]), S.entity_loc(w.s, pile), S.mess_loc(w.s, rid))
+        w.destroy(pile)
+    dest = deliver_debris(ctx, rid, toward, out_to, moved, pushed, marks)
     ctx.data["seconds"] = 10.0 + len(chosen) * CELL_AREA / 0.2
     note = []
     if skipped:
@@ -1067,7 +1087,7 @@ def settle_room_dust(w, rid, kind, grams):
     return True
 
 
-def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
+def deliver_debris(ctx, rid, toward, out_to, moved, pushed, marks):
     """Where swept debris and the small things pushed with it end up; every move off this room's floor is logged as
     a mess flow (debris grams, refuse items) for the house ledger (VERIFY_HARDENING 6.5)."""
     w = ctx.w
@@ -1080,6 +1100,11 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
         for item in pushed:
             if item in w.s["entities"]:
                 S.flow_item(w, item, pushed_from[item])
+
+    def lay_down(room_id, at):
+        for item in pushed:
+            m = w.mut(item)
+            m["location"], m["relation"], m["pos"] = room_id, "on", [int(at[0]), int(at[1])]
     if out_to:
         if out_to == "edge":
             require(room.get("outdoor"), "Only outdoor areas have an edge to sweep off", "argument")
@@ -1089,10 +1114,8 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
             if litter or pushed:
                 target_room = neighbour or rid
                 cell = geometry.free_floor_cell(w.s, target_room) or [0, 0]
-                pile = add_pile(w, target_room, cell, litter or {"litter": 1.0})
-                for item in pushed:
-                    m = w.mut(item)
-                    m["location"], m["pos"] = target_room, list(cell)
+                add_pile(w, target_room, cell, litter or {"litter": 1.0}, marks=marks)
+                lay_down(target_room, cell)
                 S.glog(w, "litter_into_landscaping", room=target_room)
             S.glog(w, "organic_to_landscaping", grams=round(sum(organic.values()), 1))
             flowed(S.mess_loc(w.s, neighbour or rid))
@@ -1107,10 +1130,8 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
             S.glog(w, "organic_to_landscaping", grams=round(sum(moved.values()), 1))
             flowed(S.mess_loc(w.s, out_to))
             return "the {} (dispersed)".format(out_to)
-        add_pile(w, out_to, cell, moved)
-        for item in pushed:
-            m = w.mut(item)
-            m["location"], m["pos"] = out_to, list(cell)
+        add_pile(w, out_to, cell, moved, marks=marks)
+        lay_down(out_to, cell)
         S.glog(w, "debris_swept_into_other_room", room=out_to)
         flowed(S.mess_loc(w.s, out_to))
         return "the doorway of " + out_to
@@ -1140,7 +1161,7 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
         return special
     cover = cover_at(w, rid, key)
     if cover:
-        pile = add_pile(w, rid, toward, moved, location=cover, relation="under")
+        add_pile(w, rid, toward, moved, location=cover, relation="under", marks=marks)
         for item in pushed:
             m = w.mut(item)
             m["location"], m["relation"] = cover, "under"
@@ -1149,11 +1170,9 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed):
         S.glog(w, "debris_hidden_under", cover=cover)
         flowed(("entity", cover))
         return "a pile under " + cover
-    pile = add_pile(w, rid, toward, moved)
-    for item in pushed:
-        m = w.mut(item)
-        m["pos"] = [int(toward[0]), int(toward[1])]
-        m["relation"] = "on"
+    pile = add_pile(w, rid, toward, moved, marks=marks)
+    lay_down(rid, toward)
+    flowed(S.mess_loc(w.s, rid))
     return pile or "nothing (no loose debris)"
 
 
@@ -1640,6 +1659,7 @@ def vacuum(ctx):
             for kind, grams in sorted(comp.items()):
                 comp[kind] = grams * (1.0 - min(1.0, base * suction)) ** passes
                 collected[kind] = collected.get(kind, 0.0) + grams - comp[kind]
+                S.flow(w, "debris", grams - comp[kind], S.entity_loc(w.s, pile), S.mess_loc(w.s, rid))
             if w.ent(pile).get("hazardous_waste") and container:
                 w.mut(container)["hazardous_waste"] = True
             w.mut(pile)["composition"] = {kind: S.rnd(grams, 2) for kind, grams in comp.items() if grams > 0.005}
