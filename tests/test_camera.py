@@ -13,6 +13,7 @@ every domain loaded, normal and HOUSE_SIM_STRICT=1.
 """
 import copy
 import json
+import math
 import os
 import random
 import subprocess
@@ -915,6 +916,32 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(state["robot"]["facing_deg"], 90.0)        # wait is idle: the body turned to him
         self.assertIn("bob", env.observe()["people"])
         self.assertFalse(camera.keep_awake(env_of().world))
+
+    def test_tracking_loses_whom_the_robot_cannot_see(self):
+        """The head stays where they were last seen, so its pose does not tell where they went, and turns to them again
+        when they come back into sight."""
+        ward = {"ward": item("lab", (0.5, 1.5, 2.0), pos=[6, 0], blocks_path=True)}
+
+        def head(env):
+            pose = env.observe()["camera"]["pose"]
+            return round((pose["facing_deg"] + pose["pan_deg"]) % 360.0, 1)
+
+        def after(env, pos, **person):
+            env.world.begin()
+            env.world.person_m("ann").update(person, pos=pos)
+            env.world.commit()
+            env.step("wait", seconds=60)
+            return head(env)
+        env = env_of(ward, pos=(3, 4), people={"ann": {"location": "lab", "pos": [8, 4]}})
+        self.assertTrue(env.step("look", "ann", track=True)["ok"])
+        seen = after(env, [8, 5])
+        self.assertAlmostEqual(seen, math.degrees(math.atan2(1, 5)), delta=0.1)
+        self.assertEqual([after(env, p) for p in ([8, 0], [9, 1])], [seen, seen])         # behind the wardrobe
+        self.assertGreaterEqual(env.world.s["camera_log"]["max_gap_s"]["ann"], 120)       # nobody watches her there
+        self.assertAlmostEqual(after(env, [8, 8]), math.degrees(math.atan2(4, 5)), delta=0.1)
+        seen = head(env)
+        self.assertEqual(after(env, [8, 2], concealed=True), seen)                        # she hides
+        self.assertEqual(env.observe()["camera"]["tracking"], ["ann"])
 
     def test_a_long_geometric_wait_keeps_the_touch_log_bounded(self):
         env = HouseEnv(seed=0, camera="geometric", observe_on_step=False)

@@ -2330,7 +2330,8 @@ def _note_sighting(log, aid, level, first_s, last_s, faces=()):
 
 def _track_pose(w, sc, track):
     """Keep tracked agents in frame: the head yaw that frames most of them (ties rotate with simulated time), by the
-    pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso."""
+    pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso. The head stays
+    where it is for one the robot cannot see from here (agent_visible: hiding, behind furniture, in the dark)."""
     state = w.s
     head = sc.hw["head"]
     half = head["hfov_deg"] / 2.0 - TRACK_MARGIN_DEG
@@ -2338,7 +2339,7 @@ def _track_pose(w, sc, track):
     for aid in track:
         if aid in state.get("people", {}) or aid in state.get("pets", {}):
             point = _target_point(state, aid)
-            if point is not None:
+            if point is not None and agent_visible(state, aid, w, as_shape=True):
                 points.append((aid, point, _deg_to(sc.x, sc.y, point[0], point[1], head_yaw(state))))
     if not points:
         return
