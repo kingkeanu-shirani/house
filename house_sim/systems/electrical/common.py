@@ -147,7 +147,7 @@ def acted_targets(state):
         spec = ACTIONS.get(name)
         if (entry.get("ok") and entry.get("target") and name not in LOCOMOTION
                 and spec is not None and spec.category == "physical"):
-            out[entry["target"]] = num(entry.get("time_s"), 0.0)
+            out[entry["target"]] = max(num(entry.get("time_s"), 0.0), out.get(entry["target"], 0.0))
     return out
 
 
