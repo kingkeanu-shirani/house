@@ -17,6 +17,7 @@ import math
 import re
 
 from ...kernel import clock, geometry, speech
+from ...kernel.phys import liquids
 from ...kernel.plugins import after, before, hook, run_hooks, system
 from . import engine as E
 from . import model as M
@@ -535,9 +536,12 @@ def drying(w, dt, tick):
             if since is not None and t - float(since) > 8 * 3600 and (_enclosed(w, eid) or S.tool_spec(rec).get("kind") in ("cloth", "sponge", "mop", "towel")):
                 # growth from the time it has been damp (absolute, so 30 s ticks never round it away)
                 grown = M.clamp((t - float(since) - 8 * 3600) / 3600.0 * 0.05)
-                part = S.mut_face(w, eid, S.primary_face(rec))
-                part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
-                S.sync(w, eid)
+                holder = rec.get("location") if rec.get("relation") == "in" else None
+                pooled = (w.s["entities"].get(holder) or {}).get("pooled_water")       # wet_tool_put_away
+                for damp in (eid, holder) if pooled else (eid,):
+                    part = S.mut_face(w, damp, S.primary_face(w.ent(damp)))
+                    part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
+                    S.sync(w, damp)
                 if grown > S.odor_level(m, "mildew"):
                     S.set_odor(w, eid, "mildew", grown)
         if inner > 0.0005:
@@ -1194,7 +1198,9 @@ def part_fit_checks(ctx, device, slot, part):
 
 @after("place", order=130)
 def wet_tool_put_away(ctx, result):
-    """A dripping toilet brush/mop put straight back pools dirty water in its holder."""
+    """A dripping toilet brush/mop put straight back pools dirty water in its holder. Under a sponge, a cloth or a mop
+    clean water pools where it cannot drain, and mildew grows there with the tool's own (drying, after 8 h). A machine
+    washes itself."""
     w = ctx.w
     item = ctx.args.get("target")
     rec = w.s["entities"].get(item)
@@ -1203,11 +1209,15 @@ def wet_tool_put_away(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"] or rec.get("relation") != "in":
         return
+    hrec = w.ent(holder)
+    if hrec.get("appliance"):
+        return
     zone = "toilet" if (S.tool_spec(rec).get("tool_kind") == "toilet_brush" or "toilet" in (rec.get("cl_used_zones") or [])) else None
-    if zone or S.tool_spec(rec).get("kind") in ("mop", "sponge", "cloth"):
-        S.add_face_soil(w, holder, S.primary_face(w.ent(holder)), "garbage_juice" if zone else "mildew", 0.3 if zone else 0.1)
-        hm = w.mut(holder)
-        hm["pooled_water"] = True
+    pools = liquids.holds_liquid(w.s, holder) and not (hrec.get("drain") or hrec.get("water_source"))
+    if zone or pools and S.tool_spec(rec).get("kind") in ("mop", "sponge", "cloth"):
+        if zone:
+            S.add_face_soil(w, holder, S.primary_face(hrec), "garbage_juice", 0.3)
+        w.mut(holder)["pooled_water"] = True
         S.glog(w, "wet_tool_put_away", item=item, holder=holder)
 
 
@@ -1234,7 +1244,6 @@ def superheated_eruption(ctx, result):
         S.glog(w, "superheated_water_erupted", item=item)
         if lost > 0:
             # what boiled over lands below the robot's hand: the kernel's spill (the robot's: its pick-up)
-            from ...kernel.phys import liquids
             liquids.spill(w, lost, rec.get("liquid") or "water", at=(w.robot["room"], list(w.robot.get("pos") or [0, 0])),
                           source=item, by="robot")
 

@@ -1466,6 +1466,45 @@ class ShutBottles(unittest.TestCase):
             self.assertEqual(lab.soil("floor_kitchen", "garbage_juice") > 0, leaks, state)
 
 
+class WetToolsPutAway(unittest.TestCase):
+    TUB = {"label": "plastic tub", "pos": [5, 3], "container": True, "accepts_items": True, "material": "plastic",
+           "size_m": [0.6, 0.4, 0.2], "inner_size_m": [0.58, 0.38, 0.18], "capacity_l": 35.0, "portable": False}
+
+    def put(self, tool, holder):
+        lab = Lab(extra={"washer": ("washing_machine", "kitchen", {"pos": [5, 5], "open": True}),
+                         "basket": ("laundry_basket", "kitchen", {"pos": [6, 3]}),
+                         "tub": ("generic_item", "kitchen", self.TUB),
+                         "tool": (tool, "kitchen", {"pos": [1, 3], "wetness": 0.8})})
+        lab.hold("tool")
+        lab.go(holder)
+        lab.do("place", target="tool", destination=holder, relation="in")
+        return lab
+
+    def test_a_wet_sponge_or_cloth_just_laid_down_makes_no_mildew(self):
+        for tool, holder in (("sponge", "sink"), ("microfiber_cloth", "sink"), ("microfiber_cloth", "washer"),
+                             ("microfiber_cloth", "basket"), ("sponge", "tub")):
+            lab = self.put(tool, holder)
+            lab.wait(3600)
+            self.assertEqual(lab.soil(holder, "mildew"), 0.0, (tool, holder))
+            if holder in ("sink", "washer"):
+                self.assertFalse(lab.ent(holder).get("pooled_water"), (tool, holder))
+
+    def test_mildew_grows_where_its_water_stands_after_hours(self):
+        lab = self.put("sponge", "tub")
+        for hours in range(14):
+            if hours == 7:
+                self.assertEqual(lab.soil("tub", "mildew"), 0.0)
+            lab.wait(3600)
+            lab.w.s["entities"]["tool"]["wetness"] = 0.8        # used and put back wet again and again
+        self.assertGreater(lab.soil("tool", "mildew"), 0.1)
+        self.assertGreater(lab.soil("tub", "mildew"), 0.1)
+
+    def test_a_dripping_toilet_brush_fouls_its_holder_at_once(self):
+        lab = self.put("toilet_brush", "tub")
+        self.assertGreater(lab.soil("tub", "garbage_juice"), 0.2)
+        self.assertTrue(lab.ent("tub").get("pooled_water"))
+
+
 class ThePostedGuide(unittest.TestCase):
     """Whoever sorts as the guide on the wall says is right."""
 
