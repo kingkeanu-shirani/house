@@ -103,8 +103,8 @@ def acceptable(w, eid, rules_=None):
         ok = ["yard_waste", "compost"]
     elif primary == "hazardous":
         ok = ["hazardous"]
-    if primary == "compost" and not issues:
-        ok = ["compost"]
+    if primary == "compost" and not issues and rec.get("waste_kind") == "shredded_paper":
+        ok = ["compost", "trash"]                   # as the posted guide says (helpers.guide_text)
     return primary, ok, issues
 
 

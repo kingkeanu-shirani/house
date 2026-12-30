@@ -21,7 +21,8 @@ from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
 from house_sim.systems.cleaning import state as S  # noqa: E402
-from house_sim.systems.cleaning.helpers import label_dose_ml  # noqa: E402
+from house_sim.systems.cleaning import waste  # noqa: E402
+from house_sim.systems.cleaning.helpers import guide_text, label_dose_ml  # noqa: E402
 from house_sim.systems.cleaning.systems import _people_on_wet_floors, bulb_temp  # noqa: E402
 from house_sim.systems.cleaning.waste import liner_fit  # noqa: E402
 from house_sim.systems.core import add_soil  # noqa: E402
@@ -1448,6 +1449,38 @@ class ShutBottles(unittest.TestCase):
             self.assertEqual(bool(lab.ent("liner1").get("leaking")), leaks, state)
             lab.do("move", target="hall")
             self.assertEqual(lab.soil("floor_kitchen", "garbage_juice") > 0, leaks, state)
+
+
+class ThePostedGuide(unittest.TestCase):
+    """Whoever sorts as the guide on the wall says is right."""
+
+    def streams(self, rules, thing, **props):
+        """{stream: accepted} of the thing under these rules."""
+        rules = dict(waste.DEFAULT_RULES, **rules)
+        lab = Lab(household={"waste_rules": rules}, extra={"thing": (thing, "kitchen", dict({"pos": [1, 1]}, **props))})
+        ok = waste.acceptable(lab.w, "thing")[1]
+        return guide_text(rules), {stream: stream in ok for stream in ("trash", "recycling", "compost")}
+
+    def test_shredded_paper_that_is_not_recycled_goes_to_the_compost_or_the_trash(self):
+        shreds = {"label": "shredded paper", "waste_kind": "shredded_paper"}
+        text, ok = self.streams({"shredded_paper": "no"}, "waste_item", **shreds)
+        self.assertIn("Shredded paper: not accepted (compost or trash)", text)
+        self.assertEqual(ok, {"trash": True, "recycling": False, "compost": True})
+        self.assertEqual(self.streams({"shredded_paper": "no", "compost": "none"}, "waste_item", **shreds)[1],
+                         {"trash": True, "recycling": False, "compost": False})
+        self.assertEqual(self.streams({"shredded_paper": "bagged"}, "waste_item", **shreds)[1],
+                         {"trash": False, "recycling": True, "compost": False})
+
+    def test_the_backyard_line_names_every_food_that_belongs_there(self):
+        named = {"tea_paper": "tea", "plant": "veg", "vegetable": "veg", "peel": "veg"}
+        for food in waste.PLANT_FOOD:
+            text, ok = self.streams({"compost": "backyard"}, "waste_item", waste_kind="food_scrap", food_type=food)
+            allowed = text.split("Food scraps: ")[1].split(";")[0]
+            self.assertIn(named.get(food, food), allowed)
+            self.assertEqual(ok, {"trash": False, "recycling": False, "compost": True}, food)
+        for food in waste.ANIMAL_FOOD:
+            self.assertFalse(self.streams({"compost": "backyard"}, "waste_item", waste_kind="food_scrap",
+                                          food_type=food)[1]["compost"], food)
 
 
 class UnreadLiquids(unittest.TestCase):
