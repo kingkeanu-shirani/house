@@ -962,7 +962,7 @@ def _head_check(sc, eid):
     centre = _box_centre(box)
     d = max(_dist3((sc.x, sc.y, sc.z), point), sight.MIN_DIST_M)
     light = sight.light_at(sc.state, sc.rid, centre, _aimed_beams(sc, centre), sc.ambient, sc.geom)
-    size = max(_box_size(box), sight.lying_length_m(sc.state, eid))
+    size = _box_size(box) if eid in sc.state["entities"] else _agent_size(sc.state, eid, box)
     px = sight.px_on_target(size, d, sc.hw["head"]["focal_px"])
     px_eff = sight.effective_px(px, fraction, sight.k_lens(sc.clarity), sight.k_light(light), 1.0,
                                 sight.k_haze(sc.room, d), _contrast(sc.state, eid, light))

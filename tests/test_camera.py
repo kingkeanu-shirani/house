@@ -943,6 +943,24 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(after(env, [8, 2], concealed=True), seen)                        # she hides
         self.assertEqual(env.observe()["camera"]["tracking"], ["ann"])
 
+    def test_a_cat_in_the_dark_is_neither_shown_nor_followed(self):
+        """In the dark the depth camera shows shapes of 0.4 m and more: a cat (0.25 m) is none, a large dog is."""
+        for pet, shown in (({"species": "cat"}, False), ({"species": "dog", "size": "large"}, True)):
+            env = env_of(pos=(3, 4), pets={"tom": dict(pet, location="lab", pos=[8, 4])})
+            self.assertTrue(env.step("look", "tom", track=True)["ok"])
+            heads = []
+            for pos in ([8, 4], [8, 6]):
+                env.world.begin()
+                env.world.mut("light_1")["on"] = False
+                env.world.pet_m("tom")["pos"] = pos
+                env.world.commit()
+                env.step("wait", seconds=60)
+                pose = env.observe()["camera"]["pose"]
+                heads.append(pose["facing_deg"] + pose["pan_deg"])
+                self.assertEqual("tom" in env.observe()["pets"], shown)
+                self.assertEqual(camera.agent_visible(env.world.s, "tom", env.world), shown)
+            self.assertEqual(heads[0] != heads[1], shown)
+
     def test_a_long_geometric_wait_keeps_the_touch_log_bounded(self):
         env = HouseEnv(seed=0, camera="geometric", observe_on_step=False)
         w = env.world
