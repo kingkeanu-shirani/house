@@ -8,6 +8,7 @@ import unittest
 
 from house_sim.kernel import physics
 from house_sim.kernel.plugins import SCENARIO_HELPERS
+from house_sim.kernel.registry import default_registry
 from house_sim.systems.appliances_cooking import dishwasher as DW
 from house_sim.systems.food.physical import held_liquid_marks
 from house_sim.systems.plumbing_liquids import liquids as LIQUIDS
@@ -1064,6 +1065,55 @@ class StepLengthTests(unittest.TestCase):
             with self.subTest(step=step):
                 self.assertGreater(min(seen), 211.0 - 7.0, seen)
                 self.assertLess(max(seen), 211.0 + 7.0, seen)
+
+
+class CookedAsWhatItIsTests(unittest.TestCase):
+    """The food's category says how it cooks; a word in its name only chooses within the category."""
+
+    def cooked(self, type_name, minutes=15, **props):
+        kit = Kit("electric_coil")
+        bid = kit.k["burner_lf"]
+        kit.item("pan", bid, relation="on", **FRYPAN)
+        kit.c["entities"][bid]["settings"] = {"heat": "medium"}
+        kit.add("f", type_name, "pan", relation="in", **props)
+        env = kit.env()
+        wait(env, minutes * 60)
+        return ent(env, "f")
+
+    def test_an_onion_softens_like_any_vegetable(self):
+        for name in ("onion", "beet", "garlic_clove", "carrot", "apple"):
+            with self.subTest(food=name):
+                rec = self.cooked(name, size_m=[0.06, 0.06, 0.01], mass_kg=0.04)
+                self.assertGreater(rec["_cook"]["tender"], 0.3)
+                self.assertIn("texture", rec["cook_state"])
+                self.assertNotIn("juices", rec["cook_state"])
+
+    def test_cheese_sauce_and_grain_have_no_meat_juices(self):
+        for name in ("cheddar_slice", "mozzarella_block", "pasta_sauce", "canned_beans", "rice_bag"):
+            with self.subTest(food=name):
+                rec = self.cooked(name)
+                self.assertNotIn("juices", rec["cook_state"])
+                self.assertNotIn("firmness", rec["cook_state"])
+        self.assertEqual(self.cooked("pasta_sauce", 30)["_cook"]["doneness"], "cooked")
+
+    def test_a_burger_bun_toasts_and_a_burger_does_not(self):
+        env = toaster_kit().env()
+        env.world.begin()
+        env.world.spawn("burger_bun", "toaster", eid="bun", relation="in")
+        env.world.commit()
+        ok(env, "approach", "toaster")
+        ok(env, "start", "toaster")
+        wait(env, 200)
+        self.assertEqual(ent(env, "bun")["_cook"]["status"], "ok")
+        burger = self.cooked("ground_beef", 1, label="burger patty")
+        self.assertEqual((burger["_cook"]["profile"], burger["_cook"]["safe"], burger["cook_state"]["juices"]),
+                         ("ground_meat", False, "pink"))
+
+    def test_poultry_is_safe_at_74_whatever_it_is_called(self):
+        reg = default_registry()
+        for name in ("roast_chicken", "whole_chicken", "chicken_breast"):
+            self.assertEqual(COOK.profile(reg.make(name, "x"))["safe_c"], 74.0, name)
+        self.assertEqual(COOK.profile(reg.make("pork_roast", "x"))["safe_c"], 63.0)
 
 
 class OilInThePanTests(unittest.TestCase):

@@ -66,6 +66,7 @@ PROFILES = {
                "band": [0.6, 1.5]},
     "liquid": {"cls": "liquid", "done_c": 74.0, "over_c": None, "safe_c": None, "brown_k": 1e9, "moist0": 1.0},
     "generic": {"cls": "meat", "done_c": 74.0, "over_c": 90.0, "safe_c": None, "brown_k": 25000.0, "moist0": 0.6},
+    "plain": {"cls": "reheat", "done_c": 74.0, "over_c": None, "safe_c": None, "brown_k": 25000.0, "moist0": 0.6},
 }
 STEAK_LEVELS = [(49.0, "blue"), (54.0, "rare"), (60.0, "medium_rare"), (65.0, "medium"), (69.0, "medium_well"), (999.0, "well")]
 COLORS = [(0.25, "pale"), (0.7, "light golden"), (1.15, "golden brown"), (1.6, "deep brown"), (2.0, "dark brown"), (2.5, "very dark"),
@@ -76,48 +77,53 @@ BATTER_IN = {"pan": "pancake", "waffle": "waffle"}       # what a batter becomes
 BATTER_RISE = 1.6         # a cake stands this much higher than its batter
 
 
+# Words that name a food, and the profile each stands for (the first that fits).
+WORDS = ((("whole_chicken", "whole chicken", "turkey"), "whole_poultry"), (("souffle",), "souffle"),
+         (("bacon",), "bacon"), (("cookie",), "cookies"), (("cake", "brownie", "muffin", "cupcake"), "cake"),
+         (("pancake", "crepe"), "pancake"), (("waffle",), "waffle"), (("fries", "tater"), "fries"),
+         (("pine_nut", "pine nut", "almond", "walnut", "pecan", "sesame", "cumin_seed", "seeds", "nuts"), "nuts"),
+         (("bread_loaf", "loaf", "baguette"), "bread_loaf"), (("bread", "bagel", "toast", "english_muffin", "pastry"), "bread"),
+         (("pasta", "spaghetti", "penne", "macaroni", "noodle"), "pasta"), (("lasagna", "casserole", "gratin", "enchilada"), "casserole"),
+         (("steak", "chop_beef", "sirloin", "ribeye"), "steak"), (("roast", "chuck", "brisket"), "roast_meat"),
+         (("ground", "burger", "patty", "meatball", "meatloaf", "sausage"), "ground_meat"), (("pork",), "pork"),
+         (("potato",), "potato"), (("cheese",), "cheese"), (("tofu",), "plain"))
+# The category of the food decides first: its usual profile, then the ones a word may still pick (a burger bun is no
+# burger, a pasta sauce no pasta). A category that is not listed says nothing, so there any word counts.
+_VEG = ("vegetables", "potato", "fries")
+_COOKED = ("reheat", "casserole", "souffle", "cake", "cookies", "pancake", "waffle", "fries")
+_PLAIN = ("plain", "cake", "cookies", "pancake", "waffle")
+CATEGORIES = {
+    "vegetable": _VEG, "root_veg": _VEG, "root": _VEG, "leafy_green": _VEG, "frozen_veg": _VEG, "produce": _VEG, "herb": _VEG,
+    "fruit": _VEG, "berry": _VEG, "poultry": ("poultry", "whole_poultry"), "ground_meat": ("ground_meat", "whole_poultry"),
+    "meat": ("generic", "whole_poultry", "bacon", "steak", "roast_meat", "ground_meat", "pork"),
+    "deli": ("generic", "ground_meat", "bacon", "plain"), "fish": ("fish",), "shellfish": ("fish",), "egg": ("egg", "souffle"),
+    "cheese_hard": ("cheese",), "cheese_soft": ("cheese",), "bread": ("bread", "bread_loaf", "pancake", "waffle"),
+    "dough": ("bread_loaf", "cookies", "cake", "pancake", "waffle", "pasta"), "nut": ("nuts",), "spice": ("nuts",),
+    "grain": ("plain", "pasta", "bread"), "prepared": _COOKED, "frozen_meal": _COOKED, "sweet": _PLAIN, "snack": _PLAIN,
+}
+CATEGORIES.update(dict.fromkeys(("alcohol", "baby", "beverage", "butter", "canned", "cereal", "condiment", "dairy", "flour",
+                                 "frozen_dessert", "ice", "leavening", "oil", "salt", "sauce", "scraps", "sugar"), ("plain",)))
+
+
 def profile_name(rec):
     if rec.get("cook_profile"):
         return rec["cook_profile"]
     f = rec.get("food") or {}
-    kind = C.food_kind(rec)
     cat = C.food_cat(rec)
-    label = str(rec.get("label") or "").lower()
-    text = kind + " " + label
+    text = C.food_kind(rec) + " " + str(rec.get("label") or "").lower()
     if C.is_batter(rec):                                   # it sets as it heats, whatever its phase
         return (rec.get("_cook") or {}).get("profile") or next((n for n in BATTER_IN.values() if n in text), "cake")
     if f.get("phase") == "liquid" or cat in ("beverage",) and f.get("phase") in ("liquid", None):
         return "liquid"
-    for words, name in ((("whole_chicken", "whole chicken", "turkey"), "whole_poultry"), (("souffle",), "souffle"),
-                        (("bacon",), "bacon"), (("cookie",), "cookies"), (("cake", "brownie", "muffin", "cupcake"), "cake"),
-                        (("pancake", "crepe"), "pancake"), (("waffle",), "waffle"), (("fries", "tater"), "fries"),
-                        (("pine_nut", "pine nut", "almond", "walnut", "pecan", "sesame", "cumin_seed", "seeds", "nuts"), "nuts"),
-                        (("bread_loaf", "loaf", "baguette"), "bread_loaf"), (("bread", "bagel", "toast", "english_muffin", "pastry"), "bread"),
-                        (("pasta", "spaghetti", "penne", "macaroni", "noodle"), "pasta"), (("lasagna", "casserole", "gratin", "enchilada"), "casserole"),
-                        (("steak", "chop_beef", "sirloin", "ribeye"), "steak"), (("roast", "chuck", "brisket"), "roast_meat"),
-                        (("ground", "burger", "patty", "meatball", "sausage"), "ground_meat"), (("pork",), "pork"),
-                        (("potato",), "potato"), (("cheese",), "cheese")):
-        if any(w in text for w in words):
+    if cat == "prepared" and (rec.get("_cook") or {}).get("profile") == "pasta":
+        return "pasta"                                     # it was boiled here; bought or left over it is only reheated
+    allowed = CATEGORIES.get(cat)
+    for words, name in WORDS:
+        if (allowed is None or name in allowed) and any(w in text for w in words):
             return name
-    if cat == "poultry":
-        return "poultry"
-    if cat in ("meat",):
-        return "steak" if "beef" in text else "generic"
-    if cat in ("ground_meat",):
-        return "ground_meat"
-    if cat in ("fish", "shellfish"):
-        return "fish"
-    if cat == "egg":
-        return "egg"
-    if cat in ("vegetable", "root", "leafy_green", "frozen_veg", "produce", "herb"):
-        return "vegetables"
-    if cat in ("bread",):
-        return "bread"
-    if cat in ("prepared", "frozen_meal", "mixture"):
-        return "reheat"
-    if cat in ("dough",):
-        return "bread_loaf"
-    return "generic"
+    if cat == "meat" and "beef" in text:
+        return "steak"
+    return allowed[0] if allowed else "reheat" if cat == "mixture" else "generic"
 
 
 def profile(rec):
