@@ -448,6 +448,24 @@ def jug_lab(liquid="water", litres=1.0, extra=None, pos=(2, 3), **kw):
     return rebuild(lab)
 
 
+class Scorching(unittest.TestCase):
+    def test_a_roast_does_not_scorch_its_sheet_like_a_pan_on_a_burner_does(self):
+        for oven, temp, scorches in ((True, 220.0, False), (True, 400.0, True), (False, 220.0, True)):
+            heat = {"internal_temp_c": temp, "container": oven, "accepts_items": True, "pos": [2, 0],
+                    "size_m": [0.6, 0.6, 0.5]}
+            extra = {"heat": ("generic_item", "kitchen", heat),
+                     "sheet": ("generic_item", "heat", {"relation": "in" if oven else "on", "conducts_heat": True,
+                                                        "accepts_items": True, "material": "aluminum",
+                                                        "size_m": [0.4, 0.3, 0.02], "temperature_c": temp,
+                                                        "fixed_temperature": True}),
+                     "roast": ("generic_item", "sheet", {"relation": "on", "category": "food",
+                                                         "size_m": [0.1, 0.1, 0.05]})}
+            lab = Lab(extra=extra, robot={"room": "living", "pos": [3, 4]})
+            lab.wait(120)
+            self.assertEqual((bool(lab.ent("sheet").get("scorched")), lab.air("kitchen").get("smoke", 0.0) > 0.001),
+                             (scorches, scorches), (oven, temp))
+
+
 @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
 class Pouring(unittest.TestCase):
     def device(self, kind, litres, **props):
