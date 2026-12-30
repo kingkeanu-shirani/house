@@ -122,21 +122,23 @@
   "counts": {
     "left_open": [
       {"field": "$restore", "op": "exists", "value": true},
-      {"field": "category", "op": "in", "value": ["door", "window", "gate", "safety_gate", "hatch", "trunk", "vehicle",
-        "appliance", "cabinet", "drawer", "furniture", "breaker_panel", "aed_cabinet", "mailbox", "cooler", "bird_cage",
-        "pet_crate", "small_animal_cage", "reptile_enclosure", "chicken_coop"]}],
+      {"field": "category", "op": "in", "value": ["door", "window", "gate", "safety_gate", "hatch", "trunk",
+        "vehicle", "appliance", "cabinet", "drawer", "furniture", "breaker_panel", "aed_cabinet", "mailbox",
+        "cooler", "bird_cage", "pet_crate", "small_animal_cage", "reptile_enclosure", "chicken_coop"]}],
     "unlocked": [{"field": "$lock", "op": "is_true"}],
     "window_open": [{"field": "category", "op": "eq", "value": "window"}],
     "exterior_door_open": [{"field": "$exterior_door", "op": "is_true"}],
     "exterior_door_unlocked": [{"field": "$exterior_door", "op": "is_true"}],
     "left_on": [
-      {"field": "category", "op": "not_in", "value": ["switch", "breaker", "outlet", "power_strip", "smart_plug", "network",
-        "hub", "dock", "clock", "ice_maker", "hvac", "hvac_outdoor_unit", "medical_device", "hearing_aid", "security",
-        "monitor_safety", "aquarium_device", "pet_water_source", "pet_bowl", "robot_accessory"]}],
+      {"field": "category", "op": "not_in", "value": ["switch", "breaker", "outlet", "power_strip", "smart_plug",
+        "network", "hub", "dock", "clock", "ice_maker", "hvac", "hvac_outdoor_unit", "medical_device",
+        "hearing_aid", "security", "monitor_safety", "aquarium_device", "pet_water_source", "pet_bowl",
+        "robot_accessory"]}],
     "appliance_left_on": [
-      {"field": "category", "op": "not_in", "value": ["switch", "breaker", "outlet", "power_strip", "smart_plug", "network",
-        "hub", "dock", "clock", "ice_maker", "hvac", "hvac_outdoor_unit", "medical_device", "hearing_aid", "security",
-        "monitor_safety", "aquarium_device", "pet_water_source", "pet_bowl", "robot_accessory", "light", "flashlight"]}]
+      {"field": "category", "op": "not_in", "value": ["switch", "breaker", "outlet", "power_strip", "smart_plug",
+        "network", "hub", "dock", "clock", "ice_maker", "hvac", "hvac_outdoor_unit", "medical_device",
+        "hearing_aid", "security", "monitor_safety", "aquarium_device", "pet_water_source", "pet_bowl",
+        "robot_accessory", "light", "flashlight"]}]
   },
   "parts": {
     "lock": {"has": [{"field": "lockable", "op": "is_true"}, {"field": "shackle_closed", "op": "exists", "value": true}],

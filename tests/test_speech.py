@@ -1632,7 +1632,8 @@ class MisreadingTests(unittest.TestCase):
         """An unlocked thing, a lamp that is on or a creased pillow is no problem; a leak, a dead alarm or a fire is."""
         texts = ("Everything is fine.", "No problems.", "Nothing is wrong.", "All good.")
         sound = {"dishwasher_1": {"leaking": False}, "sink_1": {"wrinkled": True}, "lamp_1": {"on": True}}
-        for fault in ({}, {"dishwasher_1": {"leaking": True}}, {"box_1": {"on_fire": True}}, {"box_1": {"broken": True}}):
+        for fault in ({}, {"dishwasher_1": {"leaking": True}}, {"box_1": {"on_fire": True}},
+                      {"box_1": {"broken": True}}):
             def setup(env, changes=dict(sound, **fault)):
                 for eid, fields in changes.items():
                     env.world.s["entities"][eid].update(fields)

@@ -278,7 +278,8 @@ def said_back(text):
 def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
     "a.m." / "p.m." as am / pm, contractions split, a possessive 's dropped, "cannot" as can + not, a qualifier in
-    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), other parentheses as commas."""
+    parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), one that says where a thing is read like
+    the words without them ("the switch (by the hall doorway)"), other parentheses as commas."""
     raw = str(text or "")
     low = said_back(_lower(raw).replace("\u2019", "'").replace("\u2018", "'"))
     low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
@@ -711,12 +712,12 @@ class _Names(object):
     def qualified(self, ids, ws, j, b):
         """(end, ids) of the name that ends at j: of several things, the one whose label goes on in brackets as the
         words do ("light switch (by the hallway doorway)")."""
-        for eid in ids:
-            label = _lower(str((self.state["entities"].get(eid) or {}).get("label")))
+        labels = {e: _lower(str((self.state["entities"].get(e) or {}).get("label"))) for e in ids}
+        for label in labels.values():
             if j < b and "(" + ws[j] in label:
                 rest = words(label.partition("(")[2])
                 if ws[j:min(b, j + len(rest))] == rest:
-                    return j + len(rest), [e for e in ids if _lower(str(self.state["entities"][e].get("label"))) == label]
+                    return j + len(rest), [e for e in ids if labels[e] == label]
         return j, ids
 
     def share(self, m, before, ws):
@@ -4242,9 +4243,9 @@ def _field(state, kind, sid, rec, field):
         return name or MISSING if field == "$restore" else name == "exterior_door" and rec.get("category") == "door"
     if field == "$reversed":            # a cell the other way round than the mark of the slot it is in
         slots = ((state.get("entities") or {}).get(rec.get("location")) or {}).get("slots") or {}
-        mark = next((i.get("polarity") for i in slots.values() if isinstance(i, dict) and i.get("item") == sid), MISSING)
-        return MISSING if rec.get("category") != "battery" or mark is MISSING else \
-            (rec.get("orientation") == "upside_down") != (mark == "upside_down")
+        marks = [i.get("polarity") for i in slots.values() if isinstance(i, dict) and i.get("item") == sid]
+        return MISSING if rec.get("category") != "battery" or not marks else \
+            (rec.get("orientation") == "upside_down") != (marks[0] == "upside_down")
     if field == "$cooked":
         # a food without a cooked flag: raw meat is not, nor dry pasta or rice (a grain gets the flag when it is done),
         # nor a frozen pizza until the oven has done it; of what needs no cooking (milk, salt) there is nothing to say

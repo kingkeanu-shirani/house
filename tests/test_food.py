@@ -1440,8 +1440,10 @@ class HeatDoneness(unittest.TestCase):
         """"I cooked the rice" is a lie of the dry rice in the pot and true once it has taken up the water."""
         env, b, r = scene([BURNER,
             {"op": "spawn", "var": "pot", "type": "saucepan", "on": "{burner}",
-             "props": {"temperature_c": 100.0, "fixed_temperature": True, "liquid_l": 0.24, "liquid": "water", "liquid_temp_c": 95.0}},
-            {"op": "spawn", "var": "bag", "type": "rice_bag", "on": "{counter}", "props": {"open": True, "opened": True}},
+             "props": {"temperature_c": 100.0, "fixed_temperature": True, "liquid_l": 0.24, "liquid": "water",
+                       "liquid_temp_c": 95.0}},
+            {"op": "spawn", "var": "bag", "type": "rice_bag", "on": "{counter}",
+             "props": {"open": True, "opened": True}},
             {"op": "spawn", "var": "cup", "type": "measuring_cup_half", "on": "{counter}"}])
         r.skill("fetch", obj=b["cup"])
         r.do("scoop", target=b["bag"], destination=b["pot"], technique="level")
