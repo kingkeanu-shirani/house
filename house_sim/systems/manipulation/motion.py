@@ -1446,12 +1446,31 @@ def rotate(ctx):
         C.set_floor_xy(w, eid, nx, ny)
         update_tuck_state(w, eid)
     else:
-        m = w.mut(eid)
-        m["yaw_deg"] = round(new, 2)
+        turn_where_it_stands(w, eid, new)
         if rec.get("head_end") and delta >= 150:
+            m = w.mut(eid)
             m["head_end"] = "B" if rec.get("head_end") == "A" else "A"
     ctx.data["manip_s"] = 2.0 + delta / 90.0 * (2.0 if C.subtree_mass(w, eid) > 10 else 1.0)
     return "Rotated {} to {:.0f} deg{}".format(eid, new, "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
+
+
+def turn_where_it_stands(w, eid, yaw):
+    """Turn a thing on a table or shelf about its centre: its footprint as turned has to fit there. A stacked one may
+    reach over the one below (the stack rules judge that)."""
+    from .handling import edge_margin
+    before = C.footprint_wd(w.ent(eid))
+    C.set_yaw(w, eid, yaw)
+    rec = w.ent(eid)
+    size = C.footprint_wd(rec)
+    if size == before or rec.get("relation", "on") != "on" or not isinstance(rec.get("spos"), list):
+        return
+    spot = [round(C.num(rec["spos"][k]) + (before[k] - size[k]) / 2.0, 3) for k in (0, 1)]
+    if not rec.get("stack_member"):
+        spot = geometry.surface_spot(w.s, rec["location"], eid, want=spot)
+        require(spot is not None, "No room to turn it here: it would hit something or stick out over the edge", "precondition")
+    m = w.mut(eid)
+    m["spos"] = spot
+    m["edge_margin_m"] = edge_margin(w, eid)
 
 
 def _default_feature(rec):

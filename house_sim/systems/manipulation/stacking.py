@@ -41,7 +41,7 @@ from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
 from .handling import after_placement, edge_margin, require_unoccupied, stacked_on
-from .motion import LEVEL, turned
+from .motion import LEVEL, turn_where_it_stands, turned
 from .records import INSERT_FIELDS, STACK_FIELDS
 
 
@@ -362,8 +362,9 @@ def stack(ctx):
     m = w.mut(eid)
     for key in ("pos", "shelf", "held_hand", "xy_m", "pack_seq", "pack_z_m", "pack_on"):
         m.pop(key, None)
+    C.set_yaw(w, eid, C.yaw_of(trec))
     tw, td = C.footprint_wd(trec)
-    iw, idp = C.footprint_wd(rec)
+    iw, idp = C.footprint_wd(w.ent(eid))
     offset = C.xy_arg(ctx, "offset_m") or [0.0, 0.0]
     m["location"], m["relation"] = top, "on"
     if not trec.get("accepts_items"):
@@ -371,7 +372,6 @@ def stack(ctx):
     m["spos"] = [round((tw - iw) / 2.0 + C.num(offset[0]), 3), round((td - idp) / 2.0 + C.num(offset[1]), 3)]
     m["stack_offset_m"] = [C.num(offset[0]), C.num(offset[1])]
     m["nested"] = nested
-    m["yaw_deg"] = C.num(trec.get("yaw_deg", 0))
     w.log_move(eid, "robot", top)
     report = settle_stack(ctx, eid)
     text = "Stacked {} on {}{}".format(eid, top, " (nested)" if nested else "")
@@ -1376,13 +1376,13 @@ def arrange(ctx):
     require(dest, "Give a destination surface or a reference item", "argument")
     spos = C.xy_arg(ctx, "spos")
     yaw = ctx.args.get("yaw_deg")
+    if yaw is not None:         # turned first: its place is judged by how it will lie there
+        C.set_yaw(w, eid, yaw)
+        rec = w.ent(eid)
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "You can only arrange things in the current room")
         place_hooks(ctx, eid, dest, "on", BEFORE)
         _release_if_held(ctx, eid)
-        if yaw is not None:         # turned first: the spot has to be free for it as it will stand
-            w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
-            w.mut(eid)["rot"] = C.rot_for_yaw(yaw)
         place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
         _set_down(ctx, eid)
         w.log_move(eid, "robot", dest)
@@ -1396,41 +1396,39 @@ def arrange(ctx):
         pose = C.world_pose(seen, other)
         require(pose is not None and pose[0] == C.room_of(w, dest), "The reference must be in the same room",
                 "argument")
+    centre = None               # where its middle goes, however it is turned; spos is the corner of its footprint
     if ref and side and side not in ("on",):
-        parent_dims = C.surface_wd(drec)
         if side == "center":
-            iw, idp = C.footprint_wd(rec)
-            spos = [round((parent_dims[0] - iw) / 2.0, 3), round((parent_dims[1] - idp) / 2.0, 3)]
+            centre = [size / 2.0 for size in C.surface_wd(drec)]
             if ref != dest:
                 rp = C.world_pose(seen, ref)
-                local = C.surface_local(w, dest, rp[1], rp[2])
-                spos = [round(local[0] - iw / 2.0, 3), round(local[1] - idp / 2.0, 3)]
+                centre = C.surface_local(w, dest, rp[1], rp[2])
         else:
             f, r = _frame_vectors(w, ctx.args.get("frame"), dest)
             vec = {"left": (-r[0], -r[1]), "right": r, "front": (-f[0], -f[1]), "behind": f}[side]
             rpose = C.world_pose(seen, ref)
-            item_yaw = (C.world_pose(w, dest)[3] + C.num(yaw if yaw is not None else rec.get("yaw_deg", 0))) % 360.0
+            item_yaw = (C.world_pose(w, dest)[3] + C.yaw_of(rec)) % 360.0
             dist = _extent_along(seen.s["entities"][ref], rpose[3], vec[0], vec[1]) + _extent_along(rec, item_yaw, vec[0], vec[1]) + C.num(ctx.args.get("gap_m"), 0.03)
             px, py = rpose[1] + vec[0] * dist, rpose[2] + vec[1] * dist
-            local = C.surface_local(w, dest, px, py)
-            iw, idp = C.footprint_wd(rec)
-            spos = [round(local[0] - iw / 2.0, 3), round(local[1] - idp / 2.0, 3)]
+            centre = C.surface_local(w, dest, px, py)
     if ctx.args.get("facing"):
         target_pose = C.world_pose(seen, ctx.args["facing"])
         feature = ctx.args.get("feature") or "front"
         offset = C.num((rec.get("features") or {}).get(feature, 0.0))
         parent_yaw = C.world_pose(w, dest)[3] if dest in w.s["entities"] else 0.0
-        if spos is not None:
-            sw, sd = C.surface_wd(drec)
-            iw, idp = C.footprint_wd(rec)
-            u, v = spos[0] + iw / 2.0 - sw / 2.0, spos[1] + idp / 2.0 - sd / 2.0
-            du, dv = C.rotate_vec(u, v, parent_yaw)
-            dpose = C.world_pose(w, dest)
-            ix, iy = dpose[1] + du, dpose[2] + dv
-        else:
-            dpose = C.world_pose(w, dest)
-            ix, iy = dpose[1], dpose[2]
-        yaw = (C.bearing(ix, iy, target_pose[1], target_pose[2]) - offset - parent_yaw) % 360.0
+        _, ix, iy, _ = C.world_pose(w, dest)
+        sw, sd = C.surface_wd(drec)
+        for _ in range(2):          # turned with its corner at spos, a long thing has its middle elsewhere: aim again
+            du = dv = 0.0
+            if centre or spos is not None:
+                iw, idp = C.footprint_wd(w.ent(eid))
+                cx, cy = centre or (spos[0] + iw / 2.0, spos[1] + idp / 2.0)
+                du, dv = C.rotate_vec(cx - sw / 2.0, cy - sd / 2.0, parent_yaw)
+            C.set_yaw(w, eid, C.bearing(ix + du, iy + dv, target_pose[1], target_pose[2]) - offset - parent_yaw)
+        rec = w.ent(eid)
+    if centre:
+        iw, idp = C.footprint_wd(rec)
+        spos = [round(centre[0] - iw / 2.0, 3), round(centre[1] - idp / 2.0, 3)]
     stacked = side == "on" and drec.get("portable") and not drec.get("surface")
     relation = "in" if drec.get("container") and not stacked else "on"
     place_hooks(ctx, eid, dest, relation, BEFORE)
@@ -1443,8 +1441,6 @@ def arrange(ctx):
             tw, td = C.footprint_wd(drec)
             iw, idp = C.footprint_wd(rec)
             m["location"], m["relation"], m["spos"] = dest, "on", [round((tw - iw) / 2.0, 3), round((td - idp) / 2.0, 3)]
-            if yaw is not None:
-                m["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.log_move(eid, "robot", dest)
             settle_stack(ctx, eid)
             place_hooks(ctx, eid, dest, relation, AFTER, "")
@@ -1455,8 +1451,6 @@ def arrange(ctx):
         spot = geometry.surface_spot(w.s, dest, eid, want=spos)
         require(spot is not None, "That exact spot is occupied or off the edge", "precondition")
     place_item(ctx, eid, dest, relation, spos, None, None, ctx.args.get("orientation"))
-    if yaw is not None:
-        w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
     _set_down(ctx, eid)
     w.log_move(eid, "robot", dest)
     place_hooks(ctx, eid, dest, relation, AFTER, "")
@@ -1519,8 +1513,7 @@ def align(ctx):
             ctx.args.update({"yaw_deg": new, "by_deg": None, "face_toward": None, "lift": ctx.args.get("lift", True)})
             out = rotate(ctx)
             return "Aligned {} {} to {}: {}".format(eid, mode, ref, out)
-        m = w.mut(eid)
-        m["yaw_deg"] = round(new, 2)
+        turn_where_it_stands(w, eid, new)
         return "Aligned {} {} to {}".format(eid, mode, ref)
     require(loc in w.s["entities"] and rec.get("relation", "on") == "on" and isinstance(rec.get("spos"), list), "It must rest on a surface", "precondition")
     parent = w.ent(loc)

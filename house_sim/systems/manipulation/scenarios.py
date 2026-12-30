@@ -313,7 +313,7 @@ def _pose_of(cfg, eid):
             pose["spos"] = list(rec["spos"])
         if rec.get("shelf") is not None:
             pose["shelf"] = rec["shelf"]
-        pose["yaw_deg"] = C.num(rec.get("yaw_deg", 0))
+        pose["yaw_deg"] = C.yaw_of(rec)
     if rec.get("orientation"):
         pose["orientation"] = rec["orientation"]
     return pose

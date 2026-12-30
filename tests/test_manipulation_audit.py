@@ -10,6 +10,7 @@ import unittest
 
 from house_sim.kernel import geometry
 from house_sim.kernel.plugins import load_domains
+from house_sim.systems.manipulation import common as C
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_manipulation import Mini, _setup, ent, ok, stat  # noqa: E402
@@ -1433,6 +1434,76 @@ class SideBySideTests(unittest.TestCase):
         ok(self, e.step("extract", "cup_b"))
         self.assertEqual([ent(e, i)["location"] for i in ("atlas", "cup_a", "cup_b", "lid")],
                          ["table", "atlas", "robot", "living"])
+
+
+# ======================================================================================
+class TurnedFootprintTests(unittest.TestCase):
+    """What is turned on a table lies the other way: over its own middle, inside the edges, and nothing goes into it."""
+
+    def tray(self, spos, **others):
+        m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+        m.add("tray", "generic_item", "table", size_m=[0.5, 0.1, 0.03], mass_kg=0.5, spos=spos)
+        m.add("cup", "generic_item", "table", size_m=[0.08, 0.08, 0.1], mass_kg=0.2, spos=[0.9, 0.5])
+        for eid, at in others.items():
+            m.add(eid, "generic_item", "table", size_m=[0.08, 0.08, 0.1], mass_kg=0.2, spos=at)
+        m.add("ref", "generic_item", "living", pos=[1, 0], size_m=[0.3, 0.5, 0.3], yaw_deg=90)
+        return m.env(pos=(1, 3))
+
+    TURNS = (("rotate", {"yaw_deg": 90}), ("rotate", {"by_deg": -90}), ("align", {"mode": "parallel", "reference": "ref"}))
+
+    def test_a_tray_turns_about_its_middle_and_is_in_the_way_as_it_lies(self):
+        for verb, args in self.TURNS:
+            with self.subTest(verb=verb, args=args):
+                e = self.tray([0.2, 0.25])
+                ok(self, e.step(verb, "tray", **args))
+                self.assertEqual((ent(e, "tray")["spos"], geometry.footprint_m(ent(e, "tray"))), ([0.4, 0.05], (0.1, 0.5)))
+                ok(self, e.step("pick_up", "cup"))
+                refused(self, e.step("place", "cup", destination="table", spos=[0.41, 0.1]))
+                ok(self, e.step("place", "cup", destination="table", spos=[0.25, 0.26]))      # where it lay before
+
+    def test_no_turn_over_the_edge_or_into_what_stands_beside_it(self):
+        for verb, args in self.TURNS:
+            for spos, others in (([0.25, 0.0], {}), ([0.2, 0.25], {"glass": [0.41, 0.1]})):
+                with self.subTest(verb=verb, args=args, spos=spos):
+                    e = self.tray(spos, **others)
+                    if verb == "rotate":
+                        args = dict(args, lift=True)            # pushed round, it would knock the glass out of its way
+                    refused(self, e.step(verb, "tray", **args), "No room to turn it here")
+                    self.assertEqual((ent(e, "tray")["spos"], ent(e, "tray").get("rot", 0)), (spos, 0))
+        e = self.tray([0.25, 0.0])
+        ok(self, e.step("rotate", "tray", by_deg=180))          # end for end it lies where it lay
+
+    def test_arrange_judges_the_spot_by_the_turned_thing(self):
+        for spos, fits in (([0.4, 0.05], True), ([0.4, 0.3], False)):
+            with self.subTest(spos=spos):
+                e = self.tray([0.2, 0.25])
+                r = e.step("arrange", "tray", destination="table", spos=spos, yaw_deg=90)
+                if fits:
+                    ok(self, r)
+                    self.assertEqual(geometry.footprint_m(ent(e, "tray")), (0.1, 0.5))
+                else:
+                    refused(self, r, "off the edge")
+        e = self.tray([0.2, 0.25])
+        ok(self, e.step("arrange", "tray", destination="table", relative_to="table", side="center", yaw_deg=90))
+        self.assertEqual(ent(e, "tray")["spos"], [0.45, 0.05])
+
+    def test_what_was_turned_on_the_floor_still_lies_that_way_on_the_table(self):
+        e = self.tray([0.2, 0.25])
+        e.world.s["entities"]["tray"].update(rot=90, spos=[0.4, 0.05], features={"front": 0.0})
+        self.assertEqual(C.world_pose(e.world, "tray")[3], 90.0)
+        ok(self, e.step("rotate", "tray", face_toward="cup", feature="front"))
+        _, x, y, _ = C.world_pose(e.world, "tray")
+        _, cx, cy, _ = C.world_pose(e.world, "cup")
+        self.assertAlmostEqual(C.feature_dir(e.world, "tray", "front"), C.bearing(x, y, cx, cy), delta=0.1)
+
+    def test_what_is_stacked_lies_as_the_thing_below_it(self):
+        e = self.tray([0.2, 0.05], board=[0.0, 0.5])
+        e.world.s["entities"]["board"].update(size_m=[0.5, 0.1, 0.02], stackable=True, spos=[0.2, 0.45])
+        ok(self, e.step("rotate", "tray", by_deg=180))
+        ok(self, e.step("arrange", "board", destination="table", spos=[0.8, 0.0], yaw_deg=90))
+        ok(self, e.step("pick_up", "tray"))
+        ok(self, e.step("stack", "tray", destination="board"))
+        self.assertEqual((ent(e, "tray")["location"], geometry.footprint_m(ent(e, "tray"))), ("board", (0.1, 0.5)))
 
 
 # ======================================================================================

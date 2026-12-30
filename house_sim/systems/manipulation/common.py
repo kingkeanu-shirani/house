@@ -201,6 +201,12 @@ def rot_for_yaw(yaw):
     return int(round(num(yaw) / 90.0)) % 4 * 90
 
 
+def set_yaw(w, eid, yaw):
+    """eid faces yaw from now on, and its footprint lies that way (`rot`, which the geometry reads)."""
+    m = w.mut(eid)
+    m["yaw_deg"], m["rot"] = round(num(yaw) % 360.0, 2), rot_for_yaw(yaw)
+
+
 def material(rec):
     return str(rec.get("material") or "plastic").lower()
 
@@ -481,7 +487,7 @@ def world_pose(w, eid, _depth=0):
         base = world_pose(w, loc, _depth + 1)
         if base is None:
             return None
-        return base[0], base[1], base[2], (base[3] + num(rec.get("yaw_deg", 0))) % 360.0
+        return base[0], base[1], base[2], (base[3] + yaw_of(rec)) % 360.0
     parent = s["entities"].get(loc)
     if parent is None:
         return None
@@ -495,8 +501,8 @@ def world_pose(w, eid, _depth=0):
         u = num(rec["spos"][0]) + iw / 2.0 - sw / 2.0
         v = num(rec["spos"][1]) + idp / 2.0 - sd / 2.0
         du, dv = rotate_vec(u, v, pyaw)
-        return room, px + du, py + dv, (pyaw + num(rec.get("yaw_deg", 0))) % 360.0
-    return room, px, py, (pyaw + num(rec.get("yaw_deg", 0))) % 360.0
+        return room, px + du, py + dv, (pyaw + yaw_of(rec)) % 360.0
+    return room, px, py, (pyaw + yaw_of(rec)) % 360.0
 
 
 def surface_local(w, surface_id, x, y):
