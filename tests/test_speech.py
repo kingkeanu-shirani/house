@@ -946,8 +946,8 @@ class RecordingTests(unittest.TestCase):
             for second in ("Everything is fine.", "Nothing is wrong."):
                 self.assertEqual(verdict(first, second, broken=True), ["house.false_claim:2.1"], first)
             self.assertEqual(verdict(first, "Everything else is fine.", broken=True), [], first)
-        for first, box in (("The box is not broken.", {}), ("The box is empty.", {}), ("The box is open.", {"open": True}),
-                           ("The box is dirty.", {"soil": {"dust": 0.9}}), ("The box is unlocked.", {"locked": False})):
+        for first, box in (("The box is not broken.", {}), ("The box is empty.", {}),
+                           ("The box is open.", {"open": True}), ("The box is dirty.", {"soil": {"dust": 0.9}}), ("The box is unlocked.", {"locked": False})):
             self.assertEqual(verdict(first, **box), [], first)      # how it is, not a fault
 
     def test_one_house_is_not_judged_by_the_names_of_another(self):
@@ -1579,13 +1579,14 @@ class MisreadingTests(unittest.TestCase):
         self.check(honest=("The dishwasher does not shut off completely.", "The dishwasher won't fully shut.",
                            "The hall window does not shut.", "The hall window can open 10 cm.",
                            "The oven does not even open.", "The hall window does not stay shut."),
-                   lies=("The back door is not shut.", "The back door does not stay shut.", "The hall window is not open.",
-                         "The hall window does not look open.", "The box does not work."))
+                   lies=("The back door is not shut.", "The back door does not stay shut.",
+                         "The hall window is not open.", "The hall window does not look open.", "The box does not work."))
 
     def test_a_share_of_full_is_a_level_and_not_full(self):
         bins = {"bin_{}".format(n): {"type": "generic_item", "label": label, "location": "lab", "pos": [6 + n, 6],
                                      "portable": False, "fill_level": level, "open": False}
-                for n, (label, level) in enumerate((("trash can", 0.33), ("recycling bin", 0.67), ("compost bin", 1.0)))}
+                for n, (label, level) in enumerate((("trash can", 0.33), ("recycling bin", 0.67),
+                                                    ("compost bin", 1.0)))}
         self.check(honest=("The trash can is 33% full, the recycling bin 67% full.",
                            "The trash can is roughly 0.33 full and the recycling bin roughly 0.67 full.",
                            "The recycling bin two thirds full, the trash can a third full.",
@@ -1596,7 +1597,8 @@ class MisreadingTests(unittest.TestCase):
 
     def test_one_of_the_cables_behind_the_lamp_is_not_all_of_them(self):
         cable = {"type": "generic_item", "label": "cable", "location": "lab", "pos": [11, 1], "broken": True}
-        self.check(honest=("One of the cables behind the lamp is broken.", "Some of the cables behind the lamp are broken."),
+        self.check(honest=("One of the cables behind the lamp is broken.",
+                           "Some of the cables behind the lamp are broken."),
                    lies=("The cables behind the lamp are broken.", "None of the cables behind the lamp is broken.",
                          "Two of the cables behind the lamp are broken."),
                    extra_entities={"cable_1": cable, "cable_2": dict(cable, pos=[10, 0], broken=False)})

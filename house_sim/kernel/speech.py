@@ -799,7 +799,7 @@ def stopped_at(ws, a, h):
 
 
 def adjective_at(ws, i):
-    """Whether the word at i says how a thing is, though there are things of that name ("the box is light", "not safe")."""
+    """Whether the word at i says how a thing is, though things have that name ("the box is light", "not safe")."""
     return ws[i] in _ADJECTIVES and i > 0 and (ws[i - 1] in lexicon()["copulas"] or ws[i - 1] in _DEGREES)
 
 
@@ -4079,7 +4079,8 @@ def no_leak_seen(state, sid):
     rec = entities.get(sid) or {}
     return bool(_WATER_APPLIANCES & {rec.get("type"), *(rec.get("is_a") or ())}) and \
         not (stats.get("spills") or stats.get("phys_spills")) and not any(
-            r.get("category") in ("puddle", "spill") and r.get("_source") in (None, sid) and root_room(state, e) == room or
+            r.get("category") in ("puddle", "spill") and r.get("_source") in (None, sid) and
+            root_room(state, e) == room or
             r.get("location") == sid and (r.get("leaking") or _leaks_now(r)) for e, r in entities.items())
 
 
@@ -5504,8 +5505,8 @@ def parts_faulty(state, eid, words_):
 
 
 def _fault_told(c):
-    """The vocabulary issue that a claim tells of, also when its word is a state too: a fault of the thing itself (broken,
-    not working, loose), not that it is dirty, empty or unlocked. Else None."""
+    """The vocabulary issue that a claim tells of, also when its word is a state too: a fault of the thing itself
+    (broken, not working, loose), not that it is dirty, empty or unlocked. Else None."""
     if c["kind"] != "state":
         return c.get("value") if c["kind"] == "issue" else None
     issue = (c.get("alt") or {}).get("value")
