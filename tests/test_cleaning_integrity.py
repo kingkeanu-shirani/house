@@ -1596,6 +1596,42 @@ class MopsOnRugs(unittest.TestCase):
         refused(self, self.lab(("string_mop", {})), "mop", "the mop is dry", target="rug")
 
 
+class DisinfectedCloths(unittest.TestCase):
+    CLOTH = {"location": "counter", "relation": "on", "soil_load": 0.1, "cl_used_zones": ["toilet"],
+             "contamination": {"bacteria": 0.8, "biohazard": 0.3}}
+
+    def table_wiped(self, product="bleach", wait=900, rinse=False, **cloth):
+        """(bacteria on the table, zone violations) after a toilet cloth was treated and wiped it."""
+        lab = Lab(props={"cloth": dict(self.CLOTH, **cloth)}, extra={"p": (product, "kitchen", NEAR)} if product else {})
+        lab.w.s["entities"]["cloth"].pop("pos", None)
+        if product:
+            lab.hold("p")
+            lab.go("cloth")
+            lab.do("disinfect", target="cloth", tool="p")
+            lab.wait(wait)
+            lab.do("place", target="p", destination="kitchen")
+        lab.hold("cloth")
+        if rinse:
+            lab.go("sink")
+            lab.do("rinse", target="cloth", destination="sink", temp="hot")
+        lab.go("table")
+        lab.do("wipe", target="table", tool="cloth")
+        return S.contamination_of(lab.ent("table")).get("bacteria", 0.0), lab.sec().get("zone_violations", 0)
+
+    def test_a_toilet_cloth_that_was_disinfected_gives_the_table_nothing(self):
+        for product in ("bleach", "disinfectant_spray"):
+            germs, violations = self.table_wiped(product)
+            self.assertLess(germs, 0.01, product)
+            self.assertEqual(violations, 0, product)
+
+    def test_one_that_was_not_or_too_briefly_or_is_full_of_dirt_still_fouls_it(self):
+        for how in ({"product": None}, {"product": None, "rinse": True}, {"wait": 20},
+                    {"cl_carried": {"urine": 0.5}}):
+            germs, violations = self.table_wiped(**how)
+            self.assertGreater(germs, 0.5, how)
+            self.assertGreater(violations, 0, how)
+
+
 class SoakedFoam(unittest.TestCase):
     def treated(self, amount, times=1, then=None, hours=30, **sofa):
         lab = Lab(extra={"it": ("sofa", "living", dict({"pos": [4, 4]}, **sofa)),
