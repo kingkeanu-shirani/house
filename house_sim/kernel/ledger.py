@@ -2593,7 +2593,7 @@ def mess_findings(self):
                     continue
                 if loc[0] == "loss":
                     cause = loc[1]
-                    if cause == "evaporation" and cls == "water":
+                    if cause == "evaporation" and cls == "water" or cause == "wet_cleaning" and name == "debris":
                         lost += arrived
                     elif cause.startswith("consumed:") and cause[9:] in consumers:
                         lost += arrived

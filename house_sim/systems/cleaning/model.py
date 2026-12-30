@@ -86,6 +86,7 @@ SOILS = {
 }
 LOOSE = sorted(k for k, v in SOILS.items() if v["cls"] == "loose" and k not in ("salt",))
 FLOOR_LOOSE = sorted(set(LOOSE) | {"salt"})
+FINE = ("dust", "hair", "pet_hair", "lint", "pollen", "cobweb", "ash", "drywall_dust")      # clings to a cloth
 STAINS = sorted(k for k, v in SOILS.items() if v["cls"] == "stain")
 ORGANIC_DEBRIS = ("leaves", "dirt", "sand", "pollen", "sawdust")   # may be swept into landscaping outdoors
 

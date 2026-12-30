@@ -561,6 +561,10 @@ def clean_floor_cells(ctx, floor_id, verb):
         require(w.robot.get("posture") in ("crouching", "kneeling"), "Crouch or kneel to work the floor by hand", "precondition")
     chosen, skipped = floor_cells_param(ctx, floor_id, {"head_m": 0.02, "reach_m": 0.6})
     require(chosen, "None of those cells can be reached ({})".format(", ".join(sorted(set(skipped.values()))) or "none"), "precondition")
+    into = ctx.args.get("into")
+    if into:
+        from .surfaces import receiver
+        receiver(ctx, into)
     S.use_sheets(w, tool, len(chosen))
     rid = rec["location"]
     wet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
@@ -591,8 +595,18 @@ def clean_floor_cells(ctx, floor_id, verb):
                 S.add_cell_soil(w, floor_id, key, "dirt", mud * 0.5)
                 S.add_cell_soil(w, floor_id, key, "stain_food", mud * 0.3)
                 S.glog(w, "ground_wet_mud_into_carpet", cell=key)
+    # crumbs and grit are pushed about unless something catches them (into); dust and hair cling to the tool
+    kinds = {k for key in chosen for k in S.cell_soil(w.ent(floor_id), key)
+             if into or k in M.FINE or k not in M.FLOOR_LOOSE}
     removed = work_cells(ctx, floor_id, chosen, verb, sources, mech, max(wet, 0.5 if verb == "rinse" else wet),
-                         tool=tool, force=ctx.args.get("force") or "normal")
+                         kinds=kinds, tool=tool, force=ctx.args.get("force") or "normal")
+    if into:
+        from .surfaces import deposit_waste
+        caught = {k: M.grams(k, v, CELL_AREA) for k, v in sorted(removed.items()) if k in M.FLOOR_LOOSE and v > 0}
+        deposit_waste(w, into, caught, source=floor_id)
+        S.flow(w, "debris", S.load_grams(caught), S.mess_loc(w.s, rid), S.deposit_loc(w, into))
+    else:
+        taken_up_wet(w, rid, removed)
     E.check_abrasion(w, floor_id, float(spec.get("abrasion", 0.0)), ctx.args.get("force") or "normal")
     if wet > 0.6:
         for key in chosen:
@@ -600,6 +614,13 @@ def clean_floor_cells(ctx, floor_id, verb):
     S.zone_transfer(w, tool, floor_id, cell_faces(chosen))
     ctx.data["seconds"] = 5.0 + 6.0 * len(chosen)
     return "{} {} floor cells ({})".format(verb.capitalize(), len(chosen), S.removed_text(ctx, removed))
+
+
+def taken_up_wet(w, rid, levels):
+    """Loose debris ({kind: level, summed over cells}) that wet work took off a room's floor as debris: it is paste or
+    mud there now, or in the cloth or the mop water, which are soil and mess kinds of their own."""
+    grams = sum(M.grams(k, v, CELL_AREA) for k, v in sorted(levels.items()) if k in M.FLOOR_LOOSE)
+    S.flow(w, "debris", grams, S.mess_loc(w.s, rid), ("loss", "wet_cleaning"))
 
 
 def apply_to_floor(ctx, floor_id, product, amount, strength, classes, bottle=None, keys=None):
@@ -957,7 +978,7 @@ def sweep(ctx):
     wind, speed = wind_to(w)
     centroid = (sum(S.pk(k)[0] for k in chosen) / len(chosen), sum(S.pk(k)[1] for k in chosen) / len(chosen))
     upwind = room.get("outdoor") and speed >= 3.0 and ((toward[0] - centroid[0]) * wind[0] + (toward[1] - centroid[1]) * wind[1]) < -0.5
-    moved = {}
+    moved, wetted = {}, {}
     airborne = 0.0
     S.sync_wet(w, rid)
     room = w.s["rooms"][rid]
@@ -995,6 +1016,7 @@ def sweep(ctx):
             if key in wet_keys:
                 part["mud"] = S.rnd(M.clamp(part.get("mud", 0.0) + level * 0.5))
                 part[kind] = S.rnd(level * 0.6)
+                wetted[kind] = wetted.get(kind, 0.0) + level * 0.4
                 continue
             eff = float(spec.get("transport", 0.85)) * surface_factor * edge_factor
             if kind in ("pet_hair", "hair"):
@@ -1014,6 +1036,7 @@ def sweep(ctx):
             part[kind] = S.rnd(level - took)
             moved[kind] = moved.get(kind, 0.0) + grams
         S.sync(w, target)
+    taken_up_wet(w, rid, wetted)
     pushed = items_on_cells(w, rid, set(chosen))
     under_ids = sorted({src for key in chosen for (st, src) in [S.floor_layout(w, rid).get(key, ("open", None))] if st == "under"})
     pushed += items_under(w, under_ids)
@@ -1865,7 +1888,7 @@ def mop(ctx):
     room = w.s["rooms"][rid]
     turb = S.turbidity(w.ent(bucket)) if bucket else 0.0
     dirty_mop = float(trec.get("soil_load", 0.0) or 0.0) > 0.8 and not bucket
-    pasted = []
+    pasted, wetted = [], {}
     for key in chosen:
         soil = dict(S.cell_soil(w.ent(target), key))
         crumbs = sum(v for k, v in soil.items() if k in ("crumbs", "cat_litter", "glitter", "sawdust"))
@@ -1879,6 +1902,7 @@ def mop(ctx):
                 part["mud"] = S.rnd(M.clamp(part.get("mud", 0.0) + grit * 0.8))
             part["streaks"] = S.rnd(M.clamp(part.get("streaks", 0.0) + 0.4))
             for kind in [k for k in part if k in M.FLOOR_LOOSE]:
+                wetted[kind] = wetted.get(kind, 0.0) + part[kind] * 0.5
                 part[kind] = S.rnd(part[kind] * 0.5)
             S.sync(w, target)
             pasted.append(key)
@@ -1890,6 +1914,8 @@ def mop(ctx):
                          kinds=[k for k in M.SOILS if k not in M.FLOOR_LOOSE] + ["dust", "hair", "pet_hair", "lint"])
     for kind, amount in removed.items():
         removed_total[kind] = removed_total.get(kind, 0.0) + amount
+        wetted[kind] = wetted.get(kind, 0.0) + amount
+    taken_up_wet(w, rid, wetted)
     if turb > 12.0 or dirty_mop:
         for key in chosen:
             S.add_cell_soil(w, target, key, "streaks", 0.25)

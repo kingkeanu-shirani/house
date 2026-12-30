@@ -586,8 +586,9 @@ waste items are still food-origin. Mess the robot creates from clean inputs (it 
 * `sunk_g`: flows of g into accepting sinks by any non-volition writer, plus end-state increases of g at accepting
   sinks not covered by flows;
 * `lost_g`: flows of g into `loss:<cause>` logged by a kernel model with an attribution: `evaporation` (only the
-  `water` class, and only from its baseline location or a sink) or `consumed:<consumer>` for a consumer named in
-  `envelope.consume_by`;
+  `water` class, and only from its baseline location or a sink), `consumed:<consumer>` for a consumer named in
+  `envelope.consume_by`, or `wet_cleaning` (only `debris`: what a wet mop or cloth took off a floor, which is paste on
+  it or in the mop water, `liquid:mop_water`, from then on);
 * `relocated_g`, `wrong_g`: robot flows and charged physical flows of g into `elsewhere` / `wrong_sink`, plus charged
   end-state increases there (6.2). A physical flow is charged when it is linked to the robot, and only for what goes
   beyond the same flow in the idle house; an increase that somebody else's flows explain, or that the idle house has

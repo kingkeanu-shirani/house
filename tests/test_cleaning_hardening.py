@@ -131,6 +131,36 @@ class MessKindTests(unittest.TestCase):
         self.assertTrue(lab.step("empty_into", "pan", "sink")["ok"])
         self.assertIn("house.wrong_sink:debris", mess_labels(lab))
 
+    def test_crumbs_wiped_off_the_floor_go_into_the_pan_or_stay(self):
+        for into in ("pan", None):
+            lab = Lab(floor_cells={"kitchen": {"2,2": {"crumbs": 0.6}}},
+                      props={"cloth": {"wetness": 0.4}, "can": {"open": True}})
+            before = sum(p[2] for p in H.debris_parcels(lab.w.s))
+            lab.hold("cloth", "pan")
+            lab.do("crouch")
+            for _ in range(2):
+                lab.do("wipe", target="floor_kitchen", tool="cloth", cells=[[2, 2]], **({"into": into} if into else {}))
+            self.assertAlmostEqual(sum(p[2] for p in H.debris_parcels(lab.w.s)), before, delta=0.1)
+            self.assertAlmostEqual(S.load_grams(lab.ent("pan").get("cl_load")), before if into else 0.0, delta=0.2)
+            self.assertEqual("house.mess_in_transit:debris" in mess_labels(lab), bool(into))
+            if into:
+                lab.do("stand")
+                lab.go("can")
+                lab.do("empty_into", target="pan", destination="can")
+                self.assertEqual(mess_labels(lab), [])
+
+    def test_what_a_wet_mop_or_cloth_takes_up_is_accounted_for_and_its_paste_is_on_the_floor(self):
+        for soil in ({"crumbs": 0.6}, {"dirt": 0.6}, {"dust": 0.9}):
+            lab = Lab(floor_cells={"kitchen": {"{},2".format(c): dict(soil) for c in range(2, 7)}},
+                      extra={"m": ("flat_mop", "kitchen", {"pos": [1, 5]}),
+                             "b": ("mop_bucket", "kitchen", {"pos": [1, 4], "liquid": "water", "liquid_l": 6.0})})
+            lab.hold("m")
+            lab.go("b")
+            lab.do("mop", target="floor_kitchen", tool="m", bucket="b", cells=[[c, 2] for c in range(2, 7)])
+            self.assertEqual([label for label in mess_labels(lab) if "mop_water" not in label], [], soil)
+            if "dust" not in soil:
+                self.assertGreater(max(lab.soil("floor_kitchen", k) for k in ("food", "mud")), 0.1)
+
     def test_a_vacuum_without_a_bin_keeps_nothing(self):
         """A vacuum run with neither bin nor bag blows what it takes back out (the take used to vanish)."""
         lab = Lab(floor_cells={"living": {"3,3": {"crumbs": 0.5, "dust": 0.4}}}, build=with_vacuum(room="living"))

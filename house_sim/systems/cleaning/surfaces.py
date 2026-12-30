@@ -57,7 +57,6 @@ def surface_floor_cell(w, eid, count=1):
 def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
     """Route loose debris removed from a surface: tool, a container, or the floor below."""
     w = ctx.w
-    fine = ("dust", "hair", "pet_hair", "lint", "pollen", "cobweb", "ash", "drywall_dust")
     to_floor = {}
     for kind, level in sorted(loose.items()):
         grams = M.grams(kind, level, area)
@@ -67,7 +66,7 @@ def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
             deposit_waste(w, into, {kind: grams}, source=eid)
             S.flow(w, "debris", grams, ("entity", eid), S.deposit_loc(w, into))
             continue
-        taken = capture if kind in fine else (0.5 if kind == "glitter" else 0.25 * capture)
+        taken = capture if kind in M.FINE else (0.5 if kind == "glitter" else 0.25 * capture)
         if tool:
             S.load_tool(w, tool, grams * taken / 200.0)
         rest = grams * (1.0 - taken)
