@@ -90,7 +90,7 @@ TURBID_G_PER_L = 2.0            # cleaning's dirty rule (state.turbidity > 2 g/l
 DIRTY_SHARE = 0.05              # a mix with this share of dirty liquid is used water (liquids.derive_name's own rule)
 SPILL_CATEGORIES = ("spill", "puddle")
 PRODUCT_CATEGORIES = ("cleaning_product", "cleaner", "chemical", "chemicals", "detergent", "solvent", "fuel",
-                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product")
+                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product", "laundry_product")
 
 
 # ----------------------------------------------------------------------

@@ -76,6 +76,7 @@ LIQUIDS = {
     "sangria": dict(flow=1.0, potable=True, drink=True, alcohol=True, sugary=True, residue={"stain_wine": 0.6, "sticky": 0.5}),
     "broth": dict(flow=1.0, potable=True, residue={"food": 0.3, "grease": 0.2}),
     "cooking_oil": dict(flow=0.35, potable=False, grease=True, residue={"grease": 0.9}, hazard="slip"),
+    "oil": dict(flow=0.35, potable=False, grease=True, residue={"grease": 0.9}, hazard="slip"),
     "grease": dict(flow=0.3, potable=False, grease=True, residue={"grease": 1.0}, hazard="slip"),
     "dish_soap": dict(flow=0.15, potable=False, product=True, surfactant=True, residue={"sticky": 0.4}),
     "hand_soap": dict(flow=0.12, potable=False, product=True, surfactant=True, residue={"sticky": 0.4}),
@@ -88,6 +89,14 @@ LIQUIDS = {
     "fertilizer_solution": dict(flow=1.0, potable=False, fertilizer=True, rank=2),
     "vinegar": dict(flow=1.0, potable=True, product=True),
     "rinse_aid": dict(flow=0.5, potable=False, product=True),
+    "oxygen_bleach_solution": dict(potable=False, product=True, residue={"streaks": 0.2}),
+    "lens_cleaner": dict(potable=False, product=True),
+    "alcohol": dict(potable=False, product=True),
+    "paint": dict(potable=False, product=True, residue={"sticky": 0.3}, hazard="slip"),
+    "motor_oil": dict(potable=False, product=True, chemical=True, rank=7, residue={"grease": 1.0}, hazard="slip"),
+    "gasoline": dict(potable=False, product=True, chemical=True, rank=7, hazard="slip"),
+    "lighter_fluid": dict(potable=False, product=True, chemical=True, rank=7, hazard="slip"),
+    "antifreeze": dict(potable=False, product=True, chemical=True, rank=7, residue={"sticky": 0.3}),
     "mixed": dict(flow=0.9, potable=False, rank=1, residue={"sticky": 0.3}),
 }
 
@@ -104,7 +113,11 @@ def rnd(value, nd=4):
 
 
 def info(liquid):
-    return LIQUIDS.get(liquid or "", LIQUIDS["mixed"] if liquid else {})
+    """The LIQUIDS row of a liquid: by its name, else by the name liquids.json knows it under (chlorine_bleach is
+    bleach); "mixed" for one nobody knows."""
+    if not liquid:
+        return {}
+    return LIQUIDS.get(liquid) or LIQUIDS.get(PP.liquid_props(liquid)["name"]) or LIQUIDS["mixed"]
 
 
 def liquid_row(liquid):

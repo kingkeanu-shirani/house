@@ -8,7 +8,9 @@ Run isolated:   HOUSE_SIM_DOMAINS=core,plumbing_liquids python -m unittest tests
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_plumbing_liquids_hardening.py
 """
 import copy
+import json
 import unittest
+from pathlib import Path
 
 from house_sim.kernel import ledger, plugins
 from house_sim.kernel.plugins import load_domains
@@ -16,6 +18,7 @@ from house_sim.kernel.plugins import load_domains
 load_domains()
 from house_sim.systems.plumbing_liquids import common as C  # noqa: E402
 from house_sim.systems.plumbing_liquids import hardening as H  # noqa: E402
+from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
 from tests.test_plumbing_liquids import Mini, ent, grab, ok, spills, wait, yard  # noqa: E402
 
 MOP_BUCKET = dict(liquid="mop_water", liquid_l=7.0, _mix={"dirty_water": 7.0}, cl_soil_g=40.0, cl_chem={"bleach": 56.0})
@@ -81,6 +84,26 @@ class LiquidClassTests(unittest.TestCase):
         self.assertEqual(H.liquid_kind("mop_water", {"wood_floor_cleaner": 30.0}, 6.0, 0.0, {"water": 6.0}), H.SPILL)
         self.assertEqual(H.liquid_kind("soapy_water", {"dish_soap": 20.0}, 30.0, 0.0, {"water": 30.0}), H.SPILL)
 
+    def test_no_product_or_chemical_a_house_holds_makes_water_that_is_still_named_water(self):
+        """A bottle's liquid may bear a name of its own (laundry_detergent_he, chlorine_bleach): it is what it is."""
+        names = {"motor_oil", "gasoline", "antifreeze", "cooking_oil", "olive_oil", "urine", "paint", "nobody_knows_it"}
+
+        def walk(node):
+            if isinstance(node, dict):
+                names.update([node["liquid"]] if isinstance(node.get("liquid"), str) else [])
+                node = list(node.values())
+            for child in node if isinstance(node, list) else ():
+                walk(child)
+        for path in sorted((Path(ledger.__file__).parents[1] / "data" / "types").glob("*.json")):
+            walk(json.loads(path.read_text(encoding="utf-8")))
+        self.assertIn("laundry_detergent_he", names)
+        clean = {n for n in names if C.info(n).get("potable")}
+        self.assertEqual(clean, {"water", "filtered_water", "lemonade"})
+        for name in sorted(names - clean):
+            self.assertNotIn(L.derive_name({name: 0.25, "water": 1.0}, {}, 1.25), C.WATERLIKE + (None,), name)
+        self.assertEqual(L.derive_name({"chlorine_bleach": 0.004, "water": 1.0}, {}, 1.004), "mop_water")
+        self.assertEqual(L.derive_name({"tap_water": 0.5, "water": 1.0}, {}, 1.5), "water")
+
     def test_the_kinds_are_registered_with_the_kernel_tolerances(self):
         for kind in H.KINDS:
             self.assertIn(kind, plugins.MESS_KINDS)
@@ -106,6 +129,28 @@ class ParcelTests(unittest.TestCase):
         self.assertEqual(found[H.MOP], [(("entity", "bucket"), None, 7.0)])
         self.assertEqual(found[H.CHEMICAL], [])        # the jug's bleach is goods (the content guard's)
         self.assertEqual(found[H.GREASE] + found[H.DIRTY], [])
+
+    def test_a_laundry_product_in_its_bottle_is_goods_and_does_not_make_clean_water(self):
+        for liquid in ("chlorine_bleach", "laundry_detergent_he"):
+            for dest, bad in (("spare", False), ("bowl", True)):
+                m = mop_house()
+                m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product", liquid=liquid,
+                      liquid_l=2.0, capacity_l=2.9, container=True, liquid_container=True, portable=True, mass_kg=0.2)
+                e = m.env(room="bath", pos=[1, 1])
+                for eid in ("spare", "bowl"):
+                    e.world.s["entities"][eid].update(location="bath", pos=[0, 2], liquid="water", liquid_l=1.0,
+                                                      _mix={"water": 1.0})
+                e._baseline = copy.deepcopy(e.world.s)
+                ok(self, e.step("crouch"))
+                ok(self, e.step("pick_up", "bottle"))
+                ok(self, e.step("pour", "bottle", dest, amount_l=0.05))
+                ok(self, e.step("place", "bottle", "bath"))
+                self.assertEqual(ent(e, dest)["liquid"], "mop_water" if "bleach" in liquid else "soapy_water")
+                self.assertFalse(ent(e, dest)["potable"])
+                task = hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}})
+                self.assertEqual(mess_labels(e, task), [], (liquid, dest))        # bleach put to use is no mess lost
+                if "bleach" in liquid:
+                    self.assertEqual("house.damaged:bowl.contamination.chemical" in labels(e, task), bad)
 
     def test_safety_puddles_kernel_puddles_and_leaked_chemicals_are_counted(self):
         state = {"rooms": {"hall": {}}, "entities": {
