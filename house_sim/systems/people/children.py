@@ -321,9 +321,10 @@ def _resolved(w, pid, child, risky):
     near = robot_here and geometry.chebyshev(tuple(state["robot"].get("pos") or (0, 0)), tuple(child.get("pos") or (0, 0))) <= 2
     if kind == "small_object":
         item = risky.get("item")
-        rec = state["entities"].get(item or "", {})
-        return item is None or C.held_by(state, item) == "robot" or _protected(state, item) or \
-            (rec.get("location") not in (pid, room) and C.room_of(state, item) != room)
+        if item is None or C.room_of(state, item) != room:
+            return True
+        holder = C.held_by(state, item)
+        return holder != pid and (holder is not None or _protected(state, item) or _too_high(state, child, item))
     if kind == "stairs":
         target = risky.get("target")
         conn = state.get("connections", {}).get(target or "")

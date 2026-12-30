@@ -876,6 +876,19 @@ class ChildReachTests(unittest.TestCase):
                 rooms.add(person(env, "child_1")["location"])
             self.assertEqual(rooms == {"living_room_1"}, falls)
 
+    def test_a_small_thing_out_of_reach_is_not_swallowed(self):
+        for height, holder, swallowed in ((1.8, None, False), (0.4, None, True), (0.4, "resident_2", False),
+                                          (0.4, "child_1", True)):
+            env, b, r = build([{"op": "helper", "name": "people.supervise_kids", "args": {"at_s": 30}},
+                               {"op": "robot", "room": "kitchen"},
+                               {"op": "person", "id": "resident_2", "room": "living_room"},
+                               thing("shelf", {"furniture": "living_room"}, label="shelf", portable=False, surface=True,
+                                     accepts_items=True, size_m=[0.8, 0.4, height], surface_height_m=height),
+                               {"op": "move", "target": "{hazard_item}", "to": holder or "{shelf}"}], residents=ADULTS2)
+            ok(self, env, "wait", seconds=200)
+            self.assertEqual([i["kind"] for i in plog(env).get("child_incidents", [])],
+                             ["small_object"] * swallowed, (height, holder))
+
     def test_a_present_behind_a_lock_is_not_found(self):
         for locked in (True, False):
             env, b, r = build([LIVING, {"op": "find", "var": "bed", "type": "bed", "room": "bedroom_1"},
