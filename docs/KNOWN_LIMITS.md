@@ -287,6 +287,8 @@ A pass on one of these specs says a little less than its request:
 * In a generation-1 house the spare flat sheet lies folded in quarters on a linen closet shelf that is less deep than it.
   Taken out, it goes back only once it is folded smaller (rolled, as generation 2 stores it): the generation-1 digests
   pin its size.
+* Puddles and wet floors out of doors dry at the temperature the outdoor room was built with (21 C in generation 1, the
+  start weather in generation 2), not at the weather's; what the robot is shown of the room is the weather's.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
