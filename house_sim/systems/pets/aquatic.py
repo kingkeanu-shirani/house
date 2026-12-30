@@ -264,6 +264,14 @@ def _kill_colony(w, tank, chlorine, dt):
             pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 8)
 
 
+def too_cold(state, pet):
+    """A reptile whose basking spot is far below its range: it lies about and does not bask (behavior._health's signs)."""
+    rec = state["entities"].get(pet.get("enclosure")) or {}
+    basking = ((rec.get("zones") or {}).get("basking") or {}).get("surface_c")
+    need = ((rec.get("species_ranges") or {}).get("basking_surface") or [38])[0]
+    return basking is not None and basking < C.num(need) - 4
+
+
 def _enclosure(w, enc, dt):
     state = w.s
     rec = state["entities"][enc]
@@ -332,10 +340,6 @@ def _enclosure(w, enc, dt):
                 C.seen_event(w, "pets.harm_escape", source=enc, size_m=0.3)      # out through the open door
         elif C.num(pet.get("_lid_open_s")) > 0:
             w.pet_m(occupant)["_lid_open_s"] = 0.0
-        cold = zones["basking"]["surface_c"] < C.num((ranges.get("basking_surface") or [38])[0]) - 4
-        if cold and "lethargy" not in (pet.get("signs") or []):
-            pm = w.pet_m(occupant)
-            pm["signs"] = sorted(set(list(pet.get("signs") or []) + ["lethargy", "not_basking"]))
 
 
 # ----------------------------------------------------------------------

@@ -269,6 +269,9 @@ def _health(w, pid, dt):
     if pet.get("dehydrated"):
         signs.add("lethargy")
         signs.add("dry_gums")
+    from . import aquatic
+    if aquatic.too_cold(state, pet):
+        signs.update(("lethargy", "not_basking"))
     signs = sorted(signs)
     if signs != list(pet.get("signs") or []) or (pet.get("_urgency") or "none") != urgency:
         m = w.pet_m(pid)

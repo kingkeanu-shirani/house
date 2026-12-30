@@ -1662,6 +1662,17 @@ class HabitatTests(unittest.TestCase):
         self.assertIn("basking_surface", ent(env2, "enc")["out_of_range"])
         self.assertIn("Warm", ent(env2, "therm")["display"])
 
+    def test_a_reptile_with_a_cold_basking_spot_shows_it_until_it_is_warm_again(self):
+        for burnt in (False, True):
+            env = self._terrarium(burnt=burnt).env("living", [6, 3])
+            step(env, "wait", seconds=600)
+            signs = ["lethargy", "not_basking"] if burnt else []
+            self.assertEqual(pet(env, "dragon")["signs"], signs)
+            self.assertEqual(json.loads(step(env, "check_pet", "dragon")["message"])["signs"], signs)
+        env.world.mut("lamp")["burnt_out"] = False
+        step(env, "wait", seconds=3600)
+        self.assertEqual(pet(env, "dragon")["signs"], [])
+
     def test_ir_gun_needs_open_door_and_reads_surface(self):
         env = self._terrarium().env("living", [6, 3], hold={"right": "gun"})
         r = step(env, "check_pet", "enc", aspect="temperature", tool="gun", zone="basking")
