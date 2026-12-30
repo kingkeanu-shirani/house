@@ -1494,6 +1494,10 @@ class Realism:
             return MISSING
         if known < need:
             return MISSING
+        if field == "slots" and isinstance(value, dict):
+            from .perception import slot_closed
+            value = {name: {k: v for k, v in slot.items() if k != "item"}
+                     if isinstance(slot, dict) and slot_closed(record, slot) else slot for name, slot in value.items()}
         if field in WORD_BUCKETS and isinstance(value, dict):
             return self._word_buckets(eid, record, field, value, known, ctx)
         if value and tier == "glance" and known < MEASURE and field in GLANCE_LENGTHS:

@@ -124,6 +124,12 @@ def _max_dim(entity):
     return max(float(v) for v in size[:3])
 
 
+def slot_closed(parent, slot):
+    """Whether the cover or the door in front of a device's slot is shut: what is in it, if anything, is out of sight."""
+    return slot.get("access") == "cover" and not parent.get("cover_open") or \
+        slot.get("access") == "open" and bool(parent.get("openable")) and not parent.get("open")
+
+
 def hides(parent_id, parent, child, private_hides=False, approvals=()):
     """Whether parent hides child (in, on, part of or hung on it) from every view, the rule of visible's and
     contained's location chain: a closed opaque container hides what is IN it, not what rests ON it or hangs on it; a
@@ -134,12 +140,8 @@ def hides(parent_id, parent, child, private_hides=False, approvals=()):
     relation = child.get("relation", "on")
     if relation == "in" and parent.get("openable") and not parent.get("open", False) and not parent.get("transparent"):
         return True
-    if relation == "part":
-        slot = (parent.get("slots") or {}).get(child.get("slot") or "", {})
-        if slot.get("access") == "cover" and not parent.get("cover_open"):
-            return True
-        if slot.get("access") == "open" and parent.get("openable") and not parent.get("open"):
-            return True
+    if relation == "part" and slot_closed(parent, (parent.get("slots") or {}).get(child.get("slot") or "", {})):
+        return True
     if child.get("submerged") and parent.get("liquid_opaque"):
         return True
     return bool(parent.get("opaque_cover") and parent.get("covered_by"))

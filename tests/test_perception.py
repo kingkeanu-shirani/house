@@ -17,6 +17,7 @@ from house_sim.kernel import registry as registry_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import HOOKS, enabled_domains
 from house_sim.kernel.predicates import digest
+from house_sim.kernel.registry import default_registry
 from house_sim.world import make_house, object_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1015,6 +1016,41 @@ class OwnWritingTests(unittest.TestCase):
         self.act(env, "read", "cup_1")
         self.act(env, "inspect", "cup_1")
         self.assertNotEqual(self.seen(env, "cup_1").get("liquid", "hidden"), "bleach")
+
+
+class ClosedThingsTests(unittest.TestCase):
+    """What is behind a closed cover, lid or zip shows only once that is open: a full thing and an empty one look alike."""
+
+    def look(self, things, eid, opened=None):
+        """(message, record) of an inspection of eid, its cover or lid opened first with the `opened` command."""
+        c = fixture()
+        c["entities"].update(json.loads(json.dumps(things)))
+        env = HouseEnv(c, seed=0, perception="realistic")
+        env.realism.handles.salt = ""                        # the same handles in both houses
+        env.realism.handles.load({})
+        handle = env.realism.handles.handle(eid)
+        for act in ["approach"] + ([opened] if opened else []) + ["inspect"]:
+            result = env.step(act, handle)
+            self.assertTrue(result["ok"], result["message"])
+        return env, json.loads(result["message"]), env.observe()["visible_entities"][handle]
+
+    def test_a_closed_device_does_not_tell_what_is_in_its_slots(self):
+        devices = {
+            "bin_1": ({"type": "kitchen_trash_can", "location": "room_1", "pos": [4, 4]}, "liner", "trash_liner_13gal", "open"),
+            "dryer_1": ({"type": "clothes_dryer", "location": "room_1", "pos": [4, 4]}, "lint_screen", "dryer_lint_screen", "open"),
+            "remote_1": ({"type": "remote_control", "location": "counter_1", "relation": "on"}, "cell_1", "aaa_battery", "open_cover")}
+        for eid, (device, slot, part, opens) in devices.items():
+            with self.subTest(eid):
+                kind = default_registry().make(device["type"], "room_1")
+                slots = json.loads(json.dumps(kind["slots"]))
+                slots[slot]["item"] = "part_1"
+                full = {eid: dict(device, slots=slots), "part_1": {"type": part, "location": eid, "relation": "part", "slot": slot}}
+                env, message, record = self.look(full, eid)
+                self.assertEqual((message, record), self.look({eid: device}, eid)[1:])
+                self.assertIn(slot, record["slots"])
+                self.assertNotIn("part_1", env.realism.handles.by_id)
+                env, _, record = self.look(full, eid, opened=opens)
+                self.assertEqual(record["slots"][slot]["item"], env.realism.handles.handle("part_1"))
 
 
 class KnownMapNotWrittenTests(unittest.TestCase):
