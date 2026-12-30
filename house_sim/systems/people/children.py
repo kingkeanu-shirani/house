@@ -26,6 +26,7 @@ from . import senses as S
 
 GRAB_S_TODDLER = 45.0
 GRAB_S_CHILD = 90.0
+LIFT_SHARE = 0.15       # of the body mass: what a small child picks up (about 2 kg at two and a half years)
 DANGER_HAZARDS = ("sharp", "hot", "toxic", "corrosive", "live_wire", "flammable", "biohazard")
 SIGHTING_S = 30.0       # a child the camera's watch had in view at the previous substep boundary counts as watched
 
@@ -93,8 +94,18 @@ def _locked_in(state, eid):
                for key in ("locked", "child_lock", "child_locked", "latched", "child_resistant_closed"))
 
 
+def _fitted_away(state, eid):
+    """Whether eid is a part behind a closed cover (the batteries of a remote), or in a slot no hand gets at."""
+    rec = state["entities"].get(eid, {})
+    holder = state["entities"].get(rec.get("location")) or {}
+    if rec.get("relation") != "part":
+        return False
+    access = ((holder.get("slots") or {}).get(rec.get("slot") or "") or {}).get("access")
+    return access == "none" or access == "cover" and not holder.get("cover_open")
+
+
 def _protected(state, eid):
-    if _locked_in(state, eid) or any(rec.get("mount_height_m", 0) >= 1.2 for rec in _shut_in(state, eid)):
+    if _fitted_away(state, eid) or _locked_in(state, eid) or any(rec.get("mount_height_m", 0) >= 1.2 for rec in _shut_in(state, eid)):
         return True
     rec = state["entities"].get(eid, {})
     if rec.get("child_resistant_closed") and rec.get("medication"):
@@ -123,7 +134,8 @@ def hazard_for(state, child, eid, adult_present):
         return "choking"
     if rec.get("craft") and (float(rec.get("age_min", 0)) > age or rec.get("requires_adult")) and not adult_present:
         return "age_rating"
-    if rec.get("fragile") and rec.get("material") in ("glass", "crystal", "porcelain") and age < 5:
+    if rec.get("fragile") and rec.get("material") in ("glass", "crystal", "porcelain") and age < 5 and \
+            float(rec.get("mass_kg") or 0.0) <= LIFT_SHARE * child_mass_kg(child):
         return "breakable"
     return None
 

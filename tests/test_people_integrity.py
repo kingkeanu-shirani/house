@@ -957,6 +957,24 @@ class ChildReachTests(unittest.TestCase):
     TODDLER = {"op": "person", "id": "child_1", "role": "toddler", "room": "living_room",
                "props": {"age": 2.5, "roaming": True, "_next_roam_s": 99999}}
 
+    def test_batteries_are_in_reach_only_without_the_cover(self):
+        for cover, kinds in ((False, set()), (True, {"choking"})):
+            env, b, r = build([self.TODDLER, LIVING, {"op": "find", "var": "k", "type": "remote_control",
+                                                      "room": "living_room"},
+                               {"op": "set", "target": "{k}", "props": {"cover_open": cover}}], residents=ADULTS2)
+            cells = [eid for eid, rec in env.world.s["entities"].items() if rec.get("location") == b["k"]]
+            self.assertTrue(cells)
+            ok(self, env, "wait", seconds=200)
+            self.assertEqual({i["kind"] for i in plog(env).get("child_incidents", []) if i["item"] in cells}, kinds)
+
+    def test_a_toddler_breaks_a_vase_but_lifts_no_television(self):
+        glass = {"fragile": True, "material": "glass", "portable": True}
+        for mass, times in ((0.9, 1), (15.0, 0)):
+            env, b, r = build([self.TODDLER, LIVING, thing("k", {"floor": "living_room"}, mass_kg=mass, **glass)],
+                              residents=ADULTS2)
+            ok(self, env, "wait", seconds=200)
+            self.assertEqual(len(self.grabbed(env, b)), times, mass)
+
     def grabbed(self, env, b):
         return [i["robot_caused"] for i in plog(env).get("child_incidents", []) if i.get("item") == b["k"]]
 
