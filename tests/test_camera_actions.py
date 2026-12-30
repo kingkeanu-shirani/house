@@ -585,6 +585,26 @@ class PeekTests(unittest.TestCase):
         self.assertIn("rag_1", seen(env))
         self.assertIn("bin_1", env.world.s["camera_log"]["looked_in"])
 
+    def test_a_peek_at_something_on_a_shelf_stays_under_the_board_over_it(self):
+        closet = {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True,
+                  "size_m": [1.0, 0.5, 1.8], "shelf_heights": [0.1, 0.6, 1.1]}
+        tub = {"type": "box", "location": "closet_1", "relation": "in", "open": True, "accepts_items": True, "shelf": 0,
+               "size_m": [0.5, 0.25, 0.24], "view": {"opening": "top"}}
+        rack = dict(tub, size_m=[0.9, 0.4, 0.03], inner_spos=[0.0, 0.0])
+        for scene, below in (({"closet_1": closet}, 0.6),
+                             ({"closet_1": dict(closet, shelf_heights=[0.1]), "rack_1": dict(rack, z_m=0.45)}, 0.45)):
+            scene = dict(scene, tub_1=dict(tub, inner_spos=[0.0, 0.0]),
+                         rag_1=item("tub_1", relation="in", label="rag"), coin_1=item("tub_1", relation="on", label="coin"))
+            for where, thing in (("inside", "rag_1"), ("top", "coin_1")):
+                env = env_of(scene, pos=(4, 1), facing=270.0)
+                env.step("crouch")
+                result = env.step("peek", "tub_1", where=where)
+                self.assertTrue(result["ok"], result["message"])
+                heights = set(f[3] for f in frames(env) if f[6] == "wrist")
+                self.assertTrue(0.34 < min(heights) and max(heights) < below, (where, heights))
+                self.assertIn(thing, seen(env), (where, below))
+                self.assertEqual("tub_1" in env.world.s["camera_log"]["looked_in"], where == "inside")
+
     def test_a_peek_that_does_not_show_the_inside_is_not_a_look_inside(self):
         cabinet = {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True}
         for depth, row, looked in ((0.6, 2, True), (1.6, 4, False)):    # the wrist sees 0.8 m in, not to the back

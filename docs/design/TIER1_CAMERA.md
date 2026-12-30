@@ -769,8 +769,8 @@ for an earring needs a lower eye.
 - **Poses** (`camera.peek_poses`). A pose inside the box of something else standing in the way (a trash can in front
   of a sink base, a toilet beside a vanity) moves forward along its line of sight to 2 cm past that box: the wrist
   cannot be inside furniture. An `inside` pose likewise moves past something solid between it and the opening (a
-  drawer over a trash can). The boxes of the target and of what holds it do not count (the wrist reaches into an
-  open cabinet).
+  drawer over a trash can). Over something that stands on a shelf, `inside` and `top` stay under the next board.
+  The boxes of the target and of what holds it do not count (the wrist reaches into an open cabinet).
 
 Refusals use generic wording: "No gap to look under it", "Cannot see behind it from here", "Too high to look on top",
 "Cameras are off".

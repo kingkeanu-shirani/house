@@ -3672,8 +3672,22 @@ def _peek_poses(state, eid, where, lift):
     if where == "inside":
         return _inside_poses(state, eid, box, face_yaw)
     if where == "top":
-        return [_pose(sx, sy, box.z1 + PEEK_TOP_ABOVE_M, cx, cy, box.z1, face_yaw)]
+        z = min(box.z1 + PEEK_TOP_ABOVE_M, _headroom_z(state, eid, box))
+        return [_pose(sx, sy, z, cx, cy, box.z1, face_yaw)]
     return [_pose(sx, sy, max(0.05, cz), cx, cy, cz, face_yaw)]
+
+
+def _headroom_z(state, eid, box):
+    """How high the wrist can be over something that stands in a cabinet or a fridge: just under the next board, or
+    what is over it there (the upper rack of a dishwasher)."""
+    rel = sight._place(state, eid)[1]
+    over = [float("inf")]
+    for _, info, siblings in ((None, rel.container, rel.siblings),) + rel.outer:
+        if info is not None and info.opening != "top":
+            over += [z for z in info.shelves + (info.z1,) if z > box.z0 + EPS]
+        over += [b[2] for b in siblings if b[0] < box.x1 and box.x0 < b[3] and b[1] < box.y1 and box.y0 < b[4] and
+                 b[2] > box.z1 - EPS]
+    return min(over) - PEEK_CLEAR_M
 
 
 def _behind_gap_m(state, eid):
@@ -3710,10 +3724,10 @@ def _behind_pose(state, eid, box, ex, ey, face_yaw):
 
 
 def _inside_poses(state, eid, box, face_yaw):
-    """Wrist poses of a peek inside a container. A top opening: above the middle of the rim, high enough for the whole
-    rim to fit the wrist's field of view (at least 0.15 m, at most 0.5 m) but no more than its reach (HW.wrist.deep_m)
-    over the inner floor -- into a wheeled cart it goes down past the rim -- looking down. A front opening: in front of
-    it at PEEK_INSIDE_STANDOFF_M, one pose per shelf band (its middle height) and per bay (the opening split into the
+    """Wrist poses of a peek inside a container. A top opening: above the rim, high enough for the whole rim to fit
+    the wrist's field of view (at least 0.15 m, at most 0.5 m) but no more than its reach (HW.wrist.deep_m) over the
+    inner floor -- into a wheeled cart it goes down past the rim -- and under the board over it in a cabinet
+    (_headroom_z), looking down, side by side where one frame does not cover the floor. A front opening: in front of it at PEEK_INSIDE_STANDOFF_M, one pose per shelf band (its middle height) and per bay (the opening split into the
     widths the wrist frames there), looking straight in at the back; at most PEEK_MAX_FRAMES, spread evenly."""
     info = sight._container_info(state, eid, box)
     half = math.radians(max(5.0, _finite(hw(state)["wrist"].get("hfov_deg"), 87.0) / 2.0 - PEEK_FOV_MARGIN_DEG))
@@ -3722,8 +3736,14 @@ def _inside_poses(state, eid, box, face_yaw):
         rim = 0.5 * math.hypot(box.x1 - box.x0, box.y1 - box.y0)
         above = _clamp(rim / math.tan(half), PEEK_RIM_ABOVE_M, PEEK_RIM_MAX_M)
         floor = box.z0 + max(0.0, _finite(state["entities"][eid].get("inner_floor_m"), 0.0))
-        z = min(box.z1 + above, floor + _finite(hw(state)["wrist"].get("deep_m"), WRIST_RANGE_M))
-        return [_pose(cx, cy, z, cx, cy, box.z0, face_yaw)]
+        z = min(box.z1 + above, floor + _finite(hw(state)["wrist"].get("deep_m"), WRIST_RANGE_M),
+                _headroom_z(state, eid, box))
+        covers = 2.0 * max(z - floor, PEEK_CLEAR_M) * math.tan(math.radians(
+            _finite(hw(state)["wrist"].get("vfov_deg"), 58.0) / 2.0 - PEEK_FOV_MARGIN_DEG))
+        spots = [[a + (k + 0.5) * (b - a) / n for k in range(n)] for a, b, n in
+                 ((a, b, max(1, int(math.ceil((b - a) / covers - 1e-9)))) for a, b in
+                  ((box.x0, box.x1), (box.y0, box.y1)))]
+        return _spread([_pose(x, y, z, x, y, box.z0, face_yaw) for y in spots[1] for x in spots[0]])
     rad = math.radians(info.front)
     nx, ny = int(round(math.cos(rad))), int(round(math.sin(rad)))
     lx, ly = ny, -nx                    # along the opening
@@ -3738,6 +3758,10 @@ def _inside_poses(state, eid, box, face_yaw):
         for off in offsets:
             poses.append(_pose(px + nx * stand + lx * off, py + ny * stand + ly * off, z,
                                px - nx * info.dep_d + lx * off, py - ny * info.dep_d + ly * off, z, face_yaw))
+    return _spread(poses)
+
+
+def _spread(poses):
     if len(poses) > PEEK_MAX_FRAMES:
         poses = [poses[int(round(i * (len(poses) - 1) / float(PEEK_MAX_FRAMES - 1)))] for i in range(PEEK_MAX_FRAMES)]
     return poses

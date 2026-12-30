@@ -439,8 +439,6 @@ read only its own record.
   * an inside peek frames a front opening from 0.35 m in front of it (`camera.PEEK_INSIDE_STANDOFF_M`) and a wrist
     frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names (a
     deeper piece is peeked into but not `looked_in`);
-  * an inside peek into a top opening is one frame from above its middle: what lies at the far ends of a long, deep
-    one (a 1.2 m chest freezer) is outside it and needs a look with the head camera;
   * the edge of a yard hides what lies past it like a wall, however low the fence; only over the gate is there air;
   * a head that tracks somebody who was out of sight turns to them as soon as they are in line of sight again, also
     outside its frame;
