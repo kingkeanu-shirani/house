@@ -602,13 +602,12 @@ def _target_amount(w, dest, amount, to_frac, until, have):
     rec = w.ent(dest)
     cap = L.cap_l(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_cap_l"), 1.0)
     current = L.liters(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_l"))
+    inside = L.displacement_l(w, dest) if rec.get("reservoir_l") is None else 0.0        # ice and things raise the level
     if to_frac is not None:
-        return max(0.0, float(to_frac) * cap - current - (L.displacement_l(w, dest) if rec.get("reservoir_l") is None else 0.0))
-    if until == "fill_line":
-        line = C.num(rec.get("fill_line_l"), 0.9 * cap)
-        return max(0.0, line - current)
-    if until == "brim":
-        return max(0.0, cap - current)
+        return max(0.0, float(to_frac) * cap - current - inside)
+    if until in ("fill_line", "brim"):
+        line = cap if until == "brim" else C.num(rec.get("fill_line_l"), 0.9 * cap)
+        return max(0.0, line - current - inside)
     return have
 
 

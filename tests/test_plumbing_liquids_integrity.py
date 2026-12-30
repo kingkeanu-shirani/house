@@ -983,7 +983,8 @@ class DocumentedVerbs(unittest.TestCase):
             e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
             ok(self, e.step("fill", "g", source="jug") if verb == "fill" else e.step("pour", "jug", destination="g"))
             return ent(e, "g")["liquid_l"], stat(e, "spills")
-        for want, args in ((0.9 * 0.35, {}), (0.2, {"fill_line_l": 0.2}), (0.1, {"held": 0.1})):
+        for want, args in ((0.9 * 0.35, {}), (0.2, {"fill_line_l": 0.2}), (0.1, {"held": 0.1}),
+                           (0.9 * 0.35 - 0.1, {"ice_g": 100.0, "ice_cubes": 4, "temperature_c": -2.0})):   # ice takes room
             liters, spilled = level(**args)
             self.assertAlmostEqual(liters, want, delta=0.02)
             self.assertEqual(spilled, 0)
