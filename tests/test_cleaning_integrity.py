@@ -978,6 +978,21 @@ class SurfaceWork(unittest.TestCase):
             else:
                 refused(self, lab, "dry", "nothing hot", target="pan2", method="heat")
 
+    def test_two_minutes_of_heat_dry_a_dish_and_not_a_comforter(self):
+        for thing, dry in (("dinner_plate", True), ("comforter", False), ("bath_towel", False),
+                           ("microfiber_cloth", False)):
+            lab = Lab(extra={"thing": (thing, "counter", {"relation": "on", "wetness": 0.95}),
+                             "stove": _on_counter("generic_item", 0.4, label="hot plate", temperature_c=180.0,
+                                                  fixed_temperature=True, size_m=[0.2, 0.2, 0.1], portable=False)})
+            lab.go("counter")
+            said = lab.do("dry", target="thing", method="heat")["message"]
+            wet = lab.ent("thing")["wetness"]
+            self.assertEqual((wet == 0.0, "still wet" in said), (dry, not dry), thing)
+            self.assertLess(wet, 0.95)
+        for _ in range(12):                                   # a small cloth is dry after a while
+            lab.do("dry", target="thing", method="heat")
+        self.assertLess(lab.ent("thing")["wetness"], 0.05)
+
     def test_a_damp_cloth_streaks_heavy_dust_and_a_dry_one_does_not(self):
         for wetness, dust, streaks in ((0.5, 0.9, True), (0.0, 0.9, False), (0.5, 0.2, False)):
             lab = Lab(props={"cloth": {"wetness": wetness}, "counter": {"soil": {"dust": dust}}})

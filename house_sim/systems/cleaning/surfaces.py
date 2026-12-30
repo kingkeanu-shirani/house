@@ -10,6 +10,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.phys import liquids
+from ...kernel.plugins import run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -1235,6 +1236,7 @@ def toilet_flushed(w, toilet):
 
 
 DRYING_HEAT_C = 50.0
+HEAT_DRY_L = 0.02           # litres two minutes by a heat source drive off (some 400 W into the water)
 
 
 def heat_within_reach(w, target):
@@ -1257,7 +1259,7 @@ def heat_within_reach(w, target):
         duration=lambda ctx: ctx.data.get("seconds", 8.0), energy=0.005, category="physical",
         doc="Towel-dry (or buff dry) an item, surface face, floor cells or the robot's own grippers (robot_hand) with a clean, "
             "dry towel/cloth; prevents water spots and rust and lets things be stored. A saturated or dirty towel just moves water and dirt around. method=heat "
-            "dries by a heat source (fine for cast iron/ceramic; cracks leather, warps plastic).")
+            "dries by a heat source (fine for cast iron/ceramic; cracks leather, warps plastic; laundry stays wet).")
 def dry(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1274,10 +1276,17 @@ def dry(ctx):
         key = M.material_key(trec)
         if key in ("leather", "suede", "faux_leather", "plastic", "eps_foam", "rubber", "vinyl") or trec.get("heat_sensitive"):
             S.damage(w, target, "heat_damaged", 0.5, "dried on heat")
-        m = w.mut(target)
-        m["wetness"] = 0.0
+        wet = float(trec.get("wetness", 0.0) or 0.0)
+        holds = liquids.absorb_capacity_l(physics.props(w.s, target))         # 0 for a pan or a dish: only a film
+        left = S.rnd(max(0.0, wet - HEAT_DRY_L / holds)) if holds else 0.0
+        w.mut(target)["wetness"] = left
+        run_hooks("spill_dried", w, target, wet, left)
         ctx.data["seconds"] = 120.0
-        return "Heat-dried {}".format(target)
+        if left <= 0.0:
+            return "Heat-dried {}".format(target)
+        if S.realistic(ctx):
+            ctx.grant(target, "touch", ["wetness"])
+        return "Held {} by the heat; it is still wet ({})".format(target, S.wet_text(ctx, target, left))
     tool = S.held_tool(ctx, kinds=("cloth", "towel", "paper", "squeegee"), message="Hold a clean, dry towel or cloth")
     special = apply_floor_or_spill(ctx, target, "dry", tool)
     if special is not None:
