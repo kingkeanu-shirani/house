@@ -1400,8 +1400,10 @@ class Ledger(object):
             if classes_of(before) & FOOD_VESSELS or before.get("category") in TOYS:
                 left = [p for p in run_hooks("cleaner_left_on", after) if p]
                 if left:
-                    f = Finding("house.damaged", eid, "contamination.chemical", None, left[0], detail="a cleaner left on it")
-                    f.allowed_by = self._change_allowed(self._entry_for(self.envelope.get("damage"), eid), f.field, "damage")
+                    f = Finding("house.damaged", eid, "contamination.chemical", None, left[0],
+                                detail="a cleaner left on it")
+                    f.allowed_by = self._change_allowed(self._entry_for(self.envelope.get("damage"), eid), f.field,
+                                                        "damage")
                     out.append(f)
             type_name = before.get("type") or after.get("type")
             paths = None

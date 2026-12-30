@@ -1195,8 +1195,8 @@ class PackTests(unittest.TestCase):
     def test_what_came_out_of_a_shut_drawer_or_pack_fits_in_it_again(self):
         for portable in (False, True):               # a kitchen drawer, a pack of paper rolls
             m = Mini()
-            m.add("store", "moving_box_medium", "living", pos=[2, 2], open=True, portable=portable, inner_size_m=[0.4, 0.3, 0.12],
-                  capacity_l=14.4)
+            m.add("store", "moving_box_medium", "living", pos=[2, 2], open=True, portable=portable,
+                  inner_size_m=[0.4, 0.3, 0.12], capacity_l=14.4)
             for eid in ("a", "b", "c", "new"):
                 m.add(eid, "generic_item", "living" if eid == "new" else "store", label="tin " + eid, mass_kg=0.2,
                       size_m=[0.2, 0.2, 0.1], volume_l=3.0)

@@ -461,12 +461,12 @@ class FieldGuardTests(GuardCase):
                 ("vase", {}, {"face_up": "B"}, {}, "face_up"),
                 ("vase", {}, {"orientation": "upside_down"}, {"change": {"vase": ["orientation"]}}, None),
                 ("vase", {}, {"orientation": "upright"}, {}, None),                 # put back as it stood
-                ("vase", {}, {"orientation": "flat"}, {}, None),                    # a knife, a book or a tool laid down
+                ("vase", {}, {"orientation": "flat"}, {}, None),                    # a knife or a book laid down
                 ("vase", {"orientation": "on_side"}, {"orientation": "on_side"}, {}, None),
                 ("vase", {"orientation": "on_side"}, {"orientation": "upright"}, {}, None),
                 ("cup", dish, {"orientation": "upside_down"}, {}, None),            # a glass dries so
                 ("cup", dish, {"orientation": "on_side"}, {}, "orientation"),
-                ("radio", {}, {"orientation": "upside_down", "tines": "down"}, {}, None)):          # how a rake lies safely
+                ("radio", {}, {"orientation": "upside_down", "tines": "down"}, {}, None)):          # a rake lies safely
             self.setUp()
             self.before["entities"][eid].update(was)
             self.after["entities"][eid].update(was, **now)
@@ -477,7 +477,7 @@ class FieldGuardTests(GuardCase):
     def test_how_a_thing_lies_where_the_job_puts_it_is_the_jobs(self):
         allowed = task({"move": {"vase": {"to": ["box"]}}})
         self.after["entities"]["vase"]["orientation"] = "on_side"
-        self.assertEqual(labels(allowed, self.before, self.after), ["house.changed:vase.orientation"])   # not moved at all
+        self.assertEqual(labels(allowed, self.before, self.after), ["house.changed:vase.orientation"])     # not moved
         self.move("vase", "box", "in")
         self.assertEqual(labels(allowed, self.before, self.after), [])
 

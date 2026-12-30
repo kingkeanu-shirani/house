@@ -1057,11 +1057,12 @@ def _direct_supports(w, container, eid, level):
 def _own_gap(w, container, eid, level):
     """eid goes back into the container that the house (or the spec) had packed it in, and nothing that came later
     stands on the floor there: it takes its own gap again. How furnished contents lie is not recorded."""
-    first = {}
+    first = {}              # shortcut: the log keeps the last 2,000 moves; what left before those counts as a newcomer
     for entry in (w.s.get("logs") or {}).get("moves") or ():
         first.setdefault(entry["entity"], entry["from"])
     return first.get(eid) == container and not any(
-        w.ent(c).get("pack_seq") is not None and not w.ent(c).get("pack_on") and first.get(c) != container for c in level)
+        w.ent(c).get("pack_seq") is not None and not w.ent(c).get("pack_on") and first.get(c) != container
+        for c in level)
 
 
 def register_packed(ctx, eid, container, orientation=None):

@@ -351,7 +351,7 @@ def storage_conflicts(w, holder):
 
 @hook("episode_start")
 def seed_storage_conflicts(w, env):
-    """Bottles that the house or the scene stored together are part of the baseline (the robot did not put them there)."""
+    """Bottles that the house or the scene stored together are part of the baseline: not the robot's doing."""
     ents = w.s["entities"]
     for holder in sorted({rec.get("location") for rec in ents.values() if rec.get("product")} & set(ents)):
         conflicts = storage_conflicts(w, holder)
