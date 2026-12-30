@@ -1173,11 +1173,14 @@ def carried_blocks(view, ex, ey, ez, px, py, pz):
 
 
 def _agents(state, rid, skip):
-    """Dynamic occluders of a room: (x0, y0, x1, y1, top, porosity, id) for people, pets and the robot."""
+    """Dynamic occluders of a room: (x0, y0, x1, y1, top, porosity, id) for people, pets and the robot. Whoever hides
+    (concealed, not revealed) is under or behind something, not on the floor cell of their pos: a shadow or a lidar
+    echo there would tell where they are."""
     out = []
     for group, kind in (("people", "person"), ("pets", "pet")):
         for aid, agent in sorted(state.get(group, {}).items()):
-            if aid in skip or agent.get("location") != rid or not agent.get("pos"):
+            if aid in skip or agent.get("location") != rid or not agent.get("pos") or \
+                    (agent.get("concealed") and not agent.get("revealed")):
                 continue
             x0, y0 = int(agent["pos"][0]) * CELL, int(agent["pos"][1]) * CELL
             out.append((x0, y0, x0 + CELL, y0 + CELL, agent_top(state, aid), AGENT_POROSITY[kind], aid))

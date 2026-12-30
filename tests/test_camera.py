@@ -1531,6 +1531,27 @@ class SightIntegrationTests(unittest.TestCase):
         w.rollback()
         same()
 
+    def test_whoever_hides_leaves_no_echo_and_no_shadow(self):
+        """A hidden person or pet is hidden in every channel: the lidar and what is seen past them are as without them."""
+        toy = {"toy": item("lab", (0.3, 0.3, 0.1), pos=[9, 4]), "sofa": item("lab", (1.0, 0.5, 0.8), pos=[5, 0])}
+        for group, who, hides in (("pets", {"species": "dog", "size": "large"}, {"hiding_under": "sofa"}),
+                                  ("people", {}, {})):
+            hides = dict(hides, concealed=True)
+
+            def channels(**where):
+                env = env_of(toy, pos=(3, 4), **{group: {"x": dict(who, location="lab", **where)}})
+                obs = env.observe()
+                self.assertIn("toy", obs["visible_entities"])
+                return "x" in obs[group], obs["lidar"]["ranges_m"], camera.step_view(env).entities["toy"]["px"]
+            hidden = channels(pos=[6, 4], **hides)
+            self.assertFalse(hidden[0])
+            self.assertEqual(hidden, channels(pos=[1, 9], **hides))
+            for shown in ({}, dict(hides, revealed=True)):
+                here = channels(pos=[6, 4], **shown)
+                self.assertTrue(here[0])
+                self.assertEqual(here[1][0], 1.25)                                  # 1.25 m ahead to their cell
+                self.assertLess(here[2], hidden[2])                                 # and they stand before the toy
+
     def test_lidar_reads_walls_and_furniture_and_needs_depth(self):
         scene = {"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [6, 4], "rot": 90}}
         env = env_of(scene, pos=(3, 4), facing=0.0)

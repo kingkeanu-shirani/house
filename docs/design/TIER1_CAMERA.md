@@ -555,8 +555,8 @@ uses this.
 ### 5.7 Lidar ring (`sight.lidar_ring`)
 
 24 sectors of 15 degrees relative to the body heading, at 0.25 m. Each value is the free distance to the first span
-covering 0.25 m, or to an agent, up to 8 m, rounded to 0.25 m; `null` means nothing within range. It does not depend
-on light or privacy mode. Cost: 24 DDA rays, about 0.3 ms.
+covering 0.25 m, or to an agent (not one that hides: concealed and not revealed), up to 8 m, rounded to 0.25 m;
+`null` means nothing within range. It does not depend on light or privacy mode. Cost: 24 DDA rays, about 0.3 ms.
 
 ### 5.8 Doorway and window apertures (phase 3)
 
