@@ -663,6 +663,7 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
     removed, skipped, out = [], [], {"plant": pid}
     p = P.prof(rec)
     total = len(m["branches"])
+    healthy_before = sum(1 for b in m["branches"] if b.get("removed") and b.get("class") == "healthy")
     for b in m["branches"]:
         if b.get("removed"):
             continue
@@ -703,7 +704,7 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
     healthy_removed = sum(1 for b in m["branches"] if b.get("removed") and b.get("class") == "healthy")
     frac = healthy_removed / max(1, total)
     m["_removed_frac"] = round(frac, 3)
-    if frac > 0.34:
+    if frac > 0.34 and healthy_removed > healthy_before:        # only a cut harms, not a look at what is left
         P.harm(w, pid, 0.25, "removed more than a third of the shrub")
     if p.get("bloom") == "spring" and C.season(w) in ("winter", "spring") and not rec.get("bloomed") and removed:
         C.stat(w, "bloom_lost")
@@ -852,6 +853,7 @@ def trim_plant(ctx):
             m["flower_buds"] = 0
             m.setdefault("flowers", {})["bud"] = 0
             out["flower_buds_removed"] = buds
+            fraction = fraction if buds else 0.0
         else:
             cut_living(m, fraction)
         if part == "leggy":
@@ -865,7 +867,7 @@ def trim_plant(ctx):
             m["old_wood_cut"] = True
             P.harm(w, target, 0.2, "cut into old wood")
             out["old_wood_cut"] = True
-        if window > 0.34:
+        if fraction > 0 and window > 0.34:
             P.harm(w, target, 0.2 + (window - 0.34), "trimmed more than a third")
             out["over_trimmed"] = True
         if method == "pull" or ctx.args.get("angle") == "straight" and False:
@@ -984,7 +986,7 @@ def trim_hedge(ctx, target, rec, collect):
     else:
         pr["top_w_m"] = round(max(float(pr.get("top_w_m", 0.9)), base * 1.05), 3)
     m["_removed_frac"] = round(float(rec.get("_removed_frac", 0.0)) + frac, 3)      # in one go or in several
-    if m["_removed_frac"] > 0.34:
+    if frac > 0 and m["_removed_frac"] > 0.34:
         P.harm(w, target, 0.2, "hedge cut back more than a third")
     target_h = float((rec.get("_target") or {}).get("height_m", height))
     C.set_status(w, target, hedge_height_m=pr["height_m"], tapered=float(pr["top_w_m"]) < float(pr.get("base_w_m", 0.8)), height_ok=abs(pr["height_m"] - target_h) <= 0.1, ragged_cm=pr["ragged_cm"])

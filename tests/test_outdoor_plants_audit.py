@@ -1203,6 +1203,30 @@ class GardenWorkTests(Case):
         self.assertEqual(stat(env, "plant_harm"), 1)
         self.refused(env, "trim_plant", "table", part="hedge", height_m=0.3)
 
+    def test_only_a_cut_that_takes_something_harms(self):
+        y = Yard()
+        y.add("rose", "shrub", "yard", pos=[7, 6], species="rose", size_m=[0.6, 0.6, 1.0], branches=[
+            {"id": "b%d" % i, "class": "healthy" if i < 6 else "dead", "diam_cm": 0.8, "height_m": 0.5} for i in range(9)])
+        y.hold("cutter", "bypass_pruners", hand="right")
+        env = y.env()
+        harms = []
+        for args in ({"branch": "b0"}, {"branch": "b1"}, {"branch": "b2"}, {"branch": "b3"}, {"select": "crossing"}, {"select": "dead"},
+                     {"select": "crossing"}, {"branch": "b4"}):
+            do(self, env, "prune", "rose", **args)
+            harms.append(stat(env, "plant_harm"))
+        self.assertEqual(harms, [0, 0, 0, 1, 1, 1, 1, 2])           # the fourth healthy one of nine, and each one after it
+        for tool, over, nothing in (("hedge_shears", {"part": "hedge", "height_m": 0.7}, {"part": "hedge", "height_m": 0.7}),
+                                    ("bypass_pruners", {"part": "tips", "fraction": 0.4}, {"part": "flower_buds"})):
+            y = Yard()
+            y.add("box", "shrub", "yard", pos=[7, 6], species="hydrangea", size_m=[0.6, 0.6, 1.2])
+            y.hold("cutter", tool, hand="right")
+            env = y.env()
+            do(self, env, "trim_plant", "box", **over)
+            harm, health = stat(env, "plant_harm"), ent(env, "box")["health"]
+            self.assertGreater(harm, 0)
+            do(self, env, "trim_plant", "box", **nothing)
+            self.assertEqual((stat(env, "plant_harm"), ent(env, "box")["health"]), (harm, health))
+
     def test_leaves_are_raked_to_a_lawn_patch(self):
         y = Yard()
         y.hold("rake", "leaf_rake")
