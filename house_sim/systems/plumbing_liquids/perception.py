@@ -447,7 +447,9 @@ def _seen_details_body(w, eid, rec, details, ctx):
             ctx.grant(eid, "touch", ["moisture_inner"])
     if C.num(rec.get("water_damage")) > 0.05:
         details["water_damage"] = "swollen, delaminating" if C.num(rec.get("water_damage")) >= 0.3 else "slightly stained"
-    if (L.made_for_liquid(rec) or rec.get("liquid_container") or L.holding(rec) and L.holds_liquid(rec)) \
+    # (water that got into another vessel, a toolbox, is seen in it, but a shut one does not tell that it is there)
+    if (L.made_for_liquid(rec) or rec.get("liquid_container")
+            or L.holding(rec) and L.holds_liquid(rec) and not V.sealed(ctx, rec)) \
             and not L.is_basin(rec) and not rec.get("toilet"):
         cap = L.cap_l(rec)
         # a closed opaque container shows neither its level nor what floats in it (kernel rule), unless the robot
