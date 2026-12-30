@@ -471,6 +471,7 @@ def _contact(trip, eid, c, prev):
             _kick(trip, eid, c, prev)
         else:
             C.log(w, "squashed", item=eid, cell=list(c))
+            trip.ctx.struck(eid, "the robot stepped on {}")
         return
     # the robot's weight comes down on what its foot lands on (humanoid_v1: 60 kg, about 600 N at 10 N/kg): crush
     # limits as a force or (CONVENTIONS 5) as `crush_kg`

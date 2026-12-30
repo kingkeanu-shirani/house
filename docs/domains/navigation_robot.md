@@ -189,7 +189,7 @@ Per path cell, in order:
    electrical domain (`floor_hazards` {kind: trip, cord: true, source: device}) follow the same rules (snag at
    walking pace only with `taut: true`); rolling toys = fall (stumble if careful);
    soft things (`soft: true`, or plush/fabric/foam without a fragile flag: stuffed animals, cushions, clothing) are
-   squashed, never broken (a little dirt; a light one, <= 1 kg, is scuffed aside at walking pace); crushable/fragile
+   squashed, never broken (a little dirt, and the answer says "the robot stepped on ..."; a light one, <= 1 kg, is scuffed aside at walking pace); crushable/fragile
    items break, and so does anything whose `crush_kg` (CONVENTIONS 5 crush limit) is below the robot's 60 kg (or
    `crush_force_n` < 600 N); light small items are kicked about a cell, ahead or off to the side of the remaining route
    (under a sofa/bed if that is where they land) and at most once per motion (`nav.contacts.displaced`), and the action's answer says that something was knocked aside
