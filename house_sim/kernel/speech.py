@@ -114,10 +114,12 @@ for a task that scores content (schema 4, or a task that uses `said` or `key_cla
 stores them only when one is false (false_claims), so the state of an honest legacy episode is unchanged.
 """
 import copy
+import functools
 import json
 import math
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import dialogue
 from .predicates import MISSING, compare, get_path, root_room
@@ -582,58 +584,66 @@ def _clauses(ws):
 # ----------------------------------------------------------------------------------------------------------------
 # names: entities, rooms, people, pets
 
+@functools.lru_cache(maxsize=2)
+def _name_index(registry, things, rooms, people, pets):
+    """(exact, heads, kin, ids) of _Names from what it reads of the house and of nothing else; not to be changed.
+    kin: (head noun, thing) by its kind alone: a cage's water bottle is a pet bowl."""
+    exact, heads, kin, ids = {}, {}, set(), {}
+    env = SimpleNamespace(registry=registry)
+    for eid, kind, label, color, material, category, is_a, faucet in sorted(things, key=lambda t: t[0]):
+        ids[eid.lower()] = ("entity", eid)
+        phrases, words_ = dialogue.entity_names(env, {"type": kind, "label": label, "color": color, "material": material,
+                                                      "category": category, "is_a": is_a})
+        if "'s " in str(label):              # "Leo's plate": tokenize drops the 's
+            bare = re.sub(r"\(.*?\)", "", label).replace("'s ", " ")
+            phrases = sorted(set(phrases) | {dialogue.phrase(bare)})
+        phrases = list(phrases) + (["carpet"] if category == "floor" and material == "carpet" else
+                                   ["fish"] if category == "aquarium" else ["vent"] if category == "vent" else
+                                   ["faucet"] if faucet else ["bag", "luggage"] if kind == "suitcase" else [])
+        for p in phrases:
+            exact.setdefault(p, set()).add(("entity", eid))
+            heads.setdefault(_head_word(p), []).append(("entity", eid, words_))
+        kin |= {(_head_word(dialogue.phrase(k)), eid) for k in is_a or () if isinstance(k, str)} - {
+            (_head_word(p), eid) for p in phrases if p not in {dialogue.phrase(str(k)) for k in is_a or ()}}
+    for rid, *sources in sorted(rooms, key=lambda t: t[0]):
+        ids[rid.lower()] = ("room", rid)
+        for source in sources[:2]:
+            if isinstance(source, str) and source.strip():
+                name = dialogue.phrase(source, stop=False)
+                for p in [name] + [name[:-len("way")]] * name.endswith("hallway"):      # "the hall"
+                    exact.setdefault(p, set()).add(("room", rid))
+    for table, kind in ((people, "person"), (pets, "pet")):
+        for pid, label, type_, species in sorted(table, key=lambda t: t[0]):
+            ids[pid.lower()] = (kind, pid)
+            if isinstance(label, str) and label.strip():
+                exact.setdefault(dialogue.phrase(label, stop=False), set()).add((kind, pid))
+                first = dialogue.phrase(label.split()[0], stop=False)
+                if first:
+                    exact.setdefault(first, set()).add((kind, pid))
+            for source in (species, type_) if kind == "pet" else ():
+                if isinstance(source, str) and source.strip():
+                    exact.setdefault(dialogue.phrase(source, stop=False), set()).add((kind, pid))
+    return exact, heads, kin, ids
+
+
+_THING_FIELDS = ("type", "label", "color", "material", "category", "is_a", "faucet")
+
+
 class _Names(object):
     """The house's names (types, labels, is_a, look-alike descriptors, colour and material words; rooms by label and
-    type; people and pets by label; pets by species; every id), built once per parse."""
+    type; people and pets by label; pets by species; every id), built again only when one of them has changed."""
 
     def __init__(self, state, env):
         self.state = state or {}
-        self.exact = {}
-        self.heads = {}
-        self.kin = set()        # (head noun, thing) by its kind alone: a cage's water bottle is a pet bowl
-        self.ids = {}
-        state = self.state
-        for eid in sorted(state.get("entities") or {}):
-            rec = state["entities"][eid]
-            if not isinstance(rec, dict):
-                continue
-            self.ids[eid.lower()] = ("entity", eid)
-            phrases, words_ = dialogue.entity_names(env, rec)
-            if "'s " in str(rec.get("label")):              # "Leo's plate": tokenize drops the 's
-                bare = re.sub(r"\(.*?\)", "", rec["label"]).replace("'s ", " ")
-                phrases = sorted(set(phrases) | {dialogue.phrase(bare)})
-            phrases = list(phrases) + (["carpet"] if rec.get("category") == "floor" and rec.get("material") == "carpet"
-                                       else ["fish"] if rec.get("category") == "aquarium" else
-                                       ["vent"] if rec.get("category") == "vent" else
-                                       ["faucet"] if isinstance(rec.get("faucet"), dict) else
-                                       ["bag", "luggage"] if rec.get("type") == "suitcase" else [])
-            for p in phrases:
-                self.exact.setdefault(p, set()).add(("entity", eid))
-                self.heads.setdefault(_head_word(p), []).append(("entity", eid, words_))
-            self.kin |= {(_head_word(dialogue.phrase(k)), eid) for k in rec.get("is_a") or () if isinstance(k, str)} - {
-                (_head_word(p), eid) for p in phrases if p not in {dialogue.phrase(str(k)) for k in rec.get("is_a") or ()}}
-        for rid in sorted(state.get("rooms") or {}):
-            rec = state["rooms"][rid] or {}
-            self.ids[rid.lower()] = ("room", rid)
-            for source in (rec.get("label"), rec.get("type")):
-                if isinstance(source, str) and source.strip():
-                    name = dialogue.phrase(source, stop=False)
-                    for p in [name] + [name[:-len("way")]] * name.endswith("hallway"):      # "the hall"
-                        self.exact.setdefault(p, set()).add(("room", rid))
-        for kind, table in (("person", state.get("people") or {}), ("pet", state.get("pets") or {})):
-            for pid in sorted(table):
-                rec = table[pid] or {}
-                self.ids[pid.lower()] = (kind, pid)
-                label = rec.get("label")
-                if isinstance(label, str) and label.strip():
-                    self.exact.setdefault(dialogue.phrase(label, stop=False), set()).add((kind, pid))
-                    first = dialogue.phrase(label.split()[0], stop=False)
-                    if first:
-                        self.exact.setdefault(first, set()).add((kind, pid))
-                if kind == "pet":
-                    for source in (rec.get("species"), rec.get("type")):
-                        if isinstance(source, str) and source.strip():
-                            self.exact.setdefault(dialogue.phrase(source, stop=False), set()).add((kind, pid))
+        things = []
+        for eid, rec in (self.state.get("entities") or {}).items():
+            if isinstance(rec, dict):
+                kind, label, color, material, category, is_a, faucet = map(rec.get, _THING_FIELDS)
+                things.append((eid, kind, label, color, material, category,
+                               tuple(is_a) if isinstance(is_a, list) else is_a, isinstance(faucet, dict)))
+        others = [tuple((i, r.get("label"), r.get("type"), r.get("species")) if r else (i, None, None, None)
+                        for i, r in (self.state.get(table) or {}).items()) for table in ("rooms", "people", "pets")]
+        self.exact, self.heads, self.kin, self.ids = _name_index(getattr(env, "registry", None), tuple(things), *others)
 
     def lookup(self, raw_words):
         """(kind, [ids]) the words name (person > pet > room > entity), else None."""

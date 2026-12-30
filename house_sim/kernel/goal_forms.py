@@ -16,6 +16,7 @@ thing that no longer exists is nowhere.
 In a relative check (forall / exists over entities) "$id" names the selected entity in `about` and `thing`.
 """
 import functools
+import itertools
 import math
 import re
 
@@ -508,32 +509,66 @@ class _Wanted(object):
         return False
 
 
-@functools.lru_cache(maxsize=8192)
-def _name(text):
-    return dialogue.phrase(text)
+_TABLES = ("entities", "rooms", "people", "pets")
+_NAMING = ("label", "type", "category", "species", "relation", "slot", "wheels")
+
+
+def _naming(record):
+    """All that a record gives to the names of a thing."""
+    label, kind, category, species, relation, slot, wheels = map(record.get, _NAMING)
+    return label, kind, category, species, slot if relation == "part" and isinstance(slot, str) else None, \
+        isinstance(wheels, dict)
+
+
+def _room_labels(state):
+    return tuple(str(r.get("label") or "") for r in (state.get("rooms") or {}).values())
 
 
 def _names(state, eid):
     """The normalized names a thing, room, person or pet goes by: its label, type, category and species, and the last
     word of the label ("the lamp" for the reading lamp; "the stairs", not "the hallway", for the stairs to the hallway;
     not "kg" for the ice melt (4.5 kg)), the tires of what has wheels, and a suitcase is a bag."""
-    found = {_name(eid)}
-    for table in ("entities", "rooms", "people", "pets"):
-        record = (state.get(table) or {}).get(eid) or {}
-        found |= {_name(record[k]) for k in ("label", "type", "category", "species") if isinstance(record.get(k), str)}
-        label, _, goal = str(record.get("label") or "").partition(" to ")
-        rooms = {_name(str(r.get("label") or "")) for r in (state.get("rooms") or {}).values()} if goal else ()
-        leads = _name(goal) in rooms
-        if not _MEASURE.search(record.get("label") or ""):
+    records = [(state.get(table) or {}).get(eid) for table in _TABLES]
+    return _names_from(eid, tuple(_naming(r) for r in records if r), _room_labels(state))
+
+
+@functools.lru_cache(maxsize=4096)
+def _names_from(eid, records, rooms):
+    """_names of what it reads and of nothing else, so a thing or a room by a new name is a new question."""
+    found = {dialogue.phrase(eid)}
+    for label, kind, category, species, slot, wheels in records:
+        found |= {dialogue.phrase(name) for name in (label, kind, category, species) if isinstance(name, str)}
+        label = label or ""
+        before, _, goal = label.partition(" to ")
+        leads = goal and dialogue.phrase(goal) in {dialogue.phrase(room) for room in rooms}
+        if not _MEASURE.search(label):
             # (the drawer called "crisper (high humidity)" is no humidity)
-            found.add(_name(re.sub(r"\(.*?\)", " ", label if leads else record.get("label") or "")).rpartition("_")[2])
-        found |= {"tire", "tyre", "wheel"} if isinstance(record.get("wheels"), dict) else \
-            {"bag", "luggage"} if record.get("type") == "suitcase" else set()
-        if record.get("relation") == "part" and isinstance(record.get("slot"), str):
-            found.add(_name(record["slot"]))            # the battery in "cell_1"
+            found.add(dialogue.phrase(re.sub(r"\(.*?\)", " ", before if leads else label)).rpartition("_")[2])
+        found |= {"tire", "tyre", "wheel"} if wheels else {"bag", "luggage"} if kind == "suitcase" else set()
+        if slot is not None:
+            found.add(dialogue.phrase(slot))            # the battery in "cell_1"
     found |= {n[:-len("alarm")] + "detector" for n in found if n.endswith("_alarm")} | {
         n[:-len("way")] for n in found if n.endswith("hallway")}
-    return found - {""} - dialogue.GENERIC_NAMES
+    return frozenset(found - {""} - dialogue.GENERIC_NAMES)
+
+
+def _name_index(state):
+    """{name: [(whether it is a thing, id)]} of all that has a name; not to be changed."""
+    return _index_from(tuple(tuple((eid, _naming(r or {})) for eid, r in (state.get(table) or {}).items())
+                             for table in _TABLES), _room_labels(state))
+
+
+@functools.lru_cache(maxsize=2)
+def _index_from(tables, rooms):
+    """_name_index of what it reads and of nothing else, as _names_from."""
+    index, records = {}, {}
+    for eid, naming in itertools.chain(*tables):
+        records.setdefault(eid, []).append(naming)
+    for table in tables:
+        for eid, _ in table:
+            for name in _names_from(eid, tuple(records[eid]), rooms):
+                index.setdefault(name, []).append((table is tables[0], eid))
+    return index
 
 
 def _about_record(state, rec, about):
@@ -734,11 +769,7 @@ def clauses_about(state, text, about, of=None, phrases=()):
 def _clauses_about(state, text, about, of, phrases):
     """clauses_about, and with each clause its _blanket kind if that alone makes it one about the things."""
     things = set(about) - {"house"}
-    index = {}
-    for table in ("entities", "rooms", "people", "pets"):
-        for eid in state.get(table) or {}:
-            for name in _names(state, eid):
-                index.setdefault(name, []).append((table == "entities", eid))
+    index = _name_index(state)
     seen, tried = _known(state)
     pair = bool((PAIR | set(ORDINALS)) & set(dialogue.words_of(text, stop=False)))
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
@@ -899,11 +930,12 @@ def _fitting(state, tried, tokens, start):
     if tokens[max(0, start - 2):start - 1] and tokens[start - 2] not in DETERMINERS and word in speech.lexicon()["known_words"]:
         word = ""                       # "is leaking, valve shut"; but "the heater's relief valve" as "the relief valve"
     if not word or word in PLACING or word in ORDINALS or any(
-            word in _name(str(room.get("label") or "")).split("_") for room in (state.get("rooms") or {}).values()):
+            word in dialogue.phrase(str(room.get("label") or "")).split("_")
+            for room in (state.get("rooms") or {}).values()):
         return tried
 
     def words(record):
-        return "_".join(_name(str(record.get(key) or "")) for key in ("label", "type")).split("_")
+        return "_".join(dialogue.phrase(str(record.get(key) or "")) for key in ("label", "type")).split("_")
     return {e: t for e, t in tried.items() if word in words((state.get("entities") or {}).get(e) or {})}
 
 
