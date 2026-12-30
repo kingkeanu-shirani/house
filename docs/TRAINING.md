@@ -168,7 +168,9 @@ policy sampling its commands through the harness's `LLMAgent` (so its prompts ar
 the returns within the group (`group_advantages`) and takes one policy-gradient step on every command the policy
 generated, weighted by its episode's advantage. That is GRPO with one on-policy step per group (the ratio clip never
 binds) and without a KL penalty to a reference model; add one for long runs. Start from the SFT model: a base model
-rarely earns any reward, and a group whose members all score the same carries no signal. The simulator is CPU-bound:
+rarely earns any reward, and a group whose members all score the same carries no signal. Commands are drawn from the
+plain softmax at `--temperature`, the distribution the update differentiates: the top-k, top-p and repetition penalty of
+the model's own generation config are switched off (an evaluation server may apply them). The simulator is CPU-bound:
 for throughput, step several envs at once (`ProcessVectorEnv`) and batch the model's generations.
 
 ## (c) Evaluate a locally served model

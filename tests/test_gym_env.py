@@ -348,15 +348,18 @@ def run_grpo(*options):
 
     def generate(prompt, **settings):
         assert prompt.shape[0] == 1     # a tensor of ids, not an Encoding
-        used.append(dict({"temperature": 0.7, "top_k": 20, "top_p": 0.8, "repetition_penalty": 1.05}, **settings))
+        used.append(dict({"temperature": 0.7, "top_k": 20, "top_p": 0.8, "min_p": 0.1, "repetition_penalty": 1.05},
+                         **settings))
         return mock.MagicMock()         # the model's own generation config holds where the call says nothing
     tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: Encoding() if return_dict else ids
     tok.decode.side_effect = itertools.chain(['{"action": "done"}'], itertools.repeat("no command"))
     model.generate.side_effect = generate
     with mock.patch.dict(sys.modules, {"torch": torch, "transformers": transformers,
-                                       "house_training": training_helpers()}), contextlib.redirect_stdout(io.StringIO()):
-        training_helpers("train_grpo").main(["--model", "m", "--out", "o", "--specs", sample_ids()[0], "--updates", "1",
-                                             "--group", "2", "--max-steps", "1", "--agent-opt", "doc_chars=0", *options])
+                                       "house_training": training_helpers()}):
+        with contextlib.redirect_stdout(io.StringIO()):
+            training_helpers("train_grpo").main(["--model", "m", "--out", "o", "--specs", sample_ids()[0],
+                                                 "--updates", "1", "--group", "2", "--max-steps", "1",
+                                                 "--agent-opt", "doc_chars=0", *options])
     return torch, model, used
 
 
@@ -398,6 +401,16 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertGreater(len(used), 2)
         torch.optim.AdamW.return_value.step.assert_called_once_with()
         model.save_pretrained.assert_called_once_with("o")
+
+    def test_the_grpo_trainer_differentiates_the_distribution_it_samples(self):
+        torch, model, used = run_grpo("--temperature", "0.5")
+        for settings in used:                   # nothing but the temperature shapes what is drawn
+            self.assertEqual([settings[k] for k in ("temperature", "top_k", "top_p", "min_p", "repetition_penalty")],
+                             [0.5, 0, 1.0, None, 1.0])
+        logits = model.return_value.logits.__getitem__.return_value.float.return_value
+        logits.__truediv__.assert_called_with(0.5)
+        for call in torch.log_softmax.call_args_list:
+            self.assertIs(call[0][0], logits.__truediv__.return_value)
 
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()

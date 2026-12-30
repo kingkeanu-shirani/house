@@ -44,9 +44,10 @@ def main(argv=None):
         def generate(messages):
             prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt",
                                              return_dict=False).to(model.device)
-            with torch.no_grad():
-                out = model.generate(prompt, do_sample=True, temperature=args.temperature,
-                                     max_new_tokens=args.max_new_tokens, pad_token_id=tok.eos_token_id)
+            with torch.no_grad():       # the plain softmax the update differentiates, whatever the model's config says
+                out = model.generate(prompt, do_sample=True, temperature=args.temperature, top_k=0, top_p=1.0,
+                                     min_p=None, repetition_penalty=1.0, max_new_tokens=args.max_new_tokens,
+                                     pad_token_id=tok.eos_token_id)
             completion = out[:, prompt.shape[1]:]
             steps.append((prompt, completion))
             return tok.decode(completion[0], skip_special_tokens=True)
@@ -74,7 +75,7 @@ def main(argv=None):
         for (steps, _, _), advantage in zip(group, advantages):
             for prompt, completion in steps:
                 logits = model(torch.cat([prompt, completion], 1)).logits[:, prompt.shape[1] - 1:-1].float()
-                logp = torch.log_softmax(logits, -1).gather(-1, completion.unsqueeze(-1)).sum()
+                logp = torch.log_softmax(logits / args.temperature, -1).gather(-1, completion.unsqueeze(-1)).sum()
                 (-advantage * logp / count).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
