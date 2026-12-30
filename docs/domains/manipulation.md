@@ -164,7 +164,8 @@ spills and stats are never undone.
 * `pull`: Pull an object toward the robot (default direction 'toward') while backing up: chairs, bins from under counters, boxes from under beds, rolling suitcases, drawers (by the handle). Never pull by a cord or tablecloth. The robot backs into whatever is behind it. A closed drawer opens through the core `open` (its locks, child lock and hooks hold); pulled past its travel it comes off its runners.
 * `drag`: Drag something too heavy or awkward to lift along the floor (bag of mulch, planter, rolled rug, overloaded hamper), optionally on a held aid (towel, blanket, slider) slipped under it, within the room or through a doorway to an adjacent room.
   Every move over the floor (`push`, `pull`, `drag`, `slide`, `roll`), inside the room or into the next one, meets
-  `motion.require_movable` first (a rug under furniture, an anchored or mounted piece, a person on it: `safety_violations`)
+  `motion.require_movable` first (a rug under furniture, a door in its frame, an anchored, mounted, plumbed-in or rooted
+  piece -- the kernel's `free_to_move` and `LOOSE_KINDS` say what stands loose --, a person on it: `safety_violations`)
   and its consequences last (water line and plug, loose items on top, weak joints).
 * `slide`: Slide an object while keeping it in contact with its support: along a counter/table/shelf (to_spos or direction+distance), out of a tight shelf row (direction=out), or a short way on the floor. Heavy hard-based items scratch glass cooktops and lacquer.
 * `roll`: Roll an object: wheel a cart/bin/suitcase (tilt two-wheel bins onto their wheels first) to a cell or an adjacent room under control, roll a ball or round load, or roll a flexible item (rug, yoga mat, sleeping bag, bag top) into a tight cylinder (unroll=true lays it flat). release=true lets go mid-roll; on slopes heavy loads then run away.
@@ -340,7 +341,8 @@ packing or turned over it is tested again), `manipulation.pull_test` (tug connec
   face/adhesion, orientation, face_up, yaw_deg, edge_margin_m, rolled, coiled, flattened, tilt_deg,
   pads, on_sliders, sealed, cap, dried_out, inserted, chipped, wedged, this_side_up, presented,
   tucked, table_gap_m; for containers: `packing` {order_bottom_up, void_fraction, fill_fraction (clamped to
-  1.0; `overfull: true` when the contents' volume exceeds the capacity, i.e. they heap above the rim)} -- only
+  1.0; `overfull: true` when the contents' volume, by the count core `place` lets them in by (`phys.contain`: bowls
+  nest, textiles are pressed together), exceeds the capacity, i.e. they heap above the rim)} -- only
   when core inspect lists the contents (a closed opaque box, cabinet or fridge shows none, in both the
   `contents` and the `packing` keys, in realistic mode); the hefted mass after a lift or `support mode=heft`;
   `leaking` (only the record's own `leaking` flag, never another domain's hidden leak bookkeeping such as a
@@ -759,7 +761,8 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
   shows it as the `mass_kg` bucket, even for an unresolved look-alike. Lifting (`pick_up`, kernel) and taking into
   a hand (`unstack`, `unpack`, `extract`, `untwist`, `unscrew_apart`, `detach`, `unclip`, `unsnap`, `uncover`,
   `remove_label`, `catch`) grant the same touch. Taking into a hand needs the owner's offer when a person holds,
-  wears or carries the thing (core `require_offered`).
+  wears or carries the thing (core `require_offered`), and refuses what `pick_up` calls fixed in place and a chair
+  somebody sits on.
 * `shake` (held): a closed container (lid, cap, seal, or a trigger/pump head, which is shut unless it is worked)
   reports by feel "liquid sloshes inside" / "broken pieces clink inside" / "something shifts inside" / "it feels
   empty"; shaking anything held grants touch on its mass (realistic only). "fizz builds up" (pressure in a closed
@@ -956,7 +959,8 @@ the underside cannot be read; `hold_steady frame=robot` takes the robot's left/r
 grip forces are clamped to the body's `grip_limit_n`, pushes and pulls to `push_n` / `pull_n`, twists to
 `wrist_nm` (`commanded_force` notes the clamp); precision verbs (insert, catch, throw) read `precision_mm`;
 verbs that move the robot (`drag` and `roll` to a room, `follow`, co-carry) walk through `walk_robot`
-(`ctx.require_mobile`, `ctx.motion`); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
+(`ctx.require_mobile`, `ctx.motion`), which asks of the next room what core `move` asks (`core.require_welcome`, an
+open door, light); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
 stumbles drop what is held through `body_faults.drop_held`; sliding loud loads and tape declare `noise_db`, so quiet mode
 refuses them above 55 dB. The domain's own duration key is `ctx.data["manip_s"]` (`seconds` is reserved).
 
