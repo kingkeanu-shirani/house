@@ -499,6 +499,15 @@ def join_doneness(d, src):
             df["cooked"] = False
 
 
+def join_flaws(state, d, src):
+    """What nobody sees of a food laid on d (a mutable record; a spread, a spice, a marinade) goes with it, as in
+    merge_into: that it is unsafe by itself (abused, rotten, too old) and its traces of allergens."""
+    if unsafe_for_good(state, src):
+        d["_unsafe"] = True
+    if src.get("_trace_allergens"):
+        d["_trace_allergens"] = sorted(set(d.get("_trace_allergens", [])) | set(src["_trace_allergens"]))
+
+
 def mixed_heat(a, b):
     """(temperature_c, ice) of two foods stirred together: their heat adds up, and ice takes what it needs to melt."""
     parts = [(qty(r) / 1000.0, float(r.get("temperature_c", 21.0)), float(food(r).get("ice") or 0.0), catinfo(r))

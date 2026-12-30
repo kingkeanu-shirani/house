@@ -775,6 +775,7 @@ def marinate(ctx):
     m = w.mut(fid)
     m["food"]["marinade"] = {"kind": portion["food"].get("kind"), "acid": acid, "start_s": w.s["time_s"],
                              "elapsed_s": 0.0, "coverage": round(coverage, 3), "container": dest}
+    M.join_flaws(w.s, m, portion)
     if acid and drec.get("material") in ("aluminum", "aluminium", "copper", "cast_iron"):
         m["food"]["taint"] = "metallic"
     mm = w.mut(marinade_id)
@@ -856,6 +857,7 @@ def season(ctx):
         m["mass_kg"] = round(M.tare_kg(m) + m["food"]["qty_g"] / 1000.0, 4)
         m["allergens"] = sorted(set(m.get("allergens", [])) | set(srec.get("allergens", [])))
         m["diet_tags"] = sorted(set(m.get("diet_tags", [])) | set(srec.get("diet_tags", [])))
+        M.join_flaws(w.s, m, portion)
         seasoned = dict(m["food"].get("seasoned") or {})
         seasoned[pk] = round(seasoned.get(pk, 0.0) + each, 3)
         m["food"]["seasoned"] = seasoned
@@ -972,6 +974,7 @@ def coat(ctx):
     coverage *= min(1.0, used / (ENOUGH * min(needed, 0.1 * M.qty(trec))))
     m = w.mut(tid)
     M.join_doneness(m, portion)
+    M.join_flaws(w.s, m, portion)
     mf = m["food"]
     layers = list(mf.get("layers", []))
     layers.append({"kind": ck, "_src": cid, "coverage": round(coverage, 3), "g": round(used, 2), "method": method,

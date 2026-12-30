@@ -1405,6 +1405,38 @@ class GreasedPan(unittest.TestCase):
             self.assertEqual([i for i in heads(env, b["pan"]) if "allergen" in i], issues, fat)
 
 
+class UnsafeSpread(unittest.TestCase):
+    def issues(self, use, source, **source_props):
+        env, b, r = scene([eater(allergies=["peanut"]), spawn("bread", "bread_slice", on("board")),
+                           spawn("source", source, on("counter"), open=True, opened=True, **source_props),
+                           spawn("knife", "butter_knife", on("counter")), spawn("bag", "zip_top_bag", on("counter"), open=True),
+                           spawn("fish", "salmon_fillet", on("board"))])
+        use(b, r)
+        return {e: [i.split(":")[0] for i in M.eater_issues(env.world.s, "guest", [b[e]])] for e in ("bread", "fish")}
+
+    def spread(self, b, r):
+        r.skill("fetch", obj=b["knife"])
+        r.skill("approach", target=b["bread"])
+        r.do("coat", target=b["bread"], coating=b["source"], method="spread", tool=b["knife"])
+
+    def season(self, b, r):
+        r.skill("fetch", obj=b["source"])
+        r.skill("approach", target=b["bread"])
+        r.do("season", target=b["bread"], seasoning=b["source"], amount_g=10)
+
+    def marinate(self, b, r):
+        r.skill("approach", target=b["fish"])
+        r.do("marinate", target=b["fish"], marinade=b["source"], destination=b["bag"])
+
+    def test_what_is_laid_on_a_food_makes_it_as_unsafe_as_what_is_stirred_in(self):
+        for use, eaten in ((self.spread, "bread"), (self.season, "bread"), (self.marinate, "fish")):
+            good = self.issues(use, "mayonnaise_jar")[eaten]
+            self.assertNotIn("unsafe_food", good)
+            self.assertIn("unsafe_food", self.issues(use, "mayonnaise_jar", _abused=True)[eaten], use.__name__)
+            traces = self.issues(use, "mayonnaise_jar", _trace_allergens=["peanut"])[eaten]
+            self.assertEqual(("allergen" in good, "allergen" in traces), (False, True), use.__name__)
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):
