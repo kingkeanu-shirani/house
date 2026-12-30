@@ -398,7 +398,8 @@ def _step_burner(w, bid, dt):
 def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, scorch=True, boil_c=None, foams=True):
     """One substep of a vessel heated by `bid` (burner or appliance base) with `watts` into the pan. foams=False: a
     vessel built to boil shut (an electric kettle or a rice cooker, whose lid vents the steam, a sealed pressure cooker)
-    raises no foam; one filled to the rim still runs over, and a kettle's overfill spitting is modelled by its owner."""
+    raises no foam; one filled to the rim still runs over. An electric kettle's capacity is its MAX mark, not its rim: up
+    to there nothing runs over, and past it it spits (countertop.py)."""
     state = w.s
     if (state["entities"][vid].get("_vessel") or {}).get("scorched"):
         burnt_off(w, vid)                   # somebody else may have washed it since
@@ -512,7 +513,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     fill = fill_fraction(state, vid, prof2)
     height = fill + (SWELL if regime == "rolling_boil" else 0.0) + foam
     foam_vis = "none" if foam < 0.08 else ("near_rim" if height > 0.85 else "rising")
-    if has_liq and height > 1.0:
+    if has_liq and height > 1.0 and rec.get("ac_kind") != "kettle":
         _boil_over(w, vid, bid, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
         foam = C.num(w.ent(vid).get("_vessel", {}).get("foam", foam))
         hv["foam"] = C.rnd(foam * 0.3, 4)

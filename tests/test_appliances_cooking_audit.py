@@ -814,6 +814,18 @@ class KettleOverfillTests(unittest.TestCase):
             ok(env, "switch_on", "kettle")
             wait(env, 900)
             self.assertEqual(harms(env).count(self.HAZARD), boil)
+            self.assertEqual(stat(env, "spills"), boil)             # it spits once, and does not boil over besides
+
+    def test_a_kettle_filled_to_its_max_mark_boils_without_a_drop(self):
+        for liters in (1.65, 1.7):
+            env = kettle_kit(liters).env()
+            ok(env, "approach", "kettle")
+            ok(env, "switch_on", "kettle")
+            wait(env, 900)
+            kettle = ent(env, "kettle")
+            self.assertGreater(kettle["temperature_c"], 90.0)
+            self.assertEqual((stat(env, "spills"), harms(env)), (0, []), liters)
+            self.assertGreater(kettle["liquid_l"], liters - 0.05)
 
 
 class MicrowaveContentsTests(unittest.TestCase):
