@@ -1659,7 +1659,8 @@ class DishwasherTests(unittest.TestCase):
         kit = dw_kit()
         add_dishes(kit)
         for dish in ("plate_1", "mug_1"):
-            kit.c["entities"][dish].update(contamination={"allergen_milk": 0.6}, _vessel={"residue": "milk", "max_c": 99.0})
+            kit.c["entities"][dish].update(contamination={"allergen_milk": 0.6},
+                                           _vessel={"residue": "milk", "max_c": 99.0})
         env = kit.env()
         load_all(env, kit, [(e, p, r, pos, ("upright" if e == "mug_1" else o), c) for e, p, r, pos, o, c in DISHES])
         run_cycle(env, kit)

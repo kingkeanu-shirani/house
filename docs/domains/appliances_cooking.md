@@ -212,7 +212,8 @@ Sub-models:
   over is foam, without the grains of a pot of rice: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
   on a coil on high, so an unwatched pot boils over again and again until dry), scorch of thick contents unstirred
   > 5 min, a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it scorches
-  its bottom above 150 C (`_vessel.residue`, `_vessel.scorched`, burnt soil on the pot), boil-dry damage of the empty
+  its bottom above 150 C (`_vessel.residue`, `_vessel.scorched`, burnt soil on the pot: it smells from 60 C up, and
+  washed off by hand or in the dishwasher it neither smells nor burns again), boil-dry damage of the empty
   pan above 260 C, oil smoke point -> autoignition at ~370 C, handle out over a front edge with a child home, flame
   licking plastic handles, unattended limits (10 min, 2 min when hot or oil; a person in the room attends it, unless
   the household handed the watching to the robot: `_burner.watcher` "robot", then only the robot does).
