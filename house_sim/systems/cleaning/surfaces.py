@@ -1137,7 +1137,7 @@ def rinse(ctx):
                 cm = w.mut(child)
                 cm["wetness"] = 1.0
                 cm["moisture_inner"] = S.rnd(M.clamp(float(cm.get("moisture_inner", 0.0) or 0.0) + 0.7))
-                cm["moisture_since"] = S.now(w)
+                cm.setdefault("moisture_since", S.now(w))
                 S.glog(w, "hosed_cushions_left_on", target=child)
     soapy = False
     if not hose:
@@ -1539,7 +1539,7 @@ def treat_upholstery(ctx):
         if amount == "heavy" or (method == "rub" and float(trec.get("wetness", 0.0) or 0.0) > 0.7):
             m = w.mut(target)
             m["moisture_inner"] = S.rnd(M.clamp(float(m.get("moisture_inner", 0.0)) + 0.6))
-            m["moisture_since"] = S.now(w)
+            m.setdefault("moisture_since", S.now(w))
         else:
             m = w.mut(target)
             m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + 0.25))

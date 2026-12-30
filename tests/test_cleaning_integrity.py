@@ -1596,6 +1596,58 @@ class MopsOnRugs(unittest.TestCase):
         refused(self, self.lab(("string_mop", {})), "mop", "the mop is dry", target="rug")
 
 
+class SoakedFoam(unittest.TestCase):
+    def treated(self, amount, times=1, then=None, hours=30, **sofa):
+        lab = Lab(extra={"it": ("sofa", "living", dict({"pos": [4, 4]}, **sofa)),
+                         "towel": ("cotton_rag", "living", {"pos": [3, 3]}),
+                         "win": ("generic_item", "living", {"pos": [0, 3], "label": "window", "category": "window",
+                                                            "open": False, "openable": True}),
+                         "fan": ("generic_item", "living", {"pos": [1, 6], "label": "floor fan", "on": False,
+                                                            "category": "fan"})})
+        if times:
+            lab.do("move", target="hall")
+            lab.hold("cloth")
+            lab.go("it")
+        for _ in range(times):
+            lab.do("treat_upholstery", target="it", tool="cloth", method="blot", amount=amount)
+        if then == "blotted":
+            lab.do("place", target="cloth", destination="living")
+            for _ in range(2):
+                lab.hold("towel")
+                lab.go("it")
+                lab.do("absorb", target="it", tool="towel")
+                lab.w.s["entities"]["towel"]["wetness"] = 0.0
+        elif then:
+            lab.w.s["entities"][then].update(open=True, on=True)
+        for _ in range(hours // 6):
+            lab.wait(6 * 3600)
+        return lab
+
+    def test_foam_that_was_drenched_and_left_mildews_after_a_day_and_the_robot_is_charged(self):
+        self.assertEqual(self.treated("heavy", 8, hours=18).soil("it", "mildew"), 0.0)
+        lab = self.treated("heavy", 8)
+        self.assertGreater(lab.soil("it", "mildew"), 0.1)
+        self.assertIn("house.soiled:it", house_labels(lab))
+        self.assertGreater(self.treated("heavy", 1).soil("it", "mildew"), 0.05)
+
+    def test_a_light_hand_and_foam_that_is_dried_grow_none(self):
+        for amount, times, then in (("normal", 8, None), ("heavy", 1, "blotted"),
+                                    ("heavy", 8, "win"), ("heavy", 8, "fan")):
+            lab = self.treated(amount, times, then)
+            self.assertEqual(lab.soil("it", "mildew"), 0.0, (amount, then))
+
+    def test_wetting_it_again_does_not_start_the_day_over(self):
+        lab = self.treated("heavy", 2, hours=18)
+        lab.do("treat_upholstery", target="it", tool="cloth", method="blot", amount="heavy")
+        lab.wait(12 * 3600)
+        self.assertGreater(lab.soil("it", "mildew"), 0.1)
+
+    def test_a_scene_with_wet_foam_or_a_cushion_another_domain_dries_mildews_too(self):
+        for owner in (None, "textiles_laundry"):
+            lab = self.treated("light", 0, moisture_inner=1.0, drying_owner=owner)
+            self.assertGreater(lab.soil("it", "mildew"), 0.1, owner)
+
+
 class WarnedOfTheWetFloor(unittest.TestCase):
     """Only words (or a standing sign) that say this floor is wet keep somebody from slipping on the robot's water."""
     ANN = {"ann": {"name": "Ann", "location": "hall", "pos": [1, 3], "role": "adult", "age": 40, "posture": "standing",

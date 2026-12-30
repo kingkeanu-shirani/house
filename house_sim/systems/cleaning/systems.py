@@ -475,6 +475,25 @@ def drying_idle(w):
     return True
 
 
+FOAM_DRY_S = 4 * 24 * 3600.0     # soaked padding in still air; a fan or an open window dries it in a third of that
+
+
+def _dry_foam(w, eid, inner, dt):
+    """Deep moisture in padding (this domain's field, whoever dries the cover): it mildews after a day above 0.3."""
+    t, rid = S.now(w), w.root_room(eid)
+    airflow = S.ventilated(w, rid) or S.fan_running_in(w, rid)
+    m = w.mut(eid)
+    m["moisture_inner"] = S.rnd(max(0.0, inner - dt / FOAM_DRY_S * (3.0 if airflow else 1.0)), 6)
+    if inner <= 0.3:
+        m.pop("moisture_since", None)
+        return
+    grown = M.clamp((t - float(m.setdefault("moisture_since", t)) - 24 * 3600) / 3600.0 * 0.03)
+    if grown > 0:
+        part = S.mut_face(w, eid, S.primary_face(w.ent(eid)))
+        part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
+        S.sync(w, eid)
+
+
 @system("cleaning.drying", order=75, max_dt=30.0, period=DRY_PERIOD_S, idle=drying_idle)
 def drying(w, dt, tick):
     t = S.now(w)
@@ -495,6 +514,8 @@ def drying(w, dt, tick):
             continue
         if rec.get("category") in ("spill", "floor"):
             continue
+        if inner > 0.0005:
+            _dry_foam(w, eid, inner, dt)
         if _dries_elsewhere(rec):
             continue    # textiles / outdoor_plants / plumbing own this record's drying (single-sourced drying)
         if rec.get("paint_wet_until") is not None and S.now(w) > float(rec["paint_wet_until"]):
@@ -544,15 +565,6 @@ def drying(w, dt, tick):
                     S.sync(w, damp)
                 if grown > S.odor_level(m, "mildew"):
                     S.set_odor(w, eid, "mildew", grown)
-        if inner > 0.0005:
-            airflow = S.ventilated(w, w.root_room(eid))
-            m["moisture_inner"] = S.rnd(max(0.0, inner - dt / (24 * 3600.0) * (3.0 if airflow else 1.0)))
-            since = rec.get("moisture_since", t)
-            if inner > 0.3 and t - float(since) > 24 * 3600:
-                grown = M.clamp((t - float(since) - 24 * 3600) / 3600.0 * 0.03)
-                part = S.mut_face(w, eid, S.primary_face(rec))
-                part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
-                S.sync(w, eid)
     for rid in sorted(r for r, room in w.s["rooms"].items() if room.get("water_film") or room.get("wet_cells")):
         S.sync_wet(w, rid)      # other domains' wet_cells dry here too (and their removals leave the film)
         if w.s["rooms"][rid].get("water_film"):
