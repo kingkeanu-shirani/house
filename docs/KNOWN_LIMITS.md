@@ -338,6 +338,9 @@ Approximations to know about:
 * A cord or cable pulls out only when the robot carries one end in its hands: what rides on a cart or on furniture it
   pushes keeps its plugs and links however far it goes. The Ethernet cable between modem and router does nothing: the
   house stays online with it pulled.
+* Old tank water keeps its age and bacteria when it is poured into a jug and back, but not when it goes through a plugged
+  sink or is scooped; boiling it in between does not clean it. Things other than vents recorded under a piece of
+  furniture (a coin under a sofa) still move along when it is pushed.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
