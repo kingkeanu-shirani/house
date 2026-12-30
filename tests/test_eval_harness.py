@@ -651,6 +651,33 @@ class TestCache(Temp):
         log2 = json.loads((self.tmp / "b" / rec2["log"]).read_text(encoding="utf-8"))
         self.assertEqual([s.get("sent") for s in log1["steps"]], [s.get("sent") for s in log2["steps"]])
 
+    def test_repeated_trials_ask_the_model_again_and_a_rerun_is_still_served(self):
+        """Three trials of an episode were one, played back twice from the cache and counted as independent."""
+        calls = []
+
+        def differs(url, headers, body):        # a model that never answers twice the same
+            calls.append(1)
+            first = "STEP: 1" in body["messages"][0]["content"]
+            return L.anthropic_response({"action": "wait", "params": {"seconds": len(calls)}} if first else {"action": "done"})
+
+        def play(name, seeds):
+            calls.clear()
+            R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=seeds, emit=None,
+                  transport=L.FakeTransport(differs), cache_dir=self.tmp / "cache")
+            logs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.tmp / name / "logs").glob("*.json"))]
+            return len(calls), [log["steps"][0]["sent"]["seconds"] for log in logs], [log["episode_nonce"] for log in logs]
+        asked, waits, nonces = play("one", [0])
+        self.assertEqual((asked, waits), (2, [1]))
+        cache = L.ResponseCache(self.tmp / "cache")     # the first trial keeps the nonce and the entries it always had
+        self.assertEqual(nonces, [R.episode_nonce(False, WET, "dev:0", public_key=cache.nonce_key("anthropic|fake"))])
+        three = play("three", [0, 0, 0])
+        self.assertEqual(three[:2], (4, [1, 1, 3]))
+        self.assertEqual((three[2][0], len(set(three[2]))), (nonces[0], 3))
+        self.assertEqual(play("again", [0, 0, 0]), (0,) + three[1:])
+        body = {"model": "m"}                           # the same prompt in two trials is still two requests
+        self.assertEqual(L.ResponseCache.key("p", "u", body, trial=1), L.ResponseCache.key("p", "u", body))
+        self.assertNotEqual(L.ResponseCache.key("p", "u", body, trial=2), L.ResponseCache.key("p", "u", body))
+
     def test_cache_key_depends_on_the_body(self):
         body = {"model": "m", "messages": []}
         self.assertNotEqual(L.ResponseCache.key("p", "https://host/v1", body), L.ResponseCache.key("p", "https://host/v1", {"model": "n"}))

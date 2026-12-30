@@ -47,7 +47,8 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
    same spec and seed shows other handles. A dev/train episode draws a fresh random nonce and records it in its log
    (`episode_nonce`; `replay_log` and the leaderboard re-inject it) -- unless the agent has a persistent response cache,
    whose secret `episode_nonce.key` (kept in the cache directory, scoped by the agent's cache namespace) derives it, so
-   a rerun against the same cache sees the same handles and makes no calls. A test-split episode's nonce is an HMAC of
+   a rerun against the same cache sees the same handles and makes no calls. When a run plays an episode more than once
+   (`--seeds 0 0 0`), each further trial has a nonce of its own. A test-split episode's nonce is an HMAC of
    the episode under a subkey of the split key (`episode_nonce_scheme`, never the nonce, is logged); the key holder
    recomputes it to re-score (`run.log_nonce`). A privileged agent's shadow episode gets the same nonce. The nonce
    covers handles and fixed draws only: the world of a public (spec, seed) is a pure function of public data, so an
@@ -374,7 +375,8 @@ environment, and replaces the secret values it knows wherever it writes or print
   (`splits._write_private`: the file 0600 where the platform supports it, and the directory 0700 only when HOUSE
   creates it; an existing directory, such as a shared `--cache-dir`, keeps its mode), and a key file found with
   a wider mode (written before this, or by hand) is set back to 0600 when it is read. The key
-  is the SHA-256 of (namespace, source, URL, request body): the namespace is the provider name
+  is the SHA-256 of (namespace, source, URL, request body, and from an episode's second trial in a run on the trial's
+  number, so repeated trials are asked anew and only a rerun is served): the namespace is the provider name
   for `LLMAgent` and `mock` for `MockLLMAgent`; the source is where answers come from (`llm.cache_source`:
   `network` for the real `UrllibTransport`, also read by a network-disabled agent; `mock`, `fake` or `custom:<class>`
   for canned or injected transports). The stored record's meta repeats namespace, source and transport and a hit

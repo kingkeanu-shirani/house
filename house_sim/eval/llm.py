@@ -496,7 +496,7 @@ def _valid_text(value):
 
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
-    request body). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
+    request body; a repeated trial also its number). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
     the source is cache_source(transport) ("network" only for real HTTP answers). The stored record's meta repeats
     both and get() checks them, so mock/fake answers can never be served to a real run even when the request bodies
     are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a response that
@@ -506,9 +506,12 @@ class ResponseCache:
         self.dir = Path(directory)
 
     @staticmethod
-    def key(provider, url, body, source="network"):
-        blob = json.dumps({"v": 2, "provider": provider, "source": source, "url": url, "body": body},
-                          sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    def key(provider, url, body, source="network", trial=1):
+        """trial: a run's second trial of an episode asks anew, as its answers are to be independent of the first's."""
+        what = {"v": 2, "provider": provider, "source": source, "url": url, "body": body}
+        if trial > 1:
+            what["trial"] = trial
+        blob = json.dumps(what, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
     def path(self, key):
@@ -942,6 +945,7 @@ class LLMAgent(Agent):
     """LLM policy. See the module docstring and docs/EVAL_HARNESS.md for options."""
     name = "llm"
     cache_namespace = None              # the response-cache namespace; None = the provider name ("mock" for MockLLMAgent)
+    trial = 1                           # which of the run's trials of this episode it plays (set by the harness)
 
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
@@ -1150,7 +1154,7 @@ class LLMAgent(Agent):
         hit, response, error, retries = False, None, None, 0
         try:
             namespace, source = self._cache_ids()
-            key = self.cache.key(namespace, url, body, source) if self.cache is not None else None
+            key = self.cache.key(namespace, url, body, source, self.trial) if self.cache is not None else None
             if key is not None:
                 response = self.cache.get(key, source=source, provider=namespace)
                 hit = response is not None

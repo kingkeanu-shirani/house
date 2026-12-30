@@ -910,8 +910,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         # the episode's secret nonce (episode_nonce): public logs keep it for replays, private ones only its scheme
         from ..kernel.realism import NONCE_KEY
         key_of = getattr(agent, "episode_nonce_key", None)
+        trial = int(episode.get("trial") or 1)      # the test split plays an episode once, so its nonce names no trial
         nonce = str(episode.get(NONCE_KEY) or "") or episode_nonce(
-            private, cid, tag, split_key, public_key=key_of() if callable(key_of) else None)
+            private, cid, tag if private or trial == 1 else "{}#{}".format(tag, trial), split_key,
+            public_key=key_of() if callable(key_of) else None)
         task[NONCE_KEY] = nonce
         if private:
             if split_key is not None and not episode.get(NONCE_KEY):
@@ -941,6 +943,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             max_steps = min(max_steps, int(caps["max_steps"]))
         if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds
             agent.max_steps = max_steps
+        if isinstance(agent, LLMAgent):
+            agent.trial = trial
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
@@ -1505,7 +1509,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         tag = e.get("seed_tag") or seed_tag(split, e["catalog_id"], e["seed"])
         plan.append([e["catalog_id"], tag])
         base = log_name(e["catalog_id"], tag)
-        used[base] = used.get(base, 0) + 1
+        e["trial"] = used[base] = used.get(base, 0) + 1
         names.append(base if used[base] == 1 else "{}__{}".format(base, used[base]))
     code_versions = versions()
     recorded_options = dict(options)
