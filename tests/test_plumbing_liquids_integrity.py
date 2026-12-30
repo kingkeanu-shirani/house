@@ -797,8 +797,8 @@ class Hoses(unittest.TestCase):
                 m = hose_house("yard", valve=valve)
                 if end == "open":
                     del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
-                m.add("bike", "generic_item", "yard", pos=[6, 6], label="bike", size_m=[1.0, 0.5, 0.9], soil={"mud": 0.5},
-                      portable=False)
+                m.add("bike", "generic_item", "yard", pos=[6, 6], label="bike", size_m=[1.0, 0.5, 0.9],
+                      soil={"mud": 0.5}, portable=False)
                 e = m.env(room="yard", pos=(5, 5), hold={"right": "hose"})
                 wait(self, e, 60)
                 metered = psec(e).get("meter_l", 0.0)
@@ -955,7 +955,8 @@ class HotAndCold(unittest.TestCase):
                 self.assertAlmostEqual(floor, beside, delta=0.1)       # whole cubes the glass has no room for
                 self.assertGreater(g["ice_g"], 0.95 * (given - beside))
                 self.assertEqual(g["ice_cubes"], round(g["ice_g"] / I.CUBE_G))
-                self.assertAlmostEqual(g["liquid_l"] + g["ice_g"] / 1000.0 + sum(ent(e, s)["liquid_l"] for s in spills(e)),
+                ran_over = sum(ent(e, s)["liquid_l"] for s in spills(e))
+                self.assertAlmostEqual(g["liquid_l"] + g["ice_g"] / 1000.0 + ran_over,
                                        liters + (given - beside) / 1000.0, delta=0.002)
 
 

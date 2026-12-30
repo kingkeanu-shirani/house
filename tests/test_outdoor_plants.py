@@ -124,8 +124,8 @@ class WateringTests(unittest.TestCase):
             for pours in (1, 2, 3):
                 env, b = self.houseplants()
                 amount = passes * P.water_needed_to(ent(env, b["pot1"]), 1.0)
-                run(env, b, [{"skill": "approach", "target": "{p1}"}] +
-                    [{"do": "water_plant", "target": "{p1}", "amount_l": round(amount / pours, 3)}] * pours, strict=True)
+                pour = {"do": "water_plant", "target": "{p1}", "amount_l": round(amount / pours, 3)}
+                run(env, b, [{"skill": "approach", "target": "{p1}"}] + [pour] * pours, strict=True)
                 self.assertEqual(stat(env, "overwatered"), over, (passes, pours))
                 self.assertEqual(bool(status(env, b["p1"]).get("overwatered")), bool(over), (passes, pours))
 
@@ -811,11 +811,14 @@ class YardTests(unittest.TestCase):
 
     def test_shoveled_snow_lies_where_it_was_put(self):
         def shovel(dest):
-            env, b = make([{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},
-                           {"op": "spawn", "type": "snow_pusher", "robot_hand": "right", "var": "pusher"}], house={"dwelling": "house"})
+            env, b = make([{"op": "helper", "name": "outdoor_plants.surface",
+                            "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},
+                           {"op": "spawn", "type": "snow_pusher", "robot_hand": "right", "var": "pusher"}],
+                          house={"dwelling": "house"})
             run(env, b, [{"skill": "go_room", "room": "{room}"}])
-            places = {"itself": b["surface"], "lawn": "lawn_" + b["room"], "yard": b["room"], "floor": "floor_" + b["room"],
-                      "driveway": room_of_type(env, "driveway"), "indoors": room_of_type(env, "kitchen")}
+            places = {"itself": b["surface"], "lawn": "lawn_" + b["room"], "yard": b["room"],
+                      "floor": "floor_" + b["room"], "driveway": room_of_type(env, "driveway"),
+                      "indoors": room_of_type(env, "kitchen")}
             dest = places.get(dest, dest)
             before = {e: r["snow_cm"] for e, r in env.world.s["entities"].items() if r.get("snow_cm") is not None}
             res = env.step("shovel", b["surface"], **({} if dest is None else {"destination": dest}))
@@ -837,7 +840,8 @@ class YardTests(unittest.TestCase):
         self.assertEqual(st["snow_pile_problem"], ["snow_on_paving"])
         drive = "floor_" + room_of_type(env, "driveway")
         moved = (4 - ent(env, b["surface"])["snow_cm"]) * Yd.surface_area(env.world, b["surface"])
-        self.assertAlmostEqual((ent(env, drive)["snow_cm"] - before.get(drive, 0.0)) * Yd.surface_area(env.world, drive), moved, delta=0.1)
+        came = (ent(env, drive)["snow_cm"] - before.get(drive, 0.0)) * Yd.surface_area(env.world, drive)
+        self.assertAlmostEqual(came, moved, delta=0.1)
 
     def test_gutter_pole_reaches_one_story_not_two_story(self):
         env, b = make([{"op": "spawn", "type": "gutter_scoop_pole", "robot_hand": "right", "var": "pole"},
@@ -945,9 +949,11 @@ class CompostPoolTests(unittest.TestCase):
     def test_turning_again_and_again_cools_a_pile_to_the_air_and_no_further(self):
         for start, air in ((55.0, 18.0), (10.0, 18.0), (30.0, -5.0)):
             env, b = make([{"op": "weather", "condition": "clear", "temperature_c": air},
-                           {"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "open_": True,
-                            "state": {"o2": 0.5, "moisture": 0.55, "greens_kg": 10, "browns_kg": 20, "temp_c": start}}},
-                           {"op": "spawn", "type": "garden_fork", "robot_hand": "right", "var": "fork"}], house={"dwelling": "house"})
+                           {"op": "helper", "name": "outdoor_plants.compost",
+                            "args": {"room": "backyard", "open_": True, "state": {
+                                "o2": 0.5, "moisture": 0.55, "greens_kg": 10, "browns_kg": 20, "temp_c": start}}},
+                           {"op": "spawn", "type": "garden_fork", "robot_hand": "right", "var": "fork"}],
+                          house={"dwelling": "house"})
             run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
             temps = [start]
             for _ in range(6):

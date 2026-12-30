@@ -891,7 +891,8 @@ robot's watering still counts.
   `smothered`, `level_dev_cm`.
 * surfaces (walkway/steps/patio floors): `traction`, `slippery`, `snow_cm`, `ice`, `leaves`,
   `deicer_issues`, `snow_pile_ok` (or `snow_pile_problem`: what is shoveled onto a drain, a vent, other paving ...
-  is flagged, on paving it lies there; it does not go back onto the surface itself or onto a thing that is no place for it), `cleared`.
+  is flagged, on paving it lies there; it does not go back onto the surface itself or onto a thing that is no place
+  for it), `cleared`.
 * cushions: `wet`, `mildew_risk`, `outdoors`, `under_cover`, `on_floor`, `on_seat`, `matched`,
   `stored_wet` (any own item stored damp indoors/enclosed).
 * umbrellas: `open`, `strapped`, `in_base`, `tilt_deg`, `tipped`, `base_kg`, `base_ok`, `in_table`,

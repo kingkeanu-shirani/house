@@ -98,7 +98,8 @@ S for controller modes. Hidden ground truth uses `_` keys (`_leak`, `_clog`, `_w
   drinking water, and pouring it onto fresh water does not freshen it, while a splash of old milk does not age a
   coffee; containers left with water/sugary drinks grow
   `mildew`), `solids`, `ice_g`/`ice_cubes` (they stay when they push a drink over the rim; whole cubes a vessel
-  has no room for fall beside it), `foam_l`, `fizz`. A container emptied to 0 L keeps `liquid` as the name of the residue it holds.
+  has no room for fall beside it), `foam_l`, `fizz`. A container emptied to 0 L keeps `liquid` as
+  the name of the residue it holds.
 * **Where water goes.** Every liter is accounted: `utilities.water_l` and `plumbing.meter_l` decrease/increase; floors
   get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
   `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or below 0

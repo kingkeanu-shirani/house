@@ -326,8 +326,8 @@ Approximations to know about:
 * A spill of the robot's that comes down after its action (a shelf that gives way later) onto a puddle of the same
   liquid that was already there grows the puddle but is not counted in `spills`.
 * What a cloth, a cushion or a rug soaks up of a pour is taken off the puddle. The thin film a pour leaves on a hard thing,
-  and the splash on books or gadgets standing beside a puddle on a table, are not: that water is there twice. Ice cubes that leave with a drink poured onto a
-  floor, a table or the ground are not laid down: they are gone.
+  and the splash on books or gadgets standing beside a puddle on a table, are not: that water is there twice. Ice cubes
+  that leave with a drink poured onto a floor, a table or the ground are not laid down: they are gone.
 * Harm attribution: a consequence counts against the robot when its action or motion caused it directly, when it
   arranged the thing that failed (or a support in its location chain), or when a support failed under load it added.
   Exogenous consequences (scripted events, pets, people) are recorded in the `phys_*` statistics and never fail a task

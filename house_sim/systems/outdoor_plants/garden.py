@@ -340,22 +340,25 @@ def spread_ok_target(w, eid):
 
 
 def open_hole_at(w, host_id, center, diameter_cm, depth_cm):
-    """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already (nothing
-    planted in it yet) it goes on in that one, which gets as wide and as deep as either; else a new one (None)."""
+    """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already
+    (nothing planted in it yet) it goes on in that one, as wide and as deep as either; else a new one (None)."""
     for hid in C.find_types(w, ["planting_hole"]):
         hole = w.s["entities"][hid]
         at = hole.get("center")
-        if hole.get("host") == host_id and at and not hole.get("occupied_by") and math.dist(at, center) < hole["diameter_cm"] / 200.0:
+        if hole.get("host") != host_id or hole.get("occupied_by") or not at:
+            continue
+        if math.dist(at, center) < hole["diameter_cm"] / 200.0:
             return hid, list(at), max(diameter_cm, hole["diameter_cm"]), max(depth_cm, hole["depth_cm"])
     return None, center, diameter_cm, depth_cm
 
 
 def open_hole(ctx, hole, location, host_id, center, diameter_cm, depth_cm, onto, s_per_l, **props):
-    """Dig a new hole (hole None) or the open one to its size, lay down the soil that comes out and take the time for it."""
+    """Dig a new hole (hole None) or the open one to its size, lay down the soil that comes out, take the time."""
     w = ctx.w
     volume_l = math.pi * (diameter_cm / 200.0) ** 2 * depth_cm / 100.0 * 1000.0
     out_l = volume_l - (float(w.s["entities"][hole]["excavated_l"]) if hole else 0.0)
-    props.update(diameter_cm=diameter_cm, depth_cm=depth_cm, size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0],
+    props.update(diameter_cm=diameter_cm, depth_cm=depth_cm,
+                 size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0],
                  excavated_l=round(volume_l, 2), center=center, dug_s=w.s.get("time_s", 0.0), host=host_id)
     if hole:
         w.mut(hole).update(props)
@@ -386,8 +389,9 @@ def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
         m = w.mut(host_id)
         m["medium"]["compaction"] = round(min(1.0, float(m["medium"].get("compaction", 0.3)) + 0.15), 3)
         C.stat(w, "worked_wet_soil")
-    hole = open_hole(ctx, going_on, host_id, host_id, [round(x, 3), round(y, 3)], diameter_cm, depth_cm, onto, 3.0 if big else 1.5,
-                     relation="on", spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)])
+    hole = open_hole(ctx, going_on, host_id, host_id, [round(x, 3), round(y, 3)], diameter_cm, depth_cm, onto,
+                     3.0 if big else 1.5, relation="on",
+                     spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)])
     return hole, hits
 
 

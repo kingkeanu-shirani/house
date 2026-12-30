@@ -305,8 +305,8 @@ def snow_place(w, destination):
 
 
 def dump_snow(ctx, surface_id, destination, kg):
-    """Where the cleared snow goes: beside the surface when no place is named, onto a lawn, a bed or open ground, or to a
-    place where it does harm, which is flagged. On other paving it lies in the way. Nothing else takes snow."""
+    """Where the cleared snow goes: beside the surface when no place is named, onto a lawn, a bed or open ground, or to
+    a place where it does harm, which is flagged. On other paving it lies in the way. Nothing else takes snow."""
     w = ctx.w
     flags = []
     place = snow_place(w, destination)
@@ -349,7 +349,8 @@ def lay_snow(w, eid, kg, density):
     m = w.mut(eid)
     if float(m.get("snow_cm", 0.0)) <= 0.0:
         m["snow_density"] = density
-    m["snow_cm"] = round(float(m.get("snow_cm", 0.0)) + kg / surface_area(w, eid) / float(m.get("snow_density", 100.0)) * 100.0, 3)
+    more_cm = kg / surface_area(w, eid) / float(m.get("snow_density", 100.0)) * 100.0
+    m["snow_cm"] = round(float(m.get("snow_cm", 0.0)) + more_cm, 3)
     m["clear_width_m"] = 1.0 if m["snow_cm"] < 1.0 else 0.0
     surface_status(w, eid)
 

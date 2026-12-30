@@ -1152,7 +1152,7 @@ class GardenWorkTests(Case):
         self.assertEqual(dig(spos=[0.45, 0.5], diameter_cm=40.0, depth_cm=20.0), (hole, 40.0, 20.0))
         self.assertAlmostEqual(spoil(), liters(40, 20), delta=0.05)
         t0 = env.world.s["time_s"]
-        self.assertEqual(dig(spos=[0.4, 0.5], diameter_cm=30.0, depth_cm=20.0), (hole, 40.0, 20.0))     # nothing left to dig
+        self.assertEqual(dig(spos=[0.4, 0.5], diameter_cm=30.0, depth_cm=20.0), (hole, 40.0, 20.0))     # nothing left
         self.assertAlmostEqual(spoil(), liters(40, 20), delta=0.05)
         self.assertLess(env.world.s["time_s"] - t0, 60.0)
         other, _, _ = dig(spos=[1.0, 0.5], diameter_cm=30.0, depth_cm=15.0)             # a hole beside it is its own

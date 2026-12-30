@@ -334,7 +334,7 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         values["passive_pile_turned"] = True
     c["o2"] = 1.0
     temp = float(c.get("temp_c", 30.0))
-    c["temp_c"] = round(max(min(temp, C.air_temp(w)), temp - cools), 2)     # air mixed in cools it to the air's warmth at most
+    c["temp_c"] = round(max(min(temp, C.air_temp(w)), temp - cools), 2)     # no colder than the air mixed in
     c["exposed_greens_kg"] = 0.0
     c["last_turned_s"] = now
     if add_water_l:

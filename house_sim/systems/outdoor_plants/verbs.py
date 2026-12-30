@@ -1467,8 +1467,8 @@ def lawn_hole(ctx, lid, rec, cell, diameter, depth, onto, tool):
                 C.stat(w, "electrical_hazard")
             elif line.get("kind") == "gas":
                 C.stat(w, "gas_exposure")
-    hole = Gd.open_hole(ctx, going_on, C.room_of(w, lid), lid, center, diameter, depth, onto, 3.0, pos=[cell[0] * 2, cell[1] * 2],
-                        patch=list(cell))
+    hole = Gd.open_hole(ctx, going_on, C.room_of(w, lid), lid, center, diameter, depth, onto, 3.0,
+                        pos=[cell[0] * 2, cell[1] * 2], patch=list(cell))
     return hole, hits
 
 
