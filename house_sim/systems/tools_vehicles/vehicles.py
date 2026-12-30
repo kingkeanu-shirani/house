@@ -186,9 +186,9 @@ def inflate(ctx):
     if trec.get("tool_kind") == "compressor":
         run = float(ctx.args.get("seconds") or 0.0)
         auto = (trec.get("settings") or {}).get("auto_stop_bar")
-        if target_bar is not None and run == 0.0:
+        if target_bar is not None:                 # with both, the seconds are the upper limit
             auto = target_bar
-            run = 600.0
+            run = run or 600.0
         require(run > 0, "Say how long to run the compressor (seconds) or a gauge target (to_bar)", "argument")
         flow = float(trec.get("flow_lps", 0.6))
         t = 0.0

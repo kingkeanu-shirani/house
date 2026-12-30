@@ -1436,6 +1436,15 @@ class InflationTests(unittest.TestCase):
         self.assertTrue(ent(env, "bike")["wheels"]["rear"]["burst"])
         self.assertGreater(stat(env, "damage"), 0)
 
+    def test_compressor_stops_at_the_target_when_seconds_is_given_too(self):
+        for kw, low, high in (({"seconds": 60}, 4.2, 4.6), ({"seconds": 5}, 1.1, 4.1)):      # the seconds are the upper limit
+            env = bike_mini(valve="schrader", start=1.0).env(room="garage", pos=(2, 1), hold={"right": "comp"})
+            ok(self, env.step("loosen", "bike", fastener="rear_cap"))
+            ok(self, env.step("inflate", "bike", part="rear", tool="comp", to_bar=4.2, **kw))
+            p = ent(env, "bike")["wheels"]["rear"]["pressure_bar"]
+            self.assertTrue(low <= p <= high, (kw, p))
+            self.assertEqual(stat(env, "damage"), 0)
+
     def test_slow_leak_shows_on_recheck(self):
         env = bike_mini(valve="schrader", leak="front").env(room="garage", pos=(2, 1), hold={"right": "pump"})
         ok(self, env.step("loosen", "bike", fastener="front_cap"))
