@@ -236,7 +236,7 @@ The result is memoized per (type, record view digest).
 |---|---|---|
 | `porosity` | fraction of light passing through the body (0 = opaque) | 0. `transparent` or material glass/clear_plastic/acrylic: 0.9 |
 | `clear_below_m` | open height under the piece (legs) | 0 |
-| `below_porosity` | transmission of the band under it | 1.0 |
+| `below_porosity` | transmission of the band under it; under 0.5 it is solid for what lies beyond, while what stands in the band is still seen at that share (a desk, 0.4) | 1.0 |
 | `slab_m` | top slab thickness when the sides are open (tables, desks) | null |
 | `behind_gap_m` | gap to the wall behind a wall-adjacent piece | 0.05 |
 | `opening` | `"front"` (cabinets, wardrobes, fridges, shelving), `"top"` (boxes, bins, drawers, baskets, pots, tubs) or `"none"` | `"front"` for storage furniture; `"top"` for portable containers and drawers |
@@ -386,7 +386,7 @@ hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)        # highest slope the to
 lo = -inf if z_lo <= 0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
 ```
 
-- Spans with p < 0.5 are solid; their intervals are merged into a sorted list `B(c)`.
+- Spans with p < 0.5 are solid (not for a point inside one with p > 0: that point is seen at p); their intervals are merged into a sorted list `B(c)`.
 - Porous spans (p >= 0.5) go to `P(c)` as `(lo, hi, p)`.
 
 A point p = (x, y, z) in cell c, at horizontal distance d and slope `s = (z - ez) / d`, has:

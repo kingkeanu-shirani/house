@@ -398,6 +398,11 @@ class PeekTests(unittest.TestCase):
         self.assertEqual(wrist[-1][9]["lift"], None)                       # looked in, the table was not lifted
         self.assertLessEqual(wrist[-1][3], 0.13)
         self.assertEqual(camera.under_gap_m(env.world.s, "light_1"), 0.0)
+        # a desk's panels and pedestal hide a share of what stands under it: the peek finds it
+        env = env_of(dict(scene, table_1=dict(scene["table_1"], type="desk")), pos=(5, 4), facing=0.0)
+        self.kneel(env)
+        env.step("peek", "table_1", where="under")
+        self.assertTrue(env.world.s["entities"]["coin_1"].get("revealed"))
 
     def test_a_surveyed_floor_is_seen_even_when_its_sample_points_are_not(self):
         """Adoption-round request (cleaning 5): a whole-room floor slab was listed only when one of its five sample

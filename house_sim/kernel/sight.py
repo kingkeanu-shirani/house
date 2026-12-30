@@ -13,12 +13,13 @@ Eye / Viewer; its `ignore` ids never occlude for it.
 Occluders. Every entity whose largest dimension is >= 0.25 m and that stands on the floor, hangs on a wall at least
 0.25 m deep, or rests (through "on" relations) on a room-located surface while 0.25 m tall and wide, becomes vertical
 spans (z_lo, z_hi, porosity) over the grid cells its box covers; open hinged door leaves and @hook("view_occluders")
-results join them. Spans with porosity < 0.5 are solid; the others attenuate. People, pets and (for viewers other
-than the robot) the robot are dynamic occluders tested per ray. room_geom() builds the spans once per occlusion
-signature (occ_sig) and caches them by content; viewshed() casts one Amanatides-Woo ray per cell from an eye and
-stores, per cell, the slope interval each crossed source blocks (one interval per source span, so a ray that passes
-under a table and then over a low box stays visible), and the boxes that the rays to the cell's other points can
-meet beside that ray, which are tested exactly. A box the eye is inside never hides anything from it.
+results join them. Spans with porosity < 0.5 are solid, but not for what stands in them (_walls_off); the others
+attenuate. People, pets and (for viewers other than the robot) the robot are dynamic occluders tested per ray.
+room_geom() builds the spans once per occlusion signature (occ_sig) and caches them by content; viewshed() casts one
+Amanatides-Woo ray per cell from an eye and stores, per cell, the slope interval each crossed source blocks (one
+interval per source span, so a ray that passes under a table and then over a low box stays visible), and the boxes
+that the rays to the cell's other points can meet beside that ray, which are tested exactly. A box the eye is inside
+never hides anything from it.
 
 Relation rules (5.4). A sample point is tested against the viewshed with its own entity and its support or container
 skipped; the occluders registered in the point's own cell, the eye's cell or a cell beside the ray to the cell centre
@@ -1723,8 +1724,9 @@ def _build_geom(state, rid, sig, world):
             continue
         for c in inside:
             # one box per listed cell under its own key (geom.rects keeps one rectangle per key; los counts each box)
+            # a dense one is a wall for what stands in it too (_walls_off)
             add(source, (k, c[0], c[1]), c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi,
-                porosity, [c[1] * cols + c[0]])
+                porosity if porosity >= 0.5 else 0.0, [c[1] * cols + c[0]])
     geom.spans = [tuple(s) for s in cell_spans]
     geom.shade = [tuple(sorted(s, key=lambda r: -r[7])) for s in cell_shade]
     geom.leaves = tuple(leaves)
@@ -2099,6 +2101,12 @@ def _blocks(z_lo, z_hi, d_in, d_out, ez, s):
     return s >= (z_lo - ez) / (d_in if z_lo <= ez else d_out) - EPS
 
 
+def _walls_off(porosity, *box_and_point):
+    """True if a span that passes less than half the view is a wall for this point. The open band the point itself
+    lies in (under a desk: its panels and pedestal) hides its share of the view instead."""
+    return porosity < 0.5 and not (porosity > 0.0 and _inside(*box_and_point))
+
+
 def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
     idx = geom.cell_index(px, py)
     data = vs.data[idx]
@@ -2133,7 +2141,7 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         # a ray that only touches the box (through a lattice corner beside it, or ending on its face) passes, as in los
         if d_out <= d_in + 1e-9 or not _blocks(z_lo, z_hi, d_in, d_out, ez, s):
             continue
-        if porosity < 0.5:
+        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, px, py, pz):
             return 0.0
         t *= porosity
     if support is not None:
@@ -2143,7 +2151,7 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
                 d_in, d_out = max(1e-3, hit[0]), min(hit[1], d)
                 for z_lo, z_hi, porosity in spans:
                     if _blocks(z_lo, z_hi, d_in, d_out, ez, s):
-                        if porosity < 0.5:
+                        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, px, py, pz):
                             return 0.0
                         t *= porosity
     for x0, y0, x1, y1, z_lo, z_hi, porosity, src in geom.leaves:
@@ -2198,13 +2206,13 @@ def _segment_transmission(geom, p0, p1, skip, support, agents):
         if src in skip or not _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi) or \
                 _inside(x0, y0, x1, y1, z_lo, z_hi, p0[0], p0[1], p0[2]):
             continue
-        if porosity < 0.5:
+        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, p1[0], p1[1], p1[2]):
             return 0.0
         t *= porosity
     for x0, y0, x1, y1, spans in support or ():
         for z_lo, z_hi, porosity in spans:
             if _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi):
-                if porosity < 0.5:
+                if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, p1[0], p1[1], p1[2]):
                     return 0.0
                 t *= porosity
     for x0, y0, x1, y1, top, porosity, aid in agents:

@@ -702,6 +702,28 @@ class OcclusionTests(unittest.TestCase):
                 self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
             self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
 
+    def test_a_desk_hides_a_share_of_what_stands_under_it_and_all_of_what_stands_behind_it(self):
+        s = Scene(8, 8)
+        s.add("desk", "desk", pos=[2, 4], size_m=[1.5, 0.5, 0.75])                              # y 2.0-2.5
+        s.add("toy", "generic_item", "desk", relation="under", size_m=[0.15, 0.15, 0.15])
+        s.add("bin", "box", "desk", relation="under", size_m=[0.3, 0.3, 0.3], open=True, spos=[0.3, 0.25])
+        s.add("umbrella", "generic_item", "bin", relation="in", size_m=[0.1, 0.1, 0.5])
+        s.add("ball", "generic_item", pos=[3, 5], size_m=[0.15, 0.15, 0.15])                    # the floor behind it
+        geom = sight.room_geom(s.state, "r")
+
+        def seen(y, z):
+            eye = sight.Eye("r", 1.75, y, z, ("robot",))
+            return [sight.visible_fraction(s.state, e, eye)[0] for e in ("toy", "ball")] + \
+                [sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, (1.75, 2.25, 0.02))]
+        self.assertEqual(seen(0.75, 0.55), [0.5, 0.0, 0.4])             # its panels let 40 % of the view pass
+        self.assertEqual(seen(1.85, 0.12), [0.5, 0.0, 0.4])             # the wrist at its edge
+        self.assertEqual(seen(2.25, 1.5), [0.0, 0.0, 0.0])              # through its top: nothing
+        self.assertGreater(sight.visible_fraction(s.state, "umbrella", sight.Eye("r", 1.3, 0.75, 0.6,
+                                                                                  ("robot",)))[0], 0.0)
+        s.state["entities"]["desk"]["view"] = {"below_porosity": 0.0}   # closed down to the floor
+        self.assertEqual([sight.visible_fraction(s.state, "toy", sight.Eye("r", 1.75, y, 0.12, ("robot",)))[0]
+                          for y in (0.75, 1.85)], [0.0, 0.0])
+
     def test_an_eye_straight_above_a_point_does_not_see_through_what_stands_between(self):
         s = Scene(8, 8)
         s.add("bin", "box", pos=[3, 4], size_m=[0.4, 0.4, 0.4], open=True)                      # x 1.5-1.9, y 2.0-2.4
