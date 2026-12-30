@@ -112,7 +112,8 @@ def lifted(ctx, eid, origin):
     lift_h = C.num(origin.get("height")) + 0.15
     rec = w.ent(eid)
     if rec.get("plug_required") and rec.get("plugged_in") and rec.get("outlet") not in w.s["entities"]:
-        w.mut(eid)["_lifted_from"] = [w.robot["room"], list(w.robot["pos"])]      # its cord is measured from here
+        # its cord is measured from where it was lifted first: set down on the way, it is no longer
+        w.mut(eid).setdefault("_lifted_from", [w.robot["room"], list(w.robot["pos"])])
     hands = 2 if rec.get("held_hand") == "both" else 1
     w.sec("facts").setdefault("hefted", {})[eid] = round(C.subtree_mass(w, eid), 2)
     # the grip it is held by: the command's, else the one the body's grasp planner chose and core stored (a pinch for

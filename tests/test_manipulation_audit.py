@@ -1529,6 +1529,16 @@ class PluggedInTests(unittest.TestCase):
                         ok(self, e.step("walk_to", cell=cell))
                     self.assertEqual((ent(e, "lamp")["plugged_in"], stat(e, "damage")), (not pulled, int(pulled)))
 
+    def test_a_lamp_set_down_on_the_way_has_no_longer_cord(self):
+        e = self.lamp(1.8, outlet=False)
+        for cell in ([4, 3], [6, 3], [8, 3]):
+            ok(self, e.step("walk_to", cell=cell))
+            ok(self, e.step("place", "lamp"))
+            ok(self, e.step("crouch"))
+            ok(self, e.step("pick_up", "lamp"))
+            ok(self, e.step("stand"))
+        self.assertEqual((ent(e, "lamp")["plugged_in"], stat(e, "damage")), (False, 1))
+
     def test_carried_into_the_next_room_it_is_pulled_out_and_unplugged_first_it_is_not(self):
         for unplug in (False, True):
             with self.subTest(unplug=unplug):
