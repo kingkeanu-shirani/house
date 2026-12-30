@@ -529,6 +529,8 @@ Approximations to know about:
   is destroyed under it, nor when a scene only names `robot.standing_on` without a climb.
 * A spot on a wall is worked from in front of it, but a whole wall is painted from one place, and a thing that hangs or is
   mounted on a long wall is reached from anywhere along that wall.
+* A robot still standing in a reversing car's path, or under a closing garage door, is struck when the motion ends, not at
+  the second the car or the leaf would reach it; people and pets in the way are taken to step aside.
 * A robot vacuum asks whether open, step-free floor joins the rooms, not whether its way inside a room is free, and its
   trip to the room it cleans and back to its dock takes no time and is not seen.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts

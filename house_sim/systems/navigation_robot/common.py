@@ -738,6 +738,19 @@ def robot_falls(w, cause, rid=None, at=None, damage=False, height_m=0.0):
     return info
 
 
+STRIKES = {"vehicle": ("vehicle", "struck by a moving vehicle"),
+           "moving_door": ("moving garage door", "hit by the moving door")}
+
+
+def strike(w, kind, src, rid, at):
+    """A moving car or garage door hits the robot, walking or standing, at cell `at` of rid. Returns the cause of the
+    fall that follows."""
+    what, cause = STRIKES[kind]
+    w.stat("safety_violations")
+    collide(w, what, src, rid, at, damage=True)
+    return cause
+
+
 def stumble(w, cause, rid, at):
     """A recovered stumble: no fall, but a quarter of every open container's liquid slops out (slop) and the jolt is
     logged."""

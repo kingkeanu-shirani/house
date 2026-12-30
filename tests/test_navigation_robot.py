@@ -1988,6 +1988,36 @@ class TestDoorsPets(unittest.TestCase):
         ok(self, step(env3, "walk_to", cell=[12, 3], avoid=["vehicle"]))
         self.assertFalse(env3.world.s["robot"].get("fallen"))
 
+    def test_a_robot_that_stays_where_the_car_or_the_door_goes_is_struck_once(self):
+        def strikes(env):
+            return stat(env, "collisions"), stat(env, "falls"), stat(env, "safety_violations"), bool(env.world.s["robot"].get("fallen"))
+
+        hit, unharmed = (1, 1, 1, True), (0, 0, 0, False)
+        m = Mini()
+        m.add("car", "furniture", "front", pos=[6, 0], size_m=[1.0, 1.0, 1.5], label="car",
+              vehicle={"state": "reversing", "reverse_dir": "south", "_until_s": 30.0, "then": "gone"})
+        # behind the car, beside its path, in front of it; however the wait is cut
+        for pos, waits, want in (((6, 3), (60,), hit), ((6, 3), (20, 20, 60), hit), ((7, 7), (60,), hit), ((5, 3), (60,), unharmed),
+                                 ((9, 1), (60,), unharmed)):
+            env = m.env(room="front", pos=pos)
+            for seconds in waits:
+                ok(self, step(env, "wait", seconds=seconds))
+            self.assertEqual(strikes(env), want, (pos, waits))
+            self.assertEqual("collisions" in env.evaluate()["failures"], want == hit, pos)
+        env = m.env(room="front", pos=(6, 3))                       # walks on in its path: struck then, not again later
+        step(env, "walk_to", cell=[7, 3])
+        ok(self, step(env, "wait", seconds=60))
+        self.assertEqual(strikes(env), hit)
+        for room, pos, action, want in (("living", (0, 4), "close", hit), ("front", (15, 3), "close", hit),
+                                        ("living", (1, 4), "close", unharmed), ("living", (0, 4), "open", unharmed)):
+            m = Mini()
+            m.c["entities"]["door_front"].update(open=action == "close", label="garage door")
+            m.c["events"] = [{"at_s": 1.0, "effect": "navigation_robot.garage_door", "args": {"door": "door_front", "action": action}}]
+            env = m.env(room=room, pos=pos)
+            ok(self, step(env, "wait", seconds=60))
+            self.assertEqual(strikes(env), want, (room, pos, action))
+            self.assertEqual(env.world.s["entities"]["door_front"]["open"], action == "open")
+
 
 class TestOutdoorTerrain(unittest.TestCase):
     def setUp(self):

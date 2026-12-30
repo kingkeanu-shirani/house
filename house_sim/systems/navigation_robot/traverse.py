@@ -584,15 +584,8 @@ def _hazards_at(trip, c, hz, i, prev):
             else:
                 _stop(trip, prev)
             return
-        if kind == "vehicle":
-            C.collide(w, "vehicle", src, trip.rid, c, damage=True)
-            w.stat("safety_violations")
-            _fall(trip, c, "struck by a moving vehicle", damage=True)
-            return
-        if kind == "moving_door":
-            w.stat("safety_violations")
-            C.collide(w, "moving garage door", src, trip.rid, c, damage=True)
-            _fall(trip, c, "hit by the moving door", damage=True)
+        if kind in C.STRIKES:
+            _fall(trip, c, C.strike(w, kind, src, trip.rid, c), damage=True)
             return
         if kind == "edge_drop":
             drop = C.num(h.get("drop_m"), 0.6)
