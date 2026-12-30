@@ -53,9 +53,11 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   * A weekly CI run lists what else passes (`tools/run_check.py extra`, docs/CONVENTIONS.md section 11). On 2026-12-23,
     all 231 legacy specs: on seeds 4, 6 and 9 that alarm twice and the gate plan above, before its repair; on seeds 10
     and 11 nothing, and two plans of T-f7f4105ce49060-01 that stopped before their mistake on seed 10, where a lot of
-    screws lay out of every camera pose (repaired since). It samples seeds: a case on a seed it has not reached stays unknown. It runs no reference, so it does
-    not show a reference that fails in a new house: that of T-8fb945d433137c-01 steps on a parcel on seed 51, where the
-    parcels and the furniture shut the robot in a corner, and seed 46 has no room for the three parcels.
+    screws lay out of every camera pose (repaired since). It samples seeds: a case on a seed it has not reached stays
+    unknown. It runs no reference, so it does not show a reference that fails in a new house. Three are known: that of
+    T-8fb945d433137c-01 steps on a parcel on seed 51, where the parcels and the furniture shut the robot in a corner
+    (seed 46 has no room for the three parcels); that of X-bf82170244be22-01 finds a resident where it has to stand with
+    the extinguisher on seed 22; that of T-fa2552570f7b6f-01 falls on the porch steps with the mower on seed 113.
 * **Known cheats.** The October 2026 review of HOUSE (kept outside the public tree, docs/REVIEW.md) wrote 116 cheating
   plans, G001-G116, and a review of the schema-4 pilot 15 more, N1-N15. These and all later attacks were our own work.
   Closing them says nothing about an attack that nobody has written yet.
