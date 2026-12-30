@@ -364,9 +364,6 @@ class Index:
                         offered.append(items)
         return spoken, offered
 
-    def act_at(self, step):
-        return next((a for a in self.acts if a.get("step") == step), None)
-
     def step_of_time(self, t, action=None):
         """The step whose action began at time t: the `action` command that began then, else the last act at or before
         it, else the last step + 1."""
@@ -597,8 +594,9 @@ def _index_message(out, text, t, step, env=None, action=None, target=None):
 def _truth_at(idx, env, eid, field, step):
     """The true value of eid.field when the action of `step` began (the act log's record of a named thing), else the
     latest truth the index holds before it, else the current value."""
-    act = idx.act_at(step) if step is not None else None
-    if act is not None:
+    for act in idx.acts if step is not None else ():
+        if act.get("step") != step:
+            continue
         values = ((act.get("targets") or {}).get(eid) or {}).get("values") or {}
         if field in values:
             return values[field]

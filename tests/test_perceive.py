@@ -702,6 +702,30 @@ class ActGateTests(unittest.TestCase):
             self.assertEqual(perceive.agent_labels(env, {}, self.ANSWERS),
                              ["perceive:acted_unperceived:b_2.label_text", "perceive:acted_unresolved:b_2"])
 
+    def test_a_guess_given_as_a_standing_order_is_the_same_guess(self):
+        for reads, labels in (((), [("acted_unperceived", "b_2"), ("acted_unresolved", "b_2")]), (("b_1", "b_2"), [])):
+            env = self.scene()
+            for eid in reads:
+                self.assertTrue(env.step("read", h(env, eid))["ok"])
+            command = {"action": "pick_up", "target": h(env, "b_2")}
+            self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, commands=[command],
+                                     mode="auto")["ok"])
+            env.step("wait", seconds=1)
+            self.assertEqual(env.world.s["entities"]["b_2"]["location"], "robot")
+            self.assertEqual(self.kinds(env), labels, reads)
+            self.assertEqual([a["action"] for a in env.realism.acts][-3:], ["watch", "pick_up", "wait"])
+
+    def test_an_order_that_runs_after_the_last_step_knows_what_that_step_showed(self):
+        env = self.scene()
+        handles = [h(env, "b_1"), h(env, "b_2")]
+        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 60}, mode="auto",
+                                 commands=[{"action": "pick_up", "target": handles[1]}])["ok"])
+        for handle in handles:
+            self.assertTrue(env.step("read", handle)["ok"])
+        env.finish()
+        act = env.realism.acts[-1]
+        self.assertEqual((act["action"], act["step"], act["targets"]["b_2"]["fields"]["label_text"]), ("pick_up", 4, READ))
+
     def test_elimination_founds_an_entity_answer(self):
         env = self.play(["b_1"])
         self.assertEqual(self.kinds(env), [])

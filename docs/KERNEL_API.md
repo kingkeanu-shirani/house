@@ -212,7 +212,8 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
 * **Engine** — notes added with `ctx.note(text)` are appended to the action message. A bounded action trail
   `state["action_log"]` ({step, time_s, action, target, ok}; the last 300 actions and, however old, every accepted
   action on a thing (`engine.ACTION_LOG_CAP`, `world.trim_log`); `target` is the true id in every
-  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. `wait` accepts up to
+  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. What a standing order
+  or an undo runs inside a step is on it too, before the step's own entry, which is the last. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
 * **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
   `orientation`; `set` works without reach for `control_kinds: "app"` settings on `smart`/`remote_status` devices

@@ -886,6 +886,19 @@ class HouseEnv:
         facts.setdefault("action_times", {}).setdefault(args.get("target") or "robot", {})[action] = state["time_s"] + seconds
         facts["last_action"] = {"action": action, "target": args.get("target", ""), "step": state["steps"]}
 
+    def note_inner(self, action, args, seconds, ok=True):
+        """A command the robot ran inside the step (an auto standing order's, the one an undo runs) goes on its record
+        as the step's own does: the facts and the action trail. Its entry stands before the step's own one, which stays
+        the last of the trail."""
+        if ok:
+            self._note_facts(action, args, seconds)
+        state = self.world.s
+        trail = self.world.sec("action_log")
+        own = bool(trail) and trail[-1].get("step") == state["steps"]
+        trail.insert(len(trail) - own, {"step": state["steps"], "time_s": state["time_s"], "action": action,
+                                        "target": args.get("target") or "", "ok": ok})
+        trim_log(trail, ACTION_LOG_CAP, _acted_on)
+
     def _robot_sound(self, ctx):
         """run_hooks("robot_sound", w, db, action, room, cell) for an action that declares noise_db (dB at 1 m; a
         callable is evaluated on the action's ctx, None for silence): people and pets hear it (domain follow-ups)."""
@@ -1115,8 +1128,8 @@ class HouseEnv:
         waited = self._advance(seconds, wait=wait_run, idle=idle_run)
         if wait_run is not None or (idle_run is not None and (idle_run.ran or idle_run.stopped or idle_run.paused)):
             message = timeline.wait_message(waited, wait_run, idle_run)
-            if abs(waited - seconds) > 1e-9:
-                self._note_facts(action, ctx.args, 0.0)     # the wait ended now (time has advanced)
+            if abs(waited - seconds) > 1e-9:            # the wait ended now (time has advanced)
+                w.sec("facts")["action_times"]["robot"][action] = state["time_s"]
         if self.realism is not None:
             self.realism.commit_grants(ok)      # after the action's duration, so a reading matches what is shown next
         self._end_of_step()
@@ -1434,11 +1447,13 @@ class HouseEnv:
         w = self.world
         mode = self._advance_mode
         saved = (w._writer, w._wcause)
+        action, args = str(command.get("action")), {k: v for k, v in command.items() if k != "action"}
+        act = self.realism.open_act(args) if self.realism is not None else None
         sp = w.savepoint()
         self._advance_mode = "covered"
         settle.begin_action(w)
         # an auto standing-order command the robot issued is the robot's (WP2)
-        w._writer, w._wcause = ("robot", "order:" + str(command.get("action"))), None
+        w._writer, w._wcause = ("robot", "order:" + action), None
         try:
             try:
                 result, ctx, spent = self._leaf(dict(command))
@@ -1449,6 +1464,7 @@ class HouseEnv:
                     # the body's own bookkeeping only: the agent reads "order N: <verb> refused", not this message, so
                     # what the refusal said (a revealed fault) told the robot nothing
                     exc.apply(self)
+                self._note_order(action, args, act, 0.0, False)
                 return False, str(exc), exc.category
             except Exception as exc:  # noqa: BLE001
                 if not SAFE:
@@ -1459,6 +1475,7 @@ class HouseEnv:
                 return False, "Internal simulator error ({})".format(type(exc).__name__), "internal"
             settle.settle(self, "action", ctx)
             w.release(sp)
+            self._note_order(action, ctx.args, act, spent, True)
             self._monitor.sample(self, "order", at=w.s["time_s"] + spent)  # what it reached: at the command's end
             message = _with_notes(result, ctx.notes)
             if spent > 1e-9:
@@ -1467,6 +1484,12 @@ class HouseEnv:
             return True, message, ""
         finally:
             w._writer, w._wcause = saved
+
+    def _note_order(self, action, args, act, seconds, ok):
+        """An auto standing order's command on the robot's record: note_inner and, realistic, its act (open_act)."""
+        self.note_inner(action, args, seconds, ok)
+        if act is not None:
+            self.realism.close_act(act, action, ok)
 
     def _run_gap(self, seconds):
         """A phase gap: an idle advance with every system and auto standing orders (TIER1_SWEEP 9)."""

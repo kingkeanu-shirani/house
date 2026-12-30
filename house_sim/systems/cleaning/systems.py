@@ -985,12 +985,8 @@ def _cycle_by_robot(w, eid, rec):
     the kernel's action_log) since the cycle began. A cycle the scene left running or a resident started is not."""
     machine = rec.get("appliance") or {}
     began = S.now(w) - float(machine.get("elapsed_s", 0.0) or 0.0) - 10.0
-    for entry in reversed(w.s.get("action_log") or []):
-        if float(entry.get("time_s", 0.0) or 0.0) < began:
-            break
-        if entry.get("ok") and entry.get("target") == eid:
-            return True
-    return False
+    return any(entry.get("ok") and entry.get("target") == eid and float(entry.get("time_s", 0.0) or 0.0) >= began
+               for entry in w.s.get("action_log") or ())
 
 
 def _robot_share(air_, kind, level):

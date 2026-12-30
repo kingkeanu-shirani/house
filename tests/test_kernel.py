@@ -148,6 +148,15 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
 
+    def test_what_an_undo_does_is_on_the_robots_record(self):
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual([(a["action"], a["target"]) for a in e.world.s["action_log"]][-3:],
+                         [("open", "box"), ("close", "box"), ("undo", "")])
+        self.assertIn("close", e.world.s["facts"]["action_times"]["box"])
+
     def test_an_event_about_a_thing_that_is_gone_changes_nothing(self):
         """The toy was destroyed before its event fired: the write raised out of env.step."""
         c = fixture()

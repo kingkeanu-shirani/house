@@ -479,14 +479,16 @@ def _light_by_robot(w, rid, dt):
            for e in C.plog_read(state).get("person_lights") or ()):
         return False
     trail = state.get("action_log") or ()
-    last = trail[-1] if trail else {}
-    acted = last.get("step") == state.get("steps") and last.get("ok")
-    walked = acted and last["action"] in WALKS
-    spec = ACTIONS.get(last.get("action"))
-    if acted and not walked and spec is not None and spec.category == "physical":
-        kind = (ents.get(last.get("target")) or {}).get("category")
-        if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, last["target"]) in near:
-            return True
+    # the step's own action, and what a standing order did at this moment of it
+    acts = [e for e in trail if e.get("ok") and e.get("step") == state.get("steps") and (
+        e is trail[-1] or e["time_s"] >= since)]
+    walked = any(e["action"] in WALKS for e in acts)
+    for act in acts:
+        spec = ACTIONS.get(act["action"])
+        if act["action"] not in WALKS and spec is not None and spec.category == "physical":
+            kind = (ents.get(act.get("target")) or {}).get("category")
+            if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, act["target"]) in near:
+                return True
     grid = state.get("utilities", {}).get("power", True)
     for eid in C.static_ids(w, "lights"):
         if not C.lit(ents[eid], grid) or C.room_of(state, eid) not in near:

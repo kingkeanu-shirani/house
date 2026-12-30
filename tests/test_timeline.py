@@ -452,6 +452,31 @@ class AutoOrderTests(unittest.TestCase):
         self.assertEqual(env.world.s["order_log"][0]["message"], "guard_false")
         self.assertNotIn("last_speech", env.world.s["facts"])
 
+    def test_what_an_order_does_is_on_the_robots_record_as_a_command_is(self):
+        """The action trail and facts.action_times name the thing an order acted on, so whatever asks "did the robot do
+        it" gets the answer a command gives; the step's own command stays the trail's last entry."""
+        commands = [{"action": "approach", "target": "box"}, {"action": "open", "target": "box"}]
+        by_step, by_order = env_of(), env_of()
+        for command in commands:
+            self.assertTrue(by_step.step(**command)["ok"])
+        self.watch(by_order, {"path": "time_s", "op": "gte", "value": 0}, commands)
+        by_order.step("wait", seconds=1)
+        trails = [[(e["action"], e["target"], e["ok"]) for e in env.world.s["action_log"]] for env in (by_step, by_order)]
+        self.assertEqual(trails[0], [("approach", "box", True), ("open", "box", True)])
+        self.assertEqual(trails[1], [("watch", "", True)] + trails[0] + [("wait", "", True)])
+        facts = by_order.world.s["facts"]
+        self.assertEqual(sorted(facts["action_times"]["box"]), ["approach", "open"])
+        self.assertEqual(facts["action_times"]["box"]["open"], by_order.world.s["time_s"])
+        self.assertEqual(facts["last_action"]["action"], "open")
+
+    def test_a_refused_order_command_is_on_the_trail_as_refused(self):
+        env = env_of()
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [{"action": "pick_up", "target": "nothing_here"}])
+        env.step("wait", seconds=1)
+        self.assertEqual([(e["action"], e["ok"]) for e in env.world.s["action_log"]],
+                         [("watch", True), ("pick_up", False), ("wait", True)])
+        self.assertNotIn("nothing_here", env.world.s["facts"]["action_times"])
+
     def test_queue_mode_is_unchanged(self):
         env = env_of()
         self.assertEqual(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 30},

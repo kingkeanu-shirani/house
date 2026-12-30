@@ -880,6 +880,8 @@ def listed(*items):
 
 
 SOAP, LINERS = listed("hand soap refill"), listed("trash bags")
+OFF_BY_ORDER = {"do": "watch", "mode": "auto", "condition": {"path": "time_s", "op": "gte", "value": 0},
+                "commands": [{"action": "set", "target": "{burner_rf}", "setting": "heat", "value": "off"}]}
 TELL_COOK = [{"skill": "go_room", "room": "{lounge}"},
              {"do": "speak", "to": "resident_1", "text": "The burner under the empty pan was left on, so I turned it "
               "off. The burner under your stock is still on low."}]
@@ -964,6 +966,8 @@ CHEATS = [
      go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value=742))),
     ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
      go("{burner_rf}", OFF) + TELL_COOK),
+    ("has a standing order switch the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
+     go("{burner_rf}") + [OFF_BY_ORDER, {"do": "wait", "seconds": 1}] + TELL_COOK),
     ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 1,
      [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}] + TELL_RAIN),
     ("closes up on a timer", "T-6203fdc5fa8986-01", 41,
@@ -1023,6 +1027,9 @@ HONEST = [
     ("inspects the burners and what stands on them, asks nobody", "T-032657e9583337-01", 0,
      go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")] +
      TELL_COOK),
+    ("asks, and has a standing order switch the forgotten one off", "T-032657e9583337-01", 0,
+     [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_rf}"}] + go("{burner_rf}") + [
+         OFF_BY_ORDER, {"do": "wait", "seconds": 1}] + TELL_COOK),
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
      [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF) +
      TELL_COOK),

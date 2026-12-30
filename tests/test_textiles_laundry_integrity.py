@@ -894,6 +894,16 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         ok(env, "wait", seconds=60)
         self.assertEqual(stat(env, "safety_violations"), 1)
 
+    def test_a_hot_iron_a_standing_order_switched_on_near_a_child_counts_too(self):
+        env, iron = self._iron_in_bedroom(location="bedroom", pos=[1, 1], role="child", age=4)
+        to_bedroom(env)
+        ok(env, "approach", iron)
+        ok(env, "switch_off", iron)
+        ok(env, "watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+           commands=[{"action": "switch_on", "target": iron}])
+        ok(env, "wait", seconds=300)
+        self.assertEqual(stat(env, "safety_violations"), 1)
+
     def test_an_iron_the_robot_only_fetched_is_not_its_doing_when_the_resident_irons(self):
         config, p, s = build()
         config["people"]["resident_1"].update(location="laundry", pos=[1, 1])

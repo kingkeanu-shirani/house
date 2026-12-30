@@ -2483,7 +2483,9 @@ def undo(ctx):
     state = ctx.w.s
     require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True)),
             "State changed since that action; undo would overwrite newer changes")
-    env.perform(copy.deepcopy(record["inverse"]), ctx)
+    inverse = copy.deepcopy(record["inverse"])
+    env.perform(inverse, ctx)
+    env.note_inner(inverse["action"], inverse, ctx.nested_s)
     env._undo.pop()
     ctx.w.stat("undo_count")
     return "Undid: " + record["inverse"]["action"]

@@ -734,8 +734,9 @@ class Realism:
         # the act log (VERIFY_HARDENING 15.3, WP7; hidden, kept outside world state): one record per action, taken
         # before it ran -- {"step", "t", "action", "ok", "args" (true ids), "ids", "targets": {eid: {"unresolved",
         # "novel", "level", "ident", "seen", "fields": {field: level}, "values": {field: true value}}}, "placed": {id:
-        # location} where a successful step put things (only when it moved any)} -- and the grant log: {"step", "t",
-        # "id", "level", "values": {field: true value}} per grant a successful step applied
+        # location} where a successful step put things (only when it moved any), "order": True for a command an auto
+        # standing order ran} -- and the grant log: {"step", "t", "id", "level", "values": {field: true value}} per
+        # grant a successful step applied
         self.acts = []
         self.grants_log = []
         # readings (hidden, outside world state): {eid: {field: [the true value then, sorted numbers shown]}} -- every
@@ -2147,10 +2148,10 @@ class Realism:
         self._act, self._act_open = None, True
 
     # ----- the act log and tracked moves (VERIFY_HARDENING 15.2-15.3, WP7) -------------------------------------
-    def _open_act(self, args):
-        """The act log record of the step in progress, from the command's converted arguments (true ids), taken
-        before the action runs: what it named and what the robot knew of each named thing at that moment. Completed
-        with the action's name and outcome by commit_grants."""
+    def open_act(self, args):
+        """The act log record of a command (the step's, or an auto standing order's), from its converted arguments (true
+        ids), taken before the action runs: what it named and what the robot knew of each named thing at that moment.
+        Completed with the action's name and outcome by commit_grants (an order's by close_act)."""
         state = self.env.world.s
         entities = state["entities"]
         ids = []
@@ -2179,8 +2180,8 @@ class Realism:
                             "fields": self.knowledge.levels(eid, record),
                             "values": {k: _evidence_value(v) for k, v in sorted(record.items())
                                        if not k.startswith("_") and self.tier(record, k) != "never"}}
-        self._act = {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
-                     "args": copy.deepcopy(args), "ids": ids, "targets": targets}
+        return {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
+                "args": copy.deepcopy(args), "ids": ids, "targets": targets}
 
     def _close_act(self, ok):
         """Completes the step's act record from the world's action trail (its last entry is this step's: the action as
@@ -2198,7 +2199,17 @@ class Realism:
             target = last.get("target")
             act = {"step": int(state.get("steps", 0)), "t": float(last.get("time_s") or 0.0), "args": {},
                    "ids": [target] if isinstance(target, str) and target in state["entities"] else [], "targets": {}}
-        act["action"], act["ok"] = str(last.get("action") or ""), bool(ok)
+        self._log_act(act, str(last.get("action") or ""), ok)
+
+    def close_act(self, act, action, ok):
+        """An auto standing order's command, completed: it stands before the act of the step it ran in, marked "order".
+        One that ran after the last step (a phase gap, the end of the episode) acted on all that step had shown."""
+        trail = self.env.world.s.get("action_log") or [None]
+        act.update(order=True, step=act["step"] + (trail[-1] is self._trail_last))
+        self._log_act(act, action, ok)
+
+    def _log_act(self, act, action, ok):
+        act["action"], act["ok"] = action, bool(ok)
         placed = self._placements() if ok else {}
         if placed:
             act["placed"] = placed
@@ -2721,7 +2732,7 @@ class Realism:
         self._agent_text = tuple(sorted({v for k, v in out.items() if k not in entity_keys and isinstance(v, str)
                                          and len(v.strip()) >= 3 and v not in state["entities"]}, key=lambda s: (-len(s), s)))
         if self._act_open and self._act is None:
-            self._open_act(out)         # the step's command, before its action runs (an availability probe is none)
+            self._act = self.open_act(out)      # the step's command, before its action runs (an availability probe is none)
         return out
 
     def out_text(self, text, visible=None, issue=True):
