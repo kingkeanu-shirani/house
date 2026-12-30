@@ -657,15 +657,16 @@ class TestCache(Temp):
 
         def differs(url, headers, body):        # a model that never answers twice the same
             calls.append(1)
-            first = "STEP: 1" in body["messages"][0]["content"]
-            return L.anthropic_response({"action": "wait", "params": {"seconds": len(calls)}} if first else {"action": "done"})
+            wait = {"action": "wait", "params": {"seconds": len(calls)}}
+            return L.anthropic_response(wait if "STEP: 1" in body["messages"][0]["content"] else {"action": "done"})
 
         def play(name, seeds):
             calls.clear()
-            R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=seeds, emit=None,
-                  transport=L.FakeTransport(differs), cache_dir=self.tmp / "cache")
-            logs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.tmp / name / "logs").glob("*.json"))]
-            return len(calls), [log["steps"][0]["sent"]["seconds"] for log in logs], [log["episode_nonce"] for log in logs]
+            R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=seeds,
+                  emit=None, transport=L.FakeTransport(differs), cache_dir=self.tmp / "cache")
+            logs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.tmp / name).glob("logs/*.json"))]
+            waits = [log["steps"][0]["sent"]["seconds"] for log in logs]
+            return len(calls), waits, [log["episode_nonce"] for log in logs]
         asked, waits, nonces = play("one", [0])
         self.assertEqual((asked, waits), (2, [1]))
         cache = L.ResponseCache(self.tmp / "cache")     # the first trial keeps the nonce and the entries it always had

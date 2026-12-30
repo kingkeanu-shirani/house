@@ -496,8 +496,8 @@ def _valid_text(value):
 
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
-    request body; a repeated trial also its number). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
-    the source is cache_source(transport) ("network" only for real HTTP answers). The stored record's meta repeats
+    request body; a repeated trial also its number). The namespace is the provider name for LLMAgent and "mock" for
+    MockLLMAgent; the source is cache_source(transport) ("network" only for real HTTP answers). The stored record's meta repeats
     both and get() checks them, so mock/fake answers can never be served to a real run even when the request bodies
     are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a response that
     holds a known secret (secret_scrubber) is never stored."""
