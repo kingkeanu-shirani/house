@@ -190,8 +190,8 @@ Inside a quantifier over entities `"$id"` is the selected one in `about` and `th
 
 * The monitor samples after each action's settlement (before its time passes), after every substep of a wait or
   an action's duration (at most 30 s; one ends at every full minute), after each auto standing-order command and at the
-  end of each step. A milestone records the first sample where it holds (`{"step", "time_s"}`), so one reached inside a long wait has its true time; one reached
-  by an action (or an auto command) is stamped at its end -- an action is complete only when its time is spent, so a
+  end of each step. A milestone records the first sample where it holds (`{"step", "time_s"}`), so one reached inside a
+  long wait has its true time; one reached by an action (or an auto command) is stamped at its end -- an action is complete only when its time is spent, so a
   20 s walk does not meet a 5 s deadline (the same stamp opens a response obligation, meets one, and starts a
   `held_for_s`).
 * `held_for_s`: reached at the first sample where the predicate has held continuously that long. `count: true`:
