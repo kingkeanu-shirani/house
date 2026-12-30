@@ -494,6 +494,26 @@ def join_doneness(d, src):
             df["cooked"] = False
 
 
+def mixed_heat(a, b):
+    """(temperature_c, ice) of two foods stirred together: their heat adds up, and ice takes what it needs to melt."""
+    parts = [(qty(r) / 1000.0, float(r.get("temperature_c", 21.0)), float(food(r).get("ice") or 0.0), catinfo(r)) for r in (a, b)]
+    kg = parts[0][0] + parts[1][0]
+    if not any(ice for _m, _t, ice, _i in parts):
+        return sum(m * t for m, t, _ice, _i in parts) / kg, 0.0
+    melts_at = max(float(info.get("tf", -1.0)) for _m, _t, ice, info in parts if ice)
+    heat = capacity = latent = 0.0             # J above the thawed mix at its melting point, J/K thawed, J to melt all of it
+    for m, t, ice, info in parts:
+        cp, melt = float(info.get("cp", 3500)), D.LATENT_J_PER_KG_WATER * m * float(info.get("water", 0.7))
+        heat += m * (cp * (1.0 - ice) + D.CP_FROZEN * ice) * (t - melts_at) - ice * melt
+        capacity += m * cp
+        latent += melt
+    if heat >= 0.0:
+        return melts_at + heat / capacity, 0.0
+    if heat > -latent:
+        return melts_at, -heat / latent
+    return melts_at + (heat + latent) / (kg * D.CP_FROZEN), 1.0
+
+
 def merge_into(w, dst_id, src):
     """Merge a food record (dict) or entity id into an existing food entity."""
     state = w.s
@@ -513,8 +533,12 @@ def merge_into(w, dst_id, src):
     df["composition"] = comp
     t_d = float(d.get("temperature_c", 21.0))
     t_s = float(src_rec.get("temperature_c", 21.0))
-    d["temperature_c"] = round((t_d * g_d + t_s * g_s) / total, 3)
-    d["_core_c"] = round((float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total, 3)
+    icy = bool(df.get("ice") or sf.get("ice"))
+    temp, ice = mixed_heat(d, src_rec)
+    d["_core_c"] = round(temp if icy else (float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total, 3)
+    d["temperature_c"] = round(temp, 3)
+    if icy:
+        df["ice"] = round(ice, 7)
     for key in ("_time_out_s", "_abuse_s", "_spoil"):
         d[key] = round(max(float(d.get(key, 0.0)), float(src_rec.get(key, 0.0))), 3)
     for key in ("_unsafe", "_abused", "_rotten"):

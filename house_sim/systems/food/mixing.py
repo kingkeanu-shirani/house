@@ -103,9 +103,11 @@ def absorb_vessel_water(w, vessel, into):
     total = M.qty(m) + grams
     comp = f.setdefault("composition", {f.get("kind", "food"): M.qty(m)})
     comp["water"] = round(comp.get("water", 0.0) + grams, 2)
-    t_food = float(m.get("temperature_c", 21.0))
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
-    m["temperature_c"] = round((t_food * M.qty(m) + t_water * grams) / total, 3)
+    temp, ice = M.mixed_heat(m, {"temperature_c": t_water, "food": {"cat": "ice", "qty_g": grams}})      # (thawed: water)
+    m["temperature_c"] = round(temp, 3)
+    if f.get("ice"):
+        f["ice"] = round(ice, 7)
     f["qty_g"] = round(total, 2)
     m["mass_kg"] = round(total / 1000.0, 4)
     m["volume_l"] = round(total / M.density(m) / 1000.0, 4)
@@ -386,7 +388,6 @@ def blend(w, vessel, seconds, speed="high"):
         if (M.food(state["entities"][fid]) or {}).get("phase") == "solid":
             w.mut(fid)["food"]["phase"] = "pieces"
     chunks = 0.0
-    ice_g = 0.0
     liquid_g = 1000.0 * float(state["entities"][vessel].get("liquid_l", 0.0) or 0.0)
     for fid in foods:
         rec = state["entities"][fid]
@@ -396,7 +397,6 @@ def blend(w, vessel, seconds, speed="high"):
             chunks += float(f["frozen_chunks"])
         elif ice > 0.3:
             chunks += float(f.get("pieces") or f.get("count") or max(1.0, M.qty(rec) / 12.0))
-        ice_g += ice * M.qty(rec) * float(M.catinfo(rec).get("water", 0.8))
         comp = f.get("composition") or {f.get("kind"): M.qty(rec)}
         if f.get("phase") == "liquid":
             liquid_g += M.qty(rec)
@@ -421,13 +421,15 @@ def blend(w, vessel, seconds, speed="high"):
     f["frozen_chunks"] = 0 if chunks < 0.5 else int(round(chunks))
     mix["h"] = round(1.0 - (1.0 - float(mix.get("h", 0.0))) * math.exp(-float(seconds) / (8.0 if liq >= 0.3 else 40.0)), 4)
     f["mix"] = mix
-    # latent heat of the ice that melts in the vortex (melted share follows chunk breakdown)
-    melted = ice_g * broken
+    # latent heat of the ice that melts in the vortex (melted share follows chunk breakdown), beyond what the warmth
+    # of the other ingredients melted when they came together
+    left = float(f.get("ice") or 0.0)
+    melted = left * total * float(M.catinfo(m).get("water", 0.8)) * broken
     if melted > 0:
         t = float(m.get("temperature_c", 21.0)) - melted * 334.0 / (total * 3.6)
         m["temperature_c"] = round(max(-1.0, t), 3)
         m["_core_c"] = m["temperature_c"]
-    f["ice"] = 0.0 if f["frozen_chunks"] == 0 else round(min(1.0, f["frozen_chunks"] * 12.0 / total), 4)
+    f["ice"] = 0.0 if f["frozen_chunks"] == 0 else round(min(left, f["frozen_chunks"] * 12.0 / total), 4)
     comp = f.get("composition") or {}
     fruity = any(k in comp for k in ("banana", "strawberries", "blueberries", "mango", "mixed_berries", "frozen_berries",
                                       "frozen_mango", "pineapple", "peach", "spinach", "apple"))

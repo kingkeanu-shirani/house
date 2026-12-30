@@ -1210,6 +1210,61 @@ class MassBalance(unittest.TestCase):
             self.assertAlmostEqual(food(env, b["x"])["qty_g"] + juice, total, delta=0.1)
 
 
+class FrozenIntoWarm(unittest.TestCase):
+    """What is stirred together shares its heat, and ice takes the heat it needs to melt out of the rest."""
+
+    def stirred(self, soup_g, soup_c, peas_g, peas_c=-18.0, ice=1.0):
+        env, b, r = scene([spawn("pot", "stock_pot", on("counter")),
+                           spawn("soup", "soup", inside("pot"), temperature_c=soup_c, food={"qty_g": soup_g}),
+                           spawn("peas", "frozen_peas_bag", on("counter"), temperature_c=peas_c,
+                                 food={"qty_g": peas_g, "ice": ice})])
+        w = env.world
+        w.begin()
+        portion, _g = M.take(w, b["peas"], peas_g)
+        X.add(w, portion, b["pot"])
+        out = X.combine(w, b["pot"])
+        w.commit()
+        rec = ent(env, out)
+        self.assertAlmostEqual(rec["food"]["qty_g"], soup_g + peas_g, delta=0.1)
+        return rec["temperature_c"], rec["food"].get("ice", 0.0), rec["_core_c"]
+
+    def test_frozen_peas_cool_a_hot_soup_by_their_ice_too(self):
+        temp, ice, core = self.stirred(600.0, 80.0, 400.0)
+        self.assertEqual(ice, 0.0)
+        self.assertTrue(5.0 < temp < 20.0, temp)             # by weight alone it would be 40.8
+        self.assertEqual(core, temp)
+        self.assertAlmostEqual(self.stirred(600.0, 80.0, 400.0, peas_c=4.0, ice=0.0)[0], 49.6, delta=0.01)      # thawed
+
+    def test_a_little_soup_does_not_freeze_or_thaw_a_lot_of_peas(self):
+        temp, ice, _core = self.stirred(200.0, 80.0, 400.0)
+        self.assertTrue(0.2 < ice < 0.8, ice)
+        self.assertTrue(-2.0 < temp <= 0.0, temp)
+
+    def test_frozen_into_frozen_stays_frozen(self):
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"))]
+                          + [spawn(v, "frozen_peas_bag", on("counter"), temperature_c=-18.0, food={"ice": 1.0}) for v in "xy"])
+        w = env.world
+        w.begin()
+        for v in "xy":
+            X.add(w, M.take(w, b[v], 200.0)[0], b["bowl"])
+        out = X.combine(w, b["bowl"])
+        w.commit()
+        self.assertEqual((ent(env, out)["temperature_c"], food(env, out)["ice"]), (-18.0, 1.0))
+
+    def test_hot_water_poured_over_frozen_peas_melts_them_and_is_cooled(self):
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"), liquid="water", liquid_l=0.6, temperature_c=80.0),
+                           spawn("peas", "frozen_peas_bag", on("counter"), temperature_c=-18.0, food={"ice": 1.0})])
+        w = env.world
+        w.begin()
+        X.add(w, M.take(w, b["peas"], 400.0)[0], b["bowl"])
+        out = X.combine(w, b["bowl"])
+        X.absorb_vessel_water(w, b["bowl"], out)
+        w.commit()
+        rec = ent(env, out)
+        self.assertEqual(rec["food"]["ice"], 0.0)
+        self.assertTrue(5.0 < rec["temperature_c"] < 25.0, rec["temperature_c"])
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):
