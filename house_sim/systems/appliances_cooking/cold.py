@@ -357,9 +357,7 @@ def _contain_meltwater(w, eid, water, rid, defrost):
         room_left = C.num(crec.get("capacity_l")) - C.num(crec.get("liquid_l"))
         take = min(left, max(0.0, room_left))
         if take > 0:
-            m = w.mut(c)
-            C.pour_in(m, take, 2.0)
-            m["liquid"] = m.get("liquid") or "water"
+            C.pour_in(w.mut(c), take, 2.0)
             left -= take
     for c in sorted(set(absorbers)):
         if left <= 0:

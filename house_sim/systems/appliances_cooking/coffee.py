@@ -140,8 +140,7 @@ def _cm_tick(w, eid, dt):
         if add < vol:
             hc["spilled_l"] = C.rnd(C.num(hc.get("spilled_l")) + vol - add, 4)
             _spill(w, eid, vol - add, rid, "carafe_overflow", brew_c, out_liquid, brew=hc["brew_start"])
-        cm["liquid"] = "coffee" if liquid == "water" and grams > 0 else liquid if liquid != "water" else "hot_water"
-        C.pour_in(cm, add, brew_c)
+        C.pour_in(cm, add, brew_c, out_liquid)
         info = dict(crec.get("_coffee") or {})
         info["water_l"] = C.rnd(C.num(info.get("water_l")) + add, 4)
         info["grounds_g"] = hc.get("grounds_g")
@@ -276,9 +275,7 @@ def _fill_cup(w, machine, liters, temp_c, liquid, rid):
     add = min(liters, max(0.0, C.num(crec.get("capacity_l"), 0.35) - C.num(crec.get("liquid_l"))))
     if add < liters - 1e-9:
         _spill(w, machine, liters - add, rid, "cup_overflow", temp_c, liquid)
-    m = w.mut(cup)
-    m["liquid"] = liquid
-    C.pour_in(m, add, temp_c)
+    C.pour_in(w.mut(cup), add, temp_c, liquid)
     return cup, add
 
 
@@ -336,7 +333,7 @@ def _pod_brew(ctx, target, rec):
         strength = SPENT_STRENGTH if prec.get("pod_used") else 1.0
         w.mut(pods[0])["pod_used"] = True
     out = {"brewed_ml": ml, "strength": strength}
-    brewed = "coffee" if strength > 0 else "hot_water"
+    brewed = "coffee" if strength > 0 else "water"
     cup, add = _fill_cup(w, target, ml / 1000.0, 85.0, brewed, C.room_of(state, target))
     if cup is None:
         out["spilled"] = True
@@ -385,7 +382,7 @@ def _espresso_shot(ctx, target, rec):
     require(C.num(rec.get("liquid_l")) >= yield_g / 1000.0 + PURGE_L, "Not enough water in the tank for that shot",
             "resource")
     quality = "under-extracted (sour, thin)" if secs < 20 else "over-extracted (bitter)" if secs > 35 else "balanced"
-    cup, _ = _fill_cup(w, target, yield_g / 1000.0, 68.0, "espresso", C.room_of(state, target))
+    cup, _ = _fill_cup(w, target, yield_g / 1000.0, 68.0, "coffee", C.room_of(state, target))
     if cup is not None:
         w.mut(cup)["_shot"] = {"yield_g": round(yield_g, 1), "time_s": round(secs, 1), "dose_g": dose,
                                "ratio": round(yield_g / dose, 2), "quality": quality,
@@ -410,6 +407,8 @@ def _french_press(ctx, target, rec):
     m = w.mut(target)
     m["pressed"] = True
     m["liquid"] = "coffee"
+    if "_mix" in m:
+        m["_mix"] = {"coffee": water}
     m["_coffee"] = {"strength_g_per_l": round(strength / water, 1), "steep_s": steep, "water_c": round(temp, 1),
                     "sludge": bool(fine), "bitter": steep > 360, "weak": steep < 150 or temp < 85}
     spend_grounds(w, target)

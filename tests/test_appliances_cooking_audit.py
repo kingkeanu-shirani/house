@@ -392,6 +392,43 @@ class CoffeeTests(unittest.TestCase):
         self.assertAlmostEqual(ent(env, "cup")["liquid_l"], 0.09, places=4)
         self.assertEqual(harms(env), ["coffee_cup_overflow"])
 
+    def test_what_was_in_the_cup_stays_in_the_drink(self):
+        env = self.espresso(1.5, cup_l=0.3)
+        poke(env, "cup", liquid="milk", liquid_l=0.15, temperature_c=5.0)
+        for litres in (0.036, 0.072):
+            ok(env, "brew", "em", yield_g=36)
+            cup = ent(env, "cup")
+            self.assertEqual(LIQUIDS.mix_of(cup), {"coffee": litres, "milk": 0.15})
+            self.assertEqual((cup["liquid"], cup["liquid_l"]), ("milk", round(0.15 + litres, 4)))
+            poke(env, ent(env, "em")["slots"]["group"]["item"],
+                 espresso={"dose_g": 18.0, "grind": "fine", "tamped": True, "puck": False})
+        kit, built = drip_kit()
+        env = kit.env()
+        poke(env, built["carafe"], liquid="milk", liquid_l=0.3)
+        ok(env, "approach", "cm")
+        ok(env, "brew", "cm")
+        wait(env, 900)
+        carafe = ent(env, built["carafe"])
+        self.assertAlmostEqual(LIQUIDS.mix_of(carafe)["milk"], 0.3, places=3)
+        self.assertEqual(carafe["liquid"], "coffee")                    # by now the larger part
+
+    def test_a_clean_cup_holds_nothing_but_the_coffee(self):
+        env = self.espresso(1.5)
+        ok(env, "brew", "em", yield_g=36)
+        self.assertEqual(LIQUIDS.mix_of(ent(env, "cup")), {"coffee": 0.036})
+        self.assertTrue(LIQUIDS.potable_of(ent(env, "cup")))
+
+    def test_pressed_coffee_is_poured_as_coffee(self):
+        kit = Kit("electric_coil")
+        kit.add("press", "french_press", "counter_1", liquid="water", liquid_l=0.8, _mix={"water": 0.8},
+                temperature_c=90.0)
+        kit.item("grounds", "press", relation="in", grind="coarse", size_m=[0.06, 0.06, 0.02], mass_kg=0.048,
+                 food={"kind": "ground_coffee", "cat": "beverage", "phase": "powder", "qty_g": 48.0})
+        env = kit.env()
+        ok(env, "approach", "press")
+        ok(env, "brew", "press")
+        self.assertEqual(LIQUIDS.mix_of(ent(env, "press")), {"coffee": 0.8})
+
     def test_grinding_twice_adds_up(self):
         kit = Kit("electric_coil")
         kit.add("grinder", "coffee_grinder", "counter_2")

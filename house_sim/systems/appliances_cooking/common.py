@@ -248,9 +248,23 @@ def set_liquid_c(m, temp_c):
     m.pop("liquid_temp_c", None)
 
 
-def pour_in(m, liters, temp_c):
+def pour_in(m, liters, temp_c, liquid="water"):
     """liters of a watery liquid at temp_c run into a vessel and mix with what it holds; the vessel itself takes up its
-    share of the heat (the kernel's rule, phys.thermal.mix_in)."""
+    share of the heat (the kernel's rule, phys.thermal.mix_in). What it held stays in it (_mix, {liquid: litres}), and
+    the larger part names the mixture (phys.liquids._mix_into)."""
+    if liters <= 0:
+        return
+    have, held = num(m.get("liquid_l")), m.get("liquid") or "water"
+    mix = dict(m.get("_mix") or {}) if have > 0 else {}
+    known = sum(mix.values())
+    if known > have:
+        mix = {k: v * have / known for k, v in mix.items()}     # litres left without it (a cup tipped over)
+    elif have - known > 2e-4:                                   # (_mix has 5 digits, liquid_l 4)
+        mix[held] = mix.get(held, 0.0) + have - known
+    mix[liquid] = mix.get(liquid, 0.0) + liters
+    if len(mix) > 1 or "_mix" in m:
+        m["_mix"] = {k: rnd(v, 5) for k, v in sorted(mix.items())}
+    m["liquid"] = max(sorted(mix), key=mix.get)
     mine, incoming = kthermal.heat_capacity_j_k(m), kthermal.heat_capacity_j_k({"liquid_l": liters})
     set_liquid_c(m, (mine * liquid_c(m) + incoming * temp_c) / max(1e-9, mine + incoming))
     m["liquid_l"] = rnd(num(m.get("liquid_l")) + liters, 4)
