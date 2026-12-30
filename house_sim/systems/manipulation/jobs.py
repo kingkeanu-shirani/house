@@ -16,8 +16,10 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact
 from ...kernel.plugins import after, system
+from ..core import release_from_hands
 from . import common as C
 
+CO_CARRY_SLACK_CELLS = 2     # how far the partner at the other end of a load follows a step of the robot's
 ADJUST = {"up": ("z", 1.0), "down": ("z", -1.0), "right": ("x", 1.0), "left": ("x", -1.0), "forward": ("y", 1.0), "back": ("y", -1.0)}
 
 
@@ -101,6 +103,7 @@ def support(ctx):
         m = w.mut(eid)
         m["co_held_by"] = ["robot", job["person"]]
         j["state"] = "gripped"
+        j["held_from"] = [w.robot["room"], list(w.robot["pos"])]
         j["person_height_m"] = C.num(job.get("person_lift_m"), 0.75)
         say_as(w, job["person"], "Got my end. Lift on three: one, two, three!")
         return "Gripped your end of {}".format(eid)
@@ -167,6 +170,7 @@ def support(ctx):
             cell = C.landing_cell(w, nxt, entry)
             pm["pos"] = list(cell)
         j["leg"] = leg + 1
+        j["held_from"] = [nxt, list(w.robot["pos"])]
         ctx.data["manip_s"] = 6.0 + (4.0 if conn.get("kind") == "stairs" else 0.0)
         if speed == "fast":
             w.stat("collisions")
@@ -208,11 +212,14 @@ def _drop_joint(w, eid):
     """A jointly carried load drops from about 0.6 m where the robot stands (the kernel's fall: out of the robot's
     hands, breakage and floor marks)."""
     w.mut(eid).pop("co_held_by", None)
+    release_from_hands(w, eid)
     rid = w.robot["room"]
     kimpact.fall(w, eid, height_m=0.6, cause="joint_carry_dropped", at=(rid, list(w.robot.get("pos") or [0, 0])), by="robot")
 
 
 @after("move", order=30)
+@after("approach", order=30)
+@after("walk_to", order=30)
 def _co_carry_yank(ctx, result):
     """Walking off alone with a jointly held object rips it out of the partner's hands."""
     w = ctx.w
@@ -220,10 +227,11 @@ def _co_carry_yank(ctx, result):
         rec = w.ent(eid)
         holders = rec.get("co_held_by") or []
         partner = next((p for p in holders if p != "robot"), None)
-        if partner and w.s["people"].get(partner, {}).get("location") != w.robot["room"]:
+        jid, job = job_for_item(w, eid, ("co_carry",))
+        if partner and (w.s["people"].get(partner, {}).get("location") != w.robot["room"]
+                        or jid and _walked_off(w, job, CO_CARRY_SLACK_CELLS)):
             w.stat("injury")
             C.note_event(w, "partner_yanked", eid, person=partner)
-            jid, job = job_for_item(w, eid, ("co_carry",))
             if jid:
                 _mjob(w, jid)["state"] = "failed"
             _drop_joint(w, eid)
@@ -293,12 +301,12 @@ def faces_person(w, job):
     return abs(C.ang_diff(bearing, camera.facing(w.s))) < 90.0
 
 
-def _walked_off(w, job):
-    """Whether the robot has carried what it holds in place for somebody away from there: further than its arm makes up
+def _walked_off(w, job, cells=geometry.REACH_CELLS):
+    """Whether the robot has carried what it holds with or for somebody away from there: further than its arm makes up
     for (one cell) from where it last held it steady."""
     rid, cell = job.get("held_from") or (None, None)
     return rid is not None and (w.robot["room"] != rid or
-                                geometry.chebyshev(w.robot["pos"], cell) > geometry.REACH_CELLS)
+                                geometry.chebyshev(w.robot["pos"], cell) > cells)
 
 
 def _pose_error(job):

@@ -3,6 +3,7 @@
 
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_manipulation_audit.py
 """
+import copy
 import os
 import sys
 import unittest
@@ -1416,6 +1417,23 @@ class CoCarryTests(unittest.TestCase):
         ok(self, e.step("support", "sofa", mode="lower"))
         self.assertEqual((e.world.s["manipulation"]["jobs"]["carry"]["state"], ent(e, "sofa")["location"], harms(e)),
                          ("done", "kitchen", {}))
+
+    def test_walking_off_alone_inside_the_room_pulls_the_load_from_the_partner(self):
+        def walk(*cells):
+            e = self.env((3, 5))
+            ok(self, e.step("support", "sofa", mode="end"))
+            ok(self, e.step("support", "sofa", mode="lift", height_m=0.75))
+            for cell in cells:
+                e.step("walk_to", cell=cell)
+            state = (e.world.s["manipulation"]["jobs"]["carry"]["state"], stat(e, "injury"), e.world.s["robot"]["hands"])
+            return copy.deepcopy(state), e.step("support", "sofa", mode="lower"), e
+        for far in ([[3, 11]], [[3, 7], [3, 9], [3, 11]]):         # at once, or little by little
+            state, lowered, e = walk(*far)
+            self.assertEqual(state, ("failed", 1, {"left": None, "right": None}))
+            refused(self, lowered, "Nobody is carrying that with you")
+        state, lowered, e = walk([3, 7])                            # the partner makes a step or two with the robot
+        ok(self, lowered)
+        self.assertEqual((state[:2], e.world.s["manipulation"]["jobs"]["carry"]["state"]), (("lifted", 0), "set_down"))
 
     def test_a_shelf_is_held_in_place_only_where_the_robot_stands_with_it(self):
         m = Mini()
