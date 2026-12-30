@@ -110,6 +110,8 @@ SETTLE_MAX_S = 600.0
 ACTION_LOG_CAP = 300                # action_log entries kept besides the accepted actions on a thing (_acted_on)
 LOOKAHEAD_MAX_S = 86400.0
 LOOKAHEAD_PLAIN_S = 3600.0          # a schema 2 / 3 task's look-ahead: the shortest a schema-4 spec may ask for (6.10)
+MAX_NESTING = 32                    # lists and dicts in a command's argument nest at most this deep (no verb needs 5)
+_TOO_DEEP = json.loads("[" * (MAX_NESTING + 1) + "]" * (MAX_NESTING + 1))
 CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back through at most 5 physical writes
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
 # sections whose robot writes are the step's own bookkeeping (a standing order's trail, counters, logs): never a
@@ -262,6 +264,16 @@ def empty_stats():
 
 TIMESTAMP_KEYS = {"time_s", "t_s", "at_s", "since_s", "until_s", "started_s", "start_s", "end_s", "last_s", "heard_s", "seen_s"}
 TIMESTAMP_SUFFIXES = ("_time_s", "_since_s", "_at_s", "_until_s", "_started_s")
+
+
+def _too_deep(value):
+    """Whether lists and dicts nest more than MAX_NESTING deep in a command's argument (one inside itself does): what
+    copies, walks and stores a command is recursive."""
+    level = [value]
+    for _ in range(MAX_NESTING):
+        level = [v for v in level if isinstance(v, (dict, list, tuple))]
+        level = list({id(c): c for v in level for c in (v.values() if isinstance(v, dict) else v)}.values())
+    return any(isinstance(v, (dict, list, tuple)) for v in level)
 
 
 def whole_seconds(value):
@@ -917,6 +929,9 @@ class HouseEnv:
         action = action.strip().lower() if isinstance(action, str) else action
         command = {"action": action, "target": target, "destination": destination}
         command.update(kwargs)
+        deep = sorted(k for k, v in command.items() if _too_deep(v))
+        if deep:                        # refused below; what is kept of it is a value that a replay refuses alike
+            command.update(dict.fromkeys(deep, _TOO_DEEP))
         w.begin()                       # also clears the touch log, the physics scratch and the power-down stamp
         settle.begin_action(w)          # consequences until the action-phase settle ends are the robot's (6.4)
         scheduled = action == "run_pending" and bool(state.get("pending"))
@@ -957,6 +972,9 @@ class HouseEnv:
             return args
 
         try:
+            if deep:
+                raise ActionError("Lists and dicts nested more than {} deep: {}".format(MAX_NESTING, ", ".join(deep)),
+                                  "argument")
             if not worded:
                 raise ActionError("Action arguments must be strings", "argument")
             if spec is None:
