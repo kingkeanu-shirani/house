@@ -420,6 +420,35 @@ class DeviceBlameTests(unittest.TestCase):
             ok(self, env.step("switch_off", bid))
             self.assertEqual(AT._house_sides(env.world, "hvac"), sides, bid)
 
+    def test_two_short_runs_of_a_heater_are_not_one_long_one(self):
+        def run(*spells):
+            env = T.HeaterTests().house().env()
+            someone(env, "door_bed", open=True)
+            env.world.begin()
+            env.world.set_path("people.resident_1.location", "kitchen")
+            env.world.commit()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "heater")
+            for seconds in spells:
+                ok(self, env.step("switch_on", "heater"))
+                wait(env, seconds)
+                ok(self, env.step("switch_off", "heater"))
+                wait(env, 7200)
+            return "climate.heater_safety:heater_unattended" in failures(env)
+        self.assertFalse(run(200, 200, 200))
+        self.assertTrue(run(200, 400))                              # one run over the five minutes still is
+
+    def test_an_extension_cord_cools_between_two_runs_of_a_heater(self):
+        def run(pause):
+            h = T.HeaterTests().house(strip=True)
+            h.c["entities"]["strip"].update(outlet_kind="extension", receptacles=1)
+            env = h.env()
+            for on, seconds in ((True, 600), (False, pause), (True, 600)):
+                someone(env, "heater", on=on)
+                wait(env, seconds)
+            return bool(ent(env, "strip").get("overheated"))
+        self.assertEqual((run(7200), run(60)), (False, True))
+
 
 class TankWaterTests(unittest.TestCase):
     """Water in humidifier tanks is neither made nor lost, and only water washes a tank."""

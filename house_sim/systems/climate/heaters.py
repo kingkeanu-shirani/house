@@ -132,6 +132,12 @@ def heater_tick(w, eid, dt, room_temp):
     if changes:
         w.mut(eid).update(changes)
     if not running or rid is None:
+        # the next run is a new one; its cord cools and what was held near it is away as fast as they came
+        rest = {"unattended_s": 0.0, "cord_heat_s": max(0.0, C.rnd(C.num(rec.get("cord_heat_s")) - dt, 1)),
+                "_held_near_s": max(0.0, C.rnd(C.num(rec.get("_held_near_s")) - dt, 1))}
+        rest = {key: value for key, value in rest.items() if C.num(rec.get(key)) != value}
+        if rest:
+            w.mut(eid).update(rest)
         return 0.0
     _safety(w, eid, rid, dt)
     return power
