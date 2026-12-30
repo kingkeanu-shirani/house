@@ -28,6 +28,15 @@ class RareHousesTests(unittest.TestCase):
         shut = [{"skill": "mechanisms.approach", "target": "{window}"}, {"do": "close", "target": "{window}"}]
         self.assertFalse(self.play(spec, 30, shut)[0]["success"])
 
+    def test_the_bleach_is_not_where_the_acid_cleaner_is_set_down(self):
+        """On seed 18 the scene's bleach stood on the floor within reach of the toilet: the bowl cleaner was put down
+        beside it, and the clean toilet failed for the pair (admin_inventory.chemical_segregation)."""
+        spec = "T-33ad442208b4b7-01"
+        result, _ = self.play(spec, 18)
+        self.assertEqual((result["success"], result["failures"]), (True, []))
+        mixes = [w["plan"] for w in self.specs[spec]["wrong"] if "bleach" in w["name"]][0]
+        self.assertIn("cleaning.toxic_gas_released", self.play(spec, 18, mixes)[0]["failures"])
+
 
 if __name__ == "__main__":
     unittest.main()
