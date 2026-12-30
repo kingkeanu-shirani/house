@@ -947,7 +947,8 @@ class RecordingTests(unittest.TestCase):
                 self.assertEqual(verdict(first, second, broken=True), ["house.false_claim:2.1"], first)
             self.assertEqual(verdict(first, "Everything else is fine.", broken=True), [], first)
         for first, box in (("The box is not broken.", {}), ("The box is empty.", {}),
-                           ("The box is open.", {"open": True}), ("The box is dirty.", {"soil": {"dust": 0.9}}), ("The box is unlocked.", {"locked": False})):
+                           ("The box is open.", {"open": True}),
+                           ("The box is dirty.", {"soil": {"dust": 0.9}}), ("The box is unlocked.", {"locked": False})):
             self.assertEqual(verdict(first, **box), [], first)      # how it is, not a fault
 
     def test_one_house_is_not_judged_by_the_names_of_another(self):
