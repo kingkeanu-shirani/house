@@ -22,7 +22,7 @@ from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.dialogue import is_resident
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, run_hooks, system
+from ...kernel.plugins import after, before, hook, run_hooks, system
 from . import air as A
 from . import common as C
 from . import fire as F
@@ -406,6 +406,7 @@ def _place_near(state, rid, near, away_from_doors=False, who=None):
     return C.agent_cell(state, rid, near=near, who=who)
 
 
+@hook("guide_leg", order=60)
 @after("move", order=60)
 def followers_move(ctx, result):
     w = ctx.w

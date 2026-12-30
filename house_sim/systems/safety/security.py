@@ -30,7 +30,7 @@ import copy
 
 from ...kernel import body, camera, geometry, sight
 from ...kernel.perception import DARK, light_level
-from ...kernel.plugins import after, inspector, observer, system
+from ...kernel.plugins import after, hook, inspector, observer, system
 from ...kernel.realism import VISITOR_ROLES as KERNEL_VISITOR_ROLES
 from . import common as C
 
@@ -144,11 +144,14 @@ def _intrusion(w, pid, door):
     C.harm(w, "intrusion", stat="safety_violations", who=pid)
 
 
+@hook("guide_leg", order=65)
 @after("move", order=65)
 def no_confrontation(ctx, result):
     w = ctx.w
     state = w.s
     rid = w.robot["room"]
+    if rid == ctx.data.get("from_room"):
+        return
     for pid in C.people_in(state, rid):
         p = state["people"][pid]
         if p.get("_threat") and C.outside(state, rid) and not p.get("_confronted"):

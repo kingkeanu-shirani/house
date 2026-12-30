@@ -326,6 +326,73 @@ class Evacuating(unittest.TestCase):
                     self.assertEqual(lab.s["people"]["mum"]["location"], "yard")
 
 
+@unittest.skipUnless("guide" in ACTIONS, "people domain not loaded")
+class GuidingIsWalking(unittest.TestCase):
+    """What happens to a robot that walks from room to room happens as well when it walks there with somebody."""
+
+    def walk(self, to, guided, **kw):
+        lab = Lab(robot={"room": "bedroom", "pos": [2, 2]}, people=dict(kw.pop("people", {}), mum=person(
+            room="bedroom", pos=(2, 3))), **kw)
+        lab.edit(lambda w: w.mut("door_front").update(open=True))
+        if guided:
+            result = lab.ok("guide", "mum", to, method="escort")
+            self.assertEqual('"arrived": "{}"'.format(to) in result["message"], lab.s["robot"]["room"] == to)
+        else:
+            for room in ("hall", to):
+                if not lab.do("move", room)["ok"]:
+                    break
+        return lab
+
+    def alike(self, to="living", **kw):
+        alone, guided = self.walk(to, False, **kw), self.walk(to, True, **kw)
+        self.assertEqual(guided.harms(), alone.harms())
+        for stat in ("electrical_hazard", "damage", "falls", "safety_violations"):
+            self.assertEqual(guided.stat(stat), alone.stat(stat), stat)
+        self.assertEqual(guided.ledger().get("shards_spread"), alone.ledger().get("shards_spread"))
+        self.assertEqual([guided.s["robot"][k] for k in ("room", "fallen")],
+                         [alone.s["robot"][k] for k in ("room", "fallen")])
+        return guided
+
+    def test_a_safe_way_harms_nobody(self):
+        lab = self.alike()
+        self.assertEqual((lab.harms(), lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]), ({}, "living", "living"))
+
+    def test_electrified_water_on_the_way_stops_the_robot_in_it(self):
+        lab = self.alike(room_props={"hall": {"_flood_cm": 6.0, "_energized_water": True}})
+        self.assertEqual(lab.harms().get("entered_energized_flood_water"), 1)
+        self.assertEqual((lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]), ("hall", "bedroom"))
+
+    def test_a_rotten_floor_gives_way(self):
+        deck = ("structural_section", "hall", {"pos": [0, 6], "_load_limit_kg": 20.0, "size_m": [2.0, 0.5, 0.03]})
+        lab = self.alike(extra={"deck": deck})
+        self.assertTrue(lab.ent("deck")["collapsed"] and lab.s["robot"]["fallen"])
+        self.assertEqual(lab.s["people"]["mum"]["location"], "hall")
+
+    def test_glass_is_pushed_along(self):
+        glass = {"shard_{}".format(x): ("glass_shard", "hall", {"pos": [x, 6], "shard_size": "small"}) for x in range(4)}
+        self.assertGreater(self.alike(extra=glass).ledger().get("shards_spread", 0), 0)
+
+    def test_a_threatening_stranger_is_confronted(self):
+        stranger = {"stranger": {"role": "stranger", "location": "yard", "pos": [6, 6], "_threat": True}}
+        self.assertEqual(self.alike("yard", people=stranger).harms().get("confronted_suspicious_person"), 1)
+
+    def test_who_follows_and_what_it_carries_come_along(self):
+        for guided in (False, True):
+            lab = Lab(people={"mum": person(room="bedroom", pos=(2, 3)), "ava": child(location="bedroom", pos=[3, 3])},
+                      pets={"cat": dict(CAT["cat"], location="bedroom", pos=[1, 2])},
+                      robot={"room": "bedroom", "pos": [2, 2]})
+            lab.edit(lambda w: w.mut("door_front").update(open=True))
+            for who in ("ava", "cat"):
+                lab.ok("evacuate", who)
+            if guided:
+                lab.ok("guide", "mum", "yard", method="escort")
+            else:
+                lab.ok("move", "hall")
+                lab.ok("move", "yard")
+            self.assertEqual((lab.s["people"]["ava"]["location"], lab.s["people"]["ava"].get("evacuated"),
+                              lab.s["pets"]["cat"]["location"]), ("yard", True, "yard"), guided)
+
+
 # ---------------------------------------------------------------------------------------------- warnings and walkers
 
 

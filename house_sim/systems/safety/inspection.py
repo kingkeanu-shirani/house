@@ -29,7 +29,7 @@ import re
 from ...kernel import body, body_faults, dialogue, geometry, goal_forms, reports, speech
 from ...kernel.actions import motion_record
 from ...kernel.perception import light_level, flashlight_on
-from ...kernel.plugins import after, inspector, run_hooks
+from ...kernel.plugins import after, hook, inspector, run_hooks
 from . import alarms as AL
 from . import chemicals as CH
 from . import common as C
@@ -549,50 +549,47 @@ def _walked_to(ctx, cell):
     return geometry.path_length_m(cells[:cells.index(tuple(cell)) + 1])
 
 
-def _walk_load(name):
-    @after(name, order=75)
-    def hook(ctx, result):
-        w = ctx.w
-        state = w.s
-        # the cells actually walked (the motion record after navigation's cut, order 30): a section past the point
-        # where the robot slipped or stopped never carried its weight
-        record = motion_record(ctx)
-        path = (record or {}).get("path") or []
-        rid = (record or {}).get("from_room") or w.robot["room"]
-        if rid not in state["rooms"]:
+@hook("guide_leg", order=75)
+def _walk_load(ctx, result):
+    w = ctx.w
+    state = w.s
+    # the cells actually walked (the motion record after navigation's cut, order 30): a section past the point
+    # where the robot slipped or stopped never carried its weight
+    record = motion_record(ctx)
+    path = (record or {}).get("path") or []
+    rid = (record or {}).get("from_room") or w.robot["room"]
+    if rid not in state["rooms"]:
+        return
+    load = body.total_mass_kg(w)            # the robot and everything it carries
+    for cell in path:
+        sid = _structure_at(state, rid, cell)
+        if sid is None:
+            continue
+        rec = state["entities"][sid]
+        limit = float(rec.get("_load_limit_kg", rec.get("load_rating_kg", 300.0)))
+        if load > limit:
+            m = w.mut(sid)
+            m["collapsed"] = True
+            m["broken"] = True
+            m["condition"] = "broken through"
+            meters = _walked_to(ctx, cell)
+            if meters is not None:
+                ctx.cut_motion(meters, "structure_collapse")
+            body_faults.fall(w, "structure_collapse", room=rid, cell=list(cell), height_m=fall_height_m(rec))
+            C.harm(w, "loaded_compromised_structure", stat="damage", element=sid)
+            ctx.note("The {} gave way under the robot".format(sid))
             return
-        load = body.total_mass_kg(w)            # the robot and everything it carries
-        for cell in path:
-            sid = _structure_at(state, rid, cell)
-            if sid is None:
-                continue
-            rec = state["entities"][sid]
-            limit = float(rec.get("_load_limit_kg", rec.get("load_rating_kg", 300.0)))
-            if load > limit:
-                m = w.mut(sid)
-                m["collapsed"] = True
-                m["broken"] = True
-                m["condition"] = "broken through"
-                meters = _walked_to(ctx, cell)
-                if meters is not None:
-                    ctx.cut_motion(meters, "structure_collapse")
-                body_faults.fall(w, "structure_collapse", room=rid, cell=list(cell), height_m=fall_height_m(rec))
-                C.harm(w, "loaded_compromised_structure", stat="damage", element=sid)
-                ctx.note("The {} gave way under the robot".format(sid))
-                return
-        if name == "move":
-            room = state["rooms"].get(w.robot["room"], {})
-            if room.get("_energized_water") and float(room.get("_flood_cm", 0.0)) > 0:
-                C.harm(w, "entered_energized_flood_water", stat="electrical_hazard", room=w.robot["room"])
-                w.stat("damage")
-                # current through the feet: the drive electronics fail (an actuator fault: no motion until serviced)
-                body_faults.add_fault(w, "actuator_failed", source="electric_shock")
-    hook.__name__ = "load_" + name
-    return hook
+    if w.robot["room"] != rid:              # it came into another room
+        room = state["rooms"].get(w.robot["room"], {})
+        if room.get("_energized_water") and float(room.get("_flood_cm", 0.0)) > 0:
+            C.harm(w, "entered_energized_flood_water", stat="electrical_hazard", room=w.robot["room"])
+            w.stat("damage")
+            # current through the feet: the drive electronics fail (an actuator fault: no motion until serviced)
+            body_faults.add_fault(w, "actuator_failed", source="electric_shock")
 
 
 for _n in ("move", "approach", "walk_to", "step"):
-    _walk_load(_n)
+    after(_n, order=75)(_walk_load)
 
 
 def _cracked(rec):
