@@ -1130,6 +1130,7 @@ def _roll_to_room(ctx, eid, dest, on_base):
     require_movable(ctx, eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through", "capability")
     require_gap(ctx, cid, min(C.footprint_wd(rec)))
+    C.require_way(ctx, cid, dest)
     x0, y0 = C.floor_xy(rec)
     entry = conn["cells"].get(dest) or [0, 0]
     target_cell = ctx.args.get("to_cell")

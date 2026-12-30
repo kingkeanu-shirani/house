@@ -1144,6 +1144,14 @@ class IntoTheNextRoomTests(unittest.TestCase):
                     self.assertEqual([e.world.s["robot"]["room"]] + [ent(e, x)["location"] for x in ("cart", "crate")],
                                      ["living"] * 3)
 
+    def test_no_refusal_tells_what_stands_in_a_room_the_robot_may_not_enter(self):
+        for case, text in (({"door": {"open": False}}, "Open the"), ({"private": True}, "permission"),
+                           ({"lit": False}, "dark"), ({}, "no free floor")):
+            with self.subTest(case=case):
+                e = self.house(**case)
+                e.world.s["entities"]["crate"].update(location="kitchen", pos=[2, 3], blocks_path=True)
+                refused(self, e.step("roll", "cart", destination="kitchen", to_cell=[2, 3]), text)
+
     def test_walking_in_on_somebody_counts_the_same_with_a_load(self):
         for activity, count in (("bathing", 1), ("reading", 0)):
             for verb, target, args in self.WAYS + (("roll", "cart", {"direction": "north", "distance_m": 0.5}),):

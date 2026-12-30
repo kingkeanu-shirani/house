@@ -1186,11 +1186,24 @@ def turn_label(w, eid, mapping):
         set_label_face(w, eid, mapping[face])
 
 
+def require_way(ctx, connection, room):
+    """What core move asks of the next room and its door: welcome, not blocked, open, lit. A verb that looks at the
+    floor over there asks this first: its refusal would tell what stands behind a closed door."""
+    from ..core import require_lit, require_welcome
+    state = ctx.w.s
+    require_welcome(state, room)
+    did = state["connections"][connection].get("door")
+    door = state["entities"].get(did or "")
+    require(door is None or door.get("open") and not door.get("locked"),
+            "Open the {} first".format(name_of(ctx, did, (door or {}).get("label", "door"))))
+    require_lit(ctx, room)
+
+
 def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     """The robot walks as part of a verb (pushing a chair, wheeling a bin into the next room, following a co-carry
     partner): the body's mobility guard (ctx.require_mobile; a stairs crossing needs a body that climbs stairs), a
-    route in the current room to `cell` -- or, crossing `connection` into `room`, to that connection's doorway cell,
-    with what core move asks of the room and its door (welcome, not blocked, open, lit) --
+    route in the current room to `cell` -- or, crossing `connection` into `room` (require_way), to that connection's
+    doorway cell --
     and ctx.motion (the walk paid against the battery, the camera's motion frames, TIER1_INTEGRATION 1.4). The robot
     ends on `cell` (in `room` after a crossing). Returns True, or False when the battery cut the walk: the robot then
     stopped at the last cell it reached in its own room and powers down at settlement."""
@@ -1201,13 +1214,7 @@ def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     stairs = connection is not None and (state["connections"].get(connection) or {}).get("kind") == "stairs"
     ctx.require_mobile(stairs=stairs)
     if connection is not None:
-        from ..core import require_lit, require_welcome
-        require_welcome(state, room)
-        did = state["connections"][connection].get("door")
-        door = state["entities"].get(did or "")
-        require(door is None or door.get("open") and not door.get("locked"),
-                "Open the {} first".format(name_of(ctx, did, (door or {}).get("label", "door"))))
-        require_lit(ctx, room)
+        require_way(ctx, connection, room)
     goal = list((state["connections"][connection].get("cells") or {}).get(here, cell)) if connection else list(cell)
     if goal == start and connection is None:
         return True
