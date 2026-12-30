@@ -24,6 +24,7 @@ from house_sim.systems.cleaning import state as S  # noqa: E402
 from house_sim.systems.cleaning.helpers import label_dose_ml  # noqa: E402
 from house_sim.systems.cleaning.systems import bulb_temp  # noqa: E402
 from house_sim.systems.cleaning.waste import liner_fit  # noqa: E402
+from house_sim.systems.core import add_soil  # noqa: E402
 from house_sim.tasks.runner import Runner  # noqa: E402
 from tests.test_cleaning import Lab, _on_counter, with_vacuum  # noqa: E402
 from tests.test_cleaning_hardening import house_labels  # noqa: E402
@@ -57,6 +58,13 @@ def piles(lab):
 def put_in(lab, eid, holder, relation):
     lab.w.s["entities"][eid].update(location=holder, relation=relation)
     lab.w.s["entities"][eid].pop("pos", None)
+
+
+def soiled(lab, eid, kind, level):
+    """Another domain drops soil on something (core.add_soil, as they all do)."""
+    lab.w.begin()
+    add_soil(lab.w, eid, kind, level)
+    lab.w.commit()
 
 
 def refused(test, lab, action, word, **kw):
@@ -649,6 +657,30 @@ class FloorWork(unittest.TestCase):
             lab.hold("broom")
             self.assertTrue(lab.step("sweep", "floor_kitchen", cells=[[2, 2]], toward=[2, 3])["ok"])
             self.assertLess(lab.soil("floor_kitchen", "crumbs"), 0.4)
+
+    def test_what_another_domain_drops_on_a_floor_lies_on_one_cell_until_it_is_swept_there(self):
+        vac = with_vacuum("stick_vacuum", "kitchen", (1, 3))
+        for cells in ({}, {"6,6": {"dust": 0.2}}):
+            lab = Lab(floor_cells={"kitchen": cells}, build=vac)
+            here = S.ck(lab.w.robot["pos"])
+            soiled(lab, "floor_kitchen", "crumbs", 0.5)
+            self.assertEqual(lab.ent("floor_kitchen")["_cells"], dict(cells, **{here: {"crumbs": 0.5}}))
+            lab.hold("vac")
+            lab.do("vacuum", target="floor_kitchen", tool="vac", cells=[[6, 3]])
+            self.assertEqual(lab.soil("floor_kitchen", "crumbs"), 0.5)
+            before = debris_g(lab)
+            lab.do("vacuum", target="floor_kitchen", tool="vac", cells=[list(S.pk(here))])
+            self.assertLess(lab.soil("floor_kitchen", "crumbs"), 0.2)
+            self.assertAlmostEqual(debris_g(lab), before, delta=0.3)
+
+    def test_leaves_all_over_a_patio_do_not_vanish_when_one_cell_is_swept(self):
+        lab = Lab(room_props={"yard": {"terrain": "pavers"}},
+                  props={"floor_yard": {"material": "pavers", "soil": {"leaves": 0.3}}, "broom": {"location": "yard"}})
+        lab.go("light_hall")
+        lab.go("trash_cart")
+        lab.hold("broom")
+        lab.do("sweep", target="floor_yard", tool="broom", cells=[[2, 2]])
+        self.assertEqual(lab.soil("floor_yard", "leaves"), 0.3)
 
     def test_debris_is_not_swept_through_a_shut_door(self):
         def door(ents, add):

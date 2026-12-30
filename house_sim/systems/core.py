@@ -393,7 +393,10 @@ def require_tool(ctx, capability, tool_id=None, consume=True):
 
 
 def add_soil(w, eid, kind, amount):
-    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things."""
+    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things. A "floor_soil" hook that returns
+    True has put it on the floor itself (cleaning keeps a floor's soil by the cell)."""
+    if w.ent(eid).get("category") == "floor" and any(run_hooks("floor_soil", w, eid, kind, amount)):
+        return w.ent(eid)["soil"].get(kind, 0.0)
     record = w.mut(eid)
     soil = record.setdefault("soil", {})
     if not isinstance(soil, dict):

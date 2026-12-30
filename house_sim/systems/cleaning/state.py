@@ -271,6 +271,10 @@ def reconcile(w, eid):
     if not has_parts(rec):
         if not isinstance(rec.get("soil"), dict):
             w.mut(eid)["soil"] = soil_dict(rec)
+        if is_floor(rec) and soil_dict(rec):    # one level for the whole floor: kept beside the cells to come
+            m = w.mut(eid)
+            m["soil_faces"] = {"main": dict(soil_dict(rec))}
+            _write_aggregate(m)
         return
     soil = soil_dict(rec)
     last = rec.get("_soil_sync")

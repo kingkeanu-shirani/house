@@ -788,6 +788,20 @@ def drop_to_floor(w, rid, composition, key=None):
     add_pile(w, rid, S.pk(key), heap)
 
 
+@hook("floor_soil")
+def land_on_a_cell(w, floor_id, kind, amount):
+    """What another domain drops on an indoor floor (core.add_soil) lies on one open cell: the nearest to the robot when
+    it is in the room. An outdoor floor's soil is one level for all of it (outdoor_plants clears it as a whole)."""
+    rid = w.ent(floor_id)["location"]
+    if rid not in w.s["rooms"] or w.s["rooms"][rid].get("outdoor"):
+        return False
+    near = tuple(w.robot.get("pos") or (0, 0)) if w.robot["room"] == rid else (0, 0)
+    layout = S.floor_layout(w, rid)
+    cells = sorted(S.pk(key) for key in layout if layout[key][0] == "open") or [near]
+    S.add_cell_soil(w, floor_id, S.ck(min(cells, key=lambda c: geometry.chebyshev(c, near))), kind, amount)
+    return True
+
+
 def wet_cells_near(w, floor_id, source, mm):
     rid = w.ent(floor_id)["location"]
     cells = geometry.anchor(w.s, source)[1] if w.root_room(source) == rid else ()     # a door is worked from this side
