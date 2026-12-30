@@ -55,6 +55,44 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(sent[0], {"action": "speak", "text": "I'm done"})
         self.assertNotIn("No closing quotation", out.getvalue())
 
+    def prompt(self, *typed, broken=()):
+        """What the prompt prints for these lines, and the paths it saved to; saving to one of `broken` fails."""
+        saved = []
+
+        class Env:
+            def observe(self):
+                return {"instruction": "x"}
+
+            def save(self, path):
+                if path in broken:
+                    raise FileNotFoundError(2, "No such file or directory", path)
+                saved.append(path)
+            save_replay = save
+        lines = iter(typed + ("goal", "quit"))
+        with mock.patch.object(cli, "show", lambda obs: None), \
+                mock.patch("builtins.input", lambda prompt: next(lines)), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.interactive(Env())
+        return out.getvalue(), saved
+
+    def test_a_failed_save_is_reported_and_the_session_goes_on(self):
+        for verb in ("save", "replay_log"):
+            text, saved = self.prompt(verb + " nodir/st.json", verb + " st.json", broken=("nodir/st.json",))
+            self.assertIn("Invalid command: [Errno 2] No such file or directory", text)
+            self.assertEqual(saved, ["st.json"])
+            self.assertTrue(text.endswith("Saved: st.json\nx\n"), text)
+
+    def test_a_closed_output_ends_the_prompt(self):
+        with mock.patch("builtins.print", side_effect=BrokenPipeError), self.assertRaises(BrokenPipeError):
+            self.prompt("save st.json")
+
+    def test_a_path_is_taken_as_typed(self):
+        for typed, path in (("C:\\new\\st.json", "C:\\new\\st.json"), ('"C:\\my home\\st.json"', "C:\\my home\\st.json"),
+                            ("'a b.json'", "a b.json"), ("my home/st.json", "my home/st.json"),
+                            ("it's.json", "it's.json"), ("  st.json ", "st.json")):
+            for verb in ("save", "replay_log"):
+                self.assertEqual(self.prompt(verb + " " + typed)[1], [path], typed)
+
 
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):

@@ -105,7 +105,7 @@ def interactive(env):
             continue
         try:
             name = line.split(None, 1)[0]
-            words = shlex.split(line) if name in ("describe", "affordances", "save", "replay_log") else [name]
+            words = shlex.split(line) if name in ("describe", "affordances") else line.split(None, 1)
             if name in ("quit", "exit"):
                 break
             if name == "help":
@@ -135,7 +135,12 @@ def interactive(env):
                 print(json.dumps([a for a in env.affordances(words[1]) if a.get("available", True)], indent=2))
                 continue
             if name in ("save", "replay_log") and len(words) == 2:
-                (env.save if name == "save" else env.save_replay)(words[1]); print("Saved:", words[1]); continue
+                path = re.sub(r"""^(["'])(.*)\1$""", r"\2", words[1])     # as typed: a backslash is no escape
+                try:
+                    (env.save if name == "save" else env.save_replay)(path)
+                except OSError as exc:      # not around print: a closed output ends the prompt
+                    raise ValueError(exc) from exc
+                print("Saved:", path); continue
             if name == "say" and not line.startswith("{"):
                 parsed = parse(line.partition(" ")[2], env.observe())
                 if "command" not in parsed:
