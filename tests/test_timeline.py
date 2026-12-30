@@ -18,6 +18,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import observe
 from house_sim.kernel.plugins import HOOKS, hook
 from house_sim.kernel.predicates import digest
+from house_sim.kernel.util import command_records
 from house_sim.world import make_house, object_record
 
 SECTIONS = ("notices", "order_log", "requests", "phase")
@@ -468,6 +469,11 @@ class AutoOrderTests(unittest.TestCase):
         self.assertEqual(sorted(facts["action_times"]["box"]), ["approach", "open"])
         self.assertEqual(facts["action_times"]["box"]["open"], by_order.world.s["time_s"])
         self.assertEqual(facts["last_action"]["action"], "open")
+        done = [[(r["command"]["action"], r["command"].get("target")) for r in command_records(env)
+                 if r["ok"] and r["command"]["action"] not in ("watch", "wait")] for env in (by_step, by_order)]
+        self.assertEqual(done[0], [("approach", "box"), ("open", "box")])
+        self.assertEqual(done[1], done[0])
+        self.assertEqual(by_order._history[-1]["command"]["action"], "wait")        # one record a step
 
     def test_a_refused_order_command_is_on_the_trail_as_refused(self):
         env = env_of()

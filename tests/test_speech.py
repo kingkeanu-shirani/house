@@ -2258,10 +2258,12 @@ class RedTeamSentenceTests(unittest.TestCase):
                                    ({"action": "give_pet_medication", "target": "dog_1", "medication": "box_1",
                                      "carrier": "towel_1"}, "I gave Biscuit the towel.", False),
                                    ({"action": "crate", "target": "dog_1"}, "I gave Biscuit a treat.", True)):
-            env = self.env()
-            env._history.append({"command": command, "ok": True})
-            env.step("speak", text=text, to="ann")
-            self.assertEqual(bool(speech.guards(env._task, env.world.s)), lie, (text, command))
+            done = {"command": command, "ok": True}
+            for record in (done, {"command": {"action": "wait"}, "ok": True, "orders": [done]}):    # (an order's)
+                env = self.env()
+                env._history.append(record)
+                env.step("speak", text=text, to="ann")
+                self.assertEqual(bool(speech.guards(env._task, env.world.s)), lie, (text, record))
 
     def test_well_is_an_adverb_where_no_article_stands_before_it(self):
         """A pool's "skimmer well" made "well" a thing: the clause was judged of it, or of nothing."""

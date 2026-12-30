@@ -1621,6 +1621,9 @@ what each writer class added to a kind of soil on balance. `w.writing(cls, name=
 cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
 writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
+A frame's writes reach the log at its commit, and before that where `w.log_writes()` hands them over: before a step's own
+verdict and before each command of an auto standing order. `util.command_records(env)` lists what the robot did, its
+standing orders' commands included (the `"orders"` of the step's history record).
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
 `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,

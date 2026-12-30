@@ -27,6 +27,15 @@ def time_s(w):
     return float(w.s.get("time_s", 0.0))
 
 
+def command_records(env):
+    """The records ({"command", "ok", ...}) of what the robot did in the episode so far, in order: the steps of its history
+    and, each before the step it ran in, the commands its auto standing orders carried out. None without a history."""
+    history = getattr(env, "_history", None)
+    if history is None:
+        return None
+    return [r for step in history for r in step.get("orders", []) + [step]] + getattr(env, "_order_records", [])
+
+
 def robot_acting(w):
     """True while a robot action runs (the kernel's action phase until its settle ends, World.phys_scratch "phase"):
     whatever happens now is the robot's doing. Systems and scripted events run in substeps, never in it.

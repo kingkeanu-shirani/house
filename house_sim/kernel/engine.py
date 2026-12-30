@@ -587,6 +587,7 @@ class HouseEnv:
         self._ff = None
         self.last_fast_forward = None
         self._known_map, self._history, self._undo, self._snapshots = {}, [], [], {}
+        self._order_records = []            # commands auto standing orders carried out since the last history record
         self._monitor = monitor_mod.Monitor(self._task)         # temporal evaluation (kernel/monitor.py)
         self._milestones = self._monitor.milestones
         self._phases = phases_mod.PhaseController(self._task).bind(self)
@@ -1165,7 +1166,7 @@ class HouseEnv:
         if self.trace:
             record["state_hash"] = digest(state)
             record["changes"] = changes
-        self._history.append(record)
+        self._record(record)
         if judged:
             reward = round(outcome["score"] - self._last_score, 4)
             self._last_score = outcome["score"]
@@ -1199,6 +1200,12 @@ class HouseEnv:
             result.update(evaluation=outcome, reward=reward, terminated=outcome["success"],
                           truncated=outcome["budget_exceeded"])
         return result
+
+    def _record(self, record):
+        """Append a step's, a phase end's or finish's record to the history, with what standing orders did in it."""
+        if self._order_records:
+            record["orders"], self._order_records = self._order_records, []
+        self._history.append(record)
 
     def _score_before(self):
         """The score the next step's reward starts from; steps that were not judged left none, so it is worked out."""
@@ -1268,7 +1275,7 @@ class HouseEnv:
         if self.trace:
             record["state_hash"] = digest(state)
             record["changes"] = changes
-        self._history.append(record)
+        self._record(record)
         self._last_score = outcome["score"]
         result = {"ok": True, "message": message, "category": "",
                   "phase": {"ended": ended["id"], "active": started["id"] if started else None, "waiting": waiting},
@@ -1512,8 +1519,11 @@ class HouseEnv:
         return category
 
     def _note_order(self, action, args, act, seconds, ok):
-        """An auto standing order's command on the robot's record: note_inner and, realistic, its act (open_act)."""
+        """An auto standing order's command on the robot's record: note_inner, the history (util.command_records) and,
+        realistic, its act (open_act)."""
         self.note_inner(action, args, seconds, ok)
+        if ok:
+            self._order_records.append({"command": dict(copy.deepcopy(args), action=action), "ok": True})
         if act is not None:
             self.realism.close_act(act, action, ok)
 
@@ -1755,7 +1765,7 @@ class HouseEnv:
                   "ok": True, "category": "", "message": "finished", "time_s": state.get("time_s", 0.0)}
         if self.trace:
             record["state_hash"] = digest(state)
-        self._history.append(record)
+        self._record(record)
         self._last_score = result["score"]
         return result
 
