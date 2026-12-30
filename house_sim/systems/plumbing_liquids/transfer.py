@@ -1141,7 +1141,7 @@ def fill_from_container(ctx, target, source):
     require(ctx.holding(source), "Hold the container you are pouring from", "precondition")
     require(not closed_for_pouring(srec), "Open it first", "precondition")
     return do_pour(ctx, source, target, ctx.args.get("amount_l"), "slow" if L.cap_l(trec) < 1.0 else "normal", ctx.args.get("to_frac"),
-                   ctx.args.get("until"), verb="fill")
+                   ctx.args.get("until") or "fill_line", verb="fill")
 
 
 @action("fill", params={"target": "entity", "source": "?entity", "amount_l": {"type": "number", "optional": True, "min": 0.001, "max": 300.0},

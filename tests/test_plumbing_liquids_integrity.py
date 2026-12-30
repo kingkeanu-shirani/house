@@ -859,6 +859,20 @@ class DocumentedVerbs(unittest.TestCase):
         self.assertAlmostEqual(level(until="brim"), 0.35, delta=0.02)
         self.assertAlmostEqual(level(), 0.75 * 0.35, delta=0.02)
 
+    def test_a_fill_from_a_held_jug_stops_at_the_line_and_a_pour_does_not(self):
+        def level(verb="fill", held=1.8, **line):
+            m = standing()
+            glass(m, "g", "counter", capacity_l=0.35, **line)
+            vessel(m, "jug", "kitchen", liters=held)
+            e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
+            ok(self, e.step("fill", "g", source="jug") if verb == "fill" else e.step("pour", "jug", destination="g"))
+            return ent(e, "g")["liquid_l"], stat(e, "spills")
+        for want, args in ((0.9 * 0.35, {}), (0.2, {"fill_line_l": 0.2}), (0.1, {"held": 0.1})):
+            liters, spilled = level(**args)
+            self.assertAlmostEqual(liters, want, delta=0.02)
+            self.assertEqual(spilled, 0)
+        self.assertEqual(level("pour")[1], 1)       # a pour without an amount is all of it
+
     def test_a_fixtures_stops_open_part_way(self):
         m = Mini()
         m.kitchen_sink()
