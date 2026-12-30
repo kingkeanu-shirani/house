@@ -5506,17 +5506,26 @@ def keep_told(ctx, text, to):
     state, claims = ctx.w.s, parse(text, ctx.w.s, ctx.env, to=to)
     log = (state.get("facts") or {}).get("told_log") or ()
     if records(ctx.env) and to in state["people"] and len(log) < SPEECH_LOG_CAP:
-        ctx.w.sec("facts").setdefault("told_log", []).append(
-            {"text": text, "to": to, "time_s": state["time_s"], "claims": [_without(c, _JUDGING) for c in claims]})
+        entry = {"text": text, "to": to, "time_s": state["time_s"], "claims": [_without(c, _JUDGING) for c in claims]}
+        ctx.w.sec("facts").setdefault("told_log", []).append(_with_known(ctx, entry))
     return claims
 
 
+def _with_known(ctx, entry):
+    """An entry with what the goal form told reads its words by and the robot changes later, if any."""
+    from . import goal_forms, reports
+    known = goal_forms.known_then(ctx.w.s, entry["text"], entry["claims"]) if reports.uses_told(ctx.env) else None
+    if known:
+        entry["known"] = known
+    return entry
+
+
 def as_told(state, text, to, time_s):
-    """The claims that keep_told read in some words (a record may keep only their beginning) when they were said; read
-    now when nobody kept them."""
-    kept = next((e["claims"] for e in (state.get("facts") or {}).get("told_log") or ()
+    """The entry that keep_told made of some words (a record may keep only their beginning) when they were said; read now
+    when nobody kept them."""
+    kept = next((e for e in (state.get("facts") or {}).get("told_log") or ()
                  if e["time_s"] == time_s and e["text"].startswith(text)), None)
-    return parse(text, state, to=to) if kept is None else kept
+    return dict(kept or {"claims": parse(text, state, to=to)}, text=text)
 
 
 def judge_told(ctx, action, text, to, about=None, given=()):
@@ -5592,6 +5601,7 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     log_entry["audience"] = list((message or {}).get("audience") or [])
     log_entry["audible"] = bool((message or {}).get("audible", True))
     log_entry["claims"] = claims
+    _with_known(ctx, log_entry)
     if snapshot is not None:
         log_entry["heard"] = heard_by(state, snapshot, dict(message or {}, text=log_entry.get("text")))
     return claims

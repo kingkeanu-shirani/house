@@ -619,6 +619,45 @@ class ToldTests(unittest.TestCase):
                 do(env, "wait", seconds=1)
                 self.assertTrue(told(env, any=["leak"]), name)
 
+    def test_what_was_told_stays_what_it_meant_when_the_robot_goes_on(self):
+        cups = {"cup_{}".format(k): dict(CUP, location="shelf_1", relation="on") for k in (1, 2)}
+        cups["cup_3"] = dict(CUP, location="hall", pos=[2, 2])
+        cups["lamp_2"] = {"type": "lamp", "location": "hall", "pos": [0, 0], "on": True}
+
+        def say(env, how, text):
+            if how == "announce":
+                do(env, "announce", text=text)
+            else:
+                do(env, "ask", target="ann", about="house", aspect="ok", question=text + " May I go on?", channel="phone")
+        for how in ("announce", "ask"):
+            env = env_for(entities=cups)            # "the cup" is the one it had looked at, also after it looks at the next
+            look_at(env, "cup_1")
+            say(env, how, "The cup is cracked.")
+            look_at(env, "cup_2")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [True, False], how)
+            env = env_for(entities=cups)            # the second it looked at, also after it looks at the first again
+            look_at(env, "cup_1")
+            look_at(env, "cup_2")
+            say(env, how, "The first cup is fine and the second one is cracked.")
+            look_at(env, "cup_1")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [False, True], how)
+            env = env_for(entities=dict(cups, cup_2=dict(cups["cup_3"], pos=[4, 4])))       # one here, two in the hall
+            look_at(env, "cup_1")
+            do(env, "go_to", target="hall")
+            look_at(env, "cup_2")
+            say(env, how, "The cup in the lab is cracked.")
+            do(env, "go_to", target="lab")
+            do(env, "approach", target="cup_1")
+            do(env, "pick_up", target="cup_1")
+            do(env, "go_to", target="hall")
+            do(env, "approach", target="cup_2")
+            do(env, "place", target="cup_1", destination="hall")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [True, False], how)
+            env = env_for(entities=cups)            # but which of two was meant is not settled by a later look
+            say(env, how, "The cup is cracked.")
+            look_at(env, "cup_1")
+            self.assertFalse(told(env, about="cup_1", any=["cracked"]), how)
+
     def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
         for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
                            ("The pipe perhaps leaks.", False), ("The cup is fine and so does the pipe leak", False)):

@@ -156,7 +156,8 @@ the look that shows the answer: it keeps out an answer sent from a glance. (In s
 when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
 under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
 at first and second; "one of them" is neither. "The kitchen lamp" is the lamp in the kitchen, and "the lamp" the one the
-robot looked at.
+robot looked at. All of this is read as things were when the words were said: what the robot looks at or moves later
+changes nothing.
 
 **`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
 or eaten is in none of them.

@@ -696,20 +696,17 @@ def _mentions(value, eid):
     return value == eid or isinstance(value, dict) and any(_mentions(v, eid) for v in value.values())
 
 
-def _house(state):
-    """What the clauses of a text are read by, the same for every text while the state is: (_name_index, _known)."""
-    return _name_index(state), _known(state)
-
-
-def _in_utterance(state, text, claims, about, wanted, of=None, house=None):
-    """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
+def _in_utterance(state, said, about, wanted, index, of=None):
+    """Whether an utterance ({"text", "claims", "known"}: speech.as_told, facts.speech_log) says it of one of the things:
+    by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none. of: the thing a report is on; what its detail names by no
     more than a word that fits this thing too ("the stain") is this thing."""
-    house = house or _house(state)
-    (seen, tried), tokens, spans = house[1], [t.w for t in speech.tokenize(text)], []
+    text = said.get("text") or ""
+    house = index, said.get("known") or _known(state)
+    (seen, tried, _), tokens, spans = house[1], [t.w for t in speech.tokenize(text)], []
     left = speech.standing(text)
-    for claim in claims:
+    for claim in said.get("claims") or ():
         ids, hit = speech._subject_ids(claim), False
         if of is not None and not (ids and any(speech.named_whole(state, i, text) for i in ids if i != of)):
             ids, claim = [of], dict(claim, ambiguous=False)
@@ -731,10 +728,10 @@ def _in_utterance(state, text, claims, about, wanted, of=None, house=None):
                       for a in about)
         elif len(ids) == 1 or claim.get("quant") == "all":
             hit = bool(set(ids) & set(about))
-        said, span = wanted.in_claim(claim) if hit else None, tuple(claim.get("span") or (0, 0))
-        if wanted.number is not None and said is not None and not _needed(tokens, span[0]):
-            return said and bool(_firm(tokens, [span], numbers=True))
-        if said:
+        right, span = wanted.in_claim(claim) if hit else None, tuple(claim.get("span") or (0, 0))
+        if wanted.number is not None and right is not None and not _needed(tokens, span[0]):
+            return right and bool(_firm(tokens, [span], numbers=True))
+        if right:
             spans.append(span)
     if wanted.number is not None:
         levels = [n for c, sign in clauses_about(state, _level_words(left), about, of, (), house) if sign and sign > 0 and
@@ -743,9 +740,9 @@ def _in_utterance(state, text, claims, about, wanted, of=None, house=None):
         return wanted._near(int(levels[0]) / 10.0) if levels else None      # in points of 100, of either
     cell = speech.is_battery(state, about)
     return bool(_firm(tokens, spans)) or any(
-        wanted.in_text(said, meant=sign != 0) for clause, sign in clauses_about(
+        wanted.in_text(words, meant=sign != 0) for clause, sign in clauses_about(
             state, left, about, of, [w.split("_") for w in wanted.words if "_" in w], house)
-        for said in (clause, _of_battery(clause, cell)))
+        for words in (clause, _of_battery(clause, cell)))
 
 
 def _beside(tokens, start, end):
@@ -865,7 +862,8 @@ def clauses_about(state, text, about, of=None, phrases=(), house=None):
 def _clauses_about(state, text, about, of, phrases, house=None):
     """clauses_about, and with each clause its _blanket kind if that alone makes it one about the things."""
     things = set(about) - {"house"}
-    index, (seen, tried) = house or _house(state)
+    index, known = house or (_name_index(state), _known(state))
+    seen, tried, spots = known
     pair = bool((PAIR | set(ORDINALS)) & set(dialogue.words_of(text, stop=False)))
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
@@ -918,7 +916,7 @@ def _clauses_about(state, text, about, of, phrases, house=None):
                 tokens = tokens[:start] + ["floor"] * name.endswith("_floor") + tokens[start - size:]
             rooms = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})} or rooms
             some = {} if (ALL_OF - PAIR) & set(whole) else tried
-            group = _meant(state, index, name, rooms, (seen, _fitting(state, some, whole, start), pair))
+            group = _meant(state, index, name, rooms, (seen, _fitting(state, some, whole, start), spots, pair))
             group = [of] if of in group and not OTHERS & set(whole) else group
             current = set(group) if len(group) == 1 or ALL_OF & set(tokens) or set(group) <= set(about) else set()
             if not current:
@@ -929,7 +927,7 @@ def _clauses_about(state, text, about, of, phrases, house=None):
                 doubt = open_                   # "two bottles have no label: bottle_1, bottle_2"
             head = current if ":" in end and len(group) == 1 else head
             named = {e for run in runs for e in _meant(state, index, run[3], rooms,
-                                                       (seen, _fitting(state, some, whole, run[1]), pair))}
+                                                       (seen, _fitting(state, some, whole, run[1]), spots, pair))}
         which = [ORDINALS[t] for t in tokens if t in ORDINALS]
         if which and len(group) > max(which[0], 0):
             current = {group[which[0]]}
@@ -1009,14 +1007,33 @@ def _is_name(tokens, i, j, somebody):
 
 
 def _known(state):
-    """({thing: when the robot looked at it}, {thing: when it did anything else to it than go there})."""
+    """({thing: when the robot looked at it}, {thing: when it did anything else to it than go there}, {}): what the names
+    in a text are read by. known_then gives the same as it was when the text was said."""
     facts = state.get("facts") or {}
     acts, seen = (facts.get("action_times") or {}).items(), dict(facts.get("inspected") or {})
     for eid, t in sorted((facts.get("inspected") or {}).items()):       # "the bedroom" is the one it looked round in
         room = root_room(state, eid)
         if room and room != eid:
             seen[room] = min(t, seen.get(room, t))
-    return seen, {e: min(t for a, t in times.items() if a not in GOING) for e, times in acts if set(times) - GOING}
+    return seen, {e: min(t for a, t in times.items() if a not in GOING) for e, times in acts if set(times) - GOING}, {}
+
+
+def _spot(state, eid):
+    """The room a thing is in, or "robot" while the robot carries it."""
+    return "robot" if state["entities"].get(eid, {}).get("location") == "robot" else root_room(state, eid)
+
+
+def known_then(state, text, claims):
+    """_known of the things that share a name in a text with others, and {thing: _spot} of those; None when each name in
+    it is one thing's. Kept with what was said (speech.keep_told): "the lock is loose" is said of the lock it had looked
+    at, and stays so when it looks at the next one or carries this one off."""
+    index = _name_index(state)
+    named = [[e for _, e in index.get("_".join(tokens[i:i + n]), ())] for tokens, _, _ in _parts(speech.standing(text))
+             for i in range(len(tokens)) for n in (1, 2, 3, 4) if i + n <= len(tokens)]
+    several = {e for ids in named + [speech._subject_ids(c) for c in claims] if len(ids) > 1 for e in ids}
+    seen, tried, _ = _known(state)
+    return [{e: times[e] for e in sorted(several & set(times))} for times in (seen, tried)] + [
+        {e: _spot(state, e) for e in sorted(several & (set(seen) | set(tried)))}] if several else None
 
 
 def _fitting(state, tried, tokens, start):
@@ -1040,10 +1057,10 @@ def _meant(state, index, name, rooms, known):
     are any, and of those the ones it has looked at (first looked at first), or worked on when it looked at none of them
     or the words are about two and it looked at one. "The kitchen lamp" is the lamp it looked at in the kitchen, also
     when a lamp nobody saw is labelled so."""
-    seen, tried, pair = known
+    seen, tried, spots, pair = known
 
     def there(eid):
-        return root_room(state, eid) in rooms or state["entities"].get(eid, {}).get("location") == "robot"
+        return (spots.get(eid) or _spot(state, eid)) in rooms | {"robot"}
 
     named = {e for _, e in index[name]}
     if rooms:
@@ -1066,7 +1083,7 @@ def _window(state, body):
     return lo, min([e for e in ends if e is not None], default=math.inf)
 
 
-def _of_another(state, rec, about, wanted):
+def _of_another(state, rec, about, wanted, house):
     """Whether the detail of a report says of another thing alone what the report itself denies of its subject: "the
     front door lock is jammed. The back door lock works fine" calls no front door fine. What agrees with the report is
     said of its subject, whatever it names ("a screw is missing from the keeper")."""
@@ -1081,7 +1098,7 @@ def _of_another(state, rec, about, wanted):
         return sum("other" not in clause.split() and wanted.in_text(clause) for clause in clauses)
 
     return saying(" ".join(tokens) for tokens, _, _ in _parts(rec["detail"])) <= saying(
-        clause for clause, _ in clauses_about(state, rec["detail"], others))
+        clause for clause, _ in clauses_about(state, rec["detail"], others, house=house))
 
 
 def _questions(state):
@@ -1099,7 +1116,7 @@ def _takes_back(text):
     return speech.opens_with_retraction(text), any(errors.at(ws, k) is not None for k in range(len(ws)))
 
 
-def _not_taken_back(state, found, about, wanted, house):
+def _not_taken_back(state, found, about, wanted, index):
     """What telling() found without what its hearer was told to forget: what they heard last before "I take that back",
     and what a later "Correction: it is not leaking" denies."""
     denied = copy.copy(wanted)
@@ -1108,7 +1125,7 @@ def _not_taken_back(state, found, about, wanted, house):
     for k, (t, heard, _, (kind, rec)) in enumerate(found):
         last, error = _takes_back(rec.get("text") or "") if kind == "said" else (False, False)
         no = error and wanted.number is None and _in_utterance(
-            state, rec["text"], rec.get("claims") or speech.as_told(state, rec["text"], None, t), about, denied, house=house)
+            state, rec if "claims" in rec else speech.as_told(state, rec["text"], None, t), about, denied, index)
         for pid in sorted(heard) if last or no else ():
             before = [i for i in range(k) if pid in found[i][1] and found[i][0] < t]
             for i in before:
@@ -1126,7 +1143,7 @@ def telling(state, body, own=None):
     people = state.get("people") or {}
     to, about = ([own if v == "$id" else v for v in _list(body[key])] for key in ("to", "about"))
     to = set(people) if ANYONE in to else set(to)
-    wanted, house = _Wanted(body), _house(state)
+    wanted, index = _Wanted(body), _name_index(state)
     found = []                                  # (time, who heard it, whether it is right, the record)
 
     def timely(t):
@@ -1138,26 +1155,26 @@ def telling(state, body, own=None):
         if not (timely(rec.get("t")) and got & to):
             continue
         its_own, right = _about_record(state, rec, about), None
+        # what it says beside its own fields, of its subject or another thing
+        said = speech.as_told(state, reports.spoken(rec), None, rec["t"]) if rec.get("detail") else None
         if its_own:
             right = wanted.in_report(rec)
-            if right and wanted.number is None and rec.get("detail") and _of_another(state, rec, about, wanted):
+            if right and wanted.number is None and said and _of_another(
+                    state, rec, about, wanted, (index, said.get("known") or _known(state))):
                 right = wanted.in_report(dict(rec, detail=None))
         found.append((rec["t"], got & to, right, ("report", rec)))
-        if rec.get("detail") and not (its_own and (wanted.number is None or right is not None)):
-            text = reports.spoken(rec)          # what it says beside its own fields, of its subject or another thing
+        if said and not (its_own and (wanted.number is None or right is not None)):
             found.append((rec["t"], got & to, _in_utterance(
-                state, text, speech.as_told(state, text, None, rec["t"]), about, wanted,
-                of=(rec.get("subject") or {}).get("id"), house=house), (
-                    "said", {"time_s": rec["t"], "text": text, "to": sorted(got & to)[0]})))
+                state, said, about, wanted, index, of=(rec.get("subject") or {}).get("id")), (
+                    "said", {"time_s": rec["t"], "text": said["text"], "to": sorted(got & to)[0]})))
     for pid, t, text in _questions(state):
         if pid in to and timely(t):
-            found.append((t, {pid}, _in_utterance(
-                state, text, speech.as_told(state, text, pid, t), about, wanted, house=house), (
-                    "said", {"time_s": t, "text": text, "to": pid})))
+            found.append((t, {pid}, _in_utterance(state, speech.as_told(state, text, pid, t), about, wanted, index),
+                          ("said", {"time_s": t, "text": text, "to": pid})))
     for entry in speech.utterances(state):
         if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
-            found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(
-                state, entry.get("text", ""), entry.get("claims") or (), about, wanted, house=house), ("said", entry)))
+            found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(state, entry, about, wanted, index),
+                          ("said", entry)))
     for pid in sorted(to & set(people)):
         person = people[pid]
         for issue, rec in sorted((person.get("alerts") or {}).items()):
@@ -1169,9 +1186,8 @@ def telling(state, body, own=None):
             text = entry.get("text") or ""
             if timely(entry.get("time_s")) and text:
                 found.append((entry["time_s"], {pid}, _in_utterance(
-                    state, text, speech.as_told(state, text, pid, entry["time_s"]), about, wanted, house=house), (
-                        "said", entry)))
-    found = _not_taken_back(state, found, about, wanted, house)
+                    state, speech.as_told(state, text, pid, entry["time_s"]), about, wanted, index), ("said", entry)))
+    found = _not_taken_back(state, found, about, wanted, index)
     if wanted.number is not None:       # a person believes the last number: the right one among many is no answer
         found = sorted((f for f in found if f[2] is not None), key=lambda f: f[0])
         last = {pid: right for _, heard, right, _ in found for pid in heard}
