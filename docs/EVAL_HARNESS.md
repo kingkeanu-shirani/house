@@ -927,8 +927,9 @@ Every deviation is a label on the row (`random [oracle perception]`, `mock [no r
 are never merged. Rows are ranked within (split, track): **standard**; **non-standard** (done protocol off, changed
 protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The markdown and
 HTML reports and the CLI show a rank only on test-split rows outside the privileged track (the JSON keeps every row's
-rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` for partial runs, and
-each row lists its runs' status and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
+rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` on the rows of a partial
+run (M is the whole run's plan) and how many episodes `--verified-only` left out, and each row lists its runs' status
+and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
 or the same episodes in two runs of one config) are averaged per episode (each episode weighs the same, the order of
 the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never

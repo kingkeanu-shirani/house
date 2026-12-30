@@ -2775,8 +2775,11 @@ def _fmt_episodes(row):
         text += " ({} trials)".format(row["trials"])
     if row.get("vacuous_episodes"):
         text += " ({} vacuous)".format(row["vacuous_episodes"])
-    planned = row.get("episodes_planned")
-    if planned is not None and planned != row.get("trials", row["episodes"]):
+    if row.get("excluded_unverified"):
+        text += " ({} unverified left out)".format(row["excluded_unverified"])
+    planned = row.get("episodes_planned")       # of the whole runs: a row of a complete run may hold a part of it
+    if planned is not None and planned != row.get("trials", row["episodes"]) and \
+            not all(run["complete"] for run in row.get("runs_status") or []):
         text += " of {} planned".format(planned)
     return text
 

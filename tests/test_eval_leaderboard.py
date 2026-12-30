@@ -748,6 +748,32 @@ class ConfigLabellingTests(_TempDirCase):
         csv_rows = list(csv.DictReader(io.StringIO(texts["leaderboard.csv"])))
         self.assertIn("non-standard", {r["track"] for r in csv_rows})
 
+    def _episode_cells(self, name, records, statuses=None, **run_options):
+        """{(camera of the row): its Episodes cell}, checked to be the cell of the written reports too."""
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, name, records, **run_options)]), resamples=0,
+                               spec_statuses=statuses or {}, verified_only=statuses is not None)
+        lb.write_reports(summary, self.tmp / name / "out")
+        texts = outputs_text(self.tmp / name / "out")
+        cells = {row["config"]["camera"]: lb._fmt_episodes(row) for row in summary["rows"]}
+        for cell in cells.values():
+            self.assertIn("| {} |".format(cell), texts["leaderboard.md"])
+            self.assertIn(">{}<".format(cell), texts["leaderboard.html"])
+        return cells
+
+    def test_only_a_partial_run_is_shown_as_part_of_its_plan(self):
+        both = ([fake_record("T-room{}".format(i), 0, camera="room") for i in range(9)]
+                + [fake_record("T-geo{}".format(i), 0, camera="geometric") for i in range(3)])
+        self.assertEqual(self._episode_cells("run_both", both), {"room": "9", "geometric": "3"})
+        cut = self._episode_cells("run_cut", both, status="incomplete", skipped=2)
+        self.assertEqual(cut, {"room": "9 of 14 planned", "geometric": "3 of 14 planned"})
+
+    def test_episodes_left_out_by_verified_only_are_named_and_the_run_stays_complete(self):
+        records = [fake_record("T-v{}".format(i), 0, camera="room") for i in range(3)]
+        statuses = {"T-v0": {"status": "verified"}, "T-v1": {"status": "verified"}, "T-v2": {"status": "unverified"}}
+        self.assertEqual(self._episode_cells("run_all", records, statuses), {"room": "2 (1 unverified left out)"})
+        self.assertEqual(self._episode_cells("run_part", records, statuses, status="incomplete", skipped=1),
+                         {"room": "2 (1 unverified left out) of 4 planned"})
+
 
 class RecordContractTests(_TempDirCase):
     """Regression: every contract key is required (nothing defaults to 0), empty seed tags are refused, breakdown
