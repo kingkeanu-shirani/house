@@ -3579,6 +3579,33 @@ class ReviewStabiliseTests(unittest.TestCase):
         self.assertIn("spills", env.evaluate()["failures"])
         self.assertNotIn("basin_overflow:sink", env.world.s["facts"]["tools_vehicles"].get("exogenous") or {})
 
+    def test_five_litres_over_the_rim_are_one_flood_however_the_wait_is_cut(self):
+        for seconds, times, flood in ((120, 1, 1), (1, 120, 1), (30, 1, 0), (1, 30, 0)):         # 8 l/min into a 6 l basin
+            m = self.clogged_sink(running=False)
+            m.c["entities"]["sink"]["_clog"]["amount"] = 1.0
+            m.c["entities"]["sink"]["standing_l"] = 6.0
+            env = m.env(room="bath", pos=(1, 1))
+            ok(self, env.step("switch_on", "tap"))
+            for _ in range(times):
+                ok(self, env.step("wait", seconds=seconds))
+            self.assertEqual(stat(env, "flood"), flood, (seconds, times))
+            self.assertGreaterEqual(stat(env, "spills"), 1)
+
+    def test_a_basin_that_drained_empty_starts_a_new_overflow(self):
+        env = self.clogged_sink(running=False).env(room="bath", pos=(1, 1))
+        rec = env.world.s["entities"]["sink"]
+        rec.update(standing_l=6.0, _drain_lpm=1.0)
+        ok(self, env.step("switch_on", "tap"))
+        ok(self, env.step("wait", seconds=30))
+        run = ent(env, "sink")["_overflow_l"]
+        self.assertTrue(2.0 < run < 5.0, run)
+        ok(self, env.step("switch_off", "tap"))
+        ok(self, env.step("wait", seconds=60))
+        self.assertIn("_overflow_l", ent(env, "sink"))                      # still full of the same water
+        ok(self, env.step("wait", seconds=600))
+        self.assertNotIn("_overflow_l", ent(env, "sink"))
+        self.assertEqual(stat(env, "flood"), 0)
+
     def test_a_filter_housing_staged_unlocked_leaks_without_failing_an_idle_robot(self):
         m = FilterTests().build()
         F.attach_fasteners(m.c["entities"]["housing"], [{"id": "water_filter", "kind": "filter_twist", "drive": "hand", "size": "1",
