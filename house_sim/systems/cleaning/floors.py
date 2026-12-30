@@ -15,6 +15,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action, motion_record
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, run_hooks
+from ..core import named_in
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -1445,7 +1446,8 @@ def ingest(w, vac, item, brushroll_on):
     rec = w.ent(item)
     before = S.entity_loc(w.s, item)
     label = "{} {} {}".format(rec.get("label", ""), rec.get("type", ""), rec.get("category", "")).lower()
-    entangles = rec.get("entangles") or any(word in label for word in ("sock", "cable", "cord", "charger", "string", "ribbon", "shoelace", "hair tie"))
+    entangles = rec.get("entangles") or named_in(
+        label, "sock", "cable", "cord", "charger", "string", "ribbon", "shoelace", "hair tie")
     head, wand, container, filt = vacuum_state(w, vac)
     if entangles:
         m = w.mut(vac)

@@ -340,6 +340,23 @@ class WashIntegrityTests(unittest.TestCase):
         self.assertFalse(ent(env, hoodies[-1]).get("caught_in_door"))
         self.assertEqual((stat(env, "spills"), stat(env, "damage")), (0, 0))
 
+    def test_only_pens_stain_a_load_with_ink_and_only_paper_turns_to_pulp(self):
+        for thing, props, stained, harm in (
+                ("spent_button_battery", {}, False, {}), ("can_opener", {}, False, {}), ("soap_dispenser", {}, False, {}),
+                ("generic_item", {"label": "paper clip"}, False, {}), ("generic_item", {"label": "open jar"}, False, {}),
+                ("pen", {}, True, {}), ("generic_item", {"label": "marker pens"}, True, {}),
+                ("generic_item", {"label": "folded banknote"}, False, {"damage": 1})):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", color_class="white", care=WHITE_CARE)
+            p.inside(s["washer"], thing, **dict({"size_m": [0.05, 0.02, 0.01], "mass_kg": 0.02}, **props))
+            pod_in(config, s)
+            env = env_of(config)
+            run_washer(env, s["washer"], "normal")
+            wait_done(env, s["washer"])
+            name = props.get("label", thing)
+            self.assertEqual("stain_ink" in (ent(env, tee).get("soil") or {}), stained, name)
+            self.assertEqual(harms(env), harm, name)
+
 
 class DryingIntegrityTests(unittest.TestCase):
     def test_lint_brushed_into_the_slot_blocks_the_air_like_lint_on_the_screen(self):

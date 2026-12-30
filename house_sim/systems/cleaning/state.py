@@ -19,6 +19,7 @@ from ...kernel import geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.util import robot_acting, time_s as now
+from ..core import named_in
 from . import model as M
 
 SECTION = "cleaning"
@@ -143,7 +144,7 @@ def type_names(rec):
 
 def label_has(rec, *words):
     text = " ".join([str(rec.get("label", "")), str(rec.get("type", ""))]).lower()
-    return any(word in text for word in words)
+    return named_in(text, *words)
 
 
 BIN_CATEGORIES = ("waste_container", "waste_cart", "compost_bin", "hazwaste_bin", "trash_can", "wastebasket", "recycling_bin",
@@ -1295,7 +1296,7 @@ def tool_kind(rec):
     for word, kind in (("paper towel", "paper_towel"), ("towel", "towel"), ("rag", "cotton_rag"), ("pillowcase", "pillowcase"),
                        ("sponge", "sponge"), ("brush", "scrub_brush"), ("cloth", "microfiber_cloth"), ("mop", "flat_mop"),
                        ("broom", "broom"), ("duster", "microfiber_duster"), ("wipe", "disinfecting_wipe")):
-        if word in text:
+        if named_in(text, word):
             return kind
     return None
 

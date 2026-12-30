@@ -18,7 +18,7 @@ spin wetness, imbalance (UE), door-seal leaks, living beings in the drum (injury
 
 from ...kernel.plugins import after, before, hook, run_hooks
 from ...kernel.errors import ActionError, require
-from ..core import clear_contents_from
+from ..core import clear_contents_from, named_in
 from . import model as M
 from . import physical as P
 from . import signals as S
@@ -139,11 +139,13 @@ def _laundry_hazard(rec):
     hazard = rec.get("laundry_hazard")
     if hazard:
         return hazard
-    label = (str(rec.get("label") or "") + " " + str(rec.get("type") or "")).lower()
-    for words, kind in ((("pen", "marker"), "ink"), (("crayon",), "wax_dye"), (("tissue",), "lint"),
-                        (("lip balm", "chapstick", "lipstick"), "grease"), (("cash", "bill", "receipt", "note", "paper", "ticket"), "paper"),
+    label = " {} {}".format(rec.get("label") or "", rec.get("type") or "").lower().replace("_", " ")
+    label = label.replace("paper clip", "clip")
+    for words, kind in (((" pen", "marker"), "ink"), (("crayon",), "wax_dye"), (("tissue",), "lint"),     # no "open" jar
+                        (("lip balm", "chapstick", "lipstick"), "grease"),
+                        (("cash", "bill", "receipt", "note", "notebook", "paper", "paperback", "ticket"), "paper"),
                         (("earbud", "phone", "airpod", "headphone"), "electronic")):
-        if any(word in label for word in words):
+        if named_in(label, *words):
             return kind
     if rec.get("category") in ("electronics", "phone"):
         return "electronic"

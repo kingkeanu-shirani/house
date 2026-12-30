@@ -1326,6 +1326,21 @@ class TheClothNotTheBottle(unittest.TestCase):
             self.assertFalse(lab.ent("apc").get("wetness"))
 
 
+    def test_asparagus_and_a_storage_bin_are_no_rags(self):
+        for thing in ("asparagus", "garage_door_remote", "food_container", "clothes_hanger", "storage_bin"):
+            lab = Lab(extra={"thing": (thing, "kitchen", {"pos": [1, 1]})},
+                      props={"counter": {"soil": {"crumbs": 0.5}}, "cloth": {"wetness": 0.4}})
+            lab.hold("cloth", "thing")
+            lab.go("counter")
+            lab.do("wipe", target="counter")
+            self.assertGreater(lab.ent("cloth").get("soil_load", 0.0), 0.0, thing)
+            self.assertFalse(lab.ent("thing").get("soil_load"), thing)
+        for label, kind in (("dishcloth", "microfiber_cloth"), ("old rags", "cotton_rag"), ("dishrag", "cotton_rag"),
+                            ("handbrush", "scrub_brush"), ("washcloths", "microfiber_cloth"), ("paper towels", "paper_towel"),
+                            ("clothes brush", "scrub_brush"), ("scrub brushes", "scrub_brush")):
+            self.assertEqual(S.tool_kind({"label": label, "type": "generic_item"}), kind, label)
+
+
 class MopsOnRugs(unittest.TestCase):
     RUG = ("generic_item", "kitchen", {"label": "rug", "category": "rug", "material": "wool", "pos": [5, 3],
                                        "size_m": [1.0, 1.0, 0.01], "soil": {"dust": 0.5}})
