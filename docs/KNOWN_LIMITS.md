@@ -286,6 +286,8 @@ A pass on one of these specs says a little less than its request:
   moves the pinned layouts and waits for a reviewed re-record.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
+* An open pack of napkins, a ream or a jar of dry goods is not tipped out in one go: `empty_into` refuses, and `take_unit` or
+  `refill` takes its contents out.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 

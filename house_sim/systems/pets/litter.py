@@ -322,6 +322,17 @@ def bag_waste(ctx):
     raise ActionError("That is not pet waste, a soiled liner/bedding or a bowl with leftovers", "precondition")
 
 
+@hook("tip_out")
+def _tipped_out(ctx, target, dest):
+    """cleaning's empty_into on a bowl, a seed cup or a litter box: the verb that keeps the record takes it out."""
+    rec = ctx.w.ent(target)
+    if rec.get("category") == "litter_box" and (C.num(rec.get("litter_kg")) > 0.01 or rec.get("clumps") or rec.get("feces")):
+        return ctx.env.perform({"action": "change_litter", "target": target, "step": "empty", "destination": dest}, ctx)
+    if sum(C.num(v) for v in (rec.get("food_g") or {}).values()) + C.num(rec.get("hull_g")) > 0.1:
+        return ctx.env.perform({"action": "bag_waste", "target": target, "destination": dest}, ctx)
+    return None
+
+
 # ----------------------------------------------------------------------
 # scoop
 

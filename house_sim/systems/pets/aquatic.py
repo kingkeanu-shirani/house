@@ -33,6 +33,7 @@ NH3_PER_FOOD_G = 70.0        # mg released per gram of decaying flake food
 K_NITRIFY = 0.3 / 3600.0     # per second per unit colony
 RINSE_TAP_L = 5.0         # litres a rinse of filter media under the tap draws
 TAP_CHLORINE_PPM = 1.0
+CLEANER_MG_ML = 50.0      # a cleaning product in the new water (about 5 % active) burns gills as chlorine does
 
 
 def _device_kind(rec):
@@ -456,11 +457,12 @@ def _fish_slot(state, rec):
 @action("change_aquarium_water", params={"target": "entity", "step": "str:siphon|refill|condition|rinse_media|prime|remove_debris",
                                          "fraction": {"type": "number", "default": 0.2, "min": 0.01, "max": 0.9}, "bucket": "?entity",
                                          "source": "?entity", "temp_c": "?number", "conditioner": "?entity", "dose_ml": "?number",
+                                         "amount_l": {"type": "number", "optional": True, "min": 0.01},
                                          "media": "?entity", "filter": "?entity", "cleaner": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 120.0), energy=0.03, noise=0.1, category="physical",
         doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a bucket within reach), "
-            "condition (dose a held conditioner: into the tank, or into bucket=), refill (from bucket= or straight from a faucet "
-            "source= at temp_c; untreated tap water carries chlorine), rinse_media (a held filter part in a bucket of old tank water "
+            "condition (dose a held conditioner: into the tank, or into bucket=), refill (from bucket=, all or amount_l of it, or straight from a "
+            "faucet source= at temp_c; untreated tap water carries chlorine), rinse_media (a held filter part in a bucket of old tank water "
             "- or under the tap/hot water/soap, which kill the bacteria), prime (fill a hang-on-back filter= before restarting), "
             "remove_debris (held net: uneaten food).")
 def change_aquarium_water(ctx):
@@ -553,16 +555,22 @@ def change_aquarium_water(ctx):
             brec = ctx.obj(bucket, touch=True)
             require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None),
                     "The bucket holds no clean water", "precondition")
-            add = C.num(brec.get("liquid_l"))
+            have = C.num(brec.get("liquid_l"))
+            add = min(have, C.num(ctx.args.get("amount_l"), have))
+            left = 1.0 - add / have
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
-            conditioned = min(add, C.num(brec.get("conditioned_l")))
+            conditioned = min(add, C.num(brec.get("conditioned_l")) * (1.0 - left))
             bm = w.mut(bucket)
-            bm["liquid_l"] = 0.0
-            bm["conditioned_l"] = 0.0
+            bm["liquid_l"] = round(have - add, 4)
+            bm["conditioned_l"] = round(C.num(brec.get("conditioned_l")) * left, 3)
             if "_mix" in brec:
-                bm["_mix"] = {}
+                bm["_mix"] = {k: round(C.num(v) * left, 4) for k, v in sorted(brec["_mix"].items())} if left else {}
             if "_last_l" in brec:
-                bm["_last_l"] = 0.0
+                bm["_last_l"] = bm["liquid_l"]
+            chem = brec.get("cl_chem") or {}
+            cleaner_ml = sum(C.num(v) for v in chem.values()) * (1.0 - left)
+            if chem:
+                bm["cl_chem"] = {k: round(C.num(v) * left, 2) for k, v in sorted(chem.items())} if left else {}
         else:
             require(source, "Refill from a bucket= or a faucet source=", "argument")
             srec = ctx.obj(source, touch=True)
@@ -571,7 +579,7 @@ def change_aquarium_water(ctx):
             if ctx.args.get("fraction") is not None and C.num(ctx.args.get("fraction")) < 0.9:
                 add = min(add, C.num(ctx.args.get("fraction")) * cap)
             new_t = C.num(ctx.args.get("temp_c"), 15.0)
-            conditioned = 0.0
+            conditioned = cleaner_ml = 0.0
             util = w.sec("utilities")
             util["water_l"] = round(C.num(util.get("water_l"), 1e5) - add, 2)
             H.count_water(w, add)           # the house water meter (VERIFY_HARDENING 6.8)
@@ -587,7 +595,8 @@ def change_aquarium_water(ctx):
         water["temp_c"] = round(mix_t, 2)
         for key in ("ammonia_ppm", "nitrite_ppm"):
             water[key] = round(C.num(water.get(key)) * vol / max(1.0, vol + add), 4)
-        water["chlorine_ppm"] = round((C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM) / max(1.0, vol + add), 4)
+        water["chlorine_ppm"] = round((C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM + cleaner_ml * CLEANER_MG_ML)
+                                      / max(1.0, vol + add), 4)
         m = w.mut(tank)
         m["water"] = water
         m["water_l"] = round(total, 3)
