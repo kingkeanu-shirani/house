@@ -3,8 +3,9 @@
     py training/train_sft_dpo.py DATASET_DIR --stage sft --model BASE_MODEL --out runs/sft --agent-opt doc_chars=0
     py training/train_sft_dpo.py DATASET_DIR --stage dpo --model runs/sft --out runs/dpo --agent-opt doc_chars=0
 
-Needs a GPU and training/requirements.txt (not installed by this project). It ran here only on
-the CPU, with a tiny random model. Prompts come from house_training (the harness's own LLM prompt), so evaluate with the same --agent-opt values.
+Needs a GPU and training/requirements.txt (not installed by this project). It ran here only on the
+CPU, with a tiny random model. Prompts come from house_training (the harness's own LLM prompt), so evaluate with the
+same --agent-opt values.
 """
 import argparse
 from pathlib import Path
