@@ -1339,6 +1339,37 @@ class PhotoTests(unittest.TestCase):
         refused(self, env, "take_photo", cam, subjects=[["x"]], category="argument")
 
 
+class InUseTests(unittest.TestCase):
+    ITEMS = [{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"}, LIVING] + [
+        thing(var, {"on": "{t}"}, label=var, portable=True) for var in ("book", "pen", "tablet")]
+
+    def after(self, seconds, *events):
+        env, b, r = build(self.ITEMS + list(events), residents=ADULTS2)
+        ok(self, env, "wait", seconds=seconds)
+        return env, b, r, sorted(v for v in ("book", "pen", "tablet") if ent(env, b[v]).get("in_use_by"))
+
+    def busy(self, at_s, using, seconds):
+        return at(at_s, "people.start_activity", person="resident_2", activity="reading", using=using, duration_s=seconds)
+
+    def test_the_next_activity_frees_what_only_the_last_one_used(self):
+        both = (self.busy(10, ["{book}", "{pen}"], 600), self.busy(100, ["{pen}", "{tablet}"], 60))
+        self.assertEqual(self.after(50, *both)[3], ["book", "pen"])
+        self.assertEqual(self.after(120, *both)[3], ["pen", "tablet"])
+        env, b, r, used = self.after(400, *both)
+        self.assertEqual((used, plog(env).get("in_use")), ([], {}))
+        r.run([{"skill": "people.approach", "target": b["book"]}])
+        ok(self, env, "pick_up", b["book"])
+        self.assertEqual(failures(env), [])
+        env, b, r, used = self.after(50, *both)             # still being read
+        r.run([{"skill": "people.approach", "target": b["book"]}])
+        env.step("pick_up", b["book"])
+        self.assertEqual(failures(env), ["people.interference:" + b["book"]])
+
+    def test_a_video_call_frees_all_but_its_device(self):
+        call = at(100, "people.video_call", person="resident_2", device="{tablet}", duration_s=600)
+        self.assertEqual(self.after(120, self.busy(10, ["{book}", "{tablet}"], 3000), call)[3], ["tablet"])
+
+
 class TrueReplyTests(unittest.TestCase):
     def test_the_caregiver_is_called_by_that_name(self):
         for contact, said in (({"person": "resident_1"}, {"called": "resident_1", "answered": True}),

@@ -262,6 +262,16 @@ def release_in_use(w, eid):
         C.plog(w)["in_use"].pop(eid, None)
 
 
+def stop_using(w, pid, keep=()):
+    """What pid was using is in use no more, except the things to keep."""
+    m = w.person_m(pid)
+    using = list(m.get("using") or [])
+    for eid in using:
+        if eid not in keep:
+            release_in_use(w, eid)
+    m["using"] = [eid for eid in using if eid in keep]
+
+
 def can_walk(p):
     """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
     return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
@@ -272,9 +282,7 @@ def go_out(w, pid):
     """pid leaves the house: they are nowhere in it, and nothing they were using is in use any more."""
     m = w.person_m(pid)
     if m.get("using"):
-        for eid in m["using"]:
-            release_in_use(w, eid)
-        m["using"] = []
+        stop_using(w, pid)
     m["away"] = True
     m["location"] = None
     m["pos"] = None
@@ -532,9 +540,7 @@ def behavior_system(w, dt, tick):
         until = p.get("activity_until")
         if until is not None and now >= float(until):
             m = w.person_m(pid)
-            for eid in list(m.get("using") or []):
-                release_in_use(w, eid)
-            m["using"] = []
+            stop_using(w, pid)
             m["activity"] = m.get("activity_after") or "idle"
             m["activity_until"] = None
             m["activity_ended_s"] = now
@@ -625,6 +631,7 @@ def ev_start_activity(w, args, env):
     m["activity"] = args.get("activity", "busy")
     m["activity_after"] = args.get("after", "idle")
     m["activity_until"] = (C.now_s(w.s) + float(args["duration_s"])) if args.get("duration_s") else None
+    stop_using(w, pid, keep=args.get("using") or ())
     m["using"] = list(args.get("using") or [])
     if args.get("room") in w.s["rooms"]:
         relocate(w, pid, args["room"], args.get("cell"))
@@ -640,9 +647,7 @@ def ev_end_activity(w, args, env):
     if pid not in w.s.get("people", {}):
         return False
     m = w.person_m(pid)
-    for eid in list(m.get("using") or []):
-        release_in_use(w, eid)
-    m["using"] = []
+    stop_using(w, pid)
     previous = m.get("activity")
     m["activity"] = args.get("after", "idle")
     m["activity_until"] = None
