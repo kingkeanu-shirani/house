@@ -293,6 +293,27 @@ class PlacementTests(unittest.TestCase):
         b = sight.entity_box(self.st, "p1")
         self.assertEqual((b.x0, b.y0, b.z1), (2.5, 2.5, 1.67))
 
+    def test_a_part_is_at_its_own_height_and_so_is_what_it_holds(self):
+        self.s.add("dresser", "dresser", pos=[4, 0], size_m=[1.0, 0.5, 0.9])
+        for k, z in enumerate((0.62, 0.38, 0.14)):
+            self.s.add("drawer%d" % k, "drawer", "dresser", relation="part", z_m=z, size_m=[1.0, 0.45, 0.18], open=True)
+            self.s.add("sock%d" % k, "generic_item", "drawer%d" % k, relation="in", size_m=[0.1, 0.1, 0.05])
+            part, sock = sight.entity_box(self.st, "drawer%d" % k), sight.entity_box(self.st, "sock%d" % k)
+            self.assertEqual((part.z0, part.z1), (z, round(z + 0.18, 3)))
+            self.assertTrue(part.z0 <= sock.z0 and sock.z1 <= part.z1)
+
+    def test_a_freezer_is_seen_into_from_above_at_the_bottom_of_a_fridge_and_from_the_front_at_its_top(self):
+        for k, (kind, z, h) in enumerate((("refrigerator", 0.05, 0.68), ("top_freezer_refrigerator", 1.3, 0.45))):
+            self.s.add("fridge%d" % k, kind, pos=[4 * k + 1, 0], size_m=[0.84, 0.74, 1.78])
+            self.s.add("freezer%d" % k, "freezer_drawer", "fridge%d" % k, relation="part", z_m=z,
+                       size_m=[0.84, 0.7, h], open=True)
+            self.s.add("peas%d" % k, "generic_item", "freezer%d" % k, relation="in", size_m=[0.2, 0.2, 0.35])
+        self.assertEqual([[self.s.vis(e, c, r) > 0.0 for r in (1, 5)] for e, c in (("peas0", 1), ("peas1", 5))],
+                         [[True, False], [True, True]])     # the drawer: only from close by, over its rim
+        for k in (0, 1):
+            self.st["entities"]["freezer%d" % k]["open"] = False
+            self.assertEqual(self.s.vis("peas%d" % k, 4 * k + 1, 1), 0.0)
+
     def test_fronts_follow_explicit_views_walls_corners_centre_and_parents(self):
         self.s.add("ward", "wardrobe", pos=[4, 0])
         self.s.add("south", "cabinet", pos=[4, 10])

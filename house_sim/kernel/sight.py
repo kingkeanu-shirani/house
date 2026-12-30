@@ -676,7 +676,8 @@ def _place_new(state, eid, cmap, _depth):
         return box, _Rel("hung", eid, skip, outer=outer)
     if relation in ("part", "attached"):
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
-        z0 = max(pbox.z0, (pbox.z0 + pbox.z1) / 2.0 - h / 2.0)
+        # a drawer, an oven, a freezer compartment has its own height (z_m); a part without one is in the middle
+        z0 = geometry.height_m(state, eid) if "z_m" in rec else max(pbox.z0, (pbox.z0 + pbox.z1) / 2.0 - h / 2.0)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, z0, h, yaw)
         return box, _Rel("part", eid, skip, outer=outer)
     if int(parent.get("rot", 0) or 0) % 180 == 90:
@@ -799,7 +800,11 @@ def _container_info(state, cid, cbox):
     base = geometry.height_m(state, cid)
     shelves = tuple(sorted(base + _num(z) for z in (rec.get("shelf_heights") or ())))
     opened = bool(rec.get("open")) or not rec.get("openable") or props["porosity"] >= 0.5
-    return _Container(cid, props["opening"], cbox.x0, cbox.y0, cbox.x1, cbox.y1, cbox.z0, cbox.z1, front, lat_w,
+    opening = props["opening"]
+    if rec.get("relation") == "part" and \
+            (state["entities"].get(rec["location"]) or {}).get("type") == "top_freezer_refrigerator":
+        opening = "front"       # its freezer compartment has a door; the same type at a fridge's bottom slides out
+    return _Container(cid, opening, cbox.x0, cbox.y0, cbox.x1, cbox.y1, cbox.z0, cbox.z1, front, lat_w,
                       dep_d, props["porosity"], opened, shelves)
 
 
