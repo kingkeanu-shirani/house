@@ -176,7 +176,8 @@ def connect_cable(ctx):
         _bend(w, dev, port, cid, "forced upside down")
         return "Forced the plug in upside down: pins bent, no connection"
     if other_at and other_at != dev:
-        require(_reach_ok(state, other_at, dev, lead_m(crec)), "The cable is too short to reach between {} and {}".format(other_at, dev))
+        require(_reach_ok(state, other_at, dev, lead_m(crec)),
+                "The cable is too short to reach between {} and {}".format(other_at, dev))
     seated = 1.0 if (ctx.args.get("seat") or "full") == "full" else 0.5
     extra = {}
     if connector == "rj45":
@@ -322,7 +323,9 @@ def slip_out(w, cid):
     """A cable (or a captive plug) whose one device was carried past its length: it stays with the device it hangs on
     and comes out of the other one."""
     crec = w.ent(cid)
-    end = next(e for e in "ab" if crec["ends"][e]["at"] != crec.get("location")) if is_cable(crec) else captive_end(crec)
+    end = captive_end(crec)
+    if is_cable(crec):
+        end = next(e for e in "ab" if crec["ends"][e]["at"] != crec.get("location"))
     _strain(w, cid)
     _set_end(w, cid, end, None, None, 0.0)
 

@@ -397,7 +397,8 @@ def local_seconds(state):
 
 def crossed(now, target_s, dt, offset_s=0.0):
     """The second-of-day target_s fell in the last dt, which ended at the datetime now, on a clock offset_s ahead. Both
-    ends are kept to the millisecond, as time_s is, so windows that follow each other neither overlap nor leave a gap."""
+    ends are kept to the millisecond, as time_s is, so windows that follow each other neither overlap nor leave a
+    gap."""
     if target_s is None or dt <= 0:
         return False
     if dt >= 86400.0:

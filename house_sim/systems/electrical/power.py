@@ -828,8 +828,8 @@ def _power_inputs(w):
 
 
 def _cord_steady(w, oid, ratio):
-    """True when the cord temperature step has nothing to write, however long the step: the cord is within CORD_BAND_C of
-    its room-driven target and no scorch or ignition threshold is within reach."""
+    """True when the cord temperature step has nothing to write, however long the step: the cord is within CORD_BAND_C
+    of its room-driven target and no scorch or ignition threshold is within reach."""
     rec = w.s["entities"].get(oid)
     if rec is None:
         return False

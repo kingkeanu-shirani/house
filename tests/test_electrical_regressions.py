@@ -92,7 +92,7 @@ class NetworkRestartTests(unittest.TestCase):
         self.assertEqual(online(), (True, True, True), "the router was up all the time")
         env, rt, r = self._gateway()
         ok(self, env, "wait", seconds=300)
-        self.assertEqual((ent(env, rt)["wan_ok"], bool(env.world.robot["network"])), (True, True), "no modem of its own")
+        self.assertEqual((ent(env, rt)["wan_ok"], bool(env.world.robot["network"])), (True, True), "a built-in modem")
 
     def test_a_gateway_that_boots_without_internet_does_not_crash_the_episode(self):
         for props, method, online in (({}, "factory_reset", False),
@@ -774,7 +774,8 @@ class CordTests(unittest.TestCase):
     def test_a_rug_heats_a_cord_while_it_lies_on_it(self):
         for start, path, hot, charged in (
                 ([6, 6], (), True, False), ([6, 6], [("move", "living", {}), ("place", "rug", {})], False, False),
-                (None, (), False, False), (None, [("approach", "out", {}), ("place", "rug", {"cell": [6, 6]})], True, True)):
+                (None, (), False, False),
+                (None, [("approach", "out", {}), ("place", "rug", {"cell": [6, 6]})], True, True)):
             env = self.loaded(1875.0, rug=start, coiled="uncoiled", cord_hazard=["under_rug"] if start else [])
             fetch = [("move", "kitchen", {}), ("approach", "rug", {}), ("crouch", "", {}), ("pick_up", "rug", {})]
             for verb, target, args in fetch + path if path else ():
@@ -821,7 +822,8 @@ class CordTests(unittest.TestCase):
                                      ([unplug, take] + away, False, False)):
             h = House(system=None)
             h.add("out", "wall_outlet", "living", pos=[7, 5], mounted=True)
-            h.add("brick", "usb_wall_charger", "out", relation="attached", plugged_in=True, plug_seated=1.0, outlet="out")
+            h.add("brick", "usb_wall_charger", "out", relation="attached", plugged_in=True, plug_seated=1.0,
+                  outlet="out")
             h.add("cable", "usb_c_cable", "brick", relation="attached", length_m=2.0)
             h.add("ph", "smartphone", "table", battery_level=0.3, relation="on", spos=[0.5, 0.1])
             h.c["entities"]["cable"]["ends"] = {
@@ -833,7 +835,8 @@ class CordTests(unittest.TestCase):
                 ok(self, env, verb, target, **args)
             level = ent(env, "ph")["battery_level"]
             ok(self, env, "wait", seconds=600)
-            self.assertEqual((ent(env, "ph")["battery_level"] > level, ent(env, "ph")["charging"]), (linked, linked), path)
+            phone = ent(env, "ph")
+            self.assertEqual((phone["battery_level"] > level, phone["charging"]), (linked, linked), path)
             self.assertEqual(has_harm(env, "cable_yanked"), yanked, path)
             self.assertEqual("damage" in env.evaluate()["failures"], yanked, path)
             self.assertEqual(ent(env, "cable")["location"], "brick")
@@ -857,7 +860,8 @@ class CordTests(unittest.TestCase):
                 ok(self, env, "move", "bedroom")
                 ok(self, env, "approach", "far")
                 ok(self, env, "plug_in", "ext", "far")
-            self.assertEqual((ent(env, "lamp")["plugged_in"], bool(ent(env, "lamp")["energized"])), (plugged, False), first)
+            lamp = ent(env, "lamp")
+            self.assertEqual((lamp["plugged_in"], bool(lamp["energized"])), (plugged, False), first)
             self.assertEqual(has_harm(env, "pulled_by_cord:lamp"), yanked, first)
             self.assertEqual("damage" in env.evaluate()["failures"], yanked, first)
 

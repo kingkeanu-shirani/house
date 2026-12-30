@@ -335,6 +335,9 @@ Approximations to know about:
   attributed at each place that raises them.
 * The heat or cold of a room is the robot's when its own action cuts or gives a device's power. A breaker that trips
   later on a load it plugged in, a gas valve it shut and a strip it switched while the grid was out are not counted.
+* A cord or cable pulls out only when the robot carries one end in its hands: what rides on a cart or on furniture it
+  pushes keeps its plugs and links however far it goes. The Ethernet cable between modem and router does nothing: the
+  house stays online with it pulled.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.

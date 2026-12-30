@@ -783,7 +783,8 @@ def _tether_check(ctx, result):
         if out not in ents:                 # on its room's circuit, with no receptacle on record
             gone = carried and (ctx.data.get("from_room") or here) != here
         else:                               # a strip or cord carried too goes along: its own cord is what pulls
-            gone = carried != w.within(out, "robot") and past(out if carried else dev, C.num(rec.get("cord_length_m"), 1.8))
+            gone = carried != w.within(out, "robot") and past(out if carried else dev,
+                                                              C.num(rec.get("cord_length_m"), 1.8))
         if gone:
             plug_out(w, dev)
             w.mut(dev)["strain_relief_damaged"] = True
