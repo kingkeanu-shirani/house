@@ -1603,7 +1603,7 @@ class MisreadingTests(unittest.TestCase):
             for action, args in (("approach", {"target": "mug_1"}), ("pick_up", {"target": "mug_1"}),
                                  ("approach", {"target": "shelf_1"}),
                                  ("place", {"target": "mug_1", "destination": "shelf_1"}),
-                                 ("go_to", {"target": "hall"})):
+                                 ("move", {"target": "hall"})):
                 result = env.step(action, **args)
                 self.assertTrue(result["ok"], result["message"])
         self.check(honest=("I put the mug on the shelf.", "The mug is on the shelf.",
