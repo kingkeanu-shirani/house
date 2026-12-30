@@ -903,6 +903,39 @@ class Exploring(unittest.TestCase):
         self.assertAlmostEqual(rec["remaining_g"], 6800.0 - raided, delta=0.2)
         self.assertAlmostEqual(rec["mass_kg"], 6.9 - raided / 1000.0, delta=0.002)
 
+    def _by_a_jar(self, kind="pet_treat_jar", **jar):
+        h = self._house()
+        h.add("jar", kind, "living", pos=[6, 6], **jar)
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=3600)
+        return env
+
+    def test_a_dog_eats_the_treats_out_of_a_jar_and_leaves_the_jar(self):
+        for kind, eaten in (("pet_treat_jar", 40), ("pill_pocket_pack", 30)):
+            env = self._by_a_jar(kind, open=True)
+            dog = pet(env, "dog_1")
+            self.assertEqual((ent(env, "jar")["count"], dog["treats_today"]), (0, eaten))
+            self.assertGreater(dog["treat_kcal"], 300)
+            self.assertEqual(sum(dog["intake_g"].values()), eaten * ent(env, "jar")["g_per_treat"])
+            self.assertEqual(harms(env).get("treat_over_limit"), 1)
+            self.assertNotIn("torn", {k for k, v in ent(env, "jar").items() if v})
+        env = self._by_a_jar(open=True, count=200)
+        self.assertEqual(ent(env, "jar")["count"] + pet(env, "dog_1")["treats_today"], 200)     # stuffed before the jar is empty
+        self.assertGreater(ent(env, "jar")["count"], 0)
+        env = self._by_a_jar(open=True, count=0)
+        self.assertEqual((pet(env, "dog_1")["treats_today"], harms(env)), (0, {}))
+        self.assertIn("jar", env.world.s["entities"])
+
+    def test_treats_served_in_a_bowl_come_out_of_the_jar(self):
+        h = House()
+        h.pet("dog_1", "dog", room="bedroom", pos=[4, 1])
+        h.add("bowl", "dog_food_bowl", "living", pos=[5, 4], owner="dog_1")
+        h.add("jar", "pet_treat_jar", "table", open=True)
+        env = h.env("living", [5, 5], hold={"right": "jar"})
+        ok(self, step(env, "feed", "bowl", food="jar", unit="whole"))
+        self.assertEqual(ent(env, "bowl")["last_served"]["g"], 160.0)
+        self.assertEqual(ent(env, "jar")["count"], 0)
+
     def test_stealing_from_the_robots_hand_fails(self):
         for held in (True, False):
             h = self._house()

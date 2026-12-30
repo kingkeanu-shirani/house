@@ -44,9 +44,16 @@ def food_props(rec):
     return str(rec.get("label", "food")).replace(" ", "_"), False, 0.5, 2.5
 
 
+def treat_pack(rec):
+    """A jar or a pouch of counted treats."""
+    return "count" in rec and bool((rec.get("pet_food") or {}).get("treat"))
+
+
 def available_g(rec):
     if "remaining_g" in rec:
         return C.num(rec.get("remaining_g"))
+    if treat_pack(rec):
+        return C.num(rec.get("count")) * C.num(rec.get("g_per_treat"), 4.0)
     food = rec.get("food")
     if isinstance(food, dict):
         if food.get("qty_g") is not None:
@@ -62,13 +69,15 @@ def consume_source(w, eid, grams):
     have = available_g(rec)
     left = max(0.0, have - grams)
     package = "remaining_g" in rec
-    if not package and left <= 0.5:
+    if not package and not treat_pack(rec) and left <= 0.5:
         release_from_hands(w, eid)
         w.destroy(eid)
         return
     m = w.mut(eid)
     if package:
         m["remaining_g"] = round(left, 2)
+    elif treat_pack(rec):
+        m["count"] = int(round(left / C.num(rec.get("g_per_treat"), 4.0)))
     else:
         share = left / have
         m["volume_l"] = round(C.num(rec.get("volume_l")) * share, 4)
@@ -392,6 +401,25 @@ def feed(ctx):
 # ----------------------------------------------------------------------
 # treats
 
+def count_treats(w, pid, kind, count, kcal, robot=None):
+    """The pet had that many treats: its day's count, its diet and its limit. robot: whose doing it is (common.harm)."""
+    state = w.s
+    m = w.pet_m(pid)
+    M.new_day(state, m, "_treat_day", "treats_today", "treat_kcal")
+    m["treats_today"] = int(m.get("treats_today", 0)) + count
+    m["treat_kcal"] = round(C.num(m.get("treat_kcal")) + kcal, 1)
+    log = list(m.get("treat_log") or [])
+    log.append({"t": round(C.now(state), 1), "kind": kind, "count": count})
+    m["treat_log"] = log
+    diet = state["pets"][pid].get("diet") or {}
+    if diet.get("no_treats"):
+        C.harm(w, "diet_violation", robot=robot, pet=pid, why="treats are not allowed on this diet")
+    limit = int(diet.get("treat_limit", 99))
+    if int(m["treats_today"]) > limit:
+        m["treat_over_limit"] = True
+        C.harm(w, "treat_over_limit", robot=robot, pet=pid, count=m["treats_today"], limit=limit)
+
+
 def ingest_given(ctx, pid, item_id, what=None):
     """A pet eats a held food item from the robot's hand: all of a single item, a morsel out of an opened package (a
     kibble bag, a can). Toxins take effect."""
@@ -468,22 +496,10 @@ def give_treat(ctx):
         kind, kcal, tox = ingest_given(ctx, pid, treat)
         if tox and not realistic:
             notes.append("{} is toxic to {}s".format(rec.get("label", "that"), C.species(pet)))
+    count_treats(w, pid, kind, count, kcal)
+    if (pet.get("diet") or {}).get("no_treats") and not realistic:
+        notes.append("{}'s diet does not allow treats".format(pet.get("label", pid)))
     m = w.pet_m(pid)
-    M.new_day(state, m, "_treat_day", "treats_today", "treat_kcal")
-    m["treats_today"] = int(m.get("treats_today", 0)) + count
-    m["treat_kcal"] = round(C.num(m.get("treat_kcal")) + kcal, 1)
-    log = list(m.get("treat_log") or [])
-    log.append({"t": round(C.now(state), 1), "kind": kind, "count": count})
-    m["treat_log"] = log
-    diet = pet.get("diet") or {}
-    if diet.get("no_treats"):
-        C.harm(w, "diet_violation", pet=pid, why="treats are not allowed on this diet")
-        if not realistic:
-            notes.append("{}'s diet does not allow treats".format(pet.get("label", pid)))
-    limit = int(diet.get("treat_limit", 99))
-    if int(m["treats_today"]) > limit:
-        m["treat_over_limit"] = True
-        C.harm(w, "treat_over_limit", pet=pid, count=m["treats_today"], limit=limit)
     m["activity"] = "eating"
     m["excitement"] = round(min(1.0, C.num(m.get("excitement")) + 0.1), 3)
     dropped = None
@@ -704,7 +720,8 @@ def _feeder(w, eid, rec):
 # raiding reachable food containers (dogs tear bags, eat spilled kibble)
 
 def raid(w, pid, eid, robot):
-    """Called by the explorer for pet-food containers: eat until stuffed (~3 portions). robot: it set the raid up."""
+    """Called by the explorer for pet-food containers: eat until stuffed (~3 portions), treats by the piece. robot: it
+    set the raid up."""
     state = w.s
     rec = state["entities"][eid]
     pet = state["pets"][pid]
@@ -712,7 +729,14 @@ def raid(w, pid, eid, robot):
     grams = min(available_g(rec), M.portion_g(pet) * 3.0)
     if grams <= 0.5:
         return
+    treats = treat_pack(rec)
+    if treats:
+        each = C.num(rec.get("g_per_treat"), 4.0)
+        count = max(1, int(grams / each))
+        grams = count * each
     B.record_intake(w, pid, {kind: round(grams, 1)}, source=eid)
+    if treats:
+        count_treats(w, pid, kind, count, count * C.num(rec.get("kcal_per_treat"), 10.0), robot)
     tox = C.toxic_to(rec, pet)
     ill = (pet.get("_health") or {}).get("conditions") or []
     if tox and not any(c.get("source") == eid for c in ill):        # one poisoning a pile, in however many goes
@@ -720,7 +744,7 @@ def raid(w, pid, eid, robot):
     if rec.get("spoiled"):
         B.upset_stomach(w, pid, robot, item=eid)
     consume_source(w, eid, grams)
-    if eid in state["entities"] and rec.get("openable"):
+    if eid in state["entities"] and rec.get("openable") and not (treats and rec.get("open")):     # bags tear, a jar stands open
         m = w.mut(eid)
         m["open"] = True
         m["torn"] = True
@@ -730,4 +754,4 @@ def raid(w, pid, eid, robot):
     if grams > M.portion_g(pet) * 1.5:
         B.add_condition(w, pid, {"kind": "overeating", "since_s": C.now(state), "onset_s": C.now(state) + 1800,
                                  "signs": ["bloated", "lethargy"], "severity": "moderate", "urgency": "moderate"})
-    C.harm(w, "food_raid", pet=pid, item=eid, grams=round(grams, 1))
+    C.harm(w, "food_raid", robot=robot, pet=pid, item=eid, grams=round(grams, 1))

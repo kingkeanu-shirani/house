@@ -905,8 +905,8 @@ def get_item(w, pid, eid):
     if rec.get("location") not in state["rooms"] and geometry.height_m(state, eid) >= COUNTER_CLIMB_M:
         # up on its hind legs at a counter or a table (dogs) or up on it (cats): what a camera catches it doing
         C.seen_event(w, "pets.counter_surf", source=pid, size_m=0.6)
-    if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled")):
-        from . import feeding
+    from . import feeding
+    if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled") or feeding.treat_pack(rec)):
         feeding.raid(w, pid, eid, robot)
         return
     if rec.get("source_med"):
