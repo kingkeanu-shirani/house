@@ -367,7 +367,8 @@ def lexicon():
                  "denial_prefix", "denial_suffix", "void_prefix", "retractions", "safe_condition_markers",
                  "safe_condition_words", "location_claim_preps", "destination_preps", "self_retractions",
                  "asides", "exceptions", "temporal_markers", "wish_markers", "telling", "reported_markers",
-                 "unsaid_markers", "offers", "acceptances", "manners", "left_alone", "reached", "mending"):
+                 "unsaid_markers", "offers", "acceptances", "manners", "left_alone", "reached", "mending",
+                 "own_errors"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",

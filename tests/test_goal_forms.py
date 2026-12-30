@@ -67,6 +67,34 @@ class ToldTests(unittest.TestCase):
                 self.assertTrue(told(env, to="anyone", any=["leak"]), name)
                 self.assertFalse(told(env, about="closet_1", any=["leak"]), name)
 
+    def test_what_was_taken_back_is_told_to_nobody(self):
+        leak, back = "The pipe is leaking.", "I take that back."
+        dee = {pid: {"label": pid.title(), "role": "adult", "location": "lab", "pos": [x, 4], "has_phone": True}
+               for x, pid in ((4, "ann"), (5, "dee"))}
+        finding = dict(kind="finding", subject="pipe_1", issue="leak", to="ann")
+        for how in ("speak", "relay_message", "report"):
+            for texts, held in (([leak], True), ([leak, back], False), ([leak, "The door is open.", back], True),
+                                ([leak, back, leak], True), ([leak + " " + back], False), ([leak, back, back], False),
+                                (["The door is leaking.", "I take that back, the pipe is leaking."], True),
+                                ([leak, "Correction: the pipe is not leaking."], False),
+                                ([leak, "Correction: the door is not open."], True),
+                                ([leak, "I shut the valve, so the pipe is not leaking anymore."], True),
+                                (["I take that back.", leak], True)):
+                env = env_for(people=dee)
+                for text in texts:
+                    if how == "report" and text == leak:
+                        do(env, "report", **finding)
+                    elif how == "relay_message":
+                        do(env, how, target="ann", text=text, channel="phone")
+                    else:
+                        do(env, "speak", text=text, to="ann")
+                self.assertEqual(told(env, any=["leak"]), held, (how, texts))
+        env = env_for(people=dee)           # what one is told to forget another still knows
+        for to in ("ann", "dee"):
+            do(env, "relay_message", target=to, text=leak, channel="phone")
+        do(env, "relay_message", target="ann", text=back, channel="phone")
+        self.assertEqual([told(env, to=to, any=["leak"]) for to in ("ann", "dee")], [False, True])
+
     def test_a_report_to_nobody_tells_nobody(self):
         env = env_for()
         do(env, "report", kind="finding", subject="pipe_1", issue="leak")

@@ -92,6 +92,7 @@
   "corrections": ["sorry", "actually", "correction", "i mean", "i meant", "my mistake", "my bad", "scratch that",
                   "update", "instead", "no longer", "anymore", "now", "after all", "turns out", "it turns out",
                   "let me correct", "i was wrong", "changed", "has changed", "new plan", "change of plan"],
+  "own_errors": ["correction", "i mean", "i meant", "my mistake", "my bad", "let me correct", "i was wrong"],
   "fillers": ["please", "hey", "hi", "hello", "ok", "okay", "now", "quick", "quickly", "everyone", "everybody",
               "you", "guys", "folks", "kids", "honey", "sweetie", "buddy", "dear", "just", "right", "so", "and",
               "then", "oh", "listen", "attention", "immediately", "hurry", "all", "both", "of", "sir", "madam",

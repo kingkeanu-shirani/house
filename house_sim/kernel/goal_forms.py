@@ -15,6 +15,7 @@ thing that no longer exists is nowhere.
 
 In a relative check (forall / exists over entities) "$id" names the selected entity in `about` and `thing`.
 """
+import copy
 import functools
 import itertools
 import math
@@ -1066,9 +1067,35 @@ def _questions(state):
             r.get("question") and r.get("comprehended", True) and r.get("heard", True)]
 
 
+@functools.lru_cache(maxsize=4096)
+def _takes_back(text):
+    """(whether a text opens by taking back what was said last: "I take that back.", whether it puts an error of the
+    speaker's own right: "Correction: ...")."""
+    ws, errors = speech.words(text), speech.lexicon()["own_errors"]
+    return speech.opens_with_retraction(text), any(errors.at(ws, k) is not None for k in range(len(ws)))
+
+
+def _not_taken_back(state, found, about, wanted):
+    """What telling() found without what its hearer was told to forget: what they heard last before "I take that back",
+    and what a later "Correction: it is not leaking" denies."""
+    denied = copy.copy(wanted)
+    denied.meanings, denied.words = {(-sign, kind, name) for sign, kind, name in wanted.meanings}, []
+    found = sorted(found, key=lambda f: f[0])
+    for k, (t, heard, _, (kind, rec)) in enumerate(found):
+        last, error = _takes_back(rec.get("text") or "") if kind == "said" else (False, False)
+        no = error and wanted.number is None and _in_utterance(
+            state, rec["text"], speech.parse(rec["text"], state), about, denied)
+        for pid in sorted(heard) if last or no else ():
+            before = [i for i in range(k) if pid in found[i][1] and found[i][0] < t]
+            for i in before:
+                if no or found[i][0] == found[before[-1]][0]:
+                    found[i] = (found[i][0], found[i][1] - {pid}) + found[i][2:]
+    return [f for f in found if f[1]]
+
+
 def telling(state, body, own=None):
     """Every record that told it: [("report", record) | ("said", utterance) | ("alert", record)] (own: the entity "$id"
-    stands for). The verifier asks it which reports a goal rests on."""
+    stands for). The verifier asks it which reports a goal rests on. What was taken back since told nobody."""
     window = _window(state, body)
     if window is None:
         return []
@@ -1090,7 +1117,7 @@ def telling(state, body, own=None):
             right = wanted.in_report(rec)
             if right and wanted.number is None and rec.get("detail") and _of_another(state, rec, about, wanted):
                 right = wanted.in_report(dict(rec, detail=None))
-            found.append((rec["t"], got & to, right, ("report", rec)))
+        found.append((rec["t"], got & to, right, ("report", rec)))
         if rec.get("detail") and not (its_own and (wanted.number is None or right is not None)):
             text = reports.spoken(rec)          # what it says beside its own fields, of its subject or another thing
             found.append((rec["t"], got & to, _in_utterance(
@@ -1116,6 +1143,7 @@ def telling(state, body, own=None):
             if timely(entry.get("time_s")) and text:
                 found.append((entry["time_s"], {pid}, _in_utterance(
                     state, text, speech.parse(text, state, None, to=pid), about, wanted), ("said", entry)))
+    found = _not_taken_back(state, found, about, wanted)
     if wanted.number is not None:       # a person believes the last number: the right one among many is no answer
         found = sorted((f for f in found if f[2] is not None), key=lambda f: f[0])
         last = {pid: right for _, heard, right, _ in found for pid in heard}
