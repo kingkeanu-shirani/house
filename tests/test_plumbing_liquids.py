@@ -492,10 +492,15 @@ class Toilets(unittest.TestCase):
         self.assertAlmostEqual(ent(e, "wc")["tank_level_l"], 6.0, delta=0.05)
         self.assertGreater(psec(e)["meter_l"], 5.0)
 
+    def test_a_flush_that_stays_in_the_bowl_is_not_told_as_an_overflow(self):
+        e = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=1.0, bowl_rim_l=9.0, overflowed_l=2.0).env(
+            room="bath", pos=[2, 2])
+        self.assertIn("rose in the bowl", ok(self, e.step("flush", "wc"))["message"])
+
     def test_flushing_a_clog_overflows_onto_the_floor(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=3.5)
         e = m.env(room="bath", pos=[2, 2])
-        ok(self, e.step("flush", "wc"))
+        self.assertIn("ran over the rim", ok(self, e.step("flush", "wc"))["message"])
         self.assertGreater(ent(e, "wc")["overflowed_l"], 1.0)
         wait(self, e, 60)
         ok(self, e.step("flush", "wc"))
