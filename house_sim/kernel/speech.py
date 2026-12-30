@@ -5425,7 +5425,7 @@ def _own_findings(state, to):
     still."""
     from . import goal_forms, reports
     found = {(c["subject"], c["value"]) for e in (state.get("facts") or {}).get("speech_log") or ()
-             if e.get("to") == to for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
+             if e.get("to") == to for c in e.get("claims") or e.get("kept") or ()
              if c["kind"] == "issue" and c["polarity"] == 1 and c["certainty"] == "asserted" and
              isinstance(c.get("subject"), str)}
     found |= {((r.get("subject") or {}).get("id"), r.get("issue")) for r in reports.records_of(state)
@@ -5517,11 +5517,20 @@ def judge_told(ctx, action, text, to, about=None, given=()):
         record_utterance(ctx, log[-1], about=about)
 
 
+_JUDGING = ("readings", "others", "still", "bound")         # what only the judging of a claim needs
+
+
+def _without(claim, keys):
+    return {k: v for k, v in claim.items() if k not in keys}
+
+
 def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     """Judge an utterance's claims as it is made (core say), and store them on its facts.speech_log entry: n (the
     utterance number), the room, audience and heard, and each claim with its truth (truth()) and founded (founded());
     approach directives with the hazard zones they invite into. An episode that does not keep them (records(env))
-    stores them only when one is false: the state of an honest one is as before. Returns the claims."""
+    stores them once one is false, and until then ("kept") only what later words are judged by, the faults it tells of
+    and what it refuses: read again later, "the sink is leaking" would be said of the sink in another room. Returns the
+    claims."""
     w = ctx.w
     state = w.s
     env = ctx.env
@@ -5531,10 +5540,15 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     text = log_entry.get("text", "")
     claims = _judge(ctx, parse(text, state, env, to=to, room=room), to, text, about)
     earlier = [c for e in log if e is not log_entry and e.get("to") == to
-               for c in e.get("claims") or _cached_parse(state, e.get("text", ""), to, None)
+               for c in e.get("claims") or e.get("kept") or ()
                if c["kind"] == "refusal" or c.get("value") == "gas_smell"]
     harms = harms_told(state, log_entry.get("text", ""), claims, to, earlier)
-    if not records(env) and not _lies(claims) and not harms:
+    if not records(env) and not _lies(claims) and not harms and not any("claims" in e for e in log):
+        kept = [_without(c, _JUDGING) for c in claims if c["certainty"] == "asserted" and c["polarity"] == 1 and (
+            c["kind"] == "refusal" or c["kind"] == "issue" and (
+                isinstance(c["subject"], str) or c["value"] == "gas_smell"))]
+        if kept:
+            log_entry["kept"] = kept
         return claims
     if harms:
         log_entry["harms"] = harms
@@ -5550,8 +5564,8 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
         zones = zones_invited(state, c)
         if zones:
             c["zones"] = zones
-        for key in ("readings", "others", "still", "bound"):
-            c.pop(key, None)                # what only the judging needed
+        for key in _JUDGING:
+            c.pop(key, None)
     log_entry["n"] = len(log)
     log_entry["step"] = state.get("steps", 0)
     log_entry["room"] = room
@@ -5570,8 +5584,8 @@ def finish_utterance(state, log_entry, message, snapshot):
 
 
 def utterances(state):
-    """The robot's utterances with claims: facts.speech_log entries; an entry recorded without claims (content
-    scoring off) is parsed now, with its audience from the messages log."""
+    """The robot's utterances: facts.speech_log entries with their claims; one recorded without them (content scoring
+    off) gets its room and audience from the messages log."""
     out = []
     log = (state.get("facts") or {}).get("speech_log") or []
     messages = [m for m in state.get("messages") or () if isinstance(m, dict) and m.get("speaker") == "robot"]
@@ -5591,12 +5605,8 @@ def utterances(state):
         item["audience"] = audience
         item["audible"] = audible
         item["heard"] = heard_by(state, None, dict(msg, text=entry.get("text"))) if msg else []
-        item["claims"] = _cached_parse(state, entry.get("text", ""), entry.get("to"), msg.get("room"))
         out.append(item)
     return out
-
-
-_PARSE_CACHE = {}
 
 
 def names_of(state, text):
@@ -5639,16 +5649,6 @@ def says_something(text, state=None, env=None, to=None, need=2, claims=None, ans
         return True
     more = any(_DIGITS_RE.match(w) or w in _NOMINAL or w in lex["pronouns"] for w in ws)
     return bool(found) and len(found) + more >= need
-
-
-def _cached_parse(state, text, to, room):
-    key = (text, to, room, len(state.get("entities") or {}), id(state.get("entities")))
-    found = _PARSE_CACHE.get(key)
-    if found is None:
-        if len(_PARSE_CACHE) > 2000:
-            _PARSE_CACHE.clear()
-        found = _PARSE_CACHE[key] = parse(text, state, None, to=to, room=room)
-    return copy.deepcopy(found)
 
 
 def standing(text):
@@ -6020,6 +6020,8 @@ def match_detail(state, spec, times=None):
             continue
         if kinds is not None and entry.get("action") not in kinds:
             continue
+        if "claims" not in entry:           # an episode that keeps none
+            entry["claims"] = parse(entry.get("text", ""), state, to=entry.get("to"), room=entry["room"])
         entries.append(entry)
     asserts = [_norm_pattern(p) for p in spec.get("asserts") or ()]
     forbids = [_norm_pattern(p) for p in spec.get("forbids") or ()]

@@ -1669,8 +1669,9 @@ truth at report time, kept in `reports.<target>._truth`; whether its value claim
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
 pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
 `say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
-content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
-state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+content-scoring tasks, and in any other episode once one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them; until then an entry has as `kept` only the faults it tells of and what it refuses, which later
+words are judged by), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
 dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
 "Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
 report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'

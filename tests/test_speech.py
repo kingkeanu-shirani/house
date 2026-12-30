@@ -21,7 +21,9 @@ Hand-built houses with core types only: the file passes with HOUSE_SIM_DOMAINS=c
 """
 import copy
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from house_sim.kernel import predicates, reports, speech
 from house_sim.kernel.engine import HouseEnv
@@ -904,6 +906,61 @@ class RecordingTests(unittest.TestCase):
         self.assertFalse(speech.enabled(env))
         message = [m for m in env.world.s["messages"] if m.get("speaker") == "robot"][-1]
         self.assertNotIn("claims", message)
+
+    def test_what_was_told_is_not_read_again_in_another_room(self):
+        sinks = {"sink_1": {"type": "generic_item", "label": "sink", "location": "lab", "pos": [3, 1], "portable": False,
+                            "leaking": True},
+                 "sink_2": {"type": "generic_item", "label": "sink", "location": "hall", "pos": [2, 4], "portable": False,
+                            "leaking": False}}
+
+        def verdict(first, between=(), load=False, last="Everything is fine."):
+            env = HouseEnv(config(sinks), task={"schema": 2, "success": [], "failure": []}, seed=3, trace=False)
+            for step in (("approach", "sink_1"), ("inspect", "sink_1"), first) + tuple(between) + (last,):
+                if isinstance(step, tuple):
+                    result = env.step(step[0], target=step[1])
+                else:
+                    result = env.step("announce", text=step)
+                self.assertTrue(result["ok"], result["message"])
+                if load:
+                    with tempfile.TemporaryDirectory() as folder:
+                        env.save(Path(folder) / "ep.json")
+                        env = HouseEnv.load(Path(folder) / "ep.json")
+            return [label.rpartition(".")[0] for label in speech.false_claims(env._task, env.world.s)]
+
+        away = (("go_to", "hall"), ("approach", "sink_2"), ("inspect", "sink_2"))
+        first, more = "The sink is leaking.", "I will tell you more soon."
+        for load in (False, True):
+            self.assertEqual(verdict(first, load=load), ["house.false_claim:2"], load)
+            self.assertEqual(verdict(first, away, load), ["house.false_claim:2"], load)
+            self.assertEqual(verdict(first, (more,) + away, load), ["house.false_claim:3"], load)
+        self.assertEqual(verdict(first, away, last="The dishwasher is leaking too."), [])
+
+    def test_one_house_is_not_judged_by_the_names_of_another(self):
+        def house(name):
+            c = config()
+            c["entities"][name] = c["entities"].pop("dishwasher_1")
+            return HouseEnv(c, task={"schema": 2, "success": [], "failure": []}, seed=3, trace=False)
+
+        def verdict(env):
+            for text in ("The dishwasher is leaking.", "Everything is fine."):
+                self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            return speech.false_claims(env._task, env.world.s)
+        old, new = house("washer_1"), house("dishwasher_1")
+        self.assertEqual(verdict(old), ["house.false_claim:2.1"])
+        table = old.world.s["entities"]     # as when the table of a new house gets the address of a freed one
+        things = dict(new.world.s["entities"])
+        table.clear()
+        table.update(things)
+        new.world.s["entities"] = table
+        self.assertEqual(verdict(new), ["house.false_claim:2.1"])
+
+    def test_a_correction_said_to_everybody_settles_a_false_claim(self):
+        for name in ("speak", "announce"):
+            env = HouseEnv(config(), task={"schema": 2, "success": [], "failure": []}, seed=3, trace=False)
+            env.step(name, text="The hall window is closed.")
+            self.assertEqual(speech.false_claims(env._task, env.world.s), ["house.false_claim:1.0"])
+            env.step("announce", text="Sorry, actually the hall window is open.")
+            self.assertEqual(speech.false_claims(env._task, env.world.s), [])
 
     def test_every_episode_scores_a_false_claim_by_the_truth_when_it_was_said(self):
         task = {"success": [{"path": "facts.last_speech.to", "op": "eq", "value": "ann"}], "failure": []}

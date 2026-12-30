@@ -2172,7 +2172,6 @@ def say(ctx, kind, text, to=None, house_wide=False):
     del messages[:-200]
     facts = w.sec("facts")
     facts.setdefault("speech_log", []).append({"action": kind, "text": text.strip(), "to": to, "time_s": w.s["time_s"]})
-    scored = speech.records(ctx.env)
     # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
     log_entry = facts["speech_log"][-1]
     claims = speech.record_utterance(ctx, log_entry, entry)
@@ -2183,10 +2182,11 @@ def say(ctx, kind, text, to=None, house_wide=False):
                             "to": to if told else (facts.get("last_speech") or {}).get("to")}
     if told and kind == "handoff":
         w.stat("handoffs")
-    if scored:
+    kept = "claims" in log_entry
+    if kept:
         heard_before = speech.heard_snapshot(w.s)
     run_hooks("robot_spoke", ctx, entry)
-    if scored:
+    if kept:
         speech.finish_utterance(w.s, log_entry, entry, heard_before)
     return entry
 
