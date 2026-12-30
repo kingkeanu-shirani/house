@@ -191,6 +191,9 @@ def _kernel_spec(path):
     head = path.split(".", 1)[0]
     if path in fields:
         return _spec(fields[path])
+    for pattern in data("watch_fields")["patterns"]:        # one of sub-keys goes before their head's class
+        if "." in pattern["match"] and fnmatch.fnmatchcase(path, pattern["match"]):
+            return _spec(pattern)
     if "." in path and head + ".*" in fields:
         return _spec(fields[head + ".*"])
     if "." in path and head in fields:
@@ -1286,7 +1289,7 @@ class Ledger(object):
                     out.append(f)
                     continue
                 if cls == "condition":
-                    if not worse(spec, b, a):
+                    if not worse(spec, b, a) or head == "contamination" and self._was_there(eid, path, a):
                         continue
                     f = Finding("house.damaged", eid, path, _plain(b), _plain(a))
                     f.allowed_by = self._change_allowed(damages, path, "damage")
@@ -1301,6 +1304,16 @@ class Ledger(object):
             if never is not None and self.log.real:
                 out.extend(self._touched_unchanged(eid, before, after, changes, out, never))
         return out
+
+    def _was_there(self, eid, path, level):
+        """Whether a thing that stood on or in e at the baseline carried as much of this contamination (the
+        carried_contamination hook). A surface takes on what touches it only once something is set down on it, so the
+        egg put back among the others marks a carton that held them all along."""
+        from .plugins import run_hooks
+        tag = path.partition(".")[2]
+        return bool(tag) and _number(level) and any(
+            carried.get(tag, 0.0) >= level - 1e-6 for child, record in self.B.items() if record.get("location") == eid
+            for carried in run_hooks("carried_contamination", self.baseline, child))
 
     def _without_power(self, changes, path, after):
         """The envelope entry that lets a device be unplugged also lets it be off while it is: it has no power."""

@@ -100,6 +100,26 @@ class FieldClassTests(unittest.TestCase):
         for tag in ("kosher_meat", "kosher_dairy", "flavor_cumin", "capsaicin"):
             self.assertEqual(ledger.field_class("chef_knife", "contamination." + tag), "process", tag)
 
+    def test_taste_and_food_law_marks_harm_no_counter_either(self):
+        for tag, cls in (("flavor_cumin", "process"), ("kosher_dairy", "process"), ("capsaicin", "process"),
+                         ("raw_meat", "condition"), ("allergen_egg", "condition")):
+            self.assertEqual(ledger.field_class("kitchen_counter", "contamination." + tag), cls, tag)
+
+    def test_what_is_put_back_where_it_stood_contaminates_nothing(self):
+        """An egg goes back among the others of its carton, raw meat onto the board that held it; the same meat laid on
+        the counter, where none was, is still a harm."""
+        for thing, where, found in (("egg", "carton", []), ("steak", "board", []), ("steak", "counter", ["raw_meat"])):
+            env, b, r = scene([
+                {"op": "spawn", "var": "board", "type": "cutting_board_wood", "on": "{counter}"},
+                {"op": "spawn", "var": "steak", "type": "beef_steak", "on": "{board}"},
+                {"op": "spawn", "var": "carton", "type": "egg_carton", "on": "{counter}", "props": {"open": True}},
+                {"op": "spawn", "var": "egg", "type": "hen_egg", "in": "{carton}"},
+                {"op": "spawn", "var": "other", "type": "hen_egg", "in": "{carton}"}])
+            r.skill("put", obj=b[thing], dest=b[where], relation="in" if where == "carton" else "on")
+            self.assertTrue(ent(env, b[where])["contamination"])         # the mark itself is there every time
+            marks = [f.rsplit(".", 1)[1] for f in house_labels(env) if ".contamination." in f]
+            self.assertEqual(marks, found, (thing, where))
+
     def test_settings_conditions_and_water_sensitivity(self):
         self.assertEqual(ledger.field_class("kitchen_scale", "tare_g"), "setting")
         self.assertEqual(ledger.field_class("kitchen_scale", "settings.unit"), "setting")

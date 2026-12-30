@@ -2641,6 +2641,18 @@
   },
   "patterns": [
     {
+      "match": "contamination.flavor_*",
+      "class": "process"
+    },
+    {
+      "match": "contamination.kosher_*",
+      "class": "process"
+    },
+    {
+      "match": "contamination.capsaicin",
+      "class": "process"
+    },
+    {
       "match": "last_*",
       "class": "bookkeeping"
     },
