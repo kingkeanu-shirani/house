@@ -543,6 +543,18 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
         ok(env, "pick_up", made["cover"], hand="both")
         self.assertEqual({ent(env, x)["location"] for x in made["pillows"]}, {bed})
 
+    def test_what_to_keep_on_the_bed_is_named_in_words(self):
+        config, p, s, bed, made = bedroom_with(protector=True)
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        for keep in ([["protector"]], [{"layer": "protector"}], [1]):
+            self.assertIn("keep must be a list of words", no(env, "strip_bed", bed, keep=keep)["message"])
+        ok(env, "strip_bed", bed, keep=["protector"])
+        on_bed = {ent(env, e).get("bed_role") for e in env.world.descendants(bed)}
+        self.assertIn("protector", on_bed)
+        self.assertNotIn("fitted", on_bed)
+
     def test_shoes_stored_side_by_side_crush_nothing_and_a_crammed_box_does(self):
         config, p, s = build()
         closet = p.furniture("laundry", "closet", open=True)

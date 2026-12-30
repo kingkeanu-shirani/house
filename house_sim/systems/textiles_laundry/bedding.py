@@ -465,7 +465,8 @@ def _to_basket(ctx, item, into, why):
 def _strip_whole_bed(ctx, bed, brec, into, yank):
     w = ctx.w
     _occupied(w, bed)
-    keep = set(ctx.args.get("keep") or [])
+    keep = ctx.args.get("keep") or []
+    require(all(isinstance(layer, str) for layer in keep), "keep must be a list of words", "argument")
     aside = ctx.args.get("aside")
     if aside:
         arec = ctx.obj(aside, touch=True)
