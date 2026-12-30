@@ -1502,7 +1502,7 @@ class SightIntegrationTests(unittest.TestCase):
         camera.note_peek(env.world, "box_1", "inside")
         step.end()
         self.assertIn("box_1:inside", state["camera_log"]["peeked"])
-        self.assertIn("box_1", state["camera_log"]["looked_in"])
+        self.assertNotIn("box_1", state["camera_log"]["looked_in"])     # no frame showed its inside
 
     def test_device_feeds(self):
         scene = {"cam_1": item("lab", size=(0.09, 0.03, 0.03), pos=[11, 4], label="webcam", mounted=True,

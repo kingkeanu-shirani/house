@@ -762,11 +762,13 @@ for an earring needs a lower eye.
 
 - **revealed.** Sets `revealed` on the under/behind children whose samples the wrist frame sees, within
   `HW.wrist.deep_m` = 1.0 m of the reachable edge. Deeper items stay hidden.
-- **Logs.** Writes `peeked`. `inside` also writes `looked_in`.
+- **Logs.** Writes `peeked`. `looked_in` is written when the frames of an `inside` peek together show the interior
+  (the rule of every frame, 4.7), not because the peek took place.
 - **Observation.** The wrist detections appear in the step's observation (`via: "wrist"`).
 - **Poses** (`camera.peek_poses`). A pose inside the box of something else standing in the way (a trash can in front
   of a sink base, a toilet beside a vanity) moves forward along its line of sight to 2 cm past that box: the wrist
-  cannot be inside furniture. The boxes of the target and of what holds it do not count (the wrist reaches into an
+  cannot be inside furniture. An `inside` pose likewise moves past something solid between it and the opening (a
+  drawer over a trash can). The boxes of the target and of what holds it do not count (the wrist reaches into an
   open cabinet).
 
 Refusals use generic wording: "No gap to look under it", "Cannot see behind it from here", "Too high to look on top",

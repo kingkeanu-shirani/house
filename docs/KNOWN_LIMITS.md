@@ -434,7 +434,10 @@ read only its own record.
     0.32 m kibble bag or slow-cooker insert or a 0.33 m electric pressure cooker before a P-trap reaching 0.3 m out of
     a 0.6 m deep base);
   * an inside peek frames a front opening from 0.35 m in front of it (`camera.PEEK_INSIDE_STANDOFF_M`) and a wrist
-    frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names;
+    frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names (a
+    deeper piece is peeked into but not `looked_in`);
+  * an inside peek into a top opening is one frame from above its middle: what lies at the far ends of a long, deep
+    one (a 1.2 m chest freezer) is outside it and needs a look with the head camera;
   * a 0.8 x 0.6 m piece is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is
     drawn (`generator/place.py`). A sink base is turned on its cells when its sink goes on
     (`plumbing_liquids/furnish.py` `_doors_on_wide_face`): its doors are on its 0.8 m face and it is 0.6 m deep

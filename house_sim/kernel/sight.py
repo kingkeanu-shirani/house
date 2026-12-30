@@ -830,15 +830,17 @@ def interior_points(state, info):
     return out
 
 
-def interior_transmission(state, geom, vs, eye, info, p):
+def interior_transmission(state, geom, vs, eye, info, p, cmap=None):
     """Fraction of the view from an eye that reaches a point inside a container: through its opening (or its porous
-    walls) and past every occluder of the room, the container's own body excepted (its walls are the opening rule)."""
-    rid, ex, ey, ez, ignore = _eye_of(eye)
-    factor = _opening_factor(info, ex, ey, ez, p)
-    if factor <= 0.0:
+    walls) and past every occluder of the room, the container's own body excepted (its walls are the opening rule),
+    as a thing at that point would be seen."""
+    _, ex, ey, ez, ignore = _eye_of(eye)
+    if _opening_factor(info, ex, ey, ez, p) <= 0.0:
         return 0.0
-    skip = frozenset(ignore) | {info.cid}
-    return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], skip, None, _occluders(state, eye, skip))
+    outer = _outer(state, state["entities"][info.cid], _place(state, info.cid, cmap)[1], cmap, 0)
+    skip = frozenset(ignore).union([info.cid], (body[0] for body in outer))
+    return _sample_transmission(geom, vs, p, _Rel("in", None, skip, None, info, (), outer),
+                                _occluders(state, eye, skip, cmap))
 
 
 def _container_point(info, u, v):
@@ -2243,6 +2245,8 @@ def _opening_factor(info, ex, ey, ez, p):
     if not info.open:
         return through
     if info.opening == "top":
+        if _inside(info.x0, info.y0, info.x1, info.y1, info.z0, info.z1, ex, ey, ez):
+            return 1.0
         if p[2] >= info.z1 - 1e-9:
             # sticks out above the rim: from an eye below the rim the ray can still pass the near wall
             if ez < info.z1 and _segment_box((ex, ey, ez), p, info.x0, info.y0, info.x1, info.y1, info.z0, info.z1):

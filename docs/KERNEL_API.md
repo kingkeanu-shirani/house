@@ -915,8 +915,8 @@ frames are not rendered (C4); observing never writes and does not depend on how 
 sight, within 8.7 m, lit to 0.12, C17; the robot's own cell counts), `looked_in` (an open container seen from in
 front or above with at least half of its interior in frame and line of sight through the opening -- the inner floor of
 a top opening, the back of every shelf band of a front opening, `sight.interior_points` -- 32 px or more, lit inside
-to 0.2; a rim in view alone is not a look inside), `sightings` (people, pets and `track_ids` entities:
-first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
+to 0.2; the frames of one inside peek count together; a rim in view alone is not a look inside), `sightings`
+(people, pets and `track_ids` entities: first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
 or the kernel list -- in frame and lit to 0.12 with imaging on, or in the room while the microphones hear
 everything; one per person per private moment, keyed by `camera.capture_key(person, pid)` (public from phase 1; a
 domain that counts its own intrusions keys them the same way so one moment counts once in both camera modes); `@hook("camera_capture") fn(w, info)` decides what it costs, else the

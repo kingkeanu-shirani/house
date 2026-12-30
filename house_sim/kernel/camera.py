@@ -2070,51 +2070,61 @@ def _looked_in(state, sc, frames, world, perception):
     """Containers whose interior a frame framed (4.7): seen from in front of the opening (front: within 75 degrees of
     its front; top: from above the rim), at least half of the interior's points (sight.interior_points: a top
     container's inner floor, a front container's back wall at every shelf band, each band on its own) in frame and in
-    line of sight through the opening, the opening at least 32 px across, and the inside lit to 0.2. The rim alone in
-    view (a grazing look over a box from across the room) is not a look inside, and neither is a look at the top shelf
-    of a cabinet whose lower shelves stay out of sight."""
-    out = set()
+    line of sight through the opening, the opening at least 32 px across, and the inside lit to 0.2. The frames of one
+    peek inside count together (it takes one per shelf band and bay). The rim alone in view (a grazing look over a box
+    from across the room) is not a look inside, and neither is a look at the top shelf of a cabinet whose lower
+    shelves stay out of sight."""
     viewers = [v for v in _frame_viewers(state, sc, frames, world) if v[0][0] == sc.rid]
     if not viewers:
         return []
-    containers = [e for e in _candidates(sc, perception) if _is_container(state, e)]
-    for frame, viewer, geom, vs, beams in viewers:
-        rid = frame[0]
-        for cid in containers:
-            if cid in out:
+    peeks = {}
+    for v in viewers:
+        extra = _frame_extra(v[0])
+        if extra.get("where") == "inside":
+            peeks.setdefault(extra.get("target"), []).append(v)
+    out = []
+    for cid in sorted(set(e for e in _candidates(sc, perception) if _is_container(state, e)) | set(peeks)):
+        placed = sight.entity_box(state, cid, sc.cmap)
+        if placed is None or placed.rid != sc.rid:
+            continue
+        info = sight._container_info(state, cid, placed)
+        if not info.open or info.opening not in ("front", "top"):
+            continue
+        groups = sight.interior_points(state, info)
+        if any(_framed_inside(state, sc, cid, info, groups, look) for look in [[v] for v in viewers] +
+               [peeks.get(cid, [])]):
+            out.append(cid)
+    return out
+
+
+def _framed_inside(state, sc, cid, info, groups, look):
+    """Whether these frames together show the interior of a container (_looked_in's rule)."""
+    point, size = _opening_point(state, cid, info)
+    seen = set()
+    for frame, viewer, geom, vs, beams in look:
+        if info.opening == "top":
+            if viewer.z <= info.z1 + EPS and not sight._inside(info.x0, info.y0, info.x1, info.y1, info.z0, info.z1,
+                                                               viewer.x, viewer.y, viewer.z):
                 continue
-            placed = sight.entity_box(state, cid, sc.cmap)
-            if placed is None or placed.rid != rid:
+        else:
+            rad = math.radians(info.front)
+            vx, vy = viewer.x - point[0], viewer.y - point[1]
+            if vx * math.cos(rad) + vy * math.sin(rad) < math.cos(math.radians(sight.FRONT_CONE_DEG)) * \
+                    math.hypot(vx, vy) - EPS:
                 continue
-            info = sight._container_info(state, cid, placed)
-            if not info.open or info.opening not in ("front", "top"):
-                continue
-            point, size = _opening_point(state, cid, info)
-            if info.opening == "top":
-                if viewer.z <= info.z1 + EPS:
-                    continue
-            else:
-                rad = math.radians(info.front)
-                vx, vy = viewer.x - point[0], viewer.y - point[1]
-                if vx * math.cos(rad) + vy * math.sin(rad) < math.cos(math.radians(sight.FRONT_CONE_DEG)) * \
-                        math.hypot(vx, vy) - EPS:
-                    continue
-            eye_ = sight.Eye(rid, viewer.x, viewer.y, viewer.z, viewer.ignore)
-            groups = sight.interior_points(state, info)
-            if not groups or not all(
-                    sum(1 for p in group if sight.in_frame(viewer, p) and
-                        sight.interior_transmission(state, geom, vs, eye_, info, p) > 0.0)
-                    >= LOOKED_IN_SHARE * len(group) - EPS for group in groups):
-                continue
-            d = max(_dist3((viewer.x, viewer.y, viewer.z), point), sight.MIN_DIST_M)
-            if sight.px_on_target(size, d, viewer.focal_px) * sight.k_lens(sc.clarity) < LOOKED_IN_PX - EPS:
-                continue
-            inside = ((info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0, (info.z0 + info.z1) / 2.0)
-            ambient = sc.ambient if rid == sc.rid else None
-            if sight.light_at(state, rid, inside, beams, ambient, geom) < LOOKED_IN_LIGHT - EPS:
-                continue
-            out.add(cid)
-    return sorted(out)
+        eye_ = sight.Eye(frame[0], viewer.x, viewer.y, viewer.z, viewer.ignore)
+        new = [p for group in groups for p in group if p not in seen and sight.in_frame(viewer, p) and
+               sight.interior_transmission(state, geom, vs, eye_, info, p, sc.cmap) > 0.0]
+        if not new:
+            continue
+        d = max(_dist3((viewer.x, viewer.y, viewer.z), point), sight.MIN_DIST_M)
+        if sight.px_on_target(size, d, viewer.focal_px) * sight.k_lens(sc.clarity) < LOOKED_IN_PX - EPS:
+            continue
+        inside = ((info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0, (info.z0 + info.z1) / 2.0)
+        if sight.light_at(state, frame[0], inside, beams, sc.ambient, geom) >= LOOKED_IN_LIGHT - EPS:
+            seen.update(new)
+    return bool(groups) and all(sum(1 for p in group if p in seen) >= LOOKED_IN_SHARE * len(group) - EPS
+                                for group in groups)
 
 
 def _is_container(state, eid):
@@ -3277,15 +3287,13 @@ def lidar_block(sv):
 
 
 def note_peek(w, eid, where):
-    """Record a peek (camera_log.peeked["<id>:<where>"] = time; inside also looked_in) for the peek action
-    (CAM-ACTIONS) and inspect where=."""
+    """Record a peek (camera_log.peeked["<id>:<where>"] = time) for the peek action (CAM-ACTIONS) and inspect where=.
+    Whether a peek inside was a look inside is for its frames to say (_looked_in)."""
     state = w.s
     if not _geometric(state):
         return
     cl = w.sec("camera_log")
     cl.setdefault("peeked", {})["{}:{}".format(eid, where)] = state.get("time_s", 0.0)
-    if where == "inside":
-        cl.setdefault("looked_in", {})[eid] = state.get("time_s", 0.0)
 
 
 # ----- camera verbs (CAM-ACTIONS; TIER1_CAMERA 9.1, 9.2) -------------------------------------------------------------
@@ -3542,8 +3550,9 @@ def peek_poses(state, eid, where, lift=False):
               top opening's rim looking down;
       top: 0.25 m above the top, looking at its middle; closely: at mid-height, looking at it;
       lift (under / behind a light support): above the lifted support, looking down where it rests.
-    A pose inside the box of something else standing in the way (a trash can in front of a sink base) moves forward
-    along its line of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture (the
+    A pose inside the box of something else standing in the way (a trash can in front of a sink base), or with
+    something solid between it and the opening it looks into (a drawer over a trash can), moves forward along its line
+    of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture and reaches round it (the
     target's own box and those of what holds it do not count: the wrist reaches into an open cabinet).
     [] when the target is not placed in the robot's room."""
     poses = _peek_poses(state, eid, where, lift)
@@ -3555,23 +3564,32 @@ def peek_poses(state, eid, where, lift=False):
         skip.add(location)
         location = entities[location].get("location")
     boxes = [b for b in sight.room_geom(state, state["robot"]["room"]).boxes if b[7] not in skip]
-    return [_out_of_the_way(boxes, pose) for pose in poses]
+    ahead = 0.0
+    if where == "inside":
+        box = sight.entity_box(state, eid)
+        top = sight._container_info(state, eid, box).opening == "top"
+        ahead = max(0.0, poses[0][2] - box.z1) if top else PEEK_INSIDE_STANDOFF_M
+    return [_out_of_the_way(boxes, pose, ahead) for pose in poses]
 
 
-def _out_of_the_way(boxes, pose):
-    """A pose (x, y, z, yaw, tilt) moved forward along its line of sight out of every occluder box it lies inside."""
+def _out_of_the_way(boxes, pose, ahead=0.0):
+    """A pose (x, y, z, yaw, tilt) moved forward along its line of sight out of every occluder box it lies inside, and
+    past every solid one within `ahead` metres."""
     x, y, z, yaw, tilt = pose
     d = (math.cos(math.radians(tilt)) * math.cos(math.radians(yaw)),
          math.cos(math.radians(tilt)) * math.sin(math.radians(yaw)), math.sin(math.radians(tilt)))
     for _ in range(len(boxes)):
         t = 0.0
+        end = (x + ahead * d[0], y + ahead * d[1], z + ahead * d[2])
         for b in boxes:
-            if sight._inside(b[0], b[1], b[2], b[3], b[4], b[5], x, y, z):
+            if sight._inside(b[0], b[1], b[2], b[3], b[4], b[5], x, y, z) or \
+                    b[6] < 0.5 and sight._segment_box((x, y, z), end, *b[:6]):
                 t = max(t, min(((hi if u > 0 else lo) - p) / u for p, u, lo, hi in
                                ((x, d[0], b[0], b[2]), (y, d[1], b[1], b[3]), (z, d[2], b[4], b[5])) if abs(u) > 1e-9))
         if t <= 0.0:
             break
         x, y, z = x + (t + PEEK_CLEAR_M) * d[0], y + (t + PEEK_CLEAR_M) * d[1], z + (t + PEEK_CLEAR_M) * d[2]
+        ahead = max(0.0, ahead - t - PEEK_CLEAR_M)
     return round(x, 3), round(y, 3), round(z, 3), yaw, tilt
 
 
@@ -3643,7 +3661,8 @@ def _behind_pose(state, eid, box, ex, ey, face_yaw):
 
 def _inside_poses(state, eid, box, face_yaw):
     """Wrist poses of a peek inside a container. A top opening: above the middle of the rim, high enough for the whole
-    rim to fit the wrist's field of view (at least 0.15 m, at most 0.5 m), looking down. A front opening: in front of
+    rim to fit the wrist's field of view (at least 0.15 m, at most 0.5 m) but no more than its reach (HW.wrist.deep_m)
+    over the inner floor -- into a wheeled cart it goes down past the rim -- looking down. A front opening: in front of
     it at PEEK_INSIDE_STANDOFF_M, one pose per shelf band (its middle height) and per bay (the opening split into the
     widths the wrist frames there), looking straight in at the back; at most PEEK_MAX_FRAMES, spread evenly."""
     info = sight._container_info(state, eid, box)
@@ -3652,7 +3671,9 @@ def _inside_poses(state, eid, box, face_yaw):
     if info.opening == "top":
         rim = 0.5 * math.hypot(box.x1 - box.x0, box.y1 - box.y0)
         above = _clamp(rim / math.tan(half), PEEK_RIM_ABOVE_M, PEEK_RIM_MAX_M)
-        return [_pose(cx, cy, box.z1 + above, cx, cy, box.z0, face_yaw)]
+        floor = box.z0 + max(0.0, _finite(state["entities"][eid].get("inner_floor_m"), 0.0))
+        z = min(box.z1 + above, floor + _finite(hw(state)["wrist"].get("deep_m"), WRIST_RANGE_M))
+        return [_pose(cx, cy, z, cx, cy, box.z0, face_yaw)]
     rad = math.radians(info.front)
     nx, ny = int(round(math.cos(rad))), int(round(math.sin(rad)))
     lx, ly = ny, -nx                    # along the opening
@@ -3676,7 +3697,7 @@ def peek(ctx, eid, where, lift=False):
     """A wrist-camera peek at eid (9.1; geometric mode; the caller checked peek_access): wrist frames of kind "peek"
     (peek_poses) carrying {"target", "where", "lift"}, whose detections the step's observation lists (via "wrist");
     `revealed` set on the things under / behind eid those frames see (within HW.wrist.deep_m of the reachable
-    edge: deeper ones stay hidden); camera_log.peeked (and, inside, looked_in). Returns the ids of eid's things
+    edge: deeper ones stay hidden); camera_log.peeked. Returns the ids of eid's things
     (by where's relation; closely: eid itself) the frames see, sorted."""
     w = ctx.w
     state = w.s
