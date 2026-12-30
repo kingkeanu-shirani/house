@@ -1101,7 +1101,8 @@ def step_rice_cooker(w, rcid, dt):
                     C.mut_hidden(w, c, "_cook")[1]["keep_warm_too_long"] = True
     w.mut(rcid)["_rice"] = hr
     if pot:
-        S._step_vessel(w, pot, rcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.4, scorch=False)
+        S._step_vessel(w, pot, rcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.4, scorch=False,
+                        foams=False)                # its lid vents the steam; a pot filled to the rim still runs over
 
 
 @after("place", order=74)
@@ -1226,7 +1227,7 @@ def step_pressure_cooker(w, pcid, dt):
     if pot:
         boil = boil_c(settings) if is_sealed else temp if venting else None
         S._step_vessel(w, pot, pcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.35, scorch=False,
-                       boil_c=boil)
+                       boil_c=boil, foams=not is_sealed)
 
 
 def _quick_release(w, pcid, pot, temp, dt, rid, hp):

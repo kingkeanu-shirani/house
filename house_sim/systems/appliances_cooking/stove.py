@@ -130,8 +130,18 @@ def specific_heat(rec):
     return C.num(rec.get("specific_heat"), SPECIFIC_HEAT.get(C.mat(rec), 600.0))
 
 
+def _is_grain(food_rec):
+    return (food_rec.get("food") or {}).get("cat") == "grain"
+
+
 def water_frac(food_rec):
-    return C.num((food_rec.get("_cook") or {}).get("water_frac"), FOOD_WATER_FRAC)
+    """The share of a liquid food that can boil away; of a pot of rice or oats, all but the grains themselves."""
+    known = (food_rec.get("_cook") or {}).get("water_frac")
+    f = food_rec.get("food") or {}
+    comp = f.get("composition") or {}
+    if known is None and _is_grain(food_rec) and comp.get(f.get("kind")):
+        return 1.0 - C.num(comp[f["kind"]]) / sum(comp.values())
+    return C.num(known, FOOD_WATER_FRAC)
 
 
 def contents_profile(state, vid):
@@ -374,8 +384,8 @@ def _step_burner(w, bid, dt):
 
 def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, scorch=True, boil_c=None, foams=True):
     """One substep of a vessel heated by `bid` (burner or appliance base) with `watts` into the pan. foams=False: a
-    vessel built to boil shut (an electric kettle: its lid and spout vent the steam and it switches off at the boil)
-    raises no foam and never boils over; its own overfill spitting is modelled by its owner."""
+    vessel built to boil shut (an electric kettle or a rice cooker, whose lid vents the steam, a sealed pressure cooker)
+    raises no foam; one filled to the rim still runs over, and a kettle's overfill spitting is modelled by its owner."""
     state = w.s
     rec = state["entities"][vid]
     prof = contents_profile(state, vid)
@@ -475,7 +485,8 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         drive = max(surplus_wpl, 120.0 if protein and T1 >= 95.0 else 0.0)
         growth = 0.004 * prof2["foam"] * max(0.0, drive - FOAM_P0) / FOAM_P0 * (2.0 if lid else 1.0)
         decay = 0.0 if protein else 1.0 / (30.0 if lid else 20.0)
-        foam = foam + dt * growth - foam * (1 - math.exp(-dt * decay))
+        kept = math.exp(-dt * decay)            # growth and decay together, exactly: the same foam in any step length
+        foam = foam * kept + (growth / decay * (1.0 - kept) if decay else growth * dt)
     else:
         foam = foam * math.exp(-dt / 15.0)
     foam = max(0.0, min(2.0, foam))
@@ -632,9 +643,12 @@ def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
         frec = state["entities"][fid]
         f = frec.get("food") or {}
         vol = C.num(frec.get("volume_l"), C.mass_kg(frec))
-        take = min(vol * 0.9, left)
+        share = water_frac(frec) if _is_grain(frec) else 0.9        # the foam leaves the grains in the pot
+        take = min(vol * share, left)
         ratio = (vol - take) / vol if vol > 0 else 0.0
         fm = w.mut(fid)
+        if _is_grain(frec) and take > 0:
+            C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((vol * share - take) / (vol - take), 5)
         fm["food"] = dict(f, qty_g=C.rnd(C.num(f.get("qty_g"), vol * 1000.0) * ratio, 2))
         fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), vol) * ratio, 4)
         fm["volume_l"] = C.rnd(vol * ratio, 4)

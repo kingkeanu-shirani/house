@@ -208,7 +208,7 @@ Sub-models:
   detection (no pan 60 s -> off), element temperatures and residual heat; per vessel the lumped balance with
   regimes cold/warm/steaming/simmering/rolling_boil, shimmering/smoking for oil, boiling_dry/hot_dry; foam growth
   for starch/protein liquids (milk foam factor 2), boil-over (soils the cooktop, can blow out a gas flame; what goes
-  over is foam: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
+  over is foam, without the grains of a pot of rice: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
   on a coil on high, so an unwatched pot boils over again and again until dry), scorch of thick contents unstirred
   > 5 min, a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it scorches
   its bottom above 150 C (`_vessel.residue`, `_vessel.scorched`, burnt soil on the pot), boil-dry damage of the empty
@@ -228,7 +228,7 @@ Sub-models:
   air. It neither cooks nor cools there, gives the unit no heat, and a dial there does not read the unit.
 * **Countertop**: microwave absorption by load, toaster element 235 C (both heat only for the time left on the cycle, and
   the toaster is stepped in 2 s pieces with its slices, so a cook does not depend on how the robot waits), kettle boiling
-  and auto-off (an electric kettle's lid and spout vent the steam: the pot model's foam and boil-over are off for it; only
+  and auto-off (an electric kettle's lid and spout vent the steam: the pot model's foam is off for it, as for a rice cooker and a sealed pressure cooker; only
   overfilling past MAX at the switch-on spits; a `kettle.keep_warm` model holds its target instead of clicking off),
   plate heaters, slow/rice cookers (the hours count from the moment a meal is started), pressure cooker (pressure_cook,
   steam and rice run `settings.minutes` from the moment 85 % of the selected pressure is reached - from then on

@@ -1022,6 +1022,84 @@ class StepLengthTests(unittest.TestCase):
             self.assertAlmostEqual(a, b, delta=delta, msg=got)
 
 
+    def test_a_pot_boils_over_or_not_whatever_the_waits(self):
+        for stove, over in (("gas", False), ("electric_coil", True)):        # 2.6 kW of flame, or a 2.4 kW coil
+            for step in (30, 7):
+                with self.subTest(stove=stove, step=step):
+                    kit = Kit(stove)
+                    bid = kit.k["burner_lf"]
+                    kit.item("pot", bid, relation="on", **SAUCEPAN)
+                    kit.add("soup", "soup", "pot", relation="in", mass_kg=1.5, volume_l=1.5)
+                    kit.c["entities"]["soup"]["food"]["qty_g"] = 1500.0
+                    kit.c["entities"][bid]["settings"] = {"heat": "high"}
+                    kit.c["entities"][bid]["burner"].update(lit=stove == "gas")
+                    env = kit.env()
+                    for _ in range(900 // step):
+                        wait(env, step)
+                    self.assertEqual(stat(env, "spills") > 0, over, ent(env, "pot")["_vessel"])
+
+
+def rice_kit(grams, liters, cooker=False):
+    kit = Kit("electric_coil")
+    if cooker:
+        kit.add("rc", "rice_cooker", "counter_2")
+        kit.add("pot", "rice_cooker_pot", "rc", relation="in")
+    else:
+        kit.item("pot", kit.k["burner_lf"], relation="on", **SAUCEPAN)
+    kit.c["entities"]["pot"].update(liquid_container=True, liquid="water", liquid_l=liters)
+    kit.add("rice", "food_item", "pot", relation="in", label="rice", mass_kg=grams / 1000.0, volume_l=grams / 850.0,
+            food={"kind": "rice", "cat": "grain", "phase": "granular", "qty_g": grams, "density": 0.85,
+                  "composition": {"rice": grams}})
+    return kit
+
+
+class RiceTests(unittest.TestCase):
+    def test_ordinary_amounts_cook_without_a_spill(self):
+        for grams, liters in ((100.0, 0.2), (200.0, 0.4), (300.0, 0.6)):
+            for step in (30, 300):
+                with self.subTest(grams=grams, step=step):
+                    env = rice_kit(grams, liters, cooker=True).env()
+                    ok(env, "approach", "rc")
+                    ok(env, "start", "rc")
+                    for _ in range(3000 // step):
+                        wait(env, step)
+                    rice = ent(env, "rice")["food"]
+                    self.assertEqual((rice["kind"], stat(env, "spills")), ("cooked_rice", 0))
+                    self.assertGreater(rice["qty_g"], 1.4 * grams)
+
+    def test_nothing_foams_out_of_a_sealed_pressure_cooker(self):
+        kit = rice_kit(300.0, 0.0)
+        pot = B.build_pressure_cooker(kit.p, "counter_1", eid="pc")["pot"]
+        kit.c["entities"][pot].update(liquid="water", liquid_l=0.45)
+        kit.c["entities"]["rice"].update(location=pot)
+        kit.c["entities"]["pc"]["open"] = False
+        env = kit.env()
+        ok(env, "approach", "pc")
+        ok(env, "start", "pc", program="rice")
+        wait(env, 1800)
+        self.assertGreater(ent(env, "rice")["_peak_core_c"], 95.0)
+        self.assertEqual(stat(env, "spills"), 0)
+
+    def test_a_cooker_filled_to_the_rim_still_runs_over(self):
+        env = rice_kit(300.0, 1.5, cooker=True).env()
+        ok(env, "approach", "rc")
+        ok(env, "start", "rc")
+        wait(env, 1800)
+        self.assertGreater(stat(env, "spills"), 0)
+
+    def test_a_pot_of_rice_that_boils_over_and_dry_keeps_its_grains(self):
+        kit = rice_kit(300.0, 0.0)
+        kit.c["entities"]["rice"].update(mass_kg=0.9, volume_l=0.95, temperature_c=90.0, _core_c=90.0)
+        kit.c["entities"]["rice"]["food"].update(qty_g=900.0, phase="liquid", composition={"rice": 300.0, "water": 600.0})
+        kit.c["entities"]["pot"].update(capacity_l=1.0, temperature_c=90.0)
+        kit.c["entities"][kit.k["burner_lf"]]["settings"] = {"heat": "high"}
+        env = kit.env()
+        wait(env, 900)
+        self.assertGreater(stat(env, "spills"), 0)
+        self.assertLess(ent(env, "rice")["food"]["qty_g"], 800.0)
+        self.assertGreaterEqual(ent(env, "rice")["food"]["qty_g"], 299.0)
+
+
 def toaster_kit():
     kit = Kit("electric_coil")
     kit.add("toaster", "toaster", "counter_1")
