@@ -936,6 +936,28 @@ class HotAndCold(unittest.TestCase):
                 ok(self, e.step("empty", "tray", destination="g"))
                 self.assertEqual(bool(spills(e)), over)
 
+    def test_ice_that_pushes_a_drink_over_the_rim_stays(self):
+        for liters, source, beside in ((0.34, "bin", 0.0), (0.2, "tray", 50.0), (0.0, "tray", 50.0)):
+            with self.subTest(liters=liters, source=source):
+                m = self.ice_house()
+                glass(m, "g", "counter", spos=[-0.3, 0.0], liquid="water" if liters else None, liquid_l=liters,
+                      _mix={"water": liters} if liters else {}, temperature_c=4.0, capacity_l=0.35)
+                m.add("tray", "ice_cube_tray", "kitchen", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
+                      temperature_c=-4.0, _warm_s=I.WARM_RELEASE_S)
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "tray" if source == "tray" else "scoop"})
+                if source == "tray":
+                    ok(self, e.step("empty", "tray", destination="g"))
+                else:
+                    ok(self, e.step("fill", "g", source="bin", count=3, tool="scoop"))
+                given = 380.0 if source == "tray" else 75.0
+                floor = sum(r["ice_g"] for r in e.world.s["entities"].values() if r.get("category") == "ice_cubes")
+                g = ent(e, "g")
+                self.assertAlmostEqual(floor, beside, delta=0.1)       # whole cubes the glass has no room for
+                self.assertGreater(g["ice_g"], 0.95 * (given - beside))
+                self.assertEqual(g["ice_cubes"], round(g["ice_g"] / I.CUBE_G))
+                self.assertAlmostEqual(g["liquid_l"] + g["ice_g"] / 1000.0 + sum(ent(e, s)["liquid_l"] for s in spills(e)),
+                                       liters + (given - beside) / 1000.0, delta=0.002)
+
 
 class DocumentedVerbs(unittest.TestCase):
     def test_a_dispenser_fill_stops_at_the_line_or_the_brim(self):

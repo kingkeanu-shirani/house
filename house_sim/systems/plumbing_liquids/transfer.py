@@ -741,7 +741,7 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         room_left = L.cap_l(rec) - L.liters(rec) - L.displacement_l(w, dest)
         if foam_l > room_left:
             foam_over = (foam_l - max(0.0, room_left)) * 0.25
-            take = L.take(w, dest, min(L.liters(rec), foam_over))
+            take = L.take(w, dest, min(L.liters(rec), foam_over), ice=False)
             spill_near(w, dest, take, "foam")
             notes.append("the foam head ran over the rim")
         w.mut(dest)["foam_l"] = C.rnd(min(foam_l, max(0.0, room_left)), 4)

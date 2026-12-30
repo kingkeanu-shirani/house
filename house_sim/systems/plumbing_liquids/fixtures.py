@@ -685,7 +685,7 @@ def basin_step(w, eid, dt):
     have = L.liters(rec)
     disp = L.displacement_l(w, eid) if deep or have > 0.5 * cap else 0.0
     if have + disp > cap + 1e-6:
-        parcel = L.take(w, eid, min(have, have + disp - cap))
+        parcel = L.take(w, eid, min(have, have + disp - cap), ice=False)
         overflow(w, eid, parcel)
     rec = w.ent(eid)
     have = L.liters(rec)
@@ -749,7 +749,7 @@ def placed_into_basin(ctx, result):
     disp = L.displacement_l(w, dest)
     cap = L.cap_l(rec)
     if have + disp > cap + 1e-6:
-        parcel = L.take(w, dest, min(have, have + disp - cap))
+        parcel = L.take(w, dest, min(have, have + disp - cap), ice=False)
         overflow(w, dest, parcel)
         ctx.note("water sloshed over the rim")
 
