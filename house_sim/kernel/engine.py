@@ -1664,7 +1664,8 @@ class HouseEnv:
                 watch = keep
         finally:
             log.recent = None
-        at_f = self.evaluate()
+        passed = not at_d.get("failures") and at_d.get("goal_fraction", 0.0) >= 1.0 - 1e-9
+        at_f = self.evaluate(passed)
         if at_s is not None or plain and not at_d.get("failures"):
             at_f["failures"] = self._charged(at_f, (at_s or {}).get("failures") or ())
         failures = self._finish_failures(at_d, at_f)
@@ -1678,7 +1679,7 @@ class HouseEnv:
         if lookahead_s > 0 and not (plain and failures):
             flags_f = self._harm_labels(at_f)
             self._idle_frame(lookahead_s)
-            at_l = self.evaluate()
+            at_l = self.evaluate(passed)
             fresh = self._harm_labels(at_l) - flags_f
             if plain:
                 # the task's own failure predicates too: what they name is harm the spec's author thought of
@@ -1966,11 +1967,11 @@ class HouseEnv:
         return True
 
     # ------------------------------------------------------------------
-    def evaluate(self):
+    def evaluate(self, passed=False):
         phases = self._phases if self._phases.phases else None
         return evaluation.evaluate(self._task, self.world.s, self._baseline, self._milestones, self.world.s["steps"],
                                    world=self.world, temporal=self._monitor, phases=phases,
-                                   mind=self.mind if self._uses_mind else None)
+                                   mind=self.mind if self._uses_mind else None, passed=passed)
 
     def task_complete(self):
         return self.evaluate()["success"]
