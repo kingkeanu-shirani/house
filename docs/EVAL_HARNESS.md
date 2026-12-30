@@ -111,7 +111,7 @@ watch `obs.robot.battery` (an integer gauge in realistic perception), `battery_s
 | `search` | `SearchAgentAdapter`: wraps `house_sim.agent.SearchAgent` for simple "put/bring X to/in/on Y" instructions (parsed from the instruction text only); otherwise declares done at once. Done after a successful place, a handoff, or the same command refused `give_up_after` (3) times |
 | `oracle` | `ScriptedOracle` (**privileged**): runs the spec's reference plan through the task runner in a shadow environment (same config, task, seed and perception, with trace), takes the shadow's command history (handles as issued; skills expanded into primitive commands) and replays it through a normal harness episode, then declares done. `info()` records plan errors, refusals and any divergence |
 | `mock` | `MockLLMAgent`: `LLMAgent` driven by canned responses (`responses=[...]` of command dicts / text / full Anthropic responses, or a callable) through `MockTransport`; FICTIONAL "mock" prices from prices.json. For offline tests |
-| `llm:anthropic:<model>` | `LLMAgent`, Anthropic Messages API (default model `claude-opus-5-5`; also `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`) |
+| `llm:anthropic:<model>` | `LLMAgent`, Anthropic Messages API (default model `claude-opus-5-5`; priced by name in prices.json: Opus and Sonnet 5.6 and 5.5, Haiku 5.5, Fable 5.2 and 5.1, Mythos 5.2) |
 | `llm:openai-compatible:<model>@<base_url>` | `LLMAgent` against `{base_url}/chat/completions` (Ollama `http://localhost:11434/v1`, vLLM, LM Studio...). Without `@<base_url>`, `HOUSE_AI_LLM_BASE_URL` |
 
 Options a constructor does not accept are ignored, so one option dict (CLI `--agent-opt KEY=VALUE`, JSON values)
@@ -213,10 +213,11 @@ the recorded Claude runs of December 2026 (13,363 prompts):
 * **anthropic**: `POST {base_url or https://api.anthropic.com}/v1/messages`, headers `x-api-key`
   (`ANTHROPIC_API_KEY`), `anthropic-version: 2023-06-01`, `content-type: application/json`. Body: `model`,
   `max_tokens` (`max_output_tokens`, 8000), `system` = one text block with `"cache_control": {"type": "ephemeral"}`,
-  `messages`, `tools` = one tool `act` with an `input_schema`, `tool_choice`. Claude Opus 5.5, Sonnet 5.5, Fable 5.1
-  and Mythos 5.1 reject forced tool use, so they get `{"type": "auto", "disable_parallel_tool_use": true}` plus the
-  prompt instruction to always call `act`; other models get `{"type": "tool", "name": "act"}` (override with
-  `tool_choice=auto|tool`). A text answer containing a JSON command is accepted too. Current Claude models reject
+  `messages`, `tools` = one tool `act` with an `input_schema`, `tool_choice`. Claude Opus, Sonnet, Fable
+  and Mythos from 5.1 on answer forced tool use with a 400, so only the models known to accept it
+  (`llm.FORCED_TOOL_CHOICE_ACCEPTED`: Haiku 5.5, the 5 and the 4.x models) get `{"type": "tool", "name": "act"}`; any
+  other name gets `{"type": "auto", "disable_parallel_tool_use": true}` plus the prompt instruction to always call `act`
+  (override with `tool_choice=auto|tool`). A text answer containing a JSON command is accepted too. Current Claude models reject
   non-default sampling parameters, so `temperature` is sent only with `send_temperature=true`; there is no seed.
   Thinking is left at the model default (adaptive); `effort=low|medium|high|xhigh|max` sets `output_config.effort`.
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a

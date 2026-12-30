@@ -4,10 +4,10 @@ Providers
   * "anthropic": Messages API, POST {base_url}/v1/messages (default https://api.anthropic.com) with headers x-api-key,
     anthropic-version: 2023-06-01, content-type: application/json. The long static part of the prompt (role, norms,
     command format, compact action catalog) is one system block marked {"cache_control": {"type": "ephemeral"}} so it
-    is prompt-cached; structured output uses one tool "act". Models that reject forced tool use (claude-opus-5-5,
-    claude-sonnet-5-5, claude-fable-5-1, claude-mythos-5-1) get tool_choice {"type": "auto"} plus a prompt
-    instruction; other models get {"type": "tool", "name": "act"}. Current Claude models reject non-default
-    sampling parameters, so temperature is only sent with send_temperature=True.
+    is prompt-cached; structured output uses one tool "act". Models known to accept forced tool use
+    (FORCED_TOOL_CHOICE_ACCEPTED) get tool_choice {"type": "tool", "name": "act"}; any other name gets {"type": "auto"}
+    plus a prompt instruction, as the newer models answer the forced form with a 400. Current Claude models reject
+    non-default sampling parameters, so temperature is only sent with send_temperature=True.
   * "openai-compatible": POST {base_url}/chat/completions (Ollama, vLLM, LM Studio, hosted gateways), Authorization:
     Bearer $OPENAI_API_KEY when set, JSON object output (response_format json_object unless json_mode=False),
     temperature and seed.
@@ -62,7 +62,9 @@ from .compact import compact_message, compact_observation, cut_text, empty
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
-FORCED_TOOL_CHOICE_REJECTED = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1")
+FORCED_TOOL_CHOICE_ACCEPTED = (     # whole names, a release date aside: claude-opus-5 takes it, claude-opus-5-5 does not
+    "claude-fable-5", "claude-mythos-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+    "claude-opus-4-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-5-5", "claude-haiku-4-5")
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
 MAX_NESTING = 50               # lists and objects inside each other: a standing order of orders stays far below
@@ -807,7 +809,7 @@ class AnthropicProvider:
         self.fallbacks = check_fallbacks(fallbacks, "the fallbacks option") if fallbacks else None
         self.extra_body = dict(extra_body or {})
         if tool_choice is None:
-            tool_choice = "auto" if any(self.model.startswith(m) for m in FORCED_TOOL_CHOICE_REJECTED) else "tool"
+            tool_choice = "tool" if re.sub(r"-\d{8}$", "", self.model) in FORCED_TOOL_CHOICE_ACCEPTED else "auto"
         if tool_choice not in ("auto", "tool"):
             raise ValueError("tool_choice must be 'auto' or 'tool'")
         self.tool_choice = tool_choice

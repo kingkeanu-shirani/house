@@ -1047,10 +1047,15 @@ class TestAnthropicProvider(Temp):
         self.assertTrue(list((self.tmp / "out" / "transcripts").glob("system_*.txt")))
 
     def test_forced_tool_choice_for_models_that_accept_it(self):
-        provider = L.AnthropicProvider("claude-haiku-5-5")
-        self.assertEqual(provider.build("s", "t")["tool_choice"], {"type": "tool", "name": "act", "disable_parallel_tool_use": True})
-        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"):
-            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"]["type"], "auto", model)
+        for model in ("claude-haiku-5-5", "claude-opus-5", "claude-opus-4-8", "claude-haiku-4-5-20251001"):
+            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
+                             {"type": "tool", "name": "act", "disable_parallel_tool_use": True}, model)
+        # the others answer it with a 400, which stops a run at its first request; so may a model HOUSE does not know
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-6",
+                      "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-6-20261201", "claude-new-9"):
+            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
+                             {"type": "auto", "disable_parallel_tool_use": True}, model)
+        self.assertEqual(L.AnthropicProvider("claude-new-9", tool_choice="tool").tool_choice, "tool")
 
     def test_response_parsing(self):
         p = L.AnthropicProvider("claude-opus-5-5")
@@ -1466,7 +1471,8 @@ class TestPromptingAndPrices(unittest.TestCase):
     def test_prices_file_is_marked_and_complete(self):
         doc = L.load_prices()
         self.assertIn("VERIFY CURRENT PRICES BEFORE USE", doc["_WARNING"])
-        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"):
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1", "claude-opus-5-6",
+                      "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2"):
             p = L.price_for("anthropic", model)
             self.assertNotIn("unknown", p)
             self.assertGreater(p["output"], p["input"])
