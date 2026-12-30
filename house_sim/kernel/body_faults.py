@@ -220,7 +220,9 @@ def log_fault(w, kind, text=""):
     states = body.get(state, "fault_state") or {}
     if kind in LEGACY_LOG_KINDS:
         kinds, condition = LEGACY_LOG_KINDS[kind]
-    elif kind in FAULT_KINDS or kind in states:
+    elif kind in FAULT_KINDS or kind in states or any(
+            kind == fault_id(k, hand) for k, spec in FAULT_KINDS.items() if spec["part"] in SIDED_PARTS
+            for hand in body.HANDS):
         kinds, condition = (kind,), None
     else:
         kinds, condition = None, None

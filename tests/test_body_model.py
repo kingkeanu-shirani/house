@@ -1226,6 +1226,18 @@ class Faults(PhysicsFakes):
         w.s["robot"]["battery"] = 12.0
         self.assertEqual(body_faults.log_fault(w, "low_battery")["status"], "logged")
         self.assertEqual(body_faults.log_fault(w, "fall")["status"], "unfounded")
+
+    def test_a_sided_fault_logged_by_its_id_counts_as_a_fault_of_that_side(self):
+        """An invented arm_weak_left was a plain note: only the ids of faults the robot had had were known."""
+        w = world()
+        for name in ("arm_weak_left", "Gripper slip right"):
+            self.assertEqual(body_faults.log_fault(w, name)["status"], "unfounded", name)
+        self.assertEqual(w.s["stats"]["unfounded_fault_logs"], 2)
+        body_faults.add_fault(w, "arm_weak", part="left")
+        self.assertEqual(body_faults.log_fault(w, "arm_weak_left")["status"], "logged")
+        self.assertEqual(body_faults.log_fault(w, "arm_weak_right")["status"], "unfounded")         # the healthy arm
+        self.assertEqual(w.s["stats"]["unfounded_fault_logs"], 3)
+        self.assertEqual(body_faults.log_fault(w, "handrail_left")["status"], "note")
         self.assertEqual(w.s["event_log"][-1]["kind"], "fault_logged")
 
     def test_diagnostics_find_latent_faults_scratches_and_a_degraded_pack(self):
