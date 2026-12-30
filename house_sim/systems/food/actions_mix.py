@@ -1,11 +1,10 @@
 """Eggs, mixing, dough, straining, sifting, marinating, seasoning and coating."""
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import thermal
-from ..core import add_soil, clear_contents_from, mark_contents_from
+from ..core import add_soil, clear_contents_from
 from .actions_measure import _by_eye, _source_food
 from . import common as C
 from . import data as D
@@ -614,19 +613,14 @@ def strain(ctx):
         rto = ctx.args.get("reserve_to")
         require(rto, "Name a container for the reserved liquid", "argument")
         C.vessel_reach(ctx, rto)
-        take = min(reserve / 1000.0, water_l)
-        if take > 0:
-            thermal.mix_in(w, rto, take, srec.get("temperature_c", 21.0), srec.get("liquid") or "water")
-            r = w.mut(rto)
-            r["liquid"] = srec.get("liquid") or "water"
-            r["liquid_l"] = round(float(r.get("liquid_l", 0.0) or 0.0) + take, 4)
-            mark_contents_from(w, rto, src)        # provenance: where the reserved liquid came from (kernel v2.9)
+        kept, over = physics.transfer(w, src, rto, min(reserve / 1000.0, water_l), by="robot")
+        if kept > 0:
             if srec.get("dissolved_starch"):
-                r["dissolved_starch"] = True
-            water_l -= take
-            out["reserved_ml"] = round(take * 1000.0, 1)
+                w.mut(rto)["dissolved_starch"] = True
+            out["reserved_ml"] = round(kept * 1000.0, 1)
+        water_l -= kept + over
     passed_liquid_g = water_l * 1000.0
-    solids_kept = []
+    solids_kept, passed = [], set()
     fat_g = 0.0
     for fid in foods:
         rec = w.ent(fid)
@@ -643,7 +637,7 @@ def strain(ctx):
                 M.destroy_food(w, fid)
             else:
                 portion, grams = M.take(w, fid, grams)
-                X.add(w, portion, dest, "in")
+                passed.add(X.add(w, portion, dest, "in"))
                 M.destroy_food(w, fid) if M.qty(w.ent(fid)) <= 0 else None
             passed_liquid_g += grams
         else:
@@ -655,31 +649,31 @@ def strain(ctx):
             m["food"]["wet"] = 0.2
             solids_kept.append(fid)
             M.contact(w, tool_id, fid, 0.4)
-    if not to_drain and water_l > 0:
-        mark_contents_from(w, dest, src)       # before src is emptied: its own provenance carries over
-    s = w.mut(src)
-    s["liquid_l"] = 0.0
-    s["liquid"] = None
-    clear_contents_from(w, src)
-    if not to_drain and water_l > 0:
-        d = w.mut(dest)
-        d["liquid"] = srec.get("liquid") or "water"
-        d["liquid_l"] = round(float(d.get("liquid_l", 0.0) or 0.0) + water_l, 4)
+    over = 0.0
+    if to_drain:
+        w.mut(src)["liquid_l"] = 0.0
+    else:
+        over = physics.transfer(w, src, dest, water_l, by="robot")[1] * 1000.0
+    if not w.ent(src).get("liquid_l"):
+        w.mut(src)["liquid"] = None
+        clear_contents_from(w, src)
     if to_drain and fat_g > 0:
         d = w.mut(dest)
         d["_fat_g"] = round(float(d.get("_fat_g", 0.0)) + fat_g, 1)
         w.emit("fat_down_drain", target=dest, grams=round(fat_g, 1))
     if not to_drain:
         cap = M.capacity_ml(drec)
-        held = M.vessel_food_ml(w.s, dest)
-        if cap > 0 and held > cap:
-            over = held - cap
+        extra = M.vessel_food_ml(w.s, dest) - cap if cap > 0 else 0.0      # (food in it takes the liquid's room)
+        d = w.ent(dest)
+        run_ml = min(extra, float(d.get("liquid_l") or 0.0) * 1000.0)
+        if run_ml > 0:
+            w.mut(dest)["liquid_l"] = round(float(d["liquid_l"]) - run_ml / 1000.0, 4)
+            M.spill(w, dest, d.get("liquid") or "water", run_ml, "liquid")
+            over += run_ml
+        for fid in sorted(passed):
+            over += C.overflow(w, dest, fid) / M.density(w.ent(fid))
+        if over > 0:
             out["overflow_ml"] = round(over, 1)
-            for fid in M.vessel_foods(w.s, dest, "in"):
-                if M.is_liquid(w.ent(fid)):
-                    M.set_qty(w, fid, max(0.0, M.qty(w.ent(fid)) - over))
-                    break
-            M.spill(w, dest, "liquid", over, "liquid")
         M.update_fill(w, dest)
     if (ctx.args.get("pour_direction") or "away") == "toward" and float(srec.get("temperature_c", 21.0)) > 80:
         w.emit("steam_toward_robot", target=src)

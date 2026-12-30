@@ -1349,6 +1349,47 @@ class PlateByPieces(unittest.TestCase):
         self.assertEqual(ent(env, b["steak"])["location"], b["p"])
 
 
+class Straining(unittest.TestCase):
+    def strain(self, litres, **bowl):
+        env, b, r = scene([spawn("pot", "stock_pot", on("counter"), liquid="water", liquid_l=litres,
+                                 temperature_c=95.0),
+                           spawn("bowl", "mixing_bowl", on("counter"), **bowl),
+                           spawn("sieve", "fine_mesh_sieve", on("counter"))])
+        r.skill("put", obj=b["sieve"], dest=b["bowl"], relation="in")
+        r.skill("approach", target=b["bowl"])
+        return env, ent(env, b["bowl"]), msg_json(r.do("strain", target=b["pot"], destination=b["bowl"],
+                                                       tool=b["sieve"])["message"])
+
+    def test_strained_water_keeps_its_heat(self):
+        env, bowl, out = self.strain(1.0)
+        self.assertEqual((bowl["liquid_l"], stat(env, "spills")), (1.0, 0))
+        self.assertGreater(bowl["temperature_c"], 80.0)
+        self.assertNotIn("overflow_ml", out)
+
+    def test_what_does_not_fit_runs_over_once(self):
+        env, bowl, out = self.strain(4.0, capacity_l=1.5)
+        self.assertEqual((bowl["liquid_l"], out["overflow_ml"]), (1.5, 2500.0))
+        self.assertEqual((stat(env, "spills"), stat(env, "phys_spills")), (1, 1))
+
+    def test_food_in_the_bowl_leaves_less_room_for_the_water(self):
+        env, b, r = scene([spawn("pot", "stock_pot", on("counter"), liquid="water", liquid_l=1.0),
+                           spawn("bowl", "mixing_bowl", on("counter"), capacity_l=1.5),
+                           spawn("rice", "food_item", inside("bowl"), mass_kg=1.0,
+                                 food={"kind": "rice", "cat": "grain", "phase": "pieces", "qty_g": 1000.0,
+                                       "density": 1.0}),
+                           spawn("sieve", "fine_mesh_sieve", on("counter"))])
+        r.skill("fetch", obj=b["sieve"])                 # held over the bowl
+        r.skill("approach", target=b["bowl"])
+        out = msg_json(r.do("strain", target=b["pot"], destination=b["bowl"], tool=b["sieve"])["message"])
+        self.assertEqual((ent(env, b["bowl"])["liquid_l"], out["overflow_ml"]), (0.5, 500.0))
+        self.assertEqual(contents(env, b["bowl"])[0]["qty_g"], 1000.0)
+
+    def test_strained_onto_milk_it_is_no_longer_only_water(self):
+        env, bowl, _ = self.strain(0.2, liquid="milk", liquid_l=0.8, temperature_c=5.0)
+        self.assertEqual((bowl["liquid"], bowl["liquid_l"]), ("milk", 1.0))
+        self.assertTrue(10.0 < bowl["temperature_c"] < 30.0, bowl["temperature_c"])
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):
