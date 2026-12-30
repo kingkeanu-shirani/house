@@ -147,7 +147,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
   `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
-  action). On a parse failure, a command nested deeper than 50 lists and objects included, there is `parse_retries`
+  action). A command inside a reply that does not decode (cut, a stray comma), in a list of a reply without an action,
+  or in written thinking (`<think>...</think>`) is not the reply. On a parse failure, a command nested deeper than 50 lists and objects included, there is `parse_retries`
   (1) retry with the problem quoted back; still unusable -> an invalid step. A `refusal` stop reason is not retried.
   An answer is booked before it is read, so an unusable one costs what it cost.
 

@@ -1036,6 +1036,26 @@ class TestAnthropicProvider(Temp):
         self.assertEqual(L.to_command({"action": "set", "target": "obj_1", "params": "{\"value\": 3}"})[0],
                          {"action": "set", "target": "obj_1", "value": 3})
 
+    def test_a_command_inside_a_broken_reply_or_in_written_thinking_is_not_the_reply(self):
+        """An order cut by the token limit, or with a stray comma, unlocked the door at once instead of when it rains."""
+        order = {"action": "watch", "params": {"condition": {"weather": "rain"},
+                                               "commands": [{"action": "unlock", "target": "obj_1"}]}}
+        whole, look = json.dumps(order), '{"action": "look"}'
+        self.assertEqual(L.to_command(whole)[0], dict(order["params"], action="watch"))
+        noted = json.dumps(dict({"note": 'a } and a { " in it'}, **order))
+        nameless = json.dumps({"params": order["params"]})
+        for text in (whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), whole.replace('"rain"', "rain"),
+                     nameless, "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait."):
+            self.assertEqual(L.to_command(text), (None, None), text)
+        for before in ("", "Sure: ", "I {really} mean ", "<think>Should I say {\"action\": \"done\"}? No</think>\n",
+                       "Should I say {\"action\": \"done\"}? No.</think>", "The form is {\"action\": NAME, \"params\": {...}}. ",
+                       "{", '{"seen": {"door": "open"}} ', whole.replace('"rain"', "rain") + " no: "):
+            self.assertEqual(L.to_command(before + look + " }")[0], {"action": "look"}, before)
+        self.assertEqual(L.to_command('{"command": ' + look + "}")[0], {"action": "look"})
+        agent = L.MockLLMAgent([whole[:-1], look, {"action": "done"}])     # asked again, and the second reply counts
+        rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp)
+        self.assertEqual((rec["steps"], rec["invalid_steps"], agent.usage()["parse_retries"]), (1, 0, 1))
+
     def test_refusal_is_not_retried_and_counts_as_invalid(self):
         mock = L.MockTransport([{"content": [{"type": "text", "text": "no"}], "role": "assistant", "stop_reason": "refusal",
                                  "usage": {"input_tokens": 10, "output_tokens": 1}}, {"action": "done"}])

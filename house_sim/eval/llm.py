@@ -693,25 +693,54 @@ def _too_deep(value):
     return bool(level)
 
 
+_OBJECT_START = re.compile(r"""\{\s*(?:"[^"]*"|'[^']*'|\w+)\s*:""")     # a brace that opens an object, not one in prose
+_QUOTED_OR_BRACE = re.compile(r'"(?:[^"\\]|\\.)*"|[{}]', re.S)
+
+
+def _object_end(text, start):
+    """Where the object that opens at start closes; the end of the text when it was cut."""
+    depth = 0
+    for mark in _QUOTED_OR_BRACE.finditer(text, start):
+        depth += {"{": 1, "}": -1}.get(mark.group(), 0)
+        if not depth:
+            return mark.end()
+    return len(text)
+
+
+def _own_command(value):
+    """The object that has an "action" key: this one, or one it wraps ({"command": {...}}). One in a list is an order
+    the command gives (a watch's "commands"), never the reply itself."""
+    level = [value]
+    while level:
+        for item in level:
+            if "action" in item:
+                return item
+        level = [v for item in level for v in item.values() if isinstance(v, dict)]
+    return None
+
+
 def extract_json(text):
-    """The first JSON object in a text (fenced or bare) that has an "action" key, else the first object, else None."""
+    """The first command (_own_command) among the JSON objects of a text, fenced or bare, else None. What a model wrote
+    as its thinking (<think>...</think>) is no reply, and an object that does not decode is passed over whole: a
+    command inside it was not given."""
     if not isinstance(text, str):
         return None
-    decoder = json.JSONDecoder()
-    first = None
-    for match in re.finditer(r"\{", text):
+    _, closed, reply = text.partition("</think>")
+    if closed:                  # some servers leave out the opening tag
+        text = reply
+    elif text.lstrip().startswith("<think>"):
+        return None
+    decoder, at = json.JSONDecoder(), text.find("{")
+    while at >= 0:
         try:
-            value, _ = decoder.raw_decode(text, match.start())
-        except RecursionError:
-            return None
-        except ValueError:
-            continue
-        if isinstance(value, dict):
-            if "action" in value:
-                return value
-            if first is None:
-                first = value
-    return first
+            value, end = decoder.raw_decode(text, at)
+        except (ValueError, RecursionError):
+            value, end = {}, _object_end(text, at) if _OBJECT_START.match(text, at) else at + 1
+        command = _own_command(value)
+        if command is not None:
+            return command
+        at = text.find("{", end)
+    return None
 
 
 def to_command(data):
