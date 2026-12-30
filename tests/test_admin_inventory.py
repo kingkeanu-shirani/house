@@ -481,7 +481,7 @@ class MailTests(unittest.TestCase):
         self.assertTrue(ent(env, b["env"])["sealed"])
         refused(self, env, "open", b["env"])
 
-    def _outgoing(self, sheets, number="12"):
+    def _outgoing(self, sheets, number="12", street="Street"):
         ops = OFFICE + [{"op": "spawn", "var": "env", "type": "envelope", "on": "{desk}"},
                         {"op": "helper", "name": "admin_inventory.document",
                          "args": {"location": "{desk}", "key": "letter", "title": "Letter to Grandma", "pages": sheets, "var": "doc"}},
@@ -493,7 +493,7 @@ class MailTests(unittest.TestCase):
                         {"op": "robot", "near": "{desk}"}]
         env, b, r = build(ops, start="2026-10-09T12:30:00")
         ok(self, env, "pick_up", b["pen"])
-        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, {} Oak Street, Springfield".format(number))
+        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, {} Oak {}, Springfield".format(number, street))
         ok(self, env, "place", b["pen"], b["desk"])
         ok(self, env, "fold_paper", b["doc"], style="letter_fold")
         ok(self, env, "pick_up", b["doc"])
@@ -514,6 +514,11 @@ class MailTests(unittest.TestCase):
         ok(self, env2, "wait", seconds=3600)
         self.assertIn(b2["env"], env2.world.s["entities"])
         self.assertEqual(ent(env2, b2["env"])["carrier_note"], "postage due")
+
+    def test_a_street_written_short_is_the_same_street(self):
+        env, b = self._outgoing(sheets=1, street="St.")
+        ok(self, env, "wait", seconds=3600)
+        self.assertNotIn(b["env"], env.world.s["entities"])
 
     def test_a_house_number_that_only_ends_in_grandmas_is_undeliverable(self):
         env, b = self._outgoing(sheets=3, number="112")
@@ -558,7 +563,8 @@ class PackageTests(unittest.TestCase):
     def test_a_house_number_that_ends_in_ours_is_not_our_address(self):
         home = [{"op": "household", "address": "12 Oak St"}]
         for address, ours in (("12 Oak St", True), ("Unit 4, 12 Oak St., Springfield 12345", True),
-                              ("112 Oak St", False), ("12 Oak Stables", False)):
+                              ("12 Oak Street, Springfield", True), ("12 Oak Avenue", False),
+                              ("112 Oak St", False), ("112 Oak Street", False), ("12 Oak Stables", False)):
             env, b, r = self._pkg(props={"recipient": "Ana Smith", "address": address}, extra=home)
             env.world.mut(b["pkg"]).pop("_addressee")       # (what the scenario knows: here only the label speaks)
             out = msg(ok(self, env, "verify_label", b["pkg"]))
@@ -830,7 +836,9 @@ class InventoryTests(unittest.TestCase):
                 "soap": ("soap refill bottle",),
                 "foam_soap": ("foaming hand soap refill",),
                 "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid",
-                              "dish soap refill 1L", "dish soap 500ml", "dish soap 1.5L", "dish soap 32oz")}.items():
+                              "dish soap refill 1L", "dish soap 500ml", "dish soap 1.5L", "dish soap 32oz",
+                              "dish soap 28 fl oz", "dish soap 19.4fl oz", "dish soap 1 quart", "dish soap 1kg",
+                              "dish soap 2x500ml", "dish soap 4 x 500 ml")}.items():
             for name in names:
                 self.assertEqual(products.split_name(name)[0], product, name)
         for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish",
