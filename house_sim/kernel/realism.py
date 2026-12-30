@@ -2719,8 +2719,11 @@ class Realism:
             if isinstance(value, list):
                 return [conv(v, entity_param, text_param) for v in value]
             if isinstance(value, dict):
-                return {conv(k, False, text_param) if isinstance(k, str) else k: conv(v, entity_param, text_param)
-                        for k, v in value.items()}
+                found = {}
+                for k, v in value.items():
+                    _put(found, conv(k, False, text_param, memory) if isinstance(k, str) else k,
+                         conv(v, entity_param, text_param))
+                return found
             return value
         out = {key: conv(value, True) for key, value in raw.items() if key in entity_keys}
         for value in out.values():
@@ -3221,11 +3224,7 @@ class Realism:
             out = {}
             for k, v in value.items():
                 nk = conv(k, None, True) if isinstance(k, str) else k      # keys: ids only, never label rewrites
-                base, n = nk, 2
-                while nk in out:
-                    nk = "{} ({})".format(base, n)       # two unseen things both became "something"
-                    n += 1
-                out[nk] = self._out_json(v, conv, k, entities, plain)
+                _put(out, nk, self._out_json(v, conv, k, entities, plain))
             return out
         return value
 
@@ -4021,6 +4020,14 @@ def _lens(state):
     """Lens clarity as the body reports it (body.sensors_view(state)["clarity"]: camera_clean capped by lens
     scratches)."""
     return body.clarity(state)
+
+
+def _put(out, key, value):
+    """out[key] = value, under "key (2)", "key (3)" ... when the key is taken: two ids both became "something"."""
+    name, n = key, 2
+    while name in out:
+        name, n = "{} ({})".format(key, n), n + 1
+    out[name] = value
 
 
 def own_print(record):

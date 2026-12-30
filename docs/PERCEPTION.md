@@ -260,7 +260,8 @@ other ids "something" -- including ids of things the step destroyed (merged, con
 handle if the robot had one. A thing the robot's own motion struck keeps its handle out of view as well when it lay where
 the robot had last seen it (`Realism.felt`). In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
 `snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
-stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
+stored and shown as `todo-1`; the keys of a dict it remembers likewise. Of the keys of any other dict that all became
+"something", the later ones are numbered ("something (2)"), so no entry is lost. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
 `remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join
 words into keys, where no translation would find a true id again.
 Other non-entity string arguments neutralise to "something", whether or not such a thing

@@ -856,6 +856,15 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
         raw = env.realism.inbound({"target": self.h(env, "counter_1"), "slot": "dishwasher_2"}, entity_keys=("target",))
         self.assertEqual(raw["slot"], "dishwasher_2")
 
+    def test_every_entry_the_robot_writes_down_is_kept(self):
+        counts = {"shelf_1": 3, "shelf_2": 5, "salt_jar_1": 7, "box": 1}
+        env = self.env()
+        env.step("remember", "counts", value=counts)
+        kept = json.loads(env.step("recall", "counts")["message"])["counts"]["value"]
+        self.assertEqual(kept, {"shelf-1": 3, "shelf-2": 5, "salt-jar-1": 7, "box": 1})    # an id that exists, and two that do not
+        raw = env.realism.inbound({"entries": counts}, action="record_inventory")
+        self.assertEqual(raw["entries"], {"something": 3, "something (2)": 5, "something (3)": 7, "box": 1})
+
     # darkness --------------------------------------------------------------------------------------------------
     def _dark_config(self):
         c = fixture()
