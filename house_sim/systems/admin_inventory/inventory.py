@@ -12,7 +12,7 @@ from ...kernel import camera, dialogue, geometry, ledger
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
-from .common import admin_facts, household, need_tool, slug
+from .common import admin_facts, household, need_tool, slug, words_in
 from .perceive import dumps, opaque_amount, order_ids, ordered, render
 from .products import open_lines, stock
 
@@ -66,6 +66,11 @@ def is_empty(record):
     return False
 
 
+def _on_label(key, label):
+    """The words of key stand on the label, whole or with a plural ending: a candle is no can, two cans are."""
+    return any(words_in(key + ending, label) for ending in ("", "s", "es") if key)
+
+
 def matches(record, eid, what, by):
     if not what:
         return bool(record.get("stock_item") or record.get("sku") or record.get("portable"))
@@ -76,7 +81,7 @@ def matches(record, eid, what, by):
         return True
     if by in (None, "any", "category") and slug(record.get("category")) == key:
         return True
-    if by in (None, "any", "label") and key and key in slug(record.get("label")):
+    if by in (None, "any", "label") and _on_label(key, record.get("label")):
         return True
     if by in (None, "any") and key in [slug(t) for t in record.get("tags", [])]:
         return True
@@ -214,7 +219,7 @@ def _realistic_matches(ctx, realism, scope, visible, what, by, close, geometric=
 def _fits_look(ident, key, by):
     """`what` fits a thing the robot has not identified by its perceived identity alone: a word of the label it shows,
     or its kind -- the group's kind, never the member's own category (which could tell the members apart)."""
-    by_label = by in (None, "any", "label") and key in slug(ident.get("label"))
+    by_label = by in (None, "any", "label") and _on_label(key, ident.get("label"))
     by_category = by in (None, "any", "category") and slug(ident.get("kind")) == key
     return by_label or by_category
 

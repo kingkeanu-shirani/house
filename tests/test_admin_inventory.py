@@ -693,6 +693,19 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(out["count"], 9)
         self.assertEqual(env.observe()["admin"]["last_count"]["count"], 9)
 
+    def test_a_label_word_is_a_whole_word(self):
+        """A candle is no can and a pencil no pen; a plural ending does not matter."""
+        labels = ("can of beans", "two cans of soup", "scented candle", "red pen", "pencil", "box of pencils", "glass dishes")
+        ops = [{"op": "room", "var": "lr", "type": "living_room"},
+               {"op": "spawn", "var": "table", "type": "table", "floor": "{lr}"}] + [
+            {"op": "spawn", "type": "generic_item", "on": "{table}", "props": {
+                "label": label, "category": "household", "size_m": [0.07, 0.07, 0.05]}} for label in labels] + [
+            {"op": "robot", "near": "{table}"}]
+        for make, act in ((build, ok), (build_real, rok)):
+            env, b, r = make(ops, require=())
+            for what, count in (("can", 2), ("pen", 1), ("pencil", 2), ("dish", 1), ("can of beans", 1), ("glass", 1), ("ish", 0)):
+                self.assertEqual(json.loads(act(self, env, "count", b["table"], what=what)["message"])["count"], count, what)
+
     def test_installed_rolls_are_in_use_not_spare(self):
         env, b, r = build([{"op": "room", "var": "bath", "type": "bathroom"},
                            {"op": "spawn", "var": "holder", "type": "toilet_paper_holder", "mount": "{bath}", "height": 0.66},
