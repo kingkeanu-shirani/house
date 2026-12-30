@@ -610,6 +610,7 @@ def refill_reservoir(ctx):
         require(ctx.realistic or (src.get("liquid") or "water") in WATER_LIQUIDS, "That is not water", "precondition")
         liquid = src.get("liquid") or "water"
         ppm = liquid_minerals(state, src)
+        stale = stale_water(src)
         rate = 0.15
         at_sink = False
     else:
@@ -618,6 +619,7 @@ def refill_reservoir(ctx):
         require(physics.water_available(w, src_id), "No water comes out (supply off)", "resource")
         liquid = "water"
         ppm = tap_hardness(state)
+        stale = (0.0, 0.0)
         rate = C.num(src.get("flow_lpm"), 6.0) / 60.0
         at_sink = True
     cap = C.num(trec.get("capacity_l"), 4.0)
@@ -634,6 +636,8 @@ def refill_reservoir(ctx):
         add = min(add, C.num(w.ent(src_id).get("liquid_l")))
         sm = w.mut(src_id)
         sm["liquid_l"] = C.rnd(C.num(sm.get("liquid_l")) - add, 4)
+        if sm["liquid_l"] <= RINSE_MIN_L:
+            sm.pop("_stale_water", None)
     elif _plumbing() is not None:
         _plumbing().common.use_water(w, add)          # drawn through the house water meter
     else:
@@ -641,6 +645,7 @@ def refill_reservoir(ctx):
         util["water_l"] = C.rnd(C.num(util.get("water_l"), 100000.0) - add, 3)
     overflow = max(0.0, have + add - cap)
     fresh = have <= 0.05
+    stood = stale_water(trec)
     m = w.mut(target_id)
     total = min(cap, have + add)
     old_ppm = liquid_minerals(state, trec) if have > 0 else ppm
@@ -660,10 +665,11 @@ def refill_reservoir(ctx):
         mark_contents_from(w, target_id, src_id)
     elif fresh:
         clear_contents_from(w, target_id)     # an empty tank filled at the tap holds tap water only
-    if fresh and add > RINSE_MIN_L:
+    if fresh and add > RINSE_MIN_L and _is_tank(m):
         _rinsed(m)
     elif not fresh:
         C.log(w, "topped_up_old_water", target=target_id, age_h=trec.get("water_age_h"))
+    _pour_in(m, stood, have, stale, total - have)
     if overflow > 0.01:
         if at_sink:
             C.log(w, "overflow_into_sink", target=target_id, liters=round(overflow, 2))
@@ -745,24 +751,66 @@ def _rinsed(m):
     m.pop("_bacteria_lag_s", None)
 
 
+def _is_tank(rec):
+    return C.is_kind(rec, "humidifier_tank", "dehumidifier_bucket")
+
+
+def stale_water(rec):
+    """(age in hours, bacteria) of the water in a vessel: a tank's own fields; in any other vessel what came with water
+    from a tank (hidden _stale_water: a tank's age and bacteria are secret, so a jug must not show them)."""
+    if _is_tank(rec):
+        return C.num(rec.get("water_age_h")), C.num((rec.get("contamination") or {}).get("bacteria"))
+    return tuple(rec.get("_stale_water") or (0.0, 0.0))
+
+
+def _pour_in(m, stood, have, stale, added):
+    """`added` litres of `stale` water (tap water: (0, 0)) ran into a vessel that held `have` litres of `stood`: they mix
+    by volume. In a tank the film stays what it is: water poured in never makes it better, only a rinse (_rinsed) does."""
+    if _is_tank(m) and have <= RINSE_MIN_L:
+        stood = (0.0, 0.0)
+    age, bacteria = [(old * have + new * added) / max(1e-6, have + added) for old, new in zip(stood, stale)]
+    if not _is_tank(m):
+        if age or bacteria:
+            m["_stale_water"] = [C.rnd(age, 5), C.rnd(bacteria, 4)]
+        else:
+            m.pop("_stale_water", None)
+        return
+    now = stale_water(m)
+    if age > now[0]:
+        m["water_age_h"] = C.rnd(age, 5)
+    if bacteria > now[1]:
+        m["contamination"] = dict(m.get("contamination") or {}, bacteria=C.rnd(bacteria, 4))
+
+
 def _tank_levels(ctx):
     entities = ctx.w.s["entities"]
-    named = [ctx.args.get(key) for key in ("target", "destination", "source")]
-    ctx.data["tanks"] = {e: (C.num(entities[e].get("liquid_l")), entities[e].get("contamination")) for e in named
-                         if isinstance(e, str) and e in entities and C.is_kind(entities[e], "humidifier_tank", "dehumidifier_bucket")}
+    named = {ctx.args[key]: entities[ctx.args[key]] for key in ("target", "destination", "source")
+             if isinstance(ctx.args.get(key), str) and ctx.args[key] in entities
+             and entities[ctx.args[key]].get("category") not in DRAIN_CATS}
+    if not any(_is_tank(rec) or rec.get("_stale_water") for rec in named.values()):
+        named = {}
+    ctx.data["tanks"] = {e: (C.num(rec.get("liquid_l")), rec.get("contamination"), stale_water(rec)) for e, rec in named.items()}
 
 
 def _tank_changed(ctx, result):
-    """A tank emptied or filled with the plain liquid verbs is as fresh as after empty_reservoir and refill_reservoir."""
-    for tid, (had, film) in ctx.data["tanks"].items():
-        rec = ctx.w.ent(tid)
-        now = C.num(rec.get("liquid_l"))
-        if rec.get("contamination") != film or (had > RINSE_MIN_L) == (now > RINSE_MIN_L):
-            continue                    # one of these verbs did it through another, or it was neither emptied nor filled
-        m = ctx.w.mut(tid)
-        _rinsed(m)
-        if had > now:
-            m.pop("mineral_ppm", None)
+    """A tank emptied or filled with the plain liquid verbs is as fresh as after empty_reservoir and refill_reservoir;
+    water poured from one vessel into another keeps its age and its bacteria."""
+    w, before_ = ctx.w, ctx.data["tanks"]
+    now_l = {e: C.num(w.ent(e).get("liquid_l")) for e in before_ if e in w.s["entities"]}
+    stale = next((before_[e][2] for e in now_l if now_l[e] < before_[e][0]), (0.0, 0.0))
+    for tid, now in now_l.items():
+        had, film, stood = before_[tid]
+        rec = w.ent(tid)
+        # the same contamination: no other verb did it through this one; and it was emptied or filled
+        if _is_tank(rec) and rec.get("contamination") == film and (had > RINSE_MIN_L) != (now > RINSE_MIN_L):
+            m = w.mut(tid)
+            _rinsed(m)
+            if had > now:
+                m.pop("mineral_ppm", None)
+        if now > had:
+            _pour_in(w.mut(tid), stood, had, stale, now - had)
+        elif now <= RINSE_MIN_L and rec.get("_stale_water"):
+            w.mut(tid).pop("_stale_water")
 
 
 for _verb in ("pour", "empty", "fill", "refill", "transfer", "empty_into"):

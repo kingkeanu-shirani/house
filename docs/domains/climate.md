@@ -287,6 +287,8 @@ id-keyed things), never true-id order.
 
 A tank emptied or filled fresh with the plain liquid verbs (`empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into`) loses its
 film and its old water's age as with `empty_reservoir` and `refill_reservoir` (`moisture._rinsed`); topped-up old water does not.
+Water poured from a tank keeps its age and its bacteria in the jug (hidden `_stale_water`, which mixes by volume) and brings them
+back into the tank it is poured into; only new water is fresh. In the jug it does not age further, and a drink from it is not judged.
 
 **Actions.** `refill_reservoir` reports the level reached ("Filled <tank> to the MAX line from <source>", or "Poured about
 1.25 L from <source> into <tank>") and grants inspect knowledge of the tank's `liquid_l`; `empty_reservoir` says "Emptied

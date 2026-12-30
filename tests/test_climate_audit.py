@@ -519,6 +519,58 @@ class TankWaterTests(unittest.TestCase):
         no(self, env.step("refill_reservoir", "tank", source="jug", level="half"), "open it first")
         self.assertEqual(ent(env, "jug")["liquid_l"], 3.8)
 
+    def stale_and_jug(self):
+        """A tank with 1.5 L of old, contaminated water in one hand, an empty open jug in the other, at the sink."""
+        env = self.tank_in_hand(at="dresser", tank_l=1.5, bacteria=0.6, age=100.0)
+        w = env.world
+        w.begin()
+        w.mut("jug").update(liquid_l=0.0, liquid="water", open=True)
+        w.commit()
+        hold(env, "jug", next(h for h in ("left", "right") if not w.robot["hands"].get(h)))
+        go(self, env, "hall", "bathroom")
+        near(self, env, "sink")
+        return env
+
+    def move_water(self, env, verb, source, to):
+        if verb == "pour":
+            ok(self, env.step("pour", source, destination=to))
+        else:
+            ok(self, env.step("refill_reservoir", to, source=source, liters=5))
+
+    def test_stale_water_poured_away_and_back_is_still_stale(self):
+        for out in ("pour", "refill_reservoir"):
+            for back in ("pour", "refill_reservoir"):
+                env = self.stale_and_jug()
+                self.move_water(env, out, "tank", "jug")
+                self.assertLess(ent(env, "tank")["liquid_l"], 0.05)
+                self.assertNotIn("water_age_h", ent(env, "jug"))           # nothing on the jug tells the tank's secret
+                self.assertNotIn("stale", str(env.observe()))
+                self.move_water(env, back, "jug", "tank")
+                tank = ent(env, "tank")
+                self.assertGreater(tank["liquid_l"], 1.4)
+                self.assertAlmostEqual(tank["water_age_h"], 100.0, delta=0.5, msg=(out, back))
+                self.assertAlmostEqual(tank["contamination"]["bacteria"], 0.6, delta=0.01, msg=(out, back))
+
+    def test_a_jug_emptied_and_filled_at_the_tap_brings_fresh_water(self):
+        env = self.stale_and_jug()
+        ok(self, env.step("pour", "tank", destination="jug"))
+        ok(self, env.step("empty", "jug", destination="sink"))
+        ok(self, env.step("refill_reservoir", "jug", source="sink", liters=1.5))
+        ok(self, env.step("pour", "jug", destination="tank"))
+        tank = ent(env, "tank")
+        self.assertLess(tank["water_age_h"], 0.5)
+        self.assertLess(tank["contamination"]["bacteria"], 0.1)
+
+    def test_stale_water_spoils_the_good_water_it_is_poured_into(self):
+        env = self.stale_and_jug()
+        ok(self, env.step("pour", "tank", destination="jug"))
+        ok(self, env.step("refill_reservoir", "tank", source="sink", liters=1.5))
+        clean = ent(env, "tank")["contamination"]["bacteria"]
+        ok(self, env.step("pour", "jug", destination="tank"))
+        tank = ent(env, "tank")
+        self.assertAlmostEqual(tank["contamination"]["bacteria"], (clean + 0.6) / 2, delta=0.02)
+        self.assertAlmostEqual(tank["water_age_h"], 50.0, delta=1.0)
+
     def test_an_empty_tank_is_not_washed_by_pouring_nothing(self):
         env = self.tank_in_hand(tank_l=1.0, bacteria=0.9, age=200.0)
         ok(self, env.step("empty_reservoir", "tank", destination="sink"))
