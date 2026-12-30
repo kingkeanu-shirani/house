@@ -1692,6 +1692,18 @@ class TestMeasure(unittest.TestCase):
         self.assertEqual([(r["subject"], r["to"], r["value"]) for r in said["readings"]],
                          [("table_a", "sofa_a", said["value"]), ("sofa_a", "table_a", said["value"])])
 
+    def test_the_distance_between_two_things_is_the_gap_between_their_faces(self):
+        # a 2 m sofa on cells 3-6 of its row, a lamp half a metre off either end, touching it, and across the corner
+        for pos, gap in (([8, 6], 500.0), ([1, 6], 500.0), ([7, 6], 0.0), ([8, 8], 707.1)):
+            for ends in (("lamp", "couch"), ("couch", "lamp")):
+                m = Mini()
+                m.add("tape", "tape_measure", "living")
+                m.add("couch", "generic_item", "living", pos=[3, 6], size_m=[2.0, 0.5, 0.8], portable=False, blocks_path=True)
+                m.add("lamp", "generic_item", "living", pos=pos, size_m=[0.5, 0.5, 1.5], portable=False, blocks_path=True)
+                env = m.env(pos=(2 if pos[0] < 3 else 7, 7), hold={"right": "tape"})
+                said = json.loads(ok(self, step(env, "measure", ends[0], destination=ends[1], add_case=True))["message"])
+                self.assertAlmostEqual(said["value"], gap, delta=2.0, msg=str((pos, ends)))
+
     def test_tape_reads_true_extent_including_arms(self):
         env = self.m.env(pos=(3, 3), hold={"right": "tape"})
         r = ok(self, step(env, "measure", "chair", dimension="width"))
