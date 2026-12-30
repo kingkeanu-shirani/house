@@ -245,7 +245,8 @@ class UnsafeFoodServed(unittest.TestCase):
                 ({"allergies": ["milk"]}, "mug", {"liquid": "tea", "liquid_l": 0.2, "temperature_c": 50.0}),
                 ({}, "wine_glass", {"liquid": "wine", "liquid_l": 0.15}),
                 ({}, "drinking_glass", {}),
-                ({}, "utility_bucket", {"liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):
+                ({}, "generic_item", {"label": "bucket", "category": "bucket", "container": True, "capacity_l": 10.0,
+                                      "liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):
             self.assertEqual(self.cup(person, type_name, **props), [], (person, type_name, props))
 
     def test_splinters_stay_in_the_food_they_fell_into(self):
