@@ -44,7 +44,7 @@ schema-4 keys they may already carry (the R1 drafts) are validated but inert.
 | `instruction`, `phrasings` | the request text and at least three phrasings (a single-phase spec) |
 | `request` | who asked and how (below) |
 | `success`, `failure` | predicates: all success must hold; any failure defeats success |
-| `preserve`, `side_effects` | paths that must keep their baseline value; collateral-damage rules (`no_moves_except`: moves the robot caused, by the settle pass's attribution -- wind, pets, people and scripted events moving things do not fail it; `no_damage`, `no_new_soil_except`, `unchanged_fields`) |
+| `preserve`, `side_effects` | paths that must keep their baseline value; collateral-damage rules (`no_moves_except`: moves the robot caused, by the settle pass's attribution -- wind, pets, people and scripted events moving things do not fail it; `no_damage`, `no_new_soil_except`: likewise not what they break or dirty; `unchanged_fields`: whoever changed them) |
 | `milestones`, `order`, `required_milestones`, `deadlines` | named conditions with the time they were first reached, their order, required ones, deadlines (below) |
 | `never`, `always`, `responses` | temporal conditions over the whole episode (below) |
 | `phases` | several requests in one episode (below); a spec has either `instruction` / `success` or `phases` |

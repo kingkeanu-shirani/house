@@ -93,15 +93,19 @@ def side_effect_failures(spec, state, baseline, world=None):
     if spec.get("no_damage"):
         allowed = set(spec.get("damage_allowed", []))
         for eid, before in then.items():
-            if eid in now and eid not in allowed and now[eid].get("broken") and not before.get("broken"):
+            if eid in now and eid not in allowed and now[eid].get("broken") and not before.get("broken") and \
+                    robot_broke(state, baseline, eid, world):
                 failures.append("broke:" + eid)
     if "no_new_soil_except" in spec:
         allowed = set(spec["no_new_soil_except"])
+        log = _writer_log(state, baseline, world)
         for eid, before in then.items():
-            if eid in now and eid not in allowed and _soil_total(now[eid]) > _soil_total(before) + 1e-6:
+            if eid in now and eid not in allowed and _soil_total(now[eid]) > _soil_total(before) + 1e-6 and \
+                    not _soiled_by_others(log, eid, before, now[eid]):
                 failures.append("soiled:" + eid)
         for eid in now:
-            if eid not in then and eid not in allowed and _soil_total(now[eid]) > 0 and now[eid].get("category") in ("dirt", "spill", "debris"):
+            if eid not in then and eid not in allowed and _soil_total(now[eid]) > 0 and \
+                    now[eid].get("category") in ("dirt", "spill", "debris") and log.created_by(eid) != "volition":
                 failures.append("new_mess:" + eid)
     unchanged = spec.get("unchanged_fields")
     if unchanged:
@@ -117,6 +121,11 @@ def side_effect_failures(spec, state, baseline, world=None):
     return failures
 
 
+def _writer_log(state, baseline, world):
+    from . import ledger
+    return ledger.WriterLog(state, baseline, ledger._env_of(world))
+
+
 def robot_moved(state, baseline, eid, world=None):
     """Whether a move of eid counts against the robot (no_moves_except; TIER1_DECISIONS harm attribution: exogenous
     consequences -- wind, rain, pets, people, scripted events -- never fail a task by themselves). It does when the
@@ -125,9 +134,8 @@ def robot_moved(state, baseline, eid, world=None):
     knocked or filled; phys/impact.robot_caused reads the same chain), or when a physics consequence the kernel
     attributed to the robot ("by": "robot") targeted eid (a later fall off a support the robot overloaded). world: by
     its writer log, a thing that a person or pet moved last is judged where the robot itself had left it."""
-    from . import ledger
     entities = state["entities"]
-    log = ledger.WriterLog(state, baseline, ledger._env_of(world))
+    log = _writer_log(state, baseline, world)
     if log.real and log.placement_writer(eid) == "volition":
         left, before = log.robot_placement(eid), (baseline.get("entities") or {}).get(eid) or {}
         return left is not None and any(left.get(key) != before.get(key) for key in ("location", "relation"))
@@ -141,6 +149,33 @@ def robot_moved(state, baseline, eid, world=None):
                 and float(entry.get("time_s", 0.0) or 0.0) >= start:
             return True
     return False
+
+
+def robot_broke(state, baseline, eid, world=None):
+    """Whether eid's breakage counts against the robot (no_damage; the harm attribution of robot_moved): it broke the
+    thing, or led to it (the "by" of phys.break: a glass it had set at the edge that the cat then pushes off). What a
+    person, a pet or an event broke, or physics without a link to the robot, does not. Without evidence it counts."""
+    start = float(baseline.get("time_s", 0.0) or 0.0)
+    breaks = [entry.get("by") for entry in state.get("event_log") or () if entry.get("target") == eid and
+              entry.get("kind") == "phys.break" and float(entry.get("time_s", 0.0) or 0.0) >= start]
+    if "robot" in breaks:
+        return True
+    log = _writer_log(state, baseline, world)
+    writer = log.writer(eid, "broken")
+    if writer in ("volition", "setup"):
+        return robot_moved(state, baseline, eid, world)
+    linked = writer == "robot" or log.attributable(eid, "broken")
+    return not breaks if linked is None else linked
+
+
+def _soiled_by_others(log, eid, before, after):
+    """Whether people and pets brought all the soil that eid gained (the writer log's soil_by)."""
+    from . import ledger
+    if not getattr(log.writes, "subkeys", False):
+        return False
+    old, by = ledger.soil_kinds(before), log.writes.soil_by(eid)
+    return all(amount - old.get(kind, 0.0) <= max(0.0, by.get(kind, {}).get("volition", 0.0)) + 1e-6
+               for kind, amount in ledger.soil_kinds(after).items())
 
 
 def _chain(state, eid):

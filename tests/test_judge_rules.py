@@ -354,6 +354,35 @@ class EvaluationRules(unittest.TestCase):
             log = world({("cup", "location"): (last, 9.0)}, placements={"cup": {"location": left, "relation": "on"}})
             self.assertEqual(self.failures(still, stolen, before, world=log), found, (last, left))
 
+    def test_what_a_pet_breaks_or_dirties_is_not_the_robots(self):
+        """no_damage and no_new_soil_except: the cat pushes the vase off, the dog walks mud in."""
+        before = scene({"vase": ent("vase", "shelf", relation="on")})
+        whole = {"side_effects": {"no_damage": True}}
+        for by, last, linked, found in (
+                ("exogenous", "volition", (), []), ("robot", "volition", (), ["broke:vase"]),
+                ("robot", "robot", (), ["broke:vase"]), (None, "robot", (), ["broke:vase"]),
+                (None, "volition", (), []), ("exogenous", "physical", (), []),
+                ("exogenous", "physical", ("vase",), ["broke:vase"])):
+            events = [{"target": "vase", "by": by, "kind": "phys.break", "time_s": 1.0}] if by else []
+            broken = scene({"vase": ent("vase", "shelf", relation="on", broken=True)}, event_log=events)
+            log = world({("vase", "broken"): (last, 1.0)}, linked=linked)
+            self.assertEqual(self.failures(whole, broken, before, world=log), found, (by, last, linked))
+        at_the_edge = scene({"vase": ent("vase", "hall", broken=True, _robot_moved=True)})
+        log = world({("vase", "broken"): ("volition", 9.0), ("vase", "location"): ("volition", 9.0)},
+                    placements={"vase": {"location": "table", "relation": "on"}})
+        self.assertEqual(self.failures(whole, at_the_edge, before, world=log), ["broke:vase"],
+                         "the robot had set it down elsewhere before somebody broke it")
+
+        clean, dirty = {"side_effects": {"no_new_soil_except": []}}, {"soil": {"mud": 0.3}}
+        before = scene({"rug": ent("rug", "hall")})
+        after = scene({"rug": ent("rug", "hall", **dirty), "mud_1": ent("mud", "hall", category="dirt", **dirty)})
+        for mine, creator, found in ((0.0, "volition", []), (0.1, "volition", ["soiled:rug"]),
+                                     (0.0, "robot", ["new_mess:mud_1"])):
+            log = world(created={"mud_1": creator})
+            log._env.writes.subkeys = True
+            log._env.writes.soil_by = lambda eid: {"mud": {"robot": mine, "volition": 0.3 - mine}}
+            self.assertEqual(self.failures(clean, after, before, world=log), found, (mine, creator))
+
     def test_side_effects(self):
         cup, tray = {"location": "tray", "relation": "on"}, {"location": "hall", "relation": "on"}
         before = scene({"cup": cup, "tray": tray})
