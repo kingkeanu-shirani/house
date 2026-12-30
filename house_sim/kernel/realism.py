@@ -723,7 +723,7 @@ class Realism:
         # type -> its tier table; type -> that table's "_looks_like" (group_of needs no table); (type, is_a, category)
         # -> group name (or None); group -> glance values every unresolved member shows (color, size); group ->
         # words every member's type/category/label shares
-        self._tiers, self._looks_like, self._group_cache, self._common, self._shared = env.registry.realism_tables
+        self._tiers, self._looks_like, self._group_cache, self._common, self._shared = env.registry.realism_tables()
         self._groups = None
         self.pending = []          # grants of the step in progress (applied only if it succeeds)
         self._room_ctx = None

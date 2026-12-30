@@ -136,9 +136,9 @@ class LookTests(unittest.TestCase):
 
 
 class TypeTableTests(unittest.TestCase):
-    """TypeRegistry.realism_tables: kept per registry, forgotten when it loads a file."""
+    """TypeRegistry.realism_tables: kept per registry, forgotten when a file is loaded or a block is replaced."""
 
-    def test_a_loaded_file_and_another_registry_have_their_own_tables(self):
+    def test_a_loaded_file_a_replaced_block_and_another_registry_have_their_own_tables(self):
         def tables(registry):
             env = HouseEnv(generate_house(3, dwelling="apartment"), perception="realistic", registry=registry)
             env.observe()
@@ -153,6 +153,10 @@ class TypeTableTests(unittest.TestCase):
             one, two = (TypeRegistry(extra_files=[first]) for _ in range(2))
             before = tables(one)
             self.assertEqual(before, tables(two))
+            self.assertIs(one.realism_tables(), one.realism_tables())
+            with mock.patch.dict(one.perception, {"kept_thing": {"read": ["wetness"]}}):
+                self.assertEqual(tables(one), ("read", before[1]))
+            self.assertEqual(tables(one), before)
             one.load_file(second)
             self.assertEqual(tables(one), ("never", "kept_group"))
             self.assertEqual(tables(two), before)

@@ -20,6 +20,7 @@ view_props(name) gives the block merged along the is_a chain.
 """
 import copy
 import json
+import operator
 import warnings
 from pathlib import Path
 
@@ -78,7 +79,7 @@ class TypeRegistry:
         self.perception, self.looks_like, self.field_tiers = {}, {}, []
         self.view, self._view_cache = {}, {}
         self._groups = self._group_types = None
-        self.realism_tables = ({}, {}, {}, {}, {})      # what kernel/realism.py works out per type and per group
+        self._realism = None
         self.lookalike_warnings = []
         self.lookalike_spreads = []
         files = sorted(Path(folder).glob("*.json")) if Path(folder).is_dir() else []
@@ -126,9 +127,7 @@ class TypeRegistry:
             self.sources[name] = str(Path(path).name)
         self._cache.clear()
         self._view_cache.clear()
-        for table in self.realism_tables:
-            table.clear()
-        self._groups = self._group_types = None
+        self._groups = self._group_types = self._realism = None
 
     def check(self):
         for name in self.types:
@@ -261,6 +260,15 @@ class TypeRegistry:
                                                                           column[-1][1]))
                     break
         return out
+
+    def realism_tables(self):
+        """The five tables kernel/realism.py fills per type and look-alike group, for every environment the same ones
+        until a file is loaded or a type, a perception block, a group or a tier list is another object than before."""
+        read = [*self.types, *self.types.values(), *self.perception, *self.perception.values(), *self.looks_like.values(),
+                *self.field_tiers]
+        if self._realism is None or len(read) != len(self._realism[0]) or not all(map(operator.is_, read, self._realism[0])):
+            self._realism = read, ({}, {}, {}, {}, {})
+        return self._realism[1]
 
     def known(self, name):
         return name in self.types
