@@ -342,6 +342,9 @@ def _wheel_soil(w, add):
 
 @after("move", order=126)
 @after("guide", order=126)
+@after("drag", order=126)
+@after("roll", order=126)
+@after("support", order=126)
 def _shoes_off(ctx, result):
     for entry in _entries(ctx):
         _track_in(ctx.w, *entry)

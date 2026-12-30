@@ -1163,6 +1163,19 @@ class IntoTheNextRoomTests(unittest.TestCase):
                     inside = e.world.s["robot"]["room"] == "kitchen"
                     self.assertEqual(stat(e, "privacy_violations"), count if inside else 0)
 
+    def test_the_wheels_bring_the_lawn_in_with_a_load_too(self):
+        tracked = []
+        for verb, target, args in self.WAYS:
+            m = Mini()
+            m.c["rooms"]["yard"]["terrain"] = "grass"
+            for eid, x in (("cart", 1), ("crate", 2)):
+                m.add(eid, "generic_item", "yard", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[x, 1], wheeled=eid == "cart")
+            e = m.env(room="yard", pos=(1, 0))
+            ok(self, e.step(verb, target, **args))
+            tracked.append((ent(e, "floor_kitchen").get("soil") or {}).get("dirt", 0.0))
+        self.assertGreater(tracked[0], 0.0)
+        self.assertEqual(tracked, [tracked[0]] * 3)
+
     def test_a_welcome_robot_brings_them_in(self):
         for case in ({}, {"private": True, "approvals": ["enter:kitchen"]}, {"door": {"open": True}},
                      {"door": {"open": True, "mech": {"open_frac": 0.6}}}):
