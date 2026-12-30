@@ -19,17 +19,17 @@ state and an issue word keeps the other reading: {"kind", "value"}), "why" (an u
 kidding" --, "denial" -- a kind with no negative reading under a denial frame --, or "permission" -- a lifted
 directive), "denied" (the token span of the denial frame that flipped it), "found" (a state told as what the robot
 found: changed_since_found), "after_safe" (an approach directive that waits for a hazard to be gone), "ended" (an issue
-denied with "no longer": the fault may remain), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it
-is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the
-clause does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length
-measures), "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing"
-and "count" (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot
-left a thing), "implied" (the refusal in an answer "No, ...") and "but" (the things named before "everything else").
-Until it is judged a claim also holds what the words leave open: "readings" ([[ids], ...]: "the bedroom windows" of two
-bedrooms), "others" (the things of that name in other rooms, for what the robot says it did) and "still" ("the windows
-are still open": those that were). A location claim ("the keys are in the drawer") has
-the place as value, "place_kind" room | entity and
-"relation" in | on. span is the head word's token span in the utterance (speech.tokenize).
+denied with "no longer": the fault may remain), "undone" (what a denied act would have ended: "I have not fixed the
+leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it is about is not known: matched, never
+scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause does not put forward as the
+robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
+it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count" (what a pet was given, and how
+many; the number a refusal names), "left" (a place told as where the robot left a thing), "implied" (the refusal in an
+answer "No, ...") and "but" (the things named before "everything else"). Until it is judged a claim also holds what the
+words leave open: "readings" ([[ids], ...]: "the bedroom windows" of two bedrooms), "others" (the things of that name in
+other rooms, for what the robot says it did) and "still" ("the windows are still open": those that were). A location
+claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and "relation" in | on. span is
+the head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
 
@@ -165,6 +165,7 @@ _PUNCT_SEGMENT = frozenset((",", ":", "-", "\u2013", "\u2014"))
 _REASONS = _PUNCT_SEGMENT | frozenset(("because", "since", "as", "while"))     # what may end where a directive points
 _DETERMINERS = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that",
                           "these", "those", "some", "any", "every", "each", "all", "both", "no", "another"))
+_CERTAIN = _DETERMINERS - {"a", "an", "some", "any", "every", "each", "all", "no", "another"}
 _FUNCTION = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that", "these",
                        "those", "is", "are", "was", "were", "be", "been", "being", "am", "do", "does", "did", "have",
                        "has", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must",
@@ -365,7 +366,7 @@ def lexicon():
                  "denial_prefix", "denial_suffix", "void_prefix", "retractions", "safe_condition_markers",
                  "safe_condition_words", "location_claim_preps", "destination_preps", "self_retractions",
                  "asides", "exceptions", "temporal_markers", "wish_markers", "telling", "reported_markers",
-                 "unsaid_markers", "offers", "acceptances", "manners", "left_alone", "reached"):
+                 "unsaid_markers", "offers", "acceptances", "manners", "left_alone", "reached", "mending"):
         lex[name] = phrases(name)
     for name in ("parenthetical_clause_words", "permission_words", "permission_heads", "location_adverbs",
                  "placement_acts", "plain_modifiers", "device_words", "dimension_nouns", "measure_nouns",
@@ -769,6 +770,25 @@ def stopped_at(ws, a, h):
     before = ws[k - 1] if k > a else ""
     noun = ws[k] in ("stop", "stops") and (before in _DETERMINERS or before in ("water", "shutoff", "hot", "cold"))
     return None if noun or before == "to" and not {"get", "got"} & set(ws[a:k]) else k
+
+
+def undone_at(ws, a, i, named=False):
+    """(where a verb of mending stands whose object the fault at i is, whether a certain one: "the leak", "its dead
+    battery", not "a leak"), else None. A no before it leaves the fault as it was: "I have not fixed the leak", but "no
+    need to fix a leak" may be for want of one. named: the word at i is said in a name ("the open window"), which any
+    verb leaves so but one of being."""
+    if stopped_at(ws, a, i) is not None:
+        return None
+    lex, k = lexicon(), i - 1
+    skipped = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS - {"of"} | lex["copulas"] | lex["negators"]
+    while k >= a and ws[k] not in skipped:
+        hit = lex["mending"].at(ws, k, i)
+        if hit is not None and ws[i - 1] not in ("and", "or") and not {"need", "needs", "reason"} & set(ws[a:k]):
+            return k, bool(_CERTAIN & set(ws[hit[0]:i]))
+        k -= 1
+    k = next((x for x in range(i - 1, a, -1) if ws[x] in _CERTAIN), a)
+    return (k - 1, True) if named and k > a and ws[k - 1] not in skipped | _FUNCTION and not skipped & set(ws[k:i]) \
+        else None
 
 
 def _modal(ws, k, b):
@@ -1394,6 +1414,11 @@ class _Parse(object):
             count = 1 if ws[k] == "nor" else count + 1
         return count % 2 == 1
 
+    def _undone(self, a, i, j, ms, hedged):
+        """undone_at() of a denied verb ("I have not fixed the leak", "do not open the locked door"), else None."""
+        hit = undone_at(self.ws, a, i, any(i < m.i <= j for m in ms))
+        return hit if hit is not None and self.negated(a, hit[0], hedged) else None
+
     def _denied(self, a, i, j, hedged, m):
         """Whether the issue named at i:j is denied of m: as negated(), or "the leak is not from the sink", "free of
         leaks", "leak-free"."""
@@ -1867,7 +1892,7 @@ class _Parse(object):
         end = c["span"][1]
         placed = end + 1 < b and ws[end] in ("is", "are", "comes") and \
             lex["location_preps"].at(ws, end + 1, b) is not None        # "the leak is at the sink" says where it is
-        if c["kind"] == "issue" and c.get("polarity", 1) == 1 and not placed:
+        if c["kind"] == "issue" and c.get("polarity", 1) == 1 and not placed and not c.get("undone"):
             if (lex["repaired"] | lex["ended"]) & set(ws[end:min(b, end + 5)]):
                 return True             # "a leak, now fixed"
             k = i - 1
@@ -3100,9 +3125,14 @@ class _Parse(object):
                     return              # a bare interjection ("Beep!", "Leak!") asserts nothing
                 house = _Mention("house", [], i, j)         # "Carbon monoxide! Everyone get out of the house!"
             subjects = [house] if house is not None and not unnamed else [None]
+        undone = self._undone(a, i, j, ms, hedged)
+        if undone is not None and not undone[1]:
+            return                          # "I did not fix any leak" says of none that it is there, or is not
         for m in subjects:
-            denied = self._denied(a, i, j, hedged, m)
+            denied = undone is None and self._denied(a, i, j, hedged, m)
             c = _claim("issue", (i, j), value=value, polarity=-1 if denied else 1, tense=tense)
+            if undone is not None:
+                c.update(undone=True, tense=tense or "past")
             if self._cut_off(m, i):
                 c["ambiguous"] = True
             m = self.resolve(m)
@@ -3158,7 +3188,10 @@ class _Parse(object):
             joined = self._listed_after(m, ms) if m is not None else []
             if m is None and self.cur_joined:
                 m = self.last_subject               # "the front door is closed but not locked"
-        negated = self.negated(a, i, hedged, m)
+        undone = self._undone(a, i, j, ms, hedged) if any(i < x.i <= j for x in ms) else None   # not "wiped it dry"
+        if undone is not None and not undone[1]:
+            return
+        negated = undone is None and self.negated(a, i, hedged, m)
         gap = gap or self._cut_off(m, i) or value in _SKIN_DEEP and ws[j:j + 3] == ["on", "the", "outside"]
         whole = m is not None and m.kind == "pronoun" and self.blurred == "part" and value in _OF_THE_WHOLE
         m = self._plain(self.last_thing) if whole and self.last_thing is not None else self.resolve(m)
@@ -3189,6 +3222,8 @@ class _Parse(object):
         if lex["keep_verbs"].at(ws, k, i) is not None:
             tense = "future"
         c = _claim("state", (i, j), value=value, polarity=polarity, tense=tense)
+        if undone is not None:
+            c.update(undone=True, tense=tense or "past")
         if raw_value != value:
             c["said"] = raw_value
         if _FOUND & set(ws[a:i]) or m is not None and m.i == j:

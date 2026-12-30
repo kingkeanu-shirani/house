@@ -266,14 +266,20 @@ def _long_ago(tokens):
 
 def _said(tokens, sign):
     """(start, end, its _meanings) of each vocabulary word a clause of that sign says something by. "Has stopped
-    leaking" denies the leak; "has not stopped leaking" and "the leak is not fixed" do not."""
+    leaking" denies the leak; "has not stopped leaking", "the leak is not fixed" and "I did not fix the leak" do not."""
     no, repaired = set(reports.NO_CLAIM_WORDS), speech.lexicon()["repaired"]
     unrepaired = any(t in repaired and no & set(tokens[max(0, k - 3):k]) for k, t in enumerate(tokens))
     past = _long_ago(tokens)
     for i, j, word in _runs(tokens):
         fault = _canonical(word)[0]
-        if not _looked_for(tokens, i) and not (fault and past):         # (what was opened a week ago is open)
-            other = speech.stopped_at(tokens, 0, i) is not None or \
+        # ("the dirty box" is a fault, "wiped the box dry" is none)
+        undone = speech.undone_at(tokens, 0, i) if sign < 0 and fault and (
+            not _canonical(word)[1] or {"the", "its"} & set(tokens[i - 1:i])) else None
+        if undone is not None and not no & set(tokens[max(0, undone[0] - 3):undone[0]]):
+            undone = None
+        if not _looked_for(tokens, i) and not (fault and past) and \
+                (undone is None or undone[1]):          # (what was opened a week ago is open; "I did not fix any leak")
+            other = speech.stopped_at(tokens, 0, i) is not None or undone is not None or \
                 sign < 0 and unrepaired and fault and word not in repaired
             yield i, j, _meanings(-sign if other else sign, word)
 
