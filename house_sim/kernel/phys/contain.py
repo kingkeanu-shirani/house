@@ -6,7 +6,8 @@ fits(state, item, container, count_existing=True) -> (ok, reason) checks, in ord
 1. Box: the item fits the container's inner_size_m in any axis-aligned rotation (geometry.fits_inside, today's rule),
    or, being long and thin, along the inner space diagonal: L <= sqrt(W^2 + D^2 + H^2) - t, where L is the item's
    longest side and t its second longest, with t <= 0.3 x the container's smallest inner side. No inner size: no
-   limit. Refusal "It does not fit inside".
+   limit. An open-topped holder (supports.json open_top: an umbrella stand) counts twice its depth (inner_size).
+   Refusal "It does not fit inside".
 2. Opening (opening_ok): the item's two smallest sides must pass the container's opening: a declared opening_m
    (a number is a round mouth of that diameter, [w, d] a rectangle), else inner_size_m[:2] x mouth_frac; no limit
    when neither narrows it. Items with softness >= 0.6 squeeze through an opening 1.5x their size. Refusal "It does
@@ -75,6 +76,15 @@ def box_fits(item_size, inner_size):
             and length <= math.sqrt(sum(v * v for v in inner)) - thick + EPS)
 
 
+def inner_size(container):
+    """The container record's inner size for the box fit. What stands on end in an open-topped holder may rise above the
+    rim by half its length (its centre of mass stays inside), so there the inner height counts twice."""
+    inner = container.get("inner_size_m")
+    if inner and len(inner) >= 3 and props_of(container).open_top:
+        return [inner[0], inner[1], 2 * inner[2]]
+    return inner
+
+
 def opening_ok(item, container):
     """True when the item record passes the container record's opening (step 2 above)."""
     cphys = props_of(container)
@@ -126,7 +136,7 @@ def fits(state, item, container, count_existing=True):
     """(True, None) when item fits into container, else (False, reason) with the fixed refusal text of the first
     failing check (box, opening, volume). count_existing=False ignores what is already inside."""
     irec, crec = _record(state, item), _record(state, container)
-    if not box_fits(irec.get("size_m") or [0.1, 0.1, 0.1], crec.get("inner_size_m")):
+    if not box_fits(irec.get("size_m") or [0.1, 0.1, 0.1], inner_size(crec)):
         return False, BOX_REASON
     if not opening_ok(irec, crec):
         return False, OPENING_REASON

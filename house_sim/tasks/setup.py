@@ -1547,7 +1547,7 @@ def physics_problems(ctx):
             if limit is not None and thermal.contact_temp_c(state, eid) > limit + 1e-9:
                 problems.add("{} is too hot for the finish of {}".format(eid, loc))
         if parent is not None and relation == "in":
-            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], parent.get("inner_size_m")) or \
+            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], contain.inner_size(parent)) or \
                     not contain.opening_ok(rec, parent):
                 problems.add("{} does not fit in {}".format(eid, loc))
             capacity = float(parent.get("capacity_l", 0) or 0)

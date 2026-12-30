@@ -718,6 +718,23 @@ class Houses(unittest.TestCase):
         for kind in ("coir_doormat", "decorative_pillow", "rain_umbrella", "passport", "tool_scissors"):
             self.assertGreater(types[kind], 0, kind)
 
+    def test_the_umbrella_goes_back_in_its_stand(self):
+        self.put_back("rain_umbrella", "umbrella_stand")
+
+    def put_back(self, kind, holder_type):
+        """The robot takes the thing of that type from its holder and puts it straight back."""
+        config, _ = generated(1, residents="none", pets="none")
+        ents = config["entities"]
+        eid = next(e for e, rec in sorted(ents.items()) if rec["type"] == kind and ents[rec["location"]]["type"] == holder_type)
+        holder = ents[eid]["location"]
+        config["robot"] = {"room": ents[holder]["location"], "pos": None}
+        env = HouseEnv(config, seed=1)
+        env.reset()
+        for step in (("approach", holder), ("crouch",), ("pick_up", eid), ("place", eid, holder)):
+            result = env.step(*step)
+            self.assertTrue(result["ok"], (step, result["message"]))
+        self.assertEqual(env.privileged_state()["entities"][eid]["location"], holder)
+
     def test_missing_types_are_noted_never_forced(self):
         registry = default_registry()
         for name, (config, report) in self.houses.items():

@@ -31,7 +31,6 @@ AREAS = {"kitchen": ("kitchen",), "living": ("living_room",), "office": ("office
          "entry": ("entryway", "mudroom")}
 LABELLED = {"junk_drawer": ("drawer", "junk drawer"), "top_drawer": ("drawer", "top drawer"),
             "filing_cabinet": ("cabinet", "filing cabinet")}
-LONG_ITEMS_IN_STANDS = ("rain_umbrella",)
 PHONE_ROLES = ("adult", "teen", "elderly", "child")
 
 
@@ -135,8 +134,6 @@ class _Run(object):
             if eid:
                 self.c["entities"][eid]["in_pocket"] = True
             return eid
-        if type_name in LONG_ITEMS_IN_STANDS and self.c["entities"][ref].get("type") == "umbrella_stand":
-            return self._stand(ref, type_name, **props)
         return put(self.p, self.idx, ref, type_name, garment=garment, **props)
 
     def _pocket(self, garment):
@@ -146,18 +143,6 @@ class _Run(object):
                 return eid
         eid = self.p.make("garment_pocket", garment, label="pocket", pocket_name="front_right")
         self.c["entities"][eid]["relation"] = "part"
-        return self.idx.add(eid)
-
-    def _stand(self, stand, type_name, **props):
-        """An umbrella stands upright with its handle above the rim (taller than the stand's inner height, which
-        Placer.inside's box fit would refuse); the stand's volume still limits how many fit."""
-        item = self.reg.make(type_name, stand, **props)
-        used = sum(float(e.get("volume_l", 0)) for e in self.c["entities"].values() if e.get("location") == stand)
-        if used + float(item.get("volume_l", 0)) > float(self.c["entities"][stand].get("capacity_l", 0) or 0) + 1e-9:
-            return None
-        item["relation"] = "in"
-        eid = self.p.new_id(type_name)
-        self.c["entities"][eid] = item
         return self.idx.add(eid)
 
     def place_item(self, pid, kind, type_name, homes, alts, tidiness, garment=False, **props):
