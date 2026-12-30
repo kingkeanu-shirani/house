@@ -600,8 +600,6 @@ def differences(before, after, prefix=""):
     """Leaf diffs; lists are atomic. Missing keys have an explicit sentinel flag."""
     result = []
     if isinstance(before, dict) and isinstance(after, dict):
-        if before == after:         # most of a written record is as it was
-            return result
         for key in sorted(set(before) | set(after), key=str):
             path = prefix + "." + str(key) if prefix else str(key)
             if key not in before or key not in after:
