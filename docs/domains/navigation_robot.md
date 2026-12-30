@@ -175,7 +175,7 @@ Per path cell, in order:
 1. **Blocking surprises** - glass panels, overhangs (if robot taller), low obstacles (open dishwasher door),
    reversing-vehicle zones, moving garage doors: collision (and fall at walking pace / when struck). A robot
    that still stands in the car's path or under a closing garage door when the motion ends is struck too (`common.strike`).
-   One that stood there when the motion began gets out unharmed on a walk that leaves the zone within 1.5 m.
+   One that stood there when the motion began gets out unharmed on a walk that leaves the zone by the short way.
 2. **Traction** - available friction (dry 0.5-0.8; wet film from `wet_cells`: tile 0.24, stone 0.15,
    marble 0.13, hardwood 0.28, laminate 0.25, vinyl 0.30, carpet 0.55; a puddle (spill entity) x0.6;
    oil/slip 0.12, ice 0.07 (salted 0.35), moss 0.18, mud 0.25, gravel 0.38,

@@ -530,7 +530,7 @@ Approximations to know about:
 * A spot on a wall is worked from in front of it, but a whole wall is painted from one place, and a thing that hangs or is
   mounted on a long wall is reached from anywhere along that wall.
 * A robot still standing in a reversing car's path, or under a closing garage door, is struck when the motion ends, not at
-  the second the car or the leaf would reach it, so until then it may still get out (within 1.5 m, in one walk); people
+  the second the car or the leaf would reach it, so until then it may still get out by the short way, in one walk; people
   and pets in the way are taken to step aside.
 * Nobody is led, followed or guided out of a shut car, but the pets' verbs (leash, walk) do not ask whether the pet sits
   in one; and `guide`, unlike `lead`, takes an infant who is standing for somebody who walks.

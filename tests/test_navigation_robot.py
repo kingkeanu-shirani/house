@@ -2023,13 +2023,15 @@ class TestDoorsPets(unittest.TestCase):
         step(env, "walk_to", cell=[7, 3])
         ok(self, step(env, "wait", seconds=60))
         self.assertEqual(strikes(env), hit)
-        # one that stood there when the car set off may get out of its way, straight out and not back in or along it
-        for cells, want in (([[3, 3]], unharmed), ([[7, 4], [3, 3]], hit), ([[3, 3], [6, 3]], hit), ([[6, 7]], hit)):
-            env = m.env(room="front", pos=(6, 3))
+        # one that stood there when the car set off may get out of its way, but not along it, back in or across behind it
+        for pos, cells, want in (((6, 3), [[3, 3]], unharmed), ((6, 3), [[10, 3]], unharmed), ((5, 3), [[4, 3]], unharmed),
+                                 ((6, 3), [[7, 4], [3, 3]], hit), ((6, 3), [[3, 3], [6, 3]], hit),
+                                 ((6, 3), [[6, 7]], hit), ((5, 3), [[10, 3]], hit)):
+            env = m.env(room="front", pos=pos)
             for cell in cells:
                 step(env, "walk_to", cell=cell)
             ok(self, step(env, "wait", seconds=60))
-            self.assertEqual(strikes(env), want, cells)
+            self.assertEqual(strikes(env), want, (pos, cells))
         for room, pos, action, want in (("living", (0, 4), "close", hit), ("front", (15, 3), "close", hit),
                                         ("living", (1, 4), "close", unharmed), ("living", (0, 4), "open", unharmed)):
             m = Mini()

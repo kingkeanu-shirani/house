@@ -554,12 +554,15 @@ def _spread_shards(trip, eid, c):
 
 
 def _gets_out(trip, strike, i):
-    """The robot stood in the way when the car or the door set off, and path[i] is on its short way out (1.5 m): a walk
-    that ends in the way, goes along it or comes back is struck."""
+    """The robot stood in the way when the car or the door set off, and path[i] is on its way out, at most one cell longer
+    than the shortest: a walk that ends in the way, goes along or across it or comes back is struck."""
     zones = H.cell_map(trip.w.s, trip.rid)
-    inside = [any(h.get("kind") == strike["kind"] and h.get("source") == strike.get("source") for h in zones.get(c, ()))
-              for c in [trip.start] + trip.path[:4]]
-    return False in inside and i + 1 < inside.index(False)
+
+    def inside(c):
+        return any(h.get("kind") == strike["kind"] and h.get("source") == strike.get("source") for h in zones.get(c, ()))
+
+    out = next((k for k, c in enumerate([trip.start] + trip.path) if not inside(c)), 0)
+    return i + 1 < out and all(map(inside, geometry.near_cells([trip.start], trip.w.s["rooms"][trip.rid], out - 2)))
 
 
 def _hazards_at(trip, c, hz, i, prev):
