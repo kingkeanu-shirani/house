@@ -548,7 +548,7 @@ def portion(ctx):
             M.contact(w, scale, new, 0.3 if not drec.get("container") else 0.0)
         if ctx.args["press_air"] and drec.get("category") in ("bag", "food_bag"):
             w.mut(dest)["air_removed"] = True
-        lost = C.overflow(w, dest, new) if drec.get("container") else 0.0
+        lost = C.overflow(w, dest, new)
         placed.append({"container": dest, "g": round(moved - lost, 1)})
         if lost:
             placed[-1]["overflow_g"] = round(lost, 1)

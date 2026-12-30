@@ -1602,6 +1602,35 @@ class OntoItself(unittest.TestCase):
         self.assertEqual([ent(env, b[v])["location"] for v in ("bread", "top", "next")], [b["other"], b["bread"], b["top"]])
 
 
+class FlatThings(unittest.TestCase):
+    def put(self, type_name, grams, flat="dinner_plate", action="transfer", **args):
+        """Move this much out of a bowl onto a flat thing that already holds pasta; (grams that lie there, spills)."""
+        env, b, r = scene([dict(BOWL), spawn("x", type_name, inside("bowl"), food={"qty_g": grams}, mass_kg=grams / 1000.0),
+                           spawn("flat", flat, on("counter")), spawn("pasta", "cooked_pasta", on("flat")),
+                           spawn("ladle", "ladle", on("counter2"))])
+        r.skill("fetch", obj=b["ladle"])
+        r.skill("approach", target=b["bowl"])
+        r.do(action, target=b["bowl"], destination=b["flat"], **{k: b[v] for k, v in args.items()})
+        return sum(food(env, f)["qty_g"] for f in M.dish_foods(env.world.s, b["flat"]) if f != b["pasta"]), \
+            stat(env, "spills")
+
+    def test_soup_runs_off_a_plate_and_a_board(self):
+        for flat, most in (("dinner_plate", 400), ("cutting_board_wood", 700), ("kitchen_scale", 600)):
+            left, spills = self.put("soup", 1500.0, flat)
+            self.assertLess(left, most, flat)
+            self.assertEqual(spills, 1, flat)
+        left, spills = self.put("soup", 1500.0, action="plate", on_top_of="pasta")
+        self.assertLess(left, 400)
+        self.assertEqual(spills, 1)
+
+    def test_gravy_a_helping_and_a_rimmed_sheet_hold(self):
+        for args in (("soup", 200.0), ("stew", 500.0), ("mashed_potatoes", 400.0), ("cake_batter", 1200.0, "baking_sheet")):
+            left, spills = self.put(*args)
+            self.assertGreater(left, 0.9 * args[1], args)
+            self.assertEqual(spills, 0, args)
+        self.assertEqual(self.put("soup", 200.0, action="plate", on_top_of="pasta")[1], 0)
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):

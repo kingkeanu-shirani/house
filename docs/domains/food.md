@@ -155,7 +155,8 @@ opened life, its USE BY (before any best-before date) and, in a dish, the oldest
 what it is mixed into unsafe.
 
 What is transferred, portioned, plated, scooped, juiced, zested, grated, sifted or cracked into a vessel beyond its capacity
-runs over the rim and is a spill (`common.overflow`).
+runs over the rim and is a spill (`common.overflow`). On a flat thing (plate, board, scale, counter) a liquid stands 5 mm deep and a
+paste 3 cm (`data.FLAT_DEPTH_M`; a baking sheet holds up to its rim), and the rest runs off as a spill.
 
 What a mix still needs (`model.join_doneness`, also for a coating): raw meat stirred into something cooked makes it raw until
 74 C (seafood meant to be eaten raw does not); raw or runny egg counts for vulnerable eaters until 71 C; parts that are cooked

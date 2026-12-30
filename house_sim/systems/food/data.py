@@ -86,6 +86,7 @@ MIX_SAFE_C = 74.0                # a dish with raw meat in it, any kind (165 F)
 LEFTOVER_DAYS = 4                # cooked leftovers: use within 3-4 days
 SEEN_HOT_C = 40.0                # a cooked food whose recorded core peak is below this was not heated in the episode
 CONTAM_THRESHOLD = 0.05          # pathogen/allergen tag considered present
+FLAT_DEPTH_M = {"liquid": 0.005, "paste": 0.03}     # how deep it stands on a plate or a board before it runs off
 SAFE_CORE_C = {"poultry": 74, "ground_meat": 71, "meat": 63, "fish": 63, "shellfish": 63, "egg": 71,
                "prepared": 74, "mixture": 71, "frozen_meal": 74}
 
