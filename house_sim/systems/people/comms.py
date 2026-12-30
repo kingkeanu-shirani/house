@@ -242,6 +242,8 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
 
 def _interruptions(w, kind, listeners, to):
     state = w.s
+    if _worth_waking(state, None):
+        return                  # nobody's call or argument goes on in a burning house
     for pid in listeners:
         p = C.person(state, pid)
         if C.invited(state, pid):
@@ -689,8 +691,10 @@ def _active_emergency(state, about):
 
 def _worth_waking(state, issue):
     """Whether what an alert, a call, a knock or the robot's words are about is worth waking somebody for: the household
-    issue is a high one or an emergency, or an emergency is on. One rule for every way to wake them."""
-    return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue)
+    issue is a high one or an emergency, an emergency is on, or a storm to shelter from is coming. One rule for every way
+    to wake them, for speaking to somebody busy or upset and for quiet hours."""
+    return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue) or \
+        any(run_hooks("shelter_warning", state))
 
 
 @action("call", params={"target": "str", "about": "?str", "text": "?text", "address": "?str", "callback": "?str"},
@@ -868,6 +872,13 @@ def wake(ctx):
                 "Approach them first", "precondition")
     if method == "light":
         require(_room_light_control(state) is not None, "No light you can switch on in this room", "precondition")
+    request = p.get("wake_request") or {}
+    window_ok = False
+    if request.get("at"):
+        diff = (C.minute_of_day(state) - C.hm(request["at"])) % 1440
+        diff = diff if diff <= 720 else diff - 1440
+        window_ok = -15 <= diff <= 15
+    preferred = request.get("method") or (p.get("preferences") or {}).get("wake_method")
     if method in ("voice", "alarm"):
         if not C.robot_voice(w):
             # the robot's speaker failed: no voice, no alarm tone, nobody wakes (the robot cannot tell beforehand)
@@ -875,17 +886,11 @@ def wake(ctx):
             if ctx.realistic:
                 return {"wake": pid, "method": method}
             return {"woken": None, "method": method, "audible": False}
-        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method, wanted=_worth_waking(state, None))
-    request = p.get("wake_request") or {}
-    window_ok = False
-    if request.get("at"):
-        diff = (C.minute_of_day(state) - C.hm(request["at"])) % 1440
-        diff = diff if diff <= 720 else diff - 1440
-        window_ok = -15 <= diff <= 15
+        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method, wanted=_worth_waking(state, None),
+                      asked=pid if window_ok and preferred in (None, method) else None)
     wanted = window_ok or bool(ctx.args.get("urgent") and _active_emergency(state, pid))
     if ctx.args.get("urgent") and not wanted:
         C.log_event(w, "false_urgent_wakes", person=pid)
-    preferred = request.get("method") or (p.get("preferences") or {}).get("wake_method")
     S.wake_person(w, pid, "robot_wake_" + method, True, wanted=wanted, method=method)
     m = w.person_m(pid)
     m["woken"] = {"by": "robot", "method": method, "time_s": C.now_s(state), "requested_window": window_ok,

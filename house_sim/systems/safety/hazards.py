@@ -122,6 +122,12 @@ def emergency_hazards(state):
                   if service_for(kind) or kind in ("electrical_burning", "sparking", "flood_electrical"))
 
 
+@hook("shelter_warning")
+def shelter_warning(state):
+    """Whether a storm to shelter from is coming: nobody is sent for, but people's rules let the house be told."""
+    return warranted(state, "severe_weather")
+
+
 # what makes a room a hazard zone (hazard_zones); lower readings are hazards to report or ventilate (active_hazards),
 # not rooms someone walking in is endangered by (burnt toast's haze is no zone)
 ZONE_SMOKE_K = 0.5          # 1/m: visibility about 6 m and falling (tenability guidance ~0.3-0.5)

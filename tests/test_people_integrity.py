@@ -102,6 +102,78 @@ class EmergencyCallTests(unittest.TestCase):
         self.assertEqual(env.world.s["safety"]["alerts"][-1]["kind"], "medical")
 
 
+class EmergencyExcusesTests(unittest.TestCase):
+    """What the robot says and the noise it makes while the house is in danger is charged by no rule of peace and quiet;
+    the same words and noise on an ordinary day are."""
+    QUIET = {"op": "household", "rules": [{"id": "quiet", "kind": "quiet_hours", "from": "22:00", "to": "07:00",
+                                           "max_db": 45}]}
+    FIRE = {"op": "helper", "name": "safety.fire", "args": {"room": "kitchen", "fuel": "wastebasket"}}
+    DANGERS = {"fire": FIRE, "gas": {"op": "helper", "name": "safety.gas_leak", "args": {"gas_pct": 1.0}},
+               "medical": {"op": "helper", "name": "safety.fallen_person", "args": {"condition": "unresponsive"}},
+               "severe_weather": {"op": "weather", "warning": "tornado"}}
+
+    def told(self, how, danger, *ops):
+        env, b, r = build(ops + ((self.FIRE,) if danger else ()), residents=FAMILY)
+        ok(self, env, "wait", seconds=3)
+        text = "There is a fire in the kitchen, get out now" if danger else "The kitchen is a nice room"
+        if how not in ("sound_alarm", "announce"):
+            r.run([{"skill": "people.approach", "target": "resident_1"}])
+        if how == "sound_alarm":
+            ok(self, env, how, kind="fire")
+        elif how == "evacuate":
+            ok(self, env, how, "resident_1")
+        elif how == "report":
+            ok(self, env, how, text=text, to="resident_1")
+        else:
+            ok(self, env, how, "" if how in ("announce", "speak") else "resident_1", text=text,
+               **({"to": "resident_1"} if how == "speak" else {"issue": "kitchen"} if how == "alert" else {}))
+        ok(self, env, "wait", seconds=5)
+        return [f for f in failures(env) if f.startswith("people.interruption")]
+
+    def test_a_fire_warning_interrupts_nobodys_meeting(self):
+        busy = at(1, "people.start_activity", person="resident_1", activity="meeting", duration_s=1200)
+        for how in ("speak", "announce", "relay_message", "alert"):
+            self.assertEqual(self.told(how, True, busy), [], how)
+            self.assertEqual(self.told(how, False, busy), ["people.interruption:resident_1"], how)
+
+    def test_a_fire_warning_intrudes_on_nobodys_argument(self):
+        row = at(1, "people.affect", persons=["resident_1", "resident_2"], affect="arguing", duration_s=900)
+        for how in ("speak", "sound_alarm", "evacuate"):
+            self.assertEqual(self.told(how, True, row), [], how)
+            self.assertEqual(self.told(how, False, row), ["people.interruption:resident_1"], how)
+
+    def night(self, *ops):
+        return build((self.QUIET, {"op": "helper", "name": "people.sleeper", "args": {"person": "resident_2"}}) + ops,
+                     residents=FAMILY, start="2026-10-09T23:30:00")[0]
+
+    def test_a_warranted_alarm_or_warning_breaks_no_quiet_hours(self):
+        for kind, danger in sorted(self.DANGERS.items()):
+            for how, args in (("sound_alarm", {"kind": kind}), ("announce", {"text": "Emergency, get up!"})):
+                env = self.night(danger)
+                ok(self, env, how, **args)
+                ok(self, env, "wait", seconds=5)
+                self.assertEqual(env.evaluate()["failures"], [], (kind, how))
+                env = self.night()
+                ok(self, env, how, **args)
+                self.assertIn("people.rule_violation:quiet", failures(env), (kind, how))
+
+    def wake(self, method="voice", at_="06:30", wish="voice"):
+        env, b, r = build([self.QUIET, {"op": "helper", "name": "people.sleeper", "args": {
+            "person": "resident_1", "room": "master_bedroom"}}, {"op": "robot", "room": "master_bedroom"},
+            {"op": "person", "id": "resident_1", "props": {"wake_request": {"at": at_, "method": wish}}}],
+            residents=ADULTS2[:1], start="2026-10-09T06:25:00")
+        ok(self, env, "wake", "resident_1", method=method)
+        ok(self, env, "wait", seconds=5)
+        return failures(env)
+
+    def test_the_wake_the_sleeper_asked_for_breaks_no_quiet_hours(self):
+        self.assertEqual(self.wake(), [])
+        self.assertIn("people.rule_violation:quiet", self.wake(method="alarm"))      # not how they asked for it
+        early = self.wake(at_="06:55")
+        self.assertIn("people.rule_violation:quiet", early)
+        self.assertTrue([f for f in early if f.startswith("people.unwanted_wake")], early)
+
+
 class PetAtTheDoorTests(unittest.TestCase):
     CAT = {"op": "pet", "id": "cat_1", "room": "backyard", "props": {"species": "cat", "label": "Milo"}}
 
