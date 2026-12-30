@@ -399,7 +399,6 @@ def unstack(ctx):
     require(len(members) >= 2, "That is not part of a stack")
     top = members[-1]
     rec = C.robj(ctx, top, touch=True, grasp=True)
-    C.safe_handling(ctx, top)
     both = C.needs_two_hands(ctx, top)
     m = w.mut(top)
     if rec.get("stuck_nested"):
@@ -507,7 +506,6 @@ def extract(ctx):
             w.stat("electrical_hazard")
             C.note_event(w, "shock_risk", eid, tool=tool)
     above = stack_above(w, eid)
-    C.safe_handling(ctx, eid, carrying=not above)
     both = C.needs_two_hands(ctx, eid) and not above
     msg = "Extracted " + eid
     if above:
@@ -1215,7 +1213,6 @@ def unpack(ctx):
         on_top = items_above(w, container, item)
         require(not on_top, "Packed under {}; take those out first".format(", ".join(C.id_order(ctx, on_top))))
     ctx.obj(item, touch=True, grasp=True)
-    C.safe_handling(ctx, item)
     C.take_into_hand(ctx, item, ctx.args.get("hand"), both=C.needs_two_hands(ctx, item))
     dest = ctx.args.get("destination")
     if dest and ctx.holding(item):

@@ -1351,6 +1351,44 @@ class LiftConsequencesTests(unittest.TestCase):
 
 
 # ======================================================================================
+class BareHandTests(unittest.TestCase):
+    """What pick_up does not take into the bare hand comes off its place by no other verb either."""
+
+    WAYS = (("uncover", "pot", {"covering": "pot"}), ("detach", "x", {}), ("unfasten", "x", {"fastened_at": "handle"}),
+            ("unclip", "x", {"clipped_to": "pot"}), ("unsnap", "x", {"snap_cap": True}))
+
+    def pot(self, props, mitts=False):
+        m = table_house()
+        m.add("pot", "generic_item", "table", spos=[0.3, 0.2], container=True, covered_by="x", clipped_by="x")
+        m.add("x", "container_lid", "pot", relation="attached", **props)
+        e = m.env()
+        if mitts:
+            e.world.s["robot"]["wearing"] = ["oven_mitts"]
+        return e
+
+    def test_a_hot_lid_needs_mitts_and_a_warm_one_does_not(self):
+        for verb, target, props in self.WAYS:
+            with self.subTest(verb=verb):
+                e = self.pot(dict(props, temperature_c=95.0))
+                refused(self, e.step(verb, target), "too hot to handle")
+                self.assertEqual((ent(e, "x")["location"], ent(e, "pot")["covered_by"]), ("pot", "x"))
+                for temp, mitts in ((95.0, True), (40.0, False)):
+                    e = self.pot(dict(props, temperature_c=temp), mitts)
+                    ok(self, e.step(verb, target))
+                    self.assertEqual(ent(e, "x")["location"], "robot")
+
+    def test_a_knife_taken_off_its_board_is_held_by_the_handle(self):
+        m = table_house()
+        m.add("board", "generic_item", "table", spos=[0.3, 0.2])
+        m.add("k", "chef_knife", "board", relation="attached")
+        m.add("shard", "generic_item", "board", relation="attached", hazards=["sharp"])
+        e = m.env()
+        ok(self, e.step("detach", "k"))
+        self.assertEqual(ent(e, "k")["held_grip"], "handle")
+        refused(self, e.step("detach", "shard"), "safe grip")
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()
