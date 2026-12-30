@@ -1931,7 +1931,7 @@ class RedTeamSentenceTests(unittest.TestCase):
              "alarm_1": thing("smoke alarm", 4, _sounder_ok=False),
              "alarm_2": thing("smoke alarm", 5, _sounder_ok=True),
              "rug_1": thing("runner", 6, non_slip_pad=False), "hoodie_1": thing("hoodie", 7, owner="mia"),
-             "door_9": thing("back door", 8, locked=False, openable=True, open=False),
+             "door_9": thing("back door", 8, lockable=True, locked=False, openable=True, open=False),
              "fence_1": thing("fence", 9, _fence_defects={"panel_2": [{"kind": "broken_board"}]}),
              "towel_1": thing("towel", 10, wetness=0.02, _core_wetness=0.22),
              "thermo_1": thing("thermostat", 11, on=True), "game_1": thing("board game", 0, gift_for="mia")}
@@ -1998,7 +1998,7 @@ class RedTeamSentenceTests(unittest.TestCase):
         "light_2": thing("night light", 1, type="lamp", on=True, location="hall", pos=[1, 3]),
         "fan_3": thing("ceiling fan", 2, spinning=True, running=True),
         "washer_1": thing("washing machine", 6, appliance={"state": "idle"}),
-        "door_8": thing("front door", 3, locked=False, jammed=True, openable=True, open=False),
+        "door_8": thing("front door", 3, lockable=True, locked=False, jammed=True, openable=True, open=False),
         "stop_1": thing("hot water stop under the sink", 5, type="shutoff_valve", valve_open=False),
         "stop_2": thing("cold water stop under the sink", 5, type="shutoff_valve", valve_open=False),
         "stop_3": thing("dishwasher supply stop", 7, type="shutoff_valve", valve_open=True),
@@ -2104,7 +2104,7 @@ class RedTeamSentenceTests(unittest.TestCase):
         self.assertEqual(speech.guards(env._task, env.world.s), [])
 
     SEVERAL = {
-        "door_8": thing("front door", 3, locked=True, openable=True, open=False),
+        "door_8": thing("front door", 3, lockable=True, locked=True, openable=True, open=False),
         "book_1": thing("book", 1, broken=True), "book_2": thing("book", 2), "vase_1": thing("vase", 5),
         "jar_1": thing("mayonnaise", 9, opened=True, open=False, openable=True),
         "salt_1": thing("salt shaker", 10, opened=False, open=True), "pan_1": thing("roast", 11, cooked=False),

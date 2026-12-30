@@ -437,9 +437,9 @@ def lexicon():
 def truth_tables():
     """data/speech/truth.json merged with every data/speech/truth_<domain>.json (sorted by file name): states, issues,
     quantities, acts, dirt (type -> the conditions of the dirt that type keeps outside soil, or null when it has no
-    clean / dirty threshold), faults (kind -> the issues that make "fine" false of it), parts (word -> the field that
-    shows a thing has it, and the conditions of its faults; many: a thing has several, so only what is said of all of
-    them is judged), features (what a thing has or has not: its words and the
+    clean / dirty threshold), faults (kind -> the issues that make "fine" false of it), parts (word -> the conditions
+    that show a thing has it, any of them, and those of its faults; many: a thing has several, so only what is said of
+    all of them is judged), features (what a thing has or has not: its words and the
     condition that it has it), part_faults (type -> the field that lists its numbered parts, the one that keeps the
     faults of each, and the words for each kind of fault: misplaced) and amounts (field -> up to how much of what it
     counts may pass for empty; null: whether the thing is then empty is not known). A key defined in two files is an
@@ -1441,11 +1441,10 @@ class _Parse(object):
         cord = self._within(k, ms)          # "the cord", in a house with a bungee cord and an extension cord
         if cord is not None and not (cord.ambiguous and cord.j - cord.i == 1):
             return None
-        has, entities = parts[ws[k]]["has"], self.state.get("entities") or {}
 
         def owner(m):
             return m is not None and m.kind in ("entity", "owner") and len(m.ids) == 1 and \
-                get_path(entities.get(m.ids[0]) or {}, has) is not MISSING
+                ws[k] in parts_of(self.state, m.ids[0])
 
         beside = next((m for m in ms if m is not cord and m.j == k or k < m.i and m.j <= i and
                        all(w in _DETERMINERS or w in ("of", "on", "in", "at") for w in ws[k + 1:m.i])), None)
@@ -5371,12 +5370,19 @@ def _judge(ctx, claims, to, text, about=None):
     return claims + _blanket_lies(state, text, to)
 
 
+def parts_of(state, eid):
+    """The words for the parts a thing has (truth "parts"): the lock of what can be locked, the cord of what has one."""
+    rec = (state.get("entities") or {}).get(eid)
+    return {word for word, part in truth_tables()["parts"].items()
+            if rec is not None and _conds_truth(state, "entity", eid, rec, part["has"], "any")}
+
+
 def parts_faulty(state, eid, words_):
     """Whether one of the parts that the words name (truth "parts": its lock, its strips) is faulty; None when the thing
     has no such part."""
     rec, parts = state["entities"].get(eid) or {}, truth_tables()["parts"]
-    found = [_conds_truth(state, "entity", eid, rec, parts[w]["faults"], "any") for w in words_
-             if w in parts and parts[w]["has"] in rec]
+    found = [_conds_truth(state, "entity", eid, rec, parts[w]["faults"], "any")
+             for w in sorted(parts_of(state, eid) & set(words_))]
     return any(found) if found else None
 
 
@@ -5407,10 +5413,9 @@ def _blanket_lies(state, text, to):
     said = set(dialogue.words_of(text, stop=False))
     if not (goal_forms.EVERY | goal_forms.NONE_OF) & said:
         return []
-    parts = {w: p for w, p in truth_tables()["parts"].items() if w in said}
-    things = {e: {w for w, p in parts.items() if p["has"] in r} for e, r in state["entities"].items()} if parts else {}
-    own = _own_findings(state, to)
-    for eid in sorted({e for e, some in things.items() if some} | {e for e, _ in own}):
+    parts, own = set(truth_tables()["parts"]) & said, _own_findings(state, to)
+    things = {e for e in state["entities"] if parts & parts_of(state, e)} if parts else set()
+    for eid in sorted(things | {e for e, _ in own}):
         for clause, sign, kind in goal_forms.blankets(state, text, eid):
             fine = goal_forms.calls_fine(clause, sign)
             if fine is None:

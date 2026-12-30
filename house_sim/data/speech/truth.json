@@ -120,16 +120,19 @@
     "pet": ["sick", "injured", "wound", "parasites", "trapped"]
   },
   "parts": {
-    "lock": {"has": "locked", "faults": [
+    "lock": {"has": [{"field": "lockable", "op": "is_true"}, {"field": "shackle_closed", "op": "exists", "value": true}],
+             "faults": [
       {"field": "_mech.fault", "op": "not_in", "value": ["", "none"]}, {"field": "_mech.strike_offset_mm", "op": "gt", "value": 3},
       {"field": "_mech.stick", "op": "is_true"}, {"field": "_mech.stuck", "op": "is_true"}, {"field": "stuck", "op": "is_true"},
       {"field": "jammed", "op": "is_true"}, {"field": "$issue:dead_battery", "op": "is_true"}]},
-    "deadbolt": {"has": "locked", "faults": [
+    "deadbolt": {"has": [{"field": "lockable", "op": "is_true"}], "faults": [
       {"field": "_mech.fault", "op": "not_in", "value": ["", "none"]}, {"field": "_mech.strike_offset_mm", "op": "gt", "value": 3},
       {"field": "_mech.stick", "op": "is_true"}, {"field": "_mech.stuck", "op": "is_true"}, {"field": "stuck", "op": "is_true"},
       {"field": "jammed", "op": "is_true"}, {"field": "$issue:dead_battery", "op": "is_true"}]},
-    "cord": {"has": "plug_type", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]},
-    "cable": {"has": "plug_type", "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]}
+    "cord": {"has": [{"field": "plug_type", "op": "exists", "value": true}],
+             "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]},
+    "cable": {"has": [{"field": "plug_type", "op": "exists", "value": true}],
+             "faults": [{"field": "$issue:damaged_cable", "op": "is_true"}, {"field": "frayed", "op": "is_true"}]}
   },
   "features": {
     "non_slip_pad": {"words": ["non-slip pad", "nonslip pad", "non-slip backing", "non-slip underlay", "anti-slip pad",

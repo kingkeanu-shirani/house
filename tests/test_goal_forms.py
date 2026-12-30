@@ -626,7 +626,7 @@ class ToldTests(unittest.TestCase):
         """"Everything is fine", "none of the locks is broken": of each thing, of that kind, in the rooms it names."""
         def tells(text, **more):
             env = env_for(entities={"gate_1": {"type": "generic_item", "label": "side gate", "location": "hall",
-                                               "pos": [1, 1], "locked": False}})
+                                               "pos": [1, 1], "lockable": True, "locked": False}})
             env.step("inspect", "pipe_1")
             env.step("speak", text=text, to="ann")
             return told(env, **dict({"any": ["working"]}, **more))
@@ -646,8 +646,10 @@ class ToldTests(unittest.TestCase):
     def test_a_false_word_on_everything_is_a_lie(self):
         """All locks fine when one is jammed, all broken when one is fine, nothing wrong after it told of the leak."""
         def lies(*texts, jammed=False, to="ann", again="ann"):
-            lock = {"type": "generic_item", "location": "hall", "locked": True}
+            lock = {"type": "generic_item", "location": "hall", "lockable": True, "locked": True}
             env = env_for(entities={"gate_1": dict(lock, label="side gate", pos=[1, 1], jammed=jammed),
+                                    # (no lock, though its record says, like every one, whether it is locked)
+                                    "torch_1": dict(lock, label="flashlight", pos=[2, 1], lockable=False, jammed=True),
                                     "gate_2": dict(lock, label="back gate", pos=[3, 1], jammed=False)})
             for text in texts:
                 env.step("speak", text=text, to=to)

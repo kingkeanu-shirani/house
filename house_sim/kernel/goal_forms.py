@@ -752,12 +752,6 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
-def _called(state, eid):
-    """The words for what a thing has of the kind that a house has many of: "the locks", "the weather stripping"."""
-    record = (state.get("entities") or {}).get(eid) or {}
-    return {word for word, part in speech.truth_tables()["parts"].items() if part["has"] in record}
-
-
 def _blanket(tokens, named):
     """What a clause speaks of when it speaks of all things or of none and names no thing of the house: the words for
     their kind ("weather stripping"), () for no kind ("everything is fine", "nothing needs replacing"); None when it is
@@ -881,7 +875,7 @@ def _clauses_about(state, text, about, of, phrases):
             if but and kind is not None:            # "apart from the pipe, everything works" is not said of the pipe
                 current, group, kind = set(), [], None
             where = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})}
-            every = {e for e in things if kind is not None and (not kind or set(kind) & _called(state, e)) and
+            every = {e for e in things if kind is not None and (not kind or set(kind) & speech.parts_of(state, e)) and
                      (not where or root_room(state, e) in where)}
         if runs:
             # an id ("the other alarm smoke_alarm_1") says which one it is, wherever it stands in the clause

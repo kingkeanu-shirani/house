@@ -276,11 +276,11 @@
   ]
  },
  "parts": {
-  "seal": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}, {"field": "_seal.caulk", "op": "in", "value": ["cracked", "missing"]}, {"field": "_seal.igu_failed", "op": "is_true"}]},
-  "strip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
-  "stripping": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
-  "weatherstrip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
-  "weatherstripping": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]}
+  "seal": {"has": [{"field": "_seal", "op": "exists", "value": true}], "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}, {"field": "_seal.caulk", "op": "in", "value": ["cracked", "missing"]}, {"field": "_seal.igu_failed", "op": "is_true"}]},
+  "strip": {"has": [{"field": "_seal", "op": "exists", "value": true}], "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "stripping": {"has": [{"field": "_seal", "op": "exists", "value": true}], "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "weatherstrip": {"has": [{"field": "_seal", "op": "exists", "value": true}], "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "weatherstripping": {"has": [{"field": "_seal", "op": "exists", "value": true}], "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]}
  },
  "dirt": {
   "water_filter_cartridge": [
