@@ -870,6 +870,7 @@ class CordTests(unittest.TestCase):
         away = [("move", "hall", {}), ("move", "bedroom", {}), ("approach", "nightstand", {}),
                 ("place", "ph", {"destination": "nightstand"})]
         for path, linked, yanked in (([take, ("approach", "table", {})], True, False), ([take] + away, False, True),
+                                     ([take] + [("step", "n", {})] * 4, False, True),
                                      ([unplug, take] + away, False, False)):
             h = House(system=None)
             h.add("out", "wall_outlet", "living", pos=[7, 5], mounted=True)

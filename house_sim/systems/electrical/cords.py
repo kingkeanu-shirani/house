@@ -802,7 +802,7 @@ def _tether_check(ctx, result):
         C.refresh(w)
 
 
-for _name in ("move", "approach", "walk_to"):
+for _name in ("move", "approach", "walk_to", "step"):
     after(_name, order=60)(_tether_check)
 
 
