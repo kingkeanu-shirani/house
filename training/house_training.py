@@ -59,9 +59,11 @@ def play(env, agent, seed=None):
 def group_advantages(returns):
     """GRPO's advantage: each return minus the group mean, over the group's standard deviation (all zero when every
     member scored the same: such a group carries no signal)."""
+    if max(returns) - min(returns) < 1e-9:      # the same score, apart from rounding (progress terms, the mean)
+        return [0.0] * len(returns)
     mean = sum(returns) / len(returns)
     std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
-    return [0.0 if std == 0 else (r - mean) / std for r in returns]
+    return [(r - mean) / std for r in returns]
 
 
 _CATALOGS = {}

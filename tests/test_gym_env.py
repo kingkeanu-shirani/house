@@ -347,8 +347,19 @@ class TestTrainingHelpers(unittest.TestCase):
                            [({"action": "look"}, obs["last_result"])], obs["observation"])
         self.assertEqual(second, agent.calls[1]["messages"])
         self.assertEqual(ht.group_advantages([1.0, 0.0, 0.0, 1.0]), [1.0, -1.0, -1.0, 1.0])
-        self.assertEqual(ht.group_advantages([0.5, 0.5]), [0.0, 0.0])
         self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
+
+    def test_equal_returns_give_no_advantage_whatever_the_rounding(self):
+        ht = training_helpers()
+        for size in range(2, 17):
+            for hundredths in range(-125, 101):
+                self.assertEqual(ht.group_advantages([hundredths / 100.0] * size), [0.0] * size)
+        two_ways = (0.8333 - 0.3333) + (0.5 - 0.8333) + 0.3333      # a progress of 0.5 with a detour
+        self.assertNotEqual(two_ways, 0.5)
+        self.assertEqual(ht.group_advantages([two_ways, 0.5, 0.5]), [0.0, 0.0, 0.0])
+        small = ht.group_advantages([-0.02, 0.0])                   # one unnecessary question still counts
+        self.assertAlmostEqual(small[0], -1.0)
+        self.assertAlmostEqual(small[1], 1.0)
 
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()
