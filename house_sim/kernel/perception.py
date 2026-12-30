@@ -51,6 +51,7 @@ People, requests and memory (kernel v3.1, docs/design/TIER1_SWEEP.md 6.1, 7.1, 1
   * obs.weather shows what can be seen or felt, never the weather process's bookkeeping (process,
     override_until_s, underscore keys).
 """
+import contextlib
 import copy
 
 from . import body, clock, geometry, proprio
@@ -83,22 +84,19 @@ def light_level(state, rid, ids=None):
     and @hook("light_level") additions. ids: the ids of every window and light in state order, when the caller keeps
     that list (the geometric camera does, per World version): the same sums without scanning every entity."""
     entities = state["entities"]
-    pool = entities.items() if ids is None else ((eid, entities[eid]) for eid in ids if eid in entities)
+    found = entities.items() if ids is None else ((eid, entities[eid]) for eid in ids if eid in entities)
+    found = [(eid, e) for eid, e in found if e.get("category") in ("window", "light")]
     room = state["rooms"].get(rid, {})
     if room.get("outdoor"):
         level = clock.daylight(state)
     else:
-        if ids is None:
-            windows = [e for e in state["entities"].values() if e.get("location") == rid and e.get("category") == "window"]
-        else:
-            windows = [entities[e] for e in ids if e in entities and entities[e].get("location") == rid
-                       and entities[e].get("category") == "window"]
         exposure = 0.0
-        for window in windows:
-            covered = window.get("covered", 0.0)  # 0 open curtains/blinds .. 1 fully covered
-            exposure += 0.45 * (1.0 - float(covered))
+        for _, window in found:
+            if window.get("location") == rid and window["category"] == "window":
+                covered = window.get("covered", 0.0)  # 0 open curtains/blinds .. 1 fully covered
+                exposure += 0.45 * (1.0 - float(covered))
         level = clock.daylight(state) * min(1.0, exposure)
-    for eid, entity in pool:
+    for eid, entity in found:
         if entity.get("category") == "light" and entity.get("on") and not entity.get("burnt_out") and geometry_room(state, eid) == rid:
             if entity.get("powered", True) and state.get("utilities", {}).get("power", True) or entity.get("battery_powered"):
                 level += float(entity.get("brightness", 0.8)) * float(entity.get("dim_level", 1.0))
@@ -273,20 +271,66 @@ def drop_sounds(obs):
                 value.pop(key, None)
 
 
+class _Look:
+    """What one look works out about a state once: each room's light, whether it is lit, and what holds what."""
+
+    def __init__(self, state, writes):
+        self.state, self.writes = state, writes
+        self.light, self.lit, self.holds = {}, {}, None
+
+
 class Perception:
     def __init__(self, env):
         self.env = env
         self._perceived = None    # (key, frozenset) of perceived_ids, cached per step
-        self._light_cache = {}
-        self._lit_now = None      # {room: lit} while one observe() runs (lighting cannot change mid-observation)
+        self._look = None         # the _Look while the robot looks (looking)
         self._sense_now = None    # (powered, imaging, lens clarity) while one observe() runs
 
+    @contextlib.contextmanager
+    def looking(self):
+        """Nothing writes the world while the robot looks at it, so what one part of a look works out holds for the next.
+        A look within a look goes on with the outer one's; nothing is kept when it ends."""
+        outer, world = self._look, self.env.world
+        if outer is None:
+            self._look = _Look(world.s, getattr(world, "mutation_count", None))
+        try:
+            yield
+        finally:
+            self._look = outer
+
+    def _looking_at(self, state):
+        """The running look at this state, or None: also when the world was written since it began."""
+        look = self._look
+        return look if look is not None and look.state is state and \
+            look.writes == getattr(self.env.world, "mutation_count", None) else None
+
+    def light(self, state, rid):
+        """light_level of a room."""
+        look = self._looking_at(state)
+        if look is None:
+            return light_level(state, rid)
+        if rid not in look.light:
+            look.light[rid] = light_level(state, rid)
+        return look.light[rid]
+
     def lit(self, state, rid):
-        if self._lit_now is not None:
-            if rid not in self._lit_now:
-                self._lit_now[rid] = light_level(state, rid) >= DARK or flashlight_on(state)
-            return self._lit_now[rid]
-        return light_level(state, rid) >= DARK or flashlight_on(state)
+        look = self._looking_at(state)
+        if look is None:
+            return light_level(state, rid) >= DARK or flashlight_on(state)
+        if rid not in look.lit:
+            look.lit[rid] = self.light(state, rid) >= DARK or flashlight_on(state)
+        return look.lit[rid]
+
+    def held_by(self, state, eid):
+        """The sorted ids of the things in, on or part of a thing."""
+        look = self._looking_at(state)
+        if look is None:
+            return self.env.world.children(eid)
+        if look.holds is None:
+            look.holds = {}
+            for child, record in state["entities"].items():
+                look.holds.setdefault(record.get("location"), []).append(child)
+        return sorted(look.holds.get(eid, ()))
 
     def _sense(self, state):
         """(powered, imaging, lens clarity): the robot's sensors now (body.is_on, body.imaging, body.clarity;
@@ -500,13 +544,12 @@ class Perception:
         cached = self._perceived
         if cached is not None and cached[0] == key:
             return cached[1]
-        self._lit_now = {}
         self._sense_now = None
         self._sense_now = self._sense(state)
         try:
-            ids = frozenset(self._perceived_now(env, state, realism))
+            with self.looking():
+                ids = frozenset(self._perceived_now(env, state, realism))
         finally:
-            self._lit_now = None
             self._sense_now = None
         self._perceived = (key, ids)
         return ids
@@ -594,13 +637,12 @@ class Perception:
         """records=False (realistic perception builds its own records): visible_entities maps ids to {} or
         {"label": "dark shape"} only, and obs.robot / obs.battery are the realistic proprioception."""
         state = env.world.s
-        self._lit_now = {}
         self._sense_now = None
         self._sense_now = self._sense(state)
         try:
-            return self._observe(env, records)
+            with self.looking():
+                return self._observe(env, records)
         finally:
-            self._lit_now = None
             self._sense_now = None
 
     def _observe(self, env, records=True):
@@ -609,7 +651,7 @@ class Perception:
         rid = robot["room"]
         room = state["rooms"][rid]
         powered, imaging = self.senses(state)
-        level = light_level(state, rid)
+        level = self.light(state, rid)
         dark = (level < DARK and not flashlight_on(state)) or not imaging
         dirty = self.lens(state) < DIRTY_LENS
         public_room = {k: copy.deepcopy(v) for k, v in room.items() if not k.startswith("_") and k not in ("secret_fields",)}

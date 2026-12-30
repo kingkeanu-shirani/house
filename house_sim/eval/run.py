@@ -39,6 +39,7 @@ from multiprocessing.managers import BaseManager
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl
+from ..kernel.world import clone
 from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
 from .cli import hide_arguments
@@ -949,7 +950,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                 agent.prepare(copy.deepcopy(raw_spec), shown, perception=mode, camera=env.camera_mode)
             else:
                 agent.prepare(copy.deepcopy(raw_spec), shown, perception=mode)
-        agent.reset(instruction, copy.deepcopy(observation), copy.deepcopy(catalog))
+        agent.reset(instruction, clone(observation), copy.deepcopy(catalog))
     except BudgetExceeded as exc:
         end_reason = exc.reason
     except Exception as exc:  # noqa: BLE001
@@ -974,7 +975,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         before = agent.usage() or {}
         t0 = time.monotonic()
         try:
-            command = agent.act(copy.deepcopy(observation), copy.deepcopy(last))
+            command = agent.act(clone(observation), clone(last))
         except BudgetExceeded as exc:
             end_reason = exc.reason
             log["cap_detail"] = exc.detail

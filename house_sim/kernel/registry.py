@@ -78,6 +78,7 @@ class TypeRegistry:
         self.perception, self.looks_like, self.field_tiers = {}, {}, []
         self.view, self._view_cache = {}, {}
         self._groups = self._group_types = None
+        self.realism_tables = ({}, {}, {}, {}, {})      # what kernel/realism.py works out per type and per group
         self.lookalike_warnings = []
         self.lookalike_spreads = []
         files = sorted(Path(folder).glob("*.json")) if Path(folder).is_dir() else []
@@ -125,6 +126,8 @@ class TypeRegistry:
             self.sources[name] = str(Path(path).name)
         self._cache.clear()
         self._view_cache.clear()
+        for table in self.realism_tables:
+            table.clear()
         self._groups = self._group_types = None
 
     def check(self):

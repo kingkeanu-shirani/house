@@ -1,12 +1,18 @@
 """Answers kept between two questions are never stale: after every change that can move an answer, the kept one equals the
 one worked out with nothing kept."""
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from house_sim import audit
 from house_sim.eval import run
-from house_sim.kernel import dialogue, goal_forms, speech
+from house_sim.generator import generate_house
+from house_sim.kernel import dialogue, goal_forms, perception, speech
+from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.registry import TypeRegistry
 
 
 class NameTests(unittest.TestCase):
@@ -79,6 +85,77 @@ class CodeVersionTests(unittest.TestCase):
         self.assertEqual(run.versions(), now)
         with mock.patch.object(audit, "fingerprint", side_effect=AssertionError("read again")):
             self.assertEqual(run.versions(), now)
+
+
+class LookTests(unittest.TestCase):
+    """Perception.looking: the light of the rooms and what holds what, worked out once in a look."""
+
+    def setUp(self):
+        self.env = HouseEnv(generate_house(3, dwelling="apartment"), perception="realistic")
+        self.w, self.look = self.env.world, self.env.perception
+
+    def asked(self, state):
+        return ({rid: (self.look.light(state, rid), self.look.lit(state, rid)) for rid in state["rooms"]},
+                {eid: self.look.held_by(state, eid) for eid in list(state["entities"]) + list(state["rooms"])})
+
+    def true(self, state):
+        return ({rid: (level, level >= perception.DARK) for rid in state["rooms"]
+                 for level in (perception.light_level(state, rid),)},
+                {at: sorted(e for e, r in state["entities"].items() if r.get("location") == at)
+                 for at in list(state["entities"]) + list(state["rooms"])})
+
+    def test_what_is_written_or_moved_during_a_look_is_seen(self):
+        state, seen = self.w.s, []
+        lamps = [e for e, r in state["entities"].items() if r.get("category") == "light"]
+        thing = next(e for e, r in state["entities"].items() if r.get("portable"))
+        self.w.begin()
+        with self.look.looking():
+            for change in (lambda: None, lambda: [self.w.mut(e).update(on=True, powered=True) for e in lamps],
+                           lambda: [self.w.mut(e).update(burnt_out=True) for e in lamps],
+                           lambda: self.w.mut(thing).update(location=lamps[0]), self.w.rollback):
+                change()
+                seen.append(self.asked(state))
+                self.assertEqual(seen[-1], self.true(state))
+        self.assertEqual(seen[0], seen[-1])
+        self.assertNotEqual(seen[0][0], seen[1][0])
+        self.assertNotEqual(seen[2][1], seen[3][1])
+
+    def test_a_look_ends_with_what_it_knew_and_knows_only_its_own_house(self):
+        state = self.w.s
+        with self.look.looking():
+            before = self.asked(state)
+            dark = copy.deepcopy(state)
+            for record in dark["entities"].values():
+                record.update(on=False, covered=1.0)
+            self.assertEqual({r: self.look.light(dark, r) for r in dark["rooms"]},
+                             {r: perception.light_level(dark, r) for r in dark["rooms"]})
+        for record in state["entities"].values():       # not even through the journal
+            record.update(on=False, covered=1.0)
+        self.assertEqual(self.asked(state), self.true(state))
+        self.assertNotEqual(before, self.asked(state))
+
+
+class TypeTableTests(unittest.TestCase):
+    """TypeRegistry.realism_tables: kept per registry, forgotten when it loads a file."""
+
+    def test_a_loaded_file_and_another_registry_have_their_own_tables(self):
+        def tables(registry):
+            env = HouseEnv(generate_house(3, dwelling="apartment"), perception="realistic", registry=registry)
+            env.observe()
+            record = {"type": "kept_thing", "is_a": ["portable_object"], "category": "kept"}
+            return env.realism.tier(record, "wetness"), env.realism.group_of(record)[0]
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / "first.json", Path(folder) / "second.json"
+            thing = {"is_a": "portable_object", "props": {"category": "kept"}}
+            first.write_text(json.dumps({"types": {"kept_thing": thing}}), encoding="utf-8")
+            second.write_text(json.dumps({"field_tiers": {"hidden": ["wetness"]}, "looks_like": {
+                "kept_group": {"descriptor": "kept", "members": ["kept_thing"]}}}), encoding="utf-8")
+            one, two = (TypeRegistry(extra_files=[first]) for _ in range(2))
+            before = tables(one)
+            self.assertEqual(before, tables(two))
+            one.load_file(second)
+            self.assertEqual(tables(one), ("never", "kept_group"))
+            self.assertEqual(tables(two), before)
 
 
 if __name__ == "__main__":

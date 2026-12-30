@@ -644,16 +644,17 @@ class Knowledge:
 
 
 def _signature_memo(method):
-    """Run a Realism method with a fresh Knowledge signature memo (Knowledge._sig) and put the caller's back after.
-    For observe() and note_step(), which never write the world (module docstring): a call that wrote it raises
-    RuntimeError."""
+    """Run a Realism method as one look (Perception.looking) with a fresh Knowledge signature memo (Knowledge._sig) and
+    put the caller's back after. For observe() and note_step(), which never write the world (module docstring): a call
+    that wrote it raises RuntimeError."""
     @functools.wraps(method)
     def run(self, *args):
         knowledge, world = self.knowledge, self.env.world
         count = world.mutation_count
         outer, knowledge._memo = knowledge._memo, (world, {})
         try:
-            result = method(self, *args)
+            with self.env.perception.looking():
+                result = method(self, *args)
         finally:
             knowledge._memo = outer
         if world.mutation_count != count:
@@ -718,8 +719,11 @@ class Realism:
         self.handles = Handles(env.seed, salt=salt)
         self.handles.entities = lambda: self.env.world.s["entities"].keys()
         self.knowledge = Knowledge()
-        self._tiers = {}
-        self._looks_like = {}      # type -> its tier table's "_looks_like" (group_of needs no table)
+        # tables per type and look-alike group, which the registry keeps for every environment (realism_tables):
+        # type -> its tier table; type -> that table's "_looks_like" (group_of needs no table); (type, is_a, category)
+        # -> group name (or None); group -> glance values every unresolved member shows (color, size); group ->
+        # words every member's type/category/label shares
+        self._tiers, self._looks_like, self._group_cache, self._common, self._shared = env.registry.realism_tables
         self._groups = None
         self.pending = []          # grants of the step in progress (applied only if it succeeds)
         self._room_ctx = None
@@ -744,9 +748,6 @@ class Realism:
         self.track_moves = True
         self._moves = {}
         self._before = None
-        self._group_cache = {}     # (looks_like, type, is_a, category) -> group name (or None)
-        self._common = {}          # group -> glance values every unresolved member shows (color, size)
-        self._shared = {}          # group -> words every member's type/category/label shares
         self._unit_cache = {}      # (type, field) -> the type default lies in [0, 1]
         self._hook_cache = None
         # every entity id that existed in this episode (ids of things destroyed by a step must not leak either) and
@@ -1059,14 +1060,14 @@ class Realism:
     # ----- observation context ---------------------------------------------------------------------------
     def room_context(self, state):
         """Viewpoint-wide part of the observation context (cached per world version)."""
-        from .perception import DARK, flashlight_on, light_level
+        from .perception import DARK, flashlight_on
         if getattr(self, "_room_ctx", None) is not None:
             return self._room_ctx          # inside one observe()/filter call
         robot = state["robot"]
         if isinstance(robot.get("view"), dict):
             return self._geo_room_context(state)
         rid = robot["room"]
-        light = light_level(state, rid)
+        light = self.env.perception.light(state, rid)
         if flashlight_on(state):
             light = max(light, 0.5)
         room = state["rooms"].get(rid, {})
@@ -2057,11 +2058,7 @@ class Realism:
         return out
 
     def _children(self, state, eid):
-        world = self.env.world
-        try:
-            return world.children(eid)
-        except Exception:  # noqa: BLE001
-            return [k for k, e in state["entities"].items() if e.get("location") == eid]
+        return self.env.perception.held_by(state, eid)
 
     # ----- what a condition sees (wait until, watch, guards: kernel/timeline.py; review L1) ----------------------
     def shown_entity(self, state, eid, info=None, remote=False):
