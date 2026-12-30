@@ -895,8 +895,9 @@ python -m house_sim --verify-submission RUN_DIR [RUN_DIR ...] [--allow-mixed] [-
 
 Everything inside a run directory (run.json, episodes.jsonl, logs, transcripts, `submission_verification.json`) is
 treated as untrusted input written by the submitter. A value that cannot be read, counted or written (an infinite
-count, broken UTF-8, half a surrogate pair, nesting too deep to read) refuses its run with the reason and is never read as 0;
-an error no check foresaw does too, with its type. `--verify-submission` then goes on with the other runs (exit 0 when
+count, broken UTF-8, half a surrogate pair anywhere but in what the agent said, nesting too deep to read) refuses its run
+with the reason and is never read as 0; an error no check foresaw does too, with its type. Usage figures are read as the
+harness reads an agent's (`int()` / `float()`). `--verify-submission` then goes on with the other runs (exit 0 when
 all passed, 1 when one was rejected, 2 when one could not be checked).
 
 **Loading** (`load_runs`). Runs with different code fingerprints (`house_sim.audit.fingerprint()`, simulation code
