@@ -2349,22 +2349,40 @@ class Realism:
     def commit_grants(self, ok):
         grants, self.pending = self.pending, []
         self.version += 1
-        state = self.env.world.s
         if ok:
-            held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
-            for eid in sorted(getattr(self, "_held_before", set()) | held_now):
-                record = state["entities"].get(eid)
-                entry = self.knowledge.data.get(eid)
-                if record is not None and entry is not None:
-                    ident = entry.get("ident")
-                    if ident and ident[1] == entry["sig"]:
-                        entry["ident"] = [ident[0], self.knowledge.signature(record)]
-                    entry["sig"] = self.knowledge.signature(record)     # it moved with the robot, not unseen
+            self._keep_carried()
         self._held_before = set()
         self._step_changes(ok)
         self._close_act(ok)
-        if not ok:
-            return
+        if ok:
+            self._grant_all(grants)
+
+    def commit_order(self, mark, ok):
+        """An auto standing order's command is over: what it taught (the pending grants from `mark` on) counts for the next
+        one, and what it carried is known where it is; a refused one taught nothing."""
+        grants = self.pending[mark:]
+        del self.pending[mark:]
+        if ok:
+            self.version += 1
+            self._held_before = self._keep_carried()
+            self._grant_all(grants)
+
+    def _keep_carried(self):
+        """What the robot held or holds moved with it, not unseen: its knowledge stands. Returns what it holds."""
+        state = self.env.world.s
+        held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
+        for eid in sorted(getattr(self, "_held_before", set()) | held_now):
+            record = state["entities"].get(eid)
+            entry = self.knowledge.data.get(eid)
+            if record is not None and entry is not None:
+                ident = entry.get("ident")
+                if ident and ident[1] == entry["sig"]:
+                    entry["ident"] = [ident[0], self.knowledge.signature(record)]
+                entry["sig"] = self.knowledge.signature(record)
+        return held_now
+
+    def _grant_all(self, grants):
+        state = self.env.world.s
         for eid, level, fields in grants:
             record = state["entities"].get(eid)
             if record is None:

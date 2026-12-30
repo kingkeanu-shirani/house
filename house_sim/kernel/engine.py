@@ -1470,6 +1470,7 @@ class HouseEnv:
         saved = (w._writer, w._wcause)
         action, args = str(command.get("action")), {k: v for k, v in command.items() if k != "action"}
         act = self.realism.open_act(args) if self.realism is not None else None
+        taught, done = len(self.realism.pending) if self.realism is not None else 0, False
         w.log_writes()          # as after a step: what it says it did is judged by what the commands before it wrote
         sp = w.savepoint()
         self._advance_mode = "covered"
@@ -1503,9 +1504,12 @@ class HouseEnv:
             if spent > 1e-9:
                 self._advance(spent)                # the command's time: the world keeps running (covered energy)
             self._advance_mode = mode
+            done = True
             return True, message, ""
         finally:
             w._writer, w._wcause = saved
+            if self.realism is not None:
+                self.realism.commit_order(taught, done)     # after its duration, as a step's
 
     def _count_block(self, exc):
         """Counts a forbidden attempt, a step's or a standing order's (stats.<category>_blocks); returns the category."""

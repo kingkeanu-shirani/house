@@ -101,7 +101,8 @@ The robot's knowledge is tracked per entity and field (glance < inspect < touch 
 state, derived from the actions that succeeded, so replays and saved states reproduce it. Handlers record what an
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
-knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
+knowledge lapses back to glance: it may have changed since. An auto standing order's command is a step in this: what it
+revealed counts for the order's next command. A continuous value may drift by about tool precision first
 (`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot
 carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
 kicking a toy aside) survives the move.

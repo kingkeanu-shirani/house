@@ -30,7 +30,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from house_sim.kernel import plugins
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import ActionError
 from house_sim.kernel.plugins import enabled_domains
 from house_sim.kernel.realism import (GLANCE, INSPECT, MEASURE, READ, Knowledge, ObservationLog,
                                       _trie_pattern)
@@ -725,6 +727,43 @@ class ActGateTests(unittest.TestCase):
         env.finish()
         act = env.realism.acts[-1]
         self.assertEqual((act["action"], act["step"], act["targets"]["b_2"]["fields"]["label_text"]), ("pick_up", 4, READ))
+
+    def orders(self, *commands, before=(), events=()):
+        """A pill bottle that could be either of two on the table, and commands on it given as one standing order."""
+        pills = default_registry().make("prescription_bottle", "table_1", relation="on", spos=[0.0, 0.0])
+        env = env_of({"pills": pills}, pos=(3, 1), events=events)
+        for verb in before:
+            self.assertTrue(env.step(verb, h(env, "pills"))["ok"], verb)
+        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto", commands=[
+            dict({"action": verb, "target": h(env, "pills")}, **({"destination": h(env, "table_1")} if verb == "place" else {}))
+            for verb in commands])["ok"])
+        env.step("wait", seconds=600)
+        return env, [(e["action"], e["ok"]) for e in env.world.s["order_log"]]
+
+    def test_what_an_order_read_counts_for_its_next_command(self):
+        env, log = self.orders("pick_up")
+        self.assertEqual(log, [("pick_up", False)])
+        self.assertIn("identify it first", env.world.s["order_log"][0]["message"])
+        env, log = self.orders("read", "pick_up", "place", "pick_up")
+        self.assertEqual(log, [("read", True), ("pick_up", True), ("place", True), ("pick_up", True)])
+
+    def test_what_a_refused_order_looked_at_taught_nothing(self):
+        read = plugins.ACTIONS["read"].fn
+
+        def cut_short(ctx):
+            read(ctx)
+            raise ActionError("Interrupted")
+        with mock.patch.object(plugins.ACTIONS["read"], "fn", cut_short):
+            env, log = self.orders("read")
+        self.assertEqual(log, [("read", False)])
+        self.assertTrue(env.realism.unresolved("pills", env.world.s["entities"]["pills"]))
+
+    def test_what_an_order_put_down_is_not_known_once_somebody_moved_it(self):
+        for events, lost in (((), False), ([{"at_s": 300, "changes": {"entities.pills.pos": [1, 2],
+                                                                       "entities.pills.location": "hall"}}], True)):
+            env, log = self.orders("place", before=("read", "pick_up"), events=events)
+            self.assertEqual(log, [("place", True)])
+            self.assertEqual(env.realism.unresolved("pills", env.world.s["entities"]["pills"]), lost)
 
     def test_elimination_founds_an_entity_answer(self):
         env = self.play(["b_1"])
