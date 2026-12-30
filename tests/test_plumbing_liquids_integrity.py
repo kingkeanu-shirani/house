@@ -342,6 +342,20 @@ class Mixes(unittest.TestCase):
         self.assertAlmostEqual(ent(e, "b")["cl_chem"]["bleach"] + ent(e, "rag")["cl_chem"]["bleach"], 4.0, delta=0.01)
         self.assertGreater(ent(e, "b")["cl_chem"]["bleach"], 3.0)
 
+    def test_what_a_vessel_takes_from_a_running_tap_does_not_reach_the_basin_too(self):
+        for amount in (0.3, 1.5):
+            m = Mini()
+            m.kitchen_sink(plug="closed", plug_kind="stopper")
+            vessel(m, "jug", "kitchen", liters=0)
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+            ok(self, e.step("approach", "ksink"))
+            ok(self, e.step("turn_on_water", "ksink", flow=0.35, temp="cold"))
+            basin, metered = ent(e, "ksink").get("liquid_l", 0.0), psec(e)["meter_l"]
+            ok(self, e.step("fill", "jug", source="ksink", amount_l=amount))
+            basin, metered = ent(e, "ksink")["liquid_l"] - basin, psec(e)["meter_l"] - metered
+            self.assertGreater(basin, 0.02)                  # the tap goes on running after the fill
+            self.assertAlmostEqual(ent(e, "jug")["liquid_l"] + basin, metered, delta=0.03)
+
     def test_a_fill_from_a_running_tap_is_metered_once(self):
         drawn = {}
         for running in (False, True):
@@ -752,6 +766,29 @@ class Hoses(unittest.TestCase):
         e = hose_house("yard").env(room="yard", pos=(3, 5), hold={"right": "hose"})
         ok(self, e.step("spray", "yard", seconds=600, pattern="full"))
         self.assertEqual(stat(e, "flood"), 0)
+
+    def open_hose(self, room, valve=1.0):
+        """The robot in the room with the open end of a running hose in its hand."""
+        m = hose_house(room, valve=valve)
+        del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+        e = m.env(room=room, pos=(5, 5), hold={"right": "hose"})
+        wait(self, e, 60)
+        return e
+
+    def test_a_spray_lays_its_water_down_once(self):
+        for seconds in (10, 60):
+            with self.subTest(seconds=seconds):
+                e = self.open_hose("living")
+                for step in (("spray", {"target": "living", "seconds": seconds}), ("wait", {"seconds": 60})):
+                    lies, metered = psec(e)["floor_water"]["hose"], psec(e)["meter_l"]
+                    ok(self, e.step(step[0], **step[1]))
+                    ran = psec(e)["meter_l"] - metered       # the open end runs on for the seconds after the spray too
+                    self.assertGreater(ran, 16.0 * step[1]["seconds"] / 60.0 - 0.01)
+                    self.assertAlmostEqual(psec(e)["floor_water"]["hose"] - lies, ran, delta=0.05)
+        e = self.open_hose("yard")
+        soaked = psec(e)["ground_soak_l"]["yard"]
+        ok(self, e.step("spray", "yard", seconds=20))
+        self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
 
     def test_a_sprinkler_stops_when_its_water_goes(self):
         for part in ("hose", "end"):

@@ -194,9 +194,9 @@ def hose_step(w, hose, potential, dt):
         if end_open(w, hose):
             out = min(potential, end_flow_lpm(w, hose))
             flow = max(flow, out)
-            if not w.ent(hose).get("_spraying_until_s") or C.now(w) > C.num(w.ent(hose).get("_spraying_until_s")):
+            liters = out * C.rest_of_substep(w, rec.get("_spraying_until_s"), dt) / 60.0   # until then spray laid it down
+            if liters > 1e-9:
                 rid, cell, container = hose_end_location(w, hose)
-                liters = out * dt / 60.0
                 nid = nozzle_of(w, hose)
                 if nid and w.ent(nid).get("irrigation_emitter"):
                     em = w.mut(nid)

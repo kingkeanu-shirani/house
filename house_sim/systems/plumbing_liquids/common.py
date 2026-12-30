@@ -463,6 +463,12 @@ def system_present(name):
 # ----------------------------------------------------------------------------------
 # water accounting
 
+def rest_of_substep(w, until_s, dt):
+    """Seconds of the substep of dt seconds ending now that lie after until_s, when a fill or a spray that takes what
+    runs is over (None: there was none)."""
+    return clamp(now(w) - num(until_s, -1.0), 0.0, dt)
+
+
 def use_water(w, liters, meter=True):
     """Draw liters from the municipal supply (utilities.water_l) and count them on the meter: this domain's own total
     plumbing.meter_l and the house water meter plumbing.meter.l (meter_add)."""

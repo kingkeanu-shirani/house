@@ -567,8 +567,8 @@ def outlet_step(w, eid, dt, cache):
         m["_ran_s"] = C.rnd(C.num(m.get("_ran_s")) + dt, 1)
         if not C.users_of(w, eid):
             m["_unattended_s"] = C.rnd(C.num(m.get("_unattended_s")) + dt, 1)
-    intercept = C.num(rec.get("_intercept_until_s"), -1.0)
-    if C.now(w) <= intercept + 1e-6:
+    liters = flow * C.rest_of_substep(w, rec.get("_intercept_until_s"), dt) / 60.0     # until then a vessel took it
+    if liters <= 1e-9:
         return flow
     temp = rec.get("outlet_temp_c")
     if temp is None:
