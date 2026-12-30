@@ -78,7 +78,11 @@ The kernel's defaults are by field name (`kernel/realism.py` `DEFAULT_TIERS`). T
                  "looks_like": "pill_bottle"}}
 ```
 
-Unknown fields default to the inspect tier (never glance).
+Unknown fields default to the inspect tier (never glance). A field that says what no look at the thing tells (which door
+a key opens, which lamp a switch feeds, whose or what for a place is) has to be listed as hidden: core.json's
+`field_tiers` holds those of the core types. Whatever the tier, a closed cover, lid or zip keeps to itself what is behind
+it: its fill and contents (`realism.sealed`), what was packed in it (`fill_l`, `order`) and whether a slot behind it holds
+a part (`perception.slot_closed`: the slot is shown, without its `item`).
 
 Parts of dict/list fields take dotted names: `"hidden": ["mech.slams", "buttons.*.holds_n", "deep.outer.inner.x"]`
 (`*` matches any key or list position; any depth), `"inspect": ["buttons.*.position_error_mm"]` (that part needs a

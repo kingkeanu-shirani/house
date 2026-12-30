@@ -1053,6 +1053,21 @@ class ClosedThingsTests(unittest.TestCase):
                 self.assertEqual(record["slots"][slot]["item"], env.realism.handles.handle("part_1"))
 
 
+    def test_a_closed_bag_does_not_tell_what_was_packed_or_how_much(self):
+        def case(items):
+            things = {"case_1": {"type": "suitcase", "location": "room_1", "pos": [4, 4], "accepts_items": True,
+                                 "fill_l": 4.0 * len(items), "order": items}}
+            things.update({eid: {"type": "t_shirt", "location": "case_1", "relation": "in"} for eid in items})
+            return things
+        shirts = ["shirt_2", "shirt_1"]
+        env, message, record = self.look(case(shirts), "case_1")
+        self.assertEqual((message, record), self.look(case([]), "case_1")[1:])
+        self.assertFalse(set(shirts) & set(env.realism.handles.by_id))
+        env, _, record = self.look(case(shirts), "case_1", opened="open")
+        self.assertEqual(record["order"], [env.realism.handles.handle(eid) for eid in shirts])
+        self.assertAlmostEqual(record["fill_l"], 8.0, delta=2.0)
+
+
 class KnownMapNotWrittenTests(unittest.TestCase):
     """K-CAM (adoption round, K-EVAL request 3): the known map is env.mind.map and env._known_map a read-only view of
     it, so observing no longer writes env._known_map (perception's old table write and realism's write-back were

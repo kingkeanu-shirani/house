@@ -298,6 +298,7 @@ RECOGNIZE_FIELDS = frozenset(("open", "lit", "on_fire", "smoking", "steaming", "
 # what "detect" shows besides the generic identity ("object", "unknown") and the view (11.1): never type-dependent
 DETECT_FIELDS = ("size_class", "shape", "location", "relation", "pos", "spos")
 FILL_FIELDS = ("fill_level", "level", "liquid_l")
+PACKED_FIELDS = ("fill_l", "order")         # what a bag or box keeps of the things put in it (admin_inventory)
 COLOR_LIGHT = 0.15          # colour is seen at detect from this light at the target (not backlit)
 FILL_PX = 48.0              # a container's fill shows at recognize from this many pixels across
 RANGE_DEPTH_M = tuple(sight.HW["depth"]["range_m"])  # the depth camera ranges (0.2-6 m, 10.6) ...
@@ -1408,6 +1409,8 @@ class Realism:
             return self._noisy(_num(value), 0.3, eid, field, MEASURE, ctx, 1)
         if field in ("fill_level", "level", "liquid_l", "contents", "liquid") and self.sealed(record) and known < TOUCH                 and record.get(field) == value:
             return MISSING      # a closed opaque container does not show how full it is or what is inside
+        if field in PACKED_FIELDS and self.sealed(record):
+            return MISSING      # nor, by any touch, the things in it and the order they were packed in
         if field in PROVENANCE_FIELDS and record.get("contents_from") and value not in (None, "", [], {}) and \
                 value == record.get(field):
             shown = self._provenance(eid, record, field)
