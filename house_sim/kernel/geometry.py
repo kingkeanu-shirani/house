@@ -180,6 +180,20 @@ def near_cells(cells, room, radius=REACH_CELLS):
             for cy in range(max(0, y - radius), min(rows, y + radius + 1))}
 
 
+PANEL_CLEAR_M = 0.5         # the cells right in front of a wall panel: about 1 m of working space (NEC 110.26: 3 ft)
+
+
+def keep_clear_cells(state, eid):
+    """The floor that has to stay free at a thing: within the keep_clear_m it states (a shutoff, a sump), right in
+    front of a breaker panel that states none; no cell for anything else."""
+    rec = state["entities"][eid]
+    metres = rec.get("keep_clear_m") or (PANEL_CLEAR_M if rec.get("category") == "breaker_panel" else 0)
+    room = state["rooms"].get(rec.get("location"))
+    if not metres or room is None:
+        return set()
+    return near_cells(footprint(rec), room, radius=max(1, int(round(float(metres) / CELL))))
+
+
 _SOURCES_ARITY = {}
 
 

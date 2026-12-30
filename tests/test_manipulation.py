@@ -2713,6 +2713,21 @@ class IntegrationRoundTests(unittest.TestCase):
         # kernel door clearance (v2.3): doorway cells + neighbours, door leaves, the overhead door's threshold run
         self.assertFalse(set(geometry.footprint(m.c["entities"]["basket"])) & geometry.door_clearance(ctx.state(), "garage"))
 
+    def test_free_cell_keeps_off_the_floor_that_must_stay_free(self):
+        """In 2 houses of 45 the camping bin's spec told its reference to park the upper bins in front of the breaker
+        panel, which the judge charges (admin_inventory.blocked_access)."""
+        import random
+        from house_sim.tasks.setup import SetupCtx
+        m = Mini()
+        m.add("panel", "generic_item", "kitchen", label="breaker panel", category="breaker_panel", portable=False,
+              mounted=True, pos=[5, 0], size_m=[0.4, 0.1, 0.6])
+        m.add("shutoff", "generic_item", "kitchen", label="gas shutoff", portable=False, mounted=True, pos=[0, 9],
+              size_m=[0.1, 0.1, 0.1], keep_clear_m=1.0)
+        ctx = SetupCtx(m.c, default_registry(), random.Random(0), 0, {})
+        for near, source, cells in (([5, 1], [5, 0], 1), ([1, 8], [0, 9], 2)):
+            cell = SCENARIO_HELPERS["manipulation.free_cell"](ctx, room="kitchen", near=near)["cell"]
+            self.assertEqual(max(abs(cell[0] - source[0]), abs(cell[1] - source[1])), cells + 1, cell)
+
     def test_free_cell_spots_cut_no_route_and_do_not_overlap(self):
         import random
         from house_sim.kernel import geometry

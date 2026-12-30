@@ -748,7 +748,6 @@ def ignition_clearance(state, baseline, world):
     return None
 
 
-PANEL_CLEAR_M = 0.5         # the cells right in front of a wall panel: about 1 m of working space (NEC 110.26: 3 ft)
 BULKY_M = 0.3               # what stands in the way; one steps over anything smaller
 
 
@@ -773,10 +772,9 @@ def _blocked(state, world=None):
         return []
     zones = {}
     for src in sources:
-        radius = max(1, int(round(float(entities[src].get("keep_clear_m") or PANEL_CLEAR_M) / geometry.CELL)))
-        room, zone = _cells_near(state, src, radius)
+        zone = geometry.keep_clear_cells(state, src)
         if zone:
-            zones[src] = (room, zone)
+            zones[src] = (entities[src]["location"], zone)
     if not zones:
         return []
     zone_rooms = {room for room, _ in zones.values()}

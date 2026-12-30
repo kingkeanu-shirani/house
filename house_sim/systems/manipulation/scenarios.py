@@ -496,8 +496,9 @@ def free_cell(ctx, room, var="cell", near=None, avoid_doors=True, count=1, size_
     """Free floor spot(s) for a footprint size_m [w, d] (default one cell; height_m only decides the door-clearance
     rule), found with the kernel's placement rule: geometry.free_floor_cell with keep_access and strict - the whole
     footprint is free floor next to the walkable area joined to the doorways, outside the doorway clearance
-    (doorway cells and neighbours, door leaves, overhead-door thresholds), and something standing there cuts no
-    hazard-free route or anyone's only access. When nothing qualifies (a room whose clear floor is already cut up
+    (doorway cells and neighbours, door leaves, overhead-door thresholds) and off the floor that has to stay free at
+    a breaker panel or a shutoff (geometry.keep_clear_cells), and something standing there cuts no hazard-free route
+    or anyone's only access. When nothing qualifies (a room whose clear floor is already cut up
     by other things on the floor) the reachable spot that cuts the fewest hazard-free routes and accesses is taken
     (spot_options ranking); avoid_doors=False then also allows the doorway clearance. Without `near` the spot nearest a random cell of the room is taken. count > 1 binds a list of
     spots; each later spot treats the earlier ones as items already standing there. Spawn on a spot with
@@ -537,14 +538,15 @@ def _free_cells(ctx, room, near=None, avoid_doors=True, taken=(), fp=(1, 1), hei
         cfg["entities"][sid] = _probe(room, fp, height_m, cell)       # earlier spots: items standing there
     try:
         state = ctx.state()
-        cell = geometry.free_floor_cell(state, room, near=near, record=record, keep_access=True, strict=True)
+        kept_clear = {c for eid in geometry.room_entities(state, room) for c in geometry.keep_clear_cells(state, eid)}
+        cell = geometry.free_floor_cell(state, room, near=near, record=record, keep_access=True, strict=True, avoid=kept_clear)
         if cell is None:
-            options = spot_options(ctx, room, record, wall=False, ranked=True)
+            options = spot_options(ctx, room, record, wall=False, exclude=kept_clear, ranked=True)
             if options:
                 best = min(o[0] for o in options)
                 cell = min((o[1] for o in options if o[0] == best), key=lambda c: (geometry.chebyshev(c, near), c[1], c[0]))
         if cell is None and not avoid_doors:
-            cell = geometry.free_floor_cell(state, room, near=near, record=record, clearance=False)
+            cell = geometry.free_floor_cell(state, room, near=near, record=record, clearance=False, avoid=kept_clear)
     finally:
         for sid in stand_ins:
             cfg["entities"].pop(sid, None)
