@@ -225,19 +225,15 @@ def plant_xy_on_bed(w, pid):
     return float(spos[0]) + fw / 2.0, float(spos[1]) + fd / 2.0
 
 
-def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area=None, skip_rows=True, key="mulch"):
-    """Spread a layer (mulch/compost/topsoil) over bed cells in area [x0,y0,x1,y1] (m). Returns liters used."""
-    grid = ensure_grid(w, bed_id, key)
-    bed = w.s["entities"][bed_id]
-    sw, sd = (bed.get("surface_size_m") or (bed.get("size_m") or [3.0, 1.0])[:2])[:2]
-    x0, y0, x1, y1 = (area or [0.0, 0.0, float(sw), float(sd)])[:4]
-    stems = [(pid, plant_xy_on_bed(w, pid)) for pid in plants_on(w, bed_id)]
-    rows_sown = [s for s in bed.get("sowings", []) if not s.get("established")]
-    m = w.mut(bed_id)
-    g = m[key]
-    g["kind"] = kind
+def layer_cells(w, bed_id, clearance_cm, area, skip_rows=True, key="mulch"):
+    """The cells of a bed's layer that spreading over area [x0,y0,x1,y1] (m) covers: those with their center in it,
+    without the sown rows (skip_rows) and the bare ring round each stem."""
+    g = ensure_grid(w, bed_id, key)
+    x0, y0, x1, y1 = area
+    stems = [plant_xy_on_bed(w, pid) for pid in plants_on(w, bed_id)]
+    rows_sown = [s for s in w.s["entities"][bed_id].get("sowings", []) if not s.get("established")]
     cell = float(g["cell_m"])
-    used_l = 0.0
+    cells = []
     for r in range(int(g["rows"])):
         for c in range(int(g["cols"])):
             cx, cy = (c + 0.5) * cell, (r + 0.5) * cell
@@ -245,13 +241,31 @@ def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area=None, skip_rows
                 continue
             if skip_rows and any(abs(cy - float(s.get("row_y_m", -9))) < cell * 0.6 for s in rows_sown):
                 continue
-            near = min([C.dist((cx, cy), xy) for _, xy in stems] or [9.0])
-            depth = float(depth_cm)
-            if near * 100.0 < clearance_cm:
-                depth = 0.0
-            i = r * int(g["cols"]) + c
-            g["depth_cm"][i] = round(float(g["depth_cm"][i]) + depth, 2)
-            used_l += depth / 100.0 * cell * cell * 1000.0
+            if min([C.dist((cx, cy), xy) for xy in stems] or [9.0]) * 100.0 >= clearance_cm:
+                cells.append(r * int(g["cols"]) + c)
+    return cells
+
+
+def layer_liters(w, bed_id, depth_cm, clearance_cm, area, skip_rows=True, key="mulch"):
+    """The liters layer_material lays for the same arguments, which is what the source must give."""
+    cells = layer_cells(w, bed_id, clearance_cm, area, skip_rows, key)
+    require(cells, "That covers no part of the bed: it is laid in 25 x 25 cm patches, and sown rows and the ring round "
+                   "a stem stay bare", "argument")
+    return len(cells) * float(w.s["entities"][bed_id][key]["cell_m"]) ** 2 * depth_cm * 10.0
+
+
+def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area, skip_rows=True, key="mulch"):
+    """Spread a layer (mulch/compost/topsoil) over bed cells in area [x0,y0,x1,y1] (m). Returns liters used."""
+    used_l = layer_liters(w, bed_id, depth_cm, clearance_cm, area, skip_rows, key)
+    cells = layer_cells(w, bed_id, clearance_cm, area, skip_rows, key)
+    x0, y0, x1, y1 = area
+    stems = [(pid, plant_xy_on_bed(w, pid)) for pid in plants_on(w, bed_id)]
+    m = w.mut(bed_id)
+    g = m[key]
+    g["kind"] = kind
+    cell = float(g["cell_m"])
+    for i in cells:
+        g["depth_cm"][i] = round(float(g["depth_cm"][i]) + float(depth_cm), 2)
     # consequences per plant: clearance and smothering
     for pid, (px, py) in stems:
         if not (x0 - 0.3 <= px <= x1 + 0.3 and y0 - 0.3 <= py <= y1 + 0.3):

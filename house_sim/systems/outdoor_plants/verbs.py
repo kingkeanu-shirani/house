@@ -1584,11 +1584,12 @@ def mulch(ctx):
     require(kind in ("mulch", "compost", "straw", "wood_chips"), "That is not mulch", "precondition")
     require(C.reachable(ctx, target, 2), "Work from beside the bed (approach it)", "precondition")
     area = Gd.bed_box(rec, ctx.args.get("area"))
-    need_l = (area[2] - area[0]) * (area[3] - area[1]) * float(ctx.args["depth_cm"]) * 10.0
+    bare_cm, skip_rows = float(ctx.args["clearance_cm"]), ctx.args.get("skip_rows", True)
+    need_l = Gd.layer_liters(w, target, float(ctx.args["depth_cm"]), bare_cm, area, skip_rows)
     got = Gd.draw_material(ctx, source, need_l, ("mulch", "compost", "straw", "wood_chips"))
     require(got >= need_l * 0.5, "Not enough mulch: need about {:.0f} L, have {:.0f} L".format(need_l, got), "resource")
     depth = float(ctx.args["depth_cm"]) * min(1.0, got / max(1e-6, need_l))
-    Gd.layer_material(w, target, kind, depth, float(ctx.args["clearance_cm"]), area, ctx.args.get("skip_rows", True))
+    Gd.layer_material(w, target, kind, depth, bare_cm, area, skip_rows)
     weeds = [p for p in Gd.plants_on(w, target) if w.s["entities"][p].get("role") == "weed"]
     if weeds:
         C.set_status(w, target, mulched_over_weeds=True)
@@ -2011,12 +2012,12 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         thick = thickness_cm if thickness_cm is not None else (ctx.args.get("thickness_cm"))
         require(thick is not None, "Give thickness_cm for a layer on a bed", "argument")
         box = Gd.bed_box(drec, ctx.args["area"] if isinstance(ctx.args.get("area"), list) else None)
-        need = (box[2] - box[0]) * (box[3] - box[1]) * float(thick) * 10.0
+        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
+        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
+        need = Gd.layer_liters(w, dest, float(thick), bare_cm, box, key=key)
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
-        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
         laid_cm = float(thick) * got / max(1e-6, need)
-        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
         used_l = Gd.layer_material(w, dest, kind, laid_cm, bare_cm, box, True, key=key)
         values = {"layer_kind": kind, "layer_cm": round(laid_cm, 2)}
         if drec.get("lean_bed") and kind == "compost":

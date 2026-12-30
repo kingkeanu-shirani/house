@@ -919,6 +919,32 @@ class GardenWorkTests(Case):
         do(self, env, "mulch", y.bed, source="heap", depth_cm=5.0)
         self.assertAlmostEqual(ent(env, "heap")["product"]["qty"], 400.0 - 1.5 * 1.0 * 50.0, places=1)
 
+    def test_a_layer_takes_from_the_bag_what_it_lays_on_the_bed(self):
+        def spread(verb, key, area=None, sown=False, **args):
+            y = Yard()
+            if sown:
+                y.c["entities"][y.bed]["sowings"] = [{"crop": "lettuce", "row_y_m": 0.5}]
+            product = {"kind": "mulch" if key == "mulch" else "compost", "qty": 200.0, "unit": "l"}
+            y.hold("sack", "mulch_bag", product=product)
+            env = y.env()
+            if area:
+                args["area"] = area
+            given = {"destination": y.bed} if verb == "spread_granular" else {"source": "sack"}
+            res = env.step(verb, "sack" if verb == "spread_granular" else y.bed, **args, **given)
+            grid = ent(env, y.bed).get(key) or {"depth_cm": [], "cell_m": 0.25}
+            laid = sum(grid["depth_cm"]) * grid["cell_m"] ** 2 * 10.0
+            return res["ok"], 200.0 - ent(env, "sack")["product"]["qty"], laid
+        for area in (None, [0.12, 0.12, 0.38, 0.38], [0.0, 0.0, 0.5, 0.5], [0.3, 0.0, 1.5, 0.7]):
+            for sown in (False, True):
+                for verb, key, args in (("mulch", "mulch", {"depth_cm": 7.0, "clearance_cm": 0.0}),
+                                        ("mulch", "mulch", {"depth_cm": 7.0, "clearance_cm": 30.0}),
+                                        ("spread_granular", "compost_layer", {"thickness_cm": 2.0})):
+                    done, taken, laid = spread(verb, key, area, sown, **args)
+                    self.assertTrue(done, (area, sown, verb))
+                    self.assertGreater(laid, 0.0)
+                    self.assertAlmostEqual(taken, laid, places=1, msg=(area, sown, verb, args))
+        self.assertEqual(spread("mulch", "mulch", [0.0, 0.0, 0.1, 0.1], depth_cm=7.0), (False, 0.0, 0))
+
     def test_a_shrub_is_planted_in_a_hole_dug_in_the_lawn(self):
         y = Yard()
         y.drop(y.walk)
