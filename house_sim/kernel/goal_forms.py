@@ -631,7 +631,7 @@ def _level_words(text):
     while i < len(toks):
         part = speech.lexicon()["fractions"].at(words, i, len(words))           # "two thirds" before "two"
         value, end = (part[1], part[0]) if part else speech._number_at(words, i, len(words)) or (None, i + 1)
-        percent = words[end:end + 1] in (["%"], ["percent"])
+        percent = value is not None and words[end:end + 1] in (["%"], ["percent"])
         # a bare share is a level ("the bin is about 0.67"), one of a unit is not ("0.5 l")
         if percent or value is not None and 0 < value < 1 and (
                 words[end:end + 1] in ([], ["full"], ["of"]) or not words[end].isalpha()):
