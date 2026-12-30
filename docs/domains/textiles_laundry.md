@@ -438,7 +438,8 @@ split the group (bleach/detergent/softener "heavy", enzyme/booster "medium"); no
 `core.clear_contents_from` on each compartment (and the drum) it empties, and `soak` clears it when it fills an
 empty basin with tap water; the domain has no verb that pours one container into another (pouring into compartments
 is plumbing_liquids' `pour`), and `soak` does not mark the basin (its `liquid` stays "water"; the product's identity
-is in the hidden `soak_agents`).
+is in the hidden `soak_agents`). What is in the water besides those, a soak and the washer read from plumbing's `_mix`
+and cleaning's `cl_chem`, from 2 ml a litre on, so a product dosed with `apply_cleaner` counts like a poured one.
 
 ## 5. Harms and stats
 

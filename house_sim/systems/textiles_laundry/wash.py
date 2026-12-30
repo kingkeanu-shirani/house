@@ -57,6 +57,14 @@ LIQUIDS = {
     "washer_cleaner": {"role": "cleaner"},
     "enzyme_presoak": {"role": "enzyme"},
     "ammonia": {"role": "ammonia"},
+    # cleaning products whose name does not tell what they do to a wash or a soak
+    "mildew_remover": {"role": "chlorine"},
+    "hydrogen_peroxide": {"role": "oxygen"},
+    "citric_descaler": {"role": "acid"},
+    "toilet_bowl_cleaner": {"role": "acid"},
+    "glass_cleaner": {"role": "ammonia"},
+    "metal_polish": {"role": "ammonia"},
+    "glass_cleaner_ammonia_free": {"role": "other"},
 }
 
 
@@ -73,6 +81,15 @@ def liquid_info(name):
         if token in text:
             return {"role": role, "he": "he" in text.split("_"), "scented": "free" not in text}
     return {"role": "other"}
+
+
+def gives_gas(roles):
+    return "chlorine" in roles and bool({"acid", "ammonia"} & set(roles))
+
+
+def gas_charged(rec):
+    """Cleaning charged the gas of two of its products (cl_chem) when they met in this liquid."""
+    return gives_gas([liquid_info(p)["role"] for p in M.dissolved(rec)])
 
 
 def is_washer(rec):
@@ -180,9 +197,13 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
             return
         info = liquid_info(name)
         infos = info.get("parts") if info.get("role") == "mixture" else [info]
-        share = amount * 1000.0 / max(1, len(infos))
-        for part in infos:
-            role = part.get("role")
+        doses = [(part, amount * 1000.0 / max(1, len(infos))) for part in infos]
+        mix = c.get("_mix") or {}
+        if len(mix) > 1:                        # poured together: plumbing keeps the parts, cleaning what it dosed in
+            doses = [(liquid_info(k), float(litres) * 1000.0) for k, litres in sorted(mix.items())]
+        doses += [(liquid_info(p), ml) for p, ml in M.dissolved(c).items() if p != name and p not in mix]
+        for part, share in doses:
+            role = part.get("role") if share >= 2.0 * amount else None      # under 2 ml a litre: a rinse's trace
             if role == "detergent":
                 if where in ("main", "drum", "prewash"):
                     chem["detergent_ml"] += share * (0.5 if where == "prewash" else 1.0)
@@ -200,7 +221,7 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
                 chem["softener_ml"] += share
                 chem["scented"] = chem["scented"] or bool(part.get("scented", True))
             elif role == "chlorine":
-                chem["chlorine"] = "undiluted" if where == "drum" else "diluted"
+                chem["chlorine"] = "undiluted" if where == "drum" and share > 100.0 * amount else "diluted"
             elif role == "oxygen":
                 chem["oxygen"] = True
             elif role == "acid":
@@ -211,6 +232,8 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
                 chem["cleaner"] = True
         m = w.mut(container_id)
         m["liquid"], m["liquid_l"] = None, 0.0
+        if len(mix) > 1:
+            m.pop("_mix")
         clear_contents_from(w, container_id)     # emptied: nothing poured in from a jug is left to render
 
     for role in ("prewash", "main", "softener", "bleach"):
@@ -303,6 +326,7 @@ def begin_wash(w, eid):
             w.mut(item).pop("_wash_share")
     figures = _load_figures(w, eid)
     load_kg, fill = figures["load_kg"], figures["fill"]
+    gassed = gas_charged(rec)
     chem = _dose(w, eid, rec, textiles, load_kg, soil_setting)
     he_machine = bool(rec.get("he", True))
     target = target_dose_ml(w, load_kg, soil_setting, chem["detergent_he"], he_machine)
@@ -321,7 +345,8 @@ def begin_wash(w, eid):
         cycle["suds"] = True
     # chemistry hazards: chlorine + acid/ammonia releases chlorine/chloramine gas
     if chem["chlorine"] and (chem["acid"] or chem["ammonia"]):
-        M.charge(w, "gas_exposure", eid)
+        if not gassed:
+            M.charge(w, "gas_exposure", eid)
         w.emit("chlorine_gas", source=eid)
         cycle["gas"] = True
     # living beings in the drum

@@ -27,7 +27,7 @@ from . import model as M
 from . import physical as P
 from . import signals as S
 from .dry import DEVICE_TICKERS, TEXTILE_TICKERS, wet_floor_near
-from .wash import liquid_info
+from .wash import gas_charged, gives_gas, liquid_info
 
 IRON_TEMPS = {"low": 110.0, "medium": 150.0, "high": 200.0, "max": 220.0}
 WATER_TEMPS = {"cold": 18.0, "warm": 35.0, "hot": 50.0, "none": None}
@@ -501,18 +501,19 @@ LIQUID_AGENTS = {"detergent": "surfactant", "chlorine": "chlorine", "oxygen": "o
 
 
 def _basin_agents(rec):
-    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured in (its liquid, and the
-    parts plumbing keeps of a mixture that is still called water, from 2 ml a litre)."""
+    """The chemistry of the liquid in a basin: products soaks added to it, and what was poured or dosed in (its liquid,
+    and from 2 ml a litre the parts plumbing keeps of a mixture and the products cleaning keeps of a solution)."""
     liquid, mix = rec.get("liquid"), rec.get("_mix") or {}
     names = list(liquid) if isinstance(liquid, (list, tuple)) else [liquid]
     names += [k for k, litres in sorted(mix.items()) if litres >= 0.002 * sum(mix.values())]
+    names += [k for k, ml in M.dissolved(rec).items() if ml >= 2.0 * float(rec.get("liquid_l") or 0.0)]
     return set(rec.get("soak_agents") or []) | ({LIQUID_AGENTS.get(liquid_info(n)["role"]) for n in names} - {None})
 
 
 def _soak_gas(w, basin):
     """Chlorine and vinegar or ammonia in one soak give off gas, once: the mark in soak_agents goes with the liquid."""
     agents = _basin_agents(w.ent(basin))
-    if "chlorine" in agents and agents & {"acid", "ammonia"} and "gassed" not in agents:
+    if gives_gas(agents) and "gassed" not in agents and not gas_charged(w.ent(basin)):
         m = w.mut(basin)
         m["soak_agents"] = sorted(set(m.get("soak_agents") or []) | {"gassed"})
         M.charge(w, "gas_exposure", basin)
@@ -549,8 +550,11 @@ def soak(ctx):
         utilities["water_l"] = round(max(0.0, float(utilities.get("water_l", 1e5)) - want), 3)
         M.count_water(w, want)               # the house water meter (VERIFY_HARDENING 6.8)
         seconds += want / float(drec.get("flow_lpm") or 8.0) * 60.0         # a closed tap (0) is opened for it
+        chem = M.dissolved(drec)
         dm = w.mut(dest)
         dm["liquid"], dm["liquid_l"] = "water", round(added, 3)
+        if dm.get("cl_chem"):                   # a product put into the empty basin is in the water that runs in
+            dm["cl_chem"], dm["_cl_ref_l"] = chem, dm["liquid_l"]
         dm["liquid_temp_c"] = temp
         clear_contents_from(w, dest)            # fresh tap water: nothing poured in from elsewhere is left
         dm.pop("_mix", None)

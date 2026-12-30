@@ -20,6 +20,7 @@ from house_sim.systems.textiles_laundry import model as M  # noqa: E402
 from house_sim.systems.textiles_laundry import physical as P  # noqa: E402
 from house_sim.systems.textiles_laundry.dry import _airflow  # noqa: E402
 from house_sim.systems.textiles_laundry.furnish import dress_bed  # noqa: E402
+from house_sim.systems.textiles_laundry.wash import liquid_info  # noqa: E402
 from house_sim.tasks import runner as R  # noqa: E402
 from tests import test_textiles_laundry as T  # noqa: E402
 from tests.test_textiles_laundry import (Ctx, build, ent, env_of, hold, no, ok, run_washer, set_up_rack,  # noqa: E402
@@ -892,6 +893,101 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "pour", jug, basin)
             ok(env, "wait", seconds=300)
             self.assertEqual((stat(env, "damage"), stat(env, "gas_exposure")), (0, 1))
+
+    def _put_in(self, env, verb, bottle, holder, table, ml=100):
+        hold(env, bottle, grip="handle")
+        ok(env, "approach", holder)
+        if verb == "pour":
+            ok(env, "pour", bottle, holder, amount_l=ml / 1000.0)
+        else:
+            ok(env, "apply_cleaner", holder, tool=bottle, amount_ml=ml)
+        ok(env, "approach", table)
+        ok(env, "place", bottle, table)
+
+    def test_a_product_dosed_into_the_basin_is_in_the_soak_like_a_poured_one(self):
+        if "apply_cleaner" not in ACTIONS or "pour" not in ACTIONS:
+            return
+        for verb in ("pour", "apply_cleaner"):
+            for first, agent, then, gas in ((["bleach"], None, [], 0), ([], "bleach", ["cleaning_vinegar"], 1),
+                                            (["bleach"], "cleaning_vinegar", [], 1),
+                                            (["bleach", "cleaning_vinegar"], None, [], 1)):     # it reacted once, on meeting
+                config, p, s, basin, white, navy, _ = self._basin(liquid="water", liquid_l=6.0)
+                bottles = {kind: p.on(s["table"], kind) for kind in ("bleach", "cleaning_vinegar")}
+                env = env_of(config)
+                for kind in first:
+                    self._put_in(env, verb, bottles[kind], basin, s["table"])
+                if agent:
+                    hold(env, bottles[agent], grip="handle")
+                cloth = navy if first == ["bleach"] else white
+                hold(env, cloth)
+                ok(env, "approach", basin)
+                ok(env, "soak", cloth, basin, **({"agent": bottles[agent]} if agent else {}))
+                if agent:
+                    ok(env, "approach", s["table"])
+                    ok(env, "place", bottles[agent], s["table"])
+                for kind in then:
+                    self._put_in(env, verb, bottles[kind], basin, s["table"])
+                ok(env, "wait", seconds=600)
+                case = (verb, first, agent, then)
+                self.assertEqual("bleach_damage" in (ent(env, cloth).get("damage") or {}), cloth == navy, case)
+                self.assertEqual(stat(env, "gas_exposure"), gas, case)
+
+    def test_vinegar_dosed_into_the_basin_alone_harms_nothing(self):
+        if "apply_cleaner" not in ACTIONS:
+            return
+        config, p, s, basin, white, navy, _ = self._basin(liquid="water", liquid_l=6.0)
+        vinegar = p.on(s["table"], "cleaning_vinegar")
+        env = env_of(config)
+        self._put_in(env, "apply_cleaner", vinegar, basin, s["table"])
+        hold(env, navy)
+        ok(env, "approach", basin)
+        ok(env, "soak", navy, basin)
+        ok(env, "wait", seconds=1800)
+        self.assertEqual((harms(env), stat(env, "gas_exposure")), ({}, 0))
+
+    def test_what_is_put_into_the_drum_washes_whatever_verb_and_order_put_it_there(self):
+        if "apply_cleaner" not in ACTIONS or "pour" not in ACTIONS:
+            return
+        for verb, kinds, chlorine, gas in (("pour", ["bleach"], "undiluted", 0), ("apply_cleaner", ["bleach"], "undiluted", 0),
+                                           ("apply_cleaner", ["cleaning_vinegar"], None, 0),
+                                           ("pour", ["bleach", "cleaning_vinegar"], "undiluted", 1),
+                                           ("apply_cleaner", ["bleach", "cleaning_vinegar"], "undiluted", 1),
+                                           ("pour", ["chlorine_bleach_bottle", "cleaning_vinegar"], "undiluted", 1)):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", color="blue", color_class="color")
+            bottles = [p.on(s["table"], kind) for kind in kinds]
+            env = env_of(config)
+            ok(env, "approach", s["washer"])
+            ok(env, "open", s["washer"])
+            for bottle in bottles:
+                self._put_in(env, verb, bottle, s["washer"], s["table"], ml=60)
+            run_washer(env, s["washer"], "quick", temp=30)
+            wait_done(env, s["washer"])
+            case = (verb, kinds)
+            self.assertEqual(ent(env, s["washer"])["last_cycle"]["chlorine"], chlorine, case)
+            self.assertEqual("bleach_damage" in (ent(env, tee).get("damage") or {}), bool(chlorine), case)
+            self.assertEqual(stat(env, "gas_exposure"), gas, case)
+
+    def test_diluted_bleach_in_the_drum_is_diluted_and_a_rinses_trace_is_none(self):
+        for ml, chlorine in ((30.0, "diluted"), (1.0, None)):
+            config, p, s = build()
+            towel = p.inside(s["washer"], "bath_towel", color_class="white", care=dict(WHITE_CARE))
+            config["entities"][s["washer"]].update(liquid="cleaning_solution", liquid_l=2.0, cl_chem={"bleach": ml})
+            env = env_of(config)
+            run_washer(env, s["washer"], "quick", temp=30)
+            wait_done(env, s["washer"])
+            self.assertEqual(ent(env, s["washer"])["last_cycle"]["chlorine"], chlorine)
+            self.assertFalse(ent(env, towel).get("damage"))
+
+    def test_the_laundry_knows_what_cleaning_products_are(self):
+        if "apply_cleaner" not in ACTIONS:
+            return
+        from house_sim.systems.cleaning import model as cleaning
+        for product in sorted(cleaning.PRODUCTS):
+            classes = cleaning.product_classes(product)
+            role = liquid_info(product)["role"]
+            for cls in ("chlorine", "acid", "ammonia"):
+                self.assertEqual(role == cls, cls in classes, (product, cls))
 
     def test_a_sink_with_its_tap_closed_is_filled_for_a_soak_once_its_drain_is_plugged(self):
         config, p, s, tee = self._tee(soil={"stain_wine": 0.6})

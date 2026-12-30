@@ -255,6 +255,14 @@ def stain_agents(rec):
     return found
 
 
+def dissolved(rec):
+    """{product: ml} of the cleaning products in a holder's liquid (cl_chem, however they got there), without the share of
+    liquid that has left since they were counted (_cl_ref_l)."""
+    liters, ref = float(rec.get("liquid_l") or 0.0), float(rec.get("_cl_ref_l") or 0.0)
+    left = min(1.0, liters / ref) if ref > 0 else 1.0
+    return {p: float(ml) * left for p, ml in sorted((rec.get("cl_chem") or {}).items()) if float(ml) * left > 0}
+
+
 def is_knit(rec):
     if "knit" in rec:
         return bool(rec["knit"])
