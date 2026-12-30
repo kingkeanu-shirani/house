@@ -252,8 +252,9 @@ class Mind:
     def _identity(env, eid, record, dark):
         """(ident, label_seen) of a perceived thing: what the robot could tell it was then."""
         realism = getattr(env, "realism", None)
+        from .perception import SHAPE_M, _max_dim
         held = record.get("location") == "robot"
-        if dark and not held:
+        if dark and not held and _max_dim(record) >= SHAPE_M:       # observe's rule: a small thing it lists it names
             return "shape", "dark shape"
         if realism is None:
             return "identified", record.get("label") or record.get("type")

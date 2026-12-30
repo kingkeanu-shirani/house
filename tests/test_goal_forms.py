@@ -846,6 +846,7 @@ class ToldTests(unittest.TestCase):
         self.assertTrue(seen["dark"])
         self.assertEqual(seen["visible_entities"][env.realism.handles.handle("switch_9")]["label"], "light switch")
         self.assertEqual(sorted(env.evaluate()["milestones"]), ["switch"])
+        self.assertEqual(env.mind.seen["switch_9"]["label_seen"], "light switch")       # and is remembered as that
 
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
