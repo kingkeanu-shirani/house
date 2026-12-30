@@ -159,6 +159,7 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     for t in caught:
         tm = w.mut(t)
         if into == "in":
+            garden.require_collector(ctx, destination, float(tm.get("volume_l") or 0.0))    # a foam noodle bends
             tm["location"], tm["relation"] = destination, "in"
         else:
             rid = C.room_of(w, pid)

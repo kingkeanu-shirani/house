@@ -18,6 +18,7 @@ import math
 import re
 
 from ...kernel.errors import require
+from ...kernel.phys import contain
 from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 
@@ -375,7 +376,10 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
             "argument")
     maturity = float(comp.get("maturity", 0.0))
     finished = float(comp.get("finished_kg", 0.0)) if comp.get("bay") != "finished" else float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))
-    kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))), liters * 0.55)
+    room = garden.room_l(w, dest_id)
+    require(room > 0.2, contain.VOLUME_REASON, "precondition")
+    kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))),
+             min(liters, room) * 0.55)
     require(kg > 0.1, "There is no compost to collect", "precondition")
     immature = maturity < 0.8 and finished <= 0.1
     oversize = 0.25 if float(comp.get("particle_cm", 5.0)) > 2.0 else 0.08

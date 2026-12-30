@@ -426,6 +426,88 @@ class CompostTests(Case):
             self.assertFalse(status(env, y.bin)["pest_attraction"])
 
 
+class CollectorRoomTests(Case):
+    """What a garden verb gathers into a container has to fit there, as for core's place."""
+    PAIL = {"label": "pail", "container": True, "accepts_items": True, "accepts_in": True, "size_m": [0.2, 0.2, 0.2],
+            "mass_kg": 0.3}
+
+    def pail(self, capacity_l, tool, holding=0.0, **props):
+        y = Yard()
+        y.c["entities"][y.bin]["compost"].update(greens_kg=20.0, browns_kg=20.0, bay="finished", maturity=0.95)
+        y.hold("pail", "generic_item", hand="left", capacity_l=capacity_l, **self.PAIL)
+        if holding:
+            y.add("ball", "generic_item", "pail", relation="in", volume_l=holding, size_m=[0.1, 0.1, 0.1])
+        y.hold("tool", tool, **props)
+        return y
+
+    def test_a_pail_is_shoveled_full_and_no_fuller(self):
+        y = self.pail(10.0, "hand_scoop", holding=4.0)
+        env = y.env()
+
+        def compost_kg():
+            return ent(env, y.bin)["compost"]["greens_kg"] + ent(env, y.bin)["compost"]["browns_kg"]
+        lump = json.loads(do(self, env, "shovel", y.bin, destination="pail", liters=8.0)["message"])["compost"]
+        self.assertAlmostEqual(ent(env, lump)["volume_l"], 6.0, places=2)
+        self.assertAlmostEqual(40.0 - compost_kg(), ent(env, lump)["mass_kg"], places=2)        # the rest stays there
+        self.assertIn("Not enough room", self.refused(env, "shovel", y.bin, destination="pail", liters=8.0))
+
+    def test_cuttings_need_room_in_what_they_are_collected_in(self):
+        for capacity_l, holding, fits in ((60.0, 0.0, True), (2.0, 0.0, False), (60.0, 58.0, False)):
+            y = self.pail(capacity_l, "bypass_pruners", holding)
+            y.add("bush", "shrub", "yard", pos=[6, 4], species="boxwood", mass_kg=10.0)
+            env = y.env(pos=(6, 5))
+            if fits:
+                do(self, env, "prune", "bush", collect="pail", fraction=0.2)
+            else:
+                self.assertIn("Not enough room", self.refused(env, "prune", "bush", collect="pail", fraction=0.2))
+
+    def test_the_sludge_of_a_gutter_goes_into_one_bucket(self):
+        y = Yard()
+        y.drop("gutter")
+        y.add("low", "gutter", "yard", pos=[6, 5], debris_kg=3.5, height_m=1.8, length_m=4.0, mount_height_m=1.8)
+        y.add("bucket", "utility_bucket", "yard", pos=[6, 7])
+        y.hold("scoop", "gutter_scoop_pole")
+        env = y.env()
+        do(self, env, "clear_gutter", "low", drop="bucket")
+        self.assertTrue(env.world.children("bucket"))
+
+    def test_a_float_from_the_pool_needs_room_in_the_box(self):
+        y = Yard()
+        y.hold("net", "pool_skimmer_net")
+        y.add("pool", "pool", "yard", pos=[9, 6], size_m=[3.0, 2.0, 1.5], debris_kg=0.0)
+        y.add("tub", "deck_box", "yard", pos=[4, 6], open=True)
+        for n in range(4):                              # 150 L each, and the box holds 450 L
+            y.add("float{}".format(n), "pool_float", "pool", relation="on", spos=[0.4 * n, 0.5])
+        env = y.env()
+        self.assertIn("Not enough room", self.refused(env, "skim", "pool", select="all", destination="tub"))
+        do(self, env, "skim", "pool", select=["float0", "float1", "float2"], destination="tub")
+
+    def test_picked_produce_needs_room_in_the_basket(self):
+        for capacity_l in (0.2, 5.0):
+            y = self.pail(capacity_l, "bypass_pruners")
+            y.add("vine", "garden_plant", y.bed, relation="on", spos=[0.2, 0.5], species="tomato", role="crop")
+            y.add("fruit", "generic_item", "vine", relation="attached", label="tomato", category="produce",
+                  produce={"crop": "tomato"}, ripeness=1.0, volume_l=0.3, size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+            env = y.env()
+            if capacity_l > 1.0:
+                do(self, env, "harvest", "fruit", method="twist", destination="pail")
+            else:
+                self.assertIn("Not enough room", self.refused(env, "harvest", "fruit", method="twist",
+                                                              destination="pail"))
+
+    def test_a_bag_with_things_in_it_takes_fewer_leaves(self):
+        def bagged(holding):
+            y = Yard()
+            y.c["entities"]["pile"].update(leaves_kg=20.0, mass_kg=20.0)
+            if holding:
+                y.add("ball", "generic_item", "bag", relation="in", volume_l=holding, size_m=[0.1, 0.1, 0.1])
+            env = y.env()
+            do(self, env, "bag_leaves", "pile", destination="bag", compact="light")
+            return ent(env, "bag")["fill"]["volume_l"]
+        self.assertAlmostEqual(bagged(0.0), 113.0, places=1)
+        self.assertAlmostEqual(bagged(60.0), 53.0, places=1)
+
+
 class ShallowFingerTests(Case):
     def advice(self, moisture, depth, perception="realistic"):
         y = Yard()

@@ -18,6 +18,7 @@ import copy
 import math
 
 from ...kernel.errors import require
+from ...kernel.phys import contain
 from ...kernel.plugins import after, inspector, system
 from . import common as C
 from . import plants as P
@@ -933,14 +934,28 @@ def destroy_with_children(w, eid):
         w.destroy(eid)
 
 
-def require_collector(ctx, collect):
-    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open.
-    Returns "in" or "on"."""
+WET_DEBRIS = ("gutter_sludge", "leaves_and_sediment", "sediment")        # 1.5 L per kg; cuttings and leaves 8 L
+
+
+def room_l(w, holder):
+    """The liters a container has room for, counted as core's place counts them plus the loose fill of a leaf bag."""
+    rec = w.ent(holder)
+    cap = float(rec.get("capacity_l") or 0.0)
+    if cap <= 0:
+        return math.inf
+    return cap - contain.nested_volume_l(w.s, holder) - float((rec.get("fill") or {}).get("volume_l", 0.0))
+
+
+def require_collector(ctx, collect, volume_l=0.0):
+    """The container (or tarp) something of volume_l is gathered into: beside the robot or in its hands, open, and with
+    room for it. Returns "in" or "on"."""
     crec = ctx.w.ent(collect)
     require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
             "Collect debris into a bag, bucket, tarp or bin", "argument")
     require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
     require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
+            "precondition")
+    require(not crec.get("container") or volume_l <= room_l(ctx.w, collect) + contain.EPS, contain.VOLUME_REASON,
             "precondition")
     return "in" if crec.get("container") else "on"
 
@@ -952,8 +967,9 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     kg = max(0.01, float(flags.get("kg", 0.1)))
     src = src or "created:{}".format(getattr(ctx.spec, "name", "outdoor_plants"))
     stream = "trash" if (flags.get("diseased") or flags.get("seeding") and flags.get("invasive") or flags.get("toxic")) else "yard_waste"
-    props = {"label": label, "mass_kg": round(kg, 3), "volume_l": round(max(0.2, kg * 8.0), 2), "debris": dict(flags), "waste_stream": stream,
+    props = {"label": label, "mass_kg": round(kg, 3), "debris": dict(flags), "waste_stream": stream,
              "size_m": [0.25, 0.2, 0.1]}
+    props["volume_l"] = round(max(0.2, kg * (1.5 if flags.get("kind") in WET_DEBRIS else 8.0)), 2)
     props["mess_kind"] = C.YARD_DEBRIS
     props["mess_amount"] = round(kg * 1000.0, 3)
     if flags.get("thorny"):
@@ -963,7 +979,7 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     if flags.get("toxic"):
         props["tags"] = sorted(set(props.get("tags") or ()) | {"chemical_soaked"})    # cut poison ivy: its oil ends in a waste container
     if collect:
-        rel = require_collector(ctx, collect)
+        rel = require_collector(ctx, collect, props["volume_l"])
         props["relation"] = rel
         eid = C.spawn(w, "plant_debris", collect, eid=w.new_id("plant_debris"), **props)
         if rel == "on":
@@ -1190,6 +1206,8 @@ def harvest_produce(ctx, produce_id, method, tool, destination, stem_cm):
         drec = w.ent(destination)
         require(drec.get("accepts_items") and drec.get("container"), "Put produce into a basket or container", "argument")
         require(ctx.holding(destination) or C.reachable(ctx, destination, 1), "Bring the basket within reach", "precondition")
+        fits, reason = contain.fits(w.s, produce_id, destination)
+        require(fits, reason, "precondition")
         m["location"], m["relation"] = destination, "in"
         bruise_check(w, destination, produce_id)
     else:

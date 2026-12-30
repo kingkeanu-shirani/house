@@ -187,9 +187,9 @@ def fill_bag(ctx, bag_id, leaves_kg=0.0, clippings_kg=0.0, branches_kg=0.0, wet=
     density = {"light": 45.0, "moderate": 70.0, "hard": 110.0}.get(compact, 70.0) * (2.2 if wet > 0.5 else 1.0)
     add_kg = leaves_kg + clippings_kg + branches_kg
     vol = add_kg / max(1.0, density) * 1000.0
-    cap = float(bag.get("capacity_l", 113.0))
+    from . import garden
     used = float(fill.get("volume_l", 0.0))
-    take = min(1.0, max(0.0, (cap - used)) / vol) if vol > 1e-6 else 1.0
+    take = min(1.0, max(0.0, garden.room_l(w, bag_id)) / vol) if vol > 1e-6 else 1.0
     fill["leaves_kg"] = round(float(fill.get("leaves_kg", 0.0)) + leaves_kg * take, 3)
     fill["clippings_kg"] = round(float(fill.get("clippings_kg", 0.0)) + clippings_kg * take, 3)
     fill["branches_kg"] = round(float(fill.get("branches_kg", 0.0)) + branches_kg * take, 3)
