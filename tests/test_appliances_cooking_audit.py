@@ -1038,6 +1038,33 @@ class StepLengthTests(unittest.TestCase):
                         wait(env, step)
                     self.assertEqual(stat(env, "spills") > 0, over, ent(env, "pot")["_vessel"])
 
+    def test_a_kettle_clicks_off_at_its_target_whatever_the_waits(self):
+        for liters in (0.5, 1.2):
+            for step in (1, 30, 420):
+                with self.subTest(liters=liters, step=step):
+                    env = kettle_kit(liters, settings={"target": "80"}).env()
+                    ok(env, "approach", "kettle")
+                    ok(env, "switch_on", "kettle")
+                    for _ in range(420 // step):
+                        wait(env, step)
+                    kettle = ent(env, "kettle")
+                    self.assertFalse(kettle["on"])
+                    self.assertAlmostEqual(kettle["_kettle"]["reached_c"], 80.0, delta=0.6)
+
+    def test_a_waffle_iron_stays_in_its_band_whatever_the_waits(self):
+        for step in (1, 30):
+            kit = Kit("electric_coil")
+            kit.add("iron", "waffle_maker", "counter_1", settings={"browning": 3})
+            env = kit.env()
+            wait(env, 600)
+            seen = []
+            for _ in range(300 // step):
+                wait(env, step)
+                seen.append(ent(env, "iron")["internal_temp_c"])
+            with self.subTest(step=step):
+                self.assertGreater(min(seen), 211.0 - 7.0, seen)
+                self.assertLess(max(seen), 211.0 + 7.0, seen)
+
 
 class OilInThePanTests(unittest.TestCase):
     def pan(self, seconds, foods=(), **liquid):

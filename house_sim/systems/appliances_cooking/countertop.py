@@ -518,9 +518,9 @@ def step_kettle(w, kid, dt):
     goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
     watts = C.num(k.get("power_w"), 2200.0) * 0.95
     holds = bool(k.get("keep_warm"))        # a keep-warm model holds its target instead of clicking off
+    short_j = max(0.0, goal + 0.5 - C.liquid_c(rec)) * kthermal.heat_capacity_j_k(rec)
     if holds:                               # just what brings it back up to the target in this substep
-        short = max(0.0, goal + 0.5 - C.liquid_c(rec))
-        watts = min(watts, short * kthermal.heat_capacity_j_k(rec) / dt)
+        watts = min(watts, short_j / dt)
     liq = C.num(rec.get("liquid_l"))
     hk["on_s"] = C.rnd(C.num(hk.get("on_s")) + dt, 1)
     if liq < 0.05:
@@ -537,6 +537,10 @@ def step_kettle(w, kid, dt):
         return
     if liq < C.num(rec.get("min_l"), 0.5) - 1e-6:
         hk["below_min"] = True
+    rest = 0.0
+    if target != "boil" and not holds:      # the thermostat opens at the target, within the substep
+        rest = max(0.0, dt - short_j / watts)
+        dt -= rest
     S._step_vessel(w, kid, base, watts, dt, room_c, rid, 1.0, [], ua_factor=0.6, scorch=False, foams=False)
     rec = state["entities"][kid]
     temp = C.num(rec.get("temperature_c"), 21.0)
@@ -564,6 +568,8 @@ def step_kettle(w, kid, dt):
         C.log(w, "kettle_auto_off", kettle=kid, temp_c=round(temp, 1))
         C.notice(w, "appliance_done", kid, "kettle_click")
     w.mut(kid)["_kettle"] = hk
+    if rest > 0.0:                          # and the kettle cools for the rest of it
+        step_kettle(w, kid, rest)
 
 
 @after("place", order=73)
@@ -911,10 +917,13 @@ def step_plate_heater(w, eid, dt):
     powered = C.powered(w, eid)
     T = C.num(rec.get("internal_temp_c"), C.num(rec.get("temperature_c"), room_c))
     hp = dict(rec.get("_plate") or {})
-    heating = powered and sp > 0 and (T < sp - 4.0 or (hp.get("heating") and T < sp + 4.0))
+    on = powered and sp > 0
+    heating = on and (T <= sp - 4.0 or (hp.get("heating") and T < sp + 4.0))
     watts = C.num(rec.get("power_w"), 1000.0) if heating else 0.0
     t_ss = room_c + watts / ua
     T_new = t_ss + (T - t_ss) * math.exp(-dt * ua / cap)
+    if on:                                  # the thermostat switches within the substep
+        T_new = min(T_new, sp + 4.0) if heating else max(T_new, sp - 4.0)
     hp["heating"] = bool(heating)
     ready = sp > 0 and T_new >= sp - 6.0
     m = w.mut(eid)
