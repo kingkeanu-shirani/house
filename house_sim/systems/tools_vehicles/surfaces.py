@@ -389,7 +389,7 @@ def paint(ctx):
         if last is not None and now - float(last) < float(crec.get("recoat_s", 7200.0)) * 0.5:
             m["paint_lifted"] = True
             notes.append("rolled the second coat before the first dried: it lifted")
-        # the coats on top that look alike: a primer coat, and the first right coat after a wrong one, start the count anew
+        # the coats on top that look alike: primer, and the first right coat after a wrong one, start the count anew
         match = color_ok and sheen_ok
         if crec.get("primer"):
             coats = 0

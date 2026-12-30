@@ -720,9 +720,10 @@ def knock_off(w, item, rid, at, why, cause="knocked", height_m=None):
 
 def robot_falls(w, cause, rid=None, at=None, damage=False, height_m=0.0):
     """The robot loses balance and falls at cell `at` of room `rid` (default where it stands, or beside the aid it
-    stands on): body_faults.fall owns the fall (fallen, posture lying, off any dock or climbing aid, one stats.falls, the robot_fell event and hooks;
-    held items drop through body_faults.drop_held -- impact.fall from the carry height plus height_m -- and damage
-    raises actuator_failed). height_m: how far the robot itself fell (a stair flight's half, a stool's step).
+    stands on): body_faults.fall owns the fall (fallen, posture lying, off any dock or climbing aid, one stats.falls,
+    the robot_fell event and hooks; held items drop through body_faults.drop_held -- impact.fall from the carry
+    height plus height_m -- and damage raises actuator_failed). height_m: how far the robot itself fell (a stair
+    flight's half, a stool's step).
     damage: True / False whether the fall damages the actuators; None lets the body decide (a fall from 0.4 m or
     more, or onto a carried load of 5 kg or more). This domain adds its own fall statistic and the incident the robot
     perceives."""

@@ -1211,8 +1211,10 @@ class SurfaceTests(unittest.TestCase):
 
     def test_a_wall_is_judged_by_the_coats_on_top(self):
         for cans, coats, right in ((("paint", "paint"), 2, True), (("primer", "paint", "paint"), 2, True),
-                                   (("wrongpaint", "paint", "paint"), 2, True), (("wrongpaint", "wrongpaint", "paint"), 1, True),
-                                   (("paint", "paint", "wrongpaint"), 1, False), (("paint", "paint", "primer"), 0, None)):
+                                   (("wrongpaint", "paint", "paint"), 2, True),
+                                   (("wrongpaint", "wrongpaint", "paint"), 1, True),
+                                   (("paint", "paint", "wrongpaint"), 1, False),
+                                   (("paint", "paint", "primer"), 0, None)):
             m = self.wall(holes=())
             for can in ("paint", "primer", "wrongpaint"):
                 m.c["entities"][can]["amount_l"] = 3.7
@@ -1473,7 +1475,7 @@ class InflationTests(unittest.TestCase):
         self.assertGreater(stat(env, "damage"), 0)
 
     def test_compressor_stops_at_the_target_when_seconds_is_given_too(self):
-        for kw, low, high in (({"seconds": 60}, 4.2, 4.6), ({"seconds": 5}, 1.1, 4.1)):      # the seconds are the upper limit
+        for kw, low, high in (({"seconds": 60}, 4.2, 4.6), ({"seconds": 5}, 1.1, 4.1)):   # the seconds are the limit
             env = bike_mini(valve="schrader", start=1.0).env(room="garage", pos=(2, 1), hold={"right": "comp"})
             ok(self, env.step("loosen", "bike", fastener="rear_cap"))
             ok(self, env.step("inflate", "bike", part="rear", tool="comp", to_bar=4.2, **kw))
@@ -1842,20 +1844,23 @@ class ToolTests(unittest.TestCase):
             m = Mini()
             m.c["weather"] = {"condition": "rain", "temperature_c": 12.0}
             m.c["rooms"]["porch"] = {"type": "porch", "size_m": [3.0, 3.0], "floor_material": "wood", "outdoor": True}
-            m.c["connections"]["c_kp"] = {"rooms": ["kitchen", "porch"], "cells": {"kitchen": [0, 9], "porch": [0, 0]}, "width_m": 0.9}
+            m.c["connections"]["c_kp"] = {"rooms": ["kitchen", "porch"], "width_m": 0.9,
+                                          "cells": {"kitchen": [0, 9], "porch": [0, 0]}}
             m.add("car", "car", "drive", pos=[1, 4])
             m.add("trunk", "car_trunk", "car", relation="part", open=not shut)
             m.add("box", "toolbox", "yard", pos=[4, 4], open=not shut)
             m.add("inner", "toolbox", "trunk", relation="in", open=True)
             m.add("bench", "generic_item", "yard", pos=[8, 8], label="bench", size_m=[1.0, 0.5, 0.5])
-            for tool, where, relation in (("drill1", "trunk", "in"), ("drill2", "box", "in"), ("drill3", "inner", "in"), ("lid", "box", "on"),
-                                          ("under", "bench", "under"), ("porch_drill", "porch", "on")):
+            drills = (("drill1", "trunk", "in"), ("drill2", "box", "in"), ("drill3", "inner", "in"),
+                      ("lid", "box", "on"), ("under", "bench", "under"), ("porch_drill", "porch", "on"))
+            for tool, where, relation in drills:
                 m.add(tool, "cordless_drill", where, relation=relation, _tv_handled=True)
-                m.add(tool + "_pack", "generic_item", tool, part_type="tool_pack_brand_a_18v", charge=1.0, relation="part")
+                m.add(tool + "_pack", "generic_item", tool, part_type="tool_pack_brand_a_18v", charge=1.0,
+                      relation="part")
                 m.c["entities"][tool]["slots"]["battery"]["item"] = tool + "_pack"
             env = m.env(room="garage", pos=(2, 2))
             ok(self, env.step("wait", seconds=60))
-            broken = {e for e in ("drill1", "drill2", "drill3", "lid", "under", "porch_drill") if ent(env, e).get("broken")}
+            broken = {tool for tool, _, _ in drills if ent(env, tool).get("broken")}
             self.assertEqual(broken, {"lid"} if shut else {"lid", "drill1", "drill2", "drill3"})
             self.assertEqual(stat(env, "damage"), len(broken))
 
@@ -3580,7 +3585,7 @@ class ReviewStabiliseTests(unittest.TestCase):
         self.assertNotIn("basin_overflow:sink", env.world.s["facts"]["tools_vehicles"].get("exogenous") or {})
 
     def test_five_litres_over_the_rim_are_one_flood_however_the_wait_is_cut(self):
-        for seconds, times, flood in ((120, 1, 1), (1, 120, 1), (30, 1, 0), (1, 30, 0)):         # 8 l/min into a 6 l basin
+        for seconds, times, flood in ((120, 1, 1), (1, 120, 1), (30, 1, 0), (1, 30, 0)):   # 8 l/min into a 6 l basin
             m = self.clogged_sink(running=False)
             m.c["entities"]["sink"]["_clog"]["amount"] = 1.0
             m.c["entities"]["sink"]["standing_l"] = 6.0

@@ -944,10 +944,11 @@ class TrunkTests(unittest.TestCase):
         def cake(kg, packed_first):
             m = Mini()
             m.add("trunk", "car_trunk", "drive", pos=[2, 2], floor_area_m2=0.1, open=True, mass_kg=1.0)
-            m.add("cake", "generic_item", "trunk", relation="in", label="cake box", size_m=[0.3, 0.3, 0.15], mass_kg=1.0, crush_kg=1.0)
+            m.add("cake", "generic_item", "trunk", relation="in", label="cake box", size_m=[0.3, 0.3, 0.15],
+                  mass_kg=1.0, crush_kg=1.0)
             m.add("box", "box", "drive", pos=[1, 3], size_m=[0.3, 0.3, 0.3], mass_kg=0.3, open=True, two_handed=False)
-            m.add("books", "generic_item", "box" if packed_first else "drive", label="books", size_m=[0.2, 0.2, 0.2], mass_kg=kg,
-                  **({"relation": "in"} if packed_first else {"pos": [1, 4]}))
+            m.add("books", "generic_item", "box" if packed_first else "drive", label="books",
+                  size_m=[0.2, 0.2, 0.2], mass_kg=kg, **({"relation": "in"} if packed_first else {"pos": [1, 4]}))
             env = m.env(room="drive", pos=(1, 2))
             for item, where in (("box", "trunk"),) if packed_first else (("box", "trunk"), ("books", "box")):
                 grab(self, env, item)

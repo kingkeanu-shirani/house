@@ -1583,8 +1583,8 @@ class TestReach(unittest.TestCase):
 
     def test_the_robot_falls_when_what_it_stands_on_goes_from_under_it(self):
         self.m.c["entities"]["stool"]["open"] = True
-        for verb, args in (("close", {}), ("push", {}), ("flip", {}), ("tilt", {"angle_deg": 45}), ("tilt", {"angle_deg": 10}),
-                           ("set_orientation", {"orientation": "upside_down"})):
+        for verb, args in (("close", {}), ("push", {}), ("flip", {}), ("tilt", {"angle_deg": 45}),
+                           ("tilt", {"angle_deg": 10}), ("set_orientation", {"orientation": "upside_down"})):
             env = self.m.env(room="kitchen", pos=(3, 1))
             ok(self, step(env, "climb_on", "stool"))
             ok(self, step(env, verb, "stool", **args))
@@ -1592,7 +1592,7 @@ class TestReach(unittest.TestCase):
             self.assertEqual((robot["standing_on"], robot["fallen"], robot["pos"]), (None, True, [3, 1]), verb)
             self.assertNotIn("occupied_by", env.world.s["entities"]["stool"])
             self.assertEqual(stat(env, "falls"), 1, verb)
-            env = self.m.env(room="kitchen", pos=(3, 1))                         # after stepping down it may do all that
+            env = self.m.env(room="kitchen", pos=(3, 1))               # after stepping down it may do all that
             for v, target, kw in (("climb_on", "stool", {}), ("step_down", "", {}), (verb, "stool", args)):
                 ok(self, step(env, v, target, **kw))
             self.assertEqual((env.world.s["robot"]["fallen"], stat(env, "falls")), (False, 0), verb)

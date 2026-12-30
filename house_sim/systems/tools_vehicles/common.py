@@ -69,8 +69,8 @@ class StateView:
 
 
 def in_the_open(w, eid):
-    """The rain reaches eid: it is out in the weather (phys.environment.exposed), or it is a part of, or in or on, such a
-    thing. The kernel shelters whatever is in or on a part, so an open car trunk would keep the rain out."""
+    """The rain reaches eid: it is out in the weather (phys.environment.exposed), or it is a part of, or in or on, such
+    a thing. The kernel shelters whatever is in or on a part, so an open car trunk would keep the rain out."""
     ents = w.s["entities"]
     if phys_env.exposed(w.s, eid):
         return True

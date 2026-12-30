@@ -80,7 +80,8 @@ def hold_footing(w):
     else:
         problems = unsteady(rec)
     if problems:
-        C.robot_falls(w, "fell off what it stood on: " + "; ".join(problems), damage=None, height_m=body.aid_height_m(w.s))
+        C.robot_falls(w, "fell off what it stood on: " + "; ".join(problems), damage=None,
+                      height_m=body.aid_height_m(w.s))
 
 
 def stability_problems(w, aid, rid, c, step_height, step_index, realistic=False):

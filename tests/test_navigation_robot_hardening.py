@@ -491,10 +491,10 @@ class WhoWalks(unittest.TestCase):
         self.assertTrue(env.world.s["entities"]["door_front"]["open"])
         self.assertEqual([env.writes.last("door_front", f)[0] for f in ("open", "locked")], ["volition", "volition"])
         self.assertFalse(charged)
-        env, charged = after(("follow", "ann"), shut=False, close_door=True)              # she shuts the open door behind them
+        env, charged = after(("follow", "ann"), shut=False, close_door=True)     # she shuts the open door behind them
         self.assertFalse(env.world.s["entities"]["door_front"]["open"])
         self.assertEqual(env.writes.last("door_front", "open")[0], "volition")
-        for walk in (("move", "front"), ("follow", "ann")):                               # the door the robot opens stays its own
+        for walk in (("move", "front"), ("follow", "ann")):                # the door the robot opens stays its own
             env, charged = after(("approach", "door_front"), ("unlock", "door_front"), ("open", "door_front"), walk)
             self.assertEqual((env.world.s["robot"]["room"], charged), ("front", True), walk)
 
