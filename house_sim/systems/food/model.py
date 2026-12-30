@@ -529,6 +529,13 @@ def mixed_heat(a, b):
     return melts_at + (heat + latent) / (kg * D.CP_FROZEN), 1.0
 
 
+def gather(m):
+    """A rolled sheet of dough (m, a mutable record) that is kneaded or mixed with something is a lump again."""
+    if m["food"].pop("sheet", None):
+        m["food"]["cut"] = "whole"
+        m["size_m"] = portion_size(m)
+
+
 def merge_into(w, dst_id, src):
     """Merge a food record (dict) or entity id into an existing food entity."""
     state = w.s
@@ -589,6 +596,7 @@ def merge_into(w, dst_id, src):
     if not d.get("package"):
         d["size_m"] = portion_size(d)
         conform_to_vessel(w, dst_id)
+    gather(d)
     hist = list(df.get("history", []))
     hist.extend(sf.get("history", []))
     if hist:

@@ -392,6 +392,7 @@ def knead(ctx):
         C.soil_hands(ctx, "flour", 0.1, hands="both")
     m = w.mut(eid)
     mf = m["food"]
+    M.gather(m)
     g = float(mf["mix"].get("gluten", 0.0))
     target = float(mf.get("target_hydration", 0.65))
     hyd = float(mf.get("hydration", target))
@@ -424,6 +425,7 @@ def roll_dough(ctx):
     C.free_hand_for_steadying(ctx, "guide the pin")
     thickness = float(ctx.args["thickness_mm"])
     passes = int(ctx.args["passes"])
+    before = f.get("sheet") or {}               # rolling goes on from the sheet it is, and never makes it thicker
     flour = float(ctx.args["flour_g"]) if ctx.args.get("flour") else 0.0
     if flour > 0:
         dusting, flour = _take_flour(ctx, flour)
@@ -433,14 +435,15 @@ def roll_dough(ctx):
         f = rec["food"]
     vol_ml = M.volume_ml(rec)
     needed = max(4, int(round(math.log(max(1.5, 40.0 / thickness), 1.25))))
-    achieved = thickness * (1.0 + max(0, needed - passes) * 0.15)
+    done = max(before.get("passes", 0), min(needed, before.get("passes", 0) + passes))
+    achieved = min(before.get("thickness_mm", math.inf), thickness * (1.0 + max(0, needed - done) * 0.15))
     diameter = 2.0 * math.sqrt(vol_ml * 1000.0 / (math.pi * achieved))
     comp = f.get("composition") or {}
     fat_frac = sum(v for k, v in comp.items() if k in X.FATS) / max(1.0, sum(comp.values()))
     temp = float(rec.get("temperature_c", 21.0))
     sheet = {"thickness_mm": round(achieved, 2), "diameter_mm": round(diameter, 1),
              "thickness_cv": 0.05 if ctx.args["rotate"] else 0.25, "shape": "round" if ctx.args["rotate"] else "oval",
-             "holes": False, "stuck": False, "tough": flour > 30.0}
+             "holes": False, "stuck": False, "tough": flour > 30.0 or before.get("tough", False), "passes": done}
     if fat_frac > 0.2 and temp > 15.0:
         sheet.update(holes=True, stuck=True)
     if flour < 2.0 and fat_frac <= 0.2:
@@ -518,6 +521,7 @@ def shape(ctx):
             raise ActionError("Not enough room on the tray at that spacing", "precondition")
         portion = M.portion_record(w.s, rec, g)
         portion["food"].update({"cut": form, "seam": seam, "shaped": True, "torn": tear})
+        portion["food"].pop("sheet", None)
         portion["size_m"] = [side, side, round(side * 0.6, 3)]
         portion["label"] = "{} ({})".format(rec.get("label", "dough"), form)
         pid = M.create_from_record(w, portion, dest, "on")

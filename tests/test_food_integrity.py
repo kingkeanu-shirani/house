@@ -1477,6 +1477,31 @@ class RolledDough(unittest.TestCase):
         res, dough, _ = self.rolled(flour="sugar", flour_g=20)
         self.assertEqual((res["ok"], res["category"]), (False, "argument"))
 
+    def test_passes_add_up_and_never_make_the_sheet_thicker(self):
+        def roll(*calls):
+            env, b, r = scene([spawn("dough", "bread_dough", on("board")), spawn("pin", "rolling_pin", on("counter"))])
+            r.skill("fetch", obj=b["pin"])
+            r.skill("approach", target=b["dough"])
+            for call in calls:
+                r.do("roll_dough", target=b["dough"], **dict({"flour_g": 0}, **call))
+            return env, b, r, food(env, b["dough"])["sheet"]["thickness_mm"]
+        self.assertEqual(roll({"passes": 12})[3], 4.0)
+        self.assertEqual(roll(*[{"passes": 3}] * 2)[3], roll({"passes": 6})[3])
+        self.assertEqual(roll(*[{"passes": 3}] * 4)[3], 4.0)
+        for more in ({"passes": 1}, {"passes": 12, "thickness_mm": 30}):
+            self.assertEqual(roll({"passes": 12}, more)[3], 4.0)
+        self.assertGreater(roll({"passes": 60, "thickness_mm": 20}, {"passes": 1, "thickness_mm": 2})[3], 3.0)
+        env, b, r, _ = roll({"passes": 12})             # kneaded, it is a lump that has to be rolled again
+        r.skill("put", obj=b["pin"], dest=b["counter"])
+        r.skill("approach", target=b["dough"])
+        r.do("knead", target=b["dough"], minutes=1)
+        self.assertNotIn("sheet", food(env, b["dough"]))
+        self.assertGreater(ent(env, b["dough"])["size_m"][2], 0.02)
+        r.skill("fetch", obj=b["pin"])
+        r.skill("approach", target=b["dough"])
+        r.do("roll_dough", target=b["dough"], passes=3, flour_g=0)
+        self.assertGreater(food(env, b["dough"])["sheet"]["thickness_mm"], 8.0)
+
 
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
