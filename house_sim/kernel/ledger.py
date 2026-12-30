@@ -2060,8 +2060,21 @@ class Ledger(object):
                 return "supplies"
             return self._change_allowed(self._entry_for(self.envelope.get("change"), eid), field)
         if eid not in self.F:
-            return "used up" if guard == "house.removed" and not named else None
+            too_much = named or not supply and self._eaten_into(before)
+            return "used up" if guard == "house.removed" and not too_much else None
         return "refuse" if self._refuse(eid, before, data("legacy")) else None
+
+    def _eaten_into(self, before):
+        """Whether the robot used up more pieces of a kind of food than the reference does and a quarter (amount_slack)
+        of what there was. One more is always its to use: a second try, or another ingredient than the reference's."""
+        def kind(record):
+            return (record.get("food") or {}).get("kind") or record.get("type")
+        if not before.get("food"):
+            return False
+        alike = [e for e, record in self.B.items() if record.get("food") and kind(record) == kind(before)]
+        gone = [e for e in alike if e not in self.F and self.log.destroyed_by(e) == "robot"]
+        meant = [e for e in alike if self._entry_for(self.envelope.get("consume"), e)]
+        return len(gone) - len(meant) > max(1, data("legacy")["amount_slack"]["others"] * len(alike))
 
     def _wasted(self, eid, before, field, supply):
         """Whether much less is left than the reference leaves (block "left": the least share of the amount found): of

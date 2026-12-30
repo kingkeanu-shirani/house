@@ -1320,6 +1320,26 @@ class LegacyTaskTests(GuardCase):
         row["left"] = {"broth": {"liquid_l": 0.0}, "soap": {"amount_ml": 0.0}}
         self.assertEqual(self.charged(most, **row), [])
 
+    def test_a_food_used_up_piece_by_piece_is_used_up(self):
+        """T-fd2d3d767911d8-01, a remote's batteries: four of the eight eggs went into the bin, cracked."""
+        eggs = ["egg_{}".format(i) for i in range(1, 9)]
+        for state in (self.before, self.after):
+            for eid in eggs + ["lime"]:
+                state["entities"][eid] = ent(eid, "counter", type="food_item", category="food",
+                                             food={"kind": eid.split("_")[0], "qty_g": 50.0})
+        def cracked(some, by="robot", **block):
+            self.after["entities"].update({e: self.before["entities"][e] for e in eggs})
+            for eid in some:
+                self.after["entities"].pop(eid, None)
+            world = FakeWorld(FakeEnv(FakeWrites({(e, "$exists"): (by, "crack_egg", 1.0) for e in some})))
+            return labels({"success": [], "failure": [], "house_ledger": block}, self.before, self.after, world)
+        self.assertEqual(cracked(eggs[:4]), ["house.removed:" + e for e in eggs[:4]])
+        self.assertEqual(cracked(eggs[:4], by="volition"), [], "a resident's breakfast")
+        self.assertEqual(cracked(eggs[:2] + ["lime"]), [], "a quarter of them, and the only lime")
+        omelette = {"used": eggs[:4], "envelope": {"consume": eggs[:4]}}
+        self.assertEqual(cracked(eggs[2:8], **omelette), [], "other eggs than the reference's, and two that broke")
+        self.assertEqual(cracked(eggs[1:8], **omelette), ["house.removed:" + e for e in eggs[4:8]])
+
     def test_an_inside_door_may_stand_open_but_not_the_door_to_the_street(self):
         for state in (self.before, self.after):
             state["entities"]["front"] = ent("front door", "hall", portable=False, type="exterior_door", exterior=True,
