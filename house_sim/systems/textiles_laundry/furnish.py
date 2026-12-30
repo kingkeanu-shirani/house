@@ -819,10 +819,11 @@ def furnish_linens(config, rng, opts, registry):
                 drawers = existing[:3]
             else:
                 width = float(ents[dresser]["size_m"][0])
+                light = {"mass_kg": 3.0} if gen >= 2 else {}        # else a drawer weighs 25 kg, as furniture does
                 for label, z, holds in DRAWER_LAYOUT:
                     d = p.make("drawer", dresser, label=label, z_m=z, holds=holds, inner_size_m=[round(width - 0.25, 2), 0.42, 0.15],
                                capacity_l=round((width - 0.25) * 0.42 * 0.15 * 1000.0, 1), size_m=[width - 0.2, 0.45, 0.18],
-                               owner=occupants[0] if len(occupants) == 1 else None, dresser_drawer=True)
+                               owner=occupants[0] if len(occupants) == 1 else None, dresser_drawer=True, **light)
                     ents[d]["relation"] = "part"
                     drawers.append(d)
         closets = p.find("closet", room=rid) + p.find("wardrobe", room=rid)

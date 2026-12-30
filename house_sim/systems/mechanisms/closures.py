@@ -936,9 +936,11 @@ def check_tip(ctx, eid, extra_kg=0.0, extra_x_m=0.0, robot=None):
         return False
     depth = C.num((drec.get("size_m") or [1.0, 0.45, 0.9])[1], 0.45)
     drawers = [d for d in sorted(state["entities"]) if dresser_of(state, d) == dresser]
-    body = C.num(drec.get("mass_kg"), 30.0) - sum(C.num(state["entities"][d].get("mass_kg"), 2.0) for d in drawers)
-    body = max(5.0, body) + sum(C.num(state["entities"][c].get("mass_kg"), 0.5) for c in w.children(dresser)
-                                if state["entities"][c].get("relation", "on") == "on")
+    # its own mass (the drawers are things of their own), the drawers that are shut, and what stands on it
+    body = C.num(drec.get("mass_kg"), 30.0)
+    body += sum(C.num(state["entities"][d].get("mass_kg"), 2.0) for d in drawers if not state["entities"][d].get("open"))
+    body += sum(C.num(state["entities"][c].get("mass_kg"), 0.5) for c in w.children(dresser)
+                if state["entities"][c].get("relation", "on") == "on")
     righting = body * depth / 2.0
     tipping = extra_kg * extra_x_m
     for d in drawers:
