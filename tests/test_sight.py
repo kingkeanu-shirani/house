@@ -1285,6 +1285,13 @@ class LidarTests(unittest.TestCase):
         turned = sight.lidar_ring(s.state, eye, 90.0)                        # sectors turn with the body
         self.assertEqual((turned[0], turned[6], turned[12], turned[18]), (0.75, None, 0.75, 1.75))
 
+    def test_beside_a_corner_doorway_only_the_beam_through_the_doorways_own_wall_goes_out(self):
+        s = Scene(12, 10)
+        s.state["connections"]["c1"] = {"rooms": ["r", "h"], "cells": {"r": [0, 0], "h": [3, 1]}, "door": None}
+        for row, north, west in ((0, 0.25, None), (4, 2.25, 0.25)):                # the doorway is in the west wall
+            ring = sight.lidar_ring(s.state, s.eye(0, row), 0.0)
+            self.assertEqual((ring[18], ring[12]), (north, west), row)
+
 
 class ViewpointTests(unittest.TestCase):
     def test_best_viewpoints_are_the_nearest_cells_that_see_the_target(self):

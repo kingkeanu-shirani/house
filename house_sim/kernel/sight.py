@@ -3494,7 +3494,8 @@ def lidar_ring(state, eye, facing_deg, geom=None):
         cell = conn.get("cells", {}).get(rid)
         door = state["entities"].get(conn.get("door") or "")
         if cell is not None and (door is None or door.get("open")):
-            openings.add((int(cell[0]), int(cell[1])))
+            (nx, ny), _ = geometry.wall_inward(state["rooms"][rid], cell)
+            openings.add((int(cell[0]), int(cell[1]), int(cell[0]) - nx, int(cell[1]) - ny))
     out = []
     for k in range(lid["sectors"]):
         rad = math.radians(float(facing_deg) + k * 360.0 / lid["sectors"])
@@ -3511,7 +3512,8 @@ def lidar_ring(state, eye, facing_deg, geom=None):
 
 def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
     """Distance along a horizontal ray to the first solid span covering `height` (exact entry into its box), agent
-    cell or wall; INF when it leaves through an open doorway cell or passes range_m."""
+    cell or wall; INF when it leaves an open doorway's cell through the doorway's own wall (openings: that cell and
+    the one beyond the wall) or passes range_m."""
     cols, rows = geom.cols, geom.rows
     i = min(cols - 1, max(0, int(math.floor(ex / CELL))))
     j = min(rows - 1, max(0, int(math.floor(ey / CELL))))
@@ -3536,7 +3538,7 @@ def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
         if t > range_m:
             return INF
         if not (0 <= i < cols and 0 <= j < rows):
-            return INF if last in openings else t
+            return INF if last + (i, j) in openings else t
         best = t if (i, j) in agent_cells else INF
         for z_lo, z_hi, porosity, _, key in geom.spans[j * cols + i]:
             if porosity < 0.5 and z_lo - 1e-9 <= height <= z_hi + 1e-9:
