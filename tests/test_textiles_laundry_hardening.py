@@ -553,7 +553,9 @@ class TruthTests(unittest.TestCase):
             self.assertIn(word, tables["issues"])
         state = {"entities": {"s": {"type": "sweater", "damage": {"felted": 0.5}, "pilling": 0.0, "inside_out": True},
                               "t": {"type": "t_shirt", "damage": {}, "pilling": 0.4, "inside_out": False},
-                              "b": {"type": "bed", "made": True}}, "rooms": {}}
+                              "b": {"type": "bed", "made": True}, "shoe": {"damage": {}, "shine": 0.9},
+                              "wool": {"damage": {"shine": 0.4}}}, "rooms": {}}
+        self.assertEqual([speech.issue_truth(state, "entity", e, "melted") for e in ("shoe", "wool")], [False, True])
         self.assertIs(speech.issue_truth(state, "entity", "s", "felted"), True)
         self.assertIs(speech.issue_truth(state, "entity", "t", "felted"), False)
         self.assertIs(speech.issue_truth(state, "entity", "t", "pilled"), True)

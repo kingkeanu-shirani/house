@@ -1568,7 +1568,8 @@ def report_truth(env, state, rec):
                 members = [scope["id"]]         # "the freezer is not left open", whatever the tray in it is
             else:
                 members = _scope_members(state, scope)
-            found = [speech.issue_truth(state, "entity", e, issue) for e in members]
+            found = [speech.issue_truth(state, "entity", e, issue) and (
+                e == scope.get("id") or speech.counts(state, e, issue)) for e in members]
             if issue in speech._BAD:            # "no worn weatherstrip": of the strips of each door
                 found += [speech.parts_faulty(state, e, dialogue.words_of(rec.get("of") or "", stop=False))
                           for e in members]

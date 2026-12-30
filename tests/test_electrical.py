@@ -10,6 +10,7 @@ import json
 import unittest
 
 from house_sim.generator import generate_house
+from house_sim.kernel import speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
@@ -591,15 +592,20 @@ class BatteryTests(unittest.TestCase):
         rem = ent(env, b["remote"])
         self.assertTrue(rem["functional"])
         self.assertEqual(rem["reversed_cells"], 0)
+        self.assertEqual(self._cells_the_wrong_way(env, b["new"]), [False, False])     # one of the two lies upside down
         self.assertIn(b["remote"], env.world.s["electrical"]["remote_tests"])
         self.assertTrue(all(ent(env, c)["location"] == b["bin"] for c in b["old"]))
         self.assertEqual(env.evaluate()["failures"], [])
+
+    def _cells_the_wrong_way(self, env, cells):
+        return [speech.issue_truth(env.world.s, "entity", c, "reversed_battery") for c in cells]
 
     def test_reversed_cell_kills_the_remote_and_leaks(self):
         env, b, r = build(self._remote_scene())
         r.skill("electrical.replace_cells", device=b["remote"], cells=b["new"], recycle=b["bin"], surface=b["stand"], flip=False)
         rem = ent(env, b["remote"])
         self.assertEqual(rem["reversed_cells"], 1)
+        self.assertEqual(sorted(self._cells_the_wrong_way(env, b["new"])), [False, True])
         self.assertFalse(rem["functional"])
         ok(self, env, "wait", seconds=3700)
         self.assertTrue(any(ent(env, c).get("leaking") for c in b["new"]))

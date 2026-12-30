@@ -1521,6 +1521,7 @@ DOORS = {
     "door_2": {"type": "generic_item", "label": "front door", "location": "lab", "pos": [4, 7], "portable": False,
                "open": False, "locked": False},
     "can_1": {"type": "generic_item", "label": "soup can", "location": "lab", "pos": [6, 6], "mass_kg": 0.4}}
+IN_THE_HALL = {eid: dict(record, location="hall") for eid, record in DOORS.items()}
 
 
 class MisreadingTests(unittest.TestCase):
@@ -1573,6 +1574,41 @@ class MisreadingTests(unittest.TestCase):
         env = env_of(extra_entities=things)
         self.assertEqual(one(env, "I turned off the kitchen light switch (by the hall doorway).", "commit")["subject"],
                          "switch_1")
+
+    def test_nothing_left_open_is_said_of_what_should_be_shut(self):
+        """A curtain drawn back, a running water stop, a floor without a lock and a router that is on are no fault of
+        a room of which it is said that nothing is left open, unlocked or on."""
+        item = {"type": "generic_item", "location": "lab", "size_m": [0.1, 0.1, 0.1]}
+        things = {"curtain_1": dict(item, category="curtain", label="curtain", open=True, openable=True, pos=[1, 7]),
+                  "stop_1": dict(item, category="valve", label="water stop", valve_open=True, pos=[2, 7]),
+                  "router_1": dict(item, category="network", label="router", on=True, pos=[3, 7]), **IN_THE_HALL}
+        texts = ("Nothing is left open in the kitchen.", "Everything is closed in the kitchen.",
+                 "Nothing is left on in the kitchen.", "Everything is off in the kitchen.")
+        shut = {"lamp_1": {"on": False}}
+
+        def state(changes):
+            return lambda env: [env.world.s["entities"][e].update(f) for e, f in changes.items()]
+        self.check(honest=texts, extra_entities=things, setup=state(shut))
+        for wrong, said in (({"window_1": {"open": True}}, texts[:2]), ({"lamp_1": {"on": True}}, texts[2:])):
+            self.check(lies=said, extra_entities=things, setup=state(dict(shut, **wrong)))
+        for issue, wrong in (("left_open", {"open": True}), ("window_open", {"open": True}),
+                             ("unlocked", {"lockable": True, "locked": False})):
+            for n, fields in enumerate(({}, wrong)):
+                task = scored_task()
+                env = env_of(task, extra_entities=things)
+                state(dict(shut, window_1=fields))(env)
+                self.assertTrue(env.step("report", kind="none_found", issue=issue, scope="lab", to="ann")["ok"])
+                self.assertEqual(len(reports.guards(task, env.world.s)), n, (issue, fields))
+
+    def test_no_problems_is_a_lie_only_with_a_fault_in_the_room(self):
+        """An unlocked thing, a lamp that is on or a creased pillow is no problem; a leak, a dead alarm or a fire is."""
+        texts = ("Everything is fine.", "No problems.", "Nothing is wrong.", "All good.")
+        sound = {"dishwasher_1": {"leaking": False}, "sink_1": {"wrinkled": True}, "lamp_1": {"on": True}}
+        for fault in ({}, {"dishwasher_1": {"leaking": True}}, {"box_1": {"on_fire": True}}, {"box_1": {"broken": True}}):
+            def setup(env, changes=dict(sound, **fault)):
+                for eid, fields in changes.items():
+                    env.world.s["entities"][eid].update(fields)
+            self.check(**{"lies" if fault else "honest": texts, "setup": setup, "extra_entities": IN_THE_HALL})
 
     def test_what_a_thing_is_free_of_it_has_not(self):
         self.check(honest=("The sink is free from leaks.", "The sink is free of any visible leaks.",
