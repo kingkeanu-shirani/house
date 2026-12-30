@@ -636,6 +636,9 @@ def sync_energized(w, memo=None):
         relevant = get("plug_required") or cat == "light" or get("circuit") or get("hardwired") or "energized" in rec
         if not relevant:
             continue
+        if get("cord_cells") and not get("plugged_in"):
+            from .cords import plug_out     # pulled by another domain's verb (coiled, snagged, dragged): its cord is out too
+            plug_out(w, eid)
         ok = live if cat == "outlet" else supply_ok(state, eid, 0, memo)
         before = get("energized")
         if cat == "light" and get("powered") is not ok:

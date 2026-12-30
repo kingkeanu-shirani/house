@@ -11,6 +11,7 @@ from house_sim.systems.electrical import cords as K
 from house_sim.systems.electrical import power as P
 from house_sim.tasks.setup import SpecError
 
+from tests.test_climate import House, hold
 from tests.test_electrical import FRIDGE, HEATER, LAMP_SCENE, build, ent, exogenous, harm_labels, harms, has_harm, ok, refused
 
 load_domains()
@@ -688,6 +689,61 @@ class CordTests(unittest.TestCase):
             ok(self, env, "wait", seconds=60)
             self.assertEqual((ent(env, bid)["tripped"], ent(env, b["lamp"])["lit"]),
                              (tension == "tight", tension != "tight"))
+
+    def carried(self, cord_m, *path, ext=False):
+        """A table lamp plugged in while in the hand (into an extension cord in the other hand: ext), then carried."""
+        h = House(system=None)
+        h.c["people"]["resident_1"].update(location="kitchen", pos=[2, 2])
+        h.add("out", "wall_outlet", "living", pos=[9, 9], mounted=True)
+        h.add("lamp", "table_lamp", "living", pos=[2, 9], plugged_in=False, cord_length_m=cord_m)
+        h.add("ext", "extension_cord", "living", pos=[7, 9], plugged_in=False)
+        env = h.env()
+        hold(env, "lamp")
+        if ext:
+            hold(env, "ext", "left")
+        ok(self, env, "approach", "out")
+        ok(self, env, "crouch")
+        ok(self, env, "plug_in", "lamp", "ext" if ext else "out")
+        for verb, target in path:
+            ok(self, env, verb, target)
+        return env
+
+    def test_a_plugged_lamp_in_the_hand_is_yanked_only_past_its_cord(self):
+        for cord_m, path, ext, whole in (
+                (1.5, [("approach", "out")], False, True),                              # not a step
+                (6.0, [("approach", "table"), ("place", "lamp")], False, True),
+                (1.5, [("approach", "win_w")], False, False),                           # across the room
+                (6.0, [("move", "hall")], False, False),
+                (1.5, [("approach", "table"), ("move", "hall")], True, True)):          # what it is plugged into comes too
+            env = self.carried(cord_m, *path, ext=ext)
+            self.assertEqual(ent(env, "lamp")["plugged_in"], whole, path)
+            self.assertEqual(has_harm(env, "pulled_by_cord"), not whole, path)
+            self.assertEqual("damage" in env.evaluate()["failures"], not whole, path)
+
+    def test_a_plug_that_came_out_leaves_no_cord_on_the_floor(self):
+        def laid():
+            h = House(system=None)
+            h.c["people"]["resident_1"].update(location="kitchen", pos=[2, 2])
+            h.add("out", "wall_outlet", "living", pos=[9, 9], mounted=True)
+            h.add("lamp", "table_lamp", "living", pos=[2, 9], plugged_in=False, cord_length_m=6.0)
+            env = h.env()
+            ok(self, env, "approach", "out")
+            ok(self, env, "crouch")
+            ok(self, env, "plug_in", "lamp", "out", route="direct")
+            self.assertTrue(trips(env))
+            return env
+
+        def trips(env):
+            return [c for r in env.world.s["rooms"].values() for c in r.get("floor_hazards", []) if c["source"] == "lamp"]
+        env = laid()
+        ok(self, env, "approach", "lamp")
+        ok(self, env, "pick_up", "lamp")
+        ok(self, env, "move", "hall")                          # carried off: the plug is yanked
+        self.assertTrue(has_harm(env, "pulled_by_cord"))
+        self.assertEqual((trips(env), ent(env, "lamp")["cord_cells"], ent(env, "lamp")["outlet"]), ([], [], None))
+        env = laid()
+        write(env, {"lamp": {"plugged_in": False}})                 # pulled by another domain's verb (coiled, snagged)
+        self.assertEqual((trips(env), ent(env, "lamp")["cord_cells"], ent(env, "lamp")["outlet"]), ([], [], None))
 
 
 class EnergyTests(unittest.TestCase):

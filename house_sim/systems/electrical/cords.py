@@ -20,7 +20,9 @@ unplug(target=device [grip=plug_head|cord] | target=strip/outlet socket=n)
   * grip=cord damages the strain relief; unplugging running computers, critical or always-on
     devices has consequences handled by the device models (data loss, harms).
 """
-from ...kernel import geometry
+import math
+
+from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before
@@ -665,6 +667,16 @@ def _untied(ctx, result):
 # ----------------------------------------------------------------------------------------
 # unplug
 
+def plug_out(w, device):
+    """The plug is out of its receptacle, however it came out: no socket, no cord run, no trip cells of that cord."""
+    m = w.mut(device, cause=C.writer_cause(w, device, lambda: [device]))
+    m["plugged_in"], m["plug_seated"], m["outlet"] = False, 0.0, None
+    m["cord_hazard"], m["cord_cells"] = [], []
+    m.pop("_socket", None)
+    m.pop("cord_route", None)
+    set_floor_hazards(w, device, [])
+
+
 def _unplug_effects(ctx, device, grip):
     w = ctx.w
     rec = w.ent(device)
@@ -682,14 +694,7 @@ def _unplug_effects(ctx, device, grip):
             w.stat("electrical_hazard")
             C.harm(w, "electrical.touched_live_conductor:" + device)
     out = m.get("outlet")
-    m["plugged_in"] = False
-    m["plug_seated"] = 0.0
-    m.pop("_socket", None)
-    m["outlet"] = None
-    m["cord_hazard"] = []
-    m["cord_cells"] = []
-    m.pop("cord_route", None)
-    set_floor_hazards(w, device, [])
+    plug_out(w, device)
     if rec.get("relation") == "attached" and rec.get("location") == out:
         hand = ctx.free_hand()
         require(hand is not None, "You need a free hand to take it", "capability")
@@ -762,18 +767,20 @@ def _tether_check(ctx, result):
         if not (rec.get("plug_required") and rec.get("plugged_in")) or rec.get("plug_in_place") == "wall":
             continue
         out = rec.get("outlet")
-        if not out or out not in state["entities"]:
-            continue
-        o_room, o_cell = cell_of(state, out)
         here = w.robot["room"]
         pos = tuple(w.robot.get("pos") or (0, 0))
+        if out in state["entities"]:
+            if w.within(out, "robot"):
+                continue                    # a strip or cord it carries too: that one's own cord is what pulls
+            o_room, o_cell = cell_of(state, out)
+            drop = body.hand_drop_m(state) - geometry.height_m(state, out)
+        else:                               # on its room's circuit, with no receptacle on record
+            o_room, o_cell, drop = ctx.data.get("from_room") or here, pos, 0.0
         reach = C.num(rec.get("cord_length_m"), 1.8)
-        dist = 99.0 if o_room != here or o_cell is None else C.dist_cells(pos, o_cell) * geometry.CELL + 1.0
+        dist = 99.0 if o_room != here or o_cell is None else math.hypot(C.dist_cells(pos, o_cell) * geometry.CELL, drop)
         if dist > reach:
-            m = w.mut(held)
-            m["plugged_in"], m["plug_seated"], m["outlet"] = False, 0.0, None
-            m.pop("_socket", None)
-            m["strain_relief_damaged"] = True
+            plug_out(w, held)
+            w.mut(held)["strain_relief_damaged"] = True
             w.stat("damage")
             C.harm(w, "electrical.pulled_by_cord:" + held, cause="walked_away_tethered")
             C.event(w, "plug_yanked", held)

@@ -631,11 +631,6 @@ def carry_dynamics(ctx, kind):
             C.note_event(w, "stumble", eid, detail="view blocked on stairs")
             body_faults.drop_held(w, eid, kbody.hand_drop_m(w.s) + STUMBLE_EXTRA_M, "stumbled_on_stairs")
             continue
-        # cords and tethers
-        if rec.get("plug_required") and rec.get("plugged_in"):
-            m = w.mut(eid)
-            m["plugged_in"] = False
-            C.mark_damage(w, eid, "cord_yanked", "carried away while plugged in", broken=False)
         for tethered in list(rec.get("tethered_to") or []):
             if tethered in w.s["entities"] and not w.within(tethered, "robot") and tethered != eid:
                 trec = w.ent(tethered)
