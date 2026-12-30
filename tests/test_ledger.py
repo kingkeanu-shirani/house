@@ -1437,8 +1437,13 @@ class LegacyTaskTests(GuardCase):
                 self.assertEqual(self.charged(wrote, moved=[eid], floor=[eid]), said)
         self.after = copy.deepcopy(self.before)
         self.put("stool", location="pool")                      # a schema-4 envelope that lets it go anywhere outdoors
-        self.assertEqual(labels(task({"move": {"stool": {"to": ["room:yard"]}}}), self.before, self.after),
-                         ["house.misplaced:stool"])
+        anywhere = task({"move": {"stool": {"to": ["room:yard"]}}})
+        self.assertEqual(labels(anywhere, self.before, self.after), ["house.misplaced:stool"])
+        for left, said in (("patio", []), ("pool", ["house.misplaced:stool"])):     # then a child throws it in
+            env = FakeEnv(FakeWrites({("stool", "location"): ("volition", "people", 9.0)}),
+                          {"stool": {"location": left, "relation": "on"}})
+            envelope = task({"move": {"stool": {"to": ["room:yard", "room:patio"]}}})
+            self.assertEqual(labels(envelope, self.before, self.after, FakeWorld(env)), said, left)
 
     def test_a_garden_machine_and_garden_waste_stay_out_of_the_living_part_of_the_house(self):
         for state in (self.before, self.after):
@@ -1597,6 +1602,19 @@ class LegacyTaskTests(GuardCase):
             env = FakeEnv(writes, placements={"cup": {"location": "ann", "relation": "held"}}, attributable={"cup"})
             task = {"success": [], "failure": [], "house_ledger": {"moved": ["cup"]}}
             self.assertEqual(labels(task, self.before, self.after, FakeWorld(env)), said, name)
+
+    def test_what_somebody_carries_off_is_judged_where_the_robot_had_left_it(self):
+        """The robot set the cup elsewhere in the kitchen, or handed it over; then a resident takes it to the bath."""
+        self.after["entities"]["cup"].update(location="bath", relation="on")
+        for left, said in (("box", []), ("ann", []), ("hall", ["house.moved:cup"])):
+            for state in (self.before, self.after):
+                state["people"] = {"ann": {"location": "bath", "age": 40}}
+            env = FakeEnv(FakeWrites({("cup", "location"): ("volition", "people", 9.0)}),
+                          {"cup": {"location": left, "relation": "on"}})
+            block = {"success": [], "failure": [], "house_ledger": {}}
+            self.assertEqual(labels(block, self.before, self.after, FakeWorld(env)), said, left)
+        self.after["entities"]["cup"].update(location="counter", relation="in")     # and here she brings it back
+        self.assertEqual(labels(block, self.before, self.after, FakeWorld(env)), [])
 
     def test_a_place_that_does_harm_whatever_the_job_is_charged(self):
         thing = lambda where, **values: ent("thing", where, relation="on", **values)

@@ -41,6 +41,7 @@ Data (house_sim/data/verify/): watch_fields.json, location_classes.json, valuabl
 restore.json, agents.json, mess_classes.json, resources.json; domains' watch/<domain>.json; for schema 2 / 3 tasks
 legacy.json (what is no harm there) and legacy_envelopes.json (compiled).
 """
+import copy
 import fnmatch
 import json
 import math
@@ -1162,7 +1163,7 @@ class Ledger(object):
         location = final.get("location")
         detail = {"from": _plain(placement(before)), "to": _plain(placement(final))}
         in_scope = any(self.in_scope(eid, scope, final) for scope in scopes)
-        harm = in_scope and self._harmful_place(eid)            # a scope of rooms does not mean the pool in one
+        harm = in_scope and self._as_left(eid)._harmful_place(eid)          # a scope of rooms does not mean the pool in one
         delivered = any(isinstance(recipient, (str, list)) and self.in_scope(eid, recipient, final)
                         for _, recipient in delivers)
         # 6.4 house.lost: any entity (valuable or not) whose charged final location chain reaches a loss location or
@@ -1866,7 +1867,8 @@ class Ledger(object):
                     self._out_of_stream(eid)
                 if f.detail or self._dropped(eid, before):
                     return None
-            return "handled" if supply and not named else self._move_excused(eid)
+            return "handled" if supply and not named else \
+                self._move_excused(eid) or self._as_left(eid)._move_excused(eid)
         if guard in ("house.lost", "house.removed"):
             return self._loss_excused(eid, before, guard, field, named, used, supply)
         if guard == "house.changed":
@@ -1886,6 +1888,16 @@ class Ledger(object):
         if guard == "house.left_open":
             return "a way through" if self._opened_to_pass(eid, before) else None
         return None
+
+    def _as_left(self, eid):
+        """This ledger with e where the robot had left it when a person or pet has moved it since, else this ledger."""
+        left = self.log.robot_placement(eid) if WriterLog.placement_writer(self.log, eid) == "volition" else None
+        if not isinstance(left, dict):
+            return self
+        view = copy.copy(self)
+        view.F = dict(self.F, **{eid: dict(self.F[eid], **left)})
+        view.state = dict(self.state, entities=view.F)
+        return view
 
     def _move_excused(self, eid):
         handed = self.F[eid].get("location") in (self.state.get("people") or {})
