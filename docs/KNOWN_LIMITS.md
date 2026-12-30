@@ -362,6 +362,8 @@ needs a field the same step must re-check it on the returned records, as the con
 longer depends on the cache's history: a saved and reloaded episode or a replay computes what the uninterrupted one
 does. Each World learns the fields its indexes read (about 20 ms per episode for the first lookups); a predicate must
 read only its own record.
+* Rain reaches tools in an open car trunk, but the kernel's own exposure rule shelters whatever lies in or on a part of
+  something, so other things in an open trunk stay dry.
 
 ## 4. Perception and the camera
 
@@ -523,6 +525,8 @@ Approximations to know about:
 * What the floor does to a walking robot (ice, holes, edges, mud, seeded beds, dog waste) is judged on its own walks and
   behind a load it pushes, pulls, drags, slides, rolls or co-carries, not when it guides a person, mows or steps back
   from an unfolding rack. A load moved within a room goes its whole way even when the robot behind it falls or sticks.
+* A robot falls when the stool or ladder it climbed is folded, moved, turned or tipped under it, but not when that thing
+  is destroyed under it, nor when a scene only names `robot.standing_on` without a climb.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts
   only), strains above 1x and drops a load above 1.5x a hand's capacity; a co-carried end counts an equal share and a
   towed cart 15 % (an assumption). Domain verbs that put things into the hands without the lift check are caught only
