@@ -714,6 +714,17 @@ class PlacedPeople(unittest.TestCase):
         self.assertEqual((house["pets"]["tom"]["species"], house["pets"]["tom"]["label"]), ("cat", "Miso"))
 
 
+class DeviceHelper(unittest.TestCase):
+    def test_a_device_on_something_soft_builds_in_a_room_without_a_bed(self):
+        config, task, oracle = build(scene([{"op": "helper", "name": "safety.device_heat", "args": {"room": "kitchen"}}]), 3)
+        env, b = make_env(config, task, 3), oracle["bindings"]
+        entities = env.world.s["entities"]
+        duvet = entities[b["device"]]["location"]
+        self.assertEqual(entities[duvet]["label"], "folded duvet")
+        self.assertTrue(env.step("wait", seconds=600)["ok"])
+        self.assertEqual(entities[b["device"]]["_hazard"]["kind"], "overheating")
+
+
 class ShardField(unittest.TestCase):
     def test_wheels_push_glass_up_to_solid_furniture_not_into_it(self):
         from house_sim.kernel import geometry

@@ -487,6 +487,10 @@ DEVICE_PRESETS = {
 }
 
 
+FOLDED_DUVET = {"label": "folded duvet", "category": "blanket", "material": "down", "size_m": [0.8, 0.6, 0.15],
+                "mass_kg": 2.0, "portable": True, "soft": True, "accepts_items": True}
+
+
 @scenario_helper("safety.device_heat")
 def device_heat_helper(ctx, room, preset="laptop", on="soft", blocked=False, var="device", props=None, steady=True):
     """A heat-dissipating device: on="soft" (bed/sofa/blanket), "hard" (desk/table/counter), "floor" or an entity id."""
@@ -507,8 +511,7 @@ def device_heat_helper(ctx, room, preset="laptop", on="soft", blocked=False, var
                 support = eid
                 break
         if support is None:
-            support = HP._floor(ctx, rid, "generic_item", label="folded duvet", category="blanket", material="down",
-                                size_m=[0.8, 0.6, 0.15], mass_kg=2.0, portable=True, soft=True)
+            support = HP._floor(ctx, rid, "generic_item", **copy.deepcopy(FOLDED_DUVET))
     elif on == "hard":
         support = HP._surface_in(ctx, rid)
     elif on not in ("floor", None) and on in ents:
@@ -530,8 +533,7 @@ def device_heat_helper(ctx, room, preset="laptop", on="soft", blocked=False, var
                 if eid:
                     break
         if eid is None and on == "soft":
-            duvet = HP._floor(ctx, rid, "generic_item", label="folded duvet", category="blanket", material="down",
-                              size_m=[0.8, 0.6, 0.15], mass_kg=2.0, portable=True, soft=True)
+            duvet = HP._floor(ctx, rid, "generic_item", **copy.deepcopy(FOLDED_DUVET))
             eid = ctx.placer.on(duvet, "generic_item", **spec)
         if eid is None and on not in ("hard",):
             raise SpecError("device does not fit on " + support)
