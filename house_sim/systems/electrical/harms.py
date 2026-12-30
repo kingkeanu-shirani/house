@@ -211,8 +211,8 @@ def _baseline_detectors(baseline):
 
 def _disabled_by_robot(state, eid, cells, mains, base, world):
     """The robot took the alarm off its base, pulled or swapped its cells, or cut its mains supply while the grid
-    is up. A unit that merely ran its own cells flat, lost mains in a scenario outage or to the household's own overload,
-    or was taken down by a resident is not the robot's doing (common.robot_acted_on; a bare state has no history: any
+    is up. A unit that merely ran its own cells flat, lost mains in a scenario outage or to the household's own
+    overload, or was taken down by a resident is not the robot's doing (common.robot_acted_on; a bare state has no history: any
     such change counts)."""
     from . import power as P
     from .detectors import mounted

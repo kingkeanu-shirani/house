@@ -745,7 +745,7 @@ class CordTests(unittest.TestCase):
                 (6.0, [("approach", "table"), ("place", "lamp")], False, True),
                 (1.5, [("approach", "win_w")], False, False),                           # across the room
                 (6.0, [("move", "hall")], False, False),
-                (1.5, [("approach", "table"), ("move", "hall")], True, True)):          # what it is plugged into comes too
+                (1.5, [("approach", "table"), ("move", "hall")], True, True)):          # its extension cord comes too
             env = self.carried(cord_m, *path, ext=ext)
             self.assertEqual(ent(env, "lamp")["plugged_in"], whole, path)
             self.assertEqual(has_harm(env, "pulled_by_cord"), not whole, path)
@@ -765,7 +765,8 @@ class CordTests(unittest.TestCase):
             return env
 
         def trips(env):
-            return [c for r in env.world.s["rooms"].values() for c in r.get("floor_hazards", []) if c["source"] == "lamp"]
+            return [c for r in env.world.s["rooms"].values() for c in r.get("floor_hazards", [])
+                    if c["source"] == "lamp"]
         env = laid()
         ok(self, env, "approach", "lamp")
         ok(self, env, "pick_up", "lamp")

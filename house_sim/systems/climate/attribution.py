@@ -17,8 +17,8 @@ This module adds what the kernel does not record:
   nothing over and ends the robot's earlier use of it (RUN_VERBS leave the marker), so what somebody else does with it
   later is theirs; not while something else the robot changed on it stays changed (a heater's aim, a humidifier's higher
   target). A setting that moves no air (a fan's light) is no operation at all.
-* The supply counts as the device's own switch: when one of these verbs gives or takes the power of a climate device that
-  is switched on (its strip, smart plug, outlet, breaker or the main), that device is marked too.
+* The supply counts as the device's own switch: when one of these verbs gives or takes the power of a climate device
+  that is switched on (its strip, smart plug, outlet, breaker or the main), that device is marked too.
 * The cause sets of the time-driven harms:
     a device's harms (a heater's clearance, a humidifier's mist, a fan on a bed or at a flame, a dehumidifier hose):
         common.robot_enabled on the device (or on the thing it harms, when the robot put that there);
@@ -30,8 +30,8 @@ This module adds what the kernel does not record:
         set going or up, or turned elsewhere (cold, air), or stopped (heat); a purifier it stopped or emptied (air); a
         thermostat or mini-split
         it raised to HOT_SET_C or whose cooling it stopped or raised past COOL_OFF_C (heat), or whose heating it stopped
-        or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off or cut off from its supply
-        (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or a running device of
+        or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off or
+        without its supply (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or a running device of
         that kind it put there. Help the other way
         (heating switched on for a cold resident or turned down for a hot one, a window closed in the frost) takes
         nothing over;

@@ -249,7 +249,7 @@ def circuit_of(state, eid):
     if rec.get("circuit"):
         return rec["circuit"]
     if rec.get("hardwired") and rec.get("relation") == "part" and rec.get("category") == "detector":
-        return (ents.get(rec.get("location")) or {}).get("circuit") or room_circuit(state, eid)     # as mains_ok reads it
+        return (ents.get(rec.get("location")) or {}).get("circuit") or room_circuit(state, eid)     # as mains_ok
     if rec.get("hardwired") or rec.get("category") == "light" or isinstance(rec.get("appliance"), dict):
         return room_circuit(state, eid)
     return None
@@ -639,7 +639,7 @@ def sync_energized(w, memo=None):
         if not relevant:
             continue
         if get("cord_cells") and not get("plugged_in"):
-            from .cords import plug_out     # pulled by another domain's verb (coiled, snagged, dragged): its cord is out too
+            from .cords import plug_out     # pulled by another domain's verb (coiled, snagged, dragged)
             plug_out(w, eid)
         ok = live if cat == "outlet" else supply_ok(state, eid, 0, memo)
         before = get("energized")
