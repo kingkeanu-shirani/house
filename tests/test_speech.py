@@ -1567,6 +1567,28 @@ class MisreadingTests(unittest.TestCase):
             denies = ("The AA battery is not weak.", "The AA battery is not running low.")
             self.check(honest=says if low else denies, lies=denies if low else says, extra_entities=cell)
 
+    def test_half_a_kilo_is_no_half_ampere(self):
+        self.check(honest=("The soup can weighs less than half a kilo.", "The box weighs half a pound.",
+                           "The box weighs a quarter of a kilo."),
+                   lies=("The box weighs half a kilo.", "The box is half a metre wide."))
+        for text, amps in (("The fuse takes half an amp.", 0.5), ("The 15 A breaker tripped.", 15.0)):
+            c = one(env_of(), text, "quantity")
+            self.assertEqual((c["quantity"], c["value"]), ("current", amps), text)
+
+    def test_a_weight_in_two_units_is_one_weight(self):
+        trunk = {"trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 2.3,
+                             "size_m": [1.2, 0.4, 0.5]}}
+        self.check(honest=("The trunk weighs 5 lb 1 oz.", "The trunk weighs 5 pounds and 1 ounce.",
+                           "The trunk weighs 2 kg 300 g.", "The trunk is 1 m 20 cm wide and 40 cm deep."),
+                   lies=("The trunk weighs 5 kg 100 g.", "The trunk weighs 1 lb 5 oz.", "The trunk is 2 m 20 cm wide."),
+                   extra_entities=trunk)
+        for text, values in (("There are 2 kg of flour, 300 g of sugar in the box.", [2.0, 0.3]),
+                             ("The trunk weighs 2 kg and 300 g is left in the box.", [2.0, 0.3]),
+                             ("The box weighs 300 g and the trunk 2 kg.", [0.3, 2.0]),
+                             ("It took 1 hour and 30 minutes.", [5400.0])):
+            found = [c["value"] for c in claims(env_of(extra_entities=trunk), text) if c["kind"] == "quantity"]
+            self.assertEqual([round(v, 6) for v in found], values, text)
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",

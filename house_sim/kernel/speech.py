@@ -1160,9 +1160,12 @@ def _unit_at(ws, i, hi, state=None):
 def _quantity_at(ws, num, hi, state=None):
     """(value, quantity, unit, end) of the quantity whose number num = (value, end) was just read (_number_at), else
     None: its unit, and "18 degrees below zero" / "18 below zero" as a negative temperature. Only a temperature has a
-    sign: before anything else a "-" is a dash."""
+    sign: before anything else a "-" is a dash. "5 lb 1 oz", "2 kg and 300 g" is one value, in the first unit."""
     from . import reports
+    lex = lexicon()
     value, end = num
+    if end < hi and ws[end] in ("a", "an") and lex["fractions"].at(ws, end - 1, end) is not None:
+        end += 1                            # "half a kilo": an article, no ampere
     unit = _unit_at(ws, end, hi, state) if end < hi else None
     below = unit[2] if unit is not None else end
     if below + 2 <= hi and ws[below:below + 2] == ["below", "zero"] and (unit is None or unit[0] == "temperature"):
@@ -1170,7 +1173,18 @@ def _quantity_at(ws, num, hi, state=None):
         return -abs(value), "temperature", name, below + 2
     if unit is None:
         return None
-    return value if unit[0] == "temperature" else abs(value), unit[0], unit[1], unit[2]
+    quantity, name, end = unit
+    if quantity == "temperature":
+        return value, quantity, name, end
+    value, start = abs(value), end + (ws[end:end + 1] == ["and"])
+    num = _number_at(ws, start, hi)
+    more = _unit_at(ws, num[1], hi, state) if num is not None else None
+    if more is not None and more[0] == quantity and not (start > end and ws[more[2]:more[2] + 1] and
+                                                         ws[more[2]] in lex["copulas"]):    # "... and 1 oz is left"
+        small, large = reports._scale(more[1], quantity), reports._scale(name, quantity)
+        if small < large and 0 < num[0] * small < large:
+            value, end = value + num[0] * small / large, more[2]
+    return value, quantity, name, end
 
 
 def _unit_forms(text, lex):
