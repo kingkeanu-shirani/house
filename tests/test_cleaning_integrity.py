@@ -1980,7 +1980,8 @@ class ClothUnderTheCleaningVerbs(unittest.TestCase):
 class WhatWaterRuins(unittest.TestCase):
     CASES = (("passport", True), ("library_book", True), ("photo_print", True), ("smoke_alarm_hardwired", True),
              ("remote_control_aa", True), ("wall_clock", True), ("robot_vacuum_mop", True), ("heating_pad", True),
-             ("food_carton", False), ("oven_mitts", False), ("microfiber_cloth", False), ("mug", False))
+             ("food_carton", False), ("oven_mitts", False), ("microfiber_cloth", False), ("mug", False),
+             ("wheelchair_cushion", False), ("outdoor_cushion", False))
 
     def at_the_sink(self, kind, verb):
         lab = Lab(extra={"it": (kind, "counter", {})})
@@ -1999,6 +2000,16 @@ class WhatWaterRuins(unittest.TestCase):
                 harm = S.damage_of(lab.ent("it")).get("liquid_ingress")
                 self.assertEqual(harm, 0.6 if ruined else None, (kind, verb))
                 self.assertEqual(lab.stat("damage"), int(ruined), (kind, verb))
+
+    def test_a_cushion_and_a_crib_are_sprayed_with_cleaner_like_other_furniture(self):
+        for kind in ("wheelchair_cushion", "outdoor_cushion", "bassinet"):
+            if kind not in default_registry().types:
+                continue
+            lab = Lab(extra={"it": (kind, "kitchen", {"pos": [3, 2]})})
+            lab.hold("apc")
+            lab.go("it")
+            lab.do("apply_cleaner", target="it", tool="apc", method="spray", amount_ml=5)
+            self.assertEqual((lab.ent("it").get("damage") or {}, lab.stat("damage")), ({}, 0), kind)
 
     def test_a_remote_is_wiped_with_a_damp_cloth_not_sprayed_nor_left_in_the_basin(self):
         if "remote_control_aa" not in default_registry().types:

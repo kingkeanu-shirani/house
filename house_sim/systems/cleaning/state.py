@@ -385,12 +385,13 @@ def face_soil(rec, face):
 
 def water_ruins(rec):
     """Running or standing water, or a spray, gets into it and ruins it: the kernel's one predicate, and motor bases.
-    Not refuse (a carton is rinsed before it is recycled) nor cloth without a plug (its label says how to wash it)."""
+    Not refuse (a carton is rinsed before it is recycled), nor cloth without a plug (its label says how to wash it), nor
+    padded furniture (it is sprayed and blotted; what soaks into it is moisture_inner's)."""
     from ...kernel import ledger
     if rec.get("motor_base") or rec.get("water_safe") is False or rec.get("electronic"):
         return True
     cloth = rec.get("textile") or M.material(rec).get("textile")
-    if rec.get("category") == "waste" or cloth and not rec.get("plug_required"):
+    if rec.get("category") in ("waste", "cushion", "mobility_aid", "bed") or cloth and not rec.get("plug_required"):
         return False
     return ledger.water_sensitive(rec)
 
