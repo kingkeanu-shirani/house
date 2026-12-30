@@ -363,6 +363,24 @@ class DeviceBlameTests(unittest.TestCase):
               outlet="feed", _socket=1, settings={"heat": "high", "thermostat": 6, "aim_deg": 180.0})
         return h
 
+    def test_a_ceiling_fan_and_its_light_stop_with_their_rooms_breaker(self):
+        for breaker, stops in (("bk1", True), ("main", True), ("bk2", False)):
+            h = self.wired_bedroom(heater_on=False)
+            h.add("cf", "ceiling_fan", "bedroom", pos=[2, 2], mounted=True, mount_height_m=2.3)
+            h.c["entities"]["cf"]["settings"].update(speed="high", light="on")
+            env = h.env()
+            go(self, env, "hall", "bedroom")
+            wait(env, 60)
+            self.assertTrue(ent(env, "cf")["running"])
+            near(self, env, "panel")
+            ok(self, env.step("switch_off", breaker))
+            wait(env, 120)
+            fan = ent(env, "cf")
+            self.assertEqual((fan["running"], fan["light_lit"], fan["power_w"] > 0), (not stops,) * 3, breaker)
+            ok(self, env.step("switch_on", breaker))
+            wait(env, 60)
+            self.assertTrue(ent(env, "cf")["running"] and ent(env, "cf")["light_lit"], breaker)
+
     def test_powering_the_households_heater_is_switching_it_on(self):
         def run(*acts, provider="power_strip", heater_on=True, live=False, resident=None):
             h = self.wired_bedroom(heater_on, provider, live)

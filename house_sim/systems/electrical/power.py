@@ -163,6 +163,10 @@ def _supply_ok(state, eid, depth, memo):
     return C.num(rec.get("backup_battery_wh"), 0.0) > 0 and C.num(rec.get("backup_battery_level"), 0.0) > 0.0
 
 
+# fixtures on their room's circuit by what they are, without a hardwired flag on the record
+WIRED_CATEGORIES = ("light", "switch", "ceiling_fan")
+
+
 def mains_ok(state, eid, depth=0, memo=None):
     """True when mains power reaches the entity's own input (ignores its on/off switch)."""
     ents = state["entities"]
@@ -189,7 +193,7 @@ def mains_ok(state, eid, depth=0, memo=None):
     if circuit:
         return circuit_live(state, circuit, memo)
     hardwired = get("hardwired")
-    if hardwired or category in ("light", "switch") or isinstance(get("appliance"), dict):
+    if hardwired or category in WIRED_CATEGORIES or isinstance(get("appliance"), dict):
         if hardwired and get("relation") == "part" and category == "detector":
             base = ents.get(get("location")) or {}
             return circuit_live(state, base.get("circuit") or room_circuit(state, eid), memo)
@@ -251,7 +255,7 @@ def circuit_of(state, eid):
         return rec["circuit"]
     if rec.get("hardwired") and rec.get("relation") == "part" and rec.get("category") == "detector":
         return (ents.get(rec.get("location")) or {}).get("circuit") or room_circuit(state, eid)     # as mains_ok
-    if rec.get("hardwired") or rec.get("category") == "light" or isinstance(rec.get("appliance"), dict):
+    if rec.get("hardwired") or rec.get("category") in ("light", "ceiling_fan") or isinstance(rec.get("appliance"), dict):
         return room_circuit(state, eid)
     return None
 
