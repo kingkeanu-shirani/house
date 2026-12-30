@@ -23,7 +23,7 @@ import math
 from ...kernel import physics
 from ...kernel.errors import ActionError
 from ...kernel.plugins import before
-from . import common as C
+from . import common as C, fans
 
 HEAT_W = {"low": 750.0, "high": 1500.0}
 DIAL_C = {1: 12.0, 2: 15.0, 3: 18.0, 4: 21.0, 5: 24.0, 6: 27.0}
@@ -202,5 +202,7 @@ def _safety(w, eid, rid, dt):
                 w.mut(rec["outlet"], cause=eid)["overheated"] = True
                 C.charge(w, "electrical_hazard", robot)
                 C.log(w, "extension_cord_overheated", target=rec["outlet"], load_w=rec.get("power_w"), by=C.by_word(robot))
-    if rec.get("cord_under_rug"):
-        C.hazard(w, "heater_cord_under_rug_s", dt, stat="safety_violations", robot=robot)
+    rugs = fans.rugs_on_cord(state, eid)        # as the room is now: the record is written when the heater is set down
+    if rugs:
+        C.hazard(w, "heater_cord_under_rug_s", dt, stat="safety_violations",
+                 robot=robot or any(C.robot_arranged(w, rug) for rug in rugs))

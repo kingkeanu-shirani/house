@@ -587,6 +587,23 @@ def _route_flags(state, eid, rid, cells):
     return sorted(c for c in route if c in walk), sorted(c for c in route if c in rugs)
 
 
+def rugs_on_cord(state, eid):
+    """Sorted ids of the rugs lying on a plugged device's cord as the room is now (live_cord_flags' rule: the device's
+    own footprint is no part of its cord)."""
+    rec = state["entities"].get(eid) or {}
+    if not rec.get("plug_required") or not rec.get("plugged_in") or rec.get("location") == "robot":
+        return []
+    if _electrical_cords() is not None and "cord_cells" in rec:
+        cells = {(r, (int(c[0]), int(c[1]))) for r, c in rec.get("cord_cells") or ()}
+    else:
+        rid, run, _ = cord_route(state, eid)
+        cells = {(rid, tuple(c)) for c in run}
+    cells -= {(rec.get("location"), tuple(c)) for c in geometry.footprint(rec)}
+    return sorted(oid for rid in {r for r, _ in cells} if rid is not None for oid in geometry.room_entities(state, rid)
+                  if state["entities"][oid].get("category") == "rug"
+                  and any((rid, tuple(c)) in cells for c in geometry.footprint(state["entities"][oid])))
+
+
 def live_cord_flags(state, eid):
     """(crosses the walkway, runs under a rug) of a plugged device's cord as the room is now (VERIFY_HARDENING 8.2: the
     fields refresh_cord keeps are written when the device is placed or switched): electrical's hazard kinds when that
