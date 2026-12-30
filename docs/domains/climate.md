@@ -454,7 +454,8 @@ filter (`fits_inside`: a bathroom wastebasket does not take a 16x25 in filter) a
 Furnishers: `climate.orientation` (21; window facing from the wall, house-wall shade on outdoor rooms), `climate.hvac` (32;
 US/CA furnace+AC 60-70 % or heat pump, UK/EU boiler + radiators (85 %), JP mini-splits; thermostat in the ground-floor
 hallway or living room; registers per conditioned room, some hidden under non-opening furniture; returns; loaded filter
-+ wrapped spare; condenser; equilibrium start temperatures; generation 2: the thermostat mode of the season, section 17),
++ wrapped spare; condenser; equilibrium start temperatures; generation 2: the thermostat mode of the season, section 17,
+and gas service for a drawn furnace or boiler, as `climate.hvac` gives it too),
 `climate.fans` (46; ceiling fans in some living rooms and bedrooms with chains or an RF remote, occasional portable fan
 through `Placer.floor_item` - its cord is electrical's routing; generation 2: by a wall outlet of its room), `climate.air` (56; basement dehumidifier, bedroom purifier, humidifier, hygrometer, rare space heater - all
 off, floor units through `Placer.floor_item`), `climate.access` (99; after every other furnisher: wide wall devices run

@@ -462,6 +462,12 @@ def system_choice(region, dwelling, rng):
     return "furnace_ac" if rng.random() < (0.6 if region == "us" else 0.7) else "heat_pump"
 
 
+def lay_on_gas(config, kind):
+    """A gas furnace or boiler implies a gas service to the house."""
+    if kind in ("furnace_ac", "boiler"):
+        config.setdefault("utilities", {})["gas"] = True
+
+
 def initial_mode(t_out, cooling):
     if not cooling or t_out < 16.0:
         return "heat"
@@ -513,6 +519,7 @@ def furnish_hvac(config, rng, opts, registry):
     if int(opts.get("gen") or 1) >= 2:
         mean_c = month_mean_c(config, region)
         mode_rule = lambda cooling: season_mode(opts.get("season"), mean_c, cooling)      # noqa: E731
+        lay_on_gas(config, kind)                # generation 1 is pinned: its flats without gas stay cold (KNOWN_LIMITS)
     build_hvac(config, p, rng, kind, units, None, tstat_type="smart_thermostat" if rng.random() < 0.35 else "thermostat",
                condenser=dwelling != "apartment", merv=rng.choice([8, 8, 11]), filter_dirt=round(rng.uniform(0.15, 0.85), 2),
                spare=rng.random() < 0.7, mode_rule=mode_rule)

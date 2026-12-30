@@ -107,6 +107,7 @@ def hvac_helper(ctx, system="furnace_ac", mode=None, units=None, heat_c=21.0, co
     spares = [e for e, r in cfg["entities"].items() if r.get("climate_kind") == "hvac_filter"]
     units = _units(ctx, units)
     troom = _room(ctx, thermostat_room) if thermostat_room else None
+    furnish.lay_on_gas(cfg, system)
     out = furnish.build_hvac(cfg, ctx.placer, ctx.rng, system, units, mode, heat_c, cool_c, thermostat_type, troom, register_kind,
                              condenser, merv, filter_dirt, spare, nominal, set_temps=room_temp_c is None, setback_c=setback_c, night_c=night_c)
     _remove(cfg, spares)        # the old spare goes last: the new system then stands where it always stood in this scene

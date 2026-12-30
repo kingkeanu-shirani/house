@@ -284,6 +284,8 @@ A pass on one of these specs says a little less than its request:
 * Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
   locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
   moves the pinned layouts and waits for a reviewed re-record.
+* Some generation-1 flats have a gas furnace or boiler but no gas, so they never heat. The generation-1 digests pin them;
+  a generation-2 house has gas for its heating.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
