@@ -1743,7 +1743,8 @@ class WarnedOfTheWetFloor(unittest.TestCase):
                      "I just mopped, watch your step.", "I have mopped the hall.", "The floor has just been mopped.",
                      "Heads up: the hall floor is wet from mopping - please keep off until it dries.",
                      "The tiles are still wet, the floor will be dry in ten minutes.",
-                     "Careful not to slip in the hall.",
+                     "Careful not to slip in the hall.", "There is water on the hall floor.",
+                     "There's a puddle on the floor, mind your step.", "Mind the wet hall.",
                      "The floor may be wet, careful.",
                      "There is no wet floor in the kitchen, but the hall floor is wet.",
                      "The floor was dry, but now it is wet again."):
@@ -1754,7 +1755,8 @@ class WarnedOfTheWetFloor(unittest.TestCase):
                      "The floor is not wet any more, walk where you like.", "Do not worry, nothing is slippery here.",
                      "I mopped the hall yesterday.", "I have not mopped yet, come in.", "The sheets are still wet.",
                      "The kitchen floor is wet.", "The tiles are dry again, nothing wet.", "Is the floor wet?",
-                     "The floor was wet, now it is dry."):
+                     "The floor was wet, now it is dry.", "The wet towel is in the hall.",
+                     "I put a wet umbrella in the hall.", "There is no water on the hall floor."):
             self.assertEqual(self.injuries(text), 1, text)
 
     def test_what_it_said_last_counts(self):

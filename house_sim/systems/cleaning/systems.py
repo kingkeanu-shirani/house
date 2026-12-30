@@ -812,7 +812,10 @@ _WET_WORDS = [(re.compile(pattern), plain) for pattern, plain in (
     (r"\u2019", "'"), (r"\b(?:slippery|slick)\b", "wet"), (r"\btiles?\b", "floor"),
     (r"\b(?:is|was|been|got) (?:just |freshly )?mopped\b", "is wet"),
     (r"\b(?:freshly |just )?mopped floor\b|\bwet (?:floor|patch|spot|area|surface)(?:e?s)?\b", "floor is wet"),
-    (r"\b(?:don't|do not|not to|might|may|could|can|will|you'll|so nobody|so no one) slips?\b", "it is wet"))]
+    (r"\b(?:don't|do not|not to|might|may|could|can|will|you'll|so nobody|so no one) slips?\b", "it is wet"),
+    (r"\bthere(?:'s| is) (?:some |still )?(?:water|a puddle) on the ((?:\w+ ){0,2})floor\b", r"the \1floor is wet"),
+    # "the wet towel is in the hall" is no word about the hall
+    (r"\b(the|an?|my|your|some|these|those) wet (?!(?:\w+ )?\w*(?:room|hall|hallway|kitchen|stairs)\b)", r"\1 "))]
 
 
 def _floor_said(w, rid, text):
