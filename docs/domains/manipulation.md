@@ -268,8 +268,9 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
   fast 1.7, stairs x1.8, door thresholds x1.15, approach x0.8: liquid slosh vs headroom
   (spill = f(motion, diameter)), tray items topple (threshold 2.8 w/h) or slide off, carried stacks
   shed plates above 2.2 - 0.12 n, heaped open containers lose the last item, leaks leave drip trails
-  unless double-bagged (a plugged-in cord pulled taut is electrical's), a load that hides the treads on stairs (the camera's carried-load
-  occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops down the stairs
+  unless double-bagged (a plugged-in cord pulled taut is electrical's), a load that hides the treads on stairs (the
+  camera's carried-load occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops
+  down the stairs
   (`body_faults.drop_held`: `robot_drops`, the kernel's fall; no `falls`, which counts the robot's own falls), clink level of carried hard stacks (dB = 30 + 16 motion + 0.5 n, -10 with
   interleaved napkins), sharp items not `point_down` near people (`manip_sharp_exposed`), a bare blade carried at speed
   fast (`safety_violations`, whichever way it points).
@@ -761,8 +762,9 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
   shows it as the `mass_kg` bucket, even for an unresolved look-alike. Lifting (`pick_up`, kernel) and taking into
   a hand (`unstack`, `unpack`, `extract`, `untwist`, `unscrew_apart`, `detach`, `unclip`, `unsnap`, `uncover`,
   `remove_label`, `catch`) grant the same touch. Taking into a hand needs the owner's offer when a person holds,
-  wears or carries the thing (core `require_offered`), and refuses what `pick_up` calls fixed in place and a chair
-  somebody sits on.
+  wears or carries the thing (core `require_offered`), and refuses what `pick_up` calls fixed in place, a chair
+  somebody sits on and what is too hot or too sharp for the bare hand (`common.safe_handling`). The lift does what it
+  does in `pick_up` (`handling.lifted`): it may slip, be crushed, or a bottom, handle or knot may give way.
 * `shake` (held): a closed container (lid, cap, seal, or a trigger/pump head, which is shut unless it is worked)
   reports by feel "liquid sloshes inside" / "broken pieces clink inside" / "something shifts inside" / "it feels
   empty"; shaking anything held grants touch on its mass (realistic only). "fizz builds up" (pressure in a closed

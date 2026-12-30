@@ -657,7 +657,7 @@ def _tied_to(ctx):
 
 @after("detach")
 def _untied(ctx, result):
-    """A cable tie taken off its cord leaves the cord loose again; what is plugged into the wall by itself is unplugged."""
+    """A cable tie taken off its cord leaves the cord loose again; what plugs into the wall by itself is unplugged."""
     if ctx.data.get("off_the_wall"):
         _unplug_effects(ctx, ctx.args["target"], "plug_head")
     rec = ctx.w.s["entities"].get(ctx.data.get("tied_to")) or {}

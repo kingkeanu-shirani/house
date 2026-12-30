@@ -1467,7 +1467,8 @@ def turn_where_it_stands(w, eid, yaw):
     spot = [round(C.num(rec["spos"][k]) + (before[k] - size[k]) / 2.0, 3) for k in (0, 1)]
     if not rec.get("stack_member"):
         spot = geometry.surface_spot(w.s, rec["location"], eid, want=spot)
-        require(spot is not None, "No room to turn it here: it would hit something or stick out over the edge", "precondition")
+        require(spot is not None, "No room to turn it here: it would hit something or stick out over the edge",
+                "precondition")
     m = w.mut(eid)
     m["spos"] = spot
     m["edge_margin_m"] = edge_margin(w, eid)

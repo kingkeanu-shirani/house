@@ -282,7 +282,7 @@ STRAP_KINDS = ("strap", "tag", "tie_down", "cable_tie", "leash", "lanyard", "col
 
 
 def _is_strap(rec):
-    """Something that is strapped or tied on by itself: a tag, a leash, a tie, or what has a strap or buckle of its own."""
+    """Something to strap on by itself: a tag, a leash, a tie, or what has a strap or buckle of its own."""
     return C.is_kind(rec, *STRAP_KINDS) or is_label(rec) or bool(rec.get("tie_kind")) or \
         any("strap" in name or "buckle" in name for name in rec.get("fasteners") or ())
 
@@ -290,8 +290,8 @@ def _is_strap(rec):
 def _takes_a_strap(rec, where):
     """Whether rec has the part named to strap something to: one it is known by (motion.offers_handle), or the grip,
     zip or ring that records do not mention on what opens, luggage, a container one carries, a key or a strap."""
-    return offers_handle(rec, where) or bool(rec.get("openable") or C.is_kind(rec, "luggage", "key") or _is_strap(rec) or
-                                             rec.get("portable") and rec.get("container"))
+    return offers_handle(rec, where) or _is_strap(rec) or C.is_kind(rec, "luggage", "key") or \
+        bool(rec.get("openable") or rec.get("portable") and rec.get("container"))
 
 
 @action("fasten", params={"target": "entity", "which": "?str", "start": {"type": "int", "default": 0, "min": 0, "max": 20},
