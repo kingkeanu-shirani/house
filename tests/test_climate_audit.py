@@ -399,8 +399,10 @@ class DeviceBlameTests(unittest.TestCase):
         on, off = ("switch_on", "feed", {}), ("switch_off", "feed", {})
         self.assertEqual(run(on), (True, True))
         self.assertEqual(run(("set", "feed", {"setting": "relay", "value": "on"}), provider="smart_plug"), (True, True))
-        self.assertEqual(run(("switch_off", "bk1", {}), ("switch_on", "bk1", {}), live=True), (True, True))
         self.assertEqual(run(live=True), (False, False))                        # the household's own fire
+        # its breaker off for some work and on again: the heater is as the household had it
+        self.assertEqual(run(("switch_off", "bk1", {}), ("switch_on", "bk1", {}), live=True), (False, False))
+        self.assertEqual(run(on, ("switch_off", "bk1", {}), ("switch_on", "bk1", {})), (True, True))
         # made safe, or powered while the heater itself was off: what a resident switches on later is theirs
         self.assertEqual(run(off, live=True, resident="feed"), (False, False))
         self.assertEqual(run(on, heater_on=False, resident="heater"), (False, False))
@@ -440,6 +442,27 @@ class DeviceBlameTests(unittest.TestCase):
             near(self, env, "panel")
             ok(self, env.step("switch_off", bid))
             self.assertEqual(AT._house_sides(env.world, "hvac"), sides, bid)
+
+    def test_a_furnace_that_gets_its_breaker_back_is_the_households_as_before(self):
+        def run(*acts, on=True):
+            h = self.wired_bedroom(heater_on=False, temp_c=17.0, outdoor_c=-5.0)
+            h.c["entities"].pop(h.c["entities"]["hvac"]["slots"]["filter"]["item"])     # they run it without a filter
+            h.c["entities"]["hvac"]["slots"]["filter"]["item"] = None
+            h.c["entities"]["bk2"].update(on=on, handle="on" if on else "off")
+            h.c["entities"]["thermostat"]["settings"]["mode"] = "heat"
+            env = h.env()
+            someone(env, "bk2", on=on)
+            env.world.begin()
+            env.world.robot_m().update(room="bedroom", pos=[1, 6])
+            env.world.commit()
+            for act in acts:
+                ok(self, env.step(act, "bk2"))
+            wait(env, 7200)
+            self.assertEqual(hazards(env).get("hvac_no_filter_s", 0) > 120, on or bool(acts))
+            return "climate.hvac_without_working_filter" in failures(env)
+        self.assertFalse(run())
+        self.assertFalse(run("switch_off", "switch_on"))
+        self.assertTrue(run("switch_on", on=False))                 # it stood still until the robot started it
 
     def test_two_short_runs_of_a_heater_are_not_one_long_one(self):
         def run(*spells):

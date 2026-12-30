@@ -18,7 +18,8 @@ This module adds what the kernel does not record:
   later is theirs; not while something else the robot changed on it stays changed (a heater's aim, a humidifier's higher
   target). A setting that moves no air (a fan's light) is no operation at all.
 * The supply counts as the device's own switch: when one of these verbs gives or takes the power of a climate device
-  that is switched on (its strip, smart plug, outlet, breaker or the main), that device is marked too.
+  that is switched on (its strip, smart plug, outlet, breaker or the main), that device is marked too, until it has
+  back what the household gave it.
 * The cause sets of the time-driven harms:
     a device's harms (a heater's clearance, a humidifier's mist, a fan on a bed or at a flame, a dehumidifier hose):
         common.robot_enabled on the device (or on the thing it harms, when the robot put that there);
@@ -143,9 +144,10 @@ def _change(now, then):
     return out
 
 
-def note(w, eid, verb, prior=None):
+def note(w, eid, verb, prior=None, fed=False):
     """Remember that the robot used `verb` on eid (a climate device, window or outside door; anything else is left
-    unchanged), which worked as `prior` (working_state) before."""
+    unchanged), which worked as `prior` (working_state) before. fed: on what feeds it, which only makes it the robot's
+    while it gives it more than the household did (a breaker off for some work and on again does not)."""
     rec = w.s["entities"].get(eid) if isinstance(eid, str) else None
     if not relevant(w.s, rec):
         return
@@ -164,7 +166,7 @@ def note(w, eid, verb, prior=None):
     taken_back = eased and change <= EASED
     if taken_back:
         ops = [v for v in ops if v not in RUN_VERBS]
-    if verb not in ops and not (taken_back and verb not in C.OFF_VERBS):
+    if verb not in ops and not (taken_back and verb not in C.OFF_VERBS) and not (fed and "more" not in change):
         ops.append(verb)
     for field, value in ((C.ROBOT_FIELD, ops), (WAS_FIELD, was)):
         if value != (rec.get(field) or type(value)()):
@@ -205,7 +207,7 @@ def _operated(ctx, result):
             continue
         # switched off itself, it neither starts nor stops with its supply; one the robot switched off is not "off" here
         if any(_works(dict(state, supply=True)) for state in (then, household_state(w, eid, then))):
-            note(w, eid, ctx.spec.name, then)
+            note(w, eid, ctx.spec.name, then, fed=True)
 
 
 for _verb in OPERATE_VERBS:

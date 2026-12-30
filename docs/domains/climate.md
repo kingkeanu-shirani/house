@@ -341,7 +341,8 @@ device, a window or an outside door (one whose connection leads outdoors), appen
 set, set_mode, open / close, lock / unlock, install / uninstall, the mechanisms controls, plug_in / unplug, cover,
 refill_reservoir, reverse_fan, ...; a wall switch, pull chain or remote also marks the device it controls). The supply counts as the
 device's own switch: when one of these verbs gives or takes the power of a climate device that is switched on (its strip,
-smart plug, outlet, breaker or the main), that device is marked too. A refused
+smart plug, outlet, breaker or the main), that device is marked too, until it has back what the household gave it (a
+breaker switched off for some work and on again leaves a heater the household's). A refused
 action is rolled back with its marker; nothing but climate devices, windows and outside doors is ever marked. An act
 counts by its direction: next to the verbs, `_cl_was` keeps how the household had each switch, plug, setting, opening or
 screen the robot changed and how the robot left it, until it is back or somebody else has written it since. An act that eases a thing to what the household had or less (switched off,
