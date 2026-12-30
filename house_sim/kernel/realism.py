@@ -1803,9 +1803,12 @@ class Realism:
         if unresolved:
             novel = group is None and _novel_identity(ident)
             shown = NOVEL_FIELDS if novel else LOOKALIKE_FIELDS
-            keep &= shown | {k for k in full if self.knowledge.learned(eid, k) >= TOUCH}
+            felt = {k for k in full if self.knowledge.learned(eid, k) >= TOUCH and self.tier(record, k) == "measure"}
+            keep &= shown | felt                                # perceive_record's rule, for what was recalled as well
             if novel:
                 keep = {k for k in keep if not _blank_print(k, full.get(k))}
+            elif group is not None and not portion:
+                self._group_values(eid, record, full, gname, group, ctx, felt)
         for key in sorted(keep):
             if key in full and key not in out:
                 out[key] = full[key]

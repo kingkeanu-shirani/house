@@ -480,6 +480,25 @@ class AcuityAndFaceTests(unittest.TestCase):
                     env.step(action, handle(env, "book"))
                 self.assertEqual(shown(env, "book")[field], value, (camera_mode, level, field))
 
+    def test_a_look_alike_moved_unseen_shows_from_afar_what_its_group_shows(self):
+        """Inspected and read without learning what it is, put elsewhere by somebody, seen again from across the room:
+        nothing of the look before that a look-alike keeps to itself (a date, the colour of its own kind)."""
+        for kind, field, dim in (("expired_medication", "expiration", 1.0), ("glass_cleaner", "color", 0.15)):
+            env = env_of({"bottle": {"type": kind, "label_text": None, "location": "lab", "pos": [1, 1], "mounted": True,
+                                     "mount_height_m": 1.4, "size_m": [0.3, 0.05, 0.3]}}, pos=(2, 1), facing=180.0)
+            env.observe()
+            for action in ("inspect", "read"):
+                result = env.step(action, handle(env, "bottle"))
+                self.assertTrue(result["ok"], result["message"])
+            self.assertTrue(env.realism.unresolved("bottle"))
+            self.assertIsNone(shown(env, "bottle").get(field), kind)
+            for path, value in (("entities.bottle.pos", [1, 2]), ("entities.light_1.dim_level", dim)):
+                env.world.set_path(path, value)
+            move_robot(env, pos=(11, 2), facing=180.0)
+            seen = shown(env, "bottle")
+            self.assertIn(info(env, "bottle")["level"], ("detect", "recognize"), kind)
+            self.assertIsNone(seen.get(field), kind)
+
     def test_a_doors_lock_is_remembered_until_it_is_looked_at_again(self):
         for camera_mode in ("room", "geometric"):
             env = env_of({"door_1": {"type": "door", "location": "lab", "pos": [6, 0], "connects": ["lab", "hall"],
