@@ -178,8 +178,8 @@ python3 -m house_sim --viewer results/<random_run_id>/episodes.jsonl#0
 python3 -m house_sim --verify-submission results/<random_run_id>
 ```
 
-Each run prints its `run_id` (`oracle-dev-<UTC time>`) and writes `results/<run_id>/`; the default split, `dev`, runs
-each task on its five seeds. `--help` lists only simulator options: see [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
+Each run prints its `run_id` (`oracle-dev-<UTC time>-<random>`) and writes `results/<run_id>/`; a folder that already holds
+a run is refused. The default split, `dev`, runs each task on its five seeds. `--help` lists only simulator options: see [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
 
 | Agent | What it is |
 |---|---|

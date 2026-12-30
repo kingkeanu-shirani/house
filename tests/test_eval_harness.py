@@ -23,6 +23,7 @@ import unittest
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -1780,6 +1781,29 @@ class TestEndToEnd(Temp):
                 self.assertTrue(rec["privileged"])
                 checked += 1
         self.assertGreater(checked, 0, "expected at least one example spec to verify in realistic mode")
+
+    def test_no_run_writes_over_another(self):
+        """Two runs of one agent started in the same second shared a folder, and a reused one was written over."""
+        def run(cid=WET, out=None, **more):
+            return R.run("random", "dev", [record(cid)], out, verify="none", seeds=[0], emit=None, save_replays=False,
+                         caps={"max_steps": 2}, **more)
+        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"), \
+                mock.patch.object(R, "datetime", mock.Mock(now=lambda tz=None: datetime(2026, 12, 29, tzinfo=tz))):
+            both = [run(WET), run(GLASSES)]
+            named = run(run_id="mine")
+            for again in ({"run_id": "mine"}, {"out": self.tmp / "results" / "mine"}):
+                before = tree_text(self.tmp / "results" / "mine")
+                with self.assertRaisesRegex(ValueError, "refusing to overwrite the run in"):
+                    run(GLASSES, **again)
+                self.assertEqual(tree_text(self.tmp / "results" / "mine"), before)
+        self.assertEqual(len({summary["run_id"] for summary in both}), 2)
+        for summary, cid in zip(both + [named], (WET, GLASSES, WET)):
+            out = Path(summary["out_dir"])
+            records = [json.loads(line) for line in (out / "episodes.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([r["catalog_id"] for r in records], [cid])
+            self.assertEqual(len(list((out / "logs").iterdir())), 1)
+        (self.tmp / "made").mkdir()             # an empty folder made beforehand is no run
+        self.assertEqual(run(out=self.tmp / "made")["status"], "complete")
 
     def test_builtin_agents_end_to_end_with_results_layout(self):
         from house_sim.kernel.engine import HouseEnv

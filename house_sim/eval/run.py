@@ -30,6 +30,7 @@ import json
 import multiprocessing
 import os
 import re
+import secrets
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -1252,8 +1253,9 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
 
 # ----- a whole run ------------------------------------------------------------------------------------------------
 def _default_run_id(agent_spec, split):
+    """<agent>-<split>-<UTC second>-<random>: two runs started in the same second still get their own folders."""
     slug = re.sub(r"[^A-Za-z0-9]+", "-", canonical_name(agent_spec)).strip("-")[:48]
-    return "{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    return "{}-{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), secrets.token_hex(3))
 
 
 def _commitment_root(root=ROOT):
@@ -1570,7 +1572,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 # added episodes are detectable against episodes.jsonl and the logs
                 "planned_episodes": plan,
                 "planned_episodes_sha256": hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode("utf-8")).hexdigest()}
-    (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
+    try:
+        with (out_dir / "run.json").open("x", encoding="utf-8") as handle:      # "x": of two runs at once, one is refused
+            handle.write(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)))
+    except FileExistsError:
+        raise ValueError("refusing to overwrite the run in {}: give another --out or --run-id, or remove that folder".format(
+            scrub(out_dir))) from None
     from ..kernel.plugins import load_domains
     load_domains()                      # import every domain once before any episode starts
 

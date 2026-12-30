@@ -657,6 +657,12 @@ checks each on seed 41 (G1 and G2, above).
 
 ## Results (`results/<run_id>/`)
 
+The default `run_id` is `<agent>-<split>-<UTC time>-<random>`, so runs started in the same second do not share a folder.
+`run()` never writes over an earlier run: a folder (`--out`, or `results/<--run-id>`) that already holds a `run.json` is
+refused (exit code 2, no episode played). To go on after a run that was cut off, start a new one: the response cache
+answers what was already asked (for the test split pass the old private directory's `cache` as `--cache-dir`). An
+explicit `private_dir`, or one `--run-id` with two `--out` folders, is not checked: give each test run its own.
+
 * `run.json`: `format`, `harness_version` (`"5"`), `run_id`, `status` (running / complete / incomplete / aborted),
   `agent`, `agent_spec`, `privileged`, `split`, `filters`, `seeds` (never for test), `caps` (including
   `require_done` and `max_steps`: the done protocol and step cap every log must repeat), `workers`, `perception`,
