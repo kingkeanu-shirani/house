@@ -15,6 +15,7 @@ from house_sim.generator.place import Placer
 from house_sim.kernel import dialogue, geometry, goal_forms, perception, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.registry import TypeRegistry, default_registry
+from tests import test_finish as scene
 
 
 class NameTests(unittest.TestCase):
@@ -225,6 +226,43 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(registry.resolve("chair"), plain)
         self.assertEqual(given, {"soil": {"dust": 1.0}, "tags": ["mine"]})
         self.assertEqual(registry.make("chair", "den")["size_m"], plain["size_m"])
+
+
+class IdleHouseTests(unittest.TestCase):
+    """run.idle_harms: what the house does to itself while an idle robot waits, kept for the next episode in it."""
+
+    @staticmethod
+    def storm(w, dt, tick):
+        """A gust at half past the hour takes what the lit lamp stands beside."""
+        if w.s["time_s"] - dt < 1800 <= w.s["time_s"] and w.ent("lamp_1")["on"]:
+            w.stat("flood")
+
+    def test_only_the_very_same_house_task_and_time_share_an_answer(self):
+        runs = []
+
+        def harms(change=lambda config, task: None, seconds=2400, seed=0, kept=True, **modes):
+            config, task = scene.config(), scene.task(time_budget_s=7200)
+            change(config, task)
+            env = HouseEnv(config, task, seed=seed, **modes)
+            if kept:
+                run.episode_start(env, {}, config, task, seed, "oracle", "room")
+            env.step("wait", seconds=seconds)
+            return sorted(env._idle_harms())
+        broken = [{"path": "entities.cup_1.location", "op": "eq", "value": "counter_1"}]
+        cases = [({}, ["flood"]), (dict(seconds=1200), []), (dict(seed=1), ["flood"]),
+                 (dict(change=lambda c, t: c["entities"]["lamp_1"].update(on=False)), []),
+                 (dict(change=lambda c, t: t.update(failure=broken)), ["failure_predicate_0", "flood"]),
+                 (dict(change=lambda c, t: t.update(episode_nonce="other")), ["flood"]),
+                 (dict(perception="realistic"), ["flood"]), (dict(perception="realistic", camera="geometric"), ["flood"])]
+        frame = HouseEnv._idle_frame
+        with mock.patch.dict(run._IDLE_HARMS, clear=True), mock.patch.dict("os.environ", HOUSE_SIM_RUN_CACHE="0"), \
+                scene.system("tests.storm", self.storm), \
+                mock.patch.object(HouseEnv, "_idle_frame", lambda env, *a: runs.append(a) or frame(env, *a)):
+            for n, (case, expected) in enumerate(cases * 2):
+                self.assertEqual(harms(**case), expected, case)
+                self.assertEqual(len(runs), min(n + 1, len(cases)), "each is worked out once")
+            self.assertEqual([harms(kept=False, **case) for case, _ in cases], [expected for _, expected in cases])
+            self.assertEqual(len(runs), 2 * len(cases))
 
 
 if __name__ == "__main__":

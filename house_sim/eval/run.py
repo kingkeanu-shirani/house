@@ -467,10 +467,23 @@ def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=Fals
     return Projections.from_dict(data)
 
 
+_IDLE_HARMS = {}
+
+
+def idle_harms(house, work_out, private=False):
+    """HouseEnv._idle_harms, kept (_kept) under all that it is worked out from: the house, the task with the episode's
+    nonce, the seed, the modes and the time. So the next episode in that house that idles on to the same time, as one
+    that never reaches its goal does to the end of its budget, does not wait it out a second time."""
+    key = hashlib.sha256(json.dumps(house, default=str).encode("utf-8")).hexdigest()
+    return _kept(_IDLE_HARMS, "idle_harms", key, work_out, public=not private and not is_private_seed(house[2]))
+
+
 def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False):
     """An episode's start: the observations recorded (the agent rule's evidence, 15.3; nothing under oracle perception),
-    and for schema 4 the idle counterfactual set."""
+    what an idle robot's house does kept for the next episode in it (idle_harms), and for schema 4 the idle
+    counterfactual set."""
     from ..tasks import perceive
+    env.keep_idle_harms = functools.partial(idle_harms, private=private)
     if is_hardened(raw_spec):
         env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
     perceive.enable(env)

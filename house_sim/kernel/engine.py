@@ -529,6 +529,7 @@ class HouseEnv:
         # reset. A snapshot records its digest, not the projections (env.save; the idle property)
         self._idle_pending = None
         self.idle = None
+        self.keep_idle_harms = None     # set by the harness (eval/run.py episode_start): _idle_harms for the same house
         self.reset()
 
     # ------------------------------------------------------------------
@@ -1734,11 +1735,19 @@ class HouseEnv:
         return named & self._idle_harms() if named else named
 
     def _idle_harms(self):
-        """The failure labels of this house, at this time, with a robot that did nothing from the start."""
-        other = HouseEnv(self._initial, self._task, self.seed, self.sensors, trace=False, observe_on_step=False,
-                         perception=self.perception_mode, camera=self.camera_mode)
-        other._idle_frame(float(self.world.s["time_s"]) - float(other.world.s["time_s"]))
-        return set(other.evaluate().get("failures") or ())
+        """The failure labels of this house, at this time, with a robot that did nothing from the start. That robot waits
+        as long as this one played, up to days; keep_idle_harms(house, work_out) may answer what an earlier episode in
+        the very same house (all that work_out reads) worked out."""
+        house = [self._initial, self._task, self.seed, self.sensors, self.perception_mode, self.camera_mode,
+                 float(self.world.s["time_s"])]
+
+        def work_out():
+            initial, task, seed, sensors, perception, camera, until_s = house
+            other = HouseEnv(initial, task, seed, sensors, trace=False, observe_on_step=False, perception=perception,
+                             camera=camera)
+            other._idle_frame(until_s - float(other.world.s["time_s"]))
+            return sorted(other.evaluate().get("failures") or ())
+        return set(self.keep_idle_harms(house, work_out) if self.keep_idle_harms else work_out())
 
     def _view(self):
         """The evaluation view finish samples labels on: with the derived-field overlay of a hardened task (WP1:
