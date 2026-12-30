@@ -165,7 +165,7 @@ live, replayed or reloaded episode (`test_the_electrical_static_indexes_match_a_
 | `electrical.devices` (59) | boots, jobs/updates, recordings, drive transfers, router WAN logic, robot `network` follows the household router |
 | `electrical.charging` (62) | battery charge/drain, taper > 80 %, weak-charger hold, temperature holds, swollen runaway (15 min -> fire), soft/flammable surface heating, NiMH bays (alkaline leaks), EV sessions |
 | `electrical.detectors` (64) | power/condition sync, intermittent chirps, CO dose and smoke alarms, interconnect, hush expiry (sensing/sounds deferred to safety.detectors when that domain is loaded) |
-| `electrical.clocks` (66) | stopped clocks drift, volatile clocks blink after outages and lose alarms, auto-sync at 03:00, alarms ring when the displayed time crosses them |
+| `electrical.clocks` (66) | stopped clocks drift, volatile clocks blink after outages and lose alarms, auto-sync at 03:00, alarms ring once when the displayed time crosses them (`common.crossed`, which the hub's timed automations use too) |
 | `electrical.wet_gear` (77) | after the drying systems (cleaning 75, appliances_cooking 76): a device dry again (wetness at most 0.001) forgets the litres that gathered on it (section 11, Physics); idle while nothing gathers |
 
 ## 5. Perception (oracle mode; realistic mode in section 5a)

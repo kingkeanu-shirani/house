@@ -1012,6 +1012,28 @@ class EnergyTests(unittest.TestCase):
             self.assertEqual(has_harm(env, "update_corrupted"), charged, (how, power))
 
 
+class ClockTests(unittest.TestCase):
+    def test_what_is_due_at_a_minute_happens_once_however_the_time_is_cut(self):
+        """The steps end on the minute and a fraction of a second later, or run over it."""
+        for steps in ((600, 4.361, 5), (599.5, 1.2, 0.3, 30), (300, 300.25, 0.4, 30), (597.7, 2.3, 0.7, 1.3)):
+            h = House(system=None, start="2026-10-09T06:50:00")
+            h.add("out", "wall_outlet", "bedroom", pos=[6, 3], mounted=True)
+            for name, at, offset in (("ac", "07:00", 0.0), ("fast", "07:20", 1200.0), ("late", "07:01", 0.0)):
+                h.add(name, "alarm_clock", "bedroom", pos=[5, 3], plugged_in=True, plug_seated=1.0, outlet="out",
+                      alarms={"wake": {"time": at, "enabled": True, "days": "daily"}})
+                h.c["entities"][name].setdefault("clock", {})["offset_s"] = offset
+            h.c["smart_home"] = {"automations": [
+                {"id": "morning", "trigger": {"time": "07:00"}, "actions": []}]}
+            env = h.env()
+            for seconds in steps:
+                env.world.begin()
+                env._advance(seconds)           # as an action of that duration does
+                env.world.commit()
+            rang = [len(ent(env, name).get("rang") or ()) for name in ("ac", "fast", "late")]
+            ran = [e["automation"] for e in env.world.s["smart_home"].get("log") or ()]
+            self.assertEqual((rang, ran), ([1, 1, 0], ["morning"]), steps)
+
+
 class LeaveAndHarmTests(unittest.TestCase):
     """Red team, wave 2: whose word covers a power cut, and which harms no rule saw."""
 
