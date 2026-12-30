@@ -1094,6 +1094,10 @@ class CleanerLeftOnThings(unittest.TestCase):
         self.assertEqual(self._marks(then="rinse", things=self.THINGS[1:]), [])
         self.assertEqual(self._marks("cleaning_vinegar"), [])
 
+    def test_a_disinfectant_that_needs_no_rinse_dries_on_a_bowl_and_spoils_only_food(self):
+        for product in ("isopropyl_alcohol", "hydrogen_peroxide"):
+            self.assertEqual(self._marks(product, "disinfect"), ["apple"], product)
+
 
 class TimeAndWater(unittest.TestCase):
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):

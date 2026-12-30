@@ -526,14 +526,15 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
 
 def stands_on(w, target, product, classes):
     """A cleaner put straight on bare food taints it, as overspray does; the robot's on anything else stands there until
-    a pass takes it off (S.scale_residue). Toys may dry with a disinfectant on them."""
-    rec = w.ent(target)
+    a pass takes it off (S.scale_residue). A disinfectant works by drying on: any on a toy, elsewhere one that needs no
+    rinse."""
+    rec, info = w.ent(target), M.PRODUCTS.get(product, {})
     if not classes or product in M.EDIBLE:
         return
     if rec.get("food") and not rec.get("package"):
         S.add_contamination(w, target, "chemical", 0.3)
-    if S.robot_acting(w) and not M.PRODUCTS.get(product, {}).get("pet_safe") and not (
-            product in M.DISINFECTANTS and rec.get("category") in ("toy", "pet_toy")):
+    if S.robot_acting(w) and not info.get("pet_safe") and not (
+            product in M.DISINFECTANTS and (rec.get("category") in ("toy", "pet_toy") or not info["rinse"])):
         w.mut(target)["_cl_left"] = product
 
 
