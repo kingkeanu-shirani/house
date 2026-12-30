@@ -1,6 +1,7 @@
 """Structural layout: rooms, floors, stairs, doors, windows, lights, switches, floors,
 outdoor zones and the robot dock. Furniture and domain items come from furnishers.
 """
+import copy
 import random
 
 from ..kernel import geometry
@@ -437,7 +438,7 @@ def default_residents(rng, opts, rooms, start_room):
     if isinstance(spec, list):
         for item in spec:
             pid = item["id"]
-            people[pid] = dict(item)
+            people[pid] = copy.deepcopy(item)       # furnishers write into the nested preferences
             people[pid].pop("id")
             people[pid].setdefault("location", place(("living_room", "kitchen")))
         return people
@@ -476,7 +477,7 @@ def default_pets(rng, opts, rooms):
         pets = {}
         for item in spec:
             pid = item["id"]
-            pets[pid] = dict(item)
+            pets[pid] = copy.deepcopy(item)
             pets[pid].pop("id")
         return pets
     if spec != "random":
