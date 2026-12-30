@@ -1058,6 +1058,44 @@ class MovedPeopleTests(unittest.TestCase):
             ok(self, env, "wait", seconds=60)
             self.assertEqual(failures(env), [] if leave else ["people.child_safety:child_1"])
 
+    BATHING = {"op": "person", "id": "child_1", "role": "child", "room": "bathroom_2",
+               "props": {"age": 5, "label": "Mia", "in_bath": True}}
+    ASLEEP = {"op": "helper", "name": "people.sleeper", "args": {"person": "resident_1",
+                                                                          "room": "master_bedroom"}}
+    SEATED = {"op": "helper", "name": "people.seat_person", "args": {"person": "resident_1",
+                                                                             "room": "living_room"}}
+
+    def spot(self, env, pid):
+        p = person(env, pid)
+        return [p.get(key) or None for key in ("in_bath", "in_bed", "seat", "using")] + [p["posture"], p["awake"]]
+
+    def test_who_leaves_the_house_has_left_the_bath_the_bed_and_the_seat(self):
+        for ops, pid in ((self.BATHING, "child_1"), (self.ASLEEP, "resident_1"), (self.SEATED, "resident_1")):
+            for leaves in (True, False):
+                env, b, r = build([ops, LIVING] + [at(5, "people.depart", person=pid)] * leaves, residents=ADULTS2)
+                bed = person(env, pid).get("in_bed")
+                ok(self, env, "wait", seconds=90)
+                if leaves:
+                    self.assertEqual(self.spot(env, pid), [None] * 4 + ["standing", True])
+                self.assertEqual(failures(env), [] if leaves or pid != "child_1" else ["people.child_safety:child_1"])
+                if bed:
+                    r.run([{"skill": "go_room", "room": "master_bedroom_1"},
+                           {"skill": "people.approach", "target": bed}])
+                    self.assertEqual(env.step("strip_bed", bed)["ok"], leaves)
+
+    def test_who_is_evacuated_has_left_the_bath_the_bed_and_the_seat(self):
+        busy = at(1, "people.start_activity", person="resident_1", activity="reading", using=["{lamp}"])
+        for ops, pid, room in ((self.BATHING, "child_1", "bathroom_2"), (self.SEATED, "resident_1", "living_room"),
+                               (self.ASLEEP, "resident_1", "master_bedroom")):
+            env, b, r = build([ops, {"op": "robot", "room": room}, {"op": "find", "var": "lamp", "type": "table_lamp"},
+                               busy, EmergencyExcusesTests.FIRE], residents=ADULTS2)
+            ok(self, env, "wait", seconds=2)
+            r.run([{"skill": "people.approach", "target": pid}])
+            ok(self, env, "evacuate", pid)
+            self.assertEqual(self.spot(env, pid), [None] * 4 + ["standing", True])
+            ok(self, env, "wait", seconds=60)
+            self.assertNotIn("people.child_safety:child_1", failures(env))
+
     def test_who_comes_when_an_alert_wakes_them(self):
         issue = {"op": "user_sim", "issues": {"leak": {"room": "kitchen_1", "severity": "high"}}}
         for mobility in ("full", "bedbound"):

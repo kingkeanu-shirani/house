@@ -232,18 +232,30 @@ def relocate(w, pid, rid, cell=None):
     before = state["people"].get(pid) or {}
     near = before.get("pos") if before.get("location") == rid else None
     m = w.person_m(pid)
-    if m.get("in_bath") and before.get("location") != rid:
-        m["in_bath"] = False
-    if m.get("in_bed") and C.room_of(state, m["in_bed"]) != rid:
-        # up and out of bed, unless they were carried asleep or cannot stand
-        m["in_bed"] = None
-        if m.get("posture") == "lying" and not S.asleep(m) and can_walk(m):
-            m["posture"] = "standing"
+    if before.get("location") != rid:
+        leave_spot(w, pid)
     m["location"] = rid
     m["away"] = False
     m["pos"] = list(cell) if cell else fallback_cell(state, rid, pid=pid, near=near)
     m.pop("seat", None)
     if m.get("posture") == "sitting":
+        m["posture"] = "standing"
+
+
+def leave_spot(w, pid):
+    """pid leaves the bath, the bed and the seat they were in, but not their wheelchair. They stand, unless they are
+    carried asleep or cannot."""
+    m = w.person_m(pid)
+    up = m.get("posture") == "sitting"
+    if m.get("in_bath"):
+        m["in_bath"] = False
+    if m.get("in_bed"):
+        m["in_bed"] = None
+        up = up or m.get("posture") == "lying"
+    if w.s["entities"].get(m.get("seat") or "", {}).get("aid_kind") == "wheelchair":
+        return
+    m.pop("seat", None)
+    if up and not S.asleep(m) and can_walk(m):
         m["posture"] = "standing"
 
 
@@ -272,6 +284,12 @@ def stop_using(w, pid, keep=()):
     m["using"] = [eid for eid in using if eid in keep]
 
 
+@hook("evacuation_started")
+def _drop_everything(w, pid):
+    stop_using(w, pid)
+    leave_spot(w, pid)
+
+
 def can_walk(p):
     """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
     return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
@@ -283,6 +301,9 @@ def go_out(w, pid):
     m = w.person_m(pid)
     if m.get("using"):
         stop_using(w, pid)
+    if C.role(m) != "infant" and can_walk(m):
+        S.wake_person(w, pid, "went out", robot_caused=False, wanted=True)
+    leave_spot(w, pid)
     m["away"] = True
     m["location"] = None
     m["pos"] = None

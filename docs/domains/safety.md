@@ -65,6 +65,8 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
   alarm, evacuation, dispatch or emergency call was warranted (unwarranted ones are false alarms). `medical` includes
   whom people's `medical_emergencies` hook names; the hook `emergency_hazards(state)` gives people's `call` the kinds
   an emergency service is sent for, and `shelter_warning(state)` tells it of a storm to shelter from.
+  Safety runs the hook `evacuation_started(w, pid)` for whoever starts to leave (or to take shelter): people's takes
+  them out of the bath, the bed and the seat, and frees what they were using.
 * **Other domains may import**: `from house_sim.systems.safety import ignite, shatter, active_hazards, record_call,
   record_sound` (start a fire on a fuel, break a glass item into a shard field, query hazards, record a call made by
   another verb, emit a sound event heard through the house).

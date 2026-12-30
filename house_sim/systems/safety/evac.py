@@ -22,7 +22,7 @@ from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.dialogue import is_resident
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, system
+from ...kernel.plugins import after, before, run_hooks, system
 from . import air as A
 from . import common as C
 from . import fire as F
@@ -140,6 +140,7 @@ def start_evacuation(w, pid, dest=None, mode="self", leader=None, kind="evacuate
     if m.get("posture") in ("lying", "sleeping") and m.get("awake", True) and \
             not (m.get("_condition") or {}).get("no_move") and (m.get("_condition") or {}).get("responsive") is not False:
         m["posture"] = "standing"       # someone woken in bed gets up to walk out (not a person lying on the floor)
+    run_hooks("evacuation_started", w, pid)
     m["activity"] = "evacuating" if kind != "shelter" else "sheltering"
     if there:
         _set_arrived(w, pid)
