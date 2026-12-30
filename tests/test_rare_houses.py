@@ -50,6 +50,12 @@ class RareHousesTests(unittest.TestCase):
                  {"do": "discharge", "target": "{pitcher}"}, {"do": "wait", "seconds": 120}]
         self.assertFalse(self.play(spec, 33, water)[0]["success"])
 
+    def test_the_child_and_the_dog_who_follow_do_not_box_the_robot_in(self):
+        """On seed 25 they stood between the robot in the entryway's doorway and every way out, and the evacuation of
+        the family ended there."""
+        result, _ = self.play("X-bf82170244be22-01", 25)
+        self.assertEqual((result["success"], result["failures"]), (True, []))
+
 
 if __name__ == "__main__":
     unittest.main()
