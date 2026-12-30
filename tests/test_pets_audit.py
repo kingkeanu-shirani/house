@@ -802,6 +802,21 @@ class Exploring(unittest.TestCase):
         step(env, "wait", seconds=1800)
         self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
 
+    def test_a_dog_that_ran_off_to_its_food_is_not_back_at_its_water_bowl(self):
+        for front_open in (True, False):
+            h = self._house(explores=0.0)
+            h.c["pets"]["dog_1"].update(hunger=0.9, water_deficit_ml=600.0)
+            h.c["entities"]["front_door"]["open"] = front_open
+            for i, room in enumerate(("front", "kitchen")):
+                h.add("bowl_{}".format(i), "dog_food_bowl", room, owner="dog_1", food_g={"dog_kibble": 5.0},
+                      food_meta=dict(KIBBLE_META))
+            h.add("water", "dog_water_bowl", "kitchen", owner="dog_1", liquid_l=1.0)
+            env = h.env("bedroom", [2, 2])
+            step(env, "wait", seconds=60)
+            dog = pet(env, "dog_1")
+            self.assertEqual((dog["location"], dog["escaped"]), ("front", True) if front_open else ("kitchen", False))
+            self.assertEqual(bool(dog.get("drank_ml")), not front_open)
+
     def test_a_found_item_takes_the_dog_a_minute_however_short_the_robots_steps(self):
         eaten = []
         for seconds, times in ((420, 1), (2, 210)):

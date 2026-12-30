@@ -546,7 +546,7 @@ def _eat(w, pid, dt, idx, rooms):
     budget = C.eat_rate_g_s(pet) * dt
     raided = None
     for rank, bowl, kinds in options:
-        if budget <= 0.01:
+        if budget <= 0.01 or state["pets"][pid].get("escaped"):     # (it ran off to the bowl before this one)
             break
         rec = state["entities"][bowl]
         if sp == "cat":
@@ -1225,6 +1225,28 @@ def agents_idle(w):
     return True
 
 
+def _go_about(w, pid, dt, tick, idx, rooms, fed):
+    """What a loose pet does of its own accord in one tick; nothing more once it has run off."""
+    from . import physical
+    pets = w.s["pets"]
+    _squabble(w, pid, _eat(w, pid, dt, idx, rooms))
+    if pets[pid].get("escaped"):
+        return
+    _drink(w, pid, dt, idx, rooms)
+    if pets[pid].get("escaped"):
+        return
+    if fed and pets[pid].get("activity") == "resting":
+        _step_aside(w, pid)         # a full cat does not sit for hours in the only way to the trash can
+    if C.behavior(pets[pid], "explores", 1.0) > 0.0:
+        _explore(w, pid, dt, idx, rooms)
+    if pets[pid].get("escaped"):
+        return
+    physical.knock_tick(w, pid, dt, rooms)
+    _escape_tick(w, pid, dt, tick)
+    if not pets[pid].get("escaped"):
+        _roam(w, pid, dt, tick, rooms)
+
+
 @system("pets.agents", order=140, max_dt=30.0, idle=agents_idle, writer="volition")
 def pets_tick(w, dt, tick):
     state = w.s
@@ -1233,7 +1255,6 @@ def pets_tick(w, dt, tick):
     C.bind_world(w)
     M.ensure_all(w)
     idx = build_index(state)
-    from . import physical
     for pid in C.pet_ids(state):
         pet = state["pets"][pid]
         if pet.get("away") or pet.get("escaped") or pet.get("foreign"):
@@ -1247,16 +1268,7 @@ def pets_tick(w, dt, tick):
         pet = state["pets"][pid]
         rooms = C.pet_rooms(state, pid)
         if C.is_free(pet):
-            _squabble(w, pid, _eat(w, pid, dt, idx, rooms))
-            _drink(w, pid, dt, idx, rooms)
-            if fed and state["pets"][pid].get("activity") == "resting":
-                _step_aside(w, pid)         # a full cat does not sit for hours in the only way to the trash can
-            if C.behavior(state["pets"][pid], "explores", 1.0) > 0.0:
-                _explore(w, pid, dt, idx, rooms)
-            physical.knock_tick(w, pid, dt, rooms)
-            _escape_tick(w, pid, dt, tick)
-            if not state["pets"][pid].get("escaped"):
-                _roam(w, pid, dt, tick, rooms)
+            _go_about(w, pid, dt, tick, idx, rooms, fed)
         elif pet.get("enclosure") or pet.get("crated") or C.species(pet) in C.CAGED:
             _drink(w, pid, dt, idx, rooms)
         if not state["pets"][pid].get("escaped"):
