@@ -1467,6 +1467,19 @@ class SightIntegrationTests(unittest.TestCase):
         same()
         self.assertEqual(w.s["entities"]["wardrobe_1"]["pos"], [5, 4])
 
+    def test_a_step_nobody_looked_in_is_not_missed(self):
+        """Every begin() starts a new touch log: what was written in one that was never read still counts."""
+        env = env_of({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [5, 4]},
+                      "cabinet_h": {"type": "cabinet", "location": "hall", "pos": [1, 1]}})
+        w = env.world
+        sight.occ_sig(w.s, "lab", w)
+        for eid in ("wardrobe_1", "cabinet_h"):
+            w.begin()
+            w.mut(eid)["pos"] = [2, 3]
+            w.commit()
+        for rid in ("lab", "hall"):
+            self.assertEqual(sight.occ_sig(w.s, rid, w), sight.occ_sig(w.s, rid), rid)
+
     def test_parts_and_things_inside_are_judged_on_their_first_hop(self):
         """K-CAM (adoption round, C9): the domains write parts (a freezer compartment, an oven cavity) and things
         inside furniture every substep. Inside or part of an entity a thing is no occluder source whatever its fields,

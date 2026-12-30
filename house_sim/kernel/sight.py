@@ -1312,8 +1312,8 @@ def _on_chain(state, eid):
 
 
 class _Epoch(object):
-    """Geometry epoch of one World: the touch log it last read (the list object, the absolute position, the list
-    index and the last id read there) and the World's version then; the global epoch number n (a new set of sources:
+    """Geometry epoch of one World: the touch log it last read (the list object, its number, the absolute position,
+    the list index and the last id read there) and the World's version then; the global epoch number n (a new set of sources:
     something created, destroyed, moved to another place or turned into or out of a source or a door; a rollback; a
     lost log), a counter per room (room_n: a source of that room, a thing it rests on or one of its doors changed in
     place) and of every change (total); what the current signatures depend on: deps (id -> _dep_sig when last
@@ -1323,7 +1323,7 @@ class _Epoch(object):
     they did, so only their own rooms can change) and whether track of the log was lost (dirty); and for the
     camera's ambient-light memo the ids it watches (light_ids: every window and light and what they rest on; None
     until asked), the World version they were taken at (light_version) and a counter of writes to them (light_n)."""
-    __slots__ = ("log", "pos", "idx", "last", "version", "n", "deps", "pending", "dirty", "anchor", "cand", "rooms",
+    __slots__ = ("log", "logs", "pos", "idx", "last", "version", "n", "deps", "pending", "dirty", "anchor", "cand", "rooms",
                  "room_n", "total", "later", "light_n", "light_ids", "light_version")
 
     def __init__(self, log, n, version):
@@ -1376,9 +1376,10 @@ def _read_touches(world):
         ep = _EPOCHS[world] = _Epoch(log, 0, version)
         ep.pos = end - len(log)
     elif ep.log is not log:
-        # a begin() (the step committed: nothing rolled back) or a rollback (the version moved) replaced the log
+        # a begin() (the step committed: nothing rolled back) or a rollback (the version moved) replaced the log; a
+        # second begin() since the last read dropped a log nobody read
         old, i = ep.log, ep.idx
-        if version != ep.version or i > len(old) or (i and old[i - 1] != ep.last):
+        if version != ep.version or world._touch_logs != ep.logs + 1 or i > len(old) or (i and old[i - 1] != ep.last):
             _lost(ep)
         else:
             _note_fresh(ep, old[i:])
@@ -1391,7 +1392,7 @@ def _read_touches(world):
         ep.pos = end
     if isinstance(state["robot"].get("view"), dict):
         world.touched_since(end, TOUCH_CONSUMER)    # read up to here: the trim may drop it
-    ep.version = version
+    ep.version, ep.logs = version, world._touch_logs
     ep.idx, ep.last = len(log), (log[-1] if log else None)
     return ep
 

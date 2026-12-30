@@ -615,6 +615,7 @@ class World:
         self._readers = {}              # field -> names of the static indexes whose predicates read it
         self._read_all = set()          # names of the static indexes whose predicates read whole records
         self._touched = []              # entity ids written this step, in order (append-only within a step)
+        self._touch_logs = 0            # how many logs there have been (every begin() and rollback() starts one)
         self._touched_base = 0          # absolute position of _touched[0] (trim_touched drops read prefixes)
         self._touch_readers = {}        # consumer -> absolute cursor it has read up to
         self.phys_scratch = {}
@@ -910,6 +911,7 @@ class World:
         """Start a step's transient bookkeeping: an empty touch log (every consumer back at cursor 0), an empty
         physics scratch and no power-down stamp."""
         self._touched = []
+        self._touch_logs += 1
         self._touched_base = 0
         if self._touch_readers:
             self._touch_readers = dict.fromkeys(self._touch_readers, 0)
