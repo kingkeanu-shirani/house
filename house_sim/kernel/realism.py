@@ -1774,15 +1774,9 @@ class Realism:
     def _perceive_below(self, state, eid, record, info, ctx, level):
         full = self.perceive_record(state, eid, record, ctx)
         has_knowledge = eid in self.knowledge.data
-        ident_level = max(level, self.knowledge.ident_level(eid, record)) if has_knowledge else level
         ident, gname, group, portion = self._identify(eid, record, self.knowledge.entity_level(eid, record))
         unresolved = _unidentified(ident, record)
-        if ident_level >= VIEW_LEVELS["identify"]:
-            out = {k: copy.deepcopy(v) for k, v in ident.items()}        # tracked: who it is, not how it is
-        elif ident_level == VIEW_LEVELS["recognize"]:
-            out = self._recognized_identity(record, ident, unresolved)
-        else:
-            out = {"label": "object", "kind": "unknown"}
+        out = self.identity_below(eid, record, level, ident, unresolved)
         keep = set(DETECT_FIELDS)
         light = _num(info.get("light"), 0.0)
         if light >= COLOR_LIGHT - 1e-9 and info.get("glare") != "backlit":
@@ -1806,6 +1800,16 @@ class Realism:
         out["size_class"] = full.get("size_class") or size_class(record)
         out["shape"] = self._shape_shown(record, gname, group, unresolved and not portion)
         return out
+
+    def identity_below(self, eid, record, level, ident, unresolved):
+        """The identity a thing shows at a view level under "identify" (the observation and the Mind alike): that of
+        the best level it was seen at since it last moved."""
+        level = max(level, self.knowledge.ident_level(eid, record))
+        if level >= VIEW_LEVELS["identify"]:
+            return {k: copy.deepcopy(v) for k, v in ident.items()}        # tracked: who it is, not how it is
+        if level == VIEW_LEVELS["recognize"]:
+            return self._recognized_identity(record, ident, unresolved)
+        return {"label": "object", "kind": "unknown"}
 
     @staticmethod
     def _recognized_identity(record, ident, unresolved):

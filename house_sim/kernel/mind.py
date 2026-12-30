@@ -255,21 +255,23 @@ class Mind:
             return "shape", "dark shape"
         if realism is None:
             return "identified", record.get("label") or record.get("type")
+        view = None
         if isinstance(env.world.s["robot"].get("view"), dict):
-            info = realism._view_info(eid)
-            level = (info or {}).get("level")
-            if level == "shape":
+            view = (realism._view_info(eid) or {}).get("level")
+            if view == "shape":
                 return "shape", "dark shape"
-            if level == "detect":
-                return "detected", "object"
         level = realism.knowledge.entity_level(eid, record)
         try:
             ident = realism._identify(eid, record, level)[0]
         except Exception:  # noqa: BLE001
             ident = {}
-        from .realism import _unidentified
-        label = ident.get("label") or "object"
-        return ("unresolved" if _unidentified(ident, record) else "identified"), label
+        from .realism import VIEW_LEVELS, _unidentified
+        unresolved = _unidentified(ident, record)
+        if view in ("detect", "recognize"):
+            ident = realism.identity_below(eid, record, VIEW_LEVELS[view], ident, unresolved)
+            if ident == {"label": "object", "kind": "unknown"}:
+                return "detected", "object"
+        return ("unresolved" if unresolved else "identified"), ident.get("label") or "object"
 
     # ----- reads -----------------------------------------------------------------------------------------------
     def view(self):
