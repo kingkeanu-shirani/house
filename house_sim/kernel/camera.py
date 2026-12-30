@@ -1302,7 +1302,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
             break
         word = "none"
         if level != "shape" and px_eff >= sight.PX["recognize"] - EPS and light >= sight.LIGHT["recognize"] - EPS:
-            glare = sight.glare(state, viewer, point, size / 2.0, light, sc.sources)
+            glare = sight.glare(state, viewer, point, size / 2.0, light, sc.sources, eid)
             level = sight.acuity_level(px_eff, light, glare["sun_cone"], glare["backlit"])
             word = "sun" if glare["sun_cone"] else "backlit" if glare["backlit"] else "frame" if glare["sun"] else "none"
             if level is None:
@@ -1544,7 +1544,7 @@ def _info_through(sc, eid, viewers, kind="entity"):
             if px_eff >= sight.PX["recognize"] - EPS and light >= sight.LIGHT["recognize"] - EPS:
                 if sources is None:
                     sources = _sources_seen_from(ap, state)
-                glare = sight.glare(state, viewer, point, size / 2.0, light, sources)
+                glare = sight.glare(state, viewer, point, size / 2.0, light, sources, eid)
                 level = sight.acuity_level(px_eff, light, glare["sun_cone"], glare["backlit"])
                 word = "sun" if glare["sun_cone"] else "backlit" if glare["backlit"] else \
                     "frame" if glare["sun"] else "none"

@@ -1190,6 +1190,17 @@ class GlareTests(unittest.TestCase):
         s.state["entities"]["win"]["covered"] = 1.0
         self.assertFalse(sight.glare(s.state, v, person, radius_m=0.25, light=0.3)["backlit"])
 
+    def test_a_lit_thing_is_not_backlit_by_its_own_light_but_by_what_is_behind_it(self):
+        s = Scene(8, 8)
+        v = head("r", 0.25, 1.75, 1.3, 0.0, 0.0)
+        source = {"x": 2.15, "y": 1.65, "z": 1.35, "radius_m": 0.15, "level": 0.8, "kind": "lamp", "id": "near"}
+        backlit = lambda eid, *more: sight.glare(s.state, v, (2.0, 1.65, 1.5), 0.15, 0.3,       # noqa: E731
+                                                 [source] + list(more), eid)["backlit"]
+        self.assertFalse(backlit("near"))
+        self.assertTrue(backlit("cup"))                         # a cup before the lamp
+        self.assertTrue(backlit("near", dict(source, x=4.0, kind="window", id="win")))   # the lamp before a window
+        self.assertTrue(backlit("win", dict(source, x=2.2, kind="window", id="win")))    # the day is behind a window
+
     def test_glossy_surfaces_mirror_a_light_into_the_camera_only_at_the_mirror_angle(self):
         s = Scene(12, 8)
         s.add("table", "table", pos=[2, 4], size_m=[1.0, 1.0, 0.75])          # x 1.0-2.0, y 2.0-3.0

@@ -3128,12 +3128,13 @@ def _angle_deg(a, b):
     return math.degrees(math.acos(max(-1.0, min(1.0, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))))
 
 
-def glare(state, viewer, p, radius_m=0.0, light=None, sources=None):
+def glare(state, viewer, p, radius_m=0.0, light=None, sources=None, eid=None):
     """Directional glare at a target point (6.2): "sun" (the sun, from @hook("sun_beam") at the eye, within hfov/2 +
     10 degrees, + 20 x lens_scratch for the robot's cameras, of the camera axis), "sun_cone" (the target within 20
     degrees of the sun while the sun is in frame) and "backlit" (a source of level >= 0.5 behind the target overlapping
     it by angular radius, with the target's light <= 0.6 x level). radius_m: the target's radius; light: its light
-    (computed when None); sources: the room's bright_sources when the caller already has them."""
+    (computed when None); sources: the room's bright_sources when the caller already has them; eid: the target, whose
+    own lamp or screen is not behind it (a window's daylight is)."""
     out = {"sun": False, "sun_cone": False, "backlit": False}
     eye = (viewer.x, viewer.y, viewer.z)
     to_p = (p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
@@ -3153,6 +3154,8 @@ def glare(state, viewer, p, radius_m=0.0, light=None, sources=None):
     for src in bright_sources(state, viewer.rid) if sources is None else sources:
         level = _num(src.get("level"))
         if level < BACKLIGHT_LEVEL or light > BACKLIGHT_RATIO * level + EPS:
+            continue
+        if eid is not None and src.get("id") == eid and src.get("kind") != "window":
             continue
         to_s = (src["x"] - eye[0], src["y"] - eye[1], src["z"] - eye[2])
         dist_s = math.sqrt(sum(v * v for v in to_s))

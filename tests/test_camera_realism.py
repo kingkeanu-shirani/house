@@ -576,6 +576,17 @@ class PeopleTests(unittest.TestCase):
         details = json.loads(lit.step("inspect", "ann_1")["message"])
         self.assertEqual(details.get("activity"), "reading")
 
+    def test_a_lit_television_in_a_dim_room_shows_that_it_is_on(self):
+        make = default_registry().make
+        for on in (False, True):
+            env = env_of({"stand": make("table", "lab", pos=[6, 3], size_m=[0.4, 1.2, 0.5]),
+                          "tv": make("television", "stand", on=on, power_state="on" if on else "off",
+                                     display="showing news" if on else ""),
+                          "dim": make("ceiling_light", "lab", pos=[0, 9], on=True, mounted=True, mount_height_m=2.4,
+                                      brightness=0.3)}, light=False, facing=0.0, pos=(3, 4))
+            env.step("look")
+            self.assertIs(shown(env, "tv").get("on"), on)
+
     def test_a_person_the_camera_identifies_is_read_by_inspect_as_the_observation_shows_her(self):
         """Stage-B fix round: inspect follows the observation's identify level (64 px, light 0.2, not backlit), not the
         160 px of an object's close look. Ann 9.5 m down a long lit room is named in the observation with her
