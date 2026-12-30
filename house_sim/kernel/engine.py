@@ -113,11 +113,21 @@ LOOKAHEAD_PLAIN_S = 3600.0          # a schema 2 / 3 task's look-ahead: the shor
 CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back through at most 5 physical writes
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
 STOPPED = "Robot is stopped; resume first"
+MAX_NESTING = 32                    # levels of lists and dicts an argument may have (each costs stack to copy and check)
+TOO_DEEP = json.loads("[" * (MAX_NESTING + 1) + "]" * (MAX_NESTING + 1))
 # sections whose robot writes are the step's own bookkeeping (a standing order's trail, counters, logs): never a
 # robot-attributable regression in the settle window
 BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "_sched", "notices",
                                   "camera_log", "orders", "pending"))
 _WRITERS = {}
+
+
+def _too_deep(value):
+    """Whether lists and dicts are nested in the value more than MAX_NESTING levels deep (without recursion)."""
+    level = [value]
+    for _ in range(MAX_NESTING):
+        level = [v for x in level if isinstance(x, (dict, list, tuple)) for v in (x.values() if isinstance(x, dict) else x)]
+    return any(isinstance(x, (dict, list, tuple)) for x in level)
 
 
 def _acted_on(entry):
@@ -933,6 +943,8 @@ class HouseEnv:
         action = action.strip().lower() if isinstance(action, str) else action
         command = {"action": action, "target": target, "destination": destination}
         command.update(kwargs)
+        deep = sorted(k for k, v in command.items() if _too_deep(v))
+        command.update(dict.fromkeys(deep, TOO_DEEP))       # the history's stand-in: a replay refuses it the same way
         w.begin()                       # also clears the touch log, the physics scratch and the power-down stamp
         settle.begin_action(w)          # consequences until the action-phase settle ends are the robot's (6.4)
         scheduled = action == "run_pending" and bool(state.get("pending"))
@@ -975,6 +987,8 @@ class HouseEnv:
         try:
             if not worded:
                 raise ActionError("Action arguments must be strings", "argument")
+            if deep:
+                raise ActionError("Nested too deeply: " + ", ".join(deep), "argument")
             if spec is None:
                 raise ActionError("Unknown action: " + action, "argument")
             malformed = False

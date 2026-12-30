@@ -302,6 +302,29 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
 
+    def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
+        """It raised RecursionError out of step() once the step was counted, and left no history record."""
+        def nested(n, wrap, inner):
+            for _ in range(n):
+                inner = wrap(inner)
+            return inner
+        late = {"path": "time_s", "op": "gte", "value": 5}
+        e = HouseEnv(fixture())
+        self.assertTrue(e.step("wait", seconds=60, until=nested(10, lambda c: {"any": [c]}, late))["ok"])
+        for depth in (100, 5000):
+            for action, key, value in (("speak", "text", nested(depth, lambda c: [c], "hi")),
+                                       ("wait", "until", nested(depth, lambda c: {"not": c}, late)),
+                                       ("open", "target", nested(depth, lambda c: [c], "box"))):
+                now = e.world.s["time_s"]
+                result = e.step(action, **{key: value})
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), result["message"])
+                self.assertEqual(e.world.s["time_s"], now + 1)
+        self.assertEqual((len(e._history), e.world.s["steps"], e.world.s["stats"]["invalid"]), (7, 7, 6))
+        with tempfile.TemporaryDirectory() as folder:
+            e.save_replay(Path(folder) / "r.json")
+            self.assertEqual([r["message"] for r in HouseEnv.replay(Path(folder) / "r.json")._history],
+                             [r["message"] for r in e._history])
+
     def test_persistence_and_replay(self):
         e = HouseEnv(fixture()); near(e, "box"); e.step("open", "box"); e.step("pick_up", "toy")
         with tempfile.TemporaryDirectory() as directory:
