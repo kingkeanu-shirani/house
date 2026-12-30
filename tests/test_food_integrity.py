@@ -14,7 +14,7 @@ from house_sim.systems.food import mixing as X
 from house_sim.systems.food import model as M
 from house_sim.systems.food import perception as FP
 from house_sim.systems.food import systems as S
-from tests.test_food import ent, food, knife_ready, msg_json, scene, step
+from tests.test_food import BURNER, ent, food, knife_ready, msg_json, scene, step
 
 BOWL = {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"}
 RAW_DICE = {"food": {"phase": "pieces", "cut": "diced", "pieces": 40, "piece_mm": [15, 15, 15], "qty_g": 300.0},
@@ -184,6 +184,26 @@ class UnsafeFoodServed(unittest.TestCase):
             env, b, r = self.poured(type_name, **dated)
             self.assertTrue(ent(env, b["bowl"])["_dish"]["ok_for"]["guest"], type_name)
             self.assertEqual(serve(env, b, r), [], type_name)
+
+    def test_food_kept_hot_does_not_spoil_and_lukewarm_food_does(self):
+        for pot_c, unsafe in ((80.0, False), (48.0, True)):
+            env, b, r = scene([eater(), BURNER, {"op": "spawn", "var": "pot", "type": "stock_pot", "on": "{burner}",
+                                                 "props": {"temperature_c": pot_c, "fixed_temperature": True}},
+                               spawn("stew", "stew", inside("pot"), temperature_c=pot_c, _core_c=pot_c)])
+            for _ in range(5):
+                r.do("wait", seconds=3600)
+            self.assertAlmostEqual(ent(env, b["stew"])["temperature_c"], pot_c, delta=5)
+            self.assertEqual(ent(env, b["stew"]).get("_spoil", 0.0) > 1.0, unsafe, pot_c)
+            self.assertEqual("unsafe_food" in heads(env, b["pot"]), unsafe, pot_c)
+
+    def test_fish_fresh_from_the_fridge_is_not_spoiled_by_baking_it(self):
+        oven = spawn("oven", "cabinet", on("counter2"), internal_temp_c=200.0, heat_coupling=2.0, size_m=[0.4, 0.4, 0.3],
+                     inner_size_m=[0.36, 0.36, 0.24], shelf_heights=[0.0], mass_kg=5.0)
+        env, b, r = scene([eater(), oven, dict(spawn("fish", "salmon_fillet", inside("oven"), temperature_c=4.0,
+                                                     _core_c=4.0), shelf=0)])
+        r.do("wait", seconds=1500)
+        self.assertTrue(food(env, b["fish"])["cooked"])
+        self.assertEqual(M.status(env.world.s, ent(env, b["fish"]))["reasons"], [])
 
     def test_raw_dough_glass_and_soy_are_seen(self):
         small = {"size_m": [0.08, 0.08, 0.03], "volume_l": 0.2, "mass_kg": 0.2}

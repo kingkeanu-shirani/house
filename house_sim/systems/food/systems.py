@@ -702,7 +702,7 @@ def _clocks(w, dt, now, foods=None, index=None):
         t_ref = float(info.get("t_ref", 4))
         q10 = float(info.get("q10", 2.5))
         ice = float(f.get("ice", 0.0))
-        if ice < 0.8 and t > -5:
+        if ice < 0.8 and -5 < t < D.DANGER_HIGH_C:            # nothing grows in food that is kept hot
             rate = (1.0 / (life * 86400.0)) * q10 ** ((max(-2.0, min(45.0, t)) - t_ref) / 10.0)
             if rec.get("package") and rec.get("opened") and rec.get("opened_life_days"):
                 rate *= max(1.0, life / float(rec["opened_life_days"]))
