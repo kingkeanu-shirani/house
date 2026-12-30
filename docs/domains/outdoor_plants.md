@@ -325,16 +325,21 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 * **Supplies run out.** `spread_granular`, `fertilize`, `overseed` and de-icing apply at most what the bag or hopper holds
   (a lawn is covered patch by patch until it is gone, a paved surface thinner; under half of what a paved surface needs, or an
   empty bag, is refused); plant food is mixed into the water the can still holds. A spreader spreads only
-  while it is held. `compost_cm` of a bed is the mean depth over the whole bed.
+  while it is held. `compost_cm` of a bed is the mean depth over the whole bed. A layer on a bed covers the 25 cm cells
+  whose center lies in the area, without sown rows and the bare ring round a stem, and takes from the bag what those
+  cells hold (`garden.layer_liters`); an area without such a cell is refused.
 * **Things go only where the robot can put them.** Whatever collects debris, netted toys or shovelled compost is held or
-  within 2 cells and open (`garden.require_collector`); a lawn is raked into something in the same yard, and only the loose
+  within 2 cells and open, and has room for it (`garden.require_collector`, `garden.room_l`: the volumes core's `place`
+  counts plus the loose fill of a leaf bag; compost is shoveled up to what fits). Nothing is sown or set out off the bed
+  (`garden.on_bed`). What was in the hand leaves it. A lawn is raked into something in the same yard, and only the loose
   stones in the raked area join the pile; `toward=pool|lawn` needs one; litter and debris on paving go along with the leaves.
   `secure_outdoor` lifts ballast and stacked chairs as `pick_up` would (`verbs.lift_onto`: never into themselves, a fixed or
   too heavy thing is refused), `pin` takes covers, tarps and cloths, `close_lid` a thing with a lid.
 * **Compost.** An item taken back out takes its share along, by whatever verb (`compost._after_move_compost`; `_composted`
   keeps the bin and what it added), and scraps tipped or thrown in count like scraps placed in. Classes follow
   whole words and the material: metal, glass, ceramic and plastic things are contaminants whatever they are called, paper
-  and cardboard are browns, a "compostable" liner is a brown. An open bin gets wet only in rain.
+  and cardboard are browns, a "compostable" liner is a brown. `turn_compost add_browns` takes a loose thing or a pile that
+  is not in the bin yet. An open bin gets wet only in rain.
 * **Harm is charged to who did it, once.** Prunings of a diseased plant are trash; loosening a bed strikes every buried line
   its depth reaches; plant food mixed into a wrong liquid harms like watering with it; a propane cylinder `on_side` or
   `upside_down` breaks the invariant. A wanted vine too thick for the tool, a frost cloth the scene left in the sun
@@ -1278,6 +1283,9 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
   thermal comfort model; flower aesthetics use a rule-based arrangement score.
 * Kernel v2.1 resolved the old grip limitation: cutting tools carry the `sharp` hazard again (`blade: true` is
   kept as a descriptive flag).
+* Ash has a mass and no volume: any amount of it goes into any container. Cuttings and leaves count 8 L per kg, gutter
+  sludge and silt 1.5 L, whatever they are cut from.
+* A shrub clipped with `part=hedge` loses height, not mass.
 * `wait` accepts up to 604800 s (7 days); the unit tests still wait in day chunks.
 * Rain/wind see items carried outdoors by people/pets during a long wait at the next 600 s boundary
   (`outdoor_map` cache); robot actions invalidate the cache immediately.
