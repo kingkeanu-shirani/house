@@ -634,7 +634,8 @@ def _label_harms(w, item, agit, t, share, why):
     elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
         # not at a heat its care label allows: such linen is made for it
         M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
-    if agit > M.max_agitation(rec) + 0.12 and (fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2 or c.get("wash") == "hand"):
+    delicate = fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2
+    if agit > M.max_agitation(rec) + 0.12 and (delicate or c.get("wash") == "hand"):
         M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
                      why=why + " (too much agitation)")
     if t > float(c.get("wash_max_c", 95)) + 5:
@@ -652,7 +653,8 @@ HAND_FORCE = {"light": 0.1, "normal": M.HAND_AGITATION, "hard": 0.4}
 
 @hook("textile_at_tap")
 def washed_at_tap(w, eid, t, force=None, share=1.0):
-    """Cleaning's `wash` (force: the hand's; share of its faces) or `rinse` (force None) holds a thing under a tap at t C."""
+    """Cleaning's `wash` (force: the hand's; share of its faces) or `rinse` (force None) holds a thing under a tap at
+    t C."""
     rec = w.ent(eid)
     if not M.is_textile(rec):
         return

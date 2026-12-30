@@ -29,7 +29,7 @@ from .wash import begin_wash, is_washer
 
 DRYER_TEMPS = {"no_heat": None, "low": 48.0, "medium": 57.0, "high": 65.0}
 HEAT_PUMP_TEMPS = {"no_heat": None, "low": 42.0, "medium": 48.0, "high": 55.0}
-RAG_BURNS_ML = 10.0     # solvent, oil or polish left in a cloth that a hot dryer sets alight; a polishing cloth holds less
+RAG_BURNS_ML = 10.0     # solvent, oil or polish in a cloth that a hot dryer sets alight; a polishing cloth holds less
 DRYER_RATE = {"no_heat": 0.0015, "low": 0.0065, "medium": 0.009, "high": 0.012}   # wetness per minute
 DRYNESS_TARGET = {"damp": 0.12, "normal": 0.04, "very_dry": 0.02}
 CORE_WICK_S = 6 * 3600.0   # thick regions: moisture wicks to the surface with this time constant

@@ -331,7 +331,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     w = ctx.w
     kind = dest_kind(w, dest)
     name = L.parcel_name(parcel)
-    # what it does where it arrives: a composition's name does not tell the dirt in it (used cleaning water, muddy water)
+    # what it does where it arrives: a composition's name does not tell the dirt in it (used or muddy water)
     soiled = "mop_water" if H.parcel_kind(parcel) == H.MOP and name not in H.MOP_NAMES else name
     data = C.info(name)
     liters_ = parcel.get("liters", 0.0)

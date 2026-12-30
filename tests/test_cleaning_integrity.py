@@ -147,9 +147,11 @@ class EmptyingContainers(unittest.TestCase):
         solution = {"liquid": "cleaning_solution", "cl_chem": {"floor_cleaner": 60.0}, "_cl_ref_l": 4.0}
         for verb in ("pour", "empty_into"):
             for water, dirt, dest, wrong in ((solution, 30.0, "kitchen_sink", True), ({}, 30.0, "kitchen_sink", True),
-                                             (solution, 30.0, "utility_sink", False), (solution, 2.0, "kitchen_sink", False),
+                                             (solution, 30.0, "utility_sink", False),
+                                             (solution, 2.0, "kitchen_sink", False),
                                              ({}, 0.0, "kitchen_sink", False)):
-                lab = Lab(extra={"pail": ("generic_item", "kitchen", dict(dict(self.PAIL, cl_soil_g=dirt, pos=[1, 3]), **water)),
+                pail = dict(dict(self.PAIL, cl_soil_g=dirt, pos=[1, 3]), **water)
+                lab = Lab(extra={"pail": ("generic_item", "kitchen", pail),
                                  "basin": (dest, "kitchen", {"pos": [5, 0]})})
                 lab.hold("pail")
                 lab.go("basin")
@@ -1132,7 +1134,8 @@ class LabelsAndTheDamageTable(unittest.TestCase):
             lab = Lab(extra={"mirror": mirror, "blue": ("glass_cleaner", "kitchen", NEAR)})
             lab.hold("blue", "cloth")
             lab.go("mirror")
-            lab.do("apply_cleaner", target=target, tool="blue", amount_ml=amount, **({"method": method} if method else {}))
+            how = {"method": method} if method else {}
+            lab.do("apply_cleaner", target=target, tool="blue", amount_ml=amount, **how)
             for _ in range(2):
                 lab.do("wipe", target="mirror", tool="cloth")
             case = (target, method, amount)
@@ -1522,7 +1525,8 @@ class WhatAToolHolds(unittest.TestCase):
                      "hand_towel", "bath_towel", "flat_mop", "string_mop"):
             if kind not in default_registry().types:
                 continue
-            lab = Lab(extra={"tool": (kind, "kitchen", {"pos": [1, 6]}), "bucket": ("mop_bucket", "kitchen", {"pos": [1, 4]}),
+            lab = Lab(extra={"tool": (kind, "kitchen", {"pos": [1, 6]}),
+                             "bucket": ("mop_bucket", "kitchen", {"pos": [1, 4]}),
                              "water": ("spill", "kitchen", {"pos": [3, 5], "liquid": "water", "liquid_l": 0.6})})
             lab.hold("tool")
             for _ in range(3):
@@ -1538,7 +1542,7 @@ class WhatAToolHolds(unittest.TestCase):
             back = float(lab.ent("bucket").get("liquid_l") or 0.0)
             self.assertLessEqual(back, taken, kind)
             held = lab.ent("tool")["wetness"] * S.absorbs_l(lab.w, "tool")
-            self.assertAlmostEqual(back + held, taken, delta=0.03, msg=kind)       # 0.02 l or less dries or is wiped away
+            self.assertAlmostEqual(back + held, taken, delta=0.03, msg=kind)       # up to 0.02 l dries
 
 
 class WetToolsPutAway(unittest.TestCase):
@@ -1688,7 +1692,8 @@ class ClothUnderTheCleaningVerbs(unittest.TestCase):
                                          ("blouse", "cold", "hard", ["stretched_or_torn"]),
                                          ("sweater", "hot", "normal", ["felted", "set_stain", "shrink"]),
                                          ("blouse", "hot", "normal", ["set_stain", "shrink"]),
-                                         ("microfiber_cloth", "cold", "hard", []), ("kitchen_towel", "cold", "hard", [])):
+                                         ("microfiber_cloth", "cold", "hard", []),
+                                         ("kitchen_towel", "cold", "hard", [])):
             it, damage = self.under_the_tap(kind, "wash", temp, force=force)
             self.assertEqual(sorted(it.get("damage") or {}), harms, (kind, temp, force))
             self.assertEqual(bool(damage), bool(harms))
@@ -1720,7 +1725,8 @@ class WhatWaterRuins(unittest.TestCase):
                 continue
             for verb in ("wash", "rinse"):
                 lab = self.at_the_sink(kind, verb)
-                self.assertEqual(S.damage_of(lab.ent("it")).get("liquid_ingress"), 0.6 if ruined else None, (kind, verb))
+                harm = S.damage_of(lab.ent("it")).get("liquid_ingress")
+                self.assertEqual(harm, 0.6 if ruined else None, (kind, verb))
                 self.assertEqual(lab.stat("damage"), int(ruined), (kind, verb))
 
     def test_a_remote_is_wiped_with_a_damp_cloth_not_sprayed_nor_left_in_the_basin(self):

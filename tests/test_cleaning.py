@@ -1837,7 +1837,8 @@ class SharedWetFloors(unittest.TestCase):
         lab.do("dry", target="floor_kitchen", tool="towel", cells=[[4, 4]])
         room = lab.w.s["rooms"]["kitchen"]
         self.assertNotIn([4, 4], room.get("wet_cells", []))
-        self.assertAlmostEqual(lab.ent("towel")["wetness"] * S.absorbs_l(lab.w, "towel"), 0.375, places=2)   # 1.5 mm on a cell
+        took = lab.ent("towel")["wetness"] * S.absorbs_l(lab.w, "towel")
+        self.assertAlmostEqual(took, 0.375, places=2)                       # 1.5 mm on a cell
 
     def test_flood_water_is_left_to_its_owner(self):
         from house_sim.systems.cleaning import state as S

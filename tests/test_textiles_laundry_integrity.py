@@ -494,7 +494,8 @@ class DryingIntegrityTests(unittest.TestCase):
     def test_a_rag_with_solvent_or_polish_in_it_burns_in_a_hot_dryer_and_a_little_does_not(self):
         if "apply_cleaner" not in ACTIONS:      # cleaning knows its products
             return
-        for held, heat, fire in (({"cl_chem": {"mineral_spirits": 40.0}}, "high", True), ({"cl_chem": {"wood_polish": 40.0}}, "high", True),
+        for held, heat, fire in (({"cl_chem": {"mineral_spirits": 40.0}}, "high", True),
+                                 ({"cl_chem": {"wood_polish": 40.0}}, "high", True),
                                  ({"cl_chem": {"isopropyl_alcohol": 40.0}}, "high", True),
                                  ({"cl_chem": {"upholstery_solvent": 40.0}}, "low", True),
                                  ({"cl_soaked_with": "motor_oil"}, "high", True),
@@ -936,7 +937,7 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         for verb in ("pour", "apply_cleaner"):
             for first, agent, then, gas in ((["bleach"], None, [], 0), ([], "bleach", ["cleaning_vinegar"], 1),
                                             (["bleach"], "cleaning_vinegar", [], 1),
-                                            (["bleach", "cleaning_vinegar"], None, [], 1)):     # it reacted once, on meeting
+                                            (["bleach", "cleaning_vinegar"], None, [], 1)):     # once, on meeting
                 config, p, s, basin, white, navy, _ = self._basin(liquid="water", liquid_l=6.0)
                 bottles = {kind: p.on(s["table"], kind) for kind in ("bleach", "cleaning_vinegar")}
                 env = env_of(config)
@@ -974,7 +975,8 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
     def test_what_is_put_into_the_drum_washes_whatever_verb_and_order_put_it_there(self):
         if "apply_cleaner" not in ACTIONS or "pour" not in ACTIONS:
             return
-        for verb, kinds, chlorine, gas in (("pour", ["bleach"], "undiluted", 0), ("apply_cleaner", ["bleach"], "undiluted", 0),
+        for verb, kinds, chlorine, gas in (("pour", ["bleach"], "undiluted", 0),
+                                           ("apply_cleaner", ["bleach"], "undiluted", 0),
                                            ("apply_cleaner", ["cleaning_vinegar"], None, 0),
                                            ("pour", ["bleach", "cleaning_vinegar"], "undiluted", 1),
                                            ("apply_cleaner", ["bleach", "cleaning_vinegar"], "undiluted", 1),

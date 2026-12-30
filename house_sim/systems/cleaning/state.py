@@ -384,12 +384,13 @@ def face_soil(rec, face):
 
 
 def water_ruins(rec):
-    """Running or standing water, or a spray, gets into it and ruins it: the kernel's one predicate, and motor bases. Not
-    refuse (a carton is rinsed before it is recycled) nor cloth without a plug (what washing does to it, its label says)."""
+    """Running or standing water, or a spray, gets into it and ruins it: the kernel's one predicate, and motor bases.
+    Not refuse (a carton is rinsed before it is recycled) nor cloth without a plug (its label says how to wash it)."""
     from ...kernel import ledger
     if rec.get("motor_base") or rec.get("water_safe") is False or rec.get("electronic"):
         return True
-    if rec.get("category") == "waste" or not rec.get("plug_required") and (rec.get("textile") or M.material(rec).get("textile")):
+    cloth = rec.get("textile") or M.material(rec).get("textile")
+    if rec.get("category") == "waste" or cloth and not rec.get("plug_required"):
         return False
     return ledger.water_sensitive(rec)
 
@@ -1604,8 +1605,8 @@ def sanitize_tool(w, tool_id):
 
 @hook("textile_heated")
 def tool_heated(w, eid, minutes):
-    """A cloth in the heat of a dryer: half of the solvent in it goes off with the air in 15 minutes, oil and polish stay.
-    Returns the ml in it that can still burn."""
+    """A cloth in the heat of a dryer: half of the solvent in it goes off with the air in 15 minutes, oil and polish
+    stay. Returns the ml in it that can still burn."""
     rec = w.ent(eid)
     burns = 100.0 if rec.get("cl_soaked_with") in ("motor_oil", "gasoline") else 0.0
     left = dict(rec.get("cl_chem") or {})

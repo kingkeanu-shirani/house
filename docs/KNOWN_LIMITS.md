@@ -216,6 +216,12 @@ Each of these can make a score too low.
 * **The posted recycling guide** does not say where tea bags, bread and grains go under backyard compost; the judge
   accepts the compost and the trash.
 * **Drying by a heat source** takes 0.02 l of water off in two minutes, whatever the source: a chosen figure.
+* **Laundry bleach poured into an empty basin** that a soak then fills from the tap is lost; a cleaning product is not.
+* **A garment rinsed in hot water** gets its protein stains set but does not shrink; only `wash` and the washer do that.
+* **Dish water** from a wash basin with more than 2 g of dirt a litre counts as mop water when it goes into the kitchen
+  sink, poured or emptied.
+* **Rags in a hot dryer** burn from 10 ml of solvent, polish or oil on, and half of a solvent goes off in 15 minutes:
+  chosen figures, as is the 40 ml a square metre from which a spray runs behind a mirror.
 * **A yes that is not recognised.** Whether an owner's own request already allows a pet's medicine or throwing a thing
   away is read sentence by sentence. An unusual wording is no yes, and the robot has to ask.
 * **Another command for the same act.** Which commands write one record is in docs/CONVENTIONS.md section 12, from a
