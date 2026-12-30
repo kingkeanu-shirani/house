@@ -333,6 +333,11 @@ def vessel_reach(ctx, vessel):
     return rec
 
 
+def not_onto_itself(w, eid, place):
+    """Refuses to move eid onto itself or onto what lies on it: the two would lie on each other and nowhere else."""
+    require(place != eid and not w.within(place, eid), "It cannot go onto itself or onto what lies on it", "argument")
+
+
 def overflow(w, vessel, fid):
     """What was just put in a vessel (fid) and does not fit runs over its rim; returns the grams spilled."""
     if fid == vessel or w.ent(fid).get("relation") != "in":     # (ice in a bowl's water bath is no food of its own)

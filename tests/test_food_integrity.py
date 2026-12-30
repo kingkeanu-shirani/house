@@ -1530,6 +1530,33 @@ class CrushedCrackers(unittest.TestCase):
         self.assertLess(self.crush((8, "firm"), (8, "firm"))[0], 2.1)
 
 
+class OntoItself(unittest.TestCase):
+    def test_no_food_goes_onto_what_lies_on_it(self):
+        """The bread lay on the cheese and the cheese on the bread, neither was in the room, and the run did not load."""
+        for action, args in (("transfer", {"destination": "top"}), ("plate", {"destination": "top"}),
+                             ("plate", {"destination": "plate", "on_top_of": "top"}),
+                             ("plate", {"destination": "plate", "on_top_of": "bread"}),
+                             ("portion", {"into": "top"}), ("thaw", {"destination": "top", "method": "fridge"}),
+                             ("thaw", {"destination": "bread", "method": "fridge"})):
+            env, b, r = scene([spawn("plate", "dinner_plate", on("counter")),
+                               spawn("bread", "bread_slice", on("plate"), food={"ice": 1.0}, temperature_c=-18.0),
+                               spawn("top", "cheddar_slice", on("bread"))])
+            r.skill("approach", target=b["bread"])
+            args = {k: [b[v]] if k == "into" else b.get(v, v) for k, v in args.items()}
+            result = step(env, action, b["bread"], **args)
+            self.assertEqual((result["ok"], result["category"]), (False, "argument"), (action, args, result))
+            self.assertEqual((ent(env, b["bread"])["location"], ent(env, b["top"])["location"]), (b["plate"], b["bread"]))
+
+    def test_a_sandwich_moves_with_what_lies_on_it_and_sauce_goes_over_pasta(self):
+        env, b, r = scene([spawn("plate", "dinner_plate", on("counter")), spawn("other", "dinner_plate", on("counter")),
+                           spawn("bread", "bread_slice", on("plate")), spawn("top", "cheddar_slice", on("bread")),
+                           spawn("next", "bread_slice", on("counter"))])
+        r.skill("approach", target=b["bread"])
+        r.do("plate", target=b["next"], destination=b["plate"], on_top_of=b["top"])
+        r.do("transfer", target=b["bread"], destination=b["other"])
+        self.assertEqual([ent(env, b[v])["location"] for v in ("bread", "top", "next")], [b["other"], b["bread"], b["top"]])
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):

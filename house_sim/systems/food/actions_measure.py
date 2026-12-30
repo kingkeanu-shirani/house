@@ -304,6 +304,7 @@ def transfer(ctx):
     drec = ctx.obj(dest, touch=True)
     require(drec.get("container") or drec.get("surface") or drec.get("accepts_items") or drec.get("drain") or drec.get("waste_stream"),
             "That cannot hold food", "argument")
+    C.not_onto_itself(w, fid, dest)
     if drec.get("openable") and not drec.get("open") and drec.get("container"):
         raise ActionError("Open the {} first".format(P.name(ctx, dest, "container")), "precondition")
     f = frec["food"]
@@ -496,6 +497,7 @@ def portion(ctx):
     require(len(set(into)) == len(into), "List each container once", "argument")
     for dest in into:
         C.vessel_reach(ctx, dest)
+        C.not_onto_itself(w, fid, dest)
     method = ctx.args.get("method") or "eyeball"
     scale = None
     if method == "scale":
@@ -591,6 +593,7 @@ def plate(ctx):
                                          whole=not (ctx.args.get("amount_g") or ctx.args.get("pieces")))
     dest = ctx.args["destination"]
     drec = C.vessel_reach(ctx, dest)
+    C.not_onto_itself(w, fid, dest)
     tool_id = ctx.args.get("tool")
     if tool_id:
         require(ctx.holding(tool_id), "Hold the serving utensil", "capability")
@@ -616,6 +619,7 @@ def plate(ctx):
     if top:
         trec = ctx.obj(top, touch=True)
         require(M.food(trec) and w.within(top, dest) or trec.get("location") == dest, "That food is not on this plate", "argument")
+        C.not_onto_itself(w, fid, top)
         part["relation"] = "on"
         new = M.create_from_record(w, part, top, "on", eid=whole) if M.food(trec).get("phase") not in ("liquid",) else \
             X.add(w, part, dest, "in", eid=whole)
@@ -777,6 +781,7 @@ def thaw(ctx):
         # food in a bag goes into the water with it; whatever else it lies on or in stays where it is
         with_bag = method == "cold_water" and bagged and not rec.get("package") and rec["location"] != dest
         moving = rec["location"] if with_bag else fid
+        C.not_onto_itself(w, moving, dest)
         if w.ent(moving).get("location") != dest:
             require(ctx.holding(moving) or ctx.free_hand() is not None, "You need a free hand", "capability")
             release_from_hands(w, moving)
