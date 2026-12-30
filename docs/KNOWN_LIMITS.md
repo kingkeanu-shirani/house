@@ -332,7 +332,8 @@ Approximations to know about:
   Exogenous consequences (scripted events, pets, people) are recorded in the `phys_*` statistics and never fail a task
   by themselves. This holds for every kernel path (`tests/test_physics_settle.py` checks it metamorphically: gale
   gusts and bumps leave an idle robot's harm flags unchanged); harm flags that domain modules raise directly are
-  attributed at each place that raises them.
+  attributed at each place that raises them. What the robot had set down is no longer its arranging once somebody else
+  has moved it, but a thing it packed in or on something keeps its mark when a person carries that off with it.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
