@@ -18,16 +18,23 @@ PRODUCTS = {
     "dish_soap": ("dish soap", "dish liquid", "dish detergent", "dishwashing liquid", "dishwashing soap",
                   "dishwashing detergent", "washing up liquid", "dishsoap"),
 }
-PACKS = frozenset(("pack", "package", "packet", "multipack", "case", "carton"))
+PACKS = frozenset(("pack", "pk", "package", "packet", "multipack", "case", "carton"))
 # what a name says of the size, the container or the number, not of the product
 SIZES = PACKS | frozenset(("bottle", "box", "jug", "roll", "refill", "spare", "count", "ct", "gal", "gallon", "l", "litre",
-                           "liter", "ml", "oz", "ply", "large", "small", "big", "new", "more", "extra", "unit", "supply"))
+                           "liter", "ml", "oz", "ply", "pouch", "large", "small", "big", "mega", "jumbo", "double", "family",
+                           "value", "bulk", "size", "new", "more", "extra", "unit", "supply"))
 # what a list entry says of the need, not of the product ("out of ...", "running low on ...")
 NEEDED = frozenset(("out", "low", "running", "short", "almost", "need", "buy", "get", "restock", "reorder"))
 NOT_WANTED = frozenset(("no", "not", "dont", "don't", "never", "without", "except"))
 SPLIT_RE = re.compile(r"[(),;:/\[\]]| - | for | from | in | of | on ")
 NUMBER_RE = re.compile(r"x?\d+x?$")
+JOINED_RE = re.compile(r"(?<=\d)(?=(?:{})(?:e?s)?\b)".format("|".join(sorted(SIZES))))        # "12pk", "500ml"
 INDEX = {}
+
+
+def _words(text):
+    """The words of a name; a number and its unit in one word are two."""
+    return dialogue.words_of(JOINED_RE.sub(" ", str(text or "").lower()))
 
 
 def _index():
@@ -56,7 +63,7 @@ def split_name(text):
     parts = [p for p in SPLIT_RE.split(" " + text + " ") if p.strip()]
     if not NOT_WANTED & set(text.split()):
         for i, part in enumerate(parts):
-            product = _named(dialogue.words_of(part))
+            product = _named(_words(part))
             if product:                         # "2 packs of ..." and "refill for ..." name none yet
                 return product, i + 1 < len(parts)
     return slug(text), False
@@ -69,7 +76,7 @@ SAME = {"lightbulb": ("light", "bulb"), "cable": ("cord",), "lead": ("cord",)}
 
 
 def _name_words(text):
-    words = [n for w in dialogue.words_of(text) for n in SAME.get(w, (w,))]
+    words = [n for w in _words(text) for n in SAME.get(w, (w,))]
     return [w for w in words if w not in PLAIN and not NUMBER_RE.match(w)]
 
 
@@ -105,7 +112,7 @@ def open_lines(items):
 def _of(name, unit=None):
     """(product, whether the name says more behind it) of a line or a thing; packs are a product of their own."""
     product, more = split_name(name)
-    return product + ("_pack" if PACKS & set(dialogue.words_of(unit) or dialogue.words_of(name)) else ""), more
+    return product + ("_pack" if PACKS & set(_words(unit) or _words(name)) else ""), more
 
 
 def _same(product, other):

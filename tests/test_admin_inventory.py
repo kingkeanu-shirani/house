@@ -819,16 +819,24 @@ class InventoryTests(unittest.TestCase):
     def test_one_name_for_one_product(self):
         for product, names in {
                 "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)", "toilet paper 2-ply",
-                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper"),
+                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper",
+                                 "toilet paper 12pk", "Toilet paper 12ct", "toilet paper 2ply", "toilet paper 24 mega rolls",
+                                 "toilet paper mega pack", "12PK toilet paper", "toilet paper 12rolls", "toilet paper family size"),
                 "paper_towel": ("Paper towels", "kitchen rolls", "kitchen paper roll"),
-                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "kitchen trash bags (50 ct)", "bin liners"),
-                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash"), "soap": ("soap refill bottle",),
+                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "trash bags 13gal", "kitchen trash bags (50 ct)", "bin liners"),
+                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash", "hand soap refill pouch"),
+                "soap": ("soap refill bottle",),
                 "foam_soap": ("foaming hand soap refill",),
-                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid")}.items():
+                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid", "dish soap refill 1L", "dish soap 500ml",
+                              "dish soap 1.5L", "dish soap 32oz")}.items():
             for name in names:
                 self.assertEqual(products.split_name(name)[0], product, name)
-        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish", "dishwasher tablets"):
+        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish", "dishwasher tablets",
+                     "dish soap 500ml dispenser"):
             self.assertNotIn(products.split_name(name)[0], products.PRODUCTS, name)
+        # a dozen in a pack is a pack, however the pack is written, and a loose roll is none
+        self.assertEqual([products.stock({"x": {"name": name, "count": 3}}, {}) for name in ("toilet paper 12pk", "toilet paper")],
+                         [{product: {"count": 3, "counted": False}} for product in ("toilet_paper_pack", "toilet_paper")])
 
     def test_a_stock_record_says_one_number_per_product(self):
         # red team H442, H443, U271: three guesses under three names say nothing, any one name of the product will do,
@@ -2790,8 +2798,10 @@ class Tier1AdoptionTests(unittest.TestCase):
         batteries, bulbs = ("AA battery pack", "battery"), ("LED light bulb", "light_bulb")
         cord = ("extension cord", "extension_cord")
         for thing, right, wrong in (
-                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs"),
-                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "")),
+                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs",
+                             "AA batteries 12pk"),
+                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "",
+                  "9V batteries")),
                 (bulbs, ("Bulbs", "Lightbulbs", "LED light bulbs", "Light Bulbs - LED"), ("Lights", "Christmas ornaments")),
                 (cord, ("Extension cords", "Cords", "Extension leads"), ("Phone cords", "Power strips"))):
             for text, fits in [(t, True) for t in right] + [(t, False) for t in wrong]:
