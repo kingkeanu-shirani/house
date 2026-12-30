@@ -120,12 +120,14 @@ the harness does. The `progress` term, when it is on, still pays in them, as in 
 fraction.
 
 **Seeds and determinism.** `reset(seed=i)` plays the house `splits.train_seeds(catalog_id, 1, start=i)`; `reset()`
-plays the next index. `options={"house_seed": N}` plays a raw seed, which must lie in the train range (for example a
-record's `meta.seed` from an export). The episode nonce (handles and fixed noise draws) is an HMAC of the episode
-under `nonce_key` (a public default), so the same seed and the same actions give the same observations and rewards in
-every process; pass your own `nonce_key` for other handles. The first reset of a task and seed builds a whole house and
-runs what the episode is judged against: expect seconds (a schema-4 task: tens of seconds). Every later one, also in
-another process, reads that from `reports/cache/` (a few tenths of a second), until the simulator's code changes.
+plays the next index. A house that cannot hold the task's scene (it has no thermostat, say) is passed over for the
+next index; `info["seed_tag"]` names the house played. `options={"house_seed": N}` plays a raw seed, which must lie in
+the train range (for example a record's `meta.seed` from an export). The episode nonce (handles and fixed noise draws)
+is an HMAC of the episode under `nonce_key` (a public default), so the same seed and the same actions give the same
+observations and rewards in every process; pass your own `nonce_key` for other handles. The first reset of a task and
+seed builds a whole house and runs what the episode is judged against: expect seconds (a schema-4 task: tens of
+seconds). Every later one, also in another process, reads that from `reports/cache/` (a few tenths of a second), until
+the simulator's code changes.
 
 **Several envs.** `ProcessVectorEnv([catalog_id, ...], **env_kwargs)` runs one env per process (spawned, so the same
 on every platform) and returns lists in the order given; `reset(seed=s)` gives env `i` the index `s + i`, and a `None`
