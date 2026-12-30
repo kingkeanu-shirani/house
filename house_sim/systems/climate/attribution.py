@@ -203,7 +203,8 @@ def _operated(ctx, result):
     for eid, then in prior.items():
         if eid in named or eid not in w.s["entities"] or then.get("supply") in (None, physics.is_powered(w, eid)):
             continue
-        if _works(then) or _works(working_state(w, eid)):   # switched off itself, it neither starts nor stops with it
+        # switched off itself, it neither starts nor stops with its supply; one the robot switched off is not "off" here
+        if any(_works(dict(state, supply=True)) for state in (then, household_state(w, eid, then))):
             note(w, eid, ctx.spec.name, then)
 
 

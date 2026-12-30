@@ -425,6 +425,9 @@ class DeviceBlameTests(unittest.TestCase):
                     ("unplug", "feed", {"socket": 1}), ("switch_off", "bk1", {}), ("switch_off", "main", {})):
             self.assertTrue(run(act), act)
         self.assertTrue(run(("set", "feed", {"setting": "relay", "value": "off"}), provider="smart_plug"))
+        for acts in ((("switch_off", "heater", {}), ("switch_off", "feed", {})),        # twice cut is not less cut
+                     (("switch_off", "feed", {}), ("switch_off", "heater", {}))):
+            self.assertTrue(run(*acts), acts)
         self.assertFalse(run(("switch_off", "feed", {}), ("switch_on", "feed", {})))    # put back
         self.assertFalse(run(("switch_on", "feed", {}), live=False))                    # help
         for act in (("switch_off", "bk1", {}), ("unplug", "heater", {}, "feed")):
