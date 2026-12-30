@@ -49,7 +49,8 @@ Python API: `export(out_dir, formats=..., split="train", seeds_per_entry=2, max_
 sections=None, obs="compact", workers=None, catalog_ids=None, seeds=None, verify_now=False, overwrite=False) ->
 manifest` and `validate(path_or_dir, deep=True, allow_static=False) -> report` (`report["ok"]`, `error_counts`,
 `errors`, `warnings`, the current and the dataset's fingerprints, `stale` / `harness_stale` / `perception_stale`,
-`deep_checked_records`). Exit status: export 0 when records were written (1 when nothing qualified, 2 on refused
+`deep_checked_records`). Exit status: export 0 when records were written (1 when nothing qualified: then nothing is
+written and a previous export stays as it was, also with `--overwrite`; 2 on refused
 arguments, a refused output directory or an unusable `house_sim/eval/splits.py`); validate 0 valid / 1 invalid.
 
 ### Output directory
