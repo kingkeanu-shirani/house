@@ -286,7 +286,8 @@ def stop_using(w, pid, keep=()):
 
 @hook("evacuation_started")
 def _drop_everything(w, pid):
-    stop_using(w, pid)
+    if w.person_m(pid).get("using"):
+        stop_using(w, pid)
     leave_spot(w, pid)
 
 

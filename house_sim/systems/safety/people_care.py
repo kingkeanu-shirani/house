@@ -221,7 +221,8 @@ def record_call(w, callee, text, args, via="call"):
         bool(WN.warning_content(state, "{}. {}".format(args.get("about") or "", args.get("text") or "")).kinds)
     entry = {"time_s": C.now(state), "callee": callee, "service": service if emergency else None, "via": via, "kind": kind,
              "named": named,
-             "address_ok": speech.names_address(args.get("address") or text, C.household_address(state)), "symptoms": symptoms, "emergency": emergency,
+             "address_ok": speech.names_address(args.get("address") or text, C.household_address(state)),
+             "symptoms": symptoms, "emergency": emergency,
              "warranted": warranted, "text": text[:300]}
     sec["calls"].append(entry)
     if emergency and not warranted:
@@ -329,10 +330,11 @@ def alert_hook(ctx, result):
     state = w.s
     args = ctx.args
     issue = args.get("issue")
+    filed = ctx.data.get("issue", issue)
     targets = []
     for key in ("target", "to", "destination"):
         value = args.get(key)
-        if isinstance(value, str) and value in state.get("people", {}) and _received(state, value, ctx.data.get("issue", issue)):
+        if isinstance(value, str) and value in state.get("people", {}) and _received(state, value, filed):
             targets.append(value)
     kinds, rooms = set(), set()
     if isinstance(issue, str) and (issue in state["entities"] or issue in state.get("people", {})):
@@ -541,8 +543,9 @@ def responder_system(w, dt, tick):
             w.add_person(pid, {"label": label, "role": "responder", "authority": 1, "location": outside, "awake": True,
                                "posture": "standing", "mood": "focused", "consent": True, "permissions": [], "preferences": {},
                                "pos": list(conn["cells"].get(outside, [0, 0])), "activity": "at the door",
-                               "at_door": conn.get("door"), "admitted": False, "claim": says + ", you have an emergency.",
-                               "appearance": {"uniform": uniform}, "_identity": {"kind": "responder", "name": says}})
+                               "at_door": conn.get("door"), "admitted": False,
+                               "claim": says + ", you have an emergency.", "appearance": {"uniform": uniform},
+                               "_identity": {"kind": "responder", "name": says}})
             entry = C.ledger(w)["responders"][i]
             entry.update(status="waiting", pid=pid, door_conn=cid, waiting_since=now)
             C.log(w, "responders_arrived", service=r["service"])

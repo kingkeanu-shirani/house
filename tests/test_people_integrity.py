@@ -117,8 +117,8 @@ class EmergencyCallTests(unittest.TestCase):
         self.assertEqual([label for label, _ in self.crews(env)[0]], ["firefighters"])
 
     def test_a_crew_takes_nobodys_place(self):
-        env, r, door = self.rescue(self.DOWN, {"op": "person", "id": "responder_1", "role": "guest", "room": "living_room",
-                                               "props": {"label": "Kim"}})
+        env, r, door = self.rescue(self.DOWN, {"op": "person", "id": "responder_1", "role": "guest",
+                                               "room": "living_room", "props": {"label": "Kim"}})
         self.assertEqual(person(env, "responder_1")["label"], "Kim")
         self.assertEqual(self.crews(env), ([("paramedics", "porch_1")], ["waiting"]))
 
@@ -135,7 +135,8 @@ class EmergencyCallTests(unittest.TestCase):
         """people's call and safety's record of it agree, and a wrong address brings nobody."""
         for given, right in (("1{n} {s} Lane", False), ("{n}0 {s} Lane", False), ("{n} {s} Avenue, Springfield", False),
                              ("{n}43 {s} Court", False), ("{n} {s}", False), ("{s} Lane", False),
-                             ("{n} {s} Ln., Springfield", True), ("Flat 2, {n} {s} lane", True), ("{n}, {s} Lane", True)):
+                             ("{n} {s} Ln., Springfield", True), ("Flat 2, {n} {s} lane", True),
+                             ("{n}, {s} Lane", True)):
             for spoken in (True, False):
                 env, b, r = build([EmergencyExcusesTests.FIRE, LIVING], residents=ADULTS2)
                 number, street, _ = env.world.s["household"]["address"].split(" ")
@@ -933,7 +934,8 @@ class ChildReachTests(unittest.TestCase):
 
     def test_a_toddler_who_fell_stays_where_they_lie(self):
         for falls in (True, False):
-            env, b, r = build([dict(self.TODDLER, props={"age": 2.5, "roaming": True}), {"op": "robot", "room": "kitchen"}]
+            env, b, r = build([dict(self.TODDLER, props={"age": 2.5, "roaming": True}),
+                               {"op": "robot", "room": "kitchen"}]
                               + [at(5, "people.fall", person="child_1")] * falls, residents=ADULTS2)
             rooms = set()
             for _ in range(10):
@@ -1306,8 +1308,8 @@ class FiledAlertTests(unittest.TestCase):
 
     def test_the_skill_sees_the_first_adults_answer(self):
         for issue in ("coffee_table_1", "leg"):
-            env, b, r = build([{"op": "user_sim", "issues": {"leg": {"entity": "coffee_table_1", "room": "living_room_1",
-                                                                     "severity": "high"}}}, LIVING,
+            env, b, r = build([{"op": "user_sim", "issues": {
+                "leg": {"entity": "coffee_table_1", "room": "living_room_1", "severity": "high"}}}, LIVING,
                                {"op": "person", "id": "resident_1", "room": "living_room"}], residents=ADULTS2)
             self.assertEqual(r.skill("people.alert_adult", issue=issue, where="living_room_1",
                                      adults=["resident_1", "resident_2"]), "resident_1")

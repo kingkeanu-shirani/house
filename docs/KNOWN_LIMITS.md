@@ -540,6 +540,8 @@ Approximations to know about:
 
 ## 6. People, pets and communication
 
+* An alert that names a wandering person ends the wandering once it is acknowledged, but not when the household has an
+  issue about a thing that has this person as its subject: the alert is filed under that issue and counts for the thing.
 * Residents, guests and pets are rule-based agents (roles, authority and consent, abilities, schedules, needs, moods,
   sleep; docs/domains/people.md and pets.md), not learned or psychologically realistic behaviour. Many norms are
   opt-in per scenario.
