@@ -286,6 +286,8 @@ A pass on one of these specs says a little less than its request:
 * Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
   locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
   moves the pinned layouts and waits for a reviewed re-record.
+* In a few generated houses (4 of the 18 looked at) a lamp, a charger or a router is plugged into an outlet its cord does
+  not reach (`electrical.furnish.connect`): whoever unplugs it cannot plug it in there again. What a spec stages does not.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
