@@ -471,15 +471,18 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
     else:
         rid = _room(ctx, room)
     p = ctx.placer
+
+    def placed(eid, what):
+        if eid is None:
+            raise SpecError("patio_set: no space for {} in {}".format(what, rid))
+        return eid
     out = {"room": rid, "chairs": [], "cushions": [], "covers": []}
     tables = p.find("outdoor_table", rid)
-    tbl = tables[0] if tables else (p.furniture(rid, "outdoor_table", wall=False) if table else None)
+    tbl = tables[0] if tables else (placed(p.furniture(rid, "outdoor_table", wall=False), "the table") if table else None)
     out["table"] = tbl
     have = p.find("outdoor_chair", rid)
     for i in range(int(chairs)):
-        ch = have[i] if i < len(have) else p.furniture(rid, "outdoor_chair", wall=False, near=cfg["entities"][tbl]["pos"] if tbl else None)
-        if ch is None:
-            continue
+        ch = have[i] if i < len(have) else placed(p.furniture(rid, "outdoor_chair", wall=False, near=cfg["entities"][tbl]["pos"] if tbl else None), "a chair")
         cfg["entities"][ch]["seat_kind"] = "chair"
         if wet_chairs:
             cfg["entities"][ch]["wetness"] = 0.8
@@ -490,16 +493,16 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
             cfg["entities"].pop(eid)
     box = None
     if deck_box is not None:
-        box = p.furniture(rid, "deck_box", wall=True, **(deck_box or {}))
+        box = placed(p.furniture(rid, "deck_box", wall=True, **deck_box) or p.furniture(rid, "deck_box", wall=False, **deck_box), "the deck box")
         out["deck_box"] = box
     for i, ch in enumerate(out["chairs"]):
         fits = (cushion_fits or {}).get(str(i), "chair_seat")
         damp = i < int(damp_cushions)
         props = {"label": "seat cushion", "fits": fits, "wetness": 0.6 if damp else 0.0}
         if cushions == "out":
-            cid = p.on(ch, "outdoor_cushion", **props)
+            cid = placed(p.on(ch, "outdoor_cushion", **props), "a cushion")
         elif cushions == "box" and box:
-            cid = p.inside(box, "outdoor_cushion", **props)
+            cid = placed(p.inside(box, "outdoor_cushion", **props), "a cushion")
         else:
             cid = None
         if cid:
@@ -520,17 +523,15 @@ def patio_set(ctx, room=None, chairs=2, cushions="out", wet_chairs=False, damp_c
         target = {"table": tbl, "chair": out["chairs"][0] if out["chairs"] else None}.get(on, on)
         type_name = cv.pop("type", "furniture_cover")
         if target:
-            cid = p.on(target, type_name, **cv)
-            if cid:
-                crec = cfg["entities"][cid]
-                crec["covers"] = target
-                crec["deployed"] = True
-                crec["fit"] = True
-                cfg["entities"][target]["covered_by"] = cid
+            cid = placed(p.on(target, type_name, **cv), "a cover")
+            crec = cfg["entities"][cid]
+            crec["covers"] = target
+            crec["deployed"] = True
+            crec["fit"] = True
+            cfg["entities"][target]["covered_by"] = cid
         else:
-            cid = F.floor_place(p, rid, type_name, near=cfg["entities"][tbl]["pos"] if tbl and cfg["entities"][tbl].get("pos") else None, **cv)
-        if cid:
-            out["covers"].append(cid)
+            cid = placed(F.floor_place(p, rid, type_name, near=cfg["entities"][tbl]["pos"] if tbl and cfg["entities"][tbl].get("pos") else None, **cv), "a cover")
+        out["covers"].append(cid)
     return out
 
 
@@ -611,6 +612,8 @@ def fire_pit(ctx, room="backyard", hours_since=48.0, ember_c=None, surface_c=Non
     if plastic_bin:
         out["bin"] = F.floor_place(p, rid, "generic_item", label="plastic trash bin", category="trash_bin", material="plastic", accepts_items=True, container=True,
                                   capacity_l=120.0, waste_stream="trash", accepts_any_waste=True, size_m=[0.6, 0.7, 1.0], portable=False, near=rec["pos"])
+        if out["bin"] is None:
+            raise SpecError("fire_pit: no space for the plastic bin")
     for tool in p.order(tools):
         tool = dict(tool)
         var = tool.pop("var")
@@ -644,6 +647,8 @@ def firewood(ctx, room="backyard", logs=8, rotten=1, infested=0, rack=True, rack
         near = F._edge_anchor(cfg["rooms"][rid], F.house_wall(cfg, rid)) if rack_near_house else None
         racks = p.find("firewood_rack", rid)
         out["rack"] = racks[0] if racks else (p.furniture(rid, "firewood_rack", wall=not rack_near_house, near=near) or p.furniture(rid, "firewood_rack", wall=False))
+        if out["rack"] is None:
+            raise SpecError("firewood: no space for the rack in " + rid)
     if not out["logs"]:
         raise SpecError("firewood: no space for logs in " + rid)
     return out

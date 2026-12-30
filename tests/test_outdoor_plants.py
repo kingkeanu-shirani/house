@@ -11,6 +11,7 @@ import json
 import os
 import unittest
 
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
 from house_sim.tasks.runner import Runner, build, make_env
 
@@ -594,6 +595,12 @@ class WeatherPatioTests(unittest.TestCase):
         env.step("wait", seconds=3600 * 2)
         self.assertEqual(ent(env, c1)["wetness"], 0.0)
         self.assertGreater(ent(env, c2)["wetness"], 0.9)
+
+    def test_a_patio_without_room_for_what_was_asked_is_no_house_for_the_task(self):
+        """On seeds 42, 48 and 51 of T-118437362c4ab8-01 the episode started without the deck box the cushions belong in."""
+        for args, what in (({"deck_box": {"size_m": [30.0, 30.0, 0.6]}}, "the deck box"), ({"chairs": 99}, "a chair")):
+            with self.assertRaisesRegex(SpecError, "no space for " + what):
+                make([{"op": "helper", "name": "outdoor_plants.patio_set", "args": args}])
 
     def cushion_at_the_models_period(self):
         """The damp cushion of tests/slow_outdoor_plants_care.py sealed in the deck box, then 50 h with only its mildew's
