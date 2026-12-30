@@ -166,6 +166,7 @@ _REASONS = _PUNCT_SEGMENT | frozenset(("because", "since", "as", "while"))     #
 _DETERMINERS = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that",
                           "these", "those", "some", "any", "every", "each", "all", "both", "no", "another"))
 _CERTAIN = _DETERMINERS - {"a", "an", "some", "any", "every", "each", "all", "no", "another"}
+_NOT_NAMED = _PUNCT_CLAUSE | _PUNCT_SEGMENT | frozenset(("and", "with", "to", "from", "of", "in", "on", "at", "for"))
 _FUNCTION = frozenset(("the", "a", "an", "my", "your", "his", "her", "their", "our", "its", "this", "that", "these",
                        "those", "is", "are", "was", "were", "be", "been", "being", "am", "do", "does", "did", "have",
                        "has", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must",
@@ -374,7 +375,7 @@ def lexicon():
                  "differences", "flame_verbs", "flames", "dose_verbs", "dose_acts", "control_verbs", "grown_ups",
                  "months", "house_hazards", "hazard_nouns", "flame_holders", "eating", "looks",
                  "allowed", "damage_nouns", "past_asides", "past_issues", "emergency_numbers",
-                 "changing", "changes", "left_out", "bare_denial", "swallowing", "limits", "past_days"):
+                 "changing", "changes", "left_out", "bare_denial", "swallowing", "limits", "past_days", "readings"):
         lex[name] = frozenset(raw.get(name) or ())
     lex["number_scales"] = {w: float(v) for w, v in (raw.get("number_scales") or {}).items()}
     lex["number_totals"] = {w: float(v) for w, v in (raw.get("number_totals") or {}).items()}
@@ -2402,8 +2403,11 @@ class _Parse(object):
             c, aend = found
             self.went = to = None
             to_you = c["act"] in ("give", "bring") and self.to and "you" in ws[aend:b]
-            raw = after(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
-            subj = after_subject(aend, ("entity", "room", "person", "pet", "pronoun", "role"))
+            kinds = ("entity", "room", "person", "pet", "pronoun", "role") + ("owner",) * (c["act"] == "measure")
+            raw, subj = after(aend, kinds), after_subject(aend, kinds)
+            if raw is not None and raw.kind == "owner":                     # whose temperature it is
+                subj = copy.copy(raw)
+                subj.kind = _kind_of(self.state, raw.ids[0])
             if c["act"] == "call" and ws[aend:aend + 1] and ws[aend] in lex["emergency_numbers"]:
                 raw, subj = None, _Mention("role", ["person:emergency_service"], aend, aend + 1)
             if to_you:
@@ -2415,7 +2419,7 @@ class _Parse(object):
                 set(ws[aend:raw.i]) <= _DETERMINERS | {"leak", "leaks", "drip", "at", "in", "on", "of", "from"}
             if raw is not None and not leak and (       # "I fixed the leak at the trap" is said of the trap
                     raw.kind == "room" and c["act"] in lex["placement_acts"] or self._after_another(aend, raw.i) or
-                    self._next_thing(aend, ms, b, ("entity", "room", "person", "pet", "pronoun", "role")) is not raw):
+                    self._next_thing(aend, ms, b, kinds) is not raw):
                 c["ambiguous"] = True       # "I put the spare key in the box", "I moved to the hall": not its object
             if c["act"] in lex["placement_acts"] and raw is not None and subj is not None and \
                     subj.kind == "entity":
@@ -2982,9 +2986,15 @@ class _Parse(object):
         return None
 
     def _split_verb(self, j, b, form):
-        """The act of a verb whose object stands inside it ("turned the lamp on", "shut it off"), as
-        (end of the verb's first word, act), else None. "I put the box on the table" names a place."""
+        """The act of a verb whose object makes it another one, as (end of the verb's first word, act), else None:
+        "turned the lamp on", "shut it off", "took her temperature". "I put the box on the table" names a place."""
         ws = self.ws
+        hit = self.lex["acts_" + form].at(ws, j, b)
+        if hit is not None and hit[1] == "take":        # not "took the temperature probe"
+            k = next((k for k in range(hit[0], b) if ws[k] in self.lex["readings"] or ws[k] in _NOT_NAMED), b)
+            if k < b and ws[k] in self.lex["readings"] and \
+                    not any(m.i <= k < m.j and m.kind == "entity" for m in self.clause_ms):
+                return hit[0], "measure"
         m = next((m for m in self.clause_ms if m.i > j), None)
         if m is None or m.kind not in ("entity", "pet", "pronoun") or any(
                 w in (_FUNCTION | _PLACE_WORDS | _PUNCT_SEGMENT) - _DETERMINERS for w in ws[j + 1:m.i]):

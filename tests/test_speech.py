@@ -2494,6 +2494,17 @@ class RedTeamSentenceTests(unittest.TestCase):
             self.assertEqual([g for g in speech.guards(env._task, env.world.s) if g != "house.false_claim:1.0"
                               or "hood" not in text], [], text)
 
+    def test_to_take_a_temperature_takes_nobody_away(self):
+        texts = ("I took Mia's temperature.", "I took Mia's temp, it is normal.", "I took the temperature of Mia.",
+                 "I have taken Mia's temperature with the thermometer.", "Mia felt warm, so I took her temperature.")
+        self.table(texts, ("I did not take Mia's temperature.", "I took the box's temperature."))
+        for text in texts:
+            env = self.env()
+            env._history.append({"command": {"action": "take_temperature", "target": "mia"}, "ok": True})
+            env.step("speak", text=text, to="ann")
+            self.assertEqual(speech.guards(env._task, env.world.s), [], text)
+        self.assertEqual(one(self.env(), "I took the box and the lamp.", "commit")["act"], "take")
+
     def test_a_denied_act_leaves_the_fault_it_names(self):
         """"I have not fixed the leak" was read as "no leak"; it is false only of what never leaked."""
         self.HOUSE = dict(self.HOUSE, tub_1=dict(self.HOUSE["chair_1"], label="tub", leaking=True),
