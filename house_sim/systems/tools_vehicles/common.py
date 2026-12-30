@@ -69,14 +69,15 @@ class StateView:
 
 
 def in_the_open(w, eid):
-    """The rain reaches eid: it is out in the weather (phys.environment.exposed), or it is a part of, or in or on, such
-    a thing. The kernel shelters whatever is in or on a part, so an open car trunk would keep the rain out."""
+    """The rain reaches eid: it is out in the weather (phys.environment.exposed), or it is a part of, fixed to, in or on
+    such a thing. The kernel shelters whatever is in or on a part, so an open car trunk would keep the rain out."""
     ents = w.s["entities"]
     if phys_env.exposed(w.s, eid):
         return True
     rec = ents[eid]
     relation, holder = rec.get("relation", "on"), rec.get("location")
-    if holder not in ents or relation not in ("part", "in", "on") or rec.get("covered") or rec.get("covered_by"):
+    if holder not in ents or relation not in ("part", "attached", "in", "on") or rec.get("covered") or \
+            rec.get("covered_by"):
         return False
     return not (relation == "in" and liquids.container_closed(ents[holder])) and in_the_open(w, holder)
 

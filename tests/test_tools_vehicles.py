@@ -1365,6 +1365,16 @@ class SurfaceTests(unittest.TestCase):
             seal = ent(env, "deck")["seal"]
             self.assertEqual((seal["quality"], seal["failed"]), (1.0, False) if roofed else (0.2, True))
 
+    def test_rain_washes_the_sealer_off_what_is_fixed_to_something_in_the_open(self):
+        m = self.deck()
+        m.add("rail", "generic_item", "deck", relation="attached", portable=False, label="deck rail", material="cedar",
+              sealable=True, area_m2=2.0, size_m=[4.0, 0.1, 1.0],
+              seal={"applied_at": 0.0, "quality": 1.0, "coverage": 1.0, "cured": False, "failed": False})
+        m.c["weather"] = {"condition": "rain", "temperature_c": 18.0}
+        env = m.env(room="yard", pos=(1, 1))
+        ok(self, env.step("wait", seconds=60))
+        self.assertTrue(ent(env, "rail")["seal"]["failed"])
+
     def test_the_next_can_goes_on_where_the_last_ran_out(self):
         m = self.deck()
         m.c["entities"]["deck"].update(area_m2=40.0, soil={})                      # 6.06 l, a can holds 3.78 l
