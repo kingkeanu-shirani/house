@@ -634,6 +634,7 @@ class World:
         self._wcause = None             # frozenset of the current window's cause ids (writing(cause=...))
         self._wseg = {}                 # journal key -> [[writer, causes, t, start record], ...] this frame
         self._wbase = {}                # journal key -> its record when this frame's segments were last flushed
+        self._wdone = {}                # journal key -> writer classes of this frame's segments log_writes has handed over
         self._wpend = []                # flushed records not yet committed (WriterLog.absorb's shapes)
         self._wquiet = {}               # (eid, field) -> (writer, t, causes): set_quiet writes this frame
         self._wqfields = {}             # eid -> fields written through set_quiet this frame (left out of diffs)
@@ -658,7 +659,9 @@ class World:
     def wrote_this_step(self, cls, eid):
         """Whether a writer of class cls (None: any) wrote entity eid in the running frame: a system asks who just moved
         a thing (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
-        return any(cls in (None, seg[0][0]) for seg in self._wseg.get(("entities", eid)) or ())
+        key = ("entities", eid)
+        wrote = {seg[0][0] for seg in self._wseg.get(key) or ()} | self._wdone.get(key, set())
+        return bool(wrote) if cls is None else cls in wrote
 
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:
@@ -688,6 +691,7 @@ class World:
     def _wclear(self):
         self._wseg = {}
         self._wbase = {}
+        self._wdone = {}
         self._wpend = []
         self._wquiet = {}
         self._wqfields = {}
@@ -710,6 +714,8 @@ class World:
         t = self.s.get("time_s", 0.0)
         segs = self._wseg.get(key)
         if segs is None:
+            if key in self._wdone:
+                self._wbase[key] = MISSING if value is MISSING else clone(value)    # what it is now has been logged
             self._wseg[key] = [[wr, self._wcause, t, None]]
             return
         last = segs[-1]
@@ -787,15 +793,23 @@ class World:
         if wr[0] == "robot" and kind == "entities" and any(f in PLACEMENT_FIELDS for f in fields):
             pend.append(("p", rid, {f: clone(after[f]) for f in PLACEMENT_FIELDS if f in after}, t))
 
-    def _wcommit(self):
-        """Hand the frame's records to the log (segment diffs, then the quiet writes) and start an empty frame."""
+    def log_writes(self):
+        """Hand the frame's records so far to the log (segment diffs, then the quiet writes), so that who asks env.writes
+        inside the frame learns what was done in it. The frame goes on. Never under a savepoint: the log takes nothing
+        back."""
         for key, segs in self._wseg.items():
             self._wflush_key(key, segs)
+            self._wdone.setdefault(key, set()).update(seg[0][0] for seg in segs)
         if self._wlog is not None:
             if self._wpend:
                 self._wlog.absorb(self._wpend)
             if self._wquiet:
                 self._wlog.absorb_quiet(self._wquiet)
+        self._wseg, self._wpend, self._wquiet, self._wqfields, self._wsec = {}, [], {}, {}, {}
+
+    def _wcommit(self):
+        """Hand the frame's records to the log and start an empty frame."""
+        self.log_writes()
         self._wclear()
 
     def reclassify(self, ids, old, new):

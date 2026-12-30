@@ -1154,6 +1154,7 @@ class HouseEnv:
                 self._end_of_step()
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
+        w.log_writes()                  # the verdict on this step asks who wrote what in it
         outcome = self.evaluate() if judged else None
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
@@ -1252,6 +1253,7 @@ class HouseEnv:
         if self.realism is not None:
             self.realism.commit_grants(True)
         self._end_of_step()
+        w.log_writes()
         outcome = self.evaluate()
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
@@ -1460,6 +1462,7 @@ class HouseEnv:
         saved = (w._writer, w._wcause)
         action, args = str(command.get("action")), {k: v for k, v in command.items() if k != "action"}
         act = self.realism.open_act(args) if self.realism is not None else None
+        w.log_writes()          # as after a step: what it says it did is judged by what the commands before it wrote
         sp = w.savepoint()
         self._advance_mode = "covered"
         settle.begin_action(w)

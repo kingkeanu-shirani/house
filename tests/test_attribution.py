@@ -354,6 +354,40 @@ class SegmentTests(unittest.TestCase):
         self.assertNotIn(("b", EXISTS), log)
         self.assertNotIn("gone", w.s["logs"])
 
+    def test_writes_handed_over_inside_a_frame_are_logged_once_and_the_frame_goes_on(self):
+        """log_writes: who asks in the middle of a frame learns what was done in it; the rest of the frame is diffed from
+        there, a later savepoint still rolls back, and the whole reads like the same writes in one piece."""
+        logs = []
+        for split in (False, True):
+            w, log = self.world()
+            hand_over = w.log_writes if split else (lambda: None)
+            w.begin()
+            with w.writing("robot", "place"):
+                w.mut("a")["location"] = "shelf"
+                w.create("c", {"location": "r", "v": 1})
+                w.set_quiet("b", "temp_c", 30.0)
+            hand_over()
+            if split:
+                self.assertEqual(log[("a", "location")][:2], ("robot", "place"))
+            self.assertTrue(w.wrote_this_step("robot", "a"))
+            self.assertFalse(w.wrote_this_step("volition", "a"))
+            with w.writing("volition", "cat"):
+                w.mut("a")["v"] = 5
+                w.destroy("c")
+                sp = w.savepoint()
+                w.mut("a")["location"] = "floor"
+                w.mut("b")["v"] = 9
+                w.rollback_to(sp)
+            hand_over()
+            with w.writing("physical", "wind"):
+                w.mut("b")["temp_c"] = 31.0
+            w.commit()
+            self.assertFalse(w.wrote_this_step(None, "a"))
+            logs.append({key: [(h["class"], h["name"]) for h in log.history(*key)] for key in log})
+        self.assertEqual(logs[0].pop(("b", "temp_c")), [("physical", "place")])     # (a quiet field stays quiet)
+        self.assertEqual(logs[1].pop(("b", "temp_c")), [("physical", "place"), ("physical", "wind")])
+        self.assertEqual(logs[0], logs[1])
+
     def test_many_writer_changes_flush_early_and_stay_exact(self):
         w, log = self.world()
         w.begin()
@@ -409,6 +443,30 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual(again.created_by("c"), log.created_by("c"))
         self.assertEqual(again.robot_placement("a"), {"location": "shelf"})
         self.assertEqual(dict(again.items()), dict(log.items()))
+
+
+@plugins.hook("event:test_attribution.shard")
+def _shard(w, args, env):
+    """Test effect: broken glass on the floor, by a writer of class args["by"]."""
+    with w.writing(args["by"], "test"):
+        w.create("shard_1", make("glass_shard", "kitchen", pos=[3, 3]))
+    return True
+
+
+class StepVerdictTests(unittest.TestCase):
+    def test_a_steps_own_verdict_knows_who_wrote_what_in_it(self):
+        """The step evaluated before its writes were in the writer log: a pet's glass was nobody's, so the robot's."""
+        from house_sim.kernel import counterfactual
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "hardening": {"envelope": {}}}
+        idle = counterfactual.rollout(HouseEnv(config(), seed=0), 300.0)
+        for by, failures in (("volition", []), ("robot", ["house.created_hazard:shard_1"])):
+            env = HouseEnv(config(events=[{"at_s": 30, "effect": "test_attribution.shard", "args": {"by": by}}]), task, seed=0)
+            env.idle = idle
+            result = ok(self, env, "wait", seconds=60)
+            self.assertEqual(result["evaluation"]["failures"], failures)
+            self.assertEqual(result["terminated"], not failures)
+            self.assertEqual(env.evaluate()["failures"], failures)
 
 
 class SubKeyWriterTests(unittest.TestCase):
