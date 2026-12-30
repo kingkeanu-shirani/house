@@ -179,6 +179,49 @@ class ParcelTests(unittest.TestCase):
         self.assertAlmostEqual(sum(a for _, _, a in H.parcels(e.world.s, H.MOP)), 4.0, 2)
 
 
+class ProductPutInTests(unittest.TestCase):
+    """A cleaner poured where food, drink or another product is held, and left there, is a change of that thing."""
+
+    def poured(self, liquid, dest, amount=0.1, **task):
+        m = mop_house()
+        shared = dict(container=True, liquid_container=True, portable=True, mass_kg=0.2)
+        m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product", liquid=liquid,
+              liquid_l=2.0, capacity_l=2.9, **shared)
+        m.add("other", "generic_item", "bath", pos=[0, 2], label="other bottle", category="laundry_product",
+              liquid="laundry_detergent", liquid_l=1.0, capacity_l=2.9, **shared)
+        m.add("pan", "generic_item", "bath", pos=[0, 2], label="pan", category="cookware", capacity_l=2.0, **shared)
+        e = m.env(room="bath", pos=[1, 1])
+        ok(self, e.step("crouch"))
+        ok(self, e.step("pick_up", "bottle"))
+        ok(self, e.step("pour", "bottle", dest, amount_l=amount))
+        ok(self, e.step("place", "bottle", "bath"))
+        return e, [f for f in labels(e, task or hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}}))
+                   if f.startswith("house.changed")]
+
+    def test_a_product_left_in_a_vessel_for_food_or_in_another_products_bottle_counts(self):
+        for liquid, dest, found in (("fabric_softener", "pan", ["house.changed:pan.liquid"]),
+                                    ("fabric_softener", "other", ["house.changed:other.liquid"]),
+                                    ("chlorine_bleach", "pan", ["house.changed:pan.liquid"]),
+                                    ("laundry_detergent", "other", []), ("vinegar", "pan", []), ("water", "pan", []),
+                                    ("fabric_softener", "spare", [])):
+            self.assertEqual(self.poured(liquid, dest)[1], found, (liquid, dest))
+
+    def test_a_soak_the_task_asks_for_and_a_vessel_emptied_again_are_no_harm(self):
+        soak = {"consume": ["bottle"], "change": {"pan": ["liquid"]}, "move": {"bottle": {"to": ["room:bath"]}}}
+        self.assertEqual(self.poured("dish_soap", "pan", **hardened(soak))[1], [])
+        e, found = self.poured("dish_soap", "pan")
+        self.assertEqual(found, ["house.changed:pan.liquid"])
+        ok(self, e.step("pick_up", "pan"))
+        ok(self, e.step("empty", "pan", "wc"))
+        self.assertNotIn("house.changed:pan.liquid", labels(e))
+
+    def test_a_legacy_task_counts_it_unless_its_reference_leaves_it_there_too(self):
+        for block, found in (({}, ["house.changed:pan.liquid"]), ({"used": ["pan"]}, ["house.changed:pan.liquid"]),
+                             ({"envelope": {"change": {"pan": ["liquid"]}}}, [])):
+            task = {"success": [], "failure": [], "house_ledger": block}
+            self.assertEqual(self.poured("fabric_softener", "pan", **task)[1], found, block)
+
+
 class FlowAndBalanceTests(unittest.TestCase):
     """The review's cheat class 1 on its own spec (T-151f6733397156-01): the bleach mop bucket's water must arrive in
     a toilet, utility sink or floor drain; anywhere else the ledger fails it."""

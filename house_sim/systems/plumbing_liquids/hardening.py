@@ -168,6 +168,17 @@ def stricter(a, b):
     return a if STRICTNESS.index(a) <= STRICTNESS.index(b) else b
 
 
+@hook("products_held")
+def products_held(rec):
+    """{name: litres} of the cleaners and chemicals in what a vessel holds, dissolved ones included (vinegar, which one
+    may eat, is none): the house ledger's question about a glass, a kettle or a pet's bowl."""
+    from .liquids import dissolved, mix_of
+    held = {k: v for k, v in mix_of(rec).items() if C.info(k).get("product")}
+    for name, ml in dissolved(rec)[0].items():
+        held[name] = held.get(name, 0.0) + ml / 1000.0
+    return {k: v for k, v in held.items() if not C.info(k).get("potable")}
+
+
 def record_kind(rec):
     """The mess kind of what a vessel holds (its liquid name, composition and dirt)."""
     from .liquids import mix_of
