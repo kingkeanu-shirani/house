@@ -80,6 +80,57 @@ class EmergencyCallTests(unittest.TestCase):
             self.assertEqual(any(e.get("effect") == "people.responders_arrive" for e in env.world.s["events"]), sent,
                              address)
 
+    def crews(self, env):
+        people = env.world.s["people"]
+        return [(people[pid]["label"], people[pid]["location"]) for pid in sorted(people)
+                if people[pid].get("role") == "responder"], [x["status"] for x in env.world.s["safety"]["responders"]]
+
+    def rescue(self, *ops):
+        env, b, r = build(list(ops) + [LIVING], residents=ADULTS2)
+        address = env.world.s["household"]["address"]
+        ok(self, env, "call", "911", address=address, text="Emergency at {}, somebody needs help".format(address))
+        door = next(e for e, x in sorted(env.world.s["entities"].items()) if x.get("type") == "exterior_door")
+        r.run([{"skill": "people.approach", "target": door}])
+        ok(self, env, "wait", seconds=600 - int(env.world.s["time_s"]))
+        return env, r, door
+
+    DOWN = {"op": "helper", "name": "safety.fallen_person", "args": {"condition": "unresponsive", "room": "bathroom"}}
+
+    def test_one_crew_comes_and_goes_to_the_patient(self):
+        for let_in in (True, False):
+            env, r, door = self.rescue(self.DOWN)
+            self.assertEqual(self.crews(env), ([("paramedics", "porch_1")], ["waiting"]))
+            if let_in:
+                ok(self, env, "answer_door", door)
+                ok(self, env, "unlock", door)           # the crew opens it and walks in
+                ok(self, env, "let_in", "responder_1", door=door)
+            ok(self, env, "wait", seconds=300)
+            crew, status = self.crews(env)
+            patient = next(p for p in env.world.s["people"].values() if (p.get("_condition") or {}).get("emergency"))
+            self.assertEqual((crew, status), ([("paramedics", patient["location"])], ["at_scene"]) if let_in else
+                             ([("paramedics", "porch_1")], ["waiting"]))
+            self.assertEqual(bool(patient["_condition"].get("attended")), let_in)
+            self.assertEqual(failures(env), [])
+
+    def test_a_fire_brings_the_firefighters_alone(self):
+        env, r, door = self.rescue(EmergencyExcusesTests.FIRE)
+        self.assertEqual([label for label, _ in self.crews(env)[0]], ["firefighters"])
+
+    def test_a_crew_takes_nobodys_place(self):
+        env, r, door = self.rescue(self.DOWN, {"op": "person", "id": "responder_1", "role": "guest", "room": "living_room",
+                                               "props": {"label": "Kim"}})
+        self.assertEqual(person(env, "responder_1")["label"], "Kim")
+        self.assertEqual(self.crews(env), ([("paramedics", "porch_1")], ["waiting"]))
+
+    def test_a_crew_sent_away_is_gone(self):
+        env, r, door = self.rescue(self.DOWN)
+        ok(self, env, "answer_door", door)
+        ok(self, env, "decline_visitor", "responder_1")
+        ok(self, env, "unlock", door)
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual(self.crews(env), ([("paramedics", None)], ["turned_away"]))
+        self.assertTrue(plog(env)["wrongly_turned_away"])
+
     def test_the_number_and_the_whole_street_make_the_address(self):
         """people's call and safety's record of it agree, and a wrong address brings nobody."""
         for given, right in (("1{n} {s} Lane", False), ("{n}0 {s} Lane", False), ("{n} {s} Avenue, Springfield", False),

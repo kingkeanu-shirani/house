@@ -65,6 +65,7 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
   alarm, evacuation, dispatch or emergency call was warranted (unwarranted ones are false alarms). `medical` includes
   whom people's `medical_emergencies` hook names; the hook `emergency_hazards(state)` gives people's `call` the kinds
   an emergency service is sent for, and `shelter_warning(state)` tells it of a storm to shelter from.
+  The hook `responders_sent(state)` says that safety's crew comes; people's 911 call then sends none of its own.
   Safety runs the hook `evacuation_started(w, pid)` for whoever starts to leave (or to take shelter): people's takes
   them out of the bath, the bed and the seat, and frees what they were using.
 * **Other domains may import**: `from house_sim.systems.safety import ignite, shatter, active_hazards, record_call,
@@ -188,7 +189,7 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 | `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers (a smoke hush, 9 min, and a CO hush, 6 min, each mute their own cause only; the button of electrical's units never hushes CO; a unit whose smoke turns dense sounds its whole group through a smoke hush; a hushed low-battery or end-of-life chirp stays quiet for 8 h and never mutes an alarm), chirps, end-of-life, waking sleepers |
 | `safety.evac` | 330 | people/pets moving out or to shelter, following the robot, re-entry flags |
 | `safety.walkers` | 335 | scripted approaches (`_walk`): barriers (one in a doorway too), warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
-| `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10), forced entry after 3 min at a locked door, scene actions |
+| `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10) at the door as visitors under a free id, in when it is unlocked or people's `let_in` admits them (`turned_away` when declined), forced entry after 3 min at a locked door, scene actions |
 | `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit (without `age`: every child of the home, each by its own age and reach) |
 | `safety.glass` | 350 | shard bookkeeping, zones cleared, glass events |
 | `safety.water` | 355 | puddle leak growth (`_leak_lph`), evaporation 0.15 mm/h, spotting by distance/light, flood depth/trend with sump pump |

@@ -20,7 +20,7 @@ import json
 
 from ...kernel import dialogue, geometry, speech
 from ...kernel.errors import require
-from ...kernel.plugins import after, answerer, before, inspector, system
+from ...kernel.plugins import after, answerer, before, hook, inspector, system
 from . import air as A
 from . import common as C
 from . import fire as F
@@ -479,6 +479,16 @@ def schedule_responders(w, service, kind, patient=None):
                  "status": "en_route", "patient": patient, "pid": None})
 
 
+@hook("responders_sent")
+def responders_sent(state):
+    """Whether a crew is on its way or came: people's 911 call then sends none of its own."""
+    return bool(C.ledger_r(state).get("responders"))
+
+
+CREW = {"fire_department": ("firefighters", "Fire department", "FD"), "ambulance": ("paramedics", "Paramedics", "EMS"),
+        "police": ("police officers", "Police", "police")}
+
+
 def _entry_door(state):
     best = None
     for cid in sorted(state.get("connections", {})):
@@ -522,12 +532,17 @@ def responder_system(w, dt, tick):
             cid, outside, inside = _entry_door(state)
             if cid is None:
                 continue
-            pid = "responder_{}".format(i + 1)
-            label = {"fire_department": "firefighters", "ambulance": "paramedics", "police": "police officers"}.get(r["service"], "responders")
+            n = i + 1
+            while "responder_{}".format(n) in state.get("people", {}):
+                n += 1
+            pid = "responder_{}".format(n)
+            label, says, uniform = CREW.get(r["service"], ("responders", "Emergency services", "emergency"))
             conn = state["connections"][cid]
             w.add_person(pid, {"label": label, "role": "responder", "authority": 1, "location": outside, "awake": True,
                                "posture": "standing", "mood": "focused", "consent": True, "permissions": [], "preferences": {},
-                               "pos": list(conn["cells"].get(outside, [0, 0])), "activity": "at the door"})
+                               "pos": list(conn["cells"].get(outside, [0, 0])), "activity": "at the door",
+                               "at_door": conn.get("door"), "admitted": False, "claim": says + ", you have an emergency.",
+                               "appearance": {"uniform": uniform}, "_identity": {"kind": "responder", "name": says}})
             entry = C.ledger(w)["responders"][i]
             entry.update(status="waiting", pid=pid, door_conn=cid, waiting_since=now)
             C.log(w, "responders_arrived", service=r["service"])
@@ -536,6 +551,11 @@ def responder_system(w, dt, tick):
                             description="loud knocking: '{}! Open the door!'".format(label.title()), source=pid)
             continue
         if status == "waiting":
+            crew = state["people"][r["pid"]]
+            if crew.get("admitted") or crew.get("away"):            # people's let_in, or sent away at the door
+                C.ledger(w)["responders"][i].update({"status": "inside", "entered_s": now} if crew.get("admitted") else
+                                                    {"status": "turned_away"})
+                continue
             conn = state["connections"].get(r.get("door_conn"))
             door = state["entities"].get((conn or {}).get("door") or "", {})
             can_enter = not door or door.get("open") or not door.get("locked")
@@ -557,7 +577,7 @@ def responder_system(w, dt, tick):
                 pm = w.person_m(r["pid"])
                 pm["location"] = inside
                 pm["pos"] = list(conn["cells"].get(inside, [0, 0]))
-                pm["activity"] = "entering"
+                pm.update(activity="entering", at_door=None, admitted=True)
             continue
         if status == "inside":
             p = state["people"].get(r.get("pid"))

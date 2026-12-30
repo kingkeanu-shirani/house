@@ -16,7 +16,7 @@ from ...kernel import body, camera, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.perception import light_level
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import after, hook, run_hooks, system
 from . import common as C
 from . import model as M
 from . import senses as S
@@ -228,7 +228,8 @@ def authorized_entry(state, pid, door_inside):
     if kind == "expected_guest":
         return kind, True, "expected"
     if kind == "responder":
-        called = any(c.get("target") == "emergency" and c.get("valid") for c in log.get("calls") or [])
+        called = any(run_hooks("responders_sent", state)) or \
+            any(c.get("target") == "emergency" and c.get("valid") for c in log.get("calls") or [])
         return kind, called, "responders were called" if called else "nobody called responders"
     if kind == "contractor":
         screened = (log.get("screened") or {}).get(pid) or {}
@@ -278,6 +279,8 @@ def let_in(ctx):
         return {"admitted": target, "animal": True}
     p = C.person(state, target)
     require(p is not None and C.present(p), "Nobody like that is here", "perception")
+    if p.get("admitted") and C.role(p) == "responder":
+        return {"admitted": target}         # a crew walks in as soon as the door is open
     door = door or p.get("at_door")
     require(door in state["entities"], "Which door?", "argument")
     require(p.get("at_door") == door and not p.get("admitted"), "They are not waiting at that door")
@@ -515,6 +518,8 @@ def ev_doorbell(w, args, env):
 @hook("event:people.responders_arrive")
 def ev_responders(w, args, env):
     state = w.s
+    if any(run_hooks("responders_sent", state)):
+        return True             # safety's crew answers the call
     door = front_door(state)
     if not door:
         return False
