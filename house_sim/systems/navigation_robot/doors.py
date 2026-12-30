@@ -187,9 +187,10 @@ def doors_system(w, dt, tick):
                 and state["robot"].get("nav_trapped") != eid:
             w.robot_m()["nav_trapped"] = eid
             C.incident(w, "shut_in", door=eid, room=rec.get("inside_room"))
+    room = state["rooms"][w.robot["room"]]
     for eid in C.ids_with(w, "vehicles", _is_vehicle):
         if _motion_over(state["entities"][eid], now) and C.room_of(state, eid) == w.robot["room"]:
-            _strike_standing(w, "vehicle", eid, H.vehicle_zone(state["entities"][eid], state["rooms"][w.robot["room"]], 0))
+            _strike_standing(w, "vehicle", eid, H.vehicle_zone(state["entities"][eid], room, 0))
     # residents driving, walking their routes and pets deciding where to go are their own decisions (VERIFY_HARDENING
     # 6.2: volition, never charged to the robot); doors, closers and motors above are physical
     with w.writing("volition", "navigation_robot.vehicles"):

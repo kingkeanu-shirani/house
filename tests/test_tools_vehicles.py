@@ -439,7 +439,8 @@ class WobbleAndPadTests(unittest.TestCase):
         self.assertEqual(rock(env), (4.0, "bl"))
         ok(self, env.step("push", "table", direction="east", distance_m=1.0))
         self.assertEqual(rock(env), (0.0, None))
-        self.assertEqual(json.loads(ok(self, env.step("inspect", "table", where="closely"))["message"])["wobble_mm"], 0.0)
+        r = ok(self, env.step("inspect", "table", where="closely"))
+        self.assertEqual(json.loads(r["message"])["wobble_mm"], 0.0)
         # shimmed on the dip and then pushed: the shimmed leg stands high now
         env = m.env(room="kitchen", pos=(1, 2), hold={"right": "pad"})
         ok(self, env.step("crouch"))

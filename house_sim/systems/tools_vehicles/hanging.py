@@ -108,7 +108,8 @@ def reach_spot(w, surface, offset_m=None, height_m=None):
             "capability")
     if is_wall(rec):
         top = geometry.height_m(w.s, surface) + float((rec.get("size_m") or [0, 0, 2.5])[2])
-        require(point[2] <= top + 1e-6, "That is above the top of it (it is about {:.1f} m high)".format(top), "argument")
+        require(point[2] <= top + 1e-6, "That is above the top of it (it is about {:.1f} m high)".format(top),
+                "argument")
         cell = far_spot(w, point)
         if cell is not None:
             raise ActionError("That spot is out of arm's reach: stand by cell {} first".format(cell), "precondition")

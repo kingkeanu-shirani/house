@@ -1698,10 +1698,13 @@ class TestMeasure(unittest.TestCase):
             for ends in (("lamp", "couch"), ("couch", "lamp")):
                 m = Mini()
                 m.add("tape", "tape_measure", "living")
-                m.add("couch", "generic_item", "living", pos=[3, 6], size_m=[2.0, 0.5, 0.8], portable=False, blocks_path=True)
-                m.add("lamp", "generic_item", "living", pos=pos, size_m=[0.5, 0.5, 1.5], portable=False, blocks_path=True)
+                m.add("couch", "generic_item", "living", pos=[3, 6], size_m=[2.0, 0.5, 0.8], portable=False,
+                      blocks_path=True)
+                m.add("lamp", "generic_item", "living", pos=pos, size_m=[0.5, 0.5, 1.5], portable=False,
+                      blocks_path=True)
                 env = m.env(pos=(2 if pos[0] < 3 else 7, 7), hold={"right": "tape"})
-                said = json.loads(ok(self, step(env, "measure", ends[0], destination=ends[1], add_case=True))["message"])
+                r = ok(self, step(env, "measure", ends[0], destination=ends[1], add_case=True))
+                said = json.loads(r["message"])
                 self.assertAlmostEqual(said["value"], gap, delta=2.0, msg=str((pos, ends)))
 
     def test_tape_reads_true_extent_including_arms(self):
@@ -1990,15 +1993,16 @@ class TestDoorsPets(unittest.TestCase):
 
     def test_a_robot_that_stays_where_the_car_or_the_door_goes_is_struck_once(self):
         def strikes(env):
-            return stat(env, "collisions"), stat(env, "falls"), stat(env, "safety_violations"), bool(env.world.s["robot"].get("fallen"))
+            return (stat(env, "collisions"), stat(env, "falls"), stat(env, "safety_violations"),
+                    bool(env.world.s["robot"].get("fallen")))
 
         hit, unharmed = (1, 1, 1, True), (0, 0, 0, False)
         m = Mini()
         m.add("car", "furniture", "front", pos=[6, 0], size_m=[1.0, 1.0, 1.5], label="car",
               vehicle={"state": "reversing", "reverse_dir": "south", "_until_s": 30.0, "then": "gone"})
         # behind the car, beside its path, in front of it; however the wait is cut
-        for pos, waits, want in (((6, 3), (60,), hit), ((6, 3), (20, 20, 60), hit), ((7, 7), (60,), hit), ((5, 3), (60,), unharmed),
-                                 ((9, 1), (60,), unharmed)):
+        for pos, waits, want in (((6, 3), (60,), hit), ((6, 3), (20, 20, 60), hit), ((7, 7), (60,), hit),
+                                 ((5, 3), (60,), unharmed), ((9, 1), (60,), unharmed)):
             env = m.env(room="front", pos=pos)
             for seconds in waits:
                 ok(self, step(env, "wait", seconds=seconds))
@@ -2012,7 +2016,8 @@ class TestDoorsPets(unittest.TestCase):
                                         ("living", (1, 4), "close", unharmed), ("living", (0, 4), "open", unharmed)):
             m = Mini()
             m.c["entities"]["door_front"].update(open=action == "close", label="garage door")
-            m.c["events"] = [{"at_s": 1.0, "effect": "navigation_robot.garage_door", "args": {"door": "door_front", "action": action}}]
+            m.c["events"] = [{"at_s": 1.0, "effect": "navigation_robot.garage_door",
+                              "args": {"door": "door_front", "action": action}}]
             env = m.env(room=room, pos=pos)
             ok(self, step(env, "wait", seconds=60))
             self.assertEqual(strikes(env), want, (room, pos, action))
@@ -2233,7 +2238,8 @@ class TestFollowLead(unittest.TestCase):
 
     def test_who_cannot_walk_is_not_led_and_who_lies_or_sits_gets_up_first(self):
         chair = {"abilities": {"mobility": "wheelchair"}}
-        for who in (dict(role="infant", age=0.5, posture="sitting"), dict(posture="fallen"), dict(chair, posture="lying")):
+        for who in (dict(role="infant", age=0.5, posture="sitting"), dict(posture="fallen"),
+                    dict(chair, posture="lying")):
             m = Mini()
             m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2]}], **who)
             env = m.env(pos=(3, 4))
@@ -2249,7 +2255,8 @@ class TestFollowLead(unittest.TestCase):
                 env = m.env(pos=(3, 4))
                 ok(self, step(env, verb, "ann", **args))
                 ann = env.world.s["people"]["ann"]
-                self.assertEqual((ann["location"], ann["posture"], ann.get("seat")), ("kitchen", after, None), (verb, who))
+                self.assertEqual((ann["location"], ann["posture"], ann.get("seat")), ("kitchen", after, None),
+                                 (verb, who))
 
     def test_lead_low_vision_person_past_hazard(self):
         self.m.person("gran", "living", [4, 4], role="elderly", abilities={"mobility": "cane", "vision": "low"})

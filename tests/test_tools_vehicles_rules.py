@@ -555,8 +555,9 @@ class ReachTests(unittest.TestCase):
                  old_hole("patch", {"right": "knife"}, material="tub"), old_hole("sand", {"right": "block"}),
                  old_hole("paint", {"right": "brush"}, paint="can")]
         for hold, work in works:
-            for longer, x, z, want in ((0.0, 0.3, 1.2, None), (0.0, 2.9, 1.2, "precondition"), (0.0, 0.3, 2.3, "capability"),
-                                       (0.5, 0.3, 2.3, None), (1.2, 0.3, 2.9, "argument")):
+            for longer, x, z, want in ((0.0, 0.3, 1.2, None), (0.0, 2.9, 1.2, "precondition"),
+                                       (0.0, 0.3, 2.3, "capability"), (0.5, 0.3, 2.3, None),
+                                       (1.2, 0.3, 2.9, "argument")):
                 m = wall()
                 m.c["entities"][hold["right"]]["reach_extension_m"] = longer
                 m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": x, "height_m": z, "diameter_mm": 6.0,

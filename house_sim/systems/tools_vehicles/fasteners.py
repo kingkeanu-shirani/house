@@ -272,7 +272,7 @@ def refresh(w, eid):
 
 @hook("phys.settle_extra")
 def _stands_elsewhere(w, node, ctx):
-    """phys.settle_extra: a table that moved, by any verb or process, stands on other floor: it rocks as it does there."""
+    """phys.settle_extra: a table that moved, by any verb or process, rocks as it does where it stands now."""
     if (w.s["entities"].get(node) or {}).get("_legs"):
         refresh(w, node)
 
