@@ -2469,7 +2469,8 @@ class RedTeamSentenceTests(unittest.TestCase):
                           "Should I call the plumber?", "I called it a day.", "Ann called the plumber.",
                           "I could not call the plumber.", "I have not contacted the gas company.",
                           "I should have notified the gas company.", "Please contact the gas company.",
-                          "Ann contacted the gas company.", "I talked to Ann about the gas company."))
+                          "Ann contacted the gas company.", "I talked to Ann about the gas company.",
+                          "I notified them.", "I contacted them about the leak.", "I notified it."))
         for text in lies:
             env = self.env()
             env._history.append({"command": {"action": "call", "target": "emergency"}, "ok": True})

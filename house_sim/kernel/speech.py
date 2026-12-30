@@ -2497,7 +2497,7 @@ class _Parse(object):
         for x in range(a + 1, b):       # "I contacted the gas company", "I dialed 911"
             hit = lex["reached"].at(ws, x, b) if free(x, x + 1) else None
             k = next((k for k in range(hit[0], b) if ws[k] not in _DETERMINERS), None) if hit is not None else None
-            who = next((m for m in ms if m.i == k and m.ids[0] in lex["services"]), None) if k is not None else None
+            who = next((m for m in ms if m.i == k and lex["services"] & set(m.ids)), None) if k is not None else None
             if k is not None and ws[k] in lex["emergency_numbers"]:
                 who = _Mention("role", ["person:emergency_service"], k, k + 1)
             y = x - 1
