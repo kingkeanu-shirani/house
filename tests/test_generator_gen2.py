@@ -20,6 +20,7 @@ from house_sim import generator
 from house_sim.generator import belongings, climate, generate_house, profile
 from house_sim.kernel import clock, geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.phys import contain
 from house_sim.kernel.plugins import FURNISHERS, load_domains
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
@@ -613,6 +614,36 @@ class Houses(unittest.TestCase):
         self.assertGreater(adults, 12)
         for kind in ("smartphone", "key", "wallet"):
             self.assertGreaterEqual(kinds[kind] / float(adults), 0.75, kind)
+
+    def test_what_lies_about_has_room_at_home(self):
+        """All of it put back at once, as someone tidying up would: the coat hooks and the counter by the phones fill up
+        while a bag or a phone lies elsewhere, and its owner then names a place that has room."""
+        moved = 0
+        for seed in range(12):
+            config, _ = generated(seed)
+            ents, state = config["entities"], {"entities": config["entities"], "rooms": config["rooms"]}
+            for pid, person in sorted(config["people"].items()):
+                storage = (person.get("preferences") or {}).get("storage") or {}
+                for habit, eid in [(h, e) for h in (person.get("habits") or {}).values() for e in h["items"]]:
+                    rec, home = ents[eid], ents[eid].get("home")
+                    if home not in ents or home == rec["location"]:
+                        continue
+                    self.assertEqual((storage[eid], habit["home"]), (home, home), (seed, eid))
+                    self.assertNotIn(home, [a[0] for a in habit["alt"]], (seed, eid))
+                    place = ents[home]
+                    if place.get("hang_slots"):
+                        hung = [e for e in ents.values() if e["location"] == home and e.get("relation") == "hung"]
+                        self.assertLess(len(hung), place["hang_slots"], (seed, eid, home))
+                        rec.update(location=home, relation="hung")
+                    elif place.get("container"):
+                        self.assertEqual(contain.fits(state, eid, home), (True, None), (seed, eid, home))
+                        rec.update(location=home, relation="in")
+                    else:
+                        spot = geometry.surface_spot(state, home, eid)
+                        self.assertIsNotNone(spot, (seed, eid, home))
+                        rec.update(location=home, relation="on", spos=spot)
+                    moved += 1
+        self.assertGreater(moved, 5)
 
     def test_displaced_items_sit_at_one_of_their_habit_alternatives(self):
         moved = 0

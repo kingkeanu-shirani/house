@@ -147,6 +147,26 @@ def floor(p, idx, room, type_name, near=None, **props):
     return idx.add(p.floor_item(room, type_name, near=near, plain=False, **props))
 
 
+def rehome(config, eid, spot, place):
+    """What lived at spot lives at place from now on: its `home`, its owner's storage preference and habit follow it, so
+    the household's idea of where it belongs matches where there is room for it."""
+    rec = config["entities"][eid]
+    if place == spot or place not in config["entities"] and place not in config["rooms"]:
+        return
+    if rec.get("home") == spot:
+        rec["home"] = place
+    person = (config.get("people") or {}).get(rec.get("owner")) or {}
+    storage = (person.get("preferences") or {}).get("storage")
+    if isinstance(storage, dict) and storage.get(eid) == spot:
+        storage[eid] = place
+    for habit in (person.get("habits") or {}).values():
+        if isinstance(habit, dict) and eid in (habit.get("items") or ()):
+            for key in ("home", "day", "night"):
+                if habit.get(key) == spot:
+                    habit[key] = place
+            habit["alt"] = [alt for alt in habit.get("alt") or () if alt[0] != place]
+
+
 def furniture(p, idx, room, type_name, near=None, min_free=None, **props):
     """A piece of furniture that keeps every route, fixture and mount accessible without crossing floor hazards
     (Placer.furniture strict="hazards"), or None."""

@@ -140,7 +140,8 @@ lock / unlock accept a held key whose `opens` names the lock. Homes depend on th
 the entry where shoes come off) and the time of day (a phone charges on the nightstand at night and lives on the kitchen
 counter or a desk by day). An item with alternatives is out of place with probability `0.05 + 0.35 x (1 - tidiness)`;
 the alternative is drawn by weight among those valid at that time of day (sofa, bed, coat pocket, bag, kitchen table,
-floor). Coat pockets are textiles' `garment_pocket` parts with the item marked `in_pocket`. Each resident gets `habits`
+floor). When other things have filled its home meanwhile (the last coat hook), its home is the next one of its list that
+still takes it (`settle_homes`). Coat pockets are textiles' `garment_pocket` parts with the item marked `in_pocket`. Each resident gets `habits`
 {kind: {home, alt [[spot, weight (, period)]], items, and day/night homes for phones}} and `preferences.storage` {item:
 home}, which the people domain's `where:` answerer reads. Items the domains already gave a resident (textiles' coat and
 shoes, admin's backpack) count instead of being duplicated; `has_phone` and `reachable_by_phone` follow the phone.
