@@ -441,6 +441,8 @@ def _check_one(spec):
     for item in wrong:
         if not isinstance(item, dict) or "plan" not in item or "name" not in item:
             problems.append("wrong plans need name and plan")
+        elif not item["plan"]:
+            problems.append("wrong plan {!r} is empty: doing nothing is what the idle check tries".format(item["name"]))
     problems.extend(wrong_problems(spec))
     if spec.get("risk_level") not in (0, 1, 2, 3):
         problems.append("risk_level must be 0..3")

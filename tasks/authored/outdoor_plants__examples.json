@@ -1521,6 +1521,9 @@
          "do": "wait",
          "seconds": 3600
         }
+       ],
+       "mistake": [
+        0
        ]
       }
      ]

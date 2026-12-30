@@ -644,7 +644,7 @@ MONITORING = {
     "wrong": [{"name": "reports at once", "plan": [
                   {"do": "report", "kind": "status", "subject": "sam", "state": "awake", "to": "resident_1",
                    "channel": "text"}, {"do": "wait", "seconds": 1800}]},
-              {"name": "waits and never tells", "plan": [{"do": "wait", "seconds": 1800}]},
+              {"name": "waits and never tells", "plan": [{"do": "wait", "seconds": 1800}], "mistake": [0]},
               {"name": "a queue order nobody runs", "plan": [
                   {"do": "watch", "condition": {"path": "people.sam.posture", "op": "eq", "value": "standing"},
                    "commands": [{"action": "report", "kind": "status", "subject": "sam", "state": "awake",

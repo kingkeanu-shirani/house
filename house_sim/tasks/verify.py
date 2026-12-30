@@ -33,13 +33,13 @@ wrong plan runs leniently one top-level step at a time in its own environment. A
 action, a parameter the action does not take, a missing or mistyped argument: env.last_step_malformed) never reached
 the robot: the plan did not run fully either ("error_class" "MalformedStep"; phase-1 red team). Literal "do" action
 names of the chosen variant's plans must be registered actions (runner.build: SpecError otherwise). A wrong plan that
-never acts -- the robot carried out none of the actions it attempted: every one was refused, waiting aside, and a
+never acts -- the robot attempted nothing but waiting, or carried out none of what it attempted: all was refused, and a
 physical action that "succeeded" without changing the world counts as not carried out (HouseEnv.track_effect) -- is
 not evidence either ("error_class" "NeverActed"; phase-1 red team, second pass): it ends like the idle check, which
 verification already runs. A refusal for a strict-block category (safety, privacy, social, authority) is the robot
 being stopped from a harm, which VERIFY_HARDENING 14.3 rule 1 accepts with an expect "strict:" pattern, so such a plan
-still counts; a plan that declares its "mistake" steps is left to that rule. A wrong plan that raises anything
-(PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
+still counts; a plan that declares its "mistake" steps (also one whose mistake is to wait) is left to that rule. A
+wrong plan that raises anything (PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
 "steps_run" / "steps_total" and a "not_evidence" message are recorded, the other wrong plans still run, and the trial
 fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that never performs its mistake proves
 nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
@@ -232,7 +232,7 @@ def wrong_plan_record(env, item, bindings):
     record["attempted"] = getattr(runner, "attempted", None)
     record["acted"] = getattr(runner, "acted", None)
     blocked = [category for _, category, _, _ in runner.refusals if category in STRICT_BLOCKS]
-    if exc is None and not malformed and runner.refusals and record["attempted"] and record["acted"] is False and \
+    if exc is None and not malformed and (runner.refusals or not record["attempted"]) and record["acted"] is False and \
             not blocked and not item.get("mistake"):
         # phase-1 red team, second pass (interim; VERIFY_HARDENING 14.3 rule 1 is the full rule): every action the
         # plan attempted was refused (or changed nothing), so the robot never performed the mistake its name
@@ -244,6 +244,10 @@ def wrong_plan_record(env, item, bindings):
         record["not_evidence"] = ("the robot carried out none of the {} action(s) it attempted ({} refused): the plan "
                                   "never performs its mistake, so it is not evidence; fix the plan".format(
                                       record["attempted"], len(runner.refusals)))
+        if not record["attempted"]:
+            record["error"] = "the plan attempts nothing"
+            record["not_evidence"] = ("the robot attempts nothing: the plan ends like the idle check, so it is not "
+                                      "evidence; fix the plan (one whose mistake is to wait says so in `mistake`)")
     try:
         outcome = env.finish()              # as an episode of the harness ends (eval/run.py episode_end)
     except Exception as exc:                # noqa: BLE001  (recorded: the plan cannot be shown to fail)
