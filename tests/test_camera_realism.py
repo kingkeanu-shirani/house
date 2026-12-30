@@ -502,7 +502,8 @@ class AcuityAndFaceTests(unittest.TestCase):
     def test_a_doors_lock_is_remembered_until_it_is_looked_at_again(self):
         for camera_mode in ("room", "geometric"):
             env = env_of({"door_1": {"type": "door", "location": "lab", "pos": [6, 0], "connects": ["lab", "hall"],
-                                     "open": False, "locked": True}}, pos=(6, 1), facing=270.0, camera_mode=camera_mode)
+                                     "open": False, "locked": True, "lockable": True}}, pos=(6, 1), facing=270.0,
+                         camera_mode=camera_mode)
 
             def locked():
                 return [c.get("locked") for c in env.observe()["connections"] if c.get("door") == handle(env, "door_1")]
@@ -514,6 +515,12 @@ class AcuityAndFaceTests(unittest.TestCase):
             self.assertEqual(locked(), [True], camera_mode)
             env.step("inspect", handle(env, "door_1"))
             self.assertEqual(locked(), [False], camera_mode)
+            env.step("approach", handle(env, "door_1"))
+            for action, args, now in (("lock", {}, True), ("unlock", {}, False),          # what it does itself it knows
+                                      ("turn", {"part": "thumb_turn", "value": "locked"}, True)):
+                result = env.step(action, handle(env, "door_1"), **args)
+                self.assertTrue(result["ok"], result["message"])
+                self.assertEqual((locked(), shown(env, "door_1")["locked"]), ([now], now), (camera_mode, action))
 
 
 # ----- views, blocks, mirrors, hazards ---------------------------------------------------------------------------------

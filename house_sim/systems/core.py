@@ -1912,6 +1912,7 @@ def _lock(ctx, locking):
     require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
     lock_access(ctx, target, record)
     w.mut(target)["locked"] = locking
+    ctx.grant(target, "inspect", ["locked"])        # what it says it did; what it saw of the lock before is over
     return "{} {}".format("Locked" if locking else "Unlocked", target)
 
 
