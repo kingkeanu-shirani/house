@@ -347,6 +347,10 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         c["moisture"] = round(min(0.9, float(c.get("moisture", 0.5)) + use / max(5.0, total)), 4)
     if add_browns:
         brec = w.ent(add_browns)
+        require(add_browns not in (bid, tool_id) and bid not in w.descendants(add_browns) + w.ancestors(add_browns),
+                "Name loose browns that are not in the bin yet (add_browns)", "argument")
+        require(brec.get("portable") or C.is_type(brec, "leaf_pile") or C.is_type(brec, "material_pile"),
+                "That is no loose material to fork into the bin", "argument")
         require(ctx.holding(add_browns) or C.reachable(ctx, add_browns, 2), "Bring the browns within reach", "precondition")
         cls, kg = classify(brec)
         add_to_pile(w, bid, cls, kg)

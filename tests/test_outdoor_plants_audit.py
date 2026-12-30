@@ -368,6 +368,20 @@ class CompostTests(Case):
         self.assertEqual(ent(env, "abin")["compost"]["contaminants"], {"meat": 1.0})
         self.assertEqual(stat(env, "compost_contamination"), 1)
 
+    def test_only_loose_things_beside_the_bin_are_turned_in_as_browns(self):
+        y = self.bin_with()
+        y.hold("fork", "garden_fork")
+        y.add("sheet", "generic_item", "yard", pos=[6, 7], **SHEET)
+        y.add("old_sheet", "generic_item", y.bin, relation="in", **SHEET)
+        env = y.env()
+        for what in (y.bin, y.lawn, "floor_yard", y.bed, "fork", "old_sheet"):
+            self.refused(env, "turn_compost", y.bin, add_browns=what)
+        do(self, env, "turn_compost", y.bin, add_browns="sheet")
+        self.assertEqual(ent(env, y.bin)["compost"]["browns_kg"], 4.0)
+        do(self, env, "turn_compost", y.bin, add_browns="pile")         # a leaf pile is not portable, but loose
+        self.assertEqual(ent(env, y.bin)["compost"]["browns_kg"], 5.0)
+        self.assertFalse({"sheet", "pile"} & set(env.world.s["entities"]))
+
     def test_any_verb_that_takes_a_thing_out_takes_its_share(self):
         for verb, args in (("extract", {}), ("unpack", {}), ("unpack", {"destination": "table"}),
                            ("arrange", {"destination": "table"})):
