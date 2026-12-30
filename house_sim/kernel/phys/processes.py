@@ -421,11 +421,15 @@ def roll_tick(w, eid, dt):
     """Advance the roll by dt (constant acceleration). At the edge the item rolls off its surface (impact.fall,
     toward the nearest edge, records the fall) or ends against the room's downhill edge (a phys.roll consequence);
     either way event phys.roll gives the speed there and whether it was a runaway (faster than 1 m/s). The slope law
-    counted the roll (phys_rolls) when it started it. A thing picked up or moved since rolls no further."""
+    counted the roll (phys_rolls) when it started it. A thing picked up or put elsewhere since rolls no further; one
+    pushed aside on the same surface rolls on from rest there."""
     p = params(w.s, "rolling", eid)
     here = _place(w.s["entities"][eid])
-    if p.get("at", here) != here:
-        return False
+    at = p.get("at", here)
+    if at != here:
+        if at[:2] != here[:2] or not start(w, "rolling", eid):
+            return False
+        p = params(w.s, "rolling", eid)
     v, a, d = num(p.get("v")), num(p.get("a")), num(p.get("d"))
     travelled = v * dt + 0.5 * a * dt * dt
     if travelled < d:

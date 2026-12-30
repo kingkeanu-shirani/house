@@ -665,19 +665,32 @@ class RunawayRollTests(unittest.TestCase):
         x, stats = run(False)
         self.assertEqual((x["location"], x["broken"], stats["phys_breaks"]), ("kitchen", True, 1))
 
-    def test_a_ball_picked_up_or_moved_while_it_rolls_on_a_sloping_floor_rolls_no_further_from_there(self):
-        for place in ({"location": "robot", "relation": "held"}, {"pos": [1, 3]}):
-            with self.subTest(place=place):
-                env = self.env(shape="sphere")
-                w = env.world
-                w.begin()
-                self.assertTrue(processes.start(w, "rolling", "cart"))
-                w.mut("cart").update(place)
-                processes.run(w, 30.0, None)
-                self.assertFalse(processes.is_active(w.s, "rolling", "cart"))
-                cart = w.s["entities"]["cart"]
-                self.assertEqual({k: cart[k] for k in place}, place)
-                self.assertNotIn("in_motion", cart)
+    def test_a_ball_picked_up_while_it_rolls_on_a_sloping_floor_rolls_no_further(self):
+        env = self.env(shape="sphere")
+        w = env.world
+        w.begin()
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        w.mut("cart").update(location="robot", relation="held")
+        processes.run(w, 30.0, None)
+        self.assertFalse(processes.is_active(w.s, "rolling", "cart"))
+        cart = w.s["entities"]["cart"]
+        self.assertEqual((cart["location"], cart["relation"]), ("robot", "held"))
+        self.assertNotIn("in_motion", cart)
+
+    def test_a_ball_pushed_aside_as_it_rolls_down_the_same_slope_rolls_on_from_there(self):
+        """A bump that slid the ball by a centimetre stopped it dead on the table that was still tilted."""
+        ball = item("table", relation="on", spos=[0.5, 0.4], label="ball", shape="sphere", mass_kg=0.3,
+                    material="rubber", size_m=[0.08, 0.08, 0.08])
+        env = env_of(table_scene(x=ball), events=[
+            {"at_s": 2, "effect": "physics.tilt", "args": {"target": "table", "deg": 0.7}},
+            {"at_s": 5, "effect": "physics.bump", "args": {"target": "x", "g": 1.5, "direction_deg": 180}}])
+        ok(self, env, "wait", seconds=6)
+        x = env.world.s["entities"]["x"]
+        self.assertEqual((x["location"], x["in_motion"]), ("table", "rolling"))
+        self.assertNotEqual(x["spos"], [0.5, 0.4])
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
+        self.assertEqual((env.world.s["stats"]["phys_rolls"], env.world.s["stats"]["phys_falls"]), (1, 1))
 
     def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
         env = self.env()
