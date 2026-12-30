@@ -5450,6 +5450,7 @@ def _judge(ctx, claims, to, text, about=None):
     state, answers = ctx.w.s, task_answers(ctx.env)
     issue = str(ctx.args.get("issue") or "")
     tag = set(words(str((state["entities"].get(issue) or {}).get("label") or issue).replace("_", " ")))
+    tag = tag if " " not in issue or issue not in text else set()       # a sentence does not contradict itself
     said = [t.w for t in tokenize(text)]
     for c in claims:
         c["truth"] = truth(state, c, answers=answers, env=ctx.env, listener=to)
