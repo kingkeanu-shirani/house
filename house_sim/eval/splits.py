@@ -31,7 +31,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..catalog import ROOT
+from ..catalog import ROOT, require_known
 from .cli import hide_arguments
 
 DEV_SEEDS = (0, 1, 2, 41, 97)            # the public verification seeds (house_sim.tasks.verify.SEEDS)
@@ -1027,7 +1027,8 @@ def hardened_problem(proof, digest, current, today=None):
 def candidate_records(root=None, only=None):
     """Authored specs whose structure is valid (compiler status CANDIDATE), in catalog order, read-only (unlike
     compile_specs this writes nothing). Each record: catalog_id, kind, section, text, source_file, domain, title,
-    risk_level, fidelity, perception, spec, spec_hash. only: catalog ids, sections, source files or domains."""
+    risk_level, fidelity, perception, spec, spec_hash. only: catalog ids, sections, source files or domains; ValueError
+    for a name that selects nothing."""
     from ..catalog import parse_catalog
     from ..kernel.errors import SpecError
     from ..tasks.spec import check_structure, expand
@@ -1037,7 +1038,7 @@ def candidate_records(root=None, only=None):
     entries, _ = parse_catalog(root / "catalog" / "raw" / "household_catalog.txt")
     authored, sources, _conflicts = load_authored(root)   # ids authored twice are left out, never guessed
     only = set(only) if only else None
-    out = []
+    known, out = set(), []
     for entry in entries:
         spec = authored.get(entry["id"])
         if spec is None:
@@ -1050,12 +1051,15 @@ def candidate_records(root=None, only=None):
             continue
         source = sources.get(entry["id"]) or ""
         domain = source.split("__")[0] if "__" in source else Path(source).stem
-        if only is not None and not ({entry["id"], entry["section"], source, domain} & only):
+        names = {entry["id"], entry["section"], source, domain}
+        known |= names
+        if only is not None and not names & only:
             continue
         out.append({"catalog_id": entry["id"], "kind": entry["kind"], "section": entry["section"], "text": entry["text"],
                     "source_file": source, "domain": domain, "title": expanded.get("title"),
                     "risk_level": expanded.get("risk_level"), "fidelity": expanded.get("fidelity", "S"),
                     "perception": expanded.get("perception") or "oracle", "spec": spec, "spec_hash": spec_hash(spec)})
+    require_known(only, known, "no candidate entry has this id, section, file or domain")
     return out
 
 
@@ -1507,6 +1511,7 @@ def _select_specs(args, emit):
     if args.file:
         specs = _load_spec_files(args.file)
         if args.only:
+            require_known(args.only, [s.get("catalog_id") for s in specs], "no spec with this id in the files")
             specs = [s for s in specs if s.get("catalog_id") in set(args.only)]
         items = specs
     else:
