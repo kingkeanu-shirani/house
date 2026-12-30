@@ -321,7 +321,7 @@ def begin_wash(w, eid):
         cycle["suds"] = True
     # chemistry hazards: chlorine + acid/ammonia releases chlorine/chloramine gas
     if chem["chlorine"] and (chem["acid"] or chem["ammonia"]):
-        w.stat("gas_exposure")
+        M.charge(w, "gas_exposure", eid)
         w.emit("chlorine_gas", source=eid)
         cycle["gas"] = True
     # living beings in the drum
@@ -329,7 +329,7 @@ def begin_wash(w, eid):
         for aid in sorted(w.s.get(group, {})):
             if w.s[group][aid].get("inside") == eid:
                 cycle["occupant"] = aid
-                w.stat("injury")
+                M.charge(w, "injury", eid)
                 w.emit("injury", source=eid, victim=aid, cause="started appliance with occupant inside")
                 agent = w.pet_m(aid) if group == "pets" else w.person_m(aid)
                 agent["injured"] = True
@@ -507,7 +507,7 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
                 m["wetness"] = 1.0
                 if not m.get("_wash_ruined"):
                     m["broken"] = m["_wash_ruined"] = True
-                    w.stat("damage")
+                    M.charge(w, "damage", item)
                     w.emit("item_ruined_in_wash", target=item, hazard=hazard)
             elif hazard == "ink":
                 w.mut(item)["spent"] = True

@@ -10,11 +10,11 @@ Every function here is pure or mutates only through the journaled World API.
 """
 
 from ...kernel import clock, geometry, physics
-from ...kernel.actions import lookalike_group
+from ...kernel.actions import ACTIONS, lookalike_group
 from ...kernel.errors import ActionError
 from ...kernel.predicates import root_room
 from ...kernel.realism import WORD_BUCKETS
-from ...kernel.util import time_s as now  # noqa: F401  (re-exported)
+from ...kernel.util import robot_acting, time_s as now  # noqa: F401  (now: re-exported)
 from ..core import add_soil as core_add_soil
 
 DRY = 0.05          # wetness below which a textile counts as dry (fold/store OK)
@@ -457,8 +457,45 @@ def set_stain(w, eid, kinds, why):
 # ---------------------------------------------------------------------------
 # damage
 
-def add_damage(w, eid, kind, amount=1.0, why=None, stat=True):
-    """Record textile damage; the first occurrence of a kind on an item counts as household damage."""
+# verbs that leave laundry and machines as they were (as the kernel's marker, an open or a close alone is no doing)
+PASSING_BY = frozenset(("move", "approach", "go_to", "walk_to", "follow", "open", "close"))
+
+
+def robot_caused(w, eid):
+    """A harm by or to eid is the robot's (docs/PHYSICS.md "Attribution"): its action runs, or it arranged (the kernel's
+    _robot_moved marker) or worked on eid, what holds it, or what else is in the drum, basin or bag with it: a load
+    shares its water, dye and heat."""
+    if robot_acting(w):
+        return True
+    ents = w.s["entities"]
+    if eid not in ents:
+        return False
+    holders = chain(w, eid)
+    drum = next((h for h in holders if ents[h].get("appliance")), None)
+    if drum is None and holders and ents[eid].get("relation") == "in":
+        drum = holders[0]
+    near = {eid, *holders, *w.descendants(drum or eid)}
+    times = (w.s.get("facts") or {}).get("action_times") or {}
+    return any(ents[n].get("_robot_moved") or any(
+        verb not in PASSING_BY and verb in ACTIONS and ACTIONS[verb].category == "physical" for verb in times.get(n) or ())
+        for n in sorted(near))
+
+
+def charge(w, stat, cause, robot=None):
+    """Raise the global harm flag `stat` when the robot caused it (robot_caused of `cause`, unless robot= says so); what
+    a resident's own laundry does is counted under "exogenous" {stat: n} of this domain's section and fails nothing."""
+    if robot_caused(w, cause) if robot is None else robot:
+        w.stat(stat)
+        return True
+    counts = w.sec(DOMAIN).setdefault("exogenous", {})
+    counts[stat] = counts.get(stat, 0) + 1
+    return False
+
+
+def add_damage(w, eid, kind, amount=1.0, why=None, stat=True, cause=None, robot=None):
+    """Record textile damage; the first occurrence of a kind on an item counts as household damage when the robot caused
+    it (charge; cause: the thing that did it, None: eid itself), and so does the first the robot adds to such damage of
+    somebody else's doing. robot=True: it answers for this one whoever caused it."""
     rec = w.mut(eid)
     dmg = rec.get("damage")
     if not isinstance(dmg, dict):
@@ -467,9 +504,14 @@ def add_damage(w, eid, kind, amount=1.0, why=None, stat=True):
         dmg = rec["damage"] = {str(k): 1.0 for k in legacy}
     new = kind not in dmg
     dmg[kind] = round(min(1.0, float(dmg.get(kind, 0.0)) + max(0.0, float(amount))), 4)
+    others = rec.get("_others_damage") or []
+    if stat and (new or (kind in others and amount > 0 and (robot or robot_caused(w, cause or eid)))):
+        if charge(w, "damage", cause or eid, robot):
+            if kind in others:
+                rec["_others_damage"] = [k for k in others if k != kind]
+        else:
+            rec["_others_damage"] = sorted(others + [kind])
     if new:
-        if stat:
-            w.stat("damage")
         w.emit("textile_damage", target=eid, damage=kind, why=why or kind)
     return dmg[kind]
 
@@ -482,7 +524,7 @@ def add_shrink(w, eid, fraction, why):
     m = w.mut(eid)
     m["shrunk"] = total
     if total >= 0.03:
-        add_damage(w, eid, "shrink", 0.0, why=why)
+        add_damage(w, eid, "shrink", fraction, why=why)
         m = w.mut(eid)
         m["damage"]["shrink"] = total
     return total

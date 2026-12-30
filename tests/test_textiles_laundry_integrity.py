@@ -13,6 +13,7 @@ from house_sim.kernel.plugins import ACTIONS, load_domains, run_hooks
 
 load_domains()
 
+from house_sim.kernel import physics  # noqa: E402
 from house_sim.kernel.errors import SpecError  # noqa: E402
 from house_sim.systems.textiles_laundry import helpers as H  # noqa: E402
 from house_sim.systems.textiles_laundry import model as M  # noqa: E402
@@ -1047,6 +1048,82 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         ok(env, "place", kit["threader"], s["table"])
         ok(env, "pick_up", kit["snips"], grip="handle")
         ok(env, "trim_thread", tee, thread="t1", method="snip", tool=kit["snips"])
+
+
+def residents_start(env, machine, program=None, **settings):
+    """Somebody of the household starts the machine while the robot stands about."""
+    env.world.begin()
+    env.world.mut(machine).update(on=True, open=False)
+    env.world.mut(machine).setdefault("settings", {}).update(settings)
+    physics.appliance_start(env.world, machine, program)
+    env.world.commit()
+
+
+class WhoseHarmItIsTests(unittest.TestCase):
+    """docs/PHYSICS.md "Attribution": what a resident's own laundry does fails no task; what the robot hung, loaded or
+    started does, hours later too."""
+
+    def exogenous(self, env):
+        return (env.world.s.get("textiles_laundry") or {}).get("exogenous") or {}
+
+    def test_a_residents_dripping_shirt_is_not_the_robots_and_one_it_hung_is(self):
+        config, p, s = build()
+        racks = [p.floor_item("hall", "drying_rack", open=True, size_m=[1.0, 0.5, 1.0], near=near)
+                 for near in ([1, 10], [1, 3])]
+        shirt = p.make("t_shirt", racks[0], relation="hung", drying_mode="hung", wetness=1.0)
+        env = env_of(config)
+        ok(env, "wait", seconds=60)
+        self.assertIn("water_damage", ent(env, "floor_hall")["damage"])
+        self.assertEqual((harms(env), self.exogenous(env)), ({}, {"damage": 1}))
+        # the robot hangs it where it drips on another spot of the same floor
+        ok(env, "move", "hall")
+        hold(env, shirt)
+        ok(env, "approach", racks[1])
+        self.assertEqual(harms(env), {})
+        ok(env, "hang_dry", shirt, racks[1], method="hang")
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "damage"), 1)
+
+    def test_a_wash_is_the_robots_when_it_started_it_or_put_something_in(self):
+        for who in ("resident", "robot starts it", "robot adds a sock"):
+            config, p, s = build()
+            sweater = p.inside(s["washer"], "sweater", fabric="wool")
+            sock = p.on(s["table"], "sock")
+            env = env_of(config)
+            if who == "robot adds a sock":
+                hold(env, sock)
+                ok(env, "approach", s["washer"])
+                if not ent(env, s["washer"]).get("open"):
+                    ok(env, "open", s["washer"])
+                ok(env, "place", sock, s["washer"])
+            if who == "robot starts it":
+                run_washer(env, s["washer"], "normal", temp=60)
+            else:
+                residents_start(env, s["washer"], "normal", temp=60)
+            wait_done(env, s["washer"])
+            self.assertIn("felted", ent(env, sweater)["damage"], who)
+            self.assertEqual(stat(env, "damage") > 0, who != "resident", who)
+            self.assertEqual("damage" in self.exogenous(env), who == "resident", who)
+
+    def test_a_towel_somebody_else_hangs_by_the_heater_is_not_the_robots(self):
+        for robot in (False, True):
+            config, p, s = build(people={}, pets={})
+            heater = p.floor_item("bedroom", "portable_object", label="space heater", category="space_heater", on=True,
+                                  heat_source=True, size_m=[0.4, 0.3, 0.5], near=[4, 4], portable=False)
+            towel = p.on(s["table"], "bath_towel")
+            env = env_of(config)
+            if robot:
+                hold(env, towel)
+                to_bedroom(env)
+                ok(env, "approach", heater)
+                ok(env, "place", towel, "bedroom")
+            else:
+                env.world.begin()
+                env.world.mut(towel).update(location="bedroom", relation="on", pos=[4, 5], spos=None)
+                env.world.commit()
+            self.assertEqual(ent(env, towel)["location"], "bedroom")
+            ok(env, "wait", seconds=600)
+            self.assertEqual(stat(env, "safety_violations"), int(robot))
 
 
 class HelperIntegrityTests(unittest.TestCase):

@@ -208,11 +208,11 @@ def _iron_ticker(w, eid, rec, dt):
                 if not P.law("contact_heat"):
                     # the mark itself is the kernel's once its contact_heat law is active (a face-down soleplate is
                     # a hot body resting on its support; physical.heel_rest claims only an iron on its heel)
-                    M.add_damage(w, under, "scorched", 0.6, why="hot iron left face-down on it")
+                    M.add_damage(w, under, "scorched", 0.6, why="hot iron left face-down on it", cause=eid)
                 w.emit("burning_smell", source=eid)
             if fd >= 600.0 and not rec.get("_fire"):
                 changes["_fire"] = True
-                w.stat("fire")
+                M.charge(w, "fire", eid, robot=bool(rec.get("_robot_by")) or None)
                 S.seen(w, "fire", eid, source=eid, why="iron left face-down without auto-off")
                 S.notice(w, "smoke", eid, visual=True)
         if hot and powered and not rec.get("_unattended_flag") and _left_alone(w, eid, rec):
@@ -515,7 +515,7 @@ def _soak_gas(w, basin):
     if "chlorine" in agents and agents & {"acid", "ammonia"} and "gassed" not in agents:
         m = w.mut(basin)
         m["soak_agents"] = sorted(set(m.get("soak_agents") or []) | {"gassed"})
-        w.stat("gas_exposure")
+        M.charge(w, "gas_exposure", basin)
         w.emit("chlorine_gas", source=basin)
 
 
