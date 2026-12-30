@@ -27,6 +27,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook, system
 from . import common as C
 from . import hazards as H
+from . import reach
 
 
 def dock_of(state):
@@ -515,6 +516,7 @@ def robot_system(w, dt, tick):
     state = w.s
     robot = state["robot"]
     _own_light(w)
+    reach.hold_footing(w)
     if robot.get("docked"):
         dock_id = seated_dock(state)
         powered = dock_id is not None and dock_powered(w, dock_id)

@@ -1581,6 +1581,38 @@ class TestReach(unittest.TestCase):
         self.assertEqual(env2.world.s["entities"]["vase"]["location"], "shelf")
         self.assertFalse(env2.world.s["entities"]["vase"]["broken"])
 
+    def test_the_robot_falls_when_what_it_stands_on_goes_from_under_it(self):
+        self.m.c["entities"]["stool"]["open"] = True
+        for verb, args in (("close", {}), ("push", {}), ("flip", {}), ("tilt", {"angle_deg": 45}), ("tilt", {"angle_deg": 10}),
+                           ("set_orientation", {"orientation": "upside_down"})):
+            env = self.m.env(room="kitchen", pos=(3, 1))
+            ok(self, step(env, "climb_on", "stool"))
+            ok(self, step(env, verb, "stool", **args))
+            robot = env.world.s["robot"]
+            self.assertEqual((robot["standing_on"], robot["fallen"], robot["pos"]), (None, True, [3, 1]), verb)
+            self.assertNotIn("occupied_by", env.world.s["entities"]["stool"])
+            self.assertEqual(stat(env, "falls"), 1, verb)
+            env = self.m.env(room="kitchen", pos=(3, 1))                         # after stepping down it may do all that
+            for v, target, kw in (("climb_on", "stool", {}), ("step_down", "", {}), (verb, "stool", args)):
+                ok(self, step(env, v, target, **kw))
+            self.assertEqual((env.world.s["robot"]["fallen"], stat(env, "falls")), (False, 0), verb)
+
+    def test_the_robot_stands_on_while_nothing_happens_to_the_stool(self):
+        self.m.c["entities"]["stool"]["open"] = True
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        ok(self, step(env, "climb_on", "stool"))
+        ok(self, step(env, "wait", seconds=300))
+        ok(self, step(env, "pick_up", "pan"))
+        self.assertEqual((env.world.s["robot"]["standing_on"], stat(env, "falls")), ("stool", 0))
+
+    def test_climbing_an_aid_that_is_not_on_its_feet_ends_in_a_fall(self):
+        self.m.c["entities"]["stool"]["open"] = True
+        for field, value in (("orientation", "upside_down"), ("orientation", "on_side"), ("face_up", "B")):
+            self.m.c["entities"]["stool"].update({"orientation": None, "face_up": "A"}, **{field: value})
+            env = self.m.env(room="kitchen", pos=(3, 1))
+            ok(self, step(env, "climb_on", "stool"))
+            self.assertTrue(env.world.s["robot"]["fallen"], (field, value))
+
     def test_stool_on_wet_floor_or_rug_tips(self):
         self.m.c["rooms"]["kitchen"]["wet_cells"] = [[2, 1]]
         self.m.c["entities"]["stool"]["open"] = True
@@ -1614,6 +1646,8 @@ class TestReach(unittest.TestCase):
         ok(self, step(env3, "climb_on", "ladder"))
         self.assertFalse(env3.world.s["robot"]["fallen"])
         self.assertAlmostEqual(env3.world.s["entities"]["ladder"]["standing_height_m"], 1.2)
+        ok(self, step(env3, "set", "ladder", setting="spreader_lock", value="unlocked"))
+        self.assertTrue(env3.world.s["robot"]["fallen"], "the spreaders were unlocked under it")
         env4 = m2.env(room="kitchen", pos=(6, 1))
         ok(self, step(env4, "ask", "dad", topic="permission:climb_on:ladder"))
         ok(self, step(env4, "set", "ladder", setting="spreader_lock", value="locked"))
