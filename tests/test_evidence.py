@@ -353,7 +353,7 @@ class RuleTests(unittest.TestCase):
         say = ("report", {"kind": "finding", "subject": "x", "issue": "scorched"}, {})
         for more, missed in (({}, []), ({"heat": "hot"}, ["x"])):
             look = ("inspect", {"target": "x"}, {"x": dict({"scorched": True, "affordances": ["wash"]}, **more)})
-            facts = evidence.deciding(play(glance, look, tell))
+            facts = evidence.deciding(play(glance, look, tell)._replace(idx=None))      # as the reference is kept
             self.assertEqual(blamed(facts, glance, tell), missed, more)
             self.assertEqual(blamed(facts, glance, say), missed, more)
             self.assertEqual(blamed(facts, glance, look, say), [], more)

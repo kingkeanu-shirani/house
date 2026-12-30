@@ -52,8 +52,9 @@ from . import perceive
 # answer {field: (level, value)} ("outcome": the thing did not do what was tried on it);
 # before {field: the value it had until it changed by itself}; rule: a wait's until;
 # tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
-# part: the part of the thing it was asked about, or what was asked (owner, status); tried: it had been worked before
-Look = namedtuple("Look", "step verb subject answer before rule part tried", defaults=(None, False))
+# part: the part of the thing it was asked about, or what was asked (owner, status); tried: it had been worked before;
+# glanced: what had been seen of the thing before a look that shows what can be done with it (_glanced)
+Look = namedtuple("Look", "step verb subject answer before rule part tried glanced", defaults=(None, False, ()))
 Commit = namedtuple("Commit", "step action target dest args ids")
 # things {id: {"type", "label", "at", "on", "names", "words"}}; said: reports in a sentence that may be about any of ids
 Run = namedtuple("Run", "idx looks commits things roles said", defaults=((),))
@@ -145,7 +146,8 @@ def read_run(idx, start, end, bindings=None, made=(), spoken=()):
     run = Run(idx, looks, commits, things, roles, [Commit(step, "report", None, None, {"text": text}, eids)
                                                    for step, eids, text in spoken if not isinstance(eids, str)])
     return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"]),
-                                             tried=_worked(run, look.subject, look.step)) for look in looks])
+                                             tried=_worked(run, look.subject, look.step),
+                                             glanced=_glanced(idx, look)) for look in looks])
 
 
 def _worked(run, subject, step, part=None):
@@ -391,11 +393,14 @@ def _field_reported(look, commit):
     return next((field for field in sorted(look.answer) if _says(look, field, commit)), None)
 
 
-def _glanced(run, look):
+def _glanced(idx, look):
     """What a glance had shown of a thing before the look at it. Where the look added only what can be done with the
-    thing (affordances), a report rests on this."""
-    return {name: (GLANCE, perceive._seen_value(rows[0])) for (eid, name), rows in sorted(run.idx.fields.items())
-            if eid == look.subject and name != "affordances" and rows and rows[0].step < look.step}
+    thing (affordances), a report rests on this. Read with the run: the reference's index is not kept (_reference)."""
+    if "affordances" not in look.answer:
+        return {}
+    first = {name: rows[0] for (eid, name), rows in idx.fields.items() if eid == look.subject and rows}
+    return {name: (GLANCE, perceive._seen_value(first[name])) for name in sorted(first)
+            if name != "affordances" and first[name].step < look.step}
 
 
 def _reported(run, others, look, field, commit):
@@ -486,7 +491,7 @@ def deciding(run, others=()):
                     k for k in look.answer if k.endswith("candidates")} or keys or set(look.answer) - {"granted"}
             answer = {k: look.answer[k] for k in keys}
             if report and not fields[id(look)] and keys == {"affordances"}:
-                answer = _glanced(run, look) or answer
+                answer = look.glanced or answer
             if keys:
                 out.append(Fact(look.subject, look.verb, answer, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
