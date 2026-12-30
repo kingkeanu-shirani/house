@@ -229,8 +229,10 @@ def _dress_layer(ctx, target, rec, bed, brec, role):
     item_size = rec.get("bed_size") or bed_size
     rank_diff = SIZE_RANK.get(item_size, 3) - SIZE_RANK.get(bed_size, 3)
     release_from_hands(w, target)
-    m = w.mut(target)
+    from .fold import let_out
     from .wash import unfold_record
+    let_out(w, target, False)
+    m = w.mut(target)
     unfold_record(m)
     m["location"], m["relation"] = bed, "on"
     for key in ("pos", "spos", "shelf", "held_hand"):
@@ -362,8 +364,10 @@ def _dress_duvet(ctx, cover, crec, insert, irec):
         corners = min(corners, 2)
     ties = bool(ctx.args.get("ties", True)) and bool(crec.get("corner_ties")) and corners == 4
     loc = irec.get("location")
-    cm = w.mut(cover)
+    from .fold import let_out
     from .wash import unfold_record
+    let_out(w, cover, False)
+    cm = w.mut(cover)
     unfold_record(cm)
     cm["location"], cm["relation"] = loc, irec.get("relation", "on")
     for key in ("pos", "spos", "shelf", "held_hand"):

@@ -811,6 +811,8 @@ def hang_dry(ctx):
     elif isinstance(m.get("secured"), dict) and m["secured"].get("by") == "clothespins":
         m.pop("secured", None)
     m["rack_side"] = ctx.args.get("side") or ("center" if method == "flat" else None)
+    from .fold import let_out
+    let_out(w, target, method != "flat")
     if m.get("folded"):
         from .wash import unfold_record
         unfold_record(m)

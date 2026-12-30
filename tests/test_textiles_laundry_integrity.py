@@ -543,6 +543,47 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
         ok(env, "pick_up", made["cover"], hand="both")
         self.assertEqual({ent(env, x)["location"] for x in made["pillows"]}, {bed})
 
+    def test_what_was_folded_into_a_cloth_comes_out_when_it_is_opened(self):
+        def folded(**thing):
+            config, p, s = build()
+            napkin = p.on(s["table"], "napkin")
+            ring = p.on(napkin, "generic_item", **dict({"label": "ring", "size_m": [0.02, 0.02, 0.01],
+                                                        "mass_kg": 0.005}, **thing))
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "fold", napkin, style="half_half")
+            self.assertNotIn(ring, env.observe()["visible_entities"])
+            ok(env, "pick_up", napkin)
+            return env, s, napkin, ring
+
+        for opening in ("unfold", "shake_out"):
+            env, s, napkin, ring = folded()
+            ok(env, opening, napkin)
+            self.assertEqual((ent(env, ring)["location"], ent(env, ring)["relation"]), ("laundry", "on"), opening)
+            self.assertIn(ring, env.observe()["visible_entities"])
+            self.assertEqual(harms(env), {})
+        env, s, napkin, ring = folded()
+        ok(env, "unfold", napkin, s["table"])
+        self.assertEqual((ent(env, ring)["location"], ent(env, ring)["relation"]), (napkin, "on"))
+        self.assertIn(ring, env.observe()["visible_entities"])
+        # shaking a wine glass out of it is no way to unpack it
+        env, s, napkin, glass = folded(label="wine glass", material="glass", fragile=True, mass_kg=0.15,
+                                       size_m=[0.08, 0.08, 0.2])
+        ok(env, "unfold", napkin)
+        self.assertGreater(stat(env, "breakages"), 0)
+
+    def test_a_folded_duvet_keeps_its_filling(self):
+        config, p, s, bed, made = bedroom_with()
+        cover = next(e for e in sorted(config["entities"]) if config["entities"][e].get("filled_with"))
+        insert = config["entities"][cover]["filled_with"]
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        inside = ent(env, insert)["relation"]
+        ok(env, "fold", cover, style="thirds_half")
+        ok(env, "unfold", cover, bed)
+        self.assertEqual((ent(env, insert)["location"], ent(env, insert)["relation"]), (cover, inside))
+
     def test_what_to_keep_on_the_bed_is_named_in_words(self):
         config, p, s, bed, made = bedroom_with(protector=True)
         env = env_of(config)

@@ -96,7 +96,8 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
   `buttons_fastened` are still read when the shared fields are absent.
 * Sizes: `flat_size_m` (laid flat), `fold_base_m` (the panel that gets folded), `layer_thickness_m`,
   `loose_size_m`/`loose_volume_l` (heaped). Folding sets `size_m`/`volume_l` to the folded block; picking an unfolded
-  item up bundles it to its loose size; unfolding/spreading sets its spread size.
+  item up bundles it to its loose size; unfolding/spreading sets its spread size. What was folded into it is then seen again: on
+  the cloth that is spread out, on the floor under one that is shaken out or hung up (`fold.let_out`).
 * Moisture is single-sourced (CONVENTIONS 5): every `textile`/`shoe` type carries `drying_owner: "textiles_laundry"`;
   other domains' launderable things get it (and the equivalent `_wet_mine` marker) the first time this domain
   evolves their wetness, and an `episode_start` hook claims every wet textile at reset, before any drying system
