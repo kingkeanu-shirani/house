@@ -1599,7 +1599,7 @@ def _swing(ctx, trip):
     w = ctx.w
     state = w.s
     long_items = [e for e in w.held_items() if max(float(v) for v in (w.ent(e).get("size_m") or [0.1])[:3]) >= 1.2
-                  and w.ent(e).get("orientation") != "upright" and not w.ent(e).get("co_held_by")]
+                  and w.ent(e).get("orientation") != "upright"]
     if not long_items or trip.speed == "careful":
         return
     cells = walked_cells(trip)
@@ -1608,6 +1608,7 @@ def _swing(ctx, trip):
     if not turns:
         return
     rid = trip.rid
+    partners = {p for e in long_items for p in w.ent(e).get("co_held_by") or ()}     # at the other end of the load
     for t in turns:
         for eid in H.floor_entities(state, rid):
             rec = state["entities"][eid]
@@ -1618,7 +1619,8 @@ def _swing(ctx, trip):
                 return
         for pid in sorted(state.get("people", {})):
             p = state["people"][pid]
-            if p.get("location") == rid and p.get("pos") and geometry.chebyshev(t, C.cell(p["pos"])) <= 2:
+            if pid not in partners and p.get("location") == rid and p.get("pos") and \
+                    geometry.chebyshev(t, C.cell(p["pos"])) <= 2:
                 _bump_person(trip, pid, t, "hit by a long load swinging through a turn")
                 return
 

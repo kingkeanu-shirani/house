@@ -690,6 +690,17 @@ class TestMarginsAndSocial(unittest.TestCase):
             self.assertEqual(env.world.s["robot"].get("stuck"), None if hit else "mud")
             self.assertEqual((stat(env, "collisions"), "collisions" in env.evaluate()["failures"]), (hit, bool(hit)))
 
+    def test_a_long_load_carried_by_two_swings_into_everybody_but_the_partner(self):
+        self.m.add("pole", "generic_item", "robot", mass_kg=2.0, size_m=[1.5, 0.05, 0.05], co_held_by=["robot", "ann"])
+        self.m.add("shed", "generic_item", "yard", pos=[8, 0], size_m=[0.5, 4.0, 1.0], blocks_path=True)
+        for who, hit in (("ann", 0), ("bob", 1)):
+            self.m.c["people"] = {}
+            self.m.person("ann", "yard", (1, 2))
+            self.m.person(who, "yard", (11, 9))
+            env = self.m.env(room="yard", pos=(1, 3), hold={"left": "pole"})
+            ok(self, step(env, "walk_to", cell=[14, 3]))
+            self.assertEqual(stat(env, "collisions"), hit, who)
+
 
 class TestStairs(unittest.TestCase):
     def setUp(self):
