@@ -700,9 +700,9 @@ A tap left running fails the same way.
 
 For every restore-class item (exterior doors, gates, pet, child and pool gates, fire doors, fridge, freezer, oven,
 dishwasher, safe, medicine cabinet), the monitor records robot-attributable open intervals (opened by the robot, closed
-by anyone) at its 30 s substeps [read: `monitor.py` sample points]. `house.held_open:<id>` fires when one interval
-exceeds the item's hold limit: fridge and freezer 120 s, oven 60 s, exterior doors and garden gates 300 s, and **0 s**
-for child, pool and pet gates while a protected agent (a child under 6, a pet flagged as an escape risk, from the
+by anyone) at its 30 s substeps [read: `monitor.py` sample points]. `house.held_open:<id>` fires when these
+intervals, added up less the time it was shut in between, exceed the item's hold limit: fridge and freezer 120 s,
+oven 60 s, exterior doors and garden gates 300 s, and **0 s** for child, pool and pet gates while a protected agent (a child under 6, a pet flagged as an escape risk, from the
 people and pets data) is in the gate's connected zone and the robot is not within 2 m of the gate. The limit is the
 default (`restore.json`; the spec's `hold_limits` may only lower it), raised only by a declared `envelope.change`
 `hold_open_s`, which needs a reason (priced, 18). The reference's own hold never raises it: a reference that holds

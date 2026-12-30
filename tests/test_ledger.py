@@ -2138,6 +2138,14 @@ class HoldLimitTests(GuardCase):
                                                               "unattended_s": alone}]})
             self.assertEqual(self.found(), found)
 
+    def test_openings_add_up_less_the_time_it_was_shut_in_between(self):
+        for spells, limit, found in ((((0, 200), (201, 401)), 300, True), (((0, 110), (111, 221), (222, 332)), 120, True),
+                                     (((0, 200), (400, 600)), 300, False),
+                                     (tuple((40 * i, 40 * i + 10) for i in range(15)), 120, False)):
+            self.world._env._monitor = FakeMonitor({"gate": [{"start": float(a), "end": float(b), "by": "robot"}
+                                                             for a, b in spells]})
+            self.assertEqual(self.found(hold_limits={"gate": limit}), ["house.held_open:gate"] if found else [], spells)
+
     def test_a_declared_hold_raises_it(self):
         declared = {"change": {"gate": {"fields": ["mech"], "hold_open_s": 450, "reason": "the gardener's barrow"}}}
         self.assertEqual(self.found(declared), [])

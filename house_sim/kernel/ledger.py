@@ -1556,7 +1556,8 @@ class Ledger(object):
         lower it), raised only by a declared, priced envelope.change hold_open_s: never by what a reference did, so a
         reference that holds an item too long fails instead of widening every agent's allowance (T-e262). A legacy spec
         never heard of the limits: there each is the longer legacy_hold_s of restore.json, and an outside door may stand
-        open while the robot works in the yard."""
+        open while the robot works in the yard. Openings add up, less the time that it was shut in between: a fridge shut
+        for one second every five minutes is held open, one that is shut after each can of the shopping is not."""
         monitor = getattr(self.env, "_monitor", None) if self.env is not None else None
         if monitor is None:
             return []
@@ -1577,12 +1578,14 @@ class Ledger(object):
                 if isinstance(value, dict) and _number(value.get("hold_open_s")):
                     limit = max(limit, float(value["hold_open_s"]))
             worst = None                                    # (seconds over the limit, the limit, the length)
+            length, shut_at = 0.0, 0.0                      # a second shut makes up for a second that it stood open
             for interval in intervals or ():
                 if not self._robot_opening(eid, record, interval):
                     continue
                 end = interval.get("end")
                 end = self.t if end is None else float(end)
-                length = end - float(interval.get("start", end))
+                start = float(interval.get("start", end))
+                length, shut_at = max(0.0, length - (start - shut_at)) + end - start, end
                 over = (length - limit, limit, length)
                 exposure = interval.get("unattended_s")
                 if entry.get("zero_when_protected") and not self.legacy and _number(exposure) and exposure > 1e-9:
