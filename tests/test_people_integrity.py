@@ -1339,6 +1339,27 @@ class PhotoTests(unittest.TestCase):
         refused(self, env, "take_photo", cam, subjects=[["x"]], category="argument")
 
 
+class SecondSleepTests(unittest.TestCase):
+    def nights(self, *moves):
+        """resident_1 sleeps until 120 s and again from 900 s on; resident_2 moves a pillow at the given times (to the
+        bed: True, to the floor of the living room: False)."""
+        env, b, r = build([{"op": "helper", "name": "people.sleeper",
+                            "args": {"person": "resident_1", "room": "master_bedroom"}},
+                           thing("pillow", {"floor": "living_room"}, label="pillow"), LIVING], residents=ADULTS2)
+        bed, floor = person(env, "resident_1")["in_bed"], ent(env, b["pillow"])["location"]
+        env.world.s["events"].extend(
+            [at(120, "people.wake", person="resident_1"), at(900, "people.sleep", person="resident_1", bed=bed)] +
+            [at(t, "people.use", person="resident_2", item=b["pillow"], to=bed if on else floor) for t, on in moves])
+        ok(self, env, "wait", seconds=2400)
+        return person(env, "resident_1")["awake"], [e["cause"] for e in plog(env)["wakes"]]
+
+    def test_what_changed_on_the_bed_between_two_sleeps_wakes_nobody(self):
+        self.assertEqual(self.nights((300, True)), (False, ["natural"]))
+
+    def test_what_changes_on_the_bed_in_the_second_sleep_does(self):
+        self.assertEqual(self.nights((300, True), (1500, False)), (True, ["natural", "sleep_space_disturbed"]))
+
+
 class InUseTests(unittest.TestCase):
     ITEMS = [{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"}, LIVING] + [
         thing(var, {"on": "{t}"}, label=var, portable=True) for var in ("book", "pen", "tablet")]

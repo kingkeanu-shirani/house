@@ -244,6 +244,8 @@ def put_to_sleep(w, pid, bed=None):
     m["posture"] = "sleeping"
     m["_arousal"] = 0.0
     m["asleep_since"] = C.now_s(w.s)
+    for key in ("_space_sig", "_space_jn", "_space_full_s"):
+        m.pop(key, None)            # how the bed looked while they slept in it last
     if bed:
         m["in_bed"] = bed
     _reset_light_ref(w, pid)
