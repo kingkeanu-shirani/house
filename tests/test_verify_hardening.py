@@ -283,6 +283,17 @@ class SeedTests(unittest.TestCase):
                 self.assertEqual(cover["seeds"][:5], list(seeds.DEV_SEEDS))
                 self.assertLessEqual(len(cover["seeds"]), seeds.MAX_VERIFICATION_SEEDS)
 
+    def test_a_seed_whose_setup_cannot_be_built_does_not_stop_the_coverage(self):
+        def values(seed):
+            if seed in (1, 3, 8):
+                raise SpecError("House has no room of type observatory")
+            return {"pick": "b" if seed in (2, 41, 97) else "c"}
+        with mock.patch.object(seeds, "_covered_answers", return_value=["pick"]):
+            cover = seeds.coverage({"catalog_id": "X-a-01"}, values=values)
+        self.assertEqual(cover["unbuilt"], [1, 3, 8])
+        self.assertEqual(cover["seeds"], [0, 1, 2, 41, 97, 13])     # the dev seed 1 stays, for its trial to fail
+        self.assertEqual(cover["values"], {"pick": {"b": 3, "c": 2}})
+
     def test_answer_values_are_covered_and_a_hopeless_spec_is_not(self):
         spec = {"catalog_id": "X-answers-01", "answers": {"pick": {"bind": "pick", "kind": "entity"}}}
         values = {0: "a", 1: "a", 2: "b", 41: "a", 97: "c"}

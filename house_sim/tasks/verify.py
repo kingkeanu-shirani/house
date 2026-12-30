@@ -2830,7 +2830,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     V = list(cover["seeds"])
     lookahead, triggered = _lookahead_s(spec, analysis, V[0] if V else 0)
     record["seeds"] = {"verification": V, "coverage": {k: cover.get(k) for k in ("variants", "values", "covered",
-                                                                                 "deficient")}}
+                                                                                 "deficient", "unbuilt")}}
     cpu["S1"] = round(time.process_time() - t0, 3)
     # S2 + S3 (S4 is part of every evaluation)
     run_modes = list(modes) if modes else [OWN] + eval_modes()
