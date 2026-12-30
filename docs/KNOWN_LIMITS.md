@@ -323,6 +323,8 @@ Approximations to know about:
   furniture in the way; sliding on a sloped floor is not modeled.
 * One settle pass handles at most 64 consequences before it stops (a law call that crosses the budget finishes; a long
   shelf cascade is one call); things whose support is gone still fall.
+* Water poured into a container that stands fixed (an aquarium, a deck box) or into a portable cooker without its pot
+  runs over it, although the kernel lets rain and spills pool in it. An aquarium is filled with the pets' water change.
 * A spill of the robot's that comes down after its action (a shelf that gives way later) onto a puddle of the same
   liquid that was already there grows the puddle but is not counted in `spills`.
 * Harm attribution: a consequence counts against the robot when its action or motion caused it directly, when it

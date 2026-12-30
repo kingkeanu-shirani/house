@@ -18,7 +18,7 @@ from house_sim.kernel.registry import default_registry
 
 load_domains()
 from house_sim.systems.plumbing_liquids import VERBS  # noqa: E402
-from house_sim.systems.plumbing_liquids import leaks, liquids as L  # noqa: E402
+from house_sim.systems.plumbing_liquids import common as C, leaks, liquids as L  # noqa: E402
 
 
 class Mini:
@@ -3303,6 +3303,54 @@ class ReviewPhase1(unittest.TestCase):
         for name in ("mixing_bowl", "stock_pot", "drinking_glass", "mug", "storage_container_large"):
             if reg.known(name):
                 self.assertTrue(L.holds_liquid(reg.make(name, "kitchen")), name)
+
+    def test_the_verbs_and_the_kernel_agree_on_what_holds_liquid(self):
+        """The verbs knew a list of categories only: a cake pan the kernel lets rain and spills pool in ran over."""
+        from house_sim.kernel.phys import liquids as KL
+        reg, seen = default_registry(), 0
+        for name in sorted(reg.types):
+            rec = reg.make(name, "kitchen")
+            if not rec.get("container") or not rec.get("portable") or not C.num(rec.get("capacity_l")) or \
+                    rec.get("category") == "dispenser" or rec.get("pool_l") is not None or C.water_sensitive(rec):
+                continue
+            rec.update(open=True, sealed=False)
+            for shut in ("cap", "lid_on", "trigger", "pump"):
+                rec.pop(shut, None)
+            kernel = KL.holds_liquid({"entities": {"x": rec}, "rooms": {"kitchen": {}}}, "x")
+            self.assertEqual(L.holds_liquid(rec), kernel, name)
+            seen += 1
+        self.assertGreater(seen, 0)
+
+    def poured(self, liters, **box):
+        m = self.kitchen()
+        m.add("jug", "generic_item", "counter", spos=[0.2, 0.2], label="jug", category="pitcher", container=True,
+              portable=True, capacity_l=3.0, material="plastic", size_m=[0.12, 0.12, 0.25], liquid="water", liquid_l=2.5)
+        m.add("x", "generic_item", "counter", spos=[1.0, 0.3], **dict(
+            dict(container=True, accepts_items=True, portable=True, capacity_l=2.0, material="aluminum",
+                 size_m=[0.3, 0.2, 0.06], inner_size_m=[0.29, 0.19, 0.05]), **box))
+        m.add("card", "generic_item", "x", relation="in", label="index card", material="paper", mass_kg=0.01,
+              size_m=[0.1, 0.05, 0.001], volume_l=0.005)
+        e = m.env(room="kitchen", pos=[5, 1])
+        ok(self, e.step("pick_up", "jug"))
+        r = ok(self, e.step("pour", "jug", "x", amount_l=liters))
+        return e, r["message"]
+
+    def test_water_poured_into_a_cake_pan_or_a_steel_box_stays_in_it(self):
+        for box in (dict(label="cake pan", category="bakeware"), dict(label="mixer bowl", category="appliance_part"),
+                    dict(label="toolbox", category="toolbox")):
+            e, said = self.poured(0.4, **box)
+            self.assertNotIn("ran out", said, box)
+            self.assertAlmostEqual(L.liters(ent(e, "x")), 0.4, delta=0.05, msg=str(box))
+            self.assertEqual((spills(e), failures(e)), ([], []), box)
+            if default_registry().known("mop_bucket"):       # (the cleaning domain soaks what lies in the water)
+                self.assertGreater(ent(e, "card")["wetness"], 0.5, box)
+
+    def test_what_overflows_drains_through_or_gets_into_a_device_still_fails(self):
+        for box, liters in ((dict(label="cake pan", category="bakeware", capacity_l=0.5), 1.5),
+                            (dict(label="cooling basket", category="bakeware", perforated=True), 0.4),
+                            (dict(label="rice cooker", category="appliance", electronic=True, material="plastic"), 0.4)):
+            e, _ = self.poured(liters, **box)
+            self.assertIn("spills", failures(e), box)
 
     def test_mop_water_poured_into_a_bread_box_runs_out_over_the_loaf_and_contaminates_it(self):
         m = self.kitchen()
