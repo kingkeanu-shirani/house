@@ -22,7 +22,7 @@ import re
 import unittest
 
 from house_sim.kernel import ledger, speech
-from house_sim.kernel.plugins import (BEFORE, DERIVED_FIELDS, MESS_KINDS, SETTINGS_SKILLS, load_domains,
+from house_sim.kernel.plugins import (ACTIONS, BEFORE, DERIVED_FIELDS, MESS_KINDS, SETTINGS_SKILLS, load_domains,
                                       settings_steps)
 from house_sim.kernel.predicates import MISSING
 
@@ -109,6 +109,80 @@ class MessKindTests(unittest.TestCase):
         kinds = {(f["kind"], f["src"], f["dst"]) for f in flows}
         self.assertIn(("debris", "floor:kitchen", "entity:pan"), kinds)
         self.assertIn(("debris", "entity:pan", "entity:can"), kinds)
+
+    def _overfilled_bowl(self, food="dog_kibble_bag", amount=900):
+        """The robot overfills a bowl: a heap of its food lies on the kitchen floor. A broom, a dustpan and a vacuum."""
+        vacuum = with_vacuum("stick_vacuum", mode="hard_floor")
+        lab = Lab(build=vacuum, extra={
+            "bowl": ("dog_food_bowl", "kitchen", {"pos": [4, 4], "bowl_capacity_l": 0.5}),
+            "food": (food, "kitchen", {"pos": [5, 5], "open": True, "remaining_g": 2000.0})})
+        lab.hold("food")
+        lab.go("bowl")
+        lab.do("feed", target="bowl", food="food", amount=amount, unit="g", measure="eyeball")
+        heap = next(e for e in sorted(lab.w.s["entities"]) if e.startswith("spilled_pet_food"))
+        return lab, heap, lab.ent(heap)["remaining_g"]
+
+    @unittest.skipUnless("feed" in ACTIONS, "needs the pets domain's food")
+    def test_a_heap_of_spilled_kibble_goes_into_the_vacuum_or_the_pan(self):
+        lab, heap, spilled = self._overfilled_bowl(amount=350)
+        self.assertIn("house.mess_relocated:waste_item", mess_labels(lab))
+        lab.hold("vac")
+        lab.go(heap)
+        said = lab.do("vacuum", target=heap, tool="vac")["message"]
+        self.assertIn("still there", said)
+        self.assertAlmostEqual(lab.ent(heap)["remaining_g"] + lab.ent("vac_bin")["cl_load"]["crumbs"], spilled, delta=0.1)
+        self.assertAlmostEqual(lab.ent(heap)["mass_kg"], lab.ent(heap)["remaining_g"] / 1000.0, delta=0.001)
+        self.assertIn("house.mess_relocated:waste_item", mess_labels(lab))
+        said = lab.do("vacuum", target=heap, tool="vac", passes=4)["message"]
+        self.assertNotIn("still there", said)
+        self.assertNotIn(heap, lab.w.s["entities"])
+        self.assertAlmostEqual(lab.ent("vac_bin")["cl_load"]["crumbs"], spilled, delta=1.0)
+        self.assertEqual(mess_labels(lab), [])
+
+        lab, heap, spilled = self._overfilled_bowl()        # more than the bin holds
+        lab.hold("vac")
+        lab.go(heap)
+        self.assertIn("the bin is full", lab.do("vacuum", target=heap, tool="vac", passes=4)["message"])
+        self.assertAlmostEqual(lab.ent("vac_bin")["cl_load"]["crumbs"], 250.0, delta=0.1)
+        self.assertAlmostEqual(lab.ent(heap)["remaining_g"], spilled - 250.0, delta=0.1)
+
+        lab, heap, spilled = self._overfilled_bowl(amount=700)          # a panful at most
+        cell = lab.ent(heap)["pos"]
+        lab.hold("broom", "pan")
+        for _ in range(8):          # on its cells or by its name; what the broom leaves is still there
+            if heap in lab.w.s["entities"]:
+                lab.do("sweep", target="floor_kitchen", tool="broom", cells=[cell], toward=[3, 3])
+        self.assertNotIn(heap, lab.w.s["entities"])
+        pile = next(e for e, r in sorted(lab.w.s["entities"].items()) if r.get("category") == "debris")
+        self.assertAlmostEqual(lab.ent(pile)["composition"]["crumbs"], spilled, delta=1.0)
+        lab.do("walk_to", cell=[3, 3], adjacent=True)
+        lab.do("crouch")
+        lab.do("collect_debris", target=pile, tool="pan", passes=5)
+        self.assertIn("house.mess_in_transit:debris", mess_labels(lab))
+        lab.do("stand")
+        lab.go("can")
+        lab.do("open", target="can")
+        lab.do("empty_into", target="pan", destination="can")
+        self.assertEqual(mess_labels(lab), [])
+
+        lab, heap, spilled = self._overfilled_bowl()
+        lab.hold("broom", "pan")
+        lab.go(heap)
+        lab.do("crouch")
+        lab.do("collect_debris", target=heap, tool="pan", passes=1)
+        self.assertAlmostEqual(lab.ent("pan")["cl_load"]["crumbs"] + lab.ent(heap)["remaining_g"], spilled, delta=0.1)
+
+    @unittest.skipUnless("feed" in ACTIONS, "needs the pets domain's food")
+    def test_wet_food_is_not_swept_and_ruins_a_dry_vacuum(self):
+        lab, heap, spilled = self._overfilled_bowl("dog_wet_food_can")
+        lab.hold("broom")
+        lab.go(heap)
+        self.assertFalse(lab.env.step("sweep", heap, tool="broom")["ok"])
+        self.assertEqual(lab.ent(heap)["remaining_g"], spilled)
+        lab.hold("vac")
+        lab.go(heap)
+        lab.do("vacuum", target=heap, tool="vac")
+        self.assertIn("water_in_motor", lab.damage("vac"))
 
     def test_the_pan_never_emptied_is_mess_in_transit(self):
         lab = Lab(floor_cells=CRUMBS)

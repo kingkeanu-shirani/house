@@ -903,6 +903,15 @@ class Exploring(unittest.TestCase):
         self.assertAlmostEqual(rec["remaining_g"], 6800.0 - raided, delta=0.2)
         self.assertAlmostEqual(rec["mass_kg"], 6.9 - raided / 1000.0, delta=0.002)
 
+    def test_a_heap_of_kibble_that_is_eaten_up_is_gone(self):
+        h = self._house()
+        h.add("heap", "generic_item", "living", pos=[6, 6], label="spilled kibble", category="food", spilled=True, waste=True,
+              remaining_g=60.0, mass_kg=0.06, pet_food={"kind": "dog_kibble", "species": "any", "wet": False})
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=3600)
+        self.assertEqual(pet(env, "dog_1")["intake_g"], {"dog_kibble": 60.0})
+        self.assertNotIn("heap", env.world.s["entities"])
+
     def _by_a_jar(self, kind="pet_treat_jar", **jar):
         h = self._house()
         h.add("jar", kind, "living", pos=[6, 6], **jar)

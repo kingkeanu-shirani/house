@@ -384,6 +384,7 @@ wear, take_off.
   | a tank emptied, a tank filled fresh | `empty_reservoir`, `refill_reservoir`, `empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into` | climate (`moisture._rinsed`) |
   | laundry set out on a rack | `hang_dry`, `place` | textiles_laundry (`drying_mode`) |
   | what a domain keeps in fields of its own tipped out (leftovers in a pet's bowl, hulls, litter) | `empty_into`, `bag_waste`, `change_litter` empty | the domain's `tip_out` hook, `fn(ctx, target, dest) -> text or None`; when nothing came out, `empty_into` refuses |
+  | a heap of spilled food taken up | `sweep`, `collect_debris`, `vacuum` (as crumbs), `feed`, a pet | the domain's `heap_taken` hook, `fn(w, eid, grams)`; a heap with nothing left is gone |
   | water into an open aquarium | `change_aquarium_water` refill, `pour`, `fill`, `empty`, `empty_into` | pets (`water_l`, `water`) |
 
 * **When the verbs are not the same act**, the refusal names the right one ("install fits it in the slot 'mat'", "use

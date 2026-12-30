@@ -12,7 +12,7 @@ import math
 from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, system
+from ...kernel.plugins import after, hook, system
 from ...kernel.predicates import root_room
 from ..core import release_from_hands
 from . import behavior as B
@@ -63,13 +63,15 @@ def available_g(rec):
     return C.num(rec.get("mass_kg"), 0.1) * 1000.0
 
 
+@hook("heap_taken")
 def consume_source(w, eid, grams):
-    """Take grams of food out of a package or off a food item; an item with nothing left is gone (from the hand too)."""
+    """Take grams of food out of a package or off a food item or a heap on the floor (cleaning's broom, dustpan and vacuum
+    too); an item or a heap with nothing left is gone (from the hand too)."""
     rec = w.ent(eid)
     have = available_g(rec)
     left = max(0.0, have - grams)
     package = "remaining_g" in rec
-    if not package and not treat_pack(rec) and left <= 0.5:
+    if (rec.get("spilled") or not package and not treat_pack(rec)) and left <= 0.5:
         release_from_hands(w, eid)
         w.destroy(eid)
         return
