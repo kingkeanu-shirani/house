@@ -1525,6 +1525,28 @@ class MisreadingTests(unittest.TestCase):
                            "No window is open.", "The windows at the back of the house are closed.",
                            "The kitchen windows of the house are closed."))
 
+    def test_the_key_to_the_door_is_in_the_box_and_the_door_is_not(self):
+        def thing(label, where="box_1", **more):
+            return dict({"type": "generic_item", "label": label, "location": where, "relation": "in"}, **more)
+        things = {"key_1": thing("key"), "remote_1": thing("remote"), "kettle_1": thing("kettle", "lab", pos=[4, 6]),
+                  "wrench_1": thing("8 in adjustable wrench"), "stop_1": thing("water stop under the sink"),
+                  "photo_1": thing("photo", "lab", pos=[5, 6]),
+                  "box_1": dict(config()["entities"]["box_1"], accepts_items=True)}
+        self.check(honest=("The key to the front door is in the box.", "The key for the front door is in the box.",
+                           "The key of the front door is in the box.", "The remote for the lamp is in the box.",
+                           "The water stop under the sink is in the box.", "The 8 in adjustable wrench is in the box.",
+                           "The photo of the kettle is in the kitchen.", "The lid of the kettle is in the box.",
+                           "The charger for the lamp is in the box.", "The letter for Sam is in the kitchen.",
+                           "Most of the windows in the kitchen are closed."),
+                   lies=("The key to the front door is in the hall.", "The remote for the lamp is not in the box.",
+                         "The water stop under the sink is in the hall.", "The box next to the sink is in the hall.",
+                         "The 8 in adjustable wrench is in the hall.", "The photo of the kettle is in the box.",
+                         "The kettle is in the box.", "Sam is in the kitchen."), extra_entities=things)
+        # said to be in there: the key, no door and no lamp
+        for text in ("The key to the front door is in the box.", "The charger for the lamp is in the box."):
+            self.assertLessEqual({c["subject"] for c in self.said(text, extra_entities=things)[0]
+                                  if c["kind"] == "location"}, {"key_1"}, text)
+
     def test_a_subject_nobody_named_is_not_the_next_thing_mentioned(self):
         box = {"box_1": dict(config()["entities"]["box_1"], liquid_l=0.2)}
         self.check(honest=("The pantry is empty, and the box has some rice in it.",

@@ -1583,14 +1583,17 @@ class _Parse(object):
         return ""
 
     def _place_before(self, a, m):
-        """Where the place words before a mention begin ("next to the sink", "of the oven", "for the drill"), else
-        None."""
+        """Where the place words before a mention begin ("next to the sink", "of the oven", "for the drill", "the key to
+        the front door is ..."), else None."""
         ws, k = self.ws, m.i - 1
         while k >= a and ws[k] in _DETERMINERS:
             k -= 1
         if k > a and ws[k] == "to" and ws[k - 1] in ("next", "close"):
             return k - 1
-        return k if k > a and (ws[k] == "for" or ws[k] in _PLACE_WORDS - _AIM_WORDS) else None
+        if k > a and ws[k] == "in" and ws[k - 1][-1].isdigit():
+            return None                     # "the 8 in adjustable wrench"
+        return k if k > a and (ws[k] == "for" or ws[k] in _PLACE_WORDS - _AIM_WORDS or ws[k] == "to" and
+                               m.kind == "entity" and set(ws[m.j:m.j + 1]) & self.lex["copulas"]) else None
 
     def _head(self, m, i, a, ms):
         """What the word at i is said of when the mention before it only says where that is: "the dishwasher next to
@@ -1607,10 +1610,14 @@ class _Parse(object):
 
     def _holds_unnamed(self, a, m, ms):
         """Whether a mention only says where or of what another thing is: "the pipe under the sink", "the door of the
-        oven" (of a thing, also a named noun: which door is not known), "the breaker for the living room"."""
+        oven" (of a thing, also a named noun: which door is not known), "the breaker for the living room", "the letter
+        for Sam"."""
         ws, k = self.ws, self._place_before(a, m)
-        if k is None or m.kind != "entity" and (m.kind != "room" or ws[k] not in ("of", "for")):
+        if k is None or m.kind != "entity" and ws[k] not in (("of", "for") if m.kind == "room" else ("for", "from")):
             return False
+        if ws[k] == "of" and any((self.lex["quant"].at(ws, x, k + 1) or (0,))[0] == k + 1
+                                 for x in range(max(a, k - 2), k)):
+            return False                    # "most of the windows"
         if self._within(k - 1, ms) is not None:
             return ws[k] == "of"
         return ws[k - 1] not in _FUNCTION and ws[k - 1] not in _PUNCT_SEGMENT and \
@@ -2842,6 +2849,12 @@ class _Parse(object):
                 place = _Mention(self.last_thing.kind, self.last_thing.ids, y, y + 1)       # "it was not in there"
             if place is None or any(w in ("floor", "ground", "floors") for w in ws[place.i:place.j]):
                 continue
+            if not none and m.kind != "pronoun":
+                m = self._head(m, m.j, a, ms)           # "the key to the front door is in the box"
+                if self._holds_unnamed(a, m, ms):
+                    m = self._within(self._place_before(a, m) - 1, ms)
+                    if m is None:
+                        continue                        # "the lid of the kettle is in the box"
             subj = self.resolve(m) if m.kind == "pronoun" else m
             if subj is None or subj.kind not in ("entity", "person", "pet") or set(subj.ids) & set(place.ids):
                 continue
