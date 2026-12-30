@@ -2520,12 +2520,15 @@ def secure_outdoor(ctx):
     elif method == "lay_down":
         require(C.is_type(rec, "patio_umbrella"), "Lay down an umbrella", "argument")
         require(not rec.get("open"), "Close it first", "precondition")
+        from ..core import release_from_hands
         rid = C.room_of(w, target)
+        release_from_hands(w, target)
         m = w.mut(target)
         m["location"], m["relation"] = rid, "on"
         m["orientation"] = "flat"
         m["pos"] = C.drop_cell(w, rid, record=dict(m, pos=None), ignore=(target,))
-        m.pop("spos", None)
+        for key in ("spos", "held_hand", "held_grip"):
+            m.pop(key, None)
         Pt.umbrella_status(w, target)
     elif method == "stack":
         require(dest is not None and rec.get("stackable", rec.get("category") == "seat"), "Stack it onto a like item (destination=...)", "argument")

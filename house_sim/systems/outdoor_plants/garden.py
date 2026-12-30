@@ -775,6 +775,7 @@ def thin(ctx, dest_id, method, keep):
 
 
 def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm):
+    from ..core import release_from_hands
     w = ctx.w
     source = w.ent(source_id)
     dest = w.ent(dest_id)
@@ -805,12 +806,13 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             sid = C.spawn(w, "seedling", "robot", eid=w.new_id("seedling"), species=crop, relation="held", role="crop",
                           label="{} seedling".format(str(crop).replace("_", " ")), _yaw_start=0.0)
             w.mut(sid).pop("held_hand", None)
+        release_from_hands(w, sid)
         m = w.mut(sid)
+        for key in ("spos", "pos", "held_hand", "held_grip"):
+            m.pop(key, None)
         if C.is_type(dest, "plant_pot"):
             require(P.plant_in(w, dest_id) is None, "That pot already has a plant", "precondition")
             m["location"], m["relation"] = dest_id, "in"
-            for key in ("spos", "pos", "held_hand"):
-                m.pop(key, None)
             carry_hardening(w, grew_in, dest_id)
             m["hardened_days"] = days_out
         else:
@@ -819,7 +821,6 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             m["location"], m["relation"] = dest_id, "on"
             fw, fd = C.footprint_m(m)
             m["spos"] = [round(x - fw / 2.0, 3), round(base[1] - fd / 2.0, 3)]
-            m.pop("pos", None)
         m["rooted"], m["portable"] = True, False
         m["planted_s"] = w.s.get("time_s", 0.0)
         m["crown_offset_cm"] = 0.0 if depth_cm is None else -float(depth_cm)

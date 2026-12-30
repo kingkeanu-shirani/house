@@ -218,6 +218,19 @@ class SecureTests(Case):
         self.assertFalse(ent(env, "cart")["open"])
 
 
+    def test_a_held_umbrella_laid_down_leaves_the_hands(self):
+        y = Yard()
+        y.add("parasol", "patio_umbrella", "yard", pos=[7, 6], open=False)
+        env = y.env()
+        self.assertTrue(env.step("crouch")["ok"])
+        do(self, env, "pick_up", "parasol", hand="both")
+        do(self, env, "secure_outdoor", "parasol", method="lay_down")
+        self.assertEqual((ent(env, "parasol")["location"], ent(env, "parasol")["orientation"]), ("yard", "flat"))
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None})
+        self.assertNotIn("held_hand", ent(env, "parasol"))
+        do(self, env, "pick_up", "parasol", hand="both")
+
+
 class RakePavingTests(Case):
     def paving(self, leaves=0.8, **soil):
         y = Yard()
@@ -957,6 +970,18 @@ class GardenWorkTests(Case):
         do(self, env, "transplant", "sprout", destination=y.bed, spos=[0.5, 0.5], count=3)
         self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["alive"]),
                          (1, True))       # not hardened off, once
+
+    def test_what_was_held_is_not_in_the_hand_and_in_the_ground_at_once(self):
+        for pot in (False, True):
+            y = Yard()
+            y.drop("fern")
+            y.hold("sprout", "seedling", species="tomato", role="crop")
+            env = y.env()
+            home = "pot" if pot else y.bed
+            do(self, env, "transplant", "sprout", destination=home)
+            self.assertEqual(ent(env, "sprout")["location"], home)
+            self.assertNotIn("held_hand", ent(env, "sprout"))
+            self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None})
 
     def test_a_scoop_in_the_other_hand_does_not_hide_the_seed_bag(self):
         y = Yard()
