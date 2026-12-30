@@ -281,7 +281,7 @@ realistic branch only):
 * `affect` and `condition` become `signs` (arguing -> "raised voice", crying -- also a crying infant (`crying_until`,
   mood crying) -> "crying", grieving -> "tearful", upset -> "frowning", injured -> "wincing, holding a limb", fallen ->
   "on the floor", sick -> "pale and coughing", unknown conditions -> "looks unwell"; the kernel's mood `cues` stay
-  separate). "not responding" (unresponsive, unconscious) is learned up close (inspect), never at a glance: it would
+  separate). "not responding" (unresponsive, unconscious) is learned up close (inspect within 1 m), never at a glance or by an inspect from afar: it would
   tell an unconscious person from a sleeper.
 * Asleep and awake-but-idle look the same at a glance: anyone lying whose activity is none/idle/resting/sleeping/napping
   shows activity "resting", which the kernel renders as posture "lying", activity "lying down"; someone dozing in a

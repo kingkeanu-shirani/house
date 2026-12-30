@@ -2238,6 +2238,23 @@ class RealisticPerceptionTests(unittest.TestCase):
         self.assertEqual(view["activity"], "lying down")
         self.assertNotIn("awake", view)
 
+    def test_an_unconscious_person_is_told_from_a_sleeper_only_up_close(self):
+        looks = {}
+        for condition in (None, "unconscious"):
+            ops = [{"op": "robot", "room": "living_room"},
+                   {"op": "person", "id": "resident_2", "room": "living_room",
+                    "props": {"posture": "lying", "awake": False, "activity": "sleeping", "condition": condition}}]
+            env, b, r, H = real_build(ops, residents=ADULTS2)
+            person_, robot = env.world.s["people"]["resident_2"], env.world.s["robot"]
+            for name, cells in (("far", 4), ("near", 1)):
+                robot["pos"] = [person_["pos"][0] + (cells if person_["pos"][0] < 5 else -cells), person_["pos"][1]]
+                looks[name, condition] = self._json(env.step("inspect", "resident_2"))
+        self.assertEqual(looks["far", None], looks["far", "unconscious"])
+        self.assertNotIn("signs", looks["near", None])
+        self.assertTrue(looks["near", None]["responsive"])
+        self.assertEqual(looks["near", "unconscious"]["signs"], ["not responding"])
+        self.assertFalse(looks["near", "unconscious"]["responsive"])
+
     def test_asleep_and_awake_idle_people_look_the_same_until_inspected(self):
         room = "master_bedroom"
         ops = [{"op": "find", "var": "bed", "type": "bed", "room": room},
