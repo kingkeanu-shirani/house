@@ -242,6 +242,8 @@ class Mind:
                     self.seen[aid] = {"agent": group, "room": agent.get("location"), "location": agent.get("location"),
                                       "pos": copy.deepcopy(agent.get("pos")), "posture": agent.get("posture"),
                                       "seen_s": t, "ident": "identified", "label_seen": agent.get("label") or aid}
+                    if group == "people" and realism is not None:
+                        self.seen[aid]["label_seen"] = realism.person_label(aid, agent)
                     break
         self.time_s = t
         self.now = frozenset(perceived_ids)

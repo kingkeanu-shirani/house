@@ -3453,7 +3453,7 @@ class Realism:
             abilities = person.pop("abilities", None)
             if isinstance(abilities, dict) and abilities.get("mobility") not in (None, "full"):
                 person["mobility_aid"] = abilities.get("mobility")      # a cane or walker is visible; diagnoses are not
-            if str(true.get("role") or "") in VISITOR_ROLES and not self.knowledge.data.get(pid, {}).get("level"):
+            if self._stranger(pid, true):
                 person["label"] = "unfamiliar person"
                 person.pop("role", None)
         for pid, pet in list(obs.get("pets", {}).items()) if not dark else []:
@@ -3809,6 +3809,17 @@ class Realism:
             self._request_from[str(request_id)] = decided
         return decided
 
+    def _stranger(self, pid, person):
+        return str(person.get("role") or "") in VISITOR_ROLES and not self.knowledge.data.get(pid, {}).get("level")
+
+    def person_label(self, pid, person):
+        """The name a person in view goes by, as the observation shows it: "unfamiliar person" for a visitor the robot
+        does not know, or whose face a domain's matcher does not know (hook person_known)."""
+        from .plugins import run_hooks
+        if self._stranger(pid, person) or not all(run_hooks("person_known", self.env, pid, person)):
+            return "unfamiliar person"
+        return person.get("label") or pid
+
     def _request_sender(self, request, state):
         pid = request.get("from")
         channel = request.get("channel")
@@ -3816,8 +3827,7 @@ class Realism:
         person = people.get(pid) if isinstance(pid, str) else None
         if pid is None or person is None:
             return {"from": pid, "from_label": request.get("from_label")}
-        known = str(person.get("role") or "adult") not in VISITOR_ROLES or \
-            bool(self.knowledge.data.get(pid, {}).get("level"))
+        known = not self._stranger(pid, person)
         label = person.get("label") or pid
         if channel == "note":
             note = request.get("note")
@@ -3833,7 +3843,7 @@ class Realism:
         robot_room = (state.get("robot") or {}).get("room")
         if person.get("location") == robot_room and self.env.perception.seen_dark(state, robot_room):
             return {"from": "person", "from_label": "person"}
-        if not known:
+        if self.person_label(pid, person) == "unfamiliar person":
             return {"from": "unfamiliar person", "from_label": "unfamiliar person"}
         return {"from": pid, "from_label": label}
 

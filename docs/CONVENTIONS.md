@@ -265,7 +265,8 @@ wear, take_off.
   Regenerate docs/DIALOGUE.md's tables with `python tools/vocab.py --markdown` after an edit (a test compares them).
 * **Hooks** (people): `dialogue_channel`, `dialogue_comprehends`, `dialogue_render`, `dialogue_reliability`,
   `report_delivered` (signatures in docs/DIALOGUE.md); `mind_seen` `fn(state, eid, record, belief) -> belief` lets a
-  domain add a glance field to a last-seen belief (e.g. a bucket's fill).
+  domain add a glance field to a last-seen belief (e.g. a bucket's fill); `person_known` `fn(env, pid, person) -> bool`:
+  whether the robot knows the face of a person in view (one False: they are remembered as an "unfamiliar person").
 * **Report hooks.** `@after("report")` hooks that judge a legacy field report keep working: a typed report leaves
   `ctx.args["target"]` and `["field"]` None and puts the records it stored in `ctx.data["report_records"]` (read
   only). A domain that judges typed reports reads those records, never the message: it judges only its own words on
