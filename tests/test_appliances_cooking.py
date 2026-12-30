@@ -1099,6 +1099,17 @@ class SmallApplianceTests(unittest.TestCase):
         self.assertIn("smooth", res["message"])
         self.assertEqual(stat(env, "spills"), 0)
 
+    def test_berries_blend_with_the_water_poured_over_them(self):
+        kit, jar = self.blender_kit()
+        kit.c["entities"].pop("soup")
+        kit.c["entities"][jar].update(liquid="water", liquid_l=0.2)
+        kit.add("berries", "strawberries", jar, relation="in", food=dict(kit.reg.make("strawberries", jar)["food"], qty_g=200.0),
+                mass_kg=0.2, size_m=[0.08, 0.08, 0.05])
+        env = kit.env()
+        ok(env, "approach", "blender")
+        self.assertIn("smooth", ok(env, "blend", "blender", seconds=45, speed="high")["message"])
+        self.assertEqual(ent(env, "berries")["food"]["composition"], {"strawberries": 200.0, "water": 200.0})
+
     def test_hot_soup_sealed_lid_erupts_but_vented_half_full_is_safe(self):
         kit, jar = self.blender_kit(temp=90.0, liters=1.0)
         env = kit.env()

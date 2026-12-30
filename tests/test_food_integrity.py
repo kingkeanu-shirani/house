@@ -979,6 +979,25 @@ class Mixing(unittest.TestCase):
         env, rec = self.mixed(self.diced("tomato", "tomato", 300.0), self.diced("onion", "onion", 150.0))
         self.assertEqual((rec["food"]["kind"], rec["food"]["phase"]), ("mixture", "pieces"))
 
+    def test_the_first_composition_of_a_food_holds_the_food_itself(self):
+        env, b, r = scene([dict(BOWL, props={"liquid": "water", "liquid_l": 0.3}),
+                           spawn("soup", "soup", inside("bowl"), food={"qty_g": 500.0}, mass_kg=0.5, volume_l=0.5),
+                           spawn("spoon", "wooden_spoon", on("counter2"))])
+        self.assertNotIn("composition", food(env, b["soup"]))
+        r.skill("fetch", obj=b["spoon"])
+        r.skill("approach", target=b["bowl"])
+        r.do("stir", target=b["bowl"])                  # raised KeyError
+        got = food(env, b["soup"])
+        self.assertEqual((got["kind"], got["qty_g"]), ("soup", 800.0))
+        self.assertEqual(got["composition"], {"soup": 500.0, "water": 300.0})
+        self.assertFalse(ent(env, b["bowl"]).get("liquid_l"))
+        env, b, r = scene([spawn("dough", "food_item", on("board"), size_m=[0.1, 0.1, 0.05], mass_kg=0.3,
+                                 food={"kind": "dough", "cat": "dough", "phase": "dough", "qty_g": 300.0}),
+                           spawn("pin", "rolling_pin", on("counter"))])
+        r.skill("fetch", obj=b["pin"])
+        r.do("roll_dough", target=b["dough"], thickness_mm=3, flour_g=8)
+        self.assertEqual(food(env, b["dough"])["composition"], {"dough": 300.0, "all_purpose_flour": 4.0})
+
     def test_squeezed_juice_and_zest_are_what_they_are_called(self):
         env, b, r = scene([spawn("lemon", "lemon", on("board"), food={"cut": "halved", "pieces": 2}),
                            spawn("reamer", "citrus_reamer", on("counter2")),

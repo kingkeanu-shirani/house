@@ -437,7 +437,7 @@ def roll_dough(ctx):
     m["food"]["cut"] = "rolled"
     m["size_m"] = [round(min(0.6, diameter / 1000.0), 3), round(min(0.6, diameter / 1000.0 * (1.0 if ctx.args["rotate"] else 0.75)), 3), round(achieved / 1000.0, 4)]
     if flour:
-        comp = m["food"].setdefault("composition", {})
+        comp = m["food"].setdefault("composition", {m["food"].get("kind", "food"): M.qty(m)})
         comp["all_purpose_flour"] = round(comp.get("all_purpose_flour", 0.0) + flour * 0.5, 2)
         if surface in w.s["entities"]:
             add_soil(w, surface, "dust", min(0.3, 0.02 + flour / 300.0))

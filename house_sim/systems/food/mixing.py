@@ -100,7 +100,8 @@ def absorb_vessel_water(w, vessel, into):
     m = w.mut(into)
     f = m["food"]
     total = M.qty(m) + grams
-    f.setdefault("composition", {})["water"] = round(f["composition"].get("water", 0.0) + grams, 2)
+    comp = f.setdefault("composition", {f.get("kind", "food"): M.qty(m)})
+    comp["water"] = round(comp.get("water", 0.0) + grams, 2)
     t_food = float(m.get("temperature_c", 21.0))
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
     m["temperature_c"] = round((t_food * M.qty(m) + t_water * grams) / total, 3)
