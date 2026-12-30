@@ -384,15 +384,24 @@ def _open_way_out(state, eid, end):
     return (best[1], best[2]) if best is not None else None
 
 
+def _place(rec):
+    """Where a thing rests: a roll goes on only from there."""
+    return [rec.get("location"), rec.get("relation", "on"), list(rec.get("pos") or ()), list(rec.get("spos") or ())]
+
+
 def roll_begin(w, eid, values):
     """Start rolling when the incline beats rolling resistance (else decline): distance to the nearest edge of the
     surface (statics.edge_margin_m; half the narrower side without a placement) or to the room's downhill edge.
+    Started again where it rolls already it keeps its speed and distance; from another place it starts afresh.
     Shows in_motion: "rolling"."""
     state = w.s
     accel = roll_accel(state, eid)
     if accel <= 0:
         return None
     rec = state["entities"][eid]
+    at = _place(rec)
+    if values.get("at", at) != at:
+        values = {}
     on_floor = rec.get("location") in state["rooms"]
     if on_floor:
         distance = _floor_run(state, eid)[0]
@@ -405,15 +414,18 @@ def roll_begin(w, eid, values):
     if rec.get("in_motion") != "rolling":
         w.mut(eid)["in_motion"] = "rolling"
     return {"v": round(num(values.get("v")), 4), "a": round(accel, 4), "floor": on_floor,
-            "d": round(num(values.get("d"), distance), 4)}
+            "d": round(num(values.get("d"), distance), 4), "at": at}
 
 
 def roll_tick(w, eid, dt):
     """Advance the roll by dt (constant acceleration). At the edge the item rolls off its surface (impact.fall,
     toward the nearest edge, records the fall) or ends against the room's downhill edge (a phys.roll consequence);
     either way event phys.roll gives the speed there and whether it was a runaway (faster than 1 m/s). The slope law
-    counted the roll (phys_rolls) when it started it."""
+    counted the roll (phys_rolls) when it started it. A thing picked up or moved since rolls no further."""
     p = params(w.s, "rolling", eid)
+    here = _place(w.s["entities"][eid])
+    if p.get("at", here) != here:
+        return False
     v, a, d = num(p.get("v")), num(p.get("a")), num(p.get("d"))
     travelled = v * dt + 0.5 * a * dt * dt
     if travelled < d:

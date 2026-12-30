@@ -20,7 +20,7 @@ from unittest import mock
 from house_sim.kernel import plugins
 from house_sim.kernel.actions import Ctx, motion_record, motion_records
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.phys import impact, lawbook, observe, settle
+from house_sim.kernel.phys import impact, lawbook, observe, processes, settle
 from house_sim.kernel.predicates import MISSING, digest
 from house_sim.kernel.registry import default_registry
 from house_sim.kernel.world import World
@@ -608,6 +608,54 @@ class RunawayRollTests(unittest.TestCase):
         cart = self.roll(self.env(tilted_on_wheels=True))
         self.assertEqual((cart["location"], cart["pos"]), ("drive", [2, 5]))
         self.assertNotIn("in_motion", cart)
+
+    def test_an_ornament_caught_as_it_rolls_stays_in_the_hand_and_one_left_alone_breaks(self):
+        """The roll went on in the hand: the ornament was torn out of it, fell and broke at the robot's cost."""
+        def run(catch):
+            ornament = glass("table", relation="on", spos=[0.5, 0.4], label="glass ornament", mass_kg=0.1,
+                             size_m=[0.08, 0.08, 0.08], shape="sphere")
+            env = env_of(table_scene(x=ornament), events=[{"at_s": 5, "effect": "physics.tilt",
+                                                           "args": {"target": "table", "deg": 0.7}}])
+            ok(self, env, "approach", "table")
+            ok(self, env, "wait", seconds=5)
+            self.assertEqual(env.world.s["entities"]["x"]["in_motion"], "rolling")
+            if catch:
+                ok(self, env, "pick_up", "x")
+            ok(self, env, "wait", seconds=60)
+            return env.world.s["entities"]["x"], env.world.s["stats"]
+        x, stats = run(True)
+        self.assertEqual((x["location"], bool(x.get("broken")), x.get("in_motion")), ("robot", False, None))
+        self.assertEqual((stats.get("phys_falls", 0), stats.get("breakages", 0)), (0, 0))
+        x, stats = run(False)
+        self.assertEqual((x["location"], x["broken"], stats["phys_breaks"]), ("kitchen", True, 1))
+
+    def test_a_ball_picked_up_or_moved_while_it_rolls_on_a_sloping_floor_rolls_no_further_from_there(self):
+        for place in ({"location": "robot", "relation": "held"}, {"pos": [1, 3]}):
+            with self.subTest(place=place):
+                env = self.env(shape="sphere")
+                w = env.world
+                w.begin()
+                self.assertTrue(processes.start(w, "rolling", "cart"))
+                w.mut("cart").update(place)
+                processes.run(w, 30.0, None)
+                self.assertFalse(processes.is_active(w.s, "rolling", "cart"))
+                cart = w.s["entities"]["cart"]
+                self.assertEqual({k: cart[k] for k in place}, place)
+                self.assertNotIn("in_motion", cart)
+
+    def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
+        env = self.env()
+        w = env.world
+        w.begin()
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        processes.run(w, 1.0, None)
+        self.assertGreater(processes.params(w.s, "rolling", "cart")["v"], 0)
+        self.assertTrue(processes.start(w, "rolling", "cart"))           # where it is: the same roll
+        self.assertGreater(processes.params(w.s, "rolling", "cart")["v"], 0)
+        w.mut("cart")["pos"] = [2, 15]
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        p = processes.params(w.s, "rolling", "cart")
+        self.assertEqual((p["v"], p["d"]), (0, 2.25))                    # 4 cells and a half to the downhill edge
 
 
 class DeferredLawTests(unittest.TestCase):
