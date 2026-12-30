@@ -689,7 +689,7 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
 * When the people domain is loaded it owns movement; safety writes `_evac`, `evacuated`, `_alerted`, `_condition`,
   `posture` and expects evacuated or pinned people to stay put: people's `model.fled` keeps who is out (or in the
   shelter) there, whatever their schedule says, while a hazard an emergency service is sent for (hook
-  `emergency_hazards`, but not `medical` or `intruder`) or a storm warning lasts. When a pets domain is loaded it owns pet escape: a pet
+  `emergency_hazards`, but not `medical`, `intruder` or `flood`) or a storm warning lasts. When a pets domain is loaded it owns pet escape: a pet
   the robot leads out by the collar or carries during an evacuation gets `held: true` (the pets domain does not let
   held pets bolt through open doors or count them as escaped on the street side) until the robot releases it with
   `evacuate` again at the assembly point. Followers are placed next to the robot but never on a chokepoint.

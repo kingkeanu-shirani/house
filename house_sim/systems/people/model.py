@@ -317,9 +317,9 @@ def fled(state, p):
 
 
 def in_danger(state):
-    """Whether a danger to everybody in the house is on (somebody hurt or an intruder is none), or a storm to shelter
-    from is coming."""
-    return any(set(kinds) - {"medical", "intruder"} for kinds in run_hooks("emergency_hazards", state)) or \
+    """Whether a danger to everybody in the house is on (somebody hurt, an intruder or a wet floor is none), or a storm
+    to shelter from is coming."""
+    return any(set(kinds) - {"medical", "intruder", "flood"} for kinds in run_hooks("emergency_hazards", state)) or \
         any(run_hooks("shelter_warning", state))
 
 

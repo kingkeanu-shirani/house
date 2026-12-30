@@ -619,6 +619,11 @@ class HelpUnaskedTests(unittest.TestCase):
         self.assertEqual(self.walk_in(self.scene(self.FIRE)), [])
         self.assertEqual(self.walk_in(self.scene(self.FIRE, activity="reading", no_enter_rooms=["bathroom_2"])), [])
 
+    def test_a_wet_kitchen_floor_brings_nobody_into_the_bathroom(self):
+        env = self.scene()
+        env.world.room_m("kitchen_1")["_flood_cm"] = 1.5
+        self.assertIn("people.intrusion:bathroom_2", self.walk_in(env))
+
     def test_who_needs_no_help_keeps_their_privacy(self):
         down = {"op": "person", "id": "resident_1", "room": "kitchen", "props": {"posture": "fallen"}}
         for extra, props in (((), {}), ((), {"posture": "sitting"}), ((down,), {}),
