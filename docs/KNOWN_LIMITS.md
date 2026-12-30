@@ -288,6 +288,8 @@ A pass on one of these specs says a little less than its request:
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 * An open pack of napkins, a ream or a jar of dry goods is not tipped out in one go: `empty_into` refuses, and `take_unit` or
   `refill` takes its contents out.
+* `pour` and `empty` look for liquid (and food): a dustpan with swept debris in it or a box with things in it is still
+  called empty by them. `empty_into` tips both out.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
