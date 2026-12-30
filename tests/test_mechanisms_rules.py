@@ -418,6 +418,23 @@ class ExtentTests(unittest.TestCase):
         self.assertFalse(ent(e, "door_bed")["open"])
         self.assertEqual(0.0, mech(e, "door_bed")["open_frac"])
 
+    def test_the_upper_sash_leaves_the_lower_one_as_it_was(self):
+        def moved(verb, to_frac, was_open=False, **mech):
+            h = House()
+            h.c["entities"]["win_living"].update(locked=False, open=was_open)
+            h.mech("win_living", mech)
+            e = h.env(room="living", pos=(2, 1))
+            ok(self, e.step(verb, "win_living", part="upper_sash", to_frac=to_frac))
+            return e, ent(e, "win_living")
+        e, win = moved("lower", 0.1)
+        self.assertEqual((win["open"], C.mech_of(win)["open_frac"], win["mech"]["egress_ready"]), (True, 0.0, False))
+        no(self, e.step("lower", "win_living", to_frac=0.4), "raise it instead")
+        e, win = moved("lower", 0.1, child_stop={"engaged": True, "limit_frac": 0.12})
+        e.step("raise", "win_living", to_frac=1.0)
+        self.assertEqual(ent(e, "win_living")["mech"]["open_frac"], 0.12)
+        _, win = moved("raise", 0.0, was_open=True)              # the lower one stands open, as the house was made
+        self.assertEqual((win["open"], C.mech_of(win)["open_frac"]), (True, 1.0))
+
     def test_the_upper_sash_obeys_the_lock_and_the_paint(self):
         h = House()
         h.mech("win_living", {"kind": "sash_window"}, locked=True)

@@ -78,6 +78,7 @@ def _move_upper(ctx, eid, value):
         require(not C.hidden(rec).get("stuck"), "It will not budge; something is holding it (inspect it closely)")
     rm, mech = C.mut_mech(w, eid)
     mech["upper_open_frac"] = round(value, 3)
+    mech.setdefault("open_frac", 1.0 if rm.get("open") else 0.0)     # `open` stops telling how far the lower one is
     rm["open"] = value > C.SHUT_FRAC or C.num(mech.get("open_frac")) > C.SHUT_FRAC
     if rm["open"]:
         C.note_robot(w, eid, "open")
