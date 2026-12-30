@@ -395,30 +395,48 @@ def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     return hole, hits
 
 
+def spoil_places(hole):
+    """Where the soil of a hole lies (soil_on: a tarp, its bed or "lawn"; a list when it was dug on onto another one)."""
+    places = hole.get("soil_on") or []
+    return list(places) if isinstance(places, list) else [places]
+
+
 def place_spoil(ctx, host_id, hole, volume_l, onto):
     w = ctx.w
+    places = spoil_places(w.s["entities"][hole])
+
+    def lies_on(place):
+        if place not in places:
+            w.mut(hole)["soil_on"] = places + [place] if places else place
     if onto and spread_ok_target(w, onto):
         m = w.mut(onto)
         load = m.setdefault("load", {})
         load["soil_l"] = round(float(load.get("soil_l", 0.0)) + volume_l, 2)
-        w.mut(hole)["soil_on"] = onto
+        lies_on(onto)
         return
     host = w.s["entities"][host_id]
     if C.is_type(host, "lawn"):
         from . import lawn
         lawn.smother_patch_at(w, host_id, w.s["entities"][hole].get("center"), volume_l)
-        w.mut(hole)["soil_on"] = "lawn"
+        lies_on("lawn")
         C.set_status(w, hole, spoil_on_lawn=True)
     else:
         m = w.mut(host_id)
         m["spoil_l"] = round(float(m.get("spoil_l", 0.0)) + volume_l, 2)
-        w.mut(hole)["soil_on"] = host_id
+        lies_on(host_id)
 
 
 def take_spoil(w, hole_id, liters):
+    """Up to `liters` of the soil dug out of a hole, from every place it lies on (what is on the lawn last: all of it)."""
+    got = 0.0
+    for src in sorted(spoil_places(w.s["entities"][hole_id]), key=lambda place: place == "lawn"):
+        got += take_spoil_from(w, hole_id, src, liters - got)
+    return got
+
+
+def take_spoil_from(w, hole_id, src, liters):
     hole = w.s["entities"][hole_id]
-    src = hole.get("soil_on")
-    if src and src in w.s["entities"]:
+    if src in w.s["entities"]:
         rec = w.s["entities"][src]
         if C.is_type(rec, "tarp"):
             m = w.mut(src)

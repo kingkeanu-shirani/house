@@ -1166,6 +1166,20 @@ class GardenWorkTests(Case):
         grid = ent(env, y.lawn)["grid"]
         self.assertAlmostEqual(grid["soil_cm"][L.idx(grid, 3, 3)], liters(40, 14) / 10.0, delta=0.05)
 
+    def test_a_hole_is_filled_from_every_place_its_soil_lies_on(self):
+        for places in (("bed", "tarp"), ("tarp", "bed"), ("tarp", "tarp"), ("bed", "tarp", "bed")):
+            y = Yard()
+            y.hold("spade", "spade")
+            y.add("tarp", "tarp", "yard", pos=[6, 6], spread=True)
+            env = y.env()
+            for i, place in enumerate(places):
+                hole = json.loads(do(self, env, "dig", y.bed, spos=[0.4, 0.5], diameter_cm=40.0, depth_cm=10.0 * (i + 1),
+                                     **({"onto": "tarp"} if place == "tarp" else {}))["message"])["hole"]
+            self.assertNotIn("not enough", do(self, env, "fill_hole", hole)["message"], places)
+            self.assertTrue(ent(env, y.bed)["filled_holes"][-1]["flush"], places)
+            left = ent(env, y.bed).get("spoil_l", 0.0) + (ent(env, "tarp").get("load") or {}).get("soil_l", 0.0)
+            self.assertAlmostEqual(left, 0.0, delta=0.05, msg=places)
+
     def test_soil_from_a_bag_fills_the_hole_round_a_plant(self):
         for source, short in ((None, True), ("soil", None)):
             y = Yard()
