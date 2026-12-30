@@ -56,6 +56,14 @@ class RareHousesTests(unittest.TestCase):
         result, _ = self.play("X-bf82170244be22-01", 25)
         self.assertEqual((result["success"], result["failures"]), (True, []))
 
+    def test_the_snips_are_put_away_where_no_child_of_the_house_reaches_them(self):
+        """On seed 27 a child of seven lives, who reaches the lowest shelf of a wall cupboard (1.42 m), not the next."""
+        spec = "T-e8541019a4bfac-01"
+        result, _ = self.play(spec, 27)
+        self.assertEqual((result["success"], result["failures"]), (True, []))
+        low = [dict(step, shelf=0) if "shelf" in step else step for step in self.specs[spec]["reference"]]
+        self.assertEqual(self.play(spec, 27, low)[0]["failures"], ["admin_inventory.child_access:herb_snips_1"])
+
 
 if __name__ == "__main__":
     unittest.main()
