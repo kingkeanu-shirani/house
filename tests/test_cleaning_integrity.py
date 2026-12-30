@@ -17,6 +17,7 @@ load_domains()
 
 from house_sim.kernel import geometry  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
+from house_sim.kernel.registry import default_registry  # noqa: E402
 from house_sim.systems.cleaning import engine as E  # noqa: E402
 from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
@@ -1624,6 +1625,53 @@ class ClothUnderTheCleaningVerbs(unittest.TestCase):
         lab.go("sink")
         lab.do("wash", target="plate", destination="sink", tool="sponge", temp="hot")
         self.assertGreater(lab.ent("plate")["soil"].get("burnt", 0.0), 0.05)
+
+
+class WhatWaterRuins(unittest.TestCase):
+    CASES = (("passport", True), ("library_book", True), ("photo_print", True), ("smoke_alarm_hardwired", True),
+             ("remote_control_aa", True), ("wall_clock", True), ("robot_vacuum_mop", True), ("heating_pad", True),
+             ("food_carton", False), ("oven_mitts", False), ("microfiber_cloth", False), ("mug", False))
+
+    def at_the_sink(self, kind, verb):
+        lab = Lab(extra={"it": (kind, "counter", {})})
+        lab.hold(*(["sponge"] if verb == "wash" else []), "it")
+        lab.go("sink")
+        lab.do(verb, target="it", destination="sink", **({"tool": "sponge"} if verb == "wash" else {}))
+        return lab
+
+    def test_what_running_water_ruins_is_ruined_and_what_is_made_to_be_washed_is_not(self):
+        types = default_registry().types
+        for kind, ruined in self.CASES:
+            if kind not in types:
+                continue
+            for verb in ("wash", "rinse"):
+                lab = self.at_the_sink(kind, verb)
+                self.assertEqual(S.damage_of(lab.ent("it")).get("liquid_ingress"), 0.6 if ruined else None, (kind, verb))
+                self.assertEqual(lab.stat("damage"), int(ruined), (kind, verb))
+
+    def test_a_remote_is_wiped_with_a_damp_cloth_not_sprayed_nor_left_in_the_basin(self):
+        if "remote_control_aa" not in default_registry().types:
+            return
+        remote = {"it": ("remote_control_aa", "counter", {"soil": {"fingerprints": 0.5}})}
+        lab = Lab(extra=remote, props={"cloth": {"wetness": 0.4}})
+        lab.hold("cloth")
+        lab.go("it")
+        lab.do("wipe", target="it", tool="cloth")
+        self.assertEqual((lab.ent("it").get("damage") or {}, lab.stat("damage")), ({}, 0))
+        self.assertLess(lab.ent("it")["soil"].get("fingerprints", 0.0), 0.4)
+        for harm in ("sprayed", "in the basin"):
+            lab = Lab(extra=remote, props={"sink": {"liquid": "water", "liquid_l": 6.0}})
+            if harm == "sprayed":
+                lab.hold("apc")
+                lab.go("it")
+                lab.do("apply_cleaner", target="it", tool="apc", method="spray")
+            else:
+                lab.hold("it")
+                lab.go("sink")
+                lab.do("place", target="it", destination="sink", relation="in")
+                lab.do("wait", seconds=120)
+            self.assertIn("liquid_ingress", lab.ent("it")["damage"], harm)
+            self.assertEqual(lab.stat("damage"), 1, harm)
 
 
 class UnreadLiquids(unittest.TestCase):

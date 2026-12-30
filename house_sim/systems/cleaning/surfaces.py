@@ -509,8 +509,8 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
                         "s": S.rnd(strength, 3), "ml": S.rnd(amount, 1), "method": method})
         S.add_residue(w, target, classes, 0.3)
         E.check_chemicals(w, target, classes, product, face)
-        if method in ("spray", "pour", "squeeze") and (rec.get("liquid_sensitive") or rec.get("electronic") or M.material(rec).get("screen")
-                                                       or rec.get("water_safe") is False):
+        if method in ("spray", "pour", "squeeze") and (rec.get("liquid_sensitive") or M.material(rec).get("screen")
+                                                       or S.water_ruins(rec)):
             E.liquid_ingress(w, target, "{} sprayed directly".format(product))
         if method == "spray" and M.material(rec).get("edge_sensitive"):
             S.damage(w, target, "desilvering", 0.2, "liquid ran behind the mirror edge")
@@ -1054,7 +1054,7 @@ def rinse(ctx):
             S.glog(w, "toilet_gear_rinsed_in_basin", item=target, basin=dest)
         if trec.get("washable") is False or trec.get("filter_kind") in ("hepa_paper", "charcoal", "paper", "cartridge"):
             S.break_item(w, target, "non-washable filter wetted")
-        if trec.get("water_safe") is False or trec.get("electronic") or trec.get("motor_base"):
+        if S.water_ruins(trec):
             E.liquid_ingress(w, target, "rinsed under the tap")
         dip = ctx.args.get("method") == "dip"
         basin_soapy = dip and S.solution_classes(drec).get("surfactant", 0.0) > 0.15
@@ -1375,7 +1375,7 @@ def disinfect(ctx):
         E.check_face_access(ctx, target, face, tool)
         if method == "spray" or product not in E.tool_products(trec):      # else the wiping pass below meets it
             E.react(w, target, classes, (face,))
-        if method == "spray" and (rec.get("liquid_sensitive") or rec.get("electronic") or M.material(rec).get("screen") or rec.get("water_safe") is False):
+        if method == "spray" and (rec.get("liquid_sensitive") or M.material(rec).get("screen") or S.water_ruins(rec)):
             E.liquid_ingress(w, target, product + " sprayed directly")
         if method == "wipe":
             result = E.clean_face(ctx, target, face, "wipe", tool=tool, wetness=0.5, mech=0.2)

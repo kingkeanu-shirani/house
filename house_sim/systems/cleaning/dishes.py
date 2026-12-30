@@ -95,7 +95,7 @@ def wash(ctx):
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "wash", held=True)
     consequences = []
     # what the water does to the item
-    if rec.get("water_safe") is False or rec.get("electronic") or rec.get("motor_base"):
+    if S.water_ruins(rec):
         E.liquid_ingress(w, target, "washed under the tap")
         consequences.append("water got into it")
     if "sharp" in rec.get("hazards", []):

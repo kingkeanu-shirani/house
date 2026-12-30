@@ -347,7 +347,7 @@ def _dissolve(w, eid, classes, dt, hot, interior=False):
 
 def _soak_damage(w, item, rec, soaked, dt, classes):
     key = M.material_key(rec)
-    if rec.get("water_safe") is False or rec.get("electronic") or rec.get("motor_base"):
+    if S.water_ruins(rec):
         if not S.damage_of(rec).get("liquid_ingress"):
             from .engine import liquid_ingress
             liquid_ingress(w, item, "submerged")
