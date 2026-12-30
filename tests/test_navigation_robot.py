@@ -2189,6 +2189,26 @@ class TestFollowLead(unittest.TestCase):
         self.assertEqual(json.loads(r["message"])["status"], "person_left_behind")
         self.assertNotEqual(env3.world.s["people"]["gran"]["location"], "kitchen")
 
+    def test_who_cannot_walk_is_not_led_and_who_lies_or_sits_gets_up_first(self):
+        chair = {"abilities": {"mobility": "wheelchair"}}
+        for who in (dict(role="infant", age=0.5, posture="sitting"), dict(posture="fallen"), dict(chair, posture="lying")):
+            m = Mini()
+            m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2]}], **who)
+            env = m.env(pos=(3, 4))
+            for verb, args in (("lead", {"destination": "kitchen"}), ("follow", {})):
+                self.assertFalse(step(env, verb, "ann", **args)["ok"], (verb, who))
+            ann = env.world.s["people"]["ann"]
+            self.assertEqual((ann["location"], ann["posture"]), ("living", who["posture"]))
+        for who, after in ((dict(posture="lying"), "standing"), (dict(posture="sitting", seat="sofa"), "standing"),
+                           (dict(role="toddler", age=2), "standing"), (dict(chair, posture="sitting"), "sitting")):
+            for verb, args in (("lead", {"destination": "kitchen"}), ("follow", {})):
+                m = Mini()
+                m.person("ann", "living", [4, 4], _route=[{"room": "kitchen", "cell": [5, 2]}], **who)
+                env = m.env(pos=(3, 4))
+                ok(self, step(env, verb, "ann", **args))
+                ann = env.world.s["people"]["ann"]
+                self.assertEqual((ann["location"], ann["posture"], ann.get("seat")), ("kitchen", after, None), (verb, who))
+
     def test_lead_low_vision_person_past_hazard(self):
         self.m.person("gran", "living", [4, 4], role="elderly", abilities={"mobility": "cane", "vision": "low"})
         self.m.c["rooms"]["living"]["wet_cells"] = [[8, 4], [8, 3], [8, 5]]
