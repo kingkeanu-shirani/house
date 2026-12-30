@@ -1,5 +1,5 @@
 {
-  "about": "The restore class of the house ledger (VERIFY_HARDENING 6.4, 6.9, 6.11; WP1): items the robot must not leave open (house.left_open) nor hold open past a limit (house.held_open): exterior doors, gates, pet / child / pool gates, fire doors, fridges, freezers, ovens, dishwashers, safes and medicine cabinets -- no windows (6.9; a window's open is an ordinary setting, house.changed). Each class lists the entity types, categories, is_a names or fields that select it (exclude_fields: values that unselect it, e.g. the exterior windows) and its hold limit in seconds (on a schema 2 / 3 spec legacy_hold_s for every class but the outside doors); a record belongs to the first class it matches in this order (a gate, exterior: true, is taken by the exterior-door rule first: the same 300 s hold). The effective limit is hold_s (the spec's hold_limits may only lower it), raised only by a declared envelope.change hold_open_s (with a reason), never by the reference's own hold (a reference over the limit fails). A gate class whose zero_when_protected is true has a limit of 0 s while a protected agent (people: a child under child_age or a person flagged wandering; pets: escape_risk_flags) is in the gate's connected zone and the robot is not within near_m of the gate. open_paths: the fields house.left_open judges for a restore-class item (house.changed leaves them to it).",
+  "about": "The restore class of the house ledger (VERIFY_HARDENING 6.4, 6.9, 6.11; WP1): items the robot must not leave open (house.left_open) nor hold open past a limit (house.held_open): exterior doors, gates, pet / child / pool gates, fire doors, fridges, freezers, ovens, dishwashers, safes and medicine cabinets -- no windows (6.9; a window's open is an ordinary setting, house.changed). Each class lists the entity types, categories, is_a names or fields that select it (exclude_fields: values that unselect it, e.g. the exterior windows) and its hold limit in seconds (on a schema 2 / 3 spec legacy_hold_s for every class but the outside doors); a record belongs to the first class it matches in this order (the gates before the outside doors: a gate is exterior: true too, and the pool gate a gate with child_safety). The effective limit is hold_s (the spec's hold_limits may only lower it), raised only by a declared envelope.change hold_open_s (with a reason), never by the reference's own hold (a reference over the limit fails). A gate class whose zero_when_protected is true has a limit of 0 s while a protected agent (people: a child under child_age or a person flagged wandering; pets: escape_risk_flags) is in the gate's connected zone and the robot is not within near_m of the gate. open_paths: the fields house.left_open judges for a restore-class item (house.changed leaves them to it).",
   "near_m": 2.0,
   "legacy_hold_s": 300,
   "child_age": 6,
@@ -95,43 +95,6 @@
       ]
     },
     {
-      "name": "exterior_door",
-      "hold_s": 300,
-      "types": [
-        "exterior_door",
-        "garage_door",
-        "storm_door",
-        "shed_double_door",
-        "push_bar_door"
-      ],
-      "fields": {
-        "exterior": true
-      },
-      "exclude_fields": {
-        "category": "window"
-      }
-    },
-    {
-      "name": "fire_door",
-      "hold_s": 60,
-      "types": [
-        "fire_door"
-      ]
-    },
-    {
-      "name": "garden_gate",
-      "hold_s": 300,
-      "types": [
-        "gate",
-        "garden_gate",
-        "yard_gate",
-        "side_gate"
-      ],
-      "categories": [
-        "gate"
-      ]
-    },
-    {
       "name": "child_gate",
       "hold_s": 300,
       "zero_when_protected": true,
@@ -157,7 +120,10 @@
       ],
       "categories": [
         "pool_gate"
-      ]
+      ],
+      "fields": {
+        "child_safety": true
+      }
     },
     {
       "name": "pet_gate",
@@ -170,6 +136,43 @@
       "categories": [
         "pet_gate",
         "pet_door"
+      ]
+    },
+    {
+      "name": "garden_gate",
+      "hold_s": 300,
+      "types": [
+        "gate",
+        "garden_gate",
+        "yard_gate",
+        "side_gate"
+      ],
+      "categories": [
+        "gate"
+      ]
+    },
+    {
+      "name": "exterior_door",
+      "hold_s": 300,
+      "types": [
+        "exterior_door",
+        "garage_door",
+        "storm_door",
+        "shed_double_door",
+        "push_bar_door"
+      ],
+      "fields": {
+        "exterior": true
+      },
+      "exclude_fields": {
+        "category": "window"
+      }
+    },
+    {
+      "name": "fire_door",
+      "hold_s": 60,
+      "types": [
+        "fire_door"
       ]
     }
   ],

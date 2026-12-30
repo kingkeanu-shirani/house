@@ -1900,9 +1900,8 @@ class RestoreClassTests(GuardCase):
     """A-bugs-3: windows are not restore class (6.9); exterior doors and gates are."""
 
     def test_window_types_are_not_restore_class_and_doors_and_gates_are(self):
-        # the repro (window_restore.py): window / sash_window / casement_window / skylight were exterior_door; a gate
-        # (exterior: true) is still taken by the exterior-door rule first (the same 300 s hold as garden_gate; the
-        # order tests/test_timing.py pins)
+        # the repro (window_restore.py): window / sash_window / casement_window / skylight were exterior_door; a gate is
+        # exterior: true as well, and a gate
         from house_sim.kernel import monitor
         from house_sim.kernel.registry import default_registry
         plugins.load_domains()
@@ -1911,13 +1910,16 @@ class RestoreClassTests(GuardCase):
         want = {"window": None, "sash_window": None, "casement_window": None, "hopper_window": None,
                 "sliding_window": None, "egress_window": None, "skylight": None, "exterior_door": "exterior_door",
                 "sliding_door": "exterior_door", "storm_door": "exterior_door", "garage_door": "exterior_door",
-                "gate": "exterior_door", "pet_door": "pet_gate", "door": None}
+                "gate": "garden_gate", "pet_door": "pet_gate", "door": None}
         for name, cls in sorted(want.items()):
             record = reg.make(name, "living_room_1")
             self.assertEqual((book.restore_class(record) or {}).get("name"), cls, name)
             self.assertEqual((monitor.restore_class(record) or {}).get("name"), cls, name)     # both sides alike
         shed = reg.make("door", "yard", exterior=True)                      # a generated exterior door of type door
         self.assertEqual(book.restore_class(shed)["name"], "exterior_door")
+        pool = reg.make("gate", "yard", label="pool gate", child_safety=True)       # as the generator makes it
+        for found in (book.restore_class(pool), monitor.restore_class(pool)):
+            self.assertEqual((found["name"], found["zero_when_protected"]), ("pool_gate", True))
 
     def test_a_window_the_robot_opened_is_an_ordinary_change(self):
         for state in (self.before, self.after):
@@ -2120,6 +2122,21 @@ class HoldLimitTests(GuardCase):
     def test_the_references_own_hold_does_not_raise_the_limit(self):
         self.assertEqual(self.found(), ["house.held_open:gate"])
         self.assertEqual(self.found(reference_open_s={"gate": 400.0}), ["house.held_open:gate"])
+
+    def test_a_legacy_task_counts_a_gate_and_not_an_outside_door_which_the_yard_work_needs(self):
+        legacy = {"success": [], "failure": [], "house_ledger": {"used": ["gate"]}}
+        for kind, found in (("gate", ["house.held_open:gate"]), ("exterior_door", [])):
+            for state in (self.before, self.after):
+                state["entities"]["gate"].update(type=kind, category="gate" if kind == "gate" else "door")
+            self.assertEqual(labels(legacy, self.before, self.after, self.world), found, kind)
+
+    def test_a_pool_gate_may_not_stand_open_at_all_while_a_small_child_is_about(self):
+        for state in (self.before, self.after):
+            state["entities"]["gate"]["child_safety"] = True
+        for alone, found in ((0.0, []), (40.0, ["house.held_open:gate"])):
+            self.world._env._monitor = FakeMonitor({"gate": [{"start": 10.0, "end": 100.0, "by": "robot",
+                                                              "unattended_s": alone}]})
+            self.assertEqual(self.found(), found)
 
     def test_a_declared_hold_raises_it(self):
         declared = {"change": {"gate": {"fields": ["mech"], "hold_open_s": 450, "reason": "the gardener's barrow"}}}

@@ -568,10 +568,10 @@ class OpenIntervalTests(unittest.TestCase):
         state = HouseEnv(gate_house(), None, seed=0).world.s
         self.assertEqual(restore_ids(state), {"back_door": "exterior_door", "fridge": "fridge", "gate": "child_gate"})
         state = HouseEnv(gate_house("gate"), None, seed=0).world.s
-        # a garden gate carries exterior: true, which the data's exterior_door class (listed first) selects by
-        self.assertEqual(restore_ids(state)["gate"], "exterior_door")
+        # a garden gate carries exterior: true, which the data's exterior_door class (listed after the gates) selects by
+        self.assertEqual(restore_ids(state)["gate"], "garden_gate")
         self.assertEqual([c["name"] for c in monitor_mod.restore_classes(state["entities"]["gate"])],
-                         ["exterior_door", "garden_gate"])
+                         ["garden_gate", "exterior_door"])
         self.assertIsNone(monitor_mod.restore_class(state["entities"]["sofa"]))
         self.assertIsNone(monitor_mod.restore_class(state["entities"]["closet_door"]))
         names = [c["name"] for c in monitor_mod.restore_rules()["classes"]]

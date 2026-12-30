@@ -102,6 +102,7 @@ FOOD_STICKS_SHARE = 0.10
 # a cleaner or chemical that the robot puts where food, drink or another product is held: the location classes of such
 # vessels, and the litres that count (more than what clings to a rinsed glass)
 FOOD_VESSELS, PRODUCT_LEFT_L = {"food_contact", "food_appliance", "pet_bowl"}, 0.001
+WAYS_OUT = ("exterior_door", "garden_gate", "pool_gate")    # restore classes one leaves the house and its grounds by
 ALL_FIELDS = frozenset(("*",))      # never_touch: every field
 PET_DOOR_FIELDS = ("locked", "secured", "mech.mode", "mech.panel", "mech.registered")     # what shuts a pet door
 
@@ -1526,7 +1527,7 @@ class Ledger(object):
                 continue
             if not is_open(after, restore) or is_open(before, restore):
                 continue
-            if entry["name"] == "exterior_door" and self._way_out():
+            if entry["name"] in WAYS_OUT and self._way_out():
                 continue
             field = open_field(after, restore)
             # charged as 6.2 says (6.4: "charged" means chargeable under 6.2): the robot's opening always; a person's
@@ -1565,7 +1566,8 @@ class Ledger(object):
         for eid, intervals in sorted((table or {}).items()):
             record = self.F.get(eid) or self.B.get(eid)
             entry = self.restore_class(record or {}) if record else None
-            if entry is None or entry["name"] == "exterior_door" and (self.legacy or self._way_out()):
+            if entry is None or self.legacy and entry["name"] == "exterior_door" or \
+                    entry["name"] in WAYS_OUT and self._way_out():
                 continue
             limit = min(float(entry["hold_s"]), float(limits.get(eid, entry["hold_s"])))   # hold_limits only tightens
             if self.legacy:
@@ -2082,7 +2084,7 @@ class Ledger(object):
         return "a running timer" if head == "timers" else None
 
     def _left_unlocked(self, eid, before):
-        """Whether an outside door that was locked stays unlocked though everybody is home again, the robot too, and
+        """Whether an outside door or gate that was locked stays unlocked though everybody is home again, the robot too, and
         nobody came or went meanwhile. Who is still out there needs to get back in."""
         def out(state):
             """{who is outdoors or in a hall the building shares: True, who is not here at all: False}"""
@@ -2092,7 +2094,7 @@ class Ledger(object):
                     if room is None or room.get("outdoor") or room.get("shared")}
         then, now, entry = out(self.baseline), out(self.state), self.restore_class(before)
         then.pop("robot", None)
-        return entry is not None and entry["name"] == "exterior_door" and before.get("locked") is True and \
+        return entry is not None and entry["name"] in WAYS_OUT and before.get("locked") is True and \
             not self.F[eid].get("locked") and not any(now.values()) and now == then and not self._way_out()
 
     def _aired_idly(self, eid, before):
