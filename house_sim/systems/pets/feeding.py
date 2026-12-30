@@ -65,8 +65,8 @@ def available_g(rec):
 
 @hook("heap_taken")
 def consume_source(w, eid, grams):
-    """Take grams of food out of a package or off a food item or a heap on the floor (cleaning's broom, dustpan and vacuum
-    too); an item or a heap with nothing left is gone (from the hand too)."""
+    """Take grams of food out of a package, off a food item or off a heap on the floor (cleaning's broom, dustpan and
+    vacuum do); an item or a heap with nothing left is gone (from the hand too)."""
     rec = w.ent(eid)
     have = available_g(rec)
     left = max(0.0, have - grams)
@@ -746,7 +746,7 @@ def raid(w, pid, eid, robot):
     if rec.get("spoiled"):
         B.upset_stomach(w, pid, robot, item=eid)
     consume_source(w, eid, grams)
-    if eid in state["entities"] and rec.get("openable") and not (treats and rec.get("open")):     # bags tear, a jar stands open
+    if eid in state["entities"] and rec.get("openable") and not (treats and rec.get("open")):  # no torn jar
         m = w.mut(eid)
         m["open"] = True
         m["torn"] = True

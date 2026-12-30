@@ -336,9 +336,10 @@ def _tipped_out(ctx, target, dest):
 
 @hook("kept_in")
 def _kept_in(rec):
-    """What this domain keeps in fields of its own, for the verbs that find neither liquid nor food (core.refuse_if_kept)."""
+    """What this domain keeps in fields of its own, for verbs that find no liquid and no food (core.refuse_if_kept)."""
     from .feeding import treat_pack
-    left = {key: C.num(rec.get(key)) for key in ("remaining_g", "remaining_kg", "remaining_l", "remaining_ml", "hopper_g")}
+    left = {key: C.num(rec.get(key)) for key in
+            ("remaining_g", "remaining_kg", "remaining_l", "remaining_ml", "hopper_g", "litter_kg", "clumps", "feces")}
     if treat_pack(rec):
         return "give_treat hands out treats" if C.num(rec.get("count")) > 0 else None
     if left["remaining_g"] > 0.5 and not rec.get("spilled"):
@@ -354,7 +355,7 @@ def _kept_in(rec):
         return "bag_waste throws the leftovers of a bowl away"
     if left["hopper_g"] > 0.5:
         return "the feeder serves what is in its hopper"
-    if rec.get("category") == "litter_box" and (C.num(rec.get("litter_kg")) > 0.01 or rec.get("clumps") or rec.get("feces")) or \
+    if rec.get("category") == "litter_box" and (left["litter_kg"] > 0.01 or left["clumps"] or left["feces"]) or \
             _is_cage(rec) and C.num((rec.get("substrate") or {}).get("depth_cm")) > 0:
         return "change_litter step=empty empties it into a bag or a bin"
     return None

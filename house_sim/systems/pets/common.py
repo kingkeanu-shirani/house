@@ -1327,7 +1327,8 @@ def toxic_to(rec, pet):
     toxin = toxin_of(rec)
     if not toxin:
         return None
-    if toxin == "nsaid_vet" and species(pet) == "dog" and num(rec.get("count")) <= VET_OVERDOSE * num(rec.get("dose_units"), 1.0):
+    if toxin == "nsaid_vet" and species(pet) == "dog" and \
+            num(rec.get("count")) <= VET_OVERDOSE * num(rec.get("dose_units"), 1.0):
         return None
     severity = TOXINS.get(toxin, {}).get(species(pet))
     return (toxin, severity) if severity else None

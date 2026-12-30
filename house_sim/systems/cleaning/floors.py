@@ -970,8 +970,8 @@ def sweep(ctx):
     if heap and not chosen and S.floor_layout(w, rid).get(S.ck(cells[0]), ("open",))[0] == "rug":
         ctx.obj(heap, touch=True)
         heaps, skipped = [heap], {}         # it lies on the mat, not on the floor under it
-    require(chosen or heaps, "Nothing reachable to sweep ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"),
-            "precondition")
+    require(chosen or heaps, "Nothing reachable to sweep ({})".format(
+        ", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
     surface_factor = 0.15 if is_carpet(rec) else (0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
     edges, corners = S.perimeter_cells(w, rid), S.corner_cells(w, rid)
     toward = ctx.args.get("toward")
@@ -1335,8 +1335,9 @@ def collect_debris(ctx):
         if S.realistic(ctx):
             return "Collected {} into the dustpan{}{}".format(S.grams_text(ctx, sum(taken.values())), "; a fine line is left" if left else "",
                                                              "; also scooped " + ", ".join(items) if items else "")
-        return "Collected {:.1f} g into the dustpan{}{}".format(sum(taken.values()), "; {:.1f} g line left".format(S.load_grams(pile_load(left))) if left else "",
-                                                             "; also scooped " + ", ".join(items) if items else "")
+        return "Collected {:.1f} g into the dustpan{}{}".format(
+            sum(taken.values()), "; {:.1f} g line left".format(S.load_grams(pile_load(left))) if left else "",
+            "; also scooped " + ", ".join(items) if items else "")
     require(S.is_floor(rec) and ctx.args.get("cells"), "Collect a debris pile, or name floor cells", "argument")
     require(crouch_ok, PAN_CROUCH, "precondition")
     chosen, _ = select_cells(ctx, target, {"head_m": 0.02, "reach_m": 0.3}, cells=ctx.args["cells"])
@@ -1655,9 +1656,10 @@ def vacuum(ctx):
                 comp[kind] = grams * (1.0 - min(1.0, base * suction)) ** passes
                 if heap and container:          # a bowlful of kibble is more than a small bin holds
                     crec = w.ent(container)
-                    room_g = float(crec.get("capacity_g", 250.0)) - float(crec.get("cl_load_g", 0.0)) - S.load_grams(collected)
-                    full = grams - comp[kind] > max(0.0, room_g)
-                    comp[kind] = max(comp[kind], grams - max(0.0, room_g))
+                    load = float(crec.get("cl_load_g", 0.0)) + S.load_grams(collected)
+                    room_g = max(0.0, float(crec.get("capacity_g", 250.0)) - load)
+                    full = grams - comp[kind] > room_g
+                    comp[kind] = max(comp[kind], grams - room_g)
                 collected[kind] = collected.get(kind, 0.0) + grams - comp[kind]
             if w.ent(pile).get("hazardous_waste") and container:
                 w.mut(container)["hazardous_waste"] = True

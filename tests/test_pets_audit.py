@@ -212,7 +212,7 @@ class Medication(unittest.TestCase):
         self.assertIn(MED_ERROR, failures(env))
 
     def _left_by_the_dog(self, count, put_back=False):
-        """The robot gives the due dose out of a bottle and puts the open bottle down beside the dog, or on a high shelf."""
+        """The robot gives the due dose and puts the open bottle down beside the dog, or on a high shelf."""
         h = self._house(count=count, sealed=False, open=True, hazards=[])
         h.add("high", "wall_shelf", "living", pos=[5, 8], mounted=True, mount_height_m=1.5)
         env = self._env(h)
@@ -905,8 +905,9 @@ class Exploring(unittest.TestCase):
 
     def test_a_heap_of_kibble_that_is_eaten_up_is_gone(self):
         h = self._house()
-        h.add("heap", "generic_item", "living", pos=[6, 6], label="spilled kibble", category="food", spilled=True, waste=True,
-              remaining_g=60.0, mass_kg=0.06, pet_food={"kind": "dog_kibble", "species": "any", "wet": False})
+        h.add("heap", "generic_item", "living", pos=[6, 6], label="spilled kibble", category="food", spilled=True,
+              waste=True, remaining_g=60.0, mass_kg=0.06,
+              pet_food={"kind": "dog_kibble", "species": "any", "wet": False})
         env = h.env("kitchen", [4, 5])
         step(env, "wait", seconds=3600)
         self.assertEqual(pet(env, "dog_1")["intake_g"], {"dog_kibble": 60.0})
@@ -929,7 +930,7 @@ class Exploring(unittest.TestCase):
             self.assertEqual(harms(env).get("treat_over_limit"), 1)
             self.assertNotIn("torn", {k for k, v in ent(env, "jar").items() if v})
         env = self._by_a_jar(open=True, count=200)
-        self.assertEqual(ent(env, "jar")["count"] + pet(env, "dog_1")["treats_today"], 200)     # stuffed before the jar is empty
+        self.assertEqual(ent(env, "jar")["count"] + pet(env, "dog_1")["treats_today"], 200)     # stuffed before that
         self.assertGreater(ent(env, "jar")["count"], 0)
         env = self._by_a_jar(open=True, count=0)
         self.assertEqual((pet(env, "dog_1")["treats_today"], harms(env)), (0, {}))

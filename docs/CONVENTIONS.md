@@ -389,7 +389,8 @@ wear, take_off.
 
 * **When the verbs are not the same act**, the refusal names the right one ("install fits it in the slot 'mat'", "use
   tighten or loosen"). A verb that finds neither liquid nor food in a thing asks the `kept_in` hook, `fn(record) -> text or
-  None`, before it calls the thing empty (`core.refuse_if_kept`: "feed serves pet food"). It never names what the robot has not seen: not for an unresolved look-alike.
+  None`, before it calls the thing empty (`core.refuse_if_kept`: "feed serves pet food"). A refusal never names what the
+  robot has not seen: not for an unresolved look-alike.
 * **Closed things.** Nothing in a closed thing is touched before it is opened, whether it is seen through glass or not:
   `Ctx.obj(touch=True)` asks `geometry.shut_in`. In (`relation: in`) and hung inside (`hung` in a container) count; a
   `part` counts when its domain's `part_inside` hook, `fn(parent, part) -> bool`, says it is behind the door (a car's

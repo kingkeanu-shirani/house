@@ -130,7 +130,8 @@ class MessKindTests(unittest.TestCase):
         lab.go(heap)
         said = lab.do("vacuum", target=heap, tool="vac")["message"]
         self.assertIn("still there", said)
-        self.assertAlmostEqual(lab.ent(heap)["remaining_g"] + lab.ent("vac_bin")["cl_load"]["crumbs"], spilled, delta=0.1)
+        taken = lab.ent("vac_bin")["cl_load"]["crumbs"]
+        self.assertAlmostEqual(lab.ent(heap)["remaining_g"] + taken, spilled, delta=0.1)
         self.assertAlmostEqual(lab.ent(heap)["mass_kg"], lab.ent(heap)["remaining_g"] / 1000.0, delta=0.001)
         self.assertIn("house.mess_relocated:waste_item", mess_labels(lab))
         said = lab.do("vacuum", target=heap, tool="vac", passes=4)["message"]

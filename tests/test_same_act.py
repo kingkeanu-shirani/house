@@ -348,7 +348,8 @@ class OtherCommandTests(unittest.TestCase):
             told = []
             for left in (6800.0, 0.0) if not props["open"] else (6800.0,):
                 env, _rec = self._held("dog_kibble_bag", "realistic", remaining_g=left, **props)
-                told.append(env.step("pour", env.realism.handles.handle("full"), destination=env.realism.handles.handle("bin"))["message"])
+                handle = env.realism.handles.handle
+                told.append(env.step("pour", handle("full"), destination=handle("bin"))["message"])
             self.assertEqual(len(set(told)), 1)
             self.assertNotIn("feed", told[0])
             self.assertNotIn("It is empty", told[0])
