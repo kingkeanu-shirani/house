@@ -553,6 +553,15 @@ def _spread_shards(trip, eid, c):
     C.incident(w, "walked_through_shards", source=eid, cell=list(c), spread_cells=added)
 
 
+def _gets_out(trip, strike, i):
+    """The robot stood in the way when the car or the door set off, and path[i] is on its short way out (1.5 m): a walk
+    that ends in the way, goes along it or comes back is struck."""
+    zones = H.cell_map(trip.w.s, trip.rid)
+    inside = [any(h.get("kind") == strike["kind"] and h.get("source") == strike.get("source") for h in zones.get(c, ()))
+              for c in [trip.start] + trip.path[:4]]
+    return False in inside and i + 1 < inside.index(False)
+
+
 def _hazards_at(trip, c, hz, i, prev):
     """Room-level hazard entries on a cell (derived margins excluded; handled by proximity)."""
     w = trip.w
@@ -585,6 +594,8 @@ def _hazards_at(trip, c, hz, i, prev):
                 _stop(trip, prev)
             return
         if kind in C.STRIKES:
+            if _gets_out(trip, h, i):
+                continue
             _fall(trip, c, C.strike(w, kind, src, trip.rid, c), damage=True)
             return
         if kind == "edge_drop":
