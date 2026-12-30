@@ -16,7 +16,7 @@ chlorine bleach damage, softener residue, detergent residue/oversudsing, pocket 
 spin wetness, imbalance (UE), door-seal leaks, living beings in the drum (injury).
 """
 
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import after, before, hook, run_hooks
 from ...kernel.errors import ActionError, require
 from ..core import clear_contents_from
 from . import model as M
@@ -517,6 +517,7 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
             _wash_item(w, eid, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
                        zipper_open, heavy, pocket_effects, final)
         washed = _leave_wash(w, eid, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed)
+        run_hooks("textile_washed", w, item, share, washed, base)       # what other domains keep on it (cleaning's cloths)
         if germs and not sanitize and spec["agitation"] > 0 and share > 0:
             m = w.mut(item)
             cont = dict(m.get("contamination") or {})

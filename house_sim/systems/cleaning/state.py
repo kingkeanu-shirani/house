@@ -17,6 +17,7 @@ import copy
 
 from ...kernel import geometry
 from ...kernel.errors import ActionError, require
+from ...kernel.plugins import hook
 from ...kernel.util import robot_acting, time_s as now
 from . import model as M
 
@@ -1550,6 +1551,29 @@ def sanitize_tool(w, tool_id):
     if isinstance(m.get("contamination"), dict):
         for kind in list(m["contamination"]):
             m["contamination"][kind] = 0.0
+
+
+WELL_WASHED = 0.75      # a wash that takes out more of the dirt than this takes out what makes a cloth a toilet cloth
+
+
+@hook("textile_washed")
+def tool_washed(w, eid, share, washed, power):
+    """What a wiping tool keeps of its work (dirt, what it carries, product, the zones it was used in) leaves it with
+    the wash water as its soil does. share: of a whole wash phase now; washed: of one so far in this wash; power: what
+    a whole one takes out (0..1)."""
+    rec = w.ent(eid)
+    if share <= 0 or is_liquid_container(rec) or \
+            not any(rec.get(key) for key in ("soil_load", "cl_carried", "cl_chem", "cl_used_zones")):
+        return
+    m = w.mut(eid)
+    left = (1.0 - min(0.99, power)) ** share
+    if rec.get("soil_load"):
+        m["soil_load"] = rnd(float(rec["soil_load"]) * left)
+    for key in ("cl_carried", "cl_chem"):
+        if rec.get(key):
+            m[key] = {k: rnd(float(v) * left) for k, v in sorted(rec[key].items()) if washed < 0.99}
+    if washed > 0.99 and power > WELL_WASHED:
+        m["cl_used_zones"] = []
 
 
 def use_sheets(w, tool_id, count=1):

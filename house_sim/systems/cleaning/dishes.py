@@ -159,6 +159,7 @@ def wash(ctx):
         m["cl_suds"] = 0.6
         S.add_residue(w, target, {"surfactant": 1.0}, 0.5)
     m["washed_t"] = S.now(w)
+    S.tool_washed(w, target, 1.0, 1.0, 0.9 if soapy else S.WELL_WASHED)        # a cloth washed by hand
     if hidden and S.realistic(ctx):
         # whether the fitted parts are dirty underneath is not seen: only that they were left on
         consequences.append("fitted parts were left on and not washed")

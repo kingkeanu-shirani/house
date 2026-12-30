@@ -4,6 +4,7 @@ Each test drives the honest way and the shortcut or accident it used to be confu
 interrupted washes; hanging, folding and storing clothes; stains, soaks and products; irons left on; sewing, beds,
 the damp of a hamper, smells and the scenario helpers. Scenes reuse tests/test_textiles_laundry.py's build().
 """
+import copy
 import json
 import os
 import unittest
@@ -71,6 +72,31 @@ class WashIntegrityTests(unittest.TestCase):
             run_washer(env, s["washer"], program, temp=temp)
             wait_done(env, s["washer"], limit=5 * 3600)
             self.assertIn("shrink", ent(env, item)["damage"], (kind, program))
+
+    @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
+    def test_a_cleaning_cloth_comes_out_of_the_wash_clean_and_out_of_a_cold_rinse_program_not(self):
+        used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0}, "cl_carried": {"grease": 0.3},
+                "contamination": {"bacteria": 0.8}}
+        for kind in ("microfiber_cloth", "cotton_rag", "hand_towel"):
+            for program, detergent in (("normal", True), ("rinse_spin", False)):
+                config, p, s = build()
+                cloth = p.inside(s["washer"], kind, **copy.deepcopy(used))
+                tray = p.on(s["table"], "generic_item", label="glass tray", material="glass", size_m=[0.3, 0.2, 0.02])
+                if detergent:
+                    pod_in(config, s)
+                env = env_of(config)
+                run_washer(env, s["washer"], program, temp=60 if detergent else None)
+                wait_done(env, s["washer"])
+                rec = ent(env, cloth)
+                self.assertEqual((rec["soil_load"] < 0.15, rec["cl_used_zones"]),
+                                 (True, []) if detergent else (False, ["toilet"]), (kind, program))
+                self.assertLess(sum(rec["cl_chem"].values()), 0.1)
+                if detergent:
+                    ok(env, "open", s["washer"])
+                    ok(env, "pick_up", cloth)
+                    ok(env, "approach", tray)
+                    ok(env, "wipe", tray, tool=cloth)
+                    self.assertEqual({k: v for k, v in (ent(env, tray).get("contamination") or {}).items() if v > 0.05}, {})
 
     def test_starting_and_cancelling_a_wash_cleans_nothing_and_harms_nothing(self):
         config, p, s = build()
