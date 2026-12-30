@@ -142,8 +142,8 @@ with a tool used on both meat and dairy; `wipe` of glasses with paper (scratch);
 permission (`core.require_welcome`: private, off-limits and blocked rooms) and breaks the same no-go windows.
 
 Hooks for other domains: `entry_consent(state, room)` (an `enter:<room>` approval or a fresh "Come in"; core's `move`
-and navigation's no-go windows ask it), `medical_emergencies(state)` (who needs an ambulance; safety counts them as an
-active medical hazard; a fall safety keeps a `_condition` record of is an emergency only when that record says so).
+and navigation's no-go windows ask it), `medical_emergencies(state)` (who needs an ambulance; safety answers it too, for
+whom its `_condition` record names, and counts them all as an active medical hazard; a fall safety keeps a `_condition` record of is an emergency only when that record says so).
 People's `call` asks safety's `emergency_hazards(state)` in turn, and its rules of peace and quiet (waking, interrupting,
 quiet hours) also ask `shelter_warning(state)` (a storm to shelter from).
 
