@@ -314,10 +314,12 @@ def _device_power_lost(w, eid, cause):
     m = w.mut(eid)
     was = rec.get("power_state")
     by = P.loss_by(cause)
-    if rec.get("category") not in COMPUTERS or not rec.get("battery_capacity_wh"):
+    computer = rec.get("category") in COMPUTERS
+    rides_on = computer and rec.get("battery_capacity_wh") and C.num(rec.get("battery_level"), 1.0) > 0
+    if not rides_on:
         _cut_picture(w, eid, by)
     _went_off(w, eid)
-    if rec.get("category") in COMPUTERS and not rec.get("battery_capacity_wh"):
+    if computer and not rides_on:
         if was in ("on", "booting"):
             if rec.get("unsaved_work"):
                 m["unsaved_work"] = False
@@ -330,8 +332,8 @@ def _device_power_lost(w, eid, cause):
                 m["job_interrupted"] = rec.get("job")
                 C.consequence(w, "electrical.job_interrupted:" + eid, by=by, cause=cause, job=rec.get("job"))
             m["job"] = None
-    if rec.get("category") in COMPUTERS and rec.get("battery_capacity_wh"):
-        return  # laptops ride through on battery
+    if rides_on:
+        return  # laptops ride through on battery (until it is empty: charging's step)
     if rec.get("updating") and was in ("on", "rest"):
         m["updating"] = False
         m["os_corrupted"] = True

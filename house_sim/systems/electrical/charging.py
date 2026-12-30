@@ -242,6 +242,8 @@ def _charging_step(w, dt, tick):
             w.mut(eid)[key] = round(new, 5)
         C.set_if(w, eid, "charging", charging)
         C.set_if(w, eid, "charge_rate_w", round(net, 2) if best else 0.0)
+        if best or rec.get("charger"):
+            C.set_if(w, eid, "_charge_cut", True if not best and _robot_cut(w, eid, rec["charger"]) else None)
         C.set_if(w, eid, "charger", best[0] if best else None)
         status = "full" if (new >= 0.9995 and best) else ("charging" if charging else (reason or ("plugged_in_not_charging" if best else "not_charging")))
         C.set_if(w, eid, "charge_status", status)
@@ -252,6 +254,8 @@ def _charging_step(w, dt, tick):
             loads[src] = loads.get(src, 0.0) + watts / max(0.5, C.num(ents[best[0]].get("efficiency"), 0.87))
         if rec.get("ev"):
             _ev_session(w, eid, new)
+        if new <= 0.0 and net <= 0.0 and rec.get("power_state") in ("on", "rest"):
+            P.power_lost(w, eid, "local" if rec.get("_charge_cut") else "exogenous")
         if charging and C.on_soft_surface(state, eid, flammable=True):
             m = w.mut(eid)
             m["_soft_charge_s"] = round(C.num(m.get("_soft_charge_s"), 0.0) + dt, 1)
@@ -265,6 +269,19 @@ def _charging_step(w, dt, tick):
         want = round(loads.get(eid, 0.0), 2)
         if C.num(ents[eid].get("_load_w"), 0.0) != want:
             w.mut(eid)["_load_w"] = want
+
+
+def _robot_cut(w, eid, charger):
+    """Whether the robot took away what charged eid: the charger's supply, else the link (the device, the charger or a
+    cable that still hangs on one of them). It then owes what the device loses once its battery is empty."""
+    state = w.s
+    if not C.grid_on(state):
+        return False
+    if not P.supply_ok(state, charger):
+        return C.robot_acted_on(w, P.cut_ids(state, charger))
+    cables = [cid for cid in K.linkable_ids(state, w) if K.is_cable(state["entities"].get(cid) or {})
+              and {K.end_info(state["entities"][cid], end).get("at") for end in "ab"} & {eid, charger}]
+    return C.robot_acted_on(w, [eid, charger] + cables)
 
 
 def _nimh_bay(w, eid, rec, dt, loads):
