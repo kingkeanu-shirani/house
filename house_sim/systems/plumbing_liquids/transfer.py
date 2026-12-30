@@ -417,7 +417,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if rec.get("container"):
         left -= reached_contents(w, dest, parcel, soak=left, source=source)     # a container's contents are in the way
     if left < 1e-4:                     # wet() answers in tenths of a millilitre: what is left is its rounding
-        if not wetted:
+        if not wetted and liters_ >= C.MIN_SPILL_L:
             w.stat("spills")            # a drink in the sofa is as spilt as one under it
         return None
     return dict(L.split_parcel(parcel, 1.0 - left / liters_)[1], ran_off=True)

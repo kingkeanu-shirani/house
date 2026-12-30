@@ -670,6 +670,7 @@ class WaterOnFloors(unittest.TestCase):
             self.assertAlmostEqual(soaked, 1.0, delta=0.01)
             self.assertEqual((puddle, count), (0, 1), (target, liquid))
             self.assertAlmostEqual(mess, 1.0, delta=0.01)
+        self.assertEqual([pour("sofa", "juice", liters)[2] for liters in (0.001, 0.01)], [0, 1])   # a drop is no spill
         soaked, puddle, count, mess = pour("basket", "dirty_water", 2.0, inside=dict(
             label="shirt", category="garment", material="cotton", mass_kg=0.2, size_m=[0.3, 0.2, 0.05]))
         self.assertAlmostEqual(soaked + puddle, 2.0, delta=0.01)
