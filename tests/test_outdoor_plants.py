@@ -19,6 +19,7 @@ load_domains()
 
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
 from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
+from house_sim.systems.outdoor_plants import yard as Yd  # noqa: E402
 from tests.only_systems import only_systems  # noqa: E402
 
 CAN = {"label": "watering can", "liquid_container": True, "liquid": "water", "liquid_l": 8.0, "capacity_l": 9.0, "mass_kg": 0.6, "size_m": [0.2, 0.45, 0.3], "volume_l": 9.0}
@@ -807,6 +808,36 @@ class YardTests(unittest.TestCase):
         run(env, b, [{"skill": "go_room", "room": "{room}"}, {"do": "shovel", "target": "{surface}", "destination": "street"}])
         self.assertGreater(stat(env, "damage"), 0)
         self.assertGreater(stat(env, "snow_in_street"), 0)
+
+    def test_shoveled_snow_lies_where_it_was_put(self):
+        def shovel(dest):
+            env, b = make([{"op": "helper", "name": "outdoor_plants.surface", "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},
+                           {"op": "spawn", "type": "snow_pusher", "robot_hand": "right", "var": "pusher"}], house={"dwelling": "house"})
+            run(env, b, [{"skill": "go_room", "room": "{room}"}])
+            places = {"itself": b["surface"], "lawn": "lawn_" + b["room"], "yard": b["room"], "floor": "floor_" + b["room"],
+                      "driveway": room_of_type(env, "driveway"), "indoors": room_of_type(env, "kitchen")}
+            dest = places.get(dest, dest)
+            before = {e: r["snow_cm"] for e, r in env.world.s["entities"].items() if r.get("snow_cm") is not None}
+            res = env.step("shovel", b["surface"], **({} if dest is None else {"destination": dest}))
+            st = status(env, b["surface"])
+            return env, b, res, before, st
+        for dest in (None, "lawn", "yard", "floor"):
+            env, b, res, before, st = shovel(dest)
+            self.assertTrue(res["ok"], (dest, res["message"]))
+            self.assertTrue(st.get("snow_pile_ok"), dest)
+            self.assertNotIn("snow_pile_problem", st, dest)
+        for dest in ("itself", "drain", "robot", "indoors", "nowhere"):
+            env, b, res, before, st = shovel(dest)
+            self.assertEqual((res["ok"], res.get("category")), (False, "argument"), (dest, res["message"]))
+            self.assertEqual(ent(env, b["surface"])["snow_cm"], 4, dest)
+            self.assertNotIn("snow_pile_ok", st, dest)
+        env, b, res, before, st = shovel("driveway")
+        self.assertTrue(res["ok"], res["message"])
+        self.assertFalse(st.get("snow_pile_ok"))
+        self.assertEqual(st["snow_pile_problem"], ["snow_on_paving"])
+        drive = "floor_" + room_of_type(env, "driveway")
+        moved = (4 - ent(env, b["surface"])["snow_cm"]) * Yd.surface_area(env.world, b["surface"])
+        self.assertAlmostEqual((ent(env, drive)["snow_cm"] - before.get(drive, 0.0)) * Yd.surface_area(env.world, drive), moved, delta=0.1)
 
     def test_gutter_pole_reaches_one_story_not_two_story(self):
         env, b = make([{"op": "spawn", "type": "gutter_scoop_pole", "robot_hand": "right", "var": "pole"},

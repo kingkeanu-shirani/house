@@ -2251,7 +2251,7 @@ def skim(ctx):
                           "liters": {"type": "number", "optional": True, "min": 0.5, "max": 500.0}, "sift": {"type": "bool", "default": False}, "return_to": "?entity",
                           "layer_cm": {"type": "number", "optional": True, "min": 0.5, "max": 100.0}},
         duration=30.0, energy=0.05, category="physical", noise_db=tool_noise,
-        doc="Shovel material: snow off a paved surface onto destination (a lawn/bed entity, or 'street'/'door' keywords; layer_cm takes at most that depth off the top per pass: "
+        doc="Shovel material: snow off a paved surface onto destination (a lawn, bed or yard here, or 'street'/'door' keywords; layer_cm takes at most that depth off the top per pass: "
             "heavy wet snow too heavy to push in one pass comes off in thinner layers), ash out of a fire pit or charcoal grill into a container, "
             "or finished compost from a bin into a container (sift=true through a nearby sieve returns chunks to return_to).")
 def shovel(ctx):
@@ -2262,8 +2262,6 @@ def shovel(ctx):
     if Y.is_surface(rec):
         require(C.room_of(w, target) == w.robot["room"], "Go to that surface first")
         tool = get_tool(ctx, {"shovel_snow"}, entity_param(ctx, "tool"), what="snow pusher or shovel")
-        if isinstance(dest, str) and dest in w.s["entities"]:
-            pass
         ctx.require_mobile()        # a pass walks the surface behind the blade
         removed = Y.shovel_snow(ctx, target, tool, dest, ctx.args.get("layer_cm"))
         return json.dumps({"removed_cm": C.approx(ctx, round(removed, 2), 1.0)}, sort_keys=True)      # by eye, to ~1 cm
