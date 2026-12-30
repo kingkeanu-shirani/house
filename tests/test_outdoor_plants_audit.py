@@ -90,6 +90,27 @@ class LeafShineTests(Case):
             self.assertTrue(ent(env, "fern").get("oiled"), props)
             self.assertEqual(stat(env, "plant_harm"), 1, props)
 
+    def fuzzy_with(self, verb, named, tool, other):
+        """An African violet cleaned with `tool` while the other hand holds `other`."""
+        y = Yard()
+        y.c["entities"]["fern"].update(species="african_violet", soil={"dust": 0.6})
+        y.hold("tool", *tool[:1], hand="right", **tool[1])
+        y.hold("other", *other[:1], hand="left", **other[1])
+        env = y.env()
+        do(self, env, verb, "fern", **({"tool": "tool"} if named else {}))
+        return env
+
+    def test_only_the_tool_that_was_used_touches_the_leaves(self):
+        brush = ("generic_item", {"label": "soft brush", "tool_kind": "soft_brush", "category": "brush", "mass_kg": 0.05})
+        for other in (("generic_item", CAN), ("generic_item", {"label": "bottle of olive oil"})):
+            for named in (True, False):
+                env = self.fuzzy_with("dust", named, brush, other)
+                self.assertEqual((stat(env, "plant_harm"), ent(env, "fern").get("oiled")), (0, None), (other, named))
+        wet = ("microfiber_cloth", {"wetness": 0.9})
+        for named in (True, False):
+            env = self.fuzzy_with("wipe", named, wet, ("generic_item", {"label": "pencil"}))
+            self.assertEqual(ent(env, "fern")["_harm"], ["wet-wiped fuzzy leaves"], named)
+
 
 class GranularSupplyTests(Case):
     LIME = {"kind": "lime", "qty": 9.0, "unit": "kg", "rate_g_m2": 100.0}

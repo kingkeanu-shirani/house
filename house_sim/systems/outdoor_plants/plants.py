@@ -1031,7 +1031,8 @@ def leaf_contact(w, pid, method, tool=None, careful=False):
 def _cleaning_method(ctx):
     w = ctx.w
     text = json.dumps(ctx.args, sort_keys=True, default=str).lower()
-    tools = [w.ent(e) for e in w.held_items() if not ctx.unfamiliar(e)]
+    used = ctx.data.get("tool")            # what cleaning worked with; what the other hand holds touches no leaf
+    tools = [w.ent(e) for e in ([used] if used else w.held_items()) if not ctx.unfamiliar(e)]
     if any(_shines(t) for t in tools) or "shine" in text:
         return "shine"
     for t in tools:
