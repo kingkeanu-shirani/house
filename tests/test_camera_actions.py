@@ -267,6 +267,32 @@ class LookTests(unittest.TestCase):
         ward = env.step("look", env.realism.handles.handle("ward_1"))
         self.assertEqual((ward["ok"], ward["message"]), (True, "You look at it"))
 
+    def test_a_pushed_fallen_or_vanished_thing_is_looked_for_as_it_lay(self):
+        """Everything that places a thing is remembered with it: its exact spot on the floor, its turn, its height."""
+        scene = {"ward_1": item("lab", size=(0.5, 1.5, 1.6), pos=[6, 2], blocks_path=True, portable=False)}
+        away = {"pos": [9, 3], "xy_m": [4.6, 1.6]}                          # behind the wardrobe
+        for start, change in ((dict(pos=[3, 8], xy_m=[1.7, 4.2]), away), (dict(pos=[3, 8]), away),
+                              (dict(pos=[3, 8], rot=90), dict(away, rot=0)),
+                              (dict(pos=[1, 9], mounted=True, mount_height_m=1.6),
+                               dict(away, mounted=False, mount_height_m=0.0))):
+            aims = []
+            for now in (start, change, None):
+                env = env_of(dict(scene, thing=item("lab", size=(0.5, 0.3, 0.4), portable=True, **start)), pos=(3, 4),
+                             facing=90.0, perception="realistic")
+                thing = env.realism.handles.handle("thing")
+                self.assertIn(thing, env.observe()["visible_entities"])
+                env.step("face", "north")
+                env.world.begin()
+                if now is None:
+                    env.world.destroy("thing")
+                else:
+                    env.world.mut("thing").update(now)
+                env.world.commit()
+                self.assertTrue(env.step("look", thing)["ok"])
+                pose = env.observe()["camera"]["pose"]
+                aims.append((pose["facing_deg"], pose["pan_deg"], pose["tilt_deg"]))
+            self.assertEqual(aims, [aims[0]] * 3, start)
+
     def test_head_pan_and_tilt(self):
         env = env_of(pos=(5, 5), facing=0.0)
         result, seconds = step(env, "look", "", pan=40.0, tilt=-20.0)
