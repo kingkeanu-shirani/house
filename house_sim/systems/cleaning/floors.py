@@ -979,7 +979,8 @@ def sweep(ctx):
     spec = S.tool_spec(w.ent(tool))
     chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=ctx.args.get("cells"))
     require(chosen, "Nothing reachable to sweep ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
-    surface_factor = PILE_FACTOR if is_carpet(rec) else (0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
+    surface_factor = PILE_FACTOR if is_carpet(rec) else (
+        0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
     edges, corners = S.perimeter_cells(w, rid), S.corner_cells(w, rid)
     toward = ctx.args.get("toward")
     out_to = ctx.args.get("out_to")

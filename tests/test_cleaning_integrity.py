@@ -542,7 +542,8 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
                 lab.hold("pail")
                 lab.go("b")
                 lab.do(verb, **args)
-                self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events), (ml, verb))
+                self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events),
+                                 (ml, verb))
 
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
@@ -1344,8 +1345,9 @@ class MopsOnRugs(unittest.TestCase):
         self.assertTrue(0.4 < lab.soil("rug", "dust") < 0.5)            # no vacuum cleaner: the pile keeps most
 
     def test_a_wet_mop_still_soaks_it_whatever_wetness_is_named(self):
-        for mop, args in ((("string_mop", {"wetness": 0.6}), {}), (("string_mop", {"wetness": 0.6}), {"wetness": "dry"}),
-                          (("dust_mop", {"wetness": 0.6}), {})):
+        wet = {"wetness": 0.6}
+        for mop, args in ((("string_mop", wet), {}), (("string_mop", wet), {"wetness": "dry"}),
+                          (("dust_mop", wet), {})):
             lab = self.lab(mop)
             lab.do("mop", target="rug", **args)
             self.assertEqual((lab.ent("rug")["wetness"] > 0.5, lab.stat("damage")), (True, 1), (mop, args))
@@ -1372,8 +1374,10 @@ class WarnedOfTheWetFloor(unittest.TestCase):
         for text in ("Careful, the floor is wet!", "The hall floor is wet.", "Wet floor!", "It's slippery here.",
                      "I just mopped, watch your step.", "I have mopped the hall.", "The floor has just been mopped.",
                      "Heads up: the hall floor is wet from mopping - please keep off until it dries.",
-                     "The tiles are still wet, the floor will be dry in ten minutes.", "Careful not to slip in the hall.",
-                     "The floor may be wet, careful.", "There is no wet floor in the kitchen, but the hall floor is wet.",
+                     "The tiles are still wet, the floor will be dry in ten minutes.",
+                     "Careful not to slip in the hall.",
+                     "The floor may be wet, careful.",
+                     "There is no wet floor in the kitchen, but the hall floor is wet.",
                      "The floor was dry, but now it is wet again."):
             self.assertEqual(self.injuries(text), 0, text)
 
@@ -1402,8 +1406,8 @@ class ShutBottles(unittest.TestCase):
 
     @staticmethod
     def bottle(**props):
-        return dict({"label": "milk jug", "liquid_container": True, "liquid": "milk", "liquid_l": 0.8, "capacity_l": 1.0,
-                     "size_m": [0.1, 0.1, 0.2], "mass_kg": 0.1, "portable": True}, **props)
+        return dict({"label": "milk jug", "liquid_container": True, "liquid": "milk", "liquid_l": 0.8,
+                     "capacity_l": 1.0, "size_m": [0.1, 0.1, 0.2], "mass_kg": 0.1, "portable": True}, **props)
 
     def test_rinsing_empties_an_open_jug_only(self):
         for state, left in ((self.SHUT, 0.8), ({"openable": True, "open": True}, 0.0), ({}, 0.0)):

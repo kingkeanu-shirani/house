@@ -1071,7 +1071,7 @@ def solution_classes(rec):
 
 
 WEAKEST = 0.05      # of its label strength: what a weak solution of a product is taken for at least
-REACT_ML_PER_L = 1.0        # less of a product in a litre of water is the trace a rinse leaves (bleach: 0.05 of its dose)
+REACT_ML_PER_L = 1.0        # less of a product in its water is the trace a rinse leaves (of bleach: 0.05 of its dose)
 
 
 def reacting_classes(rec):

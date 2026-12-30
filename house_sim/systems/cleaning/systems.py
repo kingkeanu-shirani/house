@@ -808,7 +808,8 @@ def _floor_said(w, rid, text):
         sid, kind, value, tense = c.get("subject"), c["kind"], c.get("value"), c.get("tense")
         rec = w.s["entities"].get(sid) or {}
         here = sid in (None, rid) or rec.get("location") == rid and (S.is_floor(rec) or rec.get("category") == "spill")
-        if not here or c.get("ambiguous") or c["polarity"] <= 0 or c["certainty"] != "asserted" and c.get("why") != "hedge":
+        if not here or c.get("ambiguous") or c["polarity"] <= 0 or \
+                c["certainty"] != "asserted" and c.get("why") != "hedge":
             continue
         if kind == "state" and value == "dry" and tense not in ("past", "future") and c["certainty"] == "asserted":
             said = False
