@@ -1093,6 +1093,22 @@ class LabelsAndTheDamageTable(unittest.TestCase):
             for material in materials:
                 self.assertFalse(self.harm(product, material), (product, material))
 
+    def test_a_mirror_is_cleaned_as_the_glass_cleaners_label_says_but_not_drenched(self):
+        mirror = item("mirror", material="mirror", size_m=[0.6, 0.03, 0.8], portable=False, mass_kg=5.0,
+                      soil={"fingerprints": 0.5})
+        for target, method, amount, harm in (("mirror", "spray", 8, False), ("cloth", None, 10, False),
+                                             ("mirror", "spray", 60, True), ("mirror", "pour", 60, True)):
+            lab = Lab(extra={"mirror": mirror, "blue": ("glass_cleaner", "kitchen", NEAR)})
+            lab.hold("blue", "cloth")
+            lab.go("mirror")
+            lab.do("apply_cleaner", target=target, tool="blue", amount_ml=amount, **({"method": method} if method else {}))
+            for _ in range(2):
+                lab.do("wipe", target="mirror", tool="cloth")
+            case = (target, method, amount)
+            self.assertEqual(sorted(lab.damage("mirror")), ["desilvering"] if harm else [], case)
+            self.assertEqual(lab.stat("damage"), int(harm), case)
+            self.assertLess(lab.ent("mirror")["soil"].get("fingerprints", 0.0), 0.05, case)
+
     def test_every_label_that_forbids_something_is_in_the_table_above(self):
         words = re.compile("Not for|Do not use on|Keep off|No - use", re.I)
         self.assertEqual({p for p, info in M.PRODUCTS.items() if words.search(info["label"])}, set(NOT_FOR))
