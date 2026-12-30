@@ -478,6 +478,39 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
         for verb in ("wipe", "mop"):
             self.assertEqual([self._bleach_after_ammonia(verb, rinses) for rinses in (0, 2)], [1, 0], verb)
 
+    @unittest.skipUnless("pour" in ACTIONS, "pour is plumbing_liquids'")
+    def test_bottles_poured_together_gas_wherever_they_meet_and_not_after_a_rinse(self):
+        bowl = item("bowl", material="ceramic", container=True, liquid_container=True, liquid="water", liquid_l=0.3,
+                    capacity_l=1.5, size_m=[0.25, 0.25, 0.12], mass_kg=0.5)
+        in_bath = {"room": "bath", "pos": [1, 1]}
+
+        def gas(where, verbs, second="cleaning_vinegar", flush=False):
+            at = {"pos": [1, 1]} if where == "toilet" else NEAR
+            room = "bath" if where == "toilet" else "kitchen"
+            lab = Lab(extra={"bowl": bowl, "b": BUCKET, "one": ("bleach", room, dict(at, open=True)),
+                             "two": (second, room, dict(at, open=True))}, robot=in_bath if room == "bath" else None)
+            lab.hold("one", "two")
+            if where != "kitchen":
+                lab.go(where)
+            for bottle, verb in zip(("one", "two"), verbs):
+                if verb == "apply_cleaner":
+                    lab.do(verb, target=where, tool=bottle, amount_ml=100)
+                elif verb == "pour":
+                    lab.do(verb, target=bottle, destination=where, amount_l=0.1)
+                else:
+                    lab.do(verb, target=bottle, destination=where)
+                if flush and bottle == "one":
+                    lab.do("flush", target="toilet")
+            return lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)
+        for where in ("bowl", "b", "sink", "toilet", "counter", "kitchen"):
+            self.assertEqual(gas(where, ("pour", "pour")), (1, 1), where)
+        for verbs in (("pour", "apply_cleaner"), ("apply_cleaner", "pour"), ("empty", "empty")):
+            for where in ("bowl", "toilet"):
+                self.assertTrue(all(gas(where, verbs)), (where, verbs))
+        self.assertEqual(gas("bowl", ("pour", "pour"), second="dish_soap"), (0, 0))
+        self.assertEqual(gas("bowl", ("pour", "pour"), second="bleach"), (0, 0))
+        self.assertEqual(gas("toilet", ("pour", "pour"), flush=True), (0, 0))
+
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
             bottle = ("spray_bottle", "kitchen", dict(NEAR, liquid="cleaning_solution", liquid_l=0.5, cl_chem=chem,

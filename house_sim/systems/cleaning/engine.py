@@ -181,15 +181,22 @@ def dispensed_classes(rec, product, strength):
     return classes
 
 
-def react(w, eid, classes, faces):
-    """`classes` reach these faces of eid (a floor: "cell:c,r"): toxic gas when they are incompatible with a product
-    still on one of them, with what one left there or with the water in it."""
+def products_there(w, eid, faces):
+    """[{class: strength}] of the products on these faces of eid (a floor: "cell:c,r"): what is still on one of them,
+    what one left there and what is in its water."""
     rec = w.ent(eid)
     present = [S.solution_classes(rec)] if S.is_liquid_container(rec) else []
     for face in faces:
         present.append(S.residue_of(rec, face))
         for entry in applied_on(rec, face):
             present.append({c: p * float(entry.get("s", 1.0)) for c, p in M.product_classes(entry.get("p")).items()})
+    return present
+
+
+def react(w, eid, classes, faces, present=None):
+    """`classes` reach these faces of eid: toxic gas when they are incompatible with a product there (present:
+    products_there as it was before they came)."""
+    present = products_there(w, eid, faces) if present is None else present
     hazard = next((h for h in (M.incompatibility(classes, other) for other in present) if h), None)
     if hazard:
         S.gas_event(w, w.root_room(eid) or w.robot["room"], hazard, eid)
