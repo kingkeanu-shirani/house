@@ -1065,6 +1065,7 @@ class HouseEnv:
             consequences = settle.settle(self, "action", ctx)
             if self.track_effect:
                 self.last_step_effect = sorted({d["path"] for d in w.changes() if effect_path(d["path"])})
+            w.log_writes()              # a rule sampled now may ask who did it
             # temporal predicates see the action and its consequences; what it reaches is stamped at its end (an
             # action completes when its time is spent; a wait's own sample is its start)
             self._monitor.sample(self, "action", at=None if spec.idle else state["time_s"] + seconds)
@@ -1096,6 +1097,7 @@ class HouseEnv:
                 ok, category = True, ""
                 # the nested leaves' time (realistic perception: whole seconds, as computed durations are)
                 seconds = ctx.extra_time if self.realism is None else whole_seconds(max(0.0, float(ctx.extra_time)))
+                w.log_writes()
                 self._monitor.sample(self, "action", at=state["time_s"] + seconds)
                 message = _with_notes("Powered down partway: " + str(exc), ctx.notes)
                 self._note_facts(action, ctx.args, seconds)
@@ -1498,6 +1500,7 @@ class HouseEnv:
                 return False, "Internal simulator error ({})".format(type(exc).__name__), "internal"
             settle.settle(self, "action", ctx)
             w.release(sp)
+            w.log_writes()
             self._note_order(action, ctx.args, act, spent, True)
             self._monitor.sample(self, "order", at=w.s["time_s"] + spent)  # what it reached: at the command's end
             message = _with_notes(result, ctx.notes)
