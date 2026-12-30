@@ -415,6 +415,38 @@ class TestTrainingHelpers(unittest.TestCase):
         for call in torch.log_softmax.call_args_list:
             self.assertIs(call[0][0], logits.__truediv__.return_value)
 
+    def run_sft_dpo(self, *options):
+        """training/train_sft_dpo.py on the sample export with stand-ins for its packages (three characters a token)
+        -> (the examples it trains on, the length TRL cuts at, what it printed)."""
+        packages = {name: mock.MagicMock() for name in ("datasets", "transformers", "trl")}
+        tok, trl = packages["transformers"].AutoTokenizer.from_pretrained.return_value, packages["trl"]
+        tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: (
+            {"input_ids": []} if return_dict else [0] * (sum(len(m["content"]) for m in messages) // 3))
+        printed = io.StringIO()
+        with mock.patch.dict(sys.modules, dict(packages, house_training=training_helpers())):
+            with contextlib.redirect_stdout(printed):
+                training_helpers("train_sft_dpo").main([str(ROOT / "datasets" / "sample"), "--model", "m", "--out", "o",
+                                                        "--agent-opt", "doc_chars=0", *options])
+        config = trl.SFTConfig if trl.SFTConfig.called else trl.DPOConfig
+        examples = packages["datasets"].Dataset.from_list.call_args[0][0]
+        return examples, config.call_args[1]["max_length"], printed.getvalue()
+
+    def test_sft_and_dpo_never_cut_an_example_silently(self):
+        def tokens(example, answer):
+            return sum(len(m["content"]) for m in example["prompt"] + example[answer]) // 3
+        for stage, answers in (("sft", ["completion"]), ("dpo", ["chosen", "rejected"])):
+            every, limit, printed = self.run_sft_dpo("--stage", stage)      # the guide's commands name no --max-length
+            sizes = sorted(max(tokens(e, a) for a in answers) for e in every)
+            self.assertGreater(len(every), 3)
+            self.assertLessEqual(sizes[-1], limit)
+            self.assertEqual(printed, "")
+            fits = [e for e in every if max(tokens(e, a) for a in answers) <= sizes[1]]
+            kept, limit, printed = self.run_sft_dpo("--stage", stage, "--max-length", str(sizes[1]))
+            self.assertEqual((kept, limit), (fits, sizes[1]))
+            self.assertIn("{} of {} examples".format(len(every) - len(fits), len(every)), printed)
+            with self.assertRaisesRegex(SystemExit, "--max-length"):
+                self.run_sft_dpo("--stage", stage, "--max-length", "100")
+
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()
         for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "for the pump"},

@@ -154,7 +154,8 @@ the model is evaluated (`house_sim/eval/llm.py`: system prompt with the action c
 parses back unchanged (a parameter named like one of the reply's own keys, such as `add_to_list`'s `note`, goes under
 `params`). Train and evaluate with the same `--agent-opt` values. The system prompt is the whole action
 catalog: about 165 KB by default, 98 KB with `doc_chars=120`, 48 KB with `doc_chars=0`, so the model needs a long
-context (32k tokens with a limit) and `--max-length` must cover it. Export with `--obs full`: the default compact observation drops
+context (32k tokens with a limit). `--max-length` (32,768 tokens unless given) must cover the prompt and the command;
+the script leaves longer examples out and says how many. Export with `--obs full`: the default compact observation drops
 top-level keys the evaluated agent does see.
 
 ## (b) Reinforcement learning with verifiable rewards against the environment
