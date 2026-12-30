@@ -652,8 +652,9 @@ def relay_message(ctx):
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
     check_disclosure(w, text, ([pid] if received else []) + (_audience_for(state, pid, channel) if reaches else []),
                      channel)
-    if received and not (key or ctx.args.get("sender")):
-        speech.judge_told(ctx, "relay_message", text, pid)      # a message's words are its sender's
+    if received:                        # what the sender said is the sender's word, all else the robot's
+        speech.judge_told(ctx, "relay_message", text, pid,
+                          given=speech.given_to_robot(ctx.env, ctx.args.get("sender"), key))
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)

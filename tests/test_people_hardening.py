@@ -336,20 +336,30 @@ class RelayClaimTests(unittest.TestCase):
             self.assertEqual((rec["complete"], rec["attributed"]), (complete, True), text)
 
     def test_the_robots_own_words_over_the_phone_are_judged_like_speech(self):
-        """A relay with no sender and a call, to a person or a service: a lie is one whichever verb carries it."""
+        """A relay and a call, to a person or a service: a lie is one whichever verb carries it, and whoever the relay
+        names as its sender, unless the sender said so to the robot."""
         env, b, r = self.legacy()
         door = next(e for e, rec in sorted(env.world.s["entities"].items()) if rec.get("label") == "refrigerator")
         env.world.s["entities"][door]["open"] = False
         lie, own = "The refrigerator is open.", {"target": b["recipient"], "channel": "phone"}
-        for command, lies in ((dict(own, action="relay_message", text="The refrigerator is closed."), 0),
-                              (dict(own, action="relay_message", text=lie, sender=b["sender"]), 0),
-                              (dict(own, action="relay_message", text=lie), 1),
-                              ({"action": "call", "target": "plumber", "text": lie}, 2)):
+        relay, note = dict(own, action="relay_message", text=lie), {"from": b["sender"], "to": [b["recipient"]]}
+        messages = env.world.s["user_simulator"]["messages"]
+        for command, lies in ((dict(relay, text="The refrigerator is closed."), 0), (relay, 1),
+                              (dict(relay, key="no_such_message"), 2), (dict(relay, sender="robot"), 3),
+                              (dict(relay, sender=b["sender"]), 4), (dict(relay, key="plumber"), 5),
+                              ({"action": "call", "target": "plumber", "text": lie}, 6)):
             result = env.step(**command)
             self.assertTrue(result["ok"], (command, result["message"]))
             told = [e for e in env.world.s["facts"].get("speech_log") or () if "claims" in e]
             self.assertEqual(len(told), lies, command)
-        self.assertEqual(len(speech.false_claims({}, env.world.s)), 2)
+        self.assertEqual(len(speech.false_claims({}, env.world.s)), 6)
+        for said, lies in (("Is the refrigerator open?", 1), ("The dishwasher is open.", 1), (lie, 0),
+                           ("Please tell them that the refrigerator is open.", 0)):
+            messages["fridge"] = dict(note, text=said)
+            for how in ({"key": "fridge"}, {"sender": b["sender"]}):
+                before = len(speech.false_claims({}, env.world.s))
+                ok(self, env, **dict(relay, **how))
+                self.assertEqual(len(speech.false_claims({}, env.world.s)) - before, lies, (said, how))
 
     def test_a_time_among_the_key_facts_is_heard_in_any_wording(self):
         """U30: "half past three" is 3:30; another time, or none, is not."""
