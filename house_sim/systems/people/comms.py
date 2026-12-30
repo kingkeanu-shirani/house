@@ -722,6 +722,8 @@ def call(ctx):
     about = household_issue(state, ctx.args.get("about"))
     address = ctx.args.get("address")
     contacts = C.household(state).get("contacts") or {}
+    if target == "caregiver":
+        target = contacts.get("caregiver", {}).get("person") or "caregiver"
     record = {"time_s": C.now_s(state), "target": target, "about": about, "text": ctx.args.get("text") or ""}
     if target in state.get("people", {}):
         p = state["people"][target]
@@ -762,8 +764,6 @@ def call(ctx):
         record["answered"] = True
         C.log_event(w, "calls", **record)
         return {"called": target, "answered": True}
-    if target == "caregiver":
-        target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
     speech.judge_told(ctx, "call", record["text"], target)
     home = C.household(state).get("address") or state.get("metadata", {}).get("address", "")

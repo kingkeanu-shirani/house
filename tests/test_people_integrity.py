@@ -1340,6 +1340,13 @@ class PhotoTests(unittest.TestCase):
 
 
 class TrueReplyTests(unittest.TestCase):
+    def test_the_caregiver_is_called_by_that_name(self):
+        for contact, said in (({"person": "resident_1"}, {"called": "resident_1", "answered": True}),
+                              ({"label": "home care service"}, {"called": "caregiver", "address_confirmed": False})):
+            env, b, r = build([{"op": "household", "contacts": {"caregiver": contact}}], residents=ADULTS2)
+            self.assertEqual(msg(ok(self, env, "call", "caregiver", text="Pat needs help.")), said)
+            self.assertEqual("heard" in person(env, "resident_1"), said["called"] == "resident_1")
+
     def test_a_deaf_person_does_not_take_a_voice_call(self):
         for hearing, answered in (("deaf", False), ("full", True)):
             env, b, r = build([{"op": "person", "id": "resident_1", "room": "bedroom_1",
