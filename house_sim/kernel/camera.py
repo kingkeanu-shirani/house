@@ -909,6 +909,11 @@ def _box_size(box):
     return max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0, 1e-3)
 
 
+def _agent_size(state, aid, box):
+    """The size the pixels across a person or pet are counted for: their height, lying down their length."""
+    return max(box.z1 - box.z0, 0.1, sight.lying_length_m(state, aid))
+
+
 def _bearing_body(state, point, x, y):
     """Bearing of a point relative to the body heading, wrapped to (-180, 180] (positive: to the robot's right)."""
     return sight.wrap_deg(_deg_to(x, y, point[0], point[1], facing(state)) - facing(state))
@@ -957,7 +962,7 @@ def _head_check(sc, eid):
     centre = _box_centre(box)
     d = max(_dist3((sc.x, sc.y, sc.z), point), sight.MIN_DIST_M)
     light = sight.light_at(sc.state, sc.rid, centre, _aimed_beams(sc, centre), sc.ambient, sc.geom)
-    size = _box_size(box)
+    size = max(_box_size(box), sight.lying_length_m(sc.state, eid))
     px = sight.px_on_target(size, d, sc.hw["head"]["focal_px"])
     px_eff = sight.effective_px(px, fraction, sight.k_lens(sc.clarity), sight.k_light(light), 1.0,
                                 sight.k_haze(sc.room, d), _contrast(sc.state, eid, light))
@@ -1253,7 +1258,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
         return None
     samples = _carried_filter(state, sc.cmap, eid, (sc.rid, sc.x, sc.y, sc.z), samples)
     n = len(samples)
-    size = _box_size(box) if kind == "entity" else max(box.z1 - box.z0, 0.1)
+    size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
     centre = _box_centre(box)
     lens = sight.k_lens(sc.clarity)
     best, best_key = None, None
@@ -1470,7 +1475,7 @@ def _through_geometry(state, ap, eye_, geom, vs, viewer, eid, kind="agent", cmap
     fraction = sight.quarter(sum(t for _, t, _ in seen) / len(samples))
     if fraction <= 0.0:
         return None
-    size = max(box.z1 - box.z0, 0.1) if kind == "agent" else _box_size(box)
+    size = _agent_size(state, eid, box) if kind == "agent" else _box_size(box)
     best = max(seen, key=lambda s: s[1])
     return fraction, best[0], _box_centre(box), size, best[2]
 
@@ -1521,7 +1526,7 @@ def _info_through(sc, eid, viewers, kind="entity"):
         geom = sight.room_geom(state, rid, sc.world)
         ambient = ambient_light(state, rid, sc.world)
         room = state["rooms"].get(rid) or {}
-        size = _box_size(box) if kind == "entity" else max(box.z1 - box.z0, 0.1)
+        size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
         centre = _box_centre(box)
         sources = None
         for index, viewer, beams in viewers:
@@ -1972,7 +1977,7 @@ def _frame_geometry(state, sc, frame, viewer, geom, vs, aid, kind="agent"):
     fraction, point, box = _sees(state, frame, viewer, geom, vs, aid, sc.cmap if kind == "entity" else None)
     if fraction <= 0.0 or point is None:
         return None
-    size = max(box.z1 - box.z0, 0.1) if kind == "agent" else _box_size(box)
+    size = _agent_size(state, aid, box) if kind == "agent" else _box_size(box)
     return fraction, point, _box_centre(box), size
 
 
@@ -2958,7 +2963,7 @@ FACE_TOWARD_DEG = 60.0      # ... with the face turned toward the camera (fronta
 def face_seen(env, pid):
     """How this step's frames at the current eye show a person's face (TIER1_CAMERA 19 people, camera phase 4: the
     hook for visitor recognition): {"px": effective pixels across the face (the person's ViewInfo px scaled from
-    their height to FACE_M), "toward": the face turned within FACE_TOWARD_DEG of the camera, "recognizable": seen at
+    their size to FACE_M), "toward": the face turned within FACE_TOWARD_DEG of the camera, "recognizable": seen at
     the identify level with px >= FACE_PX and toward}, or None (room mode, not a person, not seen). A domain's face
     matcher gates on "recognizable" in geometric mode; in room mode it keeps its own rule."""
     w = env.world
@@ -2974,7 +2979,7 @@ def face_seen(env, pid):
     frame = info.get("frame")
     frames = _frames(state)
     cam = frames[frame][1:4] if isinstance(frame, int) and 0 <= frame < len(frames) else eye(state)[1:4]
-    px = info["px"] * FACE_M / max(box.z1 - box.z0, 0.1)
+    px = info["px"] * FACE_M / _agent_size(state, pid, box)
     fx, fy, _ = sight.person_eye(state, pid)
     to_camera = math.degrees(math.atan2(cam[1] - fy, cam[0] - fx))
     toward = abs(sight.wrap_deg(_finite(person.get("facing_deg"), 90.0) - to_camera)) <= FACE_TOWARD_DEG + EPS
@@ -3203,7 +3208,7 @@ def device_frame(state, eid):
         if box is None:
             continue
         centre = _box_centre(box)
-        size = _box_size(box)
+        size = max(_box_size(box), sight.lying_length_m(state, target))
         d = max(_dist3((viewer.x, viewer.y, viewer.z), centre), sight.MIN_DIST_M)
         light = sight.light_at(state, viewer.rid, centre, (), ambient, geom)
         px = sight.px_on_target(size, d, viewer.focal_px)

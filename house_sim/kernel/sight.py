@@ -1064,12 +1064,26 @@ def person_eye(state, pid):
     posture = person.get("posture", "standing")
     if posture in LYING_POSTURES:
         return x, y, round(_agent_base(state, pid) + PERSON_EYE["lying_above_m"], 3)
-    standing = PERSON_EYE["standing"]
-    if _is_child(person):
-        standing = min(standing, PERSON_EYE["child_base_m"] + PERSON_EYE["child_per_year_m"] * _person_age(person))
+    standing = _standing_eye_m(person)
     if posture in SEATED_POSTURES:
         return x, y, round(standing * PERSON_EYE["sitting"] / PERSON_EYE["standing"], 3)
     return x, y, round(standing, 3)
+
+
+def _standing_eye_m(person):
+    standing = PERSON_EYE["standing"]
+    if _is_child(person):
+        standing = min(standing, PERSON_EYE["child_base_m"] + PERSON_EYE["child_per_year_m"] * _person_age(person))
+    return standing
+
+
+def lying_length_m(state, aid):
+    """How long a person lies there: as long as they stand tall (C8: a target's size is its largest dimension, and
+    their box is only as thick as the body and as wide as a cell); 0 for everyone who does not lie."""
+    person = state.get("people", {}).get(aid) or {}
+    if person.get("posture") not in LYING_POSTURES:
+        return 0.0
+    return round(_standing_eye_m(person) + PERSON_EYE["top_above_eye_m"], 3)
 
 
 def agent_top(state, aid):

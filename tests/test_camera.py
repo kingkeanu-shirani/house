@@ -429,6 +429,25 @@ class SeeingTests(unittest.TestCase):
         self.assertEqual(obs["visible_entities"]["wardrobe_1"]["view"]["via"], "depth")
         self.assertNotIn("pen_1", obs["visible_entities"])
 
+    def test_a_person_on_the_floor_is_as_large_as_one_who_stands(self):
+        def view(posture, light=True, pos=(9, 4), **person):
+            person = dict({"location": "lab", "pos": list(pos), "posture": posture, "facing_deg": 180.0}, **person)
+            env = env_of(pos=(1, 4), facing=0.0, people={"ann": person}, light=light)
+            env.step("look", tilt=-15)
+            return env, (camera.acuity(env, "ann") or {"level": None, "px": 0.0})
+        _, up = view("standing")
+        env, down = view("fallen")                                      # 4 m away in a lit room
+        self.assertEqual((up["level"], down["level"]), ("identify", "identify"))
+        self.assertAlmostEqual(down["px"], up["px"], delta=0.1 * up["px"])
+        self.assertAlmostEqual(camera.face_seen(env, "ann")["px"], down["px"] * camera.FACE_M / 1.67, delta=0.1)
+        _, child = view("lying", role="child", age=4)
+        self.assertLess(child["px"], 0.7 * down["px"])                  # a child is shorter, lying down too
+        for posture in ("standing", "fallen"):                          # in the dark the depth camera shows both
+            env, shape = view(posture, light=False, pos=(6, 4))
+            self.assertEqual(shape["level"], "shape", posture)
+            self.assertIn("ann", env.observe()["people"])
+            self.assertTrue(camera.agent_visible(env.world.s, "ann", env.world))
+
     def test_a_dirty_lens_loses_small_far_things(self):
         scene = {"block_1": item("lab", size=(0.04, 0.04, 0.04), pos=[7, 4], label="block")}
         env = env_of(scene, pos=(1, 4), facing=0.0)
