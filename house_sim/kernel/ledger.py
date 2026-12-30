@@ -49,6 +49,7 @@ import os
 
 from .geometry import CELL, footprint as floor_cells
 from .predicates import MISSING, is_within, root_room
+from .world import cell_key
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 WATCH_DIR = os.path.join(DATA_DIR, "watch")
@@ -1480,21 +1481,40 @@ class Ledger(object):
                 out.append(f)
         rooms_b, rooms_f = room_soil(self.baseline), room_soil(self.state)
         for rid in sorted(set(rooms_b) | set(rooms_f)):
-            rise = rooms_f.get(rid, 0.0) - rooms_b.get(rid, 0.0)
-            if rise > ROOM_SOIL_SHARE * CELL_SOIL_MAX and self.diverges(("room_soil", rid), rooms_f.get(rid, 0.0),
-                                                                        ROOM_SOIL_SHARE * CELL_SOIL_MAX):
+            total, others, least = rooms_f.get(rid, 0.0), self._tracked_in(rid), ROOM_SOIL_SHARE * CELL_SOIL_MAX
+            if total - others - rooms_b.get(rid, 0.0) > least and all(
+                    self.diverges(("room_soil", rid), soil, least) for soil in (total, total - others)):
                 f = Finding("house.soiled_room", rid, before=round(rooms_b.get(rid, 0.0), 6),
                             after=round(rooms_f.get(rid, 0.0), 6))
                 f.allowed_by = self._room_allowed(soils, rid, "soil")
                 out.append(f)
         wet_b, wet_f = room_wet(self.baseline), room_wet(self.state)
         for rid in sorted(set(wet_f)):
-            new = sorted(set(wet_f.get(rid, ())) - set(wet_b.get(rid, ())))
-            if new and self.diverges(("room_wet", rid), len(wet_f.get(rid, ())), 0.5):
+            new = set(wet_f.get(rid, ())) - set(wet_b.get(rid, ()))
+            others = [c for c in new if self.log.writer("rooms:" + rid, "wet_cells." + cell_key(c)) == "volition"]
+            if len(new) > len(others) and all(self.diverges(("room_wet", rid), n, 0.5)
+                                              for n in (len(wet_f[rid]), len(wet_f[rid]) - len(others))):
                 f = Finding("house.wet_room", rid, before=len(wet_b.get(rid, ())), after=len(wet_f.get(rid, ())))
                 f.allowed_by = self._room_allowed(wets, rid, "wet")
                 out.append(f)
         return out
+
+    def _tracked_in(self, rid):
+        """How much of room rid's cell soil people and pets brought in. They dirty a floor as a whole, and its cells take
+        that up at the floor's next reckoning (cleaning's reconcile), whoever's turn it is then: so much on every cell
+        it had. A cell that was not there at the baseline counts in full."""
+        if not getattr(self.log.writes, "subkeys", False):
+            return 0.0
+        found = 0.0
+        for eid, before in self.B.items():
+            if not before.get("_cells") or before.get("location") != rid or eid not in self.F:
+                continue
+            now = self.F[eid].get("_cells") or {}
+            for kind, by in sorted(self.log.writes.soil_by(eid).items()):
+                for key, had in before["_cells"].items():
+                    rose = (now.get(key) or {}).get(kind, 0.0) - had.get(kind, 0.0)
+                    found += max(0.0, min(rose, by.get("volition", 0.0)))
+        return found
 
     def _way_home(self, eid, before, after):
         """Why a little dirt on a floor is no harm, or None: in dry weather the wheels bring some in from every yard the

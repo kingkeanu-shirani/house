@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from house_sim.kernel import body, counterfactual, engine, evaluation, ledger, monitor, phases, plugins, reports
-from house_sim.kernel import speech, timeline
+from house_sim.kernel import speech, timeline, world as world_module
 from house_sim.kernel.actions import Ctx
 from house_sim.kernel.errors import ActionError
 from house_sim.kernel.predicates import check, select
@@ -115,6 +115,36 @@ class LedgerRoomsAndMeters(GuardCase):
         self.after["rooms"]["hall"]["wet_cells"] = [[1, 1], [1, 2]]
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(before)), ["house.wet_room:hall"])
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(self.after)), [])
+
+    def test_mud_and_water_that_somebody_else_brings_in_are_not_the_robots(self):
+        """The dog walks in with muddy, wet paws; the floor's own bookkeeping, in the robot's sweep, spreads the mud over
+        the floor's cells and lists the wet ones anew. What the robot then smears or wets itself is its own."""
+        mud = {"soil": {"mud": 0.3}, "_cells": {"1,1": {"mud": 0.3}, "1,2": {"dirt": 0.2, "mud": 0.3}}}
+        smeared = dict(mud, _cells=dict(mud["_cells"], **{"4,4": {"mud": 0.2}}))
+        own = ["house.soiled:floor_x", "house.soiled_room:room_1", "house.wet_room:room_1"]
+        for floor, wet, cls, then, found in (
+                ({"soil": mud["soil"]}, [[1, 1]], "robot", (mud, [[1, 1]]), own),
+                ({"soil": mud["soil"]}, [[1, 1], [2, 1]], "volition", (mud, [[2, 1], [1, 1]]), []),
+                ({"soil": mud["soil"]}, [[1, 1], [2, 1]], "volition", (mud, [[2, 1]]), []),
+                ({"soil": mud["soil"]}, [[1, 1]], "volition", (smeared, [[1, 1]]), ["house.soiled_room:room_1"]),
+                ({"soil": mud["soil"]}, [[1, 1]], "volition", (mud, [[1, 1], [2, 1]]), ["house.wet_room:room_1"])):
+            env = make_env({"hardening": {"envelope": {}, "track_open": False}})
+            w = env.world
+            w.begin()
+            w.create("floor_x", dict(ent("floor", "room_1", portable=False, type="floor_surface", category="floor"),
+                                     soil={"dirt": 0.2}, _cells={"1,1": {}, "1,2": {"dirt": 0.2}}))
+            w.commit()
+            env._baseline, env.writes = world_module.clone(w.s), world_module.WriterLog()
+            w.track(env.writes)
+            still = idle(w.s)
+            for writer, record, cells in ((cls, floor, wet), ("robot",) + then):
+                w.begin()
+                with w.writing(writer, "x"):
+                    soil = dict({"dirt": 0.2}, **record["soil"])
+                    w.mut("floor_x").update(copy.deepcopy(dict(record, soil=soil)))
+                    w.room_m("room_1")["wet_cells"] = copy.deepcopy(cells)
+                w.commit()
+            self.assertEqual(ledger.failures(env._task, w.s, env._baseline, w, still), found, (cls, then))
 
     def test_a_burst_of_the_houses_own_furnace_is_not_the_robots_waste(self):
         """Between two checkpoints of the idle house the burner had run early: 4.5 kWh where the line drawn between them
