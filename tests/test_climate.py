@@ -210,7 +210,8 @@ class RegistrationTests(unittest.TestCase):
     def test_verbs_helpers_skills_types_registered(self):
         for verb in ("reverse_fan", "refill_reservoir", "empty_reservoir"):
             self.assertIn(verb, ACTIONS)
-        for name in ("climate.hvac", "climate.thermostat", "climate.rooms", "climate.weather", "climate.occupant", "climate.ceiling_fan", "climate.portable_fan",
+        for name in ("climate.hvac", "climate.thermostat", "climate.rooms", "climate.weather", "climate.occupant",
+                     "climate.ceiling_fan", "climate.portable_fan",
                      "climate.space_heater", "climate.humidifier", "climate.dehumidifier", "climate.purifier", "climate.hvac_filter_job",
                      "climate.vents", "climate.windows", "climate.shades", "climate.glare_scene", "climate.patio_shade", "climate.sink",
                      "climate.energy_house", "climate.baseline"):

@@ -539,8 +539,8 @@ def grill(ctx, room=None, temperature_c=21.0, gas_open=False, lit=False, kind="g
     """Stand-in grill built from core generic_item (appliances_cooking owns the real grill type).
 
     It goes in `room` if one is given and has space, else on the first patio/deck with space, else in the backyard
-    (a furnished deck may already hold the real grill and a table set). The cover lies on the floor beside it (or on it when
-    covered=True); an optional propane cylinder stands next to it."""
+    (a furnished deck may already hold the real grill and a table set). The cover lies on the floor beside it (or on it
+    when covered=True); an optional propane cylinder stands next to it."""
     cfg = ctx.config
     rooms = cfg["rooms"]
     candidates = [_room(ctx, room)] if room else []
