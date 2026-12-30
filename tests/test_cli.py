@@ -2,6 +2,9 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,6 +95,17 @@ class CommandLineTests(unittest.TestCase):
                             ("it's.json", "it's.json"), ("  st.json ", "st.json")):
             for verb in ("save", "replay_log"):
                 self.assertEqual(self.prompt(verb + " " + typed)[1], [path], typed)
+
+
+class HeadlessTests(unittest.TestCase):
+    def test_actions_on_stdin_are_utf8_like_those_of_a_file(self):
+        """On Windows a pipe was read in the ANSI code page: the words arrived as other words."""
+        line = json.dumps({"action": "speak", "text": "Caf\u00e9 is ready"}, ensure_ascii=False).encode("utf-8")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")       # what a Windows pipe gives, on every platform
+        run = subprocess.run([sys.executable, "-m", "house_sim", "--rooms", "5", "--headless", "-"], input=line + b"\n",
+                             capture_output=True, cwd=str(cli.ROOT), env=env)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
 
 
 class CheckFileTests(unittest.TestCase):

@@ -159,10 +159,11 @@ def interactive(env):
 
 
 def main(argv=None):
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except (AttributeError, ValueError):
-        pass
+    for stream in (sys.stdin, sys.stdout):      # what is piped in or out is UTF-8, as the files are
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     from .eval import cli as eval_cli
     if eval_cli.wants(argv if argv is not None else sys.argv[1:]):
         return eval_cli.main(argv if argv is not None else sys.argv[1:])

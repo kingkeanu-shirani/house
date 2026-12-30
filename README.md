@@ -75,7 +75,7 @@ python3 -m house_sim --describe look                              # an action's 
 - The search baseline finds the cup without the hidden map: it shows the agent boundary, not learned reasoning.
   `--rooms` builds the legacy abstract layout; the harness below is the current route.
 - A layout export is the initial world; `save FILE` at the prompt also keeps memories, event state and undo history.
-- `--save-state FILE` and `--replay-out FILE` also work with `--headless JSONL` (an actions file, or `-` for stdin).
+- `--save-state FILE` and `--replay-out FILE` also work with `--headless JSONL` (an actions file, or `-` for stdin; both UTF-8).
 
 </details>
 
