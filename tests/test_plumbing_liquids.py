@@ -1379,6 +1379,21 @@ class Leaks(unittest.TestCase):
             for name, value in whole.items():
                 self.assertAlmostEqual(cut[name] / value, 1.0, delta=0.04, msg=(name, chunk, cut, whole))
 
+    def test_a_cabinet_whose_rag_soaks_up_the_leak_stays_dry_until_the_rag_is_full(self):
+        m = Mini()
+        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, accepts_items=True, base_material="particleboard",
+              size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
+        m.add("rag", "towel", "base", relation="in", material="cotton", mass_kg=0.2)
+        m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
+              _leak={"component": "supply_line", "rate_lpm": 0.05, "when": "always", "to": {"entity": "base"}})
+        e = m.env(room="kitchen", pos=[2, 2])
+        for _ in range(20):
+            wait(self, e, 7)
+        self.assertGreater(ent(e, "rag")["wetness"], 0.0)
+        self.assertEqual([ent(e, "base").get(k) or 0.0 for k in ("cabinet_water_l", "water_damage", "wetness")], [0.0] * 3)
+        wait(self, e, 7200)
+        self.assertGreater(ent(e, "base")["water_damage"], 0.3)
+
     def test_drips_need_a_waterproof_catcher_big_enough(self):
         def run(catcher_props):
             m = Mini()

@@ -160,7 +160,7 @@ def deliver_leak_water(w, eid, leak, liters_):
             # a towel or rag stored under the sink soaks it up to saturation (the kernel's wet: wetness and moisture
             # rise by liters / absorb_l, and phys.wetted hooks see it); the rest reaches the cabinet floor
             liters_ -= PL.wet(w, absorber, liters_, "water", source=eid)
-            if liters_ <= 1e-6:
+            if liters_ < 1e-4:              # wet() answers in tenths of a millilitre: what is left is its rounding
                 return "absorbed"
         m = w.mut(cab)
         m["cabinet_water_l"] = C.rnd(C.num(m.get("cabinet_water_l")) + liters_, 4)
