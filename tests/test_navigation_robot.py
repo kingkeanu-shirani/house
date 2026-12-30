@@ -2169,6 +2169,24 @@ class TestGoToPatrol(unittest.TestCase):
     def setUp(self):
         self.m = Mini()
 
+    def test_go_to_reaches_a_large_piece_in_the_corner(self):
+        # geometric camera: on arrival the piece is on the robot's map, but not in view; its cell in the corner has no
+        # free neighbour
+        def go(kind, size, crates=()):
+            m = Mini()
+            del m.c["entities"]["robot_dock_1"]
+            m.c["entities"]["door_front"]["open"] = True
+            m.add("piece", kind, "living", pos=[0, 0], size_m=size)
+            for n, pos in enumerate(crates):
+                m.add("crate{}".format(n), "generic_item", "living", pos=pos, size_m=[0.5, 0.5, 1.0], blocks_path=True)
+            env = m.env(room="front", pos=(12, 3), camera="geometric", home=None)
+            message = ok(self, step(env, "go_to", "piece"))["message"]
+            self.assertEqual(env.world.s["robot"]["room"], "living")
+            return message
+        for kind, size in (("sofa", [2.0, 1.0, 0.8]), ("bed", [1.0, 2.0, 0.5])):
+            self.assertEqual(go(kind, size), "Arrived at piece")
+        self.assertIn("No clear path", go("sofa", [2.0, 1.0, 0.8], [[x, 2] for x in range(5)] + [[4, 0], [4, 1]]))
+
     def test_go_to_room_object_alias_home(self):
         self.m.add("chair", "armchair", "kitchen", pos=[6, 5])
         self.m.c["memory"] = {"room_alias:den": {"value": "bedroom", "time_s": 0, "scope": "household"}}
