@@ -768,8 +768,8 @@ helper create. Regression tests: `tests/test_electrical.py` `Tier1PhysicsAdoptio
   on and powered); Wi-Fi devices and the basic tier's cloud also need the router up, Zigbee bulbs the hub. A failed
   action is logged and posts a `device` notice and a "not responding" notification. A smart bulb switched off in the
   app leaves its lamp dark with the lamp's own switch still on (`lighting.smart_off`).
-* **The robot** uses the app over its network: core `set` on a device (refused offline or unpaired, as before) or on
-  the hub (`away_mode`, `scene`; refused while the hub is offline or the robot has no network), and reads
+* **The robot** uses the app over its network: core `set` on a device (refused unpaired, or while the app shows it offline) or
+  on the hub (`away_mode`, `scene`; refused while the hub is offline or the robot has no network), and reads
   `obs.smart_home_app` (devices with online and on / off states, away mode, scenes, automations, the last 5
   notifications; merged with mechanisms' smart locks). Paired devices carry `remote_status` (their glance state is
   perceivable over the network, so waits may watch it); pairing a device to the house's hub or app adds it to the

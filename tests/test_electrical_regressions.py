@@ -12,7 +12,8 @@ from house_sim.systems.electrical import power as P
 from house_sim.tasks.setup import SpecError
 
 from tests.test_climate import House, hold
-from tests.test_electrical import FRIDGE, HEATER, LAMP_SCENE, build, ent, exogenous, harm_labels, harms, has_harm, ok, refused
+from tests.test_electrical import (FRIDGE, HEATER, LAMP_SCENE, build, build_real, ent, exogenous, harm_labels, harms,
+                                   has_harm, ok, refused)
 
 load_domains()
 
@@ -364,7 +365,7 @@ class DarkTests(unittest.TestCase):
     PLUG = [{"op": "helper", "name": "electrical.smart_home",
              "args": {"tier": "connected", "lamps": ["{lamp}"], "bulbs": False}}]
 
-    def _reading(self, extra=()):
+    def _reading(self, extra=(), build=build):
         env, b, r = build([{"op": "room", "var": "lr", "type": "living_room"}, {"op": "remove_people"},
                            {"op": "lights", "room": "{lr}", "on": False},
                            {"op": "spawn", "var": "side", "type": "side_table", "furniture": "{lr}"},
@@ -411,6 +412,35 @@ class DarkTests(unittest.TestCase):
             r.skill("approach", target=switch)
             ok(self, env, "set", switch, setting="level", value=level)
             self.assertEqual(bool(self._dark(env)), charged, level)
+
+    def test_a_bulb_of_a_hub_that_is_off_does_not_answer_the_app(self):
+        for perception, make in (("oracle", build), ("realistic", build_real)):
+            env, b, r = self._reading(self.BULB, make)
+            bulb, lamp = b["hub_bulbs"][0], b["lamp"]
+            r.skill("approach", target=lamp)
+            r.do("read", target=bulb)           # which of the look-alike LED bulbs it is
+            r.strict = False
+            write(env, {b["hub"]: {"on": False, "power_state": "off"}})
+            ok(self, env, "wait", seconds=5)
+            for setting, value in (("brightness", 10), ("power", "off")):
+                res = r.do("set", target=bulb, setting=setting, value=value)
+                self.assertFalse(res["ok"], (perception, setting))
+                self.assertIn("does not respond", res["message"])
+                self.assertEqual("smart bulb" in res["message"], perception == "oracle", res["message"])
+            self.assertTrue(ent(env, lamp)["lit"])
+            write(env, {b["hub"]: {"on": True, "power_state": "on"}})
+            ok(self, env, "wait", seconds=5)
+            self.assertTrue(r.do("set", target=bulb, setting="power", value="off")["ok"], perception)
+            self.assertFalse(ent(env, lamp)["lit"])
+
+    def test_a_bulb_that_no_hub_lists_needs_no_hub(self):
+        env, b, r = self._reading(self.BULB)
+        write(env, {b["hub"]: {"on": False, "power_state": "off"}})
+        env.world.begin()
+        env.world.sec("smart_home")["devices"].pop(b["hub_bulbs"][0])
+        env.world.commit()
+        ok(self, env, "set", b["hub_bulbs"][0], setting="power", value="off")
+        self.assertFalse(ent(env, b["lamp"])["lit"])
 
     def test_an_automation_that_turns_the_light_up_excuses_nobody(self):
         for extra, var, off, on in ((self.BULB, "hub_bulbs", ("power", "off"), ("brightness", 100)),

@@ -454,6 +454,13 @@ def _setting_changed(ctx, eid, name, old, new):
     C.refresh(w)
 
 
+def _shown_offline(ctx, target):
+    """The household app lists the device and shows it offline (a Zigbee bulb whose hub is off): hub.py's own rule."""
+    from . import hub
+    state = ctx.w.s
+    return target in ((hub.section(state) or {}).get("devices") or {}) and not hub.device_online(state, target, ctx.w)
+
+
 @before("set", order=42)
 def _smart_offline(ctx):
     target = ctx.args.get("target")
@@ -471,6 +478,8 @@ def _smart_offline(ctx):
                 raise ActionError("No network connection", "resource")
             if (rec.get("pairing") or {}).get("state") != "paired":
                 raise ActionError("It does not respond (not set up in the household app)", "precondition")
+            if _shown_offline(ctx, target):
+                raise ActionError("It does not respond (the app shows it offline)", "precondition")
             return
         if not (parent.get("on") and parent.get("powered", True) and parent.get("energized", True)):
             raise ActionError("The smart bulb is offline (its fixture has no power; switch the fixture on first)", "precondition")
@@ -478,6 +487,8 @@ def _smart_offline(ctx):
             raise ActionError("No network connection to reach the smart bulb", "resource")
         if (rec.get("pairing") or {}).get("state") != "paired":
             raise ActionError("That smart bulb is not paired with the household hub yet", "precondition")
+        if _shown_offline(ctx, target):
+            raise ActionError("The smart bulb does not respond (the app shows it offline)", "precondition")
     elif (rec.get("smart") and isinstance(rec.get("pairing"), dict)
           and (rec.get("control_kinds") or {}).get(ctx.args.get("setting")) == "app"):
         # kernel v2.1 lets `set` reach app-controlled settings over the network without walking there; the device
@@ -489,6 +500,8 @@ def _smart_offline(ctx):
             raise ActionError("No network connection to reach the {}".format(label), "resource")
         if rec["pairing"].get("state") != "paired":
             raise ActionError("The {} is not paired with the household hub/app yet; pair it first".format(label), "precondition")
+        if _shown_offline(ctx, target):
+            raise ActionError("The {} does not respond (the app shows it offline)".format(label), "precondition")
 
 
 # ----------------------------------------------------------------------------------------
