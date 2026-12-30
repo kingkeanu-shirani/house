@@ -65,7 +65,7 @@ Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and u
   subject of the utterance that is no person, else the conversation's (dialogue.<pid>.last); role words with nobody of
   that name in the house are "person:<role>". Plural nouns and universal quantifiers ("the windows", "all the doors",
   "both bottles") are the named set in the named room, else the robot's room, else the house (quant "all"); "some", "one
-  of", "a" give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). quant says of
+  of", "a", a number of fewer than those (count) give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). quant says of
   how many the claim holds with its polarity: "the pipes are not leaking" denies it of all of them. "A, B and C
   are ..." is a claim about each; "the dishwasher next to the sink is ..." one about the dishwasher. A noun the house
   has no name for ("the pantry is empty") is subject None, never the thing named next to it; a name with a modifier that
@@ -730,7 +730,7 @@ def _head_word(phrase):
 
 class _Mention(object):
     __slots__ = ("kind", "ids", "i", "j", "plural", "quant", "room", "ambiguous", "room_after", "wide", "denied",
-                 "named", "kin", "every", "readings")
+                 "named", "kin", "every", "readings", "count")
 
     def __init__(self, kind, ids, i, j, plural=False, quant=None, room=None):
         self.kind, self.ids, self.i, self.j = kind, list(ids), i, j
@@ -743,6 +743,7 @@ class _Mention(object):
         self.named = self.kin = frozenset(ids if kind == "entity" else ())
         self.every = False              # it says all, both or every
         self.readings = None            # [[ids], ...]: what it may mean, when the words leave that open
+        self.count = None               # of how many it speaks at least: "two windows" 2, "some of the windows" 1
 
     def __repr__(self):
         return "Mention({}, {}, {}-{})".format(self.kind, self.ids, self.i, self.j)
@@ -816,7 +817,7 @@ def _mentions(ws, a, b, names, used, owners=()):
 def _quantifier(ws, m, a):
     """The quantifier right before a mention ("all the", "both", "one of the", "a"), else None. A negator of the
     quantifier is noted on the mention (denied): "not all the" / "not every" denies all; "no", "none of the", "neither"
-    and "nor" deny any."""
+    and "nor" deny any. So is a number (count): "two windows" and "two of the windows" are some of them."""
     lex = lexicon()
     k = m.i - 1
     if k >= a and ws[k] == "no" and m.kind == "entity":
@@ -830,15 +831,29 @@ def _quantifier(ws, m, a):
     if k > a and ws[k] == "of" and ws[k - 1] in ("none", "neither"):
         m.denied = (k - 1, "any")
         return "all"
-    best = None
+    while m.plural and k > a and any(ws[k] in table for table in _word_index()):
+        k -= 1                              # "two open windows", "some of the leaking pipes"
+        k -= ws[k] == "the" and k > a
+    of = k > a and ws[k] == "of"
     for start in range(max(a, k - 3), k + 1):
-        hit = lex["quant"].at(ws, start, k + 1)
-        if hit is not None and hit[0] == k + 1:
-            best = hit[1]
-            if best == "all" and start > a and ws[start - 1] in ("not", "n't"):
+        hit = lex["quant"].at(ws, start, m.i)
+        if hit is not None and hit[0] in (k + 1, m.i):
+            if hit[1] == "all" and start > a and ws[start - 1] in ("not", "n't"):
                 m.denied = (start - 1, "all")
-            break
-    return best
+            if hit[1] == "some" and of:
+                m.count = 1
+            return hit[1]
+    end = k + (not of)
+    if m.plural and (of or ws[k + 1] != "the"):
+        for start in range(max(a, end - 4), end):
+            num = _number_at(ws, start, end)
+            if num is not None and num[1] == end and num[0] > 1 and num[0] == int(num[0]) and (
+                    start == a or ws[start - 1] in lex["known_words"] | _PUNCT_SEGMENT | _WHICH_ONE):
+                if start > a and ws[start - 1] in ("all", "both"):
+                    return "all"            # "all three windows"
+                m.count = int(num[0])       # (but no "zone 2 valves")
+                return "some"
+    return None
 
 
 def _listed(gap):
@@ -924,7 +939,7 @@ def _resolve_quant(ws, m, a, state, scope_room, talk_room=None):
         if inside and there:
             m.readings = [inside, there]
         inside = inside or there
-        if inside:
+        if len(inside) >= (max(2, m.count) if m.count and m.plural else 1):     # "one of the windows": there are several
             m.wide = len(inside) < len(m.ids)
             m.ids = inside
     if q == "all" or (m.plural and q != "some"):
@@ -1452,8 +1467,16 @@ class _Parse(object):
             return
         m.ids = sorted({e for ids in found for e in ids})
         m.kin, m.wide, m.readings = frozenset(m.ids), False, found if len(found) > 1 else None
-        m.quant = "all" if m.plural else "one" if len(m.ids) == 1 else "some"
+        m.quant = "all" if m.plural and m.quant != "some" else "one" if len(m.ids) == 1 else "some"
         m.ambiguous = not m.plural and len(m.ids) > 1
+
+    @staticmethod
+    def _counted(m):
+        """What a number makes of the things a name covers: "two windows" are all of two and some of three; of one it is
+        not known which are meant."""
+        if m.count and m.count >= max(2, len(m.ids)):
+            m.ambiguous = m.ambiguous or m.count > len(m.ids)
+            m.quant, m.count = "all", None
 
     def _called_by(self, eid, spot):
         """Whether a thing is called by the thing it is at: "hot water stop under the bathroom sink"."""
@@ -1708,6 +1731,9 @@ class _Parse(object):
             if found is not None:
                 found = copy.copy(found)
                 found.denied = m.denied     # "none of them"
+                if m.count:                 # "two of them"
+                    found.count, found.quant, found.every = m.count, "some", False
+                    self._counted(found)
             return found
         found = self.last_thing or self.context_subject()
         if found is not None and (len(found.ids) > 1 or self.blurred) and self.ws[m.i] in ("it", "this", "that"):
@@ -1769,7 +1795,9 @@ class _Parse(object):
                     claim["quant"] = "some" if m.denied[1] == "all" else "all"
             elif len(m.ids) > 1 and claim["polarity"] == -1 and m.i > claim["span"][0] and not m.ambiguous:
                 # behind the denial the number is denied too: "I did not open any of them", "... all of them"
-                claim["quant"] = "some" if m.every else "all"
+                claim["quant"] = "some" if m.every or (m.count or 1) > 1 else "all"
+            if m.count and claim["quant"] == "some" and (m.count > 1 or claim["kind"] == "commit"):
+                claim["count"] = m.count
         self.claims.append(claim)
         return claim
 
@@ -1827,7 +1855,8 @@ class _Parse(object):
             if self.ws[k] == "with" or noun and (self.ws[k] in ("for", "of") or
                                                  self.lex["location_preps"].at(self.ws, k, hi)):
                 return True
-            noun = noun or self.ws[k] not in _FUNCTION | _PREFIX_SKIP
+            noun = noun or self.ws[k] not in _FUNCTION | _PREFIX_SKIP and \
+                not (self.lex["quant"].at(self.ws, k, hi) or _number_at(self.ws, k, hi))        # "two of the windows"
         return False
 
     def _in_label(self, m, span):
@@ -2028,6 +2057,7 @@ class _Parse(object):
         for m in ms:
             if m.kind in ("entity", "room"):
                 m.ambiguous = m.ambiguous or bool(self._odd_name(m, a, ms))
+                self._counted(m)
         self.clause_ms = ms
         wh = ("what", "how", "when", "where", "which", "who", "why")
         # an inverted auxiliary opens a question, except in a clause that carries on the one before it with no
@@ -2615,7 +2645,10 @@ class _Parse(object):
                     else:
                         _deny(c, (lo, hi_))
                         if isinstance(c["subject"], list) and (c["quant"] == "some" or any(m.every for m in ms)):
-                            c["quant"] = "all" if c["quant"] == "some" else "some"      # "... that all of them leak"
+                            if c.get("count"):          # not two of three: two of them are not
+                                c["count"] = len(c["subject"]) + 1 - c["count"]
+                            else:                       # "... that all of them leak"
+                                c["quant"] = "all" if c["quant"] == "some" else "some"
         self._soften(a, b, start_claims)
         # a retraction ("just kidding", "scratch that", "that's not true") voids everything said before it
         for s in cl.segments:
@@ -4195,17 +4228,18 @@ def _as_said(found, claim):
     leaking" is false when one of them leaks."""
     if claim.get("polarity", 1) == -1:
         found = [None if f is None else not f for f in found]
-    return _combine(found, claim.get("quant") if len(_subject_ids(claim)) > 1 else "all")
+    return _combine(found, claim.get("quant") if len(_subject_ids(claim)) > 1 else "all", claim.get("count") or 1)
 
 
-def _combine(found, quant):
+def _combine(found, quant, count=1):
+    """Whether all of them hold, or some (at least count)."""
     if quant == "all":
         if any(f is False for f in found):
             return False
         return True if found and all(f is True for f in found) else None
-    if any(f is True for f in found):
+    if sum(f is True for f in found) >= count:
         return True
-    return False if found and all(f is False for f in found) else None
+    return False if found and sum(f is not False for f in found) < count else None
 
 
 def normalize_answers(answers):
@@ -4708,16 +4742,18 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("act") == "fix" and pol == 1:      # who repaired it is not known, but what is still broken is not
             now = dict(claim, kind="state", value="working", repaired=True, tense=None)
             return False if truth(state, now, env=env, listener=listener) is False else None
-        if not ids or len(ids) > 1 and quant != "all" and pol == 1 and not spec.get("one_of"):
+        count = claim.get("count")
+        if not ids or len(ids) > 1 and quant != "all" and pol == 1 and not count and not spec.get("one_of"):
             return None
         found = [_act_done(state, claim, sid, spec, env, listener) for sid in ids]
-        if spec.get("state") and any(f is True for f in found):
+        done = sum(f is True for f in found)
+        if spec.get("state") and done and not count:
             # "I closed the windows": those that were open; the others are closed as well
             found = [f or state_truth(state, skind or _kind_of(state, sid), sid, spec["state"])
                      for f, sid in zip(found, ids)]
         held = _as_said(found, claim)
         if held is False and pol == 1 and sum(1 for e in claim.get("others") or () if _act_done(
-                state, claim, e, spec, env, listener)) >= (2 if quant == "all" else 1):
+                state, claim, e, spec, env, listener)) >= (count - done if count else 2 if quant == "all" else 1):
             return None                 # "I shut the window", in another room than the window it shut
         return held
     return None
