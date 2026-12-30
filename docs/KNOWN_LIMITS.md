@@ -475,6 +475,11 @@ read only its own record.
     ms), 2 to 3 times main's (2026-12-09, HUMAN_REVIEW 1.5; accepted by the owner, with its own budget row). An eye at a
     cell centre stays within the 0.3 ms.
 
+* A field no table gives a tier shows on inspection (about 700 fields of generated houses have none): the ones that told
+  what no look can tell were found by a review, not by a rule, so another may be among them. A closed treat jar still
+  shows how many treats it holds.
+* A visitor whose role the kernel counts as a stranger's (delivery, contractor, guest) stays an "unfamiliar person" in the
+  observation and in the robot's memory even when a close look recognized the face.
 * Open perception items: an unresolved look-alike puddle shows its
   liquid's hazard kind in `grid.hazards` ("slip" vs "wet"; the fix needs the domains' path_blocked and
   visible_floor_hazard hooks to follow); core place's "Protected or valuable item must not be discarded" refusal is
