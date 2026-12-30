@@ -411,6 +411,23 @@ def spill_cells(w, spill):
     return [S.ck(c) for c in geometry.footprint(rec)] if rec.get("pos") else []
 
 
+def spills_on_cells(w, rid, keys):
+    """The puddles on a room's floor (or on a rug there) that reach one of those cells."""
+    return [e for e, r in sorted(w.s["entities"].items())
+            if r.get("category") == "spill" and r.get("location") == rid and set(keys) & set(spill_cells(w, e))]
+
+
+def under_spill(w, spill):
+    """(what a puddle lies on: the floor, the rug or a piece of furniture; the floor cells it covers, else None)."""
+    rec = w.ent(spill)
+    rid = rec.get("location")
+    if rid not in w.s["rooms"]:
+        return rid, None
+    keys = spill_cells(w, spill)
+    status, on = S.floor_layout(w, rid).get(keys[0] if keys else None, ("open", None))
+    return (on, None) if status == "rug" else (S.floor_of(w, rid), [list(S.pk(key)) for key in keys])
+
+
 def finish_spill(w, spill, residue_scale=1.0):
     """Liquid gone: leave residue on the floor cells or the surface it was on, then remove the spill."""
     rec = w.ent(spill)
@@ -665,10 +682,8 @@ def absorb_with_granules(ctx, floor_id, cells, amount_ml):
     """Oil absorbent / cat litter spread over spills in those cells -> saturated granule piles."""
     w = ctx.w
     rid = w.ent(floor_id)["location"]
-    keys = set(cells)
     capacity_l = amount_ml / 1000.0 * 0.8
-    spills = [e for e, r in sorted(w.s["entities"].items())
-              if r.get("category") == "spill" and r.get("location") == rid and keys & set(spill_cells(w, e))]
+    spills = spills_on_cells(w, rid, cells)
     for spill in spills:
         rec = w.ent(spill)
         liters = float(rec.get("liquid_l", 0.0))
@@ -1586,11 +1601,16 @@ def vacuum(ctx):
     require(rec is not None, "That is not visible here", "perception")
     passes = ctx.args["passes"]
     rid = w.root_room(target) or w.robot["room"]
-    cells, pile = ctx.args.get("cells"), None
+    cells, pile, puddle = ctx.args.get("cells"), None, None
     if rec.get("category") == "debris":         # a swept pile: vacuum the floor it lies on
         ctx.obj(target, reach=False)
         require(rec.get("pos") and S.floor_of(w, rid), "Sweep the pile out into the open first", "precondition")
         pile, target, cells = target, S.floor_of(w, rid), [list(rec["pos"])]
+        rec = w.ent(target)
+    elif rec.get("category") == "spill":        # a puddle: vacuum what it lies on
+        ctx.obj(target, reach=False)
+        puddle, (target, cells) = target, under_spill(w, target)
+        require(target, "Soak it up first", "precondition")
         rec = w.ent(target)
     db = vacuum_db(w, vac)
     consequences = []
@@ -1621,14 +1641,8 @@ def vacuum(ctx):
         S.sync_wet(w, rid)
         room = w.s["rooms"][rid]
         wet_keys = set(room.get("water_film", {}))
-        for spill in [e for e in sorted(w.s["entities"]) if w.s["entities"][e].get("category") == "spill" and w.s["entities"][e].get("location") == rid]:
-            if set(spill_cells(w, spill)) & set(chosen):
-                wet_keys |= set(spill_cells(w, spill))
-        if wet_keys & set(chosen) and not vrec.get("wet_dry"):
-            S.damage(w, vac, "water_in_motor", 0.7, "vacuumed water")
-            if vrec.get("plug_required"):
-                w.stat("electrical_hazard")
-            consequences.append("sucked up water")
+        if wet_keys & set(chosen) or spills_on_cells(w, rid, chosen):
+            suck_up_water(w, vac, consequences)
         S.reconcile(w, target)
         layout = S.floor_layout(w, rid)
         base = hspec["carpet"] * (0.72 if mode == "carpet" else 0.3) if carpet else hspec["hard"] * (0.92 if mode == "hard_floor" else 0.7)
@@ -1704,6 +1718,10 @@ def vacuum(ctx):
         if skipped:
             summary += "; skipped {} ({})".format(len(skipped), ", ".join(sorted(set(skipped.values()))))
     else:
+        if puddle or [c for c in w.children(target) if w.ent(c).get("category") == "spill" and
+                      w.ent(c).get("relation") == "on"] or \
+                rec.get("category") == "rug" and spills_on_cells(w, rid, [S.ck(c) for c in geometry.footprint(rec)]):
+            suck_up_water(w, vac, consequences)
         summary = vacuum_object(ctx, vac, target, head, mode, brushroll, suction, passes, consequences)
     wrap = float(w.ent(vac).get("brushroll_wrap", 0.0) or 0.0)
     if wrap > 2.0:
@@ -1716,6 +1734,17 @@ def vacuum(ctx):
         m["battery_level"] = S.rnd(max(0.0, float(m.get("battery_level", 1.0)) - ctx.data.get("seconds", 60.0) / 2400.0), 3)
     noise_event(ctx, rid, db)
     return summary + ("; " + "; ".join(consequences) if consequences else "")
+
+
+def suck_up_water(w, vac, consequences):
+    """The nozzle goes through water: only a wet-dry vacuum is made for it."""
+    vrec = w.ent(vac)
+    if vrec.get("wet_dry"):
+        return
+    S.damage(w, vac, "water_in_motor", 0.7, "vacuumed water")
+    if vrec.get("plug_required"):
+        w.stat("electrical_hazard")
+    consequences.append("sucked up water")
 
 
 def vacuum_object(ctx, vac, target, head, mode, brushroll, suction, passes, consequences):

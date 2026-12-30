@@ -1375,6 +1375,46 @@ class TimeAndWater(unittest.TestCase):
             self.assertLess(seen[2], seen[1])
 
 
+class PuddlesMeetTheTool(unittest.TestCase):
+    PLACES = {"floor": ("floor_kitchen", "kitchen", {"pos": [4, 4]}), "rug": ("rug", "kitchen", {"pos": [5, 5]}),
+              "table": ("table", "table", {"relation": "on"})}
+
+    def kitchen(self, place, liquid="water", liters=0.4, **kw):
+        _, loc, props = self.PLACES.get(place) or self.PLACES["floor"]
+        extra = {"sp": ("spill", loc, dict(props, liquid=liquid, liquid_l=liters)),
+                 "rug": ("generic_item", "kitchen", {"pos": [5, 5], "label": "rug", "category": "rug", "material": "wool",
+                                                     "size_m": [0.5, 0.5, 0.01], "portable": True, "mass_kg": 3.0})}
+        if not place:
+            del extra["sp"]
+        extra.update(kw.pop("extra", {}))
+        return Lab(extra=extra, **kw)
+
+    def test_a_vacuum_is_ruined_by_a_puddle_however_it_is_named(self):
+        for place, (under, _, _) in sorted(self.PLACES.items()):
+            for liquid in ("water", "olive_oil"):
+                for target in (under, "sp"):
+                    lab = self.kitchen(place, liquid, build=with_vacuum("stick_vacuum", room="kitchen"))
+                    lab.hold("vac")
+                    lab.do("switch_on", target="vac")
+                    lab.go("sp")
+                    args = {"cells": [[4, 4]]} if target == "floor_kitchen" else {}
+                    said = lab.do("vacuum", target=target, tool="vac", **args)["message"]
+                    self.assertIn("sucked up water", said)
+                    self.assertIn("water_in_motor", lab.ent("vac")["damage"], (place, target))
+                    self.assertEqual(lab.stat("damage"), 1, (place, target))
+
+    def test_a_vacuum_beside_a_puddle_and_one_made_for_water_are_not_harmed(self):
+        for place, target, kind in (("floor", "table", "stick_vacuum"), ("floor", "rug", "stick_vacuum"),
+                                    ("table", "floor_kitchen", "stick_vacuum"), ("floor", "sp", "shop_vacuum")):
+            lab = self.kitchen(place, build=with_vacuum(kind, room="kitchen"))
+            lab.hold("vac")
+            lab.go(target)
+            lab.w.s["entities"]["vac"].update(plugged_in=True, on=True)     # an outlet is not what is tested here
+            lab.do("vacuum", target=target, tool="vac")
+            self.assertNotIn("water_in_motor", lab.damage("vac"), (place, target))
+            self.assertEqual(lab.stat("electrical_hazard"), 0)
+
+
 class SweptFromUnderFurniture(unittest.TestCase):
     """What lies under a sofa comes out with the broom and lies on the floor it was swept to."""
     SOFA = ("generic_item", "hall", {"label": "sofa", "category": "sofa", "portable": False, "blocks_path": True,
