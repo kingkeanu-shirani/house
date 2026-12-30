@@ -43,6 +43,8 @@ def _fold(config, eid, style):
     dims, volume, lumpy = fold_dims(rec, style, 0.6)
     rec.update(folded=style, size_m=dims, volume_l=volume, fold_quality={"align_cm": 0.6, "lumpy": lumpy, "neat": not lumpy},
                wrinkled=0.05)
+    if style == "roll":
+        rec["rolled"] = True
     return eid
 
 
@@ -865,7 +867,9 @@ def furnish_linens(config, rng, opts, registry):
         for kind in ("fitted_sheet", "flat_sheet"):
             sheet = p.inside(shelf, kind, shelf=2, set_id=set_id, home=shelf)
             if sheet:
-                _fold(config, sheet, "fitted_nest" if kind == "fitted_sheet" else "quarters")
+                # in quarters the flat sheet is deeper than the shelf and could not be put back: it lies there rolled
+                # (generation 1 keeps the quarters: its houses are pinned, docs/KNOWN_LIMITS.md 2)
+                _fold(config, sheet, "fitted_nest" if kind == "fitted_sheet" else "roll" if gen >= 2 else "quarters")
         case = p.inside(shelf, "pillowcase", shelf=2, set_id=set_id, home=shelf)
         if case:
             _fold(config, case, "half_half")

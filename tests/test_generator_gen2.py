@@ -734,6 +734,10 @@ class Houses(unittest.TestCase):
     def test_the_umbrella_goes_back_in_its_stand(self):
         self.put_back("rain_umbrella", "umbrella_stand")
 
+    def test_the_spare_sheets_go_back_on_their_shelf(self):
+        for kind in ("flat_sheet", "fitted_sheet"):
+            self.put_back(kind, "closet_shelving")
+
     def put_back(self, kind, holder_type):
         """The robot takes the thing of that type from its holder and puts it straight back."""
         config, _ = generated(1, residents="none", pets="none")
