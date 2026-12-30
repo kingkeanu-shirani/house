@@ -165,7 +165,7 @@ spills and stats are never undone.
 * `drag`: Drag something too heavy or awkward to lift along the floor (bag of mulch, planter, rolled rug, overloaded hamper), optionally on a held aid (towel, blanket, slider) slipped under it, within the room or through a doorway to an adjacent room.
   Every move over the floor (`push`, `pull`, `drag`, `slide`, `roll`), inside the room or into the next one, meets
   `motion.require_movable` first (a rug under furniture, a door in its frame, an anchored, mounted, plumbed-in or rooted
-  piece -- the kernel's `free_to_move` and `LOOSE_KINDS` say what stands loose --, a person on it: `safety_violations`)
+  piece -- `BUILT_IN` names the kinds whose records do not say so --, a person on it: `safety_violations`)
   and its consequences last (water line and plug, loose items on top, weak joints).
 * `slide`: Slide an object while keeping it in contact with its support: along a counter/table/shelf (to_spos or direction+distance), out of a tight shelf row (direction=out), or a short way on the floor. Heavy hard-based items scratch glass cooktops and lacquer.
 * `roll`: Roll an object: wheel a cart/bin/suitcase (tilt two-wheel bins onto their wheels first) to a cell or an adjacent room under control, roll a ball or round load, or roll a flexible item (rug, yoga mat, sleeping bag, bag top) into a tight cylinder (unroll=true lays it flat). release=true lets go mid-roll; on slopes heavy loads then run away.

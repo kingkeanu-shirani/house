@@ -24,7 +24,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.phys import environment as kenv, forces as kforces, impact as kimpact, props as kprops
+from ...kernel.phys import forces as kforces, impact as kimpact, props as kprops
 from ...kernel.plugins import after, run_hooks
 from ..core import add_soil
 from . import common as C
@@ -32,9 +32,10 @@ from . import common as C
 DIRS = {"north": (0.0, -1.0), "south": (0.0, 1.0), "east": (1.0, 0.0), "west": (-1.0, 0.0)}
 CONTACT = {"low": 0.12, "mid": 0.5, "high": 0.9}
 TUCKABLE_KINDS = ("table", "desk", "dining_table", "counter")
-# stands on the floor by its weight alone, though it is no furniture and has no wheels
-LOOSE_KINDS = ("appliance", "office_device", "waste_container", "charging_station", "dock", "fire_pit", "aquarium",
-               "reptile_enclosure", "rain_barrel", "snow_blower", "vehicle")
+# plumbed in, on a foundation, dug in or grown in, though the record says neither `anchored` nor `mounted`
+BUILT_IN = ("toilet", "bathtub", "shower", "sink", "plumbing", "pipe", "valve", "gas_valve", "drain", "drain_grate",
+            "water_heater", "hvac", "hvac_outdoor_unit", "radiator", "gas_meter", "meter", "breaker_panel", "fence",
+            "handrail", "mailbox", "garden_bed", "flower_bed", "tree", "hedge", "shrub", "pool", "wall", "window")
 
 
 # ----------------------------------------------------------------------------------
@@ -423,15 +424,14 @@ def slide_noise_db(w, eid, method, foot):
 def require_movable(ctx, eid):
     """What every verb that shifts, turns or lays down a thing standing on the floor meets first, in its room or on the
     way to the next: furniture on a rug pins it, a door stays in its frame, what is anchored, mounted, plumbed in or
-    rooted stays put (kenv.free_to_move), and whoever sits or lies on it is moved with it (a safety violation)."""
+    rooted stays put, and whoever sits or lies on it is moved with it (a safety violation)."""
     w = ctx.w
     rec = w.ent(eid)
     require(rec.get("location") == w.robot["room"], "It must be on the floor of this room", "precondition")
     require_rug_free(w, eid, ctx)
     require("connects" not in rec, "It hangs in its frame; open or close it instead", "precondition")
-    require(rec.get("portable") or not rec.get("anchored") and not rec.get("mounted") and
-            rec.get("movable", True) is not False and
-            (rec.get("movable") or C.is_kind(rec, *LOOSE_KINDS) or kenv.free_to_move(w.s, eid)),
+    fixed = any(rec.get(key) for key in ("anchored", "mounted", "rooted", "fixed_in_place", "ground_layer"))
+    require(rec.get("portable") or not fixed and rec.get("movable", True) is not False and not C.is_kind(rec, *BUILT_IN),
             "It is fixed in place or anchored to the wall", "precondition")
     who = C.occupied_by(w, eid)
     if who is not None:

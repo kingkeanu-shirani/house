@@ -987,6 +987,10 @@ class BuiltInThingsTests(unittest.TestCase):
                 m.add("it", kind, "garage", pos=[4, 5], on_sliders=True)
                 e = m.env(room="garage", pos=(3, 5))
                 self.assertIn("Moved it", ok(self, e.step("push", "it", direction="east", distance_m=0.3))["message"])
+        m = Mini()          # a stand-in of a scenario: no furniture, no wheels, too big to be marked portable
+        m.add("tv", "generic_item", "living", label="television", category="tv", portable=False, pos=[2, 3], mass_kg=12.0,
+              size_m=[0.9, 0.2, 0.55])
+        ok(self, m.env().step("pull", "tv", distance_m=0.3))
 
 
 # ======================================================================================
