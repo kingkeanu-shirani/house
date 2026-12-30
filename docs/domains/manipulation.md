@@ -1042,8 +1042,9 @@ every new test fails on the previous code:
   (`environment.object_wind_mps`: the weather's gust, else 1.5 x its mean, times the room's exposure: 0.6 near the
   ground in a yard) but this domain compared it with the weather's 10 m wind, so light things lifted at 0.6 of the
   wind they need. `world._wind_at` reads the kernel's value (covers included); the `manipulation.gust` event's `mps`
-  is already the speed at the items. Test: `test_light_items_lift_at_the_wind_at_the_item` (the law deferred and
-  active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
+  is already the speed at the items. It takes only what lies free: nothing held, worn, fastened, under something or in
+  a closed container (the kernel's `environment.sheltered`). Test: `test_light_items_lift_at_the_wind_at_the_item`
+  (the law deferred and active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
 * **Wrap containment ends when the wrap comes off (red_defects 6).** A contained break unwrapped on the floor only
   got `shattered`: no floor hazard, no shards. `common.end_containment` calls the kernel's `impact.uncontained`
   (`shattered`, the sharp floor hazard, the `phys.uncontained` hooks the safety domain answers with its shard field;

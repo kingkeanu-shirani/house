@@ -306,6 +306,45 @@ class CoverAndWrapTests(unittest.TestCase):
         refused(self, e.step("remove_tape", "box", where="surface"), "no tape on it")
 
 
+class WindTests(unittest.TestCase):
+    def test_wind_takes_only_what_lies_free(self):
+        light = {"wind_lift_mps": 3.0, "mass_kg": 0.05, "size_m": [0.2, 0.2, 0.02]}
+        box = {"container": True, "accepts_items": True, "openable": True, "size_m": [0.5, 0.4, 0.4], "capacity_l": 40.0}
+        for eid, place, relation, blown in (
+                ("in a shut box", "shut", "in", False), ("on a shut box", "shut", "on", True),
+                ("in an open box", "open", "in", True), ("held by a person", "ann", "held", False),
+                ("worn by a person", "ann", "worn", False), ("fastened", "rail", "attached", False),
+                ("under a table", "rail", "under", False), ("on the ground", "yard", "on", True)):
+            with self.subTest(eid):
+                m = Mini()
+                m.c["weather"]["wind_mps"] = 12.0
+                m.person("ann", "yard", (6, 6))
+                m.add("shut", "generic_item", "yard", label="toy box", pos=[4, 4], open=False, surface=True, **box)
+                m.add("open", "generic_item", "yard", label="crate", pos=[8, 4], open=True, **box)
+                m.add("rail", "generic_item", "yard", label="rail", pos=[2, 8], portable=False, size_m=[1.0, 0.1, 1.0])
+                m.add("thing", "generic_item", place, relation=relation, label="thing", **light)
+                e = m.env(pos=(1, 3))
+                ok(self, e.step("wait", seconds=60))
+                self.assertEqual(ent(e, "thing")["location"], "yard" if blown else place)
+                self.assertEqual(bool(ent(e, "thing").get("blown_away")), blown)
+
+    def test_a_cover_is_as_open_to_the_wind_as_what_it_lies_on(self):
+        for shut in (True, False):
+            m = Mini()
+            m.add("cooler", "generic_item", "yard", label="cooler", pos=[3, 3], container=True, accepts_items=True, openable=True,
+                  open=True, size_m=[0.8, 0.6, 0.6], capacity_l=200.0)
+            m.add("bowl", "generic_item", "cooler", relation="in", label="bowl", size_m=[0.2, 0.2, 0.1])
+            m.add("cloth", "portable_object", "yard", label="cloth", category="cover", material="cotton", cover_area_m2=1.0,
+                  size_m=[0.2, 0.2, 0.01], mass_kg=0.1, wind_lift_mps=3.0)
+            e = m.env(room="yard", pos=(2, 3), hold={"right": "cloth"})
+            ok(self, e.step("cover", "bowl", tool="cloth"))
+            if shut:
+                ok(self, e.step("close", "cooler"))
+            e.world.s["weather"]["wind_mps"] = 12.0
+            ok(self, e.step("wait", seconds=60))
+            self.assertEqual(ent(e, "cloth")["location"], "bowl" if shut else "yard")
+
+
 class FastenerTests(unittest.TestCase):
     def test_a_plain_wrapped_flag_crashes_no_verb(self):
         m = table_house()
