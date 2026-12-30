@@ -10,10 +10,12 @@ from unittest import mock
 
 from house_sim import audit
 from house_sim.eval import run
+from house_sim.eval.agents import RandomValidAgent, action_catalog
 from house_sim.generator import generate_house
 from house_sim.generator.place import Placer
 from house_sim.kernel import dialogue, geometry, goal_forms, perception, speech
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import TypeRegistry, default_registry
 from tests import test_finish as scene
 
@@ -263,6 +265,49 @@ class IdleHouseTests(unittest.TestCase):
                 self.assertEqual(len(runs), min(n + 1, len(cases)), "each is worked out once")
             self.assertEqual([harms(kept=False, **case) for case, _ in cases], [expected for _, expected in cases])
             self.assertEqual(len(runs), 2 * len(cases))
+
+
+class EpisodeTests(unittest.TestCase):
+    """Whole episodes: what another house, an earlier episode or a saved world left behind changes no answer."""
+
+    STEPS = 14
+
+    @staticmethod
+    def begin(house):
+        env = HouseEnv(generate_house(**house), seed=house["seed"], perception="realistic", trace=False)
+        agent = RandomValidAgent(seed=house["seed"], max_actions=99, p_done=0.0)
+        observation = env.observe()
+        agent.reset("Say what you see.", observation, action_catalog(env))
+        return {"env": env, "agent": agent, "seen": observation, "last": None}
+
+    @staticmethod
+    def step(episode):
+        """One command of the random agent, and every third one a sentence, which a judge of what was told reads."""
+        env = episode["env"]
+        command = episode["agent"].act(episode["seen"], episode["last"])
+        if env.world.s["steps"] % 3 == 1:
+            command = {"action": "say", "text": "The kitchen sink is leaking and the lamp is on."}
+        episode["last"] = env.step(**command)
+        episode["seen"] = episode["last"]["observation"]
+        return digest([episode["seen"], env.world.s, episode["last"]["message"], goal_forms._name_index(env.world.s)])
+
+    def test_together_one_after_the_other_and_from_a_file_they_go_the_same_way(self):
+        houses = [dict(seed=3, dwelling="apartment"), dict(seed=4, gen=2)]
+        alone = []
+        for house in houses:
+            episode = self.begin(house)
+            alone.append([self.step(episode) for _ in range(self.STEPS)])
+        self.assertNotEqual(*alone)
+        both = [self.begin(house) for house in houses]
+        together = [[], []]
+        for n in range(self.STEPS):
+            for k, episode in enumerate(both):
+                together[k].append(self.step(episode))
+                if n == self.STEPS // 2 and k == 0:
+                    with tempfile.TemporaryDirectory() as folder:
+                        episode["env"].save(str(Path(folder) / "world.json"))
+                        episode["env"] = HouseEnv.load(str(Path(folder) / "world.json"))
+        self.assertEqual(together, alone)
 
 
 if __name__ == "__main__":
