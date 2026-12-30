@@ -336,6 +336,8 @@ Approximations to know about:
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
 * Of things that stand side by side on one base, `stack_count` counts the first column only (the base and what stands
   above each other on it); the kernel judges no stack there at all, as for a tray with several cups.
+* A thing moved by its cell alone (a pet, the wind, another domain) may still show its old `xy_m` beside the new `pos`
+  in an observation; the cell is right, and the camera and every rule go by it (`geometry.floor_xy`).
 
 Laws that duplicate a domain's own rules are deferred until the domain adopts them (`data/physics/laws.json`; stage D1
 flips them): active today are only orphan (an item whose support vanished falls), overflow, drips and staged creep.
