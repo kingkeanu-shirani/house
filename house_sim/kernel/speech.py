@@ -4056,6 +4056,11 @@ def _field(state, kind, sid, rec, field):
     if field in _TRACES:
         gas, none, some = _TRACES[field]
         level = (rec.get("_air") or {}).get(gas)
+        if gas == "gas" and level is None:      # what smells of gas is where the gas is; safety keeps no clean air
+            from .plugins import HOOKS
+            room = rec if kind == "room" else (state.get("rooms") or {}).get(root_room(state, sid))
+            clean = 0.0 if room is not None and HOOKS.get("emergency_hazards") else None
+            level = ((room or {}).get("_air") or {}).get(gas, clean)
         return MISSING if level is None else level > none if level <= none or level >= some else UNSCORED
     if field == "$clog":
         # what a snake leaves in a drain that runs again is no clog, nor surely none

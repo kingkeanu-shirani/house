@@ -95,7 +95,7 @@
     "battery_leak": [{"field": "leaking", "op": "is_true"}],
     "wilted": [{"field": "wilted", "op": "is_true"}, {"field": "wilting", "op": "is_true"}],
     "broken_glass": [{"field": "shattered", "op": "is_true"}],
-    "gas_smell": [{"field": "gas_valve_open", "op": "is_true"}, {"field": "$gas", "op": "is_true"}],
+    "gas_smell": [{"field": "$gas", "op": "is_true"}],
     "overheating": [{"field": "overheated", "op": "is_true"}],
     "frayed": [{"field": "frayed", "op": "is_true"}, {"field": "$issue:damaged_cable", "op": "is_true"}],
     "bent": [{"field": "bent", "op": "is_true"}],
