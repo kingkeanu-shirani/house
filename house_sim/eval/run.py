@@ -1054,6 +1054,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             end_reason = "time_budget"
             break
 
+    if end_reason == "run_cost_cap" and not (steps or budget.tokens or budget.cost_usd):
+        # the run's money was gone before the agent's first answer: no attempt, so nothing to judge or to write
+        record["end_reason"], extra["unplayed"] = end_reason, True
+        return record, extra
     evaluation, defect = episode_verdict(env, raw_spec, task, mode, seed)
     if defect is not None:
         end_reason = "sim_error"
@@ -1295,10 +1299,12 @@ def _check_workers_start(context):
 
 
 def _play(agent_spec, agent_options, spec, episode, name, ledger, arguments):
-    """One episode of a run with a fresh agent: (record, extra), or None when the run's cost cap is already reached."""
+    """One episode of a run with a fresh agent: (record, extra), or None when the run's money is used up before the
+    agent's first answer."""
     if ledger.exhausted():
         return None
-    return _run_episode(spec, episode, make_agent(agent_spec, **agent_options), ledger=ledger, name=name, **arguments)
+    outcome = _run_episode(spec, episode, make_agent(agent_spec, **agent_options), ledger=ledger, name=name, **arguments)
+    return None if outcome[1].get("unplayed") else outcome
 
 
 def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, **filters):

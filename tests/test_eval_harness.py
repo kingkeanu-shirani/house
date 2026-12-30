@@ -475,6 +475,21 @@ class TestCaps(Temp):
         self.assertEqual(info["episodes_run"] + info["episodes_skipped"], 2)
         self.assertEqual(summary["episodes"], info["episodes_run"])
 
+    def test_episodes_the_money_no_longer_pays_for_are_skipped_not_failed(self):
+        """An answer costs $0.105 and a request reserves about $0.035: the cap pays two episodes, and the $0.03 left
+        never reach it. The other episodes were never attempted: no record, no log, and nothing in the success rate."""
+        for cap, played in ((0.24, 2), (0.0001, 0)):
+            out = self.tmp / str(cap)
+            summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": cap}, verify="none",
+                            seeds=[0, 1, 2, 41], emit=None, agent_options={"responses": [{"action": "done"}], "usage": self.BIG,
+                                                                         "max_output_tokens": 1000})
+            info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((info["episodes_run"], info["episodes_skipped"]), (played, 4 - played))
+            self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
+            self.assertEqual(summary["end_reasons"], {"done": 2} if played else {})
+            self.assertEqual(len(list(out.glob("logs/*.json"))), played)
+            self.assertTrue(LB.load_runs([out]))
+
     def test_a_run_whose_money_cap_only_cut_running_episodes_is_incomplete(self):
         """Nothing was skipped, but the run's money, not the agent, ended the last episode: no complete, ranked run."""
         # a request reserves about $0.035 (95 KB prompt) and costs $0.105: the episode ends on its second turn
@@ -538,6 +553,37 @@ class TestCaps(Temp):
         with self.assertRaises(A.BudgetExceeded) as ctx:
             other.check(0, 0.8)
         self.assertEqual(ctx.exception.reason, "run_cost_cap")
+
+    def test_a_request_waits_for_what_the_others_reserved(self):
+        """A worst case is many times what a request costs: parallel episodes ended as run_cost_cap with nearly all the
+        money unspent. A request waits for the reservations in flight, and is refused once the money spent rules it out."""
+        with R._RunState(ctx=multiprocessing.get_context("spawn")) as manager:
+            for cost, granted in ((0.1, True), (0.5, False)):       # what the request in flight turns out to cost
+                ledger, answer = manager.CostLedger(1.0), []
+
+                def ask():
+                    try:
+                        answer.append(ledger.reserve(0.6))
+                    except A.BudgetExceeded as exc:
+                        answer.append(exc.reason)
+                first = ledger.reserve(0.6)
+                waiting = threading.Thread(target=ask)
+                waiting.start()
+                waiting.join(0.3)
+                self.assertEqual(answer, [])
+                self.assertFalse(ledger.exhausted())                # reserved is not spent: other episodes may start
+                ledger.commit(first, cost)
+                waiting.join(30)
+                self.assertEqual(answer, [0.6 if granted else "run_cost_cap"])
+                self.assertEqual(ledger.exhausted(), not granted)
+
+    def test_a_lost_reservation_does_not_hold_the_others_for_ever(self):
+        ledger = A.CostLedger(1.0)
+        ledger.WAIT_S = 0.05
+        ledger.reserve(0.6)                     # its holder died: never booked
+        with self.assertRaises(A.BudgetExceeded):
+            ledger.reserve(0.6)
+        self.assertEqual(ledger.reserve(0.3), 0.3)
 
     def test_run_ledger_and_rate_limiter_through_a_worker_proxy(self):
         """Worker processes (run(workers=N)) reach the run's ledger and rate limiter through manager proxies, which
