@@ -427,6 +427,28 @@ class WobbleAndPadTests(unittest.TestCase):
         ok(self, env.step("install", "shim", destination="table", slot="pad_br"))
         self.assertGreater(self.wobble(env), 1.0)
 
+    def test_a_table_rocks_as_it_does_where_it_stands_now(self):
+        def rock(env):
+            rec = ent(env, "table")
+            return rec["_rock_mm"], rec["_short_leg"]
+        # on the dip, then pushed off it: cured, as the push test says
+        m = self.build("none")
+        m.c["rooms"]["kitchen"]["_floor_dips"] = {"2,2": 4.0}
+        env = m.env(room="kitchen", pos=(1, 2))
+        F.refresh(env.world, "table")
+        self.assertEqual(rock(env), (4.0, "bl"))
+        ok(self, env.step("push", "table", direction="east", distance_m=1.0))
+        self.assertEqual(rock(env), (0.0, None))
+        self.assertEqual(json.loads(ok(self, env.step("inspect", "table", where="closely"))["message"])["wobble_mm"], 0.0)
+        # shimmed on the dip and then pushed: the shimmed leg stands high now
+        env = m.env(room="kitchen", pos=(1, 2), hold={"right": "pad"})
+        ok(self, env.step("crouch"))
+        ok(self, env.step("install", "pad", destination="table", slot="pad_bl"))
+        self.assertEqual(rock(env), (0.0, None))
+        ok(self, env.step("stand"))
+        ok(self, env.step("push", "table", direction="east", distance_m=1.0))
+        self.assertEqual(rock(env)[0], 4.0)
+
     def test_tilting_loaded_or_heavy_furniture(self):
         m = self.build("short", vase=True)
         env = m.env(room="kitchen", pos=(1, 2), hold={"right": "pad"})

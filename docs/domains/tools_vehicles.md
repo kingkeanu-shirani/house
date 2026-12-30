@@ -174,7 +174,8 @@ adult/approval, jacking, jump-starting; driving).
   `electrical_hazard` + `safety_violations`; pressurized supply cracked -> `flood`; structural -> `safety_violations`.
 * Derived (`refresh`): `_handle_play_mm` (2 mm loose, 0.8 slightly), `_align_deg`, `_door_sag_mm` (hinge screws),
   `_rack_mm` (1.5 mm per loose joint), `_rock_mm` = |s_fl + s_br - s_fr - s_bl| of leg supports (length + pad +
-  foot extension - floor dip), `_tilt_deg` [x, y] (navigation_robot's convention), `_short_leg`, `_wobble_mm`.
+  foot extension - floor dip), `_tilt_deg` [x, y] (navigation_robot's convention), `_short_leg`, `_wobble_mm`. A table that moved, by
+  any verb or process, is derived again where it stands (`phys.settle_extra`).
 
 ### 2.2 Mounting (hanging.py)
 
