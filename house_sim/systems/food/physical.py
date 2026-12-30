@@ -284,7 +284,9 @@ DIRTY_LIQUIDS = ("dirty_water", "mop_water", "grey_water", "gray_water", "sewage
                  "mud_water")
 DIRTY_RESIDUES = ("dirt", "mud")            # liquids.json residues of dirty water (germs)
 BODY_RESIDUES = ("urine", "biohazard")      # body fluids (more germs)
-CLEANER_LIQUIDS = ("dish_soap", "laundry_detergent")    # neat cleaning products (soapy water leaves nothing)
+# neat cleaning products (soapy water leaves nothing); liquids.json has no row for the last four
+CLEANER_LIQUIDS = ("dish_soap", "laundry_detergent", "foaming_hand_soap", "rinse_aid", "oxygen_bleach_solution",
+                   "lens_cleaner")
 POISON_LIQUIDS = ("drain_cleaner", "liquid_fertilizer", "fertilizer_solution")     # liquids.json has no row for them
 TRACE_FRAC = 0.005          # a kind of liquid under 0.5 % of a vessel's mix leaves no mark of its own
 
@@ -300,7 +302,7 @@ def liquid_contamination(liquid):
     out = {}
     if row.get("toxic") or row.get("corrosive") or name in POISON_LIQUIDS:
         out["chemical"] = 0.5
-    elif canon in CLEANER_LIQUIDS:
+    elif canon in CLEANER_LIQUIDS or name in CLEANER_LIQUIDS:
         out["chemical"] = 0.3
     if row.get("residue") in BODY_RESIDUES:
         out["bacteria"] = 0.8

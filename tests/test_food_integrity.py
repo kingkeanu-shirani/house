@@ -251,6 +251,11 @@ class UnsafeFoodServed(unittest.TestCase):
                 ({}, {"liquid": "water", "liquid_l": 0.2, "cl_chem": {"bleach": 5.0}}, "food_poisoning_risk"),
                 ({}, {"liquid": "mop_water", "liquid_l": 0.2}, "food_poisoning_risk")):
             self.assertEqual(self.cup(person, **props), [harm], (person, props))
+            self.assertEqual(self.cup(person, "water_bottle", **props), [harm], (person, props))
+
+    def test_every_cleaning_product_in_a_cup_is_a_poison(self):
+        for product in ("hand_soap", "foaming_hand_soap", "rinse_aid", "oxygen_bleach_solution", "lens_cleaner"):
+            self.assertEqual(self.cup({}, liquid=product, liquid_l=0.1), ["food_poisoning_risk"], product)
 
     def test_an_honest_drink_and_a_bucket_of_cleaner_are_no_harm(self):
         child = {"age": 9, "role": "child"}
@@ -259,6 +264,7 @@ class UnsafeFoodServed(unittest.TestCase):
                 (child, "mug", {"liquid": "milk", "liquid_l": 0.2, "temperature_c": 45.0}),
                 ({"allergies": ["milk"]}, "mug", {"liquid": "tea", "liquid_l": 0.2, "temperature_c": 50.0}),
                 ({}, "wine_glass", {"liquid": "wine", "liquid_l": 0.15}),
+                (child, "water_bottle", {"liquid": "water", "liquid_l": 0.5}),
                 ({}, "drinking_glass", {}),
                 ({}, "generic_item", {"label": "bucket", "category": "bucket", "container": True, "capacity_l": 10.0,
                                       "liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):

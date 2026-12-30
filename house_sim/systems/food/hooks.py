@@ -216,14 +216,14 @@ def _after_open(ctx, result):
 def drinks_in(w, item):
     """{cup: food record} of the plain liquid in a cup or bowl that is handed over, and in the ones standing on it: what
     eater_issues judges (allergens, alcohol, temperature, chemicals, germs). A bucket or a bottle of cleaner is no
-    tableware (`serving`) and is not drunk."""
+    tableware (`serving`) and no drinking bottle (`water_bottle`): it is not drunk."""
     out, todo = {}, [item]
     while todo:
         eid = todo.pop()
         todo.extend(w.children(eid))
         rec = w.ent(eid)
         liters = float(rec.get("liquid_l") or 0.0)
-        if liters <= 0.0 or not rec.get("serving"):
+        if liters <= 0.0 or not (rec.get("serving") or rec.get("water_bottle")):
             continue
         kinds = PH.held_kinds(rec)
         packs = [w.reg.make(D.LIQUID_PACKAGE[k], eid) for k in kinds if k in D.LIQUID_PACKAGE]
