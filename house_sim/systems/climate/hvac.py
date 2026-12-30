@@ -35,7 +35,7 @@ Equipment (climate_kind "hvac_system", system_kind furnace_ac | heat_pump | boil
 import copy
 import datetime
 
-from ...kernel import physics
+from ...kernel import geometry, physics
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
 from . import attribution as A
@@ -603,18 +603,44 @@ def filter_state(w, sid):
     return flow, bypass, False, False
 
 
-@after("pick_up", order=47)
+MOVERS = ("pick_up", "push", "pull", "drag", "slide", "roll", "rotate", "support")
+
+
+def _stands_on(w, eid):
+    """(room, floor cells) of a thing that may hide a vent; no cells while it is held or lies on something."""
+    rec = w.ent(eid)
+    cells = geometry.footprint(rec) if rec.get("location") in w.s["rooms"] and rec.get("pos") else ()
+    return w.root_room(eid), {tuple(c) for c in cells}
+
+
+def _note_vent_cover(ctx):
+    ctx.data["vent_cover"] = _stands_on(ctx.w, ctx.args["target"]) if ctx.w.children(ctx.args["target"]) else None
+
+
 def _uncover_vents(ctx, result):
-    """Lifting a rug (or anything) that hides a register leaves the register on the floor, now uncovered."""
+    """Lifting a rug (or anything) that hides a register, or moving it off the register's cell, leaves the register on
+    the floor of its room, now uncovered."""
     w = ctx.w
     item = ctx.args.get("target")
+    if ctx.data.get("vent_cover") is None or item not in w.s["entities"]:
+        return
+    room, before = ctx.data["vent_cover"]
+    now = _stands_on(w, item)
+    lifted = not now[1] or ctx.args.get("mode") == "lift"       # support(mode=lift): a partner has the other end
     for child in w.children(item):
         rec = w.ent(child)
         if not C.is_kind(rec, "register", "return_grille") or rec.get("relation") not in ("under", "behind"):
             continue
+        if not lifted and (now == (room, before) or now[0] == room and tuple(rec.get("floor_cell") or ()) in now[1]):
+            continue
         m = w.mut(child)
-        m["location"] = w.robot["room"]
+        m["location"] = room
         m["relation"] = "on"
         m["pos"] = list(rec.get("floor_cell") or w.robot.get("pos") or [0, 0])
         m["revealed"] = True
         C.log(w, "vent_uncovered", vent=child, by=item)
+
+
+for _verb in MOVERS:
+    before(_verb, order=47)(_note_vent_cover)
+    after(_verb, order=47)(_uncover_vents)

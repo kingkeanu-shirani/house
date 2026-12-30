@@ -459,6 +459,57 @@ class VentAndFilterTests(unittest.TestCase):
         env.step("wait", seconds=60)
         self.assertNotIn("blocked", ent(env, "reg_l2")["vent_issues"])
 
+    def covered_vent(self, relation="under", cell=(2, 3), floor_cell=(2, 3)):
+        h = self.hot_house()
+        h.add("stand", "side_table", "living", pos=list(cell), size_m=[0.5, 0.5, 0.5], blocks_path=True, mass_kg=6.0)
+        rec = h.c["entities"]["reg_l1"]
+        rec.pop("pos")
+        rec.update(floor_cell=list(floor_cell), location="stand", relation=relation)
+        return h
+
+    def test_moving_furniture_off_a_register_uncovers_it(self):
+        for relation, floor_cell in (("under", (2, 3)), ("behind", (2, 2))):
+            env = self.covered_vent(relation, floor_cell=floor_cell).env()
+            wait(env, 60)
+            self.assertIn("blocked", ent(env, "reg_l1")["vent_issues"])
+            near(self, env, "stand")
+            ok(self, env.step("drag", "stand", to_cell=[2, 7]))
+            wait(env, 60)
+            reg = ent(env, "reg_l1")
+            self.assertEqual((reg["location"], reg["relation"], reg["pos"]), ("living", "on", list(floor_cell)))
+            self.assertNotIn("blocked", reg["vent_issues"])
+            self.assertGreater(reg["airflow_mps"], 0)
+
+    def test_furniture_that_still_stands_on_a_register_hides_it(self):
+        env = self.covered_vent().env()
+        near(self, env, "stand")
+        ok(self, env.step("rotate", "stand", by_deg=90))
+        wait(env, 60)
+        self.assertEqual(ent(env, "reg_l1")["location"], "stand")
+        self.assertIn("blocked", ent(env, "reg_l1")["vent_issues"])
+
+    def test_a_register_stays_in_its_room_when_the_furniture_leaves_it(self):
+        env = self.covered_vent(cell=(4, 9), floor_cell=(4, 9)).env()
+        near(self, env, "stand")
+        ok(self, env.step("drag", "stand", destination="kitchen"))
+        self.assertEqual(ent(env, "stand")["location"], "kitchen")
+        self.assertEqual((ent(env, "reg_l1")["location"], ent(env, "reg_l1")["pos"]), ("living", [4, 9]))
+
+    def test_furniture_lifted_with_a_partner_uncovers_its_register(self):
+        from house_sim.tasks.setup import apply_setup
+        h = self.covered_vent(cell=(4, 9), floor_cell=(4, 9))
+        h.c["people"]["dad"] = {"name": "Dad", "location": "living", "pos": [6, 10], "max_lift_kg": 25.0}
+        apply_setup(h.c, [{"op": "helper", "name": "manipulation.co_carry_job",
+                           "args": {"person": "dad", "item": "stand", "route": ["kitchen"]}}], h.reg, 0, {"catalog_id": "test"})
+        env = h.env()
+        near(self, env, "stand")
+        ok(self, env.step("support", "stand", mode="end"))
+        self.assertEqual(ent(env, "reg_l1")["location"], "stand")
+        ok(self, env.step("support", "stand", mode="lift", height_m=0.75))
+        ok(self, env.step("support", "stand", mode="follow"))
+        ok(self, env.step("support", "stand", mode="lower"))
+        self.assertEqual((ent(env, "reg_l1")["location"], ent(env, "reg_l1")["pos"]), ("living", [4, 9]))
+
     def test_check_vents_report_matches_issues(self):
         h = self.hot_house()
         h.c["entities"]["reg_k"]["soil"] = {"dust": 0.6}
