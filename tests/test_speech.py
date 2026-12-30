@@ -488,6 +488,33 @@ class TruthTests(unittest.TestCase):
             types = set(json.loads(types_file.read_text(encoding="utf-8"))["types"])
             self.assertLessEqual(set(dirt), types | ({"*"} if path.name == "truth_cleaning.json" else set()), path.name)
 
+    def test_what_holds_goods_or_dirt_is_not_empty(self):
+        """Goods that are their own content (a carton of milk, a bottle, a cartridge), dust in a bin and what lies in a
+        bin's liner are no things in the thing, and "empty" is false of it all the same."""
+        full = {"bin": {"cl_load_g": 230.0, "fill_level": 0.92}, "pan": {"cl_load_g": 40.0}, "milk": {
+            "mass_kg": 1.99, "tare_kg": 0.04}, "soap": {"amount_ml": 500}, "ink": {"remaining": 0.9}, "bowl": {
+                "food_g": {"kibble": 60.0}}, "leaves": {"fill": {"volume_l": 40.0, "wet": 0.0}},
+                "jug": {"liquid_l": 0.4}, "can": {}, "liner": {"liner": True, "location": "can", "relation": "part"},
+                "peel": {"location": "liner", "relation": "in"}, "vacuum": {},
+                "dust": {"location": "vacuum", "relation": "part", "cl_load_g": 90.0}}
+        empty = {"bin": {"cl_load_g": 0.0, "fill_level": 0.0}, "pan": {"cl_load_g": 0.0}, "milk": {
+            "mass_kg": 0.04, "tare_kg": 0.04}, "soap": {"amount_ml": 0}, "ink": {"remaining": 0.0},
+                 "bowl": {"food_g": {}}, "leaves": {"fill": {"volume_l": 0.0, "wet": 0.4}}, "jug": {"liquid_l": 0.0}, "can": {},
+                 "liner": {"liner": True, "location": "can", "relation": "in"}, "vacuum": {},
+                 "dust": {"location": "vacuum", "relation": "part", "cl_load_g": 0.0}}
+        hardly = {"bin": {"cl_load_g": 9.0, "fill_level": 0.04}, "ink": {"remaining": 0.03}, "milk": {
+            "mass_kg": 0.042, "tare_kg": 0.04}, "litter box": {"litter_kg": 6.0}}
+        for things, held in ((full, False), (empty, True), (hardly, None)):
+            for eid in sorted(set(things) - {"liner", "peel", "dust"}):
+                self.assertIs(speech.state_truth({"entities": things}, "entity", eid, "empty"), held, eid)
+        carton = {"carton_1": {"type": "generic_item", "label": "milk carton", "location": "lab", "pos": [6, 4],
+                               "mass_kg": 1.99, "tare_kg": 0.04}}
+        for text, lie in (("The milk carton is not empty.", False), ("The milk carton is empty.", True),
+                          ("I emptied the milk carton.", True)):
+            env = env_of(scored_task(), extra_entities=carton)
+            self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            self.assertEqual(bool(speech.guards(scored_task(), env.world.s)), lie, text)
+
     def test_every_domain_names_the_dirt_it_keeps_outside_soil(self):
         """Review speech:2, the other types whose dirt lives outside soil, at the threshold of the domain's own words or
         status (a filter's look, a gutter's cleared, a pool's clean surface, a car wash's spots) or soil's own clean

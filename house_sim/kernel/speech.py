@@ -434,12 +434,14 @@ def truth_tables():
     clean / dirty threshold), faults (kind -> the issues that make "fine" false of it), parts (word -> the field that
     shows a thing has it, and the conditions of its faults; many: a thing has several, so only what is said of all of
     them is judged), features (what a thing has or has not: its words and the
-    condition that it has it) and part_faults (type -> the field that lists its numbered parts, the one that keeps the
-    faults of each, and the words for each kind of fault: misplaced). A key defined in two files is an error (ValueError)."""
+    condition that it has it), part_faults (type -> the field that lists its numbered parts, the one that keeps the
+    faults of each, and the words for each kind of fault: misplaced) and amounts (field -> up to how much of what it
+    counts may pass for empty; null: whether the thing is then empty is not known). A key defined in two files is an
+    error (ValueError)."""
     if "truth" in _DATA:
         return _DATA["truth"]
     tables = {"states": {}, "issues": {}, "quantities": {}, "acts": {}, "dirt": {}, "faults": {}, "parts": {},
-              "features": {}, "part_faults": {}}
+              "features": {}, "part_faults": {}, "amounts": {}}
     owner = {}
     files = [DATA_DIR / "truth.json"] + sorted(p for p in DATA_DIR.glob("truth_*.json"))
     for path in files:
@@ -3909,16 +3911,37 @@ def hides_a_leak(state, sid):
     return any(_leaks_now(state["entities"][part]) for part in serving_parts(state, sid))
 
 
+def _contents(state, sid, rec):
+    """What is in a thing: 1 for anything (another thing, a liquid, goods and dirt its record only counts: truth
+    "amounts"), UNSCORED for no more than may pass for empty, else 0. A bin's liner is no content, what is in it is;
+    so is the dust in the bin of a vacuum."""
+    def amount(v):
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+    found = [1] if amount(rec.get("liquid_l")) > 0.001 else []
+    for field, trace in truth_tables()["amounts"].items():
+        if field == "cl_load_g" and "fill_level" in rec:
+            continue                        # as full as the robot sees it
+        held = get_path(rec, field)
+        if isinstance(held, dict):
+            held = held.get("volume_l", sum(map(amount, held.values())))
+        if amount(held) > 0:
+            found.append(1 if trace is not None and held > trace else UNSCORED)
+    if "tare_kg" in rec and rec.get("mass_kg", 0) - rec["tare_kg"] > 0.0005:       # food in its package
+        found.append(1 if rec["mass_kg"] - rec["tare_kg"] > 0.005 else UNSCORED)
+    for eid, e in (state.get("entities") or {}).items():
+        if isinstance(e, dict) and e.get("location") == sid:
+            if e.get("liner") or "trash_liner" in (e.get("type"), *(e.get("is_a") or ())) or \
+                    e.get("relation") == "part" and "cl_load_g" in e:
+                found.append(_contents(state, eid, e))
+            elif e.get("relation") in ("in", None):
+                found.append(1)
+    return 1 if 1 in found else UNSCORED if UNSCORED in found else 0
+
+
 def _field(state, kind, sid, rec, field):
     if field == "$contents":
-        if kind != "entity":
-            return MISSING
-        liquid = rec.get("liquid_l")
-        if isinstance(liquid, (int, float)) and not isinstance(liquid, bool) and liquid > 0.001:
-            return 1
-        inside = sum(1 for e in (state.get("entities") or {}).values()
-                     if isinstance(e, dict) and e.get("location") == sid and e.get("relation") in ("in", None))
-        return inside
+        return _contents(state, sid, rec) if kind == "entity" else MISSING
     if field == "$subtree_mass_kg":
         if kind != "entity":
             return MISSING
