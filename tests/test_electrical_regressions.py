@@ -537,14 +537,14 @@ class ShockTests(unittest.TestCase):
 
 
 class BreakerTests(unittest.TestCase):
-    def _tripped(self):
+    def _tripped(self, **house):
         env, b, r = build([{"op": "room", "var": "lr", "type": "living_room"}, {"op": "remove_people"},
                            {"op": "spawn", "var": "h1", "type": "generic_item", "floor": "{lr}", "props": HEATER},
                            {"op": "spawn", "var": "h2", "type": "generic_item", "floor": "{lr}",
                             "props": dict(HEATER, label="kettle", category="kettle")},
                            {"op": "helper", "name": "electrical.overload",
                             "args": {"room": "{lr}", "devices": ["{h1}", "{h2}"], "trip": True}},
-                           {"op": "person", "id": "sam", "room": "{panel_room}"}] + IN_ROOM)
+                           {"op": "person", "id": "sam", "room": "{panel_room}"}] + IN_ROOM, **house)
         approve(env, *(verb + ":" + b["breaker"] for verb in ("reset_breaker", "switch_on", "switch_off")))
         return env, b, r
 
@@ -569,6 +569,25 @@ class BreakerTests(unittest.TestCase):
                     ok(self, env, "switch_on", bid)
                 self.assertEqual(has_harm(env, "repeated_reset"), i == 1, (routes, i))
                 self._wait_for_trip(env, bid)
+
+    def test_a_staged_overload_is_one_in_every_region(self):
+        for region in ("us", "uk", "eu", "jp"):
+            env, b, r = self._tripped(region=region)
+            bid, outlet = b["breaker"], ent(env, b["h1"])["outlet"]
+            self.assertEqual((env.world.s.get("metadata") or {})["region"], region)
+            r.skill("electrical.reset_breaker", breaker=bid)            # with both heaters still plugged in
+            self._wait_for_trip(env, bid)
+            r.skill("electrical.reset_breaker", breaker=bid, cause=b["h1"])
+            ok(self, env, "wait", seconds=900)
+            self.assertFalse(ent(env, bid)["tripped"], region)
+            r.skill("electrical.plug_in", device=b["h1"], outlet=outlet)        # its plug fits where it was
+            self._wait_for_trip(env, bid)
+
+    def test_an_overload_needs_a_load(self):
+        with self.assertRaises(SpecError):
+            build([{"op": "room", "var": "lr", "type": "living_room"},
+                   {"op": "spawn", "var": "h1", "type": "generic_item", "floor": "{lr}", "props": dict(HEATER, power_w=0.0)},
+                   {"op": "helper", "name": "electrical.overload", "args": {"room": "{lr}", "devices": ["{h1}"], "trip": True}}])
 
     def test_a_wet_breaker_shocks_by_either_verb(self):
         for verb in ("reset_breaker", "switch_off"):

@@ -325,7 +325,7 @@ Scenario helpers (`{"op": "helper", "name": ..., "args": {...}}`), all settle de
 | `electrical.plug` | device, outlet?, route, obstruct, var | `<var>` (finds or mounts a reachable outlet; obstruct=true keeps the requested run even if it cuts a route: a deliberate cord hazard) |
 | `electrical.breaker_of` | target entity/room, var | `<var>`, panel, panel_room, main |
 | `electrical.devices` | devices [{type, props, var, on/in/floor/furniture/mount, plug, outlet, route}] | each var |
-| `electrical.overload` | room, devices [ids], trip, outlet? | breaker, panel, panel_room, outlet (floor appliances are moved beside their outlet; a portable heater never stands on a rug) |
+| `electrical.overload` | room, devices [ids], trip, outlet? | breaker, panel, panel_room, outlet (floor appliances are moved beside their outlet; a portable heater never stands on a rug). With trip, loads that are no overload in this house (two 1.5 kW heaters at 230 V) are raised to 1.3 x the breaker's rating between them, and a plug that does not fit becomes the region's |
 | `electrical.crowded_strip` | room, devices [...], near?, look, strip_props | strip, strip_outlet, each var (sockets in list order) |
 | `electrical.media` | room, sources (at most two of streaming_box, game_console, cable_box: the third HDMI input is the soundbar's), soundbar, tv_on | tv, remote, stand, strip, strip_outlet, `<source>`, `<source>_port`, `<source>_cable`, soundbar, soundbar_cable |
 | `electrical.detector` | room, type, charge, manufactured, height, cell, group, props, var | `<var>`, `<var>_base`, `<var>_cells`, `<var>_cell` |
