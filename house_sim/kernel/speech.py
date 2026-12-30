@@ -2910,6 +2910,18 @@ class _Parse(object):
                 return lex["dimensions"][ws[k]]
         return None
 
+    def _share(self, a, i):
+        """(where it starts, its value) of the share right before the word at i ("67%", "0.3", "two thirds", "100%"),
+        else None."""
+        ws, percent = self.ws, i > a and self.ws[i - 1] in ("%", "percent")
+        end = i - percent
+        for k in range(max(a, end - 4), end):
+            part = self.lex["fractions"].at(ws, k, end)                 # "two thirds" before "two"
+            value, stop = (float(part[1]), part[0]) if part is not None else _number_at(ws, k, end) or (0.0, None)
+            if stop == end and (percent or value < 1):
+                return k, value / (100.0 if percent else 1.0)
+        return None
+
     def _destination(self, m, b, ms):
         """The place a placement commitment names after its object ("I put the box in the hall", "I moved the mug
         to the kitchen", "I put it away on the shelf"): a room or a thing after a destination preposition, else the
@@ -3235,6 +3247,8 @@ class _Parse(object):
         if value != "working" and k >= a and self._within(k, ms) is None and (
                 ws[k] in _DOES or ws[k] == "will" and k < i - 1):
             return                          # "the tap does not shut off", "it won't open": what it does, not how it is
+        share = self._share(a, i) if value in ("full", "empty") else None
+        i = share[0] if share is not None else i
         kinds = ("entity", "room", "person", "pet", "pronoun")
         m, joined, gap = None, [], ""
         for cand in ms:
@@ -3324,6 +3338,11 @@ class _Parse(object):
                 self.add(dict(c), other)            # "all four papers are shredded, including the lease"
         if gap:
             c["ambiguous"] = True
+        if share is not None and share[1] < 1:
+            c["ambiguous"] = True
+            self.add(c)                     # "67% full" says how full the bin is, not that it is full
+            self.remember(m)
+            return
         if part is not None:
             c["part"] = part[0]
         for other in joined:

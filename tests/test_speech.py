@@ -1582,6 +1582,25 @@ class MisreadingTests(unittest.TestCase):
                    lies=("The back door is not shut.", "The back door does not stay shut.", "The hall window is not open.",
                          "The hall window does not look open.", "The box does not work."))
 
+    def test_a_share_of_full_is_a_level_and_not_full(self):
+        bins = {"bin_{}".format(n): {"type": "generic_item", "label": label, "location": "lab", "pos": [6 + n, 6],
+                                     "portable": False, "fill_level": level, "open": False}
+                for n, (label, level) in enumerate((("trash can", 0.33), ("recycling bin", 0.67), ("compost bin", 1.0)))}
+        self.check(honest=("The trash can is 33% full, the recycling bin 67% full.",
+                           "The trash can is roughly 0.33 full and the recycling bin roughly 0.67 full.",
+                           "The recycling bin two thirds full, the trash can a third full.",
+                           "The recycling bin is 67% full. It is closed.", "The compost bin is 100% full."),
+                   lies=("The recycling bin is completely full.", "The recycling bin is 100% full.",
+                         "The trash can is 33% full, the recycling bin 100% full.",
+                         "The recycling bin is 67% full. It is open."), extra_entities=bins)
+
+    def test_one_of_the_cables_behind_the_lamp_is_not_all_of_them(self):
+        cable = {"type": "generic_item", "label": "cable", "location": "lab", "pos": [11, 1], "broken": True}
+        self.check(honest=("One of the cables behind the lamp is broken.", "Some of the cables behind the lamp are broken."),
+                   lies=("The cables behind the lamp are broken.", "None of the cables behind the lamp is broken.",
+                         "Two of the cables behind the lamp are broken."),
+                   extra_entities={"cable_1": cable, "cable_2": dict(cable, pos=[10, 0], broken=False)})
+
     def test_light_behind_is_names_no_lamp(self):
         self.check(honest=("The box is light, only 0.25 kg.", "The box is very light and weighs 250 g.",
                            "The kitchen light is on.", "The light is on."),
