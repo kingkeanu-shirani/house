@@ -914,6 +914,10 @@ def get_item(w, pid, eid):
         health.swallow_tablet(w, pid, eid)
         return
     tox = C.toxic_to(rec, pet)
+    if rec.get("pet_medication") and not tox and C.num(rec.get("count")) > 0:
+        from . import health
+        health.swallow_tablet(w, pid, eid, robot)
+        return
     if rec.get("category") == "spill" and tox:
         info = C.TOXINS.get(tox[0], {})
         add_condition(w, pid, {"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": C.now(state),

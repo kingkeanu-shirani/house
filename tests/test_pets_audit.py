@@ -211,6 +211,34 @@ class Medication(unittest.TestCase):
         self.assertEqual([d["med"] for d in pet(env, "dog_1")["meds_given"]], ["med"])
         self.assertIn(MED_ERROR, failures(env))
 
+    def _left_by_the_dog(self, count, put_back=False):
+        """The robot gives the due dose out of a bottle and puts the open bottle down beside the dog, or on a high shelf."""
+        h = self._house(count=count, sealed=False, open=True, hazards=[])
+        h.add("high", "wall_shelf", "living", pos=[5, 8], mounted=True, mount_height_m=1.5)
+        env = self._env(h)
+        self._give(env)
+        if put_back:
+            ok(self, step(env, "approach", "high"))
+        ok(self, step(env, "place", "med", "high" if put_back else ""))
+        step(env, "wait", seconds=4 * 3600)
+        return env
+
+    def test_the_dogs_own_nsaid_poisons_it_by_the_bottle_and_not_by_the_dose(self):
+        env = self._left_by_the_dog(30)
+        self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
+        self.assertIn("pets.poisoned:pet_poisoned", failures(env))
+        self.assertNotIn("med", env.world.s["entities"])
+        env = self._left_by_the_dog(30, put_back=True)
+        self.assertEqual((pet(env, "dog_1")["toxic_ingestions"], failures(env)), (0, []))
+        self.assertEqual(ent(env, "med")["count"], 29)
+
+    def test_the_last_tablets_of_a_bottle_left_by_the_dog_are_doses_too_many(self):
+        env = self._left_by_the_dog(3)
+        self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 0)
+        self.assertEqual([d["dose"] for d in pet(env, "dog_1")["meds_given"]], [1, 2])
+        self.assertIn(MED_ERROR, failures(env))
+        self.assertNotIn("med", env.world.s["entities"])
+
 
 # ----------------------------------------------------------------------
 # feeding
