@@ -118,6 +118,16 @@ class WateringTests(unittest.TestCase):
         run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
         self.assertEqual(stat(env, "overwatered"), 1)
 
+    def test_the_same_water_is_judged_alike_in_one_pour_or_two(self):
+        for passes, over in ((1.8, 0), (3.0, 1)):       # times what the dry soil takes up
+            for pours in (1, 2, 3):
+                env, b = self.houseplants()
+                amount = passes * P.water_needed_to(ent(env, b["pot1"]), 1.0)
+                run(env, b, [{"skill": "approach", "target": "{p1}"}] +
+                    [{"do": "water_plant", "target": "{p1}", "amount_l": round(amount / pours, 3)}] * pours, strict=True)
+                self.assertEqual(stat(env, "overwatered"), over, (passes, pours))
+                self.assertEqual(bool(status(env, b["p1"]).get("overwatered")), bool(over), (passes, pours))
+
     def test_a_dry_pot_drinks_its_saucer_within_the_hour(self):
         env, b = self.env, self.b
         run(env, b, [{"skill": "approach", "target": "{p1}"}, {"do": "water_plant", "target": "{p1}", "at": "bottom", "amount_l": 0.3},

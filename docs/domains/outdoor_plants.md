@@ -388,7 +388,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
   the furniture/floor below (wood furniture records `damage["water"]`, a dict per the conventions). Pots without drainage waterlog. Saucers
   wick back up, 0.4 L per L of soil and hour (a dry pot drinks its fill from below in about an hour); standing water is
   reported (`saucer_standing_water`). `overwatered` judges one spell (pours less than 6 h apart) as a whole against the need at
-  its first pour: a second pass over a dry pot is fine, small drinks for a moist one add up. In-ground shrubs/trees carry their
+  its first pour, in one pour or in several: up to twice what fills the soil of a dry pot is fine (a second pass), small
+  drinks for a moist one add up. In-ground shrubs/trees carry their
   own root-zone `medium` (soil_l = wetted drip-zone volume) and are watered directly.
 * **Light and temperature** are per plant: daily light integral from windows (wall facing, distance
   falloff, direct sun cone), shading; zone temperature near radiators/heaters (`heat_source`), cold drafts

@@ -295,8 +295,8 @@ def watering_check(w, pid, liters, before_rwc):
         params = medium_params(medium_kind(pot))
         limit = max(0.05, 0.05 * soil_liters(pot))
         if before_rwc < prof(record)["water_at"] + 0.25:
-            # twice what fills the soil (two thorough passes) is still watering; a single pour is judged by where it runs
-            limit += max(liters, 2.0 * max(0.0, 1.0 - before_rwc) * (params["fc"] - params["wilt"]) * soil_liters(pot))
+            # twice what fills the soil (two thorough passes) is still watering, in one pour or in several
+            limit += 2.0 * max(0.0, 1.0 - before_rwc) * (params["fc"] - params["wilt"]) * soil_liters(pot)
         spell = {"rwc": round(before_rwc, 3), "l": 0.0, "limit_l": round(limit, 4)}
     spell.update(at=now, l=round(spell["l"] + liters, 4))
     w.mut(pid)["_watering"] = spell
