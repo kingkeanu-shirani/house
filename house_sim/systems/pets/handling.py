@@ -131,7 +131,8 @@ def attach_leash(ctx):
     require(lrec.get("attached_to") in (None, pid), "That leash is already clipped to another pet", "precondition")
     require(not pet.get("leashed"), "{} is already on a leash".format(pet.get("label", pid)), "precondition")
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too agitated to handle".format(pet.get("label", pid)), "social")
-    require(steps_out(w, pid, "leashed"), "{} is shut in; let it out first".format(pet.get("label", pid)), "precondition")
+    require(steps_out(w, pid, "leashed"),
+            "{} is shut in; let it out first".format(pet.get("label", pid)), "precondition")
     seconds = 6.0
     gear_id = ctx.args.get("gear")
     if gear_id:

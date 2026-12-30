@@ -745,7 +745,8 @@ class Confinement(unittest.TestCase):
             env = self._crated(open=True)
             ok(self, step(env, action, "dog_1", **args))
             now = pet(env, "dog_1")
-            self.assertEqual((now["crated"], now.get("crate"), ent(env, "crate")["occupant"]), (False, None, None), action)
+            self.assertEqual((now["crated"], now.get("crate"), ent(env, "crate")["occupant"]),
+                             (False, None, None), action)
         env = self._crated(open=True)
         ok(self, step(env, "calm_pet", "dog_1", "crate", method="den"))
         self.assertTrue(pet(env, "dog_1")["crated"])

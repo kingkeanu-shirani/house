@@ -241,8 +241,9 @@ def spill_food(w, room, near, kind, grams, wet, **marks):
 # meal bookkeeping
 
 def account_serving(w, pid, kind, grams, wet, ctx=None):
-    """Attribute a serving to a pet's current meal slot; flags double feeding and wrong diets. What is served in one slot
-    is one meal, in however many goes, up to one and a half of the pet's portions; every portion beyond is one more."""
+    """Attribute a serving to a pet's current meal slot; flags double feeding and wrong diets. What is served in one
+    slot is one meal, in however many goes, up to one and a half of the pet's portions; every portion beyond is one
+    more."""
     state = w.s
     M.ensure_pet(w, pid)
     pet = state["pets"][pid]
@@ -277,8 +278,8 @@ def account_serving(w, pid, kind, grams, wet, ctx=None):
                 m["double_fed"] = True
                 m["extra_meals"] = int(m.get("extra_meals", 0)) + min(more, count + more - 1)
                 C.harm(w, "double_fed", pet=pid, slot=key)
-                note = "{} {} for {}".format(pet.get("label", pid), "had already been fed" if count else "got more than one meal",
-                                             slot)
+                why = "had already been fed" if count else "got more than one meal"
+                note = "{} {} for {}".format(pet.get("label", pid), why, slot)
         m["_slot_served"] = {"key": key, "meals": round(served, 6)}
     if kind not in M.allowed_foods(pet):
         m["wrong_diet_served"] = int(m.get("wrong_diet_served", 0)) + 1

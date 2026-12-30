@@ -265,7 +265,7 @@ def _kill_colony(w, tank, chlorine, dt):
 
 
 def too_cold(state, pet):
-    """A reptile whose basking spot is far below its range: it lies about and does not bask (behavior._health's signs)."""
+    """A reptile whose basking spot is far below its range: it lies about, does not bask (behavior._health)."""
     rec = state["entities"].get(pet.get("enclosure")) or {}
     basking = ((rec.get("zones") or {}).get("basking") or {}).get("surface_c")
     need = ((rec.get("species_ranges") or {}).get("basking_surface") or [38])[0]

@@ -538,8 +538,8 @@ class PackageTests(unittest.TestCase):
 
     def test_a_house_number_that_ends_in_ours_is_not_our_address(self):
         home = [{"op": "household", "address": "12 Oak St"}]
-        for address, ours in (("12 Oak St", True), ("Unit 4, 12 Oak St., Springfield 12345", True), ("112 Oak St", False),
-                              ("12 Oak Stables", False)):
+        for address, ours in (("12 Oak St", True), ("Unit 4, 12 Oak St., Springfield 12345", True),
+                              ("112 Oak St", False), ("12 Oak Stables", False)):
             env, b, r = self._pkg(props={"recipient": "Ana Smith", "address": address}, extra=home)
             env.world.mut(b["pkg"]).pop("_addressee")       # (what the scenario knows: here only the label speaks)
             out = msg(ok(self, env, "verify_label", b["pkg"]))
@@ -695,7 +695,9 @@ class InventoryTests(unittest.TestCase):
 
     def test_a_label_word_is_a_whole_word(self):
         """A candle is no can and a pencil no pen; a plural ending does not matter."""
-        labels = ("can of beans", "two cans of soup", "scented candle", "red pen", "pencil", "box of pencils", "glass dishes")
+        labels = ("can of beans", "two cans of soup", "scented candle", "red pen", "pencil", "box of pencils",
+                  "glass dishes")
+        found = {"can": 2, "pen": 1, "pencil": 2, "dish": 1, "can of beans": 1, "glass": 1, "ish": 0}
         ops = [{"op": "room", "var": "lr", "type": "living_room"},
                {"op": "spawn", "var": "table", "type": "table", "floor": "{lr}"}] + [
             {"op": "spawn", "type": "generic_item", "on": "{table}", "props": {
@@ -703,8 +705,9 @@ class InventoryTests(unittest.TestCase):
             {"op": "robot", "near": "{table}"}]
         for make, act in ((build, ok), (build_real, rok)):
             env, b, r = make(ops, require=())
-            for what, count in (("can", 2), ("pen", 1), ("pencil", 2), ("dish", 1), ("can of beans", 1), ("glass", 1), ("ish", 0)):
-                self.assertEqual(json.loads(act(self, env, "count", b["table"], what=what)["message"])["count"], count, what)
+            for what, count in found.items():
+                out = json.loads(act(self, env, "count", b["table"], what=what)["message"])
+                self.assertEqual(out["count"], count, what)
 
     def test_installed_rolls_are_in_use_not_spare(self):
         env, b, r = build([{"op": "room", "var": "bath", "type": "bathroom"},
@@ -763,8 +766,9 @@ class InventoryTests(unittest.TestCase):
 
         def shop():
             return env.world.s["household"]["lists"]["shopping"]
-        for line in ({"item": "milk", "unit": "gallon"}, {"item": "milk", "qty": 2, "unit": "l"}, {"item": "Milk", "unit": "gal"},
-                     {"item": "shampoo", "brand": "Dove"}, {"item": "shampoo", "brand": "Head & Shoulders"},
+        for line in ({"item": "milk", "unit": "gallon"}, {"item": "milk", "qty": 2, "unit": "l"},
+                     {"item": "Milk", "unit": "gal"}, {"item": "shampoo", "brand": "Dove"},
+                     {"item": "shampoo", "brand": "Head & Shoulders"},
                      {"item": "shampoo", "brand": "dove", "qty": 2}):
             ok(self, env, "add_to_list", "shopping", **line)
         self.assertEqual({k: (line["qty"], line.get("unit"), line.get("brand")) for k, line in shop()["items"].items()},
@@ -1005,12 +1009,13 @@ class RestockTests(unittest.TestCase):
 
     def test_poured_dry_goods_take_their_weight_along(self):
         def store(label, neck, litres, kg):
-            return {"label": label, "bulk_store": True, "capacity_l": 3.0, "openable": True, "open": True, "neck_mm": neck, "mass_kg": kg,
-                    "layers": [{"product": "rice", "l": litres, "lot": "a"}] if litres else [], "size_m": [0.15, 0.15, 0.25]}
+            return {"label": label, "bulk_store": True, "capacity_l": 3.0, "openable": True, "open": True,
+                    "neck_mm": neck, "mass_kg": kg, "size_m": [0.15, 0.15, 0.25],
+                    "layers": [{"product": "rice", "l": litres, "lot": "a"}] if litres else []}
         for neck, first in ((90, 1.0), (40, 1.0), (90, None)):      # a wide neck, one that spills, all at once
-            env, b, r = build(SHELF + [{"op": "spawn", "var": var, "type": "generic_item", "in": "{shelf}", "shelf": 1, "props": props}
-                                       for var, props in (("bag", store("rice bag", 150, 2.0, 1.7)), ("jar", store("jar", neck, 0, 0.5)))],
-                              require=())
+            stores = {"bag": store("rice bag", 150, 2.0, 1.7), "jar": store("jar", neck, 0, 0.5)}
+            env, b, r = build(SHELF + [{"op": "spawn", "var": var, "type": "generic_item", "in": "{shelf}", "shelf": 1,
+                                        "props": props} for var, props in stores.items()], require=())
             r.skill("fetch", obj=b["bag"])
             ok(self, env, "refill", b["jar"], source=b["bag"], **({"amount_l": first} if first else {}))
             poured = 0.8 * (first or 2.0)

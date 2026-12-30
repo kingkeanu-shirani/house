@@ -549,8 +549,8 @@ def _normalize_item(raw):
 
 
 def _asks_for(line, wanted):
-    """An open line asks for the same thing as the new one: the name, the unit, the brand and the size, and what else the
-    new one says (a note, whom it is for) is on it."""
+    """An open line asks for the same thing as the new one: the name, the unit, the brand and the size, and what else
+    the new one says (a note, whom it is for) is on it."""
     def unit(entry):
         return reports.unit_of(entry.get("unit"))[1] or slug(entry.get("unit"))
     return not line.get("removed") and not line.get("done") and slug(line.get("name")) == slug(wanted["name"]) and \
@@ -559,8 +559,8 @@ def _asks_for(line, wanted):
 
 
 def _put_line(items, item, merge=True):
-    """Write an item on a list: more of an open line that asks for the same thing (merge), else a line of its own, milk_2
-    beside milk. Returns (its key, whether it was merged)."""
+    """Write an item on a list: more of an open line that asks for the same thing (merge), else a line of its own,
+    milk_2 beside milk. Returns (its key, whether it was merged)."""
     key, wanted = item["key"], item["entry"]
     if merge:
         for k, line in sorted(items.items()):
@@ -583,8 +583,9 @@ def _put_line(items, item, merge=True):
                                "unit": "?str", "brand": "?str", "size": "?str", "section": "?str", "note": "?text",
                                "merge": {"type": "bool", "default": True}},
         duration=3.0, energy=0.0, category="cognitive",
-        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item, unit, brand and size is merged by summing "
-            "qty unless merge=false (which adds a duplicate line); another unit, brand or size is a line of its own.")
+        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item, unit, "
+            "brand and size is merged by summing qty unless merge=false (which adds a duplicate line); another unit, "
+            "brand or size is a line of its own.")
 def add_to_list(ctx):
     w = ctx.w
     lists, key, entry = _list_access(ctx, ctx.args["target"], create=True)
