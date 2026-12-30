@@ -1591,10 +1591,11 @@ def _beyond(sc, viewers):
 
 def _opening_in_view(state, sc, ap, viewers, carried=None):
     """True when a doorway opening is in one of the viewers' frames and in line of sight from the eye: any of nine
-    points across it (three along it, at a quarter, half and nine tenths of its height) just inside the eye's room."""
+    points across it (three along it, at a quarter, half and nine tenths of its height, at most 2.5 m: a gate is
+    open to the sky) just inside the eye's room."""
     skip = frozenset(sc.eye.ignore)
     agents = None
-    width, height = ap.hi - ap.lo, ap.z1 - ap.z0
+    width, height = ap.hi - ap.lo, min(ap.z1, 2.5) - ap.z0
     for fl in (0.1, 0.5, 0.9):
         lateral = ap.lo + fl * width
         for fz in (0.25, 0.5, 0.9):

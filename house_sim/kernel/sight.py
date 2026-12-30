@@ -2566,14 +2566,17 @@ def device_viewer(state, eid):
 APERTURE_KINDS = ("doorway", "gate", "garage", "elevator_door")     # connections a camera sees through when open
 DOOR_HEIGHT_M = 2.0         # an opening without a door record (or a height) is 2.0 m high
 DOORWAY_WIDTH_M = 0.85      # ... and 0.85 m wide (geometry's doorway width)
+GATE_CATEGORIES = ("gate", "safety_gate")   # leaves lower than the opening they stand in
+OPEN_AIR_M = 10.0           # a gate connection has no lintel
 COVER_BLOCK = 0.95          # a fully covered window still passes 5 %
 REFLECT_RATIO = 2.0         # glass reflects in daylight: an outdoor light above 2 x the target's light ...
 REFLECT_DEPTH_M = 1.0       # ... hides what stands more than 1 m inside from a viewer outside (at night it shows)
 APERTURE_VIEW = {"hfov_deg": 120.0, "vfov_deg": 120.0, "range_m": 15.0, "focal_px": PERSON_VIEW["focal_px"]}
 OPENING_VS_CACHE_SIZE = 512
 # The opening as the room seen into has it: its inward normal (nx, ny), the wall line (x when nx else y), the lateral
-# range along the wall (y when nx else x) and the height range, in that room's frame
-Opening = collections.namedtuple("Opening", "room nx ny wall lo hi z0 z1")
+# range along the wall (y when nx else x) and the height range, in that room's frame; below leaf, the top of a closed
+# gate standing in it, it passes only the share passes
+Opening = collections.namedtuple("Opening", "room nx ny wall lo hi z0 z1 leaf passes", defaults=(0.0, 1.0))
 # One opening seen from room rid into room other (a doorway view): the opening in rid's frame (nx, ny inward, wall, lo,
 # hi, z0, z1), what it passes (factor), the transform of other's frame into rid's (a quarter-turn rotation cos / sin
 # and other's doorway cell centre bx, by landing on ax, ay) and the opening in other's frame (into); id: the connection
@@ -2613,7 +2616,9 @@ def doorway_aperture(state, cid, rid):
     """The Aperture of connection cid seen from room rid, or None: not a see-through kind (APERTURE_KINDS), rooms on
     different floors, a cell missing, its door closed and opaque (a closed glazed door passes its porosity), or the
     rooms' walls not overlapping at the doorway. The opening is the connection's width_m (else the door's width, else
-    0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the door's height (2.0 m)."""
+    0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the door's height (2.0 m).
+    Over a gate there is no lintel: a gate connection is open to the sky and a gate in a doorway leaves its 2.0 m
+    open; closed, its leaf passes its porosity below its top (Opening.leaf, passes)."""
     conn = (state.get("connections") or {}).get(cid) or {}
     rooms = state["rooms"]
     pair = list(conn.get("rooms") or ())
@@ -2629,18 +2634,25 @@ def doorway_aperture(state, cid, rid):
         return None
     door_id = conn.get("door")
     door = state["entities"].get(door_id or "")
-    factor, height = 1.0, DOOR_HEIGHT_M
+    factor, height, leaf, passes = 1.0, DOOR_HEIGHT_M, 0.0, 1.0
+    open_air = conn.get("kind") == "gate"
+    if open_air:
+        height = OPEN_AIR_M
     width = _num(conn.get("width_m"), 0.0)
     if door is not None:
         size = door.get("size_m") or ()
-        if len(size) > 2 and _num(size[2], 0.0) > 0.0:
-            height = _num(size[2])
+        top = _num(size[2], 0.0) if len(size) > 2 else 0.0
         if width <= 0.0 and len(size) > 0:
             width = _num(size[0], 0.0)
-        if not door.get("open"):
-            factor = _num(view_props(state, door_id).get("porosity"), 0.0)
-            if factor < 0.5:
-                return None             # a closed opaque door
+        if open_air or door.get("category") in GATE_CATEGORIES:
+            if not door.get("open"):
+                leaf, passes = round(top or DOOR_HEIGHT_M, 3), _num(view_props(state, door_id).get("porosity"), 0.0)
+        else:
+            height = top or DOOR_HEIGHT_M
+            if not door.get("open"):
+                factor = _num(view_props(state, door_id).get("porosity"), 0.0)
+                if factor < 0.5:
+                    return None             # a closed opaque door
     if width <= 0.0:
         width = DOORWAY_WIDTH_M
     na, _ = geometry.wall_inward(ra, ca)
@@ -2665,7 +2677,7 @@ def doorway_aperture(state, cid, rid):
         return None
     ends_b = [from_room(probe, wall, v) if na[0] else from_room(probe, v, wall) for v in (lo, hi)]
     lat_b = sorted((y if nb[0] else x) for x, y in ends_b)
-    into = Opening(other, nb[0], nb[1], wall_b, _r3(lat_b[0]), _r3(lat_b[1]), 0.0, round(height, 3))
+    into = Opening(other, nb[0], nb[1], wall_b, _r3(lat_b[0]), _r3(lat_b[1]), 0.0, round(height, 3), leaf, passes)
     return probe._replace(lo=_r3(lo), hi=_r3(hi), z1=round(height, 3), into=into)
 
 
@@ -2706,12 +2718,15 @@ def _crossing(op, ex, ey, ez, px, py, pz):
 
 
 def _through(op, ex, ey, ez, px, py, pz):
-    """True when the segment from an eye outside an Opening's room to a point inside passes through the opening."""
+    """The share of the segment from an eye outside an Opening's room to a point inside that the opening passes: 0
+    beside it, what a closed gate's leaf passes below its top, else 1."""
     found = _crossing(op, ex, ey, ez, px, py, pz)
     if found is None:
-        return False
+        return 0.0
     _, lateral, z = found
-    return op.lo - EPS <= lateral <= op.hi + EPS and op.z0 - EPS <= z <= op.z1 + EPS
+    if not (op.lo - EPS <= lateral <= op.hi + EPS and op.z0 - EPS <= z <= op.z1 + EPS):
+        return 0.0
+    return op.passes if z < op.leaf else 1.0
 
 
 _OPENING_VS = _LRU(OPENING_VS_CACHE_SIZE)
@@ -2839,15 +2854,17 @@ def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
 
 def opening_transmission(state, op, geom, vs, eye, p, rel):
     """Fraction of the view from an eye outside an Opening's room (in that room's frame) that reaches point p inside:
-    0 unless the segment passes through the opening; else the relation rule (5.4) of p (rel: a _Rel, or None for a
-    free point) against the room's occluders after the wall (vs: opening_viewshed of the eye) and its agents."""
+    0 unless the segment passes through the opening (_through); else the relation rule (5.4) of p (rel: a _Rel, or
+    None for a free point) against the room's occluders after the wall (vs: opening_viewshed of the eye) and its
+    agents."""
     _, ex, ey, ez, ignore = _eye_of(eye)
-    if not _through(op, ex, ey, ez, p[0], p[1], p[2]):
+    share = _through(op, ex, ey, ez, p[0], p[1], p[2])
+    if share <= 0.0:
         return 0.0
     if rel is None:
         rel = _Rel("point", None, frozenset(ignore), None, None)
     agents = _agents(state, op.room, rel.skip)
-    return _sample_transmission(geom, vs, p, rel, agents)
+    return share * _sample_transmission(geom, vs, p, rel, agents)
 
 
 def _eye_into(ap, eye):

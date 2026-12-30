@@ -1723,6 +1723,20 @@ class DoorwayTests(unittest.TestCase):
         self.assertIsNone(camera.step_view(room))                            # room mode: no step view at all
         self.assertEqual(camera.through_doorways(room), [])
 
+    def test_a_person_behind_a_garden_gate_is_seen_over_it(self):
+        def beyond(pos=(1, 2), **gate):
+            cfg = door_config(people={"ann": {"location": "hall", "pos": list(pos)}}, facing=180.0)
+            door = cfg["connections"]["hall__lab"]["door"]
+            cfg["connections"]["hall__lab"]["kind"] = "gate"
+            cfg["entities"][door] = dict({"type": "gate", "location": "lab", "connects": ["lab", "hall"],
+                                          "pos": cfg["entities"][door]["pos"]}, **gate)
+            cfg["robot"]["pos"] = [2, 4]
+            return sorted(camera.step_view(HouseEnv(cfg, seed=0, camera="geometric")).beyond["people"])
+        self.assertEqual(beyond(open=True), ["ann"])
+        self.assertEqual(beyond(open=False), ["ann"])
+        self.assertEqual(beyond(open=False, size_m=[1.0, 0.05, 2.2], view={"porosity": 0.0}), [])   # a tall board gate
+        self.assertEqual(beyond(pos=(0, 5), open=True), [])                  # beside the opening: the fence
+
     def test_a_control_beside_the_doorway_is_listed_when_a_frame_sees_it(self):
         """CAM-RUNTIME not_done: a switch by the doorway in the next room was actionable through wrist access but
         never listed in the geometric observation. It is listed when a frame sees it through the doorway, the head

@@ -1561,6 +1561,28 @@ class ApertureTests(unittest.TestCase):
         s.state["rooms"]["h"]["floor"], s.state["rooms"]["r"]["floor"] = 1, 0
         self.assertIsNone(sight.doorway_aperture(s.state, "c", "r"))
 
+    def test_over_a_gate_there_is_air_not_a_lintel(self):
+        s = TwoRooms()
+        s.door(category="gate", size_m=[0.9, 0.05, 1.2], view={"porosity": 0.5})
+        eye = s.eye(2, 5)                                                   # 1.25 m from the gate, level with it
+        head, knee = (2.25, 1.75, 1.6), (2.25, 1.75, 0.5)                   # somebody 0.75 m behind it
+
+        def seen(p):
+            ap = sight.doorway_aperture(s.state, "c", "r")
+            return sight.through_transmission(s.state, ap, eye, p)
+        for kind, sky in (("gate", 1.0), ("doorway", 0.0)):                 # in a doorway the wall is above 2 m
+            s.state["connections"]["c"]["kind"] = kind
+            s.state["entities"]["d"].update(open=True, view={"porosity": 0.5})
+            self.assertEqual((seen(head), seen((2.25, 1.75, 3.5))), (1.0, sky))
+            s.state["entities"]["d"]["open"] = False
+            self.assertEqual((seen(head), seen(knee)), (1.0, 0.5))         # over it, and between its slats
+            s.state["entities"]["d"]["view"] = {"porosity": 0.0}
+            self.assertEqual((seen(head), seen(knee)), (1.0, 0.0))         # boards: over it only
+        s.state["entities"]["d"]["size_m"] = [0.9, 0.05, 1.8]
+        self.assertEqual((seen(head), seen(knee)), (0.0, 0.0))             # too high to see over
+        s.state["entities"]["d"]["category"] = "door"
+        self.assertIsNone(sight.doorway_aperture(s.state, "c", "r"))       # a door fills its frame
+
     def test_through_the_doorway_the_view_meets_both_rooms_occluders(self):
         s = TwoRooms()
         eye = s.eye(4, 5)                                                   # 2.25 m from the doorway, level with it
