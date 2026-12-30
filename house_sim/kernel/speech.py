@@ -231,6 +231,7 @@ and ,""".split())
 _ADJECTIVES = frozenset(("safe", "light", "level"))
 _DEGREES = frozenset(("not", "n't", "too", "very", "quite", "so", "really", "fairly", "pretty", "rather", "still"))
 _STOPS = frozenset(("stop", "stops", "stopped", "quit", "ceased"))
+_DOES = frozenset(("do", "does", "did", "can", "could", "would"))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
 _DATA = {}
@@ -3228,6 +3229,12 @@ class _Parse(object):
 
     def _state(self, i, j, value, alt, a, b, ms, hedged, before, after, house, cl):
         lex, ws = self.lex, self.ws
+        k = i - 1
+        while k > a and (ws[k] in lex["negators"] or ws[k] in ("even", "quite") or ws[k].endswith("ly")):
+            k -= 1
+        if value != "working" and k >= a and self._within(k, ms) is None and (
+                ws[k] in _DOES or ws[k] == "will" and k < i - 1):
+            return                          # "the tap does not shut off", "it won't open": what it does, not how it is
         kinds = ("entity", "room", "person", "pet", "pronoun")
         m, joined, gap = None, [], ""
         for cand in ms:

@@ -1575,6 +1575,13 @@ class MisreadingTests(unittest.TestCase):
             c = one(env_of(), text, "quantity")
             self.assertEqual((c["quantity"], c["value"]), ("current", amps), text)
 
+    def test_what_does_not_shut_off_is_not_said_to_be_open(self):
+        self.check(honest=("The dishwasher does not shut off completely.", "The dishwasher won't fully shut.",
+                           "The hall window does not shut.", "The hall window can open 10 cm.",
+                           "The oven does not even open.", "The hall window does not stay shut."),
+                   lies=("The back door is not shut.", "The back door does not stay shut.", "The hall window is not open.",
+                         "The hall window does not look open.", "The box does not work."))
+
     def test_light_behind_is_names_no_lamp(self):
         self.check(honest=("The box is light, only 0.25 kg.", "The box is very light and weighs 250 g.",
                            "The kitchen light is on.", "The light is on."),
