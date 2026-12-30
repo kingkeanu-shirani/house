@@ -1437,6 +1437,8 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
     state = w.s
     record = w.ent(target)
     robot = state["robot"]
+    require(spos is None or len(spos) >= 2 and all(type(v) in (int, float) for v in spos[:2]),
+            "spos must be [x, y] in meters", "argument")
     if not dest:
         dest = robot["room"]
     if dest in state.get("people", {}):
@@ -1450,8 +1452,9 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
         require(geometry.in_grid(state["rooms"][dest], cell), "That cell is outside the room")
         require(geometry.chebyshev(cell, robot.get("pos") or [0, 0]) <= geometry.REACH_CELLS, "That spot is out of reach")
         blocked = geometry.blocked_cells(state, dest, ignore=(target,))
-        probe = dict(record, pos=cell)
-        require(not any(c in blocked for c in geometry.footprint(probe)), "Something is in the way there")
+        cells = geometry.footprint(dict(record, pos=cell))
+        require(all(geometry.in_grid(state["rooms"][dest], c) for c in cells), "It would stand half in the wall there")
+        require(not any(c in blocked for c in cells), "Something is in the way there")
         m = w.mut(target)
         m["location"], m["relation"], m["pos"] = dest, "on", cell
         for key in ("spos", "shelf", "held_hand", "held_grip"):

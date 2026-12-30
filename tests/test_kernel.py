@@ -44,6 +44,38 @@ class KernelTests(unittest.TestCase):
         self.assertFalse(e.step("place", "toy", "room_3")["ok"])
         self.assertIn("toy", e.world.held_items())
 
+    def holding(self, size, pos=(2, 2), **extra):
+        """An env in which the robot holds "thing" of this size, in room_1, with extra entities."""
+        c = fixture()
+        c["entities"].update({k: object_record(k, "room_1", **v) for k, v in extra.items()})
+        c["entities"]["thing"] = object_record("thing", "robot", portable=True, mass_kg=1, size_m=list(size))
+        c["robot"] = dict(c.get("robot") or {}, room="room_1", pos=list(pos), hands={"left": None, "right": "thing"})
+        return HouseEnv(c)
+
+    def test_a_spot_that_is_no_pair_of_numbers_is_a_refused_command(self):
+        table = dict(pos=[3, 2], size_m=[1.2, 0.7, 0.7], surface=True, accepts_items=True, blocks_path=True)
+        for spos in (["a", 1], [0.1], [0.45, None], [], [[1], 2], [True, 0.1]):
+            e = self.holding((0.2, 0.2, 0.1), table=table)
+            result = e.step("place", "thing", "table", spos=spos)
+            self.assertEqual((result["ok"], result["message"]), (False, "spos must be [x, y] in meters"), spos)
+            self.assertIn("thing", e.world.held_items())
+        for spos in ([0.1, 0.1], [0, 0], [0.1, 0.1, 0.7]):
+            e = self.holding((0.2, 0.2, 0.1), table=table)
+            self.assertTrue(e.step("place", "thing", "table", spos=spos)["ok"])
+            self.assertEqual(e.world.s["entities"]["thing"]["spos"], spos[:2])
+
+    def test_a_wide_thing_is_not_set_down_half_outside_the_room(self):
+        cols, rows = geometry.grid_size(fixture()["rooms"]["room_1"])
+        for size, dx, ok in (((0.9, 0.7, 0.2), 1, False), ((0.9, 0.7, 0.2), 2, True), ((0.4, 0.4, 0.2), 1, True)):
+            e = self.holding(size, pos=(cols - 2, 1))
+            result = e.step("place", "thing", "room_1", cell=[cols - dx, 2])
+            self.assertEqual(result["ok"], ok, result["message"])
+            if ok:
+                self.assertTrue(all(geometry.in_grid(e.world.s["rooms"]["room_1"], c)
+                                    for c in geometry.footprint(e.world.s["entities"]["thing"])))
+            else:
+                self.assertIn("half in the wall", result["message"])
+
     def test_observations_are_copies(self):
         e = HouseEnv(fixture())
         obs = e.observe()

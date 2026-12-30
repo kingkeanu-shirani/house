@@ -62,7 +62,8 @@ def _drop(r, item):
     for relaxed in (0, 1, 2, 3):
         for dx, dy in order:
             cell = (pos[0] + dx, pos[1] + dy)
-            if not geometry.in_grid(room, cell) or cell in blocked or cell in doors or cell in hazards:
+            if cell in blocked or cell in doors or cell in hazards or not all(
+                    geometry.in_grid(room, c) for c in geometry.footprint(dict(state["entities"][item], pos=cell))):
                 continue
             if (relaxed < 1 and cell in used) or (relaxed < 2 and cell in swing):
                 continue
