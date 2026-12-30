@@ -59,7 +59,7 @@ sorted ids; randomness only via `ctx.rng`/`tick.rng`/the setup rng. Systems run 
 | `kitchen_step_stool` | 1-step plastic 0.23 m, 113 kg |
 | `step_ladder` | 6 ft aluminum, steps 0.3..1.5 m, stand on step 4 max (1.2 m), top cap 1.83 m, type II 102 kg, `settings.spreader_lock` (locked/unlocked via core `set`), `climb_risk` 3 (approval + adult present), 8 kg, two-handed |
 | `reacher_grabber` | +0.65 m reach, 1 kg tip payload, `tool_kind` reacher |
-| `robot_headlamp` | worn by the robot (furnished), dim 0.25, `switch_on`/`switch_off` sets `robot.headlamp_on` (lights the robot's way, incl. into dark rooms, without waking sleepers) |
+| `robot_headlamp` | worn by the robot (furnished), dim 0.25, `switch_on`/`switch_off` sets `robot.headlamp_on`, which follows the lamp (true while the robot wears or holds it lit, false once it is put down, handed over, dropped or flat) (lights the robot's way, incl. into dark rooms, without waking sleepers) |
 | `tape_measure` | 7.5 m, `case_length_mm` 76 (label says "add for inside readings"), hook play 1 mm, class II |
 | `laser_distance_meter` | +/-2 mm surface to surface, battery |
 | `spirit_level`, `torpedo_level`, `digital_level` | read resolution 0.1 deg (digital 0.05) |

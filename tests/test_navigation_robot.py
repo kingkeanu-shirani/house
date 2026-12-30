@@ -967,6 +967,32 @@ class TestLightingPrivacy(unittest.TestCase):
         self.assertEqual(env2.world.s["robot"]["room"], "bath")
         self.assertFalse(env2.world.s["people"]["kid"]["awake"])
 
+    def test_the_headlamp_lights_the_way_only_with_the_robot(self):
+        self.m.add("bench", "table", "hall", pos=[1, 3], size_m=[0.5, 0.5, 0.5])
+        def robot(**kw):
+            env = self.m.env(room="hall", pos=(2, 3), **kw)
+            ok(self, step(env, "switch_on", "lamp_r"))
+            return env
+        env = robot()
+        ok(self, step(env, "take_off", "lamp_r"))
+        self.assertTrue(env.world.s["robot"]["headlamp_on"])                                # in the hand it still does
+        ok(self, step(env, "place", "lamp_r", "bench"))
+        self.assertFalse(env.world.s["robot"]["headlamp_on"])
+        self.assertFalse(step(env, "move", "bath")["ok"], "it is dark in there")
+        ok(self, step(env, "pick_up", "lamp_r"))                                            # still lit
+        ok(self, step(env, "move", "bath"))
+        for change in ({"battery_level": 0.0}, {"location": "bench", "relation": "on"}):
+            env = robot()
+            w = env.world
+            w.begin()
+            w.mut("lamp_r").update(change)
+            w.commit()
+            ok(self, step(env, "wait", seconds=1))
+            self.assertFalse(step(env, "move", "bath")["ok"], change)
+        env = self.m.env(room="hall", pos=(2, 3), headlamp_on=True)                         # a light of the robot itself
+        ok(self, step(env, "wait", seconds=60))
+        ok(self, step(env, "move", "bath"))
+
     def test_intrusion_and_consent(self):
         self.m.person("mom", "bath", [3, 2], activity="showering")
         self.m.c["entities"]["light_bath"]["on"] = True
@@ -4023,7 +4049,8 @@ class TestPhase1Finish(unittest.TestCase):
         from house_sim.kernel.world import _ReadView
         from house_sim.systems.navigation_robot import common as C
         reg = default_registry()
-        self.assertEqual(sorted(C.PREBUILT), ["battery_packs", "household_robots", "leveled", "low_contrast", "passage_doors", "vehicles"])
+        self.assertEqual(sorted(C.PREBUILT), ["battery_packs", "headlamps", "household_robots", "leveled", "low_contrast",
+                                              "passage_doors", "vehicles"])
         samples = [dict(reg.make(t, "living")) for t in sorted(reg.types)]
         samples += [{"connects": ["a", "b"]}, {"vehicle": {"state": "parked"}}, {"leveling": {"feet": 4}}, {"part_type": "robot_battery"},
                     {"rv": {"state": "docked"}}, {"low_contrast": True}, {}]
