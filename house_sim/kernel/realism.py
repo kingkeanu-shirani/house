@@ -2105,7 +2105,8 @@ class Realism:
         if isinstance(info, dict):
             return self.perceive_view(state, eid, record, info)
         held = record.get("location") == "robot" or self.env.world.is_held(eid)
-        dark = not held and self.env.perception.seen_dark(state, state["robot"]["room"])
+        from .timeline import _room_dark                # perception's seen_dark, kept while nothing is written
+        dark = not held and _room_dark(self.env.world, state["robot"]["room"])
         return self.perceive_record(state, eid, record, dark=dark)
 
     @staticmethod
