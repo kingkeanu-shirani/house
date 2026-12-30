@@ -484,15 +484,19 @@ The first tool prints the table below and writes a JSON file with the machine, t
 episode there is all of it: a house nobody generated before, the steps of the random agent, and the verdict. The
 protocol is in the tool's own text. A result needs a quiet machine on mains power and a clean tree.
 
-**No result yet.** The numbers below only show the format. They come from a busy machine at below-normal priority
-(AMD Ryzen 9 9950X3D, Python 3.14), with 1 and 2 workers; 4, 8 and 16 were not run.
+**From a busy machine**, so no more than a lower bound: AMD Ryzen 9 9950X3D, Python 3.14, below-normal priority, other
+simulations running beside it, 2026-12-30. The best of five runs; with one worker they gave 3.5 to 4.8 episodes a
+minute. 4, 8 and 16 workers were not run.
 
-Start to first observation: 3.96 s the first time, 1.09 s from the disk cache.
+Start to first observation: 3.34 s the first time, 0.74 s from the disk cache.
 
 | workers | episodes/min | speed-up | steps/s | peak MiB per process |
 |---:|---:|---:|---:|---:|
-| 1 | 3.4 | 1.0x | 1.5 | 266 |
-| 2 | 5.6 | 1.6x | 3.4 | 288 |
+| 1 | 4.8 | 1.0x | 2.7 | 279 |
+| 2 | 9.2 | 1.9x | 5.8 | 270 |
+
+Up to a third of a row is one of the eight tasks, A-d66994a566899c-01: a run that misses its goal idles to the end
+of its 64 hours, and the same house with an idle robot does too.
 
 ## How a spec becomes "verified": the CI checks
 
