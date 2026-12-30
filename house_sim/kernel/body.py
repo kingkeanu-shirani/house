@@ -535,10 +535,14 @@ def _now(state, at_s=None):
     return float(state.get("time_s", 0.0) if at_s is None else at_s)
 
 
-def _crossings(w, before, after, at_s=None):
-    """Downward gauge crossings of low, reserve and critical: events, first times and undocked reserve breaches."""
+def _crossings(w, before, at_s=None):
+    """The gauge has moved from `before`, by a draw, another pack, an event or the cold: battery_min_pct, and its
+    downward crossings of low, reserve and critical: events, first times and undocked reserve breaches."""
     state = w.s
-    now = _now(state, at_s)
+    now, after = _now(state, at_s), gauge(state)
+    lowest = round(min(float(get(state, "battery_min_pct")), after), DIGITS)
+    if state["robot"].get("battery_min_pct") != lowest:
+        w.robot_m()["battery_min_pct"] = lowest
     for name, event in (("low", "battery_low"), ("reserve", "battery_reserve"), ("critical", None)):
         level = threshold_pct(state, name)
         if before > level + EPS and after <= level + EPS:
@@ -571,9 +575,7 @@ def spend_wh(w, wh, at_s=None):
     pct = 100.0 * wh / e_full
     r["energy_wh_used"] = round(float(get(state, "energy_wh_used")) + wh, DIGITS)
     w.stat("energy", round(pct, DIGITS))
-    after = gauge(state)
-    r["battery_min_pct"] = round(min(float(get(state, "battery_min_pct")), after), DIGITS)
-    _crossings(w, before, after, at_s)
+    _crossings(w, before, at_s)
     if reached and is_on(state):
         power_down(w, "battery", at_s)
     return pct
@@ -667,6 +669,7 @@ def swap_pack(w, charge_pct, capacity_wh=None, health=None, temp_c=None):
     state = w.s
     old = {"charge_pct": round(float(get(state, "battery")), DIGITS), "capacity_wh": float(get(state, "battery_wh")),
            "health": float(get(state, "battery_health")), "temp_c": float(get(state, "battery_temp_c"))}
+    before = gauge(state)
     r = w.robot_m()
     r["battery"] = round(min(100.0, max(0.0, float(charge_pct))), DIGITS)
     r["battery_wh"] = float(capacity_wh) if capacity_wh is not None else old["capacity_wh"]
@@ -674,8 +677,8 @@ def swap_pack(w, charge_pct, capacity_wh=None, health=None, temp_c=None):
     r["battery_temp_c"] = round(float(temp_c), 2) if temp_c is not None else _robot_room_temperature(state)
     if r["battery_health"] >= DEGRADED_HEALTH and fault(state, "battery_degraded") is not None:
         body_faults.clear_fault(w, "battery_degraded", "battery_swap")
+    _crossings(w, before)
     level = gauge(state)
-    r["battery_min_pct"] = round(min(float(get(state, "battery_min_pct")), level), DIGITS)
     if not is_on(state) and level >= threshold_pct(state, "wake") - EPS:
         wake(w, "battery_swap")
     elif is_on(state) and level <= threshold_pct(state, "cutoff") + EPS:
@@ -1753,7 +1756,9 @@ def _pack_temperature(w, dt, mode, charging):
     current = float(get(state, "battery_temp_c"))
     new = round(target + (current - target) * math.exp(-dt / thermal["tau_s"]), 2)
     if state["robot"].get("battery_temp_c") != new:
+        before = gauge(state)
         w.robot_m()["battery_temp_c"] = new
+        _crossings(w, before)
     active = fault(state, "battery_overheat") is not None
     if new > thermal["overheat_c"] and not active:
         body_faults.add_fault(w, "battery_overheat", source="heat")
@@ -1821,9 +1826,7 @@ def ev_battery(w, args, env=None):
     r = w.robot_m()
     r["battery"] = round(_soc_at(state, level), DIGITS)
     after = gauge(state)
-    r["battery_min_pct"] = round(min(float(get(state, "battery_min_pct")), after), DIGITS)
-    if after < before:
-        _crossings(w, before, after)
+    _crossings(w, before)
     if is_on(state) and after <= threshold_pct(state, "cutoff") + EPS:
         power_down(w, "battery")
     elif not is_on(state) and after >= threshold_pct(state, "wake") - EPS:

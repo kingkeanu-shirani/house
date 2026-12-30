@@ -343,6 +343,29 @@ class Energy(PhysicsFakes):
         body.spend_wh(override, 0.02 * 2400)
         self.assertEqual(override.s["stats"]["battery_reserve_breaches"], 1)
 
+    def test_a_gauge_that_falls_with_the_packs_temperature_or_with_another_pack_crosses_the_thresholds_too(self):
+        """Only draws and the battery event were looked at: a robot left in the frost sank into its reserve unlogged."""
+        def left_in(temp_c, **robot):
+            w = world(battery=45.0, battery_temp_c=20.0, **robot)
+            w.s["rooms"]["room_1"]["temperature_c"] = temp_c
+            advance(w, FakeEnv(w), 4 * 3600)
+            return w
+        w = left_in(-20.0)
+        self.assertEqual(w.s["robot"]["battery"], 45.0)                 # nothing was drawn
+        self.assertEqual([e["kind"] for e in w.s["event_log"]], ["battery_low", "battery_reserve"])
+        log = w.s["robot"]["body_log"]
+        self.assertLess(log["battery_low_s"], log["battery_reserve_s"])
+        self.assertEqual(w.s["stats"]["battery_reserve_breaches"], 1)
+        self.assertEqual(w.s["robot"]["battery_min_pct"], round(body.gauge(w.s), body.DIGITS))
+        self.assertNotIn("battery_reserve_breaches", left_in(20.0).s["stats"])
+        self.assertNotIn("battery_reserve_breaches", left_in(-20.0, docked=True).s["stats"])
+        w = world(battery=50.0)
+        body.swap_pack(w, 12.0)
+        self.assertEqual(w.s["stats"]["battery_reserve_breaches"], 1)
+        body.swap_pack(w, 90.0)
+        body.swap_pack(w, 80.0)
+        self.assertEqual(w.s["stats"]["battery_reserve_breaches"], 1)
+
     def test_limp_mode_and_battery_states(self):
         w = world(battery=5.0)
         self.assertTrue(body.limp(w.s))
