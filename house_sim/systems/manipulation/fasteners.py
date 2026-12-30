@@ -24,6 +24,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook, run_hooks
 from ..core import fit_instead, release_from_hands
 from . import common as C
+from .motion import offers_handle
 from .wrapping import is_label
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
@@ -275,6 +276,24 @@ def _fastener(rec, which):
     return name, fasteners[name]
 
 
+STRAP_KINDS = ("strap", "tag", "tie_down", "cable_tie", "leash", "lanyard", "collar", "harness", "belt", "luggage_tag",
+               "price_tag", "bulky_item_tag", "id_badge", "bungee_cord", "heart_rate_strap", "esd_wrist_strap",
+               "dog_collar", "dog_harness")
+
+
+def _is_strap(rec):
+    """Something that is strapped or tied on by itself: a tag, a leash, a tie, or what has a strap or buckle of its own."""
+    return C.is_kind(rec, *STRAP_KINDS) or is_label(rec) or bool(rec.get("tie_kind")) or \
+        any("strap" in name or "buckle" in name for name in rec.get("fasteners") or ())
+
+
+def _takes_a_strap(rec, where):
+    """Whether rec has the part named to strap something to: one it is known by (motion.offers_handle), or the grip,
+    zip or ring that records do not mention on what opens, luggage, a container one carries, a key or a strap."""
+    return offers_handle(rec, where) or bool(rec.get("openable") or C.is_kind(rec, "luggage", "key") or _is_strap(rec) or
+                                             rec.get("portable") and rec.get("container"))
+
+
 @action("fasten", params={"target": "entity", "which": "?str", "start": {"type": "int", "default": 0, "min": 0, "max": 20},
                           "destination": "?entity", "where": "?str:handle|zipper_pull|strap|ring|loop", "force_n": {"type": "number", "default": 25.0, "min": 0, "max": 200}},
         duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.005, category="physical", operates=True,
@@ -293,11 +312,14 @@ def fasten(ctx):
         fitted = fit_instead(ctx, eid, dest)
         if fitted is not None:
             return fitted
+        where = ctx.args.get("where") or "handle"
+        require(_is_strap(rec), "It has no strap to fasten it with", "precondition")
+        require(_takes_a_strap(w.ent(dest), where), "That has no {} to strap it to".format(where.replace("_", " ")),
+                "precondition")
         release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"], m["relation"] = dest, "attached"
         m.pop("held_hand", None)
-        where = ctx.args.get("where") or "handle"
         m["fastened_at"] = where
         m["secure"] = where in ("handle", "strap", "ring", "loop")
         w.log_move(eid, "robot", dest)

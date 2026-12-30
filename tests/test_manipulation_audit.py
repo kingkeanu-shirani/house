@@ -1555,6 +1555,42 @@ class PluggedInTests(unittest.TestCase):
 
 
 # ======================================================================================
+class StrappedOnTests(unittest.TestCase):
+    """fasten with a destination needs a strap on the one and somewhere to put it on the other."""
+
+    def held(self, **props):
+        m = table_house()
+        m.add("thing", props.pop("type", "generic_item"), "living", **props)
+        m.add("case", "suitcase", "living", pos=[2, 3])
+        m.add("mug", "mug", "table", spos=[0.3, 0.3])
+        return m.env(pos=(1, 3), hold={"right": "thing"})
+
+    def test_a_dumbbell_a_vase_or_a_mug_is_strapped_to_nothing(self):
+        for props in ({"mass_kg": 5.0}, {"type": "vase"}, {"type": "mug"}):
+            for dest in ("table", "floor_living", "case", "mug"):
+                with self.subTest(props=props, dest=dest):
+                    e = self.held(**dict(props))
+                    refused(self, e.step("fasten", "thing", destination=dest), "no strap")
+                    self.assertEqual(ent(e, "thing")["location"], "robot")
+
+    def test_a_tag_goes_on_a_handle_and_not_on_a_table_or_the_floor(self):
+        for props in ({"type": "luggage_tag"}, {"type": "gift_tag"}, {"type": "leash"}, {"type": "velcro_strap"},
+                      {"category": "strap"}, {"fasteners": {"buckle": {"engaged": False}}}):
+            for dest, fits in (("case", True), ("mug", True), ("table", False), ("floor_living", False)):
+                with self.subTest(props=props, dest=dest):
+                    e = self.held(**dict(props))
+                    r = e.step("fasten", "thing", destination=dest)
+                    if fits:
+                        ok(self, r)
+                        self.assertEqual((ent(e, "thing")["location"], ent(e, "thing")["secure"]), (dest, True))
+                        ok(self, e.step("crouch"))
+                        ok(self, e.step("unfasten", "thing"))
+                        self.assertEqual(ent(e, "thing")["location"], "robot")
+                    else:
+                        refused(self, r, "no handle to strap it to")
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()
