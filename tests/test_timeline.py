@@ -315,7 +315,8 @@ class WaitTests(unittest.TestCase):
             for rule in ({"count": {}, "op": bad, "value": 1}, {"agg": {"fn": "count"}, "op": bad, "value": 1},
                          {"milestone_count": "m", "op": bad, "value": 1}, {"path": "time_s", "op": bad, "value": 1}):
                 clock, look = {"path": "time_s", "op": "gte", "value": 5}, [{"action": "look"}]
-                for name, args in (("wait", {"seconds": 5, "until": rule}), ("watch", {"condition": rule, "commands": look}),
+                for name, args in (("wait", {"seconds": 5, "until": rule}),
+                                   ("watch", {"condition": rule, "commands": look}),
                                    ("watch", {"condition": clock, "guard": rule, "commands": look}),
                                    ("watch", {"condition": clock, "commands": [{"action": bad}]})):
                     result = env.step(name, **args)

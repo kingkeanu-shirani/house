@@ -639,7 +639,8 @@ class MovedHeatTests(unittest.TestCase):
                 "box": make("generic_item", "stand", relation="on", label="hot box", container=True, accepts_items=True,
                             portable=False, size_m=[0.6, 0.5, 0.4], volume_l=60.0, mass_kg=9.0, internal_temp_c=200.0,
                             fixed_temperature=True),
-                "tray": make("generic_item", "table", relation="on", label="tray", accepts_items=True, mass_kg=0.3, **thing),
+                "tray": make("generic_item", "table", relation="on", label="tray", accepts_items=True, mass_kg=0.3,
+                             **thing),
                 "spoon": make("generic_item", "tray", relation="on", label="spoon", mass_kg=0.03, **thing),
                 "light": make("generic_item", "kitchen", label="ceiling light", category="light", on=True, mounted=True,
                               portable=False, mount_height_m=2.4, pos=[0, 0])}

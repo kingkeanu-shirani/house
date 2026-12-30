@@ -471,7 +471,7 @@ class StepVerdictTests(unittest.TestCase):
 
 @plugins.hook("event:test_attribution.gale")
 def _gale(w, args, env):
-    """Test effect: the wind breaks what stands on the table into two pieces, as the safety domain's shard field does."""
+    """Test effect: the wind breaks what stands on the table into two pieces, as safety's shard field does."""
     for eid in sorted(e for e, r in w.s["entities"].items() if r.get("location") == "table_1" and not r.get("broken")):
         with w.writing(args.get("by", "physical"), "wind", cause=[eid]):
             for _ in range(2):

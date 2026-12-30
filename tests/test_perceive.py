@@ -734,9 +734,12 @@ class ActGateTests(unittest.TestCase):
         env = env_of({"pills": pills}, pos=(3, 1), events=events)
         for verb in before:
             self.assertTrue(env.step(verb, h(env, "pills"))["ok"], verb)
-        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto", commands=[
-            dict({"action": verb, "target": h(env, "pills")}, **({"destination": h(env, "table_1")} if verb == "place" else {}))
-            for verb in commands])["ok"])
+        given = [{"action": verb, "target": h(env, "pills")} for verb in commands]
+        for command in given:
+            if command["action"] == "place":
+                command["destination"] = h(env, "table_1")
+        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                                 commands=given)["ok"])
         env.step("wait", seconds=600)
         return env, [(e["action"], e["ok"]) for e in env.world.s["order_log"]]
 

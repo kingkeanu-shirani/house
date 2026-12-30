@@ -643,7 +643,8 @@ Approximations to know about:
   their old entries: `messages` (200; a content-scored utterance keeps its audience in its speech_log entry),
   `notices` (200), `order_log` (300), `robot.faults` (50; scoring reads `fault_state`), `camera_log.events` (50),
   `safety.log` (300) and `food_log.meals` (200); `logs.moves` (2000) is the ledger's fallback when the writer log
-  is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured.
+  is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured;
+  past them a new thing can get the id of one destroyed long before.
 * A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
   question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
   "No."). With an empty list nothing is granted either, but the requester says their request again instead of "No."

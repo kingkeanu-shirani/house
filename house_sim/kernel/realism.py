@@ -2358,8 +2358,8 @@ class Realism:
             self._grant_all(grants)
 
     def commit_order(self, mark, ok):
-        """An auto standing order's command is over: what it taught (the pending grants from `mark` on) counts for the next
-        one, and what it carried is known where it is; a refused one taught nothing."""
+        """An auto standing order's command is over: what it taught (the pending grants from `mark` on) counts for the
+        next one, and what it carried is known where it is; a refused one taught nothing."""
         grants = self.pending[mark:]
         del self.pending[mark:]
         if ok:
