@@ -742,7 +742,10 @@ recovered phrasing. Env replays, transcripts and the LLM response cache (which e
 usable command is logged as exactly what was sent, an unusable one as `{"action": null, "_redacted": true,
 "_invalid": "<problem code>"}`, a done as `{"action": "done"}`. Re-scoring replays `sent`, so it is unchanged. Text
 the agent puts into the arguments it actually sends (for example an `ask`) is logged in `sent` by design, because
-re-scoring needs it. Dev/train logs keep the command verbatim. `run.json` `commitment_root`
+re-scoring needs it. An error is published by its type and HTTP status only (`LLMFatalError: HTTP 422`, in the log, in
+`run.json` `aborted` and on the console), because its text can quote the request; the whole text is the last line of the
+private transcript (`"kind": "error"`), or `harness_error.txt` in the private directory when the harness itself failed.
+Dev/train logs keep the command and the error text. `run.json` `commitment_root`
 is `splits.commitment_root()` (the published `reports/test_commitment.json`, or `HOUSE_AI_COMMITMENT_FILE` in a
 sandbox, see docs/SPLITS.md).
 

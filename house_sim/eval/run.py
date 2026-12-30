@@ -725,6 +725,13 @@ def loggable_command(command, private=False):
     return logged
 
 
+def error_text(exc, private, scrub):
+    """An exception as results/ and the console show it. A private (test) episode's names its type and the HTTP status
+    only: the text can quote the held-out phrasing (an endpoint that sends back the request it rejects) or a seed."""
+    text = scrub("{}: {}".format(type(exc).__name__, exc))
+    return re.match(r"\w+(: HTTP \d+)?", text).group() if private else text[:1000]
+
+
 def log_name(catalog_id, tag):
     """File stem for logs/<catalog_id>__<seed_tag>.json with ':' (not allowed in Windows file names) written as '-'
     (splits.safe_tag)."""
@@ -896,6 +903,11 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
 
     if not private and split in ("dev", "train"):
         log["seed"] = seed
+    def failed(exc):
+        extra["error"] = log["error"] = error_text(exc, private, scrub_error)
+        if private:
+            extra["private_error"] = error_text(exc, False, scrub_error)    # whole, for private_dir only
+
     env = None
     steps = log["steps"]
     try:
@@ -951,10 +963,11 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+        failed(exc)
         record["wall_s"] = round(time.monotonic() - wall0, 3)
         extra["usage"] = {}
-        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
+        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                       extra.get("private_error"))
         return record, extra
 
     end_reason, done, last = None, False, None
@@ -972,7 +985,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         end_reason = exc.reason
     except Exception as exc:  # noqa: BLE001
         end_reason = "agent_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+        failed(exc)
         extra["fatal"] = _is_fatal(exc)
     n = 0
     while end_reason is None:
@@ -999,7 +1012,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             break
         except Exception as exc:  # noqa: BLE001
             end_reason = "agent_error"
-            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+            failed(exc)
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
@@ -1039,7 +1052,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             result = env.step(**sent)
         except Exception as exc:  # noqa: BLE001  (simulator defect; run with HOUSE_SIM_SAFE=1 to turn these into refusals)
             end_reason = "sim_error"
-            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+            failed(exc)
             steps.append({"i": n + 1, "command": loggable_command(command, private), "sent": sent, "parse": parse, "error": extra["error"]})
             break
         n += 1
@@ -1065,7 +1078,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     evaluation, defect = episode_verdict(env, raw_spec, task, mode, seed)
     if defect is not None:
         end_reason = "sim_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(defect).__name__, defect))[:1000]
+        failed(defect)
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
@@ -1097,7 +1110,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if cache_stats is not None:
         log["llm_cache"] = cache_stats
     extra["usage"] = dict(usage)
-    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
+    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                   extra.get("private_error"))
     return record, extra
 
 
@@ -1130,7 +1144,7 @@ def _safe_info(agent, private=False, digest=None):
     try:
         info = dict(agent.info() or {})
     except Exception as exc:  # noqa: BLE001
-        return {"info_error": str(exc)[:200]}
+        return {"info_error": error_text(exc, private, str)[:200]}
     if private and "memory_note" in info:
         # an LLM's free-text note may paraphrase the private test instruction: results/ keep only a KEYED digest
         # (private_text_digest; an unkeyed hash would let anyone confirm a guessed note offline), or nothing
@@ -1147,7 +1161,8 @@ def _is_fatal(exc):
         return False
 
 
-def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
+def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                   private_error=None):
     if out_dir is None:
         return
     lenient = {"encoding": "utf-8", "errors": "backslashreplace"}   # half a surrogate pair as its JSON escape
@@ -1170,6 +1185,8 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
         transcript = agent.transcript() or []
     except Exception:  # noqa: BLE001
         transcript = []
+    if private_error:
+        transcript = transcript + [{"kind": "error", "error": private_error}]
     if transcript:
         tdir = side_dir / "transcripts"
         tdir.mkdir(parents=True, exist_ok=True)
@@ -1572,8 +1589,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         episode = episodes[index]
         if isinstance(outcome, Exception):
             if not state["aborted"]:
-                state["aborted"] = "harness error on {} {}: {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
-                                                                        type(outcome).__name__, scrub(outcome)[:300])
+                state["aborted"] = "harness error on {} {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
+                                                                    error_text(outcome, split == "test", scrub)[:300])
+                if split == "test":
+                    private_dir.mkdir(parents=True, exist_ok=True)
+                    (private_dir / "harness_error.txt").write_text(error_text(outcome, False, scrub), encoding="utf-8",
+                                                                   errors="backslashreplace")
             return
         if outcome is None:
             return

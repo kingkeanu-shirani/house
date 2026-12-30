@@ -1580,6 +1580,41 @@ class TestTestSplitPrivacy(Temp):
         self.assertIn("Understood - the resident asked:", dev_log["steps"][0]["command"]["_raw"])
         self.assertEqual(dev_log["steps"][0]["command"]["_invalid"], "no_command")
 
+    def test_an_error_that_quotes_the_request_stays_in_the_private_directory(self):
+        def refuse(url, headers, body):         # what FastAPI / pydantic servers answer to a field they reject
+            raise L.HTTPStatusError(422, json.dumps({"detail": [{"input": body["messages"][-1]["content"]}]}))
+
+        class Quotes(A.Agent):
+            def act(self, observation, last_result):
+                raise ValueError(observation["instruction"])
+        endpoint = "llm:openai-compatible:m@http://localhost:1/v1"
+        private = dict(episode(WET, split="test", tag="test:0123456789ab"), phrasing=PRIVATE_MARKER + " go next door.")
+        printed = []
+
+        def run(name, split, asked, **more):
+            with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(asked)], "splits")):
+                return R.run(endpoint, split, [record(WET)], self.tmp / name, verify="none", emit=printed.append,
+                             run_id=name, private_dir=self.tmp / "private" / name, transport=L.FakeTransport(refuse), **more)
+        summary = run("quoted", "test", private)
+        self.assertEqual(summary["aborted"], "fatal provider error: LLMFatalError: HTTP 422")
+        with mock.patch.object(R, "make_agent", lambda *a, **k: Quotes()):
+            run("agent", "test", private)
+        with mock.patch.object(R, "_run_episode", side_effect=OSError(PRIVATE_MARKER)):
+            self.assertRegex(run("harness", "test", private)["aborted"], "^harness error on .*: OSError$")
+        unbound = dict(private, phrasing=PRIVATE_MARKER + " {nowhere}")
+        with mock.patch.object(R, "apply_phrasing", side_effect=KeyError(unbound["phrasing"])):
+            run("unbuilt", "test", unbound)
+        errors = {}
+        for name in ("quoted", "agent", "harness", "unbuilt"):
+            self.assertNotIn(PRIVATE_MARKER, tree_text(self.tmp / name), name)
+            self.assertIn(PRIVATE_MARKER, tree_text(self.tmp / "private" / name), "the whole text is kept: " + name)
+            errors.update({name: json.loads(p.read_text(encoding="utf-8"))["error"]
+                           for p in (self.tmp / name / "logs").glob("*.json")})
+        self.assertEqual(errors, {"quoted": "LLMFatalError: HTTP 422", "agent": "ValueError", "unbuilt": "KeyError"})
+        self.assertNotIn(PRIVATE_MARKER, "".join(printed))
+        # a public episode shows the text
+        self.assertIn(PRIVATE_MARKER, run("dev", "dev", dict(episode(WET), phrasing=private["phrasing"]))["aborted"])
+
     def test_loggable_command_keeps_only_what_reaches_the_simulator_for_private_episodes(self):
         secret = PRIVATE_MARKER + " restated"
         cases = [({"action": "look", "_raw": secret, "_why": secret}, {"action": "look"}),
