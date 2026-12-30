@@ -1602,6 +1602,25 @@ def sanitize_tool(w, tool_id):
             m["contamination"][kind] = 0.0
 
 
+@hook("textile_heated")
+def tool_heated(w, eid, minutes):
+    """A cloth in the heat of a dryer: half of the solvent in it goes off with the air in 15 minutes, oil and polish stay.
+    Returns the ml in it that can still burn."""
+    rec = w.ent(eid)
+    burns = 100.0 if rec.get("cl_soaked_with") in ("motor_oil", "gasoline") else 0.0
+    left = dict(rec.get("cl_chem") or {})
+    for product in sorted(left):
+        info = M.PRODUCTS.get(product, {})
+        if info.get("flammable") or "solvent" in M.product_classes(product):
+            left[product] = rnd(float(left[product]) * 0.5 ** (minutes / 15.0), 3)
+        elif not info.get("oily"):
+            continue
+        burns += float(left[product])
+    if left != (rec.get("cl_chem") or {}):
+        w.mut(eid)["cl_chem"] = left
+    return burns
+
+
 WELL_WASHED = 0.75      # a wash that takes out more of the dirt than this takes out what makes a cloth a toilet cloth
 
 

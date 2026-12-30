@@ -676,7 +676,8 @@ reproduce. The open ones are listed in section 16.)
   in its bucket `spill_rinsed`, a drying tool `spill_dried` (textiles_laundry keeps the mess balance of what is soaked
   up); the washer calls `textile_washed` (w, item, share, share so far, power), which cleans what this domain keeps on a
   cloth; `wash` and `rinse` at a sink call `textile_at_tap` (w, item, water C, force, share of its faces), with which
-  textiles_laundry sets protein stains in hot water and, for `wash`, applies the care label.
+  textiles_laundry sets protein stains in hot water and, for `wash`, applies the care label; a hot dryer calls
+  `textile_heated` (w, item, minutes), which answers how many ml in the cloth can still burn.
 * Spills: `@hook("phys.spill_sink")` turns every floor spill the kernel makes (overflow, tip and tilt spills, carry
   slosh, drips, leaks, broken containers) into a cleaning `spill` that dries, wicks, stains and leaves residue; more of
   the same liquid on the same cell grows the spill there. Physical columns (film thickness, floor hazard, toxic /

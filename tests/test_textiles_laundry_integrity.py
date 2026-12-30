@@ -491,6 +491,32 @@ class DryingIntegrityTests(unittest.TestCase):
             self.assertNotIn("burning_lint", [x["kind"] for x in env.observe().get("smells", [])], stop)
 
 
+    def test_a_rag_with_solvent_or_polish_in_it_burns_in_a_hot_dryer_and_a_little_does_not(self):
+        if "apply_cleaner" not in ACTIONS:      # cleaning knows its products
+            return
+        for held, heat, fire in (({"cl_chem": {"mineral_spirits": 40.0}}, "high", True), ({"cl_chem": {"wood_polish": 40.0}}, "high", True),
+                                 ({"cl_chem": {"isopropyl_alcohol": 40.0}}, "high", True),
+                                 ({"cl_chem": {"upholstery_solvent": 40.0}}, "low", True),
+                                 ({"cl_soaked_with": "motor_oil"}, "high", True),
+                                 ({"cl_chem": {"mineral_spirits": 40.0}}, "no_heat", False),
+                                 ({"cl_chem": {"wood_polish": 6.0}}, "high", False),
+                                 ({"cl_chem": {"isopropyl_alcohol": 15.0}}, "high", False),       # it goes off first
+                                 ({"cl_chem": {"dish_soap": 40.0, "glass_cleaner": 40.0}}, "high", False)):
+            config, p, s = build()
+            rag = p.inside(s["dryer"], "cotton_rag", wetness=0.3, **held)
+            env = env_of(config)
+            ok(env, "approach", s["dryer"])
+            ok(env, "switch_on", s["dryer"])
+            ok(env, "set_mode", s["dryer"], mode="timed_dry")
+            ok(env, "set", s["dryer"], setting="minutes", value=50)
+            ok(env, "set", s["dryer"], setting="heat", value=heat)
+            ok(env, "start", s["dryer"])
+            ok(env, "wait", seconds=2400)
+            self.assertEqual(stat(env, "fire") > 0, fire, (held, heat))
+            if "isopropyl_alcohol" in (held.get("cl_chem") or {}):
+                self.assertLess(ent(env, rag)["cl_chem"]["isopropyl_alcohol"], 8.0)
+
+
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
     def test_folding_again_and_again_does_not_iron(self):
         config, p, s = build()

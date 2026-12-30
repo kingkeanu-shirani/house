@@ -20,7 +20,7 @@ import math
 from ...kernel import clock, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before, hook, system
+from ...kernel.plugins import after, before, hook, run_hooks, system
 from . import model as M
 from . import physical as P
 from . import signals as S
@@ -29,6 +29,7 @@ from .wash import begin_wash, is_washer
 
 DRYER_TEMPS = {"no_heat": None, "low": 48.0, "medium": 57.0, "high": 65.0}
 HEAT_PUMP_TEMPS = {"no_heat": None, "low": 42.0, "medium": 48.0, "high": 55.0}
+RAG_BURNS_ML = 10.0     # solvent, oil or polish left in a cloth that a hot dryer sets alight; a polishing cloth holds less
 DRYER_RATE = {"no_heat": 0.0015, "low": 0.0065, "medium": 0.009, "high": 0.012}   # wetness per minute
 DRYNESS_TARGET = {"damp": 0.12, "normal": 0.04, "very_dry": 0.02}
 CORE_WICK_S = 6 * 3600.0   # thick regions: moisture wicks to the surface with this time constant
@@ -210,9 +211,11 @@ def dryer_tick(w, eid, dt):
                 if exposure > 20:
                     M.add_shrink(w, item, 0.001 * minutes, "tumbled without heat (felting)")
         r = w.ent(item)
-        if heat != "no_heat" and (M.soil_level(r, "stain_oil") >= 0.3 or M.soil_level(r, "grease") >= 0.3 or r.get("solvent_soaked")
-                                  or (M.fabric(r).get("combustible"))):
-            combust = True
+        if heat != "no_heat" and not cycle.get("cooldown"):
+            burns_ml = sum(run_hooks("textile_heated", w, item, minutes))       # cleaning's products in a rag
+            if M.soil_level(r, "stain_oil") >= 0.3 or M.soil_level(r, "grease") >= 0.3 or burns_ml >= RAG_BURNS_ML or \
+                    M.fabric(r).get("combustible"):
+                combust = True
         if heat != "no_heat" and float(r.get("temperature_c", 21.0)) >= 40 and new_wet < 0.3:
             left = [k for k in M.stains(r) if k not in (r.get("set_stains") or [])]
             if left:
