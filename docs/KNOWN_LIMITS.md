@@ -517,6 +517,8 @@ Approximations to know about:
 * An interrupted non-motion action is all or nothing: a shortfall within the pack's hidden buffer completes it, a
   larger one refuses it, and a refusal in a nested non-motion leaf rolls the whole parent step back (a power-down
   partway through a chain commits what already happened).
+* `guide` takes the robot and the person through a door that stands open only a crack: `move`, `roll`, `drag` and
+  `support mode=follow` ask how wide the gap is (`core.require_gap`), it asks only whether the door is open.
 * A domain verb that moves the robot without recording its route (a guide, a mow) is charged a straight-line walk
   from where it started to where it ends, through the doorway, on top of its own activity power, until the domain
   records the route (`ctx.motion`); a body that could not walk is refused.
