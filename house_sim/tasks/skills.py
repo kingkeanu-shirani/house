@@ -406,8 +406,30 @@ def _approach_avoid(r, target, avoid=None, strict=False):
         return avoid
     radius = geometry.REACH_CELLS + (1 if target in state["entities"] and geometry.mounted_overhead(state, target) else 0)
     goals = geometry.near_cells(cells, state["rooms"][anchor_room], radius) - set(cells)
-    return safe_avoid(state, anchor_room, state["robot"]["pos"], goals, avoid,
-                      ignore_sources=geometry.target_sources(state, target), strict=strict)
+    sources = geometry.target_sources(state, target)
+    kinds = safe_avoid(state, anchor_room, state["robot"]["pos"], goals, avoid, ignore_sources=sources, strict=strict)
+    if kinds and r.env.realism is not None:
+        _around_unseen(r, anchor_room, goals, kinds, sources)
+    return kinds
+
+
+UNDERFOOT = ("floor_item", "fragile", "sharp")      # what a step on it breaks, kicks or cuts
+
+
+def _around_unseen(r, room, goals, kinds, sources):
+    """Realistic perception: core plans a walk around what the robot sees from where it stands (Realism.route_hazards).
+    Where that walk would tread on a thing hidden from there (a parcel behind the next one), walk first to the cell
+    beside the target that the way around everything ends on.
+    shortcut: the walk to that cell is planned by sight too, so a hidden thing in the middle of the way is still trodden
+    on; walk the way cell by cell when a reference meets one."""
+    state, start = r.state, tuple(r.state["robot"]["pos"])
+    seen = geometry.find_path(state, room, start, goals, kinds, ignore_sources=sources,
+                              hazard_filter=r.env.realism.route_hazards)
+    around = geometry.find_path(state, room, start, goals, kinds, ignore_sources=sources)
+    hazards = geometry.hazard_cells(state, room)
+    if around and any(kind in kinds and kind in UNDERFOOT and source not in sources for cell in seen or ()
+                      for kind, source in hazards.get(cell, ())):
+        r.do("walk_to", cell=list(around[-1]), avoid=kinds)
 
 
 def _in_sight(r, target):
