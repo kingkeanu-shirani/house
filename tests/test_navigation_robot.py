@@ -2407,6 +2407,54 @@ class TestRobotVacuum(unittest.TestCase):
         ok(self, step(env2, "wait", seconds=60))
         self.assertFalse(env2.world.s["entities"]["rv"]["rv"]["dock_zone_clear"])
 
+    def away(self, room, pos, shut=False, **rv):
+        m = Mini()
+        m.c["clock"] = {"start": "2026-10-09T12:00:00"}
+        m.add("rvdock", "robot_vacuum_dock", "living", pos=[8, 0], plugged_in=True)
+        m.add("rv", "robot_vacuum", room, pos=list(pos), rv=dict({"dock": "rvdock", "state": "idle"}, **rv))
+        m.c["entities"]["door_bath"]["open"] = not shut
+        return m
+
+    def test_home_is_only_where_open_step_free_floor_leads(self):
+        for room, pos, shut, home in (("living", (4, 4), False, True), ("kitchen", (4, 4), False, True),
+                                      ("bath", (2, 2), False, True), ("bath", (2, 2), True, False),
+                                      ("bedroom", (4, 4), False, False)):
+            env = self.away(room, pos, shut).env(room=room, pos=(pos[0], pos[1] + 1))
+            ok(self, step(env, "start", "rv", program="home"))
+            ok(self, step(env, "wait", seconds=120))
+            rec = env.world.s["entities"]["rv"]
+            self.assertEqual((rec["location"], rec["rv"]["state"], rec["rv"]["error"]),
+                             ("living", "docked", None) if home else (room, "error", "cannot_find_dock"), (room, shut))
+
+    def test_its_schedule_cleans_only_a_room_it_can_reach_and_it_is_in_that_room(self):
+        for room, shut, goes in (("kitchen", False, True), ("bath", True, False), ("bedroom", False, False)):
+            m = self.away("living", (8, 0), shut, state="docked", docked=True, schedule=[{"at": "12:05", "room": room}])
+            m.c["entities"]["floor_" + room]["soil"] = {"dust": 0.4}
+            env = m.env(pos=(1, 3))
+            ok(self, step(env, "wait", seconds=400))
+            rec = env.world.s["entities"]["rv"]
+            self.assertEqual((rec["location"], rec["rv"]["state"], rec["rv"]["error"]),
+                             (room, "cleaning", None) if goes else ("living", "docked", "no_route"), room)
+            ok(self, step(env, "wait", seconds=3600))
+            rec = env.world.s["entities"]["rv"]
+            self.assertEqual((rec["location"], rec["rv"]["state"]), ("living", "docked"), room)
+            self.assertEqual(env.world.s["entities"]["floor_" + room]["soil"]["dust"] < 0.4, goes, room)
+
+    def test_a_door_shut_behind_it_keeps_it_in_the_room(self):
+        m = self.away("living", (8, 0), state="docked", docked=True, schedule=[{"at": "12:01", "room": "bath"}])
+        env = m.env(room="hall", pos=(3, 2))
+        ok(self, step(env, "wait", seconds=90))
+        ok(self, step(env, "close", "door_bath"))
+        ok(self, step(env, "wait", seconds=3600))
+        rec = env.world.s["entities"]["rv"]
+        self.assertEqual((rec["location"], rec["rv"]["error"]), ("bath", "cannot_find_dock"))
+        ok(self, step(env, "open", "door_bath"))
+        ok(self, step(env, "move", "bath"))
+        ok(self, step(env, "approach", "rv"))
+        ok(self, step(env, "start", "rv", program="home"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertTrue(env.world.s["entities"]["rv"]["docked"])
+
 
 class TestRoutesAndWorld(unittest.TestCase):
     def test_a_thing_set_down_beside_the_dock_stays_out_of_its_keep_clear_zone(self):

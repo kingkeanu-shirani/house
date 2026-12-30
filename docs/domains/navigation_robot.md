@@ -287,7 +287,7 @@ causes say what it felt, never a mass or the hidden limit). `nav.stairs.<cid>` r
 | `navigation_robot.spare_packs` | 71 | 120 s | spare packs charge on a powered station (1 %/min, linear and capped: exact for the accumulated dt; kernel `is_powered`) |
 | `navigation_robot.doors` | 84 | substep | self-closing doors (only when mechanisms/safety are absent; they own closers), shut-in detection for latch-outside doors (always), garage door motion end, vehicles changing state, people stop dashing, pets tagging along / wandering, people traffic loops (`nav_route_cells`: one cell every 30 s, however the time is cut into steps) |
 | `navigation_robot.elevator` | 86 | substep | car arrival, doors closing, door holding |
-| `navigation_robot.robot_vacuums` | 115 | substep | schedules, runs (floor soil -> bin, hair -> brushes, mop water), floor encounters, return/dock (zone must be clear), charging, wet pad over hardwood 8 h = damage (floor `damage.water_damage`) |
+| `navigation_robot.robot_vacuums` | 115 | substep | schedules, runs (floor soil -> bin, hair -> brushes, mop water), floor encounters, return/dock (zone must be clear); a scheduled run and the way home need open, step-free floor between the rooms (`robots.reaches`; else it stays on its dock with `error` `no_route`, or where it is with `cannot_find_dock`), charging, wet pad over hardwood 8 h = damage (floor `damage.water_damage`) |
 | `navigation_robot.leveling` | 118 | substep | running appliances that are not level, rock or have loose lock nuts walk (`_walked_mm`; 30 mm = damage, `damage.walked`) |
 | `navigation_robot.watch` | 190 | first substep / 10 min | re-evaluates watched routes/doors/areas/sightlines when something in their rooms moved |
 
