@@ -192,8 +192,9 @@ def fill_fraction(state, vid, prof=None):
 # ----------------------------------------------------------------------------------------------
 # burner power
 
-def burner_power(state, bid, vid):
+def burner_power(w, bid, vid):
     """(watts into the pan, element/grate target temperature, error, notes) for the current knob setting."""
+    state = w.s
     rec = state["entities"][bid]
     b = rec.get("burner") or {}
     kind = b.get("kind", "gas")
@@ -218,7 +219,7 @@ def burner_power(state, bid, vid):
             if not b.get("cap_seated", True) or (rec.get("_burner") or {}).get("ports_clogged"):
                 eff *= 0.8
         return watts * eff, C.AMBIENT_C + 260.0 * min(f, 1.0), None, notes
-    if not C.powered_state(state, range_id):
+    if not C.powered(w, range_id):
         return 0.0, C.AMBIENT_C, "no_power", notes
     if kind == "induction":
         if pan is None:
@@ -320,7 +321,7 @@ def _step_burner(w, bid, dt):
         elif rec.get("_co_source"):
             w.mut(bid).pop("_co_source", None)
     # ---- power and element temperature
-    watts, target, error, notes = burner_power(state, bid, vid)
+    watts, target, error, notes = burner_power(w, bid, vid)
     if kind == "induction":
         if f > 0 and error == "no_pan":
             hb["no_pan_s"] = C.rnd(C.num(hb.get("no_pan_s")) + dt, 1)
@@ -889,7 +890,7 @@ def _burner_knob(ctx, bid, old, new):
     if b.get("kind") == "gas" and not b.get("lit") and C.level_frac(old) <= 0:
         rng = state["entities"].get(rec.get("location")) or {}
         auto = (rng.get("cooktop") or {}).get("auto_reignite")
-        can = gas_supply(state, rec.get("location")) and b.get("igniter_ok", True) and state.get("utilities", {}).get("power", True)
+        can = gas_supply(state, rec.get("location")) and b.get("igniter_ok", True) and C.powered(w, bid)
         if auto and can:
             m = w.mut(bid)
             m["burner"] = dict(b, lit=True, flame="steady blue flame")
@@ -1067,7 +1068,7 @@ def _ignite_body(ctx):
         m["settings"]["heat"] = "off"
         ctx.data["result"] = "no_gas"
         return "Clicking, but no gas reaches the burner (gas supply is off); knob returned to OFF"
-    igniter_ok = b.get("igniter_ok", True) and state.get("utilities", {}).get("power", True)
+    igniter_ok = b.get("igniter_ok", True) and C.powered(w, bid)
     delay = C.num((rec.get("_burner") or {}).get("light_delay_s"), 1.5)
     can_light = (method == "lighter") or (igniter_ok and not (rec.get("_burner") or {}).get("igniter_dead"))
     unlit_s = hold if not (can_light and hold >= delay) else delay
@@ -1091,5 +1092,6 @@ def _ignite_body(ctx):
     hb["unlit_s"] = 0.0
     m["_burner"] = hb
     C.log(w, "ignition_failed", burner=bid, held_s=hold)
-    return json.dumps({"lit": False, "message": "The igniter clicked for {:.0f} s but no flame: gas is flowing unlit at LITE. "
-                                                "Turn the knob OFF and let the gas clear before retrying.".format(hold)})
+    clicked = "clicked" if C.powered(w, bid) else "stayed silent"
+    return json.dumps({"lit": False, "message": "The igniter {} for {:.0f} s but no flame: gas is flowing unlit at LITE. "
+                                                "Turn the knob OFF and let the gas clear before retrying.".format(clicked, hold)})

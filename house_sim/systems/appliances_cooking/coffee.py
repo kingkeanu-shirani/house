@@ -191,11 +191,11 @@ def _spill(w, eid, liters, rid, why, temp_c=88.0, liquid="coffee", brew=None):
         C.harm(w, "hot_coffee_spill_on_person", stat="burns", once="coffeeburn:" + eid, people=C.scalded(state, near, temp_c))
 
 
-def warming(state, eid):
+def warming(w, eid):
     """The warming plate is hot: machine on, plate enabled, power."""
-    rec = state["entities"][eid]
+    rec = w.s["entities"][eid]
     plate = (rec.get("settings") or {}).get("warmer", "on")
-    return bool(rec.get("on")) and plate == "on" and C.powered_state(state, eid)
+    return bool(rec.get("on")) and plate == "on" and C.powered(w, eid)
 
 
 def step_coffee_maker(w, eid, dt):
@@ -320,7 +320,7 @@ def _brew_body(ctx):
 def _pod_brew(ctx, target, rec):
     w = ctx.w
     state = w.s
-    require(C.powered_state(state, target), "No power", "resource")
+    require(C.powered(w, target), "No power", "resource")
     holder = next((c for c in C.children(state, target) if state["entities"][c].get("ac_kind") == "pod_holder"), None)
     require(holder is not None, "This machine has no pod holder", "argument")
     hrec = state["entities"][holder]
@@ -428,7 +428,7 @@ def step_espresso(w, eid, dt):
     state = w.s
     rec = state["entities"][eid]
     esp = dict(rec.get("espresso") or {})
-    if rec.get("on") and C.powered_state(state, eid) and C.num(rec.get("liquid_l")) > 0.05:
+    if rec.get("on") and C.powered(w, eid) and C.num(rec.get("liquid_l")) > 0.05:
         target = 95.0
     else:
         target = C.room_temp(state, C.room_of(state, eid))
@@ -538,7 +538,7 @@ def _grind_coffee_body(ctx):
     target, dest = ctx.args["target"], ctx.args["destination"]
     rec = ctx.obj(target, touch=True)
     require(rec.get("ac_kind") == "grinder", "Use a coffee grinder", "argument")
-    require(C.powered_state(state, target), "The grinder has no power", "resource")
+    require(C.powered(w, target), "The grinder has no power", "resource")
     C.quiet_check(ctx, "grinder")
     drec = ctx.obj(dest, touch=True) if not ctx.holding(dest) else w.ent(dest)
     require(drec.get("container") or drec.get("accepts_items"), "That cannot hold grounds", "argument")

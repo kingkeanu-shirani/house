@@ -66,13 +66,6 @@ after("set", order=66)(_set_off)
 DIALS = ("level", "heat", "temp_f", "browning", "speed")
 
 
-def _fed(w, eid):
-    """Power reaches it, and what it is a part of (a burner or the oven of a range)."""
-    rec = w.s["entities"].get(eid) or {}
-    whole = rec.get("location") if rec.get("relation") == "part" else None
-    return C.powered(w, eid) and (whole not in w.s["entities"] or _fed(w, whole))
-
-
 def _at_work(rec):
     """Switched on, running a program or its dial off zero (one that has none of these, a fridge, always is). Not a gas
     burner: its flame needs no power."""
@@ -91,7 +84,7 @@ def _intended_at_work(w):
     """Appliances the household wants left running that are, on mains power."""
     ents = w.s["entities"]
     ids = w.static_index("appliances_cooking.intended", lambda r: r.get("_intended") is True)
-    return [e for e in ids if (ents.get(e) or {}).get("_intended") is True and _at_work(ents[e]) and _fed(w, e)]
+    return [e for e in ids if (ents.get(e) or {}).get("_intended") is True and _at_work(ents[e]) and C.powered(w, e)]
 
 
 def _power_before(ctx):
@@ -102,7 +95,7 @@ def _power_cut(ctx, result):
     """Pulling the plug (its own or its strip's), a strip's switch, a breaker or a smart plug's relay stops an intended
     appliance too."""
     for eid in ctx.data.get("intended_at_work") or ():
-        if eid in ctx.w.s["entities"] and not _fed(ctx.w, eid):
+        if eid in ctx.w.s["entities"] and not C.powered(ctx.w, eid):
             intent_violation(ctx, eid, "power_cut")
 
 

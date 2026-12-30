@@ -183,17 +183,26 @@ def mains_ok(state, eid, depth=0, memo=None):
         out = get("outlet")
         if out and out in ents:
             return provider_output_live(state, out, depth + 1, memo)
-        return circuit_live(state, room_circuit(state, eid), memo)
+        return circuit_live(state, get("circuit") or room_circuit(state, eid), memo)    # its own, or the room's
     circuit = get("circuit")
     if circuit:
         return circuit_live(state, circuit, memo)
     hardwired = get("hardwired")
+    if _built_in(state, rec):
+        return mains_ok(state, get("location"), depth + 1, memo)
     if hardwired or category in ("light", "switch") or isinstance(get("appliance"), dict):
         if hardwired and get("relation") == "part" and category == "detector":
             base = ents.get(get("location")) or {}
             return circuit_live(state, base.get("circuit") or room_circuit(state, eid), memo)
         return circuit_live(state, room_circuit(state, eid), memo)
     return True
+
+
+def _built_in(state, rec):
+    """A device with a program that is a part of another and has no wiring of its own (the oven of a range)."""
+    wired = rec.get("plug_required") or rec.get("circuit") or rec.get("hardwired")
+    return rec.get("relation") == "part" and isinstance(rec.get("appliance"), dict) and not wired \
+        and rec.get("location") in state["entities"]
 
 
 def supply_voltage(state, eid):
@@ -242,12 +251,14 @@ def circuit_of(state, eid):
         if path and ents[path[-1]].get("outlet_kind", "wall") == "wall":
             return _wall_circuit(state, path)
         if rec.get("plugged_in") and not path:
-            return room_circuit(state, eid)
+            return rec.get("circuit") or room_circuit(state, eid)
         return None
     if rec.get("category") == "outlet":
         return rec.get("circuit") or room_circuit(state, eid)
     if rec.get("circuit"):
         return rec["circuit"]
+    if _built_in(state, rec):
+        return circuit_of(state, rec["location"])
     if rec.get("hardwired") or rec.get("category") == "light" or isinstance(rec.get("appliance"), dict):
         return room_circuit(state, eid)
     return None

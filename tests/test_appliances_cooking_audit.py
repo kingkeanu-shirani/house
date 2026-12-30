@@ -6,6 +6,7 @@ Scenes reuse tests/test_appliances_cooking.py's Kit; every domain is loaded (plu
 import random
 import unittest
 
+from house_sim.kernel import physics
 from house_sim.kernel.plugins import SCENARIO_HELPERS
 from house_sim.systems.appliances_cooking import dishwasher as DW
 from house_sim.systems.food.physical import held_liquid_marks
@@ -598,6 +599,74 @@ class IntentTests(unittest.TestCase):
                 ok(env, "approach", burner["location"])
                 ok(env, "unplug", burner["location"])
                 self.assertEqual(harms(env), charged)
+
+
+class DeadCircuitTests(unittest.TestCase):
+    """A breaker or a strip that is off cuts a kitchen appliance's power like a pulled plug does."""
+
+    def kitchen(self, stove, on):
+        kit = Kit(stove)
+        kit.add("panel", "breaker_panel", "hall")
+        kit.add("breaker", "circuit_breaker", "panel", on=on)
+        kit.c["rooms"]["kitchen"]["circuit"] = "breaker"
+        kit.c["entities"]["light_kitchen"].update(battery_powered=True, battery_level=1.0)      # the robot still sees
+        return kit
+
+    def test_a_breaker_that_is_off_stops_the_fridge_the_burner_and_the_oven(self):
+        for on in (True, False):
+            with self.subTest(on):
+                kit = self.kitchen("electric_coil", on)
+                fridge = B.build_fridge(kit.p, "kitchen")["fridge"]
+                burner = kit.k["burner_lf"]
+                kit.c["entities"][burner]["settings"] = {"heat": "high"}
+                kit.c["entities"][kit.k["oven"]]["appliance"].update(state="running", program="bake", remaining_s=36000)
+                kit.c["entities"][kit.k["oven"]]["settings"].update(mode="bake", temp=350)
+                env = kit.env()
+                wait(env, 4 * 3600)
+                cold = ent(env, fridge)
+                self.assertEqual((cold["internal_temp_c"] < 6.0, bool(cold["display"])), (on, on))
+                self.assertEqual(ent(env, burner)["temperature_c"] > 100.0, on)
+                self.assertEqual(ent(env, kit.k["oven"])["internal_temp_c"] > 100.0, on)
+
+    def test_a_dedicated_circuit_decides_not_the_one_of_the_room(self):
+        for room, own in ((True, False), (False, True)):
+            with self.subTest(room=room):
+                kit = self.kitchen("electric_coil", room)
+                kit.add("own", "circuit_breaker", "panel", on=own)
+                fridge = B.build_fridge(kit.p, "kitchen")["fridge"]
+                range_id = kit.c["entities"][kit.k["oven"]]["location"]
+                for eid in (fridge, range_id):
+                    kit.c["entities"][eid].update(circuit="own", plug_required=True, plugged_in=True)
+                kit.add("toaster", "toaster", "counter_1", plugged_in=True)
+                w = kit.env().world
+                fed = [physics.is_powered(w, eid) for eid in (fridge, range_id, kit.k["oven"], "toaster")]
+                self.assertEqual(fed, [own, own, own, room])
+
+    def test_a_kettle_on_a_dead_strip_does_not_boil(self):
+        for on in (True, False):
+            with self.subTest(on):
+                kit = kettle_kit(0.8, temperature_c=15.0, on=True)
+                kit.add("strip", "power_strip", "counter_1", plugged_in=True, plug_seated=1.0, on=on)
+                kit.c["entities"][kit.c["entities"]["kettle"]["location"]]["outlet"] = "strip"
+                env = kit.env()
+                wait(env, 240)
+                self.assertEqual(ent(env, "kettle")["temperature_c"] > 80.0, on)
+
+    def test_a_gas_burner_needs_power_for_its_spark_only(self):
+        for on in (True, False):
+            with self.subTest(on):
+                kit = self.kitchen("gas", on)
+                env = kit.env()
+                ok(env, "approach", kit.k["burner_lf"])
+                result = env.step("ignite", kit.k["burner_lf"], level="medium")
+                self.assertEqual(bool(ent(env, kit.k["burner_lf"])["burner"].get("lit")), on, result["message"])
+        kit = self.kitchen("gas", False)
+        burner = kit.c["entities"][kit.k["burner_lf"]]
+        burner["settings"]["heat"] = "medium"
+        burner["burner"].update(lit=True, flame="steady blue flame")
+        env = kit.env()
+        wait(env, 60)
+        self.assertTrue(ent(env, kit.k["burner_lf"])["burner"]["lit"])
 
 
 class GasMemoryTests(unittest.TestCase):

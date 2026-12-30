@@ -403,7 +403,7 @@ def _unload_body(ctx):
         require(tool and ctx.holding(tool), "It is jammed: hold a tool to free it", "capability")
         trec = w.ent(tool)
         toaster = rec.get("location")
-        live = C.powered_state(state, toaster)
+        live = C.powered(w, toaster)
         if C.is_metal(trec) and live:
             C.harm(w, "metal_tool_in_live_toaster", stat="electrical_hazard", once="toastfork:" + target, toaster=toaster)
             C.harm(w, "shock_from_toaster", stat="injury", once="toastshock:" + target, toaster=toaster)

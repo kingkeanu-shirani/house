@@ -412,6 +412,15 @@ def is_outdoor(state, rid):
 
 
 def powered(w, eid):
+    """Power reaches an appliance (the kernel's rule: the grid, its plug, and electrical's breakers, GFCI outlets and
+    strips). What has no plug of its own runs off the thing it is a part of (an oven or a burner off its range) or
+    names (power_from: a freezer drawer off its refrigerator)."""
+    ents = w.s["entities"]
+    rec = ents.get(eid) or {}
+    if not rec.get("plug_required") and not rec.get("battery_powered"):
+        source = rec.get("power_from") or (rec.get("location") if rec.get("relation") == "part" else None)
+        if source in ents and source != eid:
+            return powered(w, source)
     return physics.is_powered(w, eid)
 
 
@@ -1013,26 +1022,6 @@ def front_edge_distance(state, eid):
 def surface_height(state, eid):
     rec = state["entities"].get(eid) or {}
     return geometry.height_m(state, eid) + num(rec.get("surface_height_m"), num(size3(rec)[2]))
-
-
-def powered_state(state, eid):
-    """Mains power reaches a (possibly built-in part) appliance: utility power, its own plug, its parent's plug,
-    and an explicit power_from (a freezer drawer runs off its refrigerator)."""
-    rec = state["entities"].get(eid) or {}
-    if not state.get("utilities", {}).get("power", True):
-        return False
-    if rec.get("battery_powered"):
-        return float(rec.get("battery_level", 1.0)) > 0
-    if rec.get("plug_required") and not rec.get("plugged_in"):
-        return False
-    src = rec.get("power_from")
-    if src and src in state["entities"] and src != eid:
-        return powered_state(state, src)
-    if rec.get("relation") == "part":
-        parent = state["entities"].get(rec.get("location"))
-        if parent and parent.get("plug_required") and not parent.get("plugged_in"):
-            return False
-    return True
 
 
 # ---------------------------------------------------------------------------------------------------------------------
