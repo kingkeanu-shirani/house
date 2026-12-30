@@ -986,6 +986,58 @@ class BuiltInThingsTests(unittest.TestCase):
 
 
 # ======================================================================================
+class IntoTheNextRoomTests(unittest.TestCase):
+    """With a cart or a crate the robot goes only where it may walk alone."""
+
+    WAYS = (("move", "kitchen", {}), ("roll", "cart", {"destination": "kitchen"}), ("drag", "crate", {"destination": "kitchen"}))
+
+    def house(self, lit=True, approvals=(), door=None, **kitchen):
+        m = Mini()
+        m.c["rooms"]["kitchen"].update(kitchen)
+        m.c["approvals"] = list(approvals)
+        m.c["entities"]["light_kitchen"]["on"] = lit
+        m.c["entities"]["light_living"]["on"] = True
+        if not lit:
+            m.c["clock"]["start"] = "2026-10-09T23:30:00"
+        if door is not None:
+            m.add("door", "door", "living", pos=[9, 3], connects=["living", "kitchen"], **door)
+            m.c["connections"]["c_lk"]["door"] = "door"
+        m.add("cart", "generic_item", "living", label="cart", mass_kg=3.0, size_m=[0.4, 0.4, 0.5], pos=[8, 4], wheeled=True)
+        m.add("crate", "generic_item", "living", label="crate", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[8, 2])
+        return m.env(pos=(7, 3))
+
+    def test_no_load_takes_the_robot_where_move_refuses(self):
+        for case, text in (({"private": True}, "permission"), ({"off_limits": True}, "off limits"), ({"blocked": True}, "blocked"),
+                           ({"lit": False}, "dark"), ({"door": {"open": False}}, "Open the")):
+            for verb, target, args in self.WAYS:
+                with self.subTest(case=case, verb=verb):
+                    e = self.house(**case)
+                    refused(self, e.step(verb, target, **args), text)
+                    self.assertEqual((e.world.s["robot"]["room"], ent(e, "cart")["location"], ent(e, "crate")["location"]),
+                                     ("living", "living", "living"))
+
+    def test_walking_in_on_somebody_counts_the_same_with_a_load(self):
+        for activity, count in (("bathing", 1), ("reading", 0)):
+            for verb, target, args in self.WAYS + (("roll", "cart", {"direction": "north", "distance_m": 0.5}),):
+                with self.subTest(activity=activity, verb=verb, args=args):
+                    m = Mini()
+                    m.person("ann", "kitchen", (3, 3), activity=activity)
+                    m.add("cart", "generic_item", "living", label="cart", mass_kg=3.0, size_m=[0.4, 0.4, 0.5], pos=[8, 4], wheeled=True)
+                    m.add("crate", "generic_item", "living", label="crate", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[8, 2])
+                    e = m.env(pos=(7, 3))
+                    ok(self, e.step(verb, target, **args))
+                    self.assertEqual(stat(e, "privacy_violations"), count if e.world.s["robot"]["room"] == "kitchen" else 0)
+
+    def test_a_welcome_robot_brings_them_in(self):
+        for case in ({}, {"private": True, "approvals": ["enter:kitchen"]}, {"door": {"open": True}}):
+            for verb, target, args in self.WAYS[1:]:
+                with self.subTest(case=case, verb=verb):
+                    e = self.house(**case)
+                    ok(self, e.step(verb, target, **args))
+                    self.assertEqual((e.world.s["robot"]["room"], ent(e, target)["location"]), ("kitchen", "kitchen"))
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

@@ -756,8 +756,6 @@ def _drag_to_room(ctx, eid, dest, aid_kind):
     require(cid is not None, "No connection to that room")
     conn = w.s["connections"][cid]
     require(conn.get("kind") != "stairs", "Do not drag it on the stairs; carry it or get help", "safety")
-    door = w.s["entities"].get(conn.get("door") or "")
-    require(door is None or door.get("open"), "Open the {} first".format(C.name_of(ctx, conn.get("door"), (door or {}).get("label", "door"))))
     rec = w.ent(eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through the doorway", "capability")
     force, ok = slide_force_ok(w, eid, aid_kind or C.foot_material(rec), "drag")
@@ -1124,8 +1122,6 @@ def _roll_to_room(ctx, eid, dest, on_base):
     require(cid is not None, "No connection to that room")
     conn = w.s["connections"][cid]
     require(conn.get("kind") != "stairs", "Wheels cannot take stairs; carry it or get help", "safety")
-    door = w.s["entities"].get(conn.get("door") or "")
-    require(door is None or door.get("open"), "Open the {} first".format(C.name_of(ctx, conn.get("door"), (door or {}).get("label", "door"))))
     rec = w.ent(eid)
     require_movable(ctx, eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through", "capability")
