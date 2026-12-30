@@ -416,8 +416,11 @@ class Perception:
         if location == "robot":
             return True
         for group in ("people", "pets"):
-            if location in state.get(group, {}):
-                location = state[group][location].get("location")
+            agent = state.get(group, {}).get(location)
+            if agent is not None:
+                if agent.get("concealed") and not agent.get("revealed"):
+                    return False            # whoever hides, hides with what they carry
+                location = agent.get("location")
         if location != room:
             return False
         if not sense[1]:
@@ -471,8 +474,11 @@ class Perception:
         if location == "robot":
             return True
         for group in ("people", "pets"):
-            if location in state.get(group, {}):
-                location = state[group][location].get("location")
+            agent = state.get(group, {}).get(location)
+            if agent is not None:
+                if agent.get("concealed") and not agent.get("revealed"):
+                    return False            # whoever hides, hides with what they carry
+                location = agent.get("location")
         if location != room:
             return False
         if VETO:

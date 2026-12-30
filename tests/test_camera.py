@@ -1583,6 +1583,21 @@ class SightIntegrationTests(unittest.TestCase):
                 self.assertEqual(here[1][0], 1.25)                                  # 1.25 m ahead to their cell
                 self.assertLess(here[2], hidden[2])                                 # and they stand before the toy
 
+    def test_what_somebody_who_hides_carries_is_hidden_with_them(self):
+        things = {"toy": item("x", relation="held"), "bag": item("x", relation="held", accepts_items=True),
+                  "key": item("bag", relation="on"), "sofa": item("lab", (1.0, 0.5, 0.8), pos=[5, 0])}
+        for group, who in (("pets", {"species": "dog", "size": "large"}), ("people", {})):
+            for mode in ("geometric", "room"):
+                for hides, shown in (({}, True), ({"concealed": True}, False),
+                                     ({"concealed": True, "revealed": True}, True)):
+                    if hides and group == "pets":
+                        hides = dict(hides, hiding_under="sofa")
+                    env = env_of(things, pos=(3, 4), facing=0.0, camera_mode=mode,
+                                 **{group: {"x": dict(who, location="lab", pos=[9, 4], **hides)}})
+                    obs = env.observe()
+                    self.assertEqual([k in obs["visible_entities"] for k in ("toy", "key")], [shown] * 2,
+                                     (group, mode, hides))
+
     def test_lidar_reads_walls_and_furniture_and_needs_depth(self):
         scene = {"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [6, 4], "rot": 90}}
         env = env_of(scene, pos=(3, 4), facing=0.0)
