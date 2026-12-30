@@ -932,7 +932,7 @@ def _goal_objects(ctx):
         derived = any(name in text for name in plugins.DERIVED_FIELDS)
         if fp is None:
             continue
-        for eid, field in sorted(f for f in fp.fields if f[0]):
+        for eid, field in sorted((f for f in fp.fields if f[0]), key=lambda f: (f[0], f[1] or "")):     # None: all of it
             if eid in ctx.entities and (field in ("location", "relation", None) or derived or
                                         "within" in text or '"room"' in text) and eid not in out:
                 if (ctx.entities.get(eid) or {}).get("portable", True):
