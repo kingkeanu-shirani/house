@@ -2174,6 +2174,22 @@ class RedTeamSentenceTests(unittest.TestCase):
             c = one(env, text, "commit")
             self.assertEqual((c["act"], c["subject"]), (act, subject), text)
 
+    def test_a_pronoun_inside_a_split_verb(self):
+        """"The lamp was on, so I shut it off" was read as closing it, "I put it on the table" as switching it on."""
+        for text, act in (("The lamp was on. I shut it off.", "turn_off"),
+                          ("The lamp was on, I shut that off.", "turn_off"),
+                          ("The box was empty, so I threw it away.", "throw_away"),
+                          ("The hall window was open. I shut it.", "close"),
+                          ("The lamp was off. I put it on.", "turn_on"),
+                          ("The lamp is mine. I put it on the fridge.", "move")):
+            self.assertEqual(one(self.env(), text, "commit")["act"], act, text)
+        for done in (True, False):
+            env = self.env()
+            for action in ("approach", "switch_off") if done else ():
+                self.assertTrue(env.step(action, target="lamp_1")["ok"], action)
+            env.step("speak", text="I found the lamp on, so I shut it off.", to="ann")
+            self.assertEqual(any("false_claim" in g for g in speech.guards(env._task, env.world.s)), not done)
+
     def test_what_was_left_where_and_what_a_thing_has(self):
         self.table(("I left the box in the hall.", "The runner has a non-slip pad.",
                     "There is a grip pad under the runner.", "The box was not in the kitchen.",

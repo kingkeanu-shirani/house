@@ -2982,11 +2982,11 @@ class _Parse(object):
         return None
 
     def _split_verb(self, j, b, form):
-        """The act of a verb whose object stands inside it ("turned the lamp on", "put the hood fan on"), as
+        """The act of a verb whose object stands inside it ("turned the lamp on", "shut it off"), as
         (end of the verb's first word, act), else None. "I put the box on the table" names a place."""
         ws = self.ws
         m = next((m for m in self.clause_ms if m.i > j), None)
-        if m is None or m.kind not in ("entity", "pet") or any(
+        if m is None or m.kind not in ("entity", "pet", "pronoun") or any(
                 w in (_FUNCTION | _PLACE_WORDS | _PUNCT_SEGMENT) - _DETERMINERS for w in ws[j + 1:m.i]):
             return None
         for k in range(m.j, min(b, m.j + 2)):           # "the hood | fan on"
