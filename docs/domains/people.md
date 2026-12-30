@@ -327,7 +327,8 @@ realistic branch only):
 * `alert` / `relay_message`: no `received` / `woke` / `matched` verdicts (the acknowledgement and what the robot sees
   them do tell it). The channel is chosen from what the robot knows -- here: in person, else their phone, else the
   intercom from the robot's station -- never from where an unseen person is; an intercom or alert-light message that
-  plays where they are not simply does not reach them. Nor is somebody's absence told: a message to someone who is
+  plays where they are not simply does not reach them. Nor is somebody's absence told: `let_in`, `decline_visitor` and
+  `sign_for` have one refusal for everybody who does not wait at that door, and a message to someone who is
   out goes out like any other (a text reaches them, a voice does not).
 * `let_in` gives no household verdict; `answer_door` tells what they carry only when it sees them, and labels the
   visitor as the person face (>= 0.7) or voice recognition matched (a spoofed voice passes for the person it imitates),

@@ -281,6 +281,39 @@ class PetAtTheDoorTests(unittest.TestCase):
         refused(self, env, "let_in", "cat_1", door=door)       # the robot is not at the door
 
 
+class WhoIsAtHomeTests(unittest.TestCase):
+    """The verbs of the door do not tell where somebody is whom the robot does not see."""
+
+    def answers(self, verb, target, where, **kw):
+        """The refusals of verb for target, one for each of the places (their props)."""
+        found = set()
+        for props in where:
+            env, b, r = realistic([LIVING, {"op": "person", "id": "visitor_1", "role": "visitor", "room": "backyard"},
+                                   {"op": "pet", "id": "cat_1", "room": "backyard", "props": {"species": "cat"}}],
+                                  residents=ADULTS2)
+            st = env.world.s
+            who = st["pets" if target == "cat_1" else "people"][target]
+            who.update({"at_door": None}, **props)
+            result = env.step(verb, target, **kw)
+            self.assertFalse(result["ok"], result)
+            found.add((result.get("category"), str(result["message"])))
+        return found
+
+    def test_one_answer_for_at_home_out_and_waiting(self):
+        env, b, r = realistic([LIVING], residents=ADULTS2)
+        front = next(eid for eid, rec in sorted(env.world.s["entities"].items())
+                     if rec.get("exterior") and rec.get("category") == "door")
+        out = {"location": None, "pos": None, "away": True}
+        home = [dict(out), {"location": "master_bedroom_1", "pos": [2, 2]}, {"location": "bathroom_2", "pos": [1, 1]}]
+        outside = next(x for x in ent(env, front)["connects"] if env.world.s["rooms"][x].get("outdoor"))
+        waiting = [dict(out), {"location": outside, "at_door": front}]
+        for target, where in (("resident_2", home), ("visitor_1", waiting)):
+            for verb in ("let_in", "decline_visitor", "sign_for"):
+                self.assertEqual(len(self.answers(verb, target, where)), 1, (verb, target))
+            self.assertEqual(len(self.answers("let_in", target, where, door=front)), 1, target)
+        self.assertEqual(len(self.answers("let_in", "cat_1", [{}, {"at_door": front}])), 1)
+
+
 class SignForTests(unittest.TestCase):
     def scene(self, ring_in_box=True):
         ops = [{"op": "robot", "room": "entryway"}, {"op": "household", "signature_authorized": True},

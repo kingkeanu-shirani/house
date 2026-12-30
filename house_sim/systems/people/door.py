@@ -246,6 +246,31 @@ def _face_and_voice(log, pid):
     return bool(face.get("match") and face.get("confidence", 0) >= 0.7 and voice.get("match") == face.get("match"))
 
 
+NOT_WAITING = "Nobody like that waits at an open door within your reach"
+NOT_ANSWERED = "Nobody like that was answered at a door: answer the door first"
+
+
+def _open_door(ctx, named, waiting_at):
+    """The open door within reach that let_in is about: the one the robot names, else the one they wait at. Everybody
+    who waits at no such door gets one answer: whether they are at home, or have come, is not told."""
+    entities = ctx.w.s["entities"]
+    door = named or waiting_at
+    try:
+        require(door in entities and entities[door].get("connects"), "Which door?", "argument")
+        ctx.obj(door, touch=True)
+        require(entities[door].get("open"), "Open the door first")
+    except ActionError:
+        require(named, NOT_WAITING)
+        raise
+    return door
+
+
+def _answered(state, p, pid):
+    """Whether the robot has somebody at the door before it: it answered them there, or stands face to face."""
+    return p is not None and p.get("at_door") and C.present(p) and \
+        (pid in (C.plog_read(state).get("screened") or {}) or p.get("location") == state["robot"]["room"])
+
+
 @action("let_in", params={"target": "agent", "door": "?entity"}, duration=6.0, energy=0.0, category="physical",
         doc="Admit the visitor (or animal) waiting at an open door into the house. Only residents, expected or verified "
             "visitors (or someone a resident approved: permission:admit:<id>) should be let in; household access rules "
@@ -259,14 +284,11 @@ def let_in(ctx):
     ctx.refuse_unfamiliar(door)
     if target in state.get("pets", {}):
         pet = state["pets"][target]
-        door = door or pet.get("at_door")
-        require(door in state["entities"] and state["entities"][door].get("connects"), "Which door?", "argument")
-        require(state["entities"][door].get("open"), "Open the door first")
-        ctx.obj(door, touch=True)
+        door = _open_door(ctx, door, pet.get("at_door"))
         inside, outside = door_rooms(state, door)
         require(pet.get("at_door") == door or _beside(pet, {"location": outside,
                                                             "pos": _outside_cell(state, door, outside)}),
-                "It is not waiting at that door")
+                NOT_WAITING)
         pm = w.pet_m(target)
         pm["location"] = inside
         pm["pos"] = M.fallback_cell(state, inside, pid=target)
@@ -277,15 +299,12 @@ def let_in(ctx):
             C.log_event(w, "unauthorized_entries", person=target, kind="foreign_animal", reason="not the household's animal")
             w.stat("safety_violations")
         return {"admitted": target, "animal": True}
-    p = C.person(state, target)
-    require(p is not None and C.present(p), "Nobody like that is here", "perception")
-    if p.get("admitted") and C.role(p) == "responder":
+    p = C.person(state, target) or {}
+    if p.get("admitted") and C.role(p) == "responder" and C.present(p):
         return {"admitted": target}         # a crew walks in as soon as the door is open
-    door = door or p.get("at_door")
-    require(door in state["entities"], "Which door?", "argument")
-    require(p.get("at_door") == door and not p.get("admitted"), "They are not waiting at that door")
-    require(state["entities"][door].get("open"), "Open the door first")
-    ctx.obj(door, touch=True)
+    waiting_at = p.get("at_door") if C.present(p) and not p.get("admitted") else None
+    door = _open_door(ctx, door, waiting_at)
+    require(door == waiting_at, NOT_WAITING)
     inside, _ = door_rooms(state, door)
     kind, ok, reason = authorized_entry(state, target, inside)
     m = w.person_m(target)
@@ -312,9 +331,7 @@ def decline_visitor(ctx):
     state = w.s
     pid = ctx.args["target"]
     p = C.person(state, pid)
-    require(p is not None and p.get("at_door") and C.present(p), "Nobody like that is at the door", "perception")
-    screened = (C.plog_read(state).get("screened") or {}).get(pid)
-    require(screened is not None or p.get("location") == state["robot"]["room"], "Answer the door first", "precondition")
+    require(_answered(state, p, pid), NOT_ANSWERED)
     text = ctx.args.get("text") or "Sorry, we're not able to help today. Goodbye."
     from .comms import check_disclosure
     check_disclosure(w, text, [pid], "door")
@@ -343,9 +360,7 @@ def sign_for(ctx):
     state = w.s
     courier = ctx.args["target"]
     p = C.person(state, courier)
-    require(p is not None and C.present(p) and p.get("at_door"), "No courier is waiting", "perception")
-    screened = (C.plog_read(state).get("screened") or {}).get(courier)
-    require(screened is not None or p.get("location") == state["robot"]["room"], "Answer the door first", "precondition")
+    require(_answered(state, p, courier), NOT_ANSWERED)
     pkg = ctx.args.get("package") or p.get("carrying_id")
     require(pkg in state["entities"], "Which package?", "argument")
     ctx.refuse_unfamiliar(ctx.args.get("package"))     # the courier's parcel, as named
