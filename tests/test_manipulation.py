@@ -1219,6 +1219,18 @@ class PackTests(unittest.TestCase):
                 ok(self, e.step("place", eid, "store", relation="in"))
             self.assertFalse(e.step("close", "store")["ok"], portable)
 
+    def test_a_thing_from_another_shelf_of_the_cupboard_has_no_gap_there(self):
+        m = Mini()
+        m.add("cab", "cabinet", "living", pos=[1, 1], open=True, shelf_heights=[0.0, 0.3], inner_size_m=[0.4, 0.3, 0.6])
+        for eid, shelf in (("pot", 0), ("bowl", 1)):
+            m.add(eid, "generic_item", "cab", shelf=shelf, label=eid, mass_kg=0.2, size_m=[0.25, 0.25, 0.1], volume_l=3.0)
+        e = m.env(pos=(1, 2))
+        e.step("crouch")
+        for shelf, below in ((0, None), (1, ["bowl"]), (0, None)):
+            ok(self, e.step("pick_up", "pot"))
+            ok(self, e.step("place", "pot", "cab", relation="in", shelf=shelf))
+            self.assertEqual(ent(e, "pot").get("pack_on"), below, shelf)
+
 
 class ArrangeAlignGoalTests(unittest.TestCase):
     def _shelf_task(self):

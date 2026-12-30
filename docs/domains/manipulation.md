@@ -224,8 +224,8 @@ spills and stats are never undone.
   put in (pack or core `place relation=in`) stands on the shelf floor while 90% of that shelf's inner floor area
   is not yet covered by footprints; only then does it rest on others (`pack_on`: sturdy items before fragile
   ones, newest first), and only those supports (transitively) carry its weight. What goes back into the
-  container that the house or the spec had packed it in takes its own gap again, in a carried one too, unless a
-  newcomer stands on the floor there. Items on other shelves and
+  container that the house or the spec had packed it in, onto the same shelf, takes its own gap again, in a carried
+  one too, unless a newcomer stands on the floor there. Items on other shelves and
   fixed parts (valves, traps) are never loaded. `unpack` and the `access` goal use the same "items above" rule.
 * `unpack`: Take the top-most item out of a container (target = the container), or a specific item once nothing is packed on top of it. With destination, set it straight down there.
 * `arrange`: Place a held (or re-place a reachable) item precisely: at spos [x,y] on a surface, or relative_to another item (side left/right/front/behind/on/center with gap_m, judged from frame = a chair/person/the robot), with yaw_deg or a feature (handle, blade_edge, front, label) facing an entity. For floor furniture give cell and yaw_deg. An item not held is lifted across: the free hands, grasp and capacity of a `pick_up` (`core.take_hold`), nobody on it, nothing attached.

@@ -1054,15 +1054,18 @@ def _direct_supports(w, container, eid, level):
     return sorted(below)
 
 
-def _own_gap(w, container, eid, level):
-    """eid goes back into the container that the house (or the spec) had packed it in, and nothing that came later
-    stands on the floor there: it takes its own gap again. How furnished contents lie is not recorded."""
-    first = {}              # shortcut: the log keeps the last 2,000 moves; what left before those counts as a newcomer
-    for entry in (w.s.get("logs") or {}).get("moves") or ():
-        first.setdefault(entry["entity"], entry["from"])
-    return first.get(eid) == container and not any(
-        w.ent(c).get("pack_seq") is not None and not w.ent(c).get("pack_on") and first.get(c) != container
-        for c in level)
+def _own_gap(ctx, container, eid, level):
+    """eid goes back to the place in the container (its shelf, where it has shelves) that the house or the spec had
+    packed it in, and nothing that came later stands on the floor there: it takes its own gap again. How furnished
+    contents lie is not recorded."""
+    w, start = ctx.w, (getattr(ctx.env, "_baseline", None) or {}).get("entities") or {}
+    shelved = w.ent(container).get("shelf_heights")
+
+    def packed_here(e):
+        was = start.get(e) or {}
+        return was.get("location") == container and (not shelved or (was.get("shelf") or 0) == shelf_level(w, e))
+    return packed_here(eid) and not any(
+        w.ent(c).get("pack_seq") is not None and not w.ent(c).get("pack_on") and not packed_here(c) for c in level)
 
 
 def register_packed(ctx, eid, container, orientation=None):
@@ -1083,7 +1086,7 @@ def register_packed(ctx, eid, container, orientation=None):
         m["pack_orientation"] = orientation
     m.pop("pack_on", None)
     z = 0.0
-    if _own_gap(w, container, eid, level):
+    if _own_gap(ctx, container, eid, level):
         pass
     elif layered:
         if inner and cap > 0:
