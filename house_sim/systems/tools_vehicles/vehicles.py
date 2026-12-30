@@ -1083,6 +1083,8 @@ def change_tire(ctx):
     m = w.mut(car)
     job = m.setdefault("flat_change", {"wheel": part, "jacked": False, "wheel_on": "flat", "tools": []})
     notes = []
+    require(step not in ("remove_wheel", "mount_spare", "lower") or not job.get("jacked") or part == job["wheel"],
+            "The car is raised at {}, not at {}".format(job["wheel"], part), "precondition")
     if step in ("remove_wheel", "mount_spare") and job.get("jacked") and _unsteady(w, car):
         return _slip_off_jack(w, car, job)      # what held it has been taken away since it was raised
     if step == "chock":
@@ -1106,7 +1108,9 @@ def change_tire(ctx):
             m["floor_pan_dented"] = True
             w.stat("damage")
             notes.append("jacked at a non-reinforced point: the floor pan dented")
-        job["jacked"] = True
+        tire = m["tires"][part]
+        job.update(jacked=True, wheel=part,
+                   wheel_on=None if tire.get("mounted") is False else "spare" if tire.get("spare") else "flat")
         for fid, f in (m.get("_fasteners") or {}).items():
             if f.get("group") == part + "_lugs":
                 f["spin_cap_nm"] = 15.0

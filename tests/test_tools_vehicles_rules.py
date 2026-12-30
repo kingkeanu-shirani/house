@@ -712,6 +712,7 @@ class RoadsideTests(unittest.TestCase):
                          "substrate": "metal", "torque_nm": 0.0} for i in range(1, 6)])
         m.add("jack", "scissor_jack", "garage", pos=[0, 0])
         m.add("chocks", "wheel_chocks", "garage", pos=[0, 0])
+        m.add("spare", "generic_item", "garage", pos=[0, 0], part_type="wheel_compact", inflation={"pressure_bar": 4.1})
         m.person("dad", "garage", [11, 12])
         env = m.env(room="garage", pos=(0, 0), hold={"right": "chocks", "left": "jack"})
         ok(self, go(env, car))
@@ -760,6 +761,33 @@ class RoadsideTests(unittest.TestCase):
         self.step(env, car, "chock")
         self.step(env, car, "jack_up", point="fr")
         self.step(env, car, "lower")                                                      # the old wheel is still on
+        self.assertEqual(stat(env, "damage"), 0)
+
+    def test_only_the_raised_wheel_is_changed(self):
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        for step in ("remove_wheel", "mount_spare", "lower"):
+            refused(self, env.step("change_tire", car, part="rl", step=step), "precondition")       # it stands on the ground
+        self.step(env, car, "remove_wheel")
+        w = env.world
+        w.begin()
+        w.mut("spare").update(location="robot", relation="held", held_hand="right")
+        w.robot_m()["hands"]["right"] = "spare"
+        w.commit()
+        refused(self, env.step("change_tire", car, part="rl", step="mount_spare"), "precondition")
+        self.assertNotIn("spare", ent(env, car)["tires"]["rl"])
+        self.step(env, car, "mount_spare")
+        self.step(env, car, "lower")
+        # the next flat of the same car: raised at that wheel, its own wheel is still on
+        w.begin()
+        w.mut("jack").update(location="robot", relation="held", held_hand="left")
+        w.robot_m()["hands"]["left"] = "jack"
+        w.commit()
+        ok(self, env.step("change_tire", car, part="rl", step="jack_up", point="rl"))
+        self.assertEqual((ent(env, car)["flat_change"]["wheel"], ent(env, car)["flat_change"]["wheel_on"]), ("rl", "flat"))
+        refused(self, env.step("change_tire", car, part="fr", step="lower"), "precondition")
+        ok(self, env.step("change_tire", car, part="rl", step="lower"))
         self.assertEqual(stat(env, "damage"), 0)
 
     def test_stowed_means_in_the_trunk(self):
