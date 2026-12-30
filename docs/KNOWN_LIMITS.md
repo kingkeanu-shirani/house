@@ -520,6 +520,9 @@ Approximations to know about:
 * A domain verb that moves the robot without recording its route (a guide, a mow) is charged a straight-line walk
   from where it started to where it ends, through the doorway, on top of its own activity power, until the domain
   records the route (`ctx.motion`); a body that could not walk is refused.
+* What the floor does to a walking robot (ice, holes, edges, mud, seeded beds, dog waste) is judged on its own walks and
+  behind a load it pushes, pulls, drags, slides, rolls or co-carries, not when it guides a person, mows or steps back
+  from an unfolding rack. A load moved within a room goes its whole way even when the robot behind it falls or sticks.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts
   only), strains above 1x and drops a load above 1.5x a hand's capacity; a co-carried end counts an equal share and a
   towed cart 15 % (an assumption). Domain verbs that put things into the hands without the lift check are caught only

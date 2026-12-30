@@ -154,7 +154,7 @@ def support(ctx):
         # its partner keeps pace at the other end
         if not C.walk_robot(ctx, entry, room=nxt, connection=cid):
             say_as(w, job["person"], "Hey, why did you stop?")
-            return kbody.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
+            return C.cut_text(ctx)
         if min(C.footprint_wd(rec)) > C.num(conn.get("width_m"), 0.85) + 0.05:
             C.mark_damage(w, eid, "scraped_frame", "jammed in the doorway", broken=False)
             w.stat("collisions")

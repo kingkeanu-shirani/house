@@ -1,5 +1,5 @@
-"""Physical consequences of every robot motion (core move/approach/walk_to and this domain's
-step/go_to/follow/lead/patrol, which all funnel through `traverse`).
+"""Physical consequences of every robot motion (core move/approach/walk_to, this domain's
+step/go_to/follow/lead/patrol, and other domains' walks behind a load, hook robot_walked: all funnel through `traverse`).
 
 Per path cell (fidelity G with P-approx traction):
   traction    available friction (floor material, wet film, puddles, oil, ice, moss, rugs without a
@@ -56,6 +56,7 @@ class Trip:
         self.speed = speed if speed in C.SPEED_MODES else "normal"
         self.conn, self.dest, self.target = conn, dest, target
         self.stepping_over = stepping_over
+        self.load = None         # the thing on the floor it pushes, drags or rolls along: no obstacle to its own feet
         self.stopped_at = None
         self.fell = False
         self.crossed = False     # it reached the doorway or the stairs (the passage started)
@@ -402,6 +403,8 @@ def _floor_in_view(trip):
 def _contact(trip, eid, c, prev):
     """The foot lands on or strikes a small floor item at cell c."""
     w = trip.w
+    if eid == trip.load:
+        return
     rec = w.ent(eid)
     size = rec.get("size_m") or [0.1, 0.1, 0.1]
     height = C.num(size[2], 0.1)
@@ -752,7 +755,7 @@ def _proximity(trip, c, i, agents, social):
     w = trip.w
     state = w.s
     last = i == len(trip.path) - 1
-    ends = last and trip.kind == "walk_to"
+    ends = last and trip.kind in ("walk_to", "push")
     wide = C.held_width(w) > 0.6
     hurried = trip.speed == "fast" or (wide and trip.speed != "careful")
     adjacent, passing = [], False
@@ -1046,6 +1049,8 @@ def traverse(trip):
     social = social_context(state, rid, trip)
     if trip.kind in ("follow", "lead") and trip.target:
         social["escorted"].add(trip.target)
+    for eid in w.held_items():      # the partner at the other end of a jointly carried load
+        social["escorted"].update(w.ent(eid).get("co_held_by") or ())
     prev = trip.start
     floor_ids = H.floor_entities(state, rid)
     for i, c in enumerate(trip.path):
@@ -1307,6 +1312,26 @@ def _after_approach(ctx, result):
 @after("walk_to", order=30)
 def _after_walk_to(ctx, result):
     _after_motion(ctx, "walk_to")
+
+
+@hook("robot_walked")
+def robot_walked(ctx, load=None):
+    """The walk of another domain's verb (its motion record is written, the robot stands where it ended) has the
+    consequences of every walk: the same feet on the same floor. load: the thing on the floor it moves along (a pushed
+    cart, a dragged bag), whose own keep-out ring it stands in by design. A stop or a fall cuts the motion record."""
+    w = ctx.w
+    problem = stuck_problem(w.s)
+    if problem:
+        raise ActionError(problem, "capability")
+    record = ctx.data["motion"]
+    rid, dest = record["from_room"], record["to_room"]
+    H.refresh(w, rid, H.approach_exclusions(w.s, load))
+    trip = Trip(ctx, "push" if dest == rid else "move", rid, record["start"], record["path"], pace(ctx),
+                conn=record["connection"], dest=None if dest == rid else dest)
+    trip.load = load
+    traverse(trip)
+    finish_motion(ctx, trip)
+    H.refresh(w, w.robot["room"])
 
 
 def finish_motion(ctx, trip):
@@ -1580,7 +1605,7 @@ def _swing(ctx, trip):
     w = ctx.w
     state = w.s
     long_items = [e for e in w.held_items() if max(float(v) for v in (w.ent(e).get("size_m") or [0.1])[:3]) >= 1.2
-                  and w.ent(e).get("orientation") != "upright"]
+                  and w.ent(e).get("orientation") != "upright" and not w.ent(e).get("co_held_by")]
     if not long_items or trip.speed == "careful" or len(trip.path) < 2:
         return
     cells = [trip.start] + trip.path

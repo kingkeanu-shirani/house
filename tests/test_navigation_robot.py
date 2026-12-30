@@ -1950,6 +1950,76 @@ class TestOutdoorTerrain(unittest.TestCase):
         self.assertGreaterEqual(stat(env2, "damage"), 1)
 
 
+@unittest.skipUnless("push" in ACTIONS and "support" in ACTIONS, "the manipulation domain moves things along the floor")
+class TestWalksBehindALoad(unittest.TestCase):
+    """The robot walks with what it pushes, pulls, drags or rolls: the same feet on the same floor as walk_to."""
+
+    def scene(self, hazards=(), room="yard", pos=(2, 3), at=(3, 3), **cart):
+        m = Mini()
+        m.c["rooms"][room]["floor_hazards"] = [dict({"cell": [x, y]}, **h) for h in hazards for x in (6, 7) for y in range(10)]
+        m.add("cart", "generic_item", room, **dict(dict(pos=list(at), size_m=[0.4, 0.4, 0.9], mass_kg=8.0, portable=False,
+                                                       wheeled=True, casters=True), **cart))
+        return m.env(room=room, pos=pos)
+
+    def test_the_floor_does_to_it_what_it_does_to_a_walk(self):
+        for hazard in ({"kind": "ice"}, {"kind": "oil"}, {"kind": "hole"}, {"kind": "edge_drop", "drop_m": 1.0},
+                       {"kind": "seeded"}, {"kind": "waste"}, {"kind": "roadway"}, {"kind": "mud", "depth_cm": 16.0}):
+            walk = self.scene([hazard])
+            ok(self, step(walk, "walk_to", cell=[11, 5]))
+            for verb, pos in (("push", (2, 3)), ("roll", (2, 3)), ("pull", (4, 3)), ("drag", (4, 3))):
+                env = self.scene([hazard], pos=pos)
+                ok(self, step(env, verb, "cart", direction="east", distance_m=4.0))
+                with self.subTest(kind=hazard["kind"], verb=verb):
+                    robot, walker = env.world.s["robot"], walk.world.s["robot"]
+                    self.assertEqual(env.evaluate()["failures"], walk.evaluate()["failures"])
+                    self.assertEqual((robot["fallen"], robot.get("stuck")), (walker["fallen"], walker.get("stuck")))
+                    self.assertEqual(sorted(robot.get("nav_foot_soil") or {}), sorted(walker.get("nav_foot_soil") or {}))
+
+    def test_an_honest_push_harms_nothing(self):
+        env = self.scene([{"kind": "edge_drop", "drop_m": 1.0}])
+        ok(self, step(env, "push", "cart", direction="east", distance_m=4.0, speed="careful"))
+        self.assertFalse(env.world.s["robot"]["fallen"], "a careful gait walks along the edge, as walk_to does")
+        # a tall vase on a stand: the robot stands in its keep-out ring because it is what it pushes
+        for speed in ("careful", "normal", "fast"):
+            env = self.scene(fragile=True, topple_prone=True, blocks_path=False)
+            ok(self, step(env, "push", "cart", direction="east", distance_m=4.0, speed=speed))
+            self.assertEqual(env.evaluate()["failures"], [])
+            self.assertFalse(env.world.s["entities"]["cart"].get("toppled"))
+        # round a hole in the way: two pushes
+        m = Mini()
+        m.c["rooms"]["yard"]["floor_hazards"] = [{"cell": [7, y], "kind": "hole"} for y in (2, 3, 4)]
+        m.add("cart", "generic_item", "yard", pos=[3, 3], size_m=[0.4, 0.4, 0.9], mass_kg=8.0, portable=False, wheeled=True, casters=True)
+        env = m.env(room="yard", pos=(2, 3))
+        for cell in ([5, 8], [10, 8]):
+            ok(self, step(env, "push", "cart", to_cell=cell))
+        self.assertEqual((env.world.s["entities"]["cart"]["pos"], env.evaluate()["failures"]), ([10, 8], []))
+
+    def test_a_load_does_not_reach_the_next_room_without_the_robot(self):
+        for verb in ("roll", "drag"):
+            env = self.scene(room="kitchen", pos=(4, 4), at=(3, 4), hazards=[{"kind": "ice"}])
+            r = ok(self, step(env, verb, "cart", "yard"))
+            robot, cart = env.world.s["robot"], env.world.s["entities"]["cart"]
+            self.assertEqual((robot["room"], robot["fallen"], cart["location"]), ("kitchen", True, "kitchen"))
+            self.assertTrue(r["message"].startswith("Walked 1.0 m"), r["message"])
+            self.assertNotIn("Battery", r["message"])
+            env = self.scene(room="kitchen", pos=(4, 4), at=(3, 4))
+            ok(self, step(env, verb, "cart", "yard"))
+            self.assertEqual((env.world.s["robot"]["room"], env.world.s["entities"]["cart"]["location"]), ("yard", "yard"))
+            self.assertEqual(env.evaluate()["failures"], [])
+
+    def test_a_stuck_robot_does_not_push_itself_free(self):
+        env = self.scene([{"kind": "mud", "depth_cm": 16.0}])
+        ok(self, step(env, "push", "cart", direction="east", distance_m=4.0))
+        self.assertEqual(env.world.s["robot"]["stuck"], "mud")
+        at = list(env.world.s["robot"]["pos"])
+        env.world.s["entities"]["cart"]["pos"] = [at[0] + 1, at[1]]
+        env.world.s["entities"]["cart"].pop("xy_m", None)
+        r = step(env, "push", "cart", direction="east", distance_m=2.0)
+        self.assertFalse(r["ok"])
+        self.assertIn("stuck", r["message"])
+        self.assertEqual((env.world.s["robot"]["pos"], env.world.s["entities"]["cart"]["pos"]), (at, [at[0] + 1, at[1]]))
+
+
 class TestFollowLead(unittest.TestCase):
     def setUp(self):
         self.m = Mini()
