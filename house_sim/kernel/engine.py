@@ -1341,7 +1341,8 @@ class HouseEnv:
         return round(waited, 3)
 
     def _substep(self, dt):
-        """One substep: systems in order (idle probes skip provably idle ones), events, physics settle, standing orders, notices, the monitor, phase boundaries."""
+        """One substep: systems in order (idle probes skip provably idle ones), events, physics settle, standing orders,
+        notices, the monitor, phase boundaries."""
         w = self.world
         began = w.s["time_s"]
         w.set_scalar("time_s", round(began + dt, CLOCK_DIGITS))
