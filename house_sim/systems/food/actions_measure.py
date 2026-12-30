@@ -605,7 +605,8 @@ def plate(ctx):
         grams, units = None, pieces
     else:
         require(not pieces or pieces == 1 and f.get("phase") == "solid",        # (one whole thing is one piece)
-                "It is neither cut nor counted in pieces: give amount_g, or leave both out to serve all of it", "argument")
+                "It is neither cut nor counted in pieces: give amount_g, or leave both out to serve all of it",
+                "argument")
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
         if grams < M.qty(frec) - 0.01:
             grams *= _by_eye(ctx, (src_vessel, dest))
@@ -774,7 +775,8 @@ def thaw(ctx):
             if rec.get("location") == dest:
                 pass
         # food in a bag goes into the water with it; whatever else it lies on or in stays where it is
-        moving = rec["location"] if method != "fridge" and bagged and not rec.get("package") and rec["location"] != dest else fid
+        with_bag = method == "cold_water" and bagged and not rec.get("package") and rec["location"] != dest
+        moving = rec["location"] if with_bag else fid
         if w.ent(moving).get("location") != dest:
             require(ctx.holding(moving) or ctx.free_hand() is not None, "You need a free hand", "capability")
             release_from_hands(w, moving)

@@ -82,8 +82,10 @@ WORDS = ((("whole_chicken", "whole chicken", "turkey"), "whole_poultry"), (("sou
          (("bacon",), "bacon"), (("cookie",), "cookies"), (("cake", "brownie", "muffin", "cupcake"), "cake"),
          (("pancake", "crepe"), "pancake"), (("waffle",), "waffle"), (("fries", "tater"), "fries"),
          (("pine_nut", "pine nut", "almond", "walnut", "pecan", "sesame", "cumin_seed", "seeds", "nuts"), "nuts"),
-         (("bread_loaf", "loaf", "baguette"), "bread_loaf"), (("bread", "bagel", "toast", "english_muffin", "pastry"), "bread"),
-         (("pasta", "spaghetti", "penne", "macaroni", "noodle"), "pasta"), (("lasagna", "casserole", "gratin", "enchilada"), "casserole"),
+         (("bread_loaf", "loaf", "baguette"), "bread_loaf"),
+         (("bread", "bagel", "toast", "english_muffin", "pastry"), "bread"),
+         (("pasta", "spaghetti", "penne", "macaroni", "noodle"), "pasta"),
+         (("lasagna", "casserole", "gratin", "enchilada"), "casserole"),
          (("steak", "chop_beef", "sirloin", "ribeye"), "steak"), (("roast", "chuck", "brisket"), "roast_meat"),
          (("ground", "burger", "patty", "meatball", "meatloaf", "sausage"), "ground_meat"), (("pork",), "pork"),
          (("potato",), "potato"), (("cheese",), "cheese"), (("tofu",), "plain"))
@@ -93,16 +95,19 @@ _VEG = ("vegetables", "potato", "fries")
 _COOKED = ("reheat", "casserole", "souffle", "cake", "cookies", "pancake", "waffle", "fries")
 _PLAIN = ("plain", "cake", "cookies", "pancake", "waffle")
 CATEGORIES = {
-    "vegetable": _VEG, "root_veg": _VEG, "root": _VEG, "leafy_green": _VEG, "frozen_veg": _VEG, "produce": _VEG, "herb": _VEG,
-    "fruit": _VEG, "berry": _VEG, "poultry": ("poultry", "whole_poultry"), "ground_meat": ("ground_meat", "whole_poultry"),
+    "vegetable": _VEG, "root_veg": _VEG, "root": _VEG, "leafy_green": _VEG, "frozen_veg": _VEG, "produce": _VEG,
+    "herb": _VEG, "fruit": _VEG, "berry": _VEG,
+    "poultry": ("poultry", "whole_poultry"), "ground_meat": ("ground_meat", "whole_poultry"),
     "meat": ("generic", "whole_poultry", "bacon", "steak", "roast_meat", "ground_meat", "pork"),
-    "deli": ("generic", "ground_meat", "bacon", "plain"), "fish": ("fish",), "shellfish": ("fish",), "egg": ("egg", "souffle"),
+    "deli": ("generic", "ground_meat", "bacon", "plain"),
+    "fish": ("fish",), "shellfish": ("fish",), "egg": ("egg", "souffle"),
     "cheese_hard": ("cheese",), "cheese_soft": ("cheese",), "bread": ("bread", "bread_loaf", "pancake", "waffle"),
     "dough": ("bread_loaf", "cookies", "cake", "pancake", "waffle", "pasta"), "nut": ("nuts",), "spice": ("nuts",),
     "grain": ("plain", "pasta", "bread"), "prepared": _COOKED, "frozen_meal": _COOKED, "sweet": _PLAIN, "snack": _PLAIN,
 }
-CATEGORIES.update(dict.fromkeys(("alcohol", "baby", "beverage", "butter", "canned", "cereal", "condiment", "dairy", "flour",
-                                 "frozen_dessert", "ice", "leavening", "oil", "salt", "sauce", "scraps", "sugar"), ("plain",)))
+CATEGORIES.update(dict.fromkeys(
+    ("alcohol", "baby", "beverage", "butter", "canned", "cereal", "condiment", "dairy", "flour", "frozen_dessert",
+     "ice", "leavening", "oil", "salt", "sauce", "scraps", "sugar"), ("plain",)))
 
 
 def profile_name(rec):

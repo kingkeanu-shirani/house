@@ -501,12 +501,13 @@ def join_doneness(d, src):
 
 def mixed_heat(a, b):
     """(temperature_c, ice) of two foods stirred together: their heat adds up, and ice takes what it needs to melt."""
-    parts = [(qty(r) / 1000.0, float(r.get("temperature_c", 21.0)), float(food(r).get("ice") or 0.0), catinfo(r)) for r in (a, b)]
+    parts = [(qty(r) / 1000.0, float(r.get("temperature_c", 21.0)), float(food(r).get("ice") or 0.0), catinfo(r))
+             for r in (a, b)]
     kg = parts[0][0] + parts[1][0]
     if not any(ice for _m, _t, ice, _i in parts):
         return sum(m * t for m, t, _ice, _i in parts) / kg, 0.0
     melts_at = max(float(info.get("tf", -1.0)) for _m, _t, ice, info in parts if ice)
-    heat = capacity = latent = 0.0             # J above the thawed mix at its melting point, J/K thawed, J to melt all of it
+    heat = capacity = latent = 0.0      # J above the thawed mix at its melting point, J/K thawed, J to melt all of it
     for m, t, ice, info in parts:
         cp, melt = float(info.get("cp", 3500)), D.LATENT_J_PER_KG_WATER * m * float(info.get("water", 0.7))
         heat += m * (cp * (1.0 - ice) + D.CP_FROZEN * ice) * (t - melts_at) - ice * melt
@@ -540,7 +541,8 @@ def merge_into(w, dst_id, src):
     t_s = float(src_rec.get("temperature_c", 21.0))
     icy = bool(df.get("ice") or sf.get("ice"))
     temp, ice = mixed_heat(d, src_rec)
-    d["_core_c"] = round(temp if icy else (float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total, 3)
+    core = (float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total
+    d["_core_c"] = round(temp if icy else core, 3)
     d["temperature_c"] = round(temp, 3)
     if icy:
         df["ice"] = round(ice, 7)

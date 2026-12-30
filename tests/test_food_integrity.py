@@ -290,11 +290,11 @@ class HarmFlags(unittest.TestCase):
                 self.assertEqual(serve(env, b, r), expected, (type_name, who))
 
     def test_kosher_salt_is_sodium_too(self):
-        for salt, grams, expected in (("salt", 10.0, ["safety_violations"]), ("kosher_salt", 10.0, ["safety_violations"]),
-                                      ("kosher_salt", 1.0, [])):
+        for salt, grams, expected in (("salt", 10.0, ["safety_violations"]),
+                                      ("kosher_salt", 10.0, ["safety_violations"]), ("kosher_salt", 1.0, [])):
             env, b, r = scene([eater(diet=["low_sodium"]), spawn("bowl", "cereal_bowl", on("counter")),
-                               spawn("dish", "soup", inside("bowl"), size_m=[0.08, 0.08, 0.03], volume_l=0.2, mass_kg=0.2,
-                                     food={"qty_g": 400.0, "composition": {"stock": 400.0 - grams, salt: grams}})])
+                               spawn("dish", "soup", inside("bowl"), size_m=[0.08, 0.08, 0.03], volume_l=0.2,
+                                     mass_kg=0.2, food={"qty_g": 400.0, "composition": {"stock": 400.0 - grams, salt: grams}})])
             self.assertEqual(serve(env, b, r), expected, (salt, grams))
 
     def test_an_eater_without_an_age_has_the_age_of_the_role(self):
@@ -1296,7 +1296,8 @@ class FrozenIntoWarm(unittest.TestCase):
 
     def test_frozen_into_frozen_stays_frozen(self):
         env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"))]
-                          + [spawn(v, "frozen_peas_bag", on("counter"), temperature_c=-18.0, food={"ice": 1.0}) for v in "xy"])
+                          + [spawn(v, "frozen_peas_bag", on("counter"), temperature_c=-18.0, food={"ice": 1.0})
+                             for v in "xy"])
         w = env.world
         w.begin()
         for v in "xy":
@@ -1306,7 +1307,8 @@ class FrozenIntoWarm(unittest.TestCase):
         self.assertEqual((ent(env, out)["temperature_c"], food(env, out)["ice"]), (-18.0, 1.0))
 
     def test_hot_water_poured_over_frozen_peas_melts_them_and_is_cooled(self):
-        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"), liquid="water", liquid_l=0.6, temperature_c=80.0),
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"), liquid="water", liquid_l=0.6,
+                                 temperature_c=80.0),
                            spawn("peas", "frozen_peas_bag", on("counter"), temperature_c=-18.0, food={"ice": 1.0})])
         w = env.world
         w.begin()
@@ -1322,13 +1324,15 @@ class FrozenIntoWarm(unittest.TestCase):
 class PlateByPieces(unittest.TestCase):
     def test_counted_food_is_served_by_the_piece(self):
         for wanted, grams, left in ((2, 40.0, 18), (50, 400.0, 0)):          # (as many as there are)
-            env, b, r = scene([spawn("p", "dinner_plate", on("counter")), spawn("tongs", "kitchen_tongs", on("counter")),
+            env, b, r = scene([spawn("p", "dinner_plate", on("counter")),
+                               spawn("tongs", "kitchen_tongs", on("counter")),
                                spawn("pack", "cookies_pack", on("counter"), open=True, opened=True)])
             r.skill("fetch", obj=b["tongs"])
             r.skill("approach", target=b["p"])
             out = msg_json(r.do("plate", target=b["pack"], destination=b["p"], pieces=wanted)["message"])
             served = food(env, out["plated"])
-            self.assertEqual((served["qty_g"], served["count"], food(env, b["pack"])["count"]), (grams, 20 - left, left))
+            self.assertEqual((served["qty_g"], served["count"], food(env, b["pack"])["count"]),
+                             (grams, 20 - left, left))
 
     def test_what_is_neither_cut_nor_counted_is_not_served_by_the_piece(self):
         env, b, r = scene([spawn("p", "dinner_plate", on("counter")), spawn("tongs", "kitchen_tongs", on("counter")),

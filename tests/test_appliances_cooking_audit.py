@@ -1120,8 +1120,8 @@ class DelayedDishwasherTests(unittest.TestCase):
     def started(self):
         kit = dw_kit()
         dw = kit.dw["dishwasher"]
-        kit.item("late", kit.dw["rack_bottom"], relation="in", label="plate", material="porcelain", size_m=[0.26, 0.26, 0.02],
-                 mass_kg=0.5, soil={"food": 0.6}, dw={"orient": "upright", "pos": "middle"})
+        kit.item("late", kit.dw["rack_bottom"], relation="in", label="plate", material="porcelain",
+                 size_m=[0.26, 0.26, 0.02], mass_kg=0.5, soil={"food": 0.6}, dw={"orient": "upright", "pos": "middle"})
         env = kit.env()
         ok(env, "approach", dw)
         ok(env, "set", dw, setting="delay_h", value=1)

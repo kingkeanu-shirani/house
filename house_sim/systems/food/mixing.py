@@ -104,7 +104,7 @@ def absorb_vessel_water(w, vessel, into):
     comp = f.setdefault("composition", {f.get("kind", "food"): M.qty(m)})
     comp["water"] = round(comp.get("water", 0.0) + grams, 2)
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
-    temp, ice = M.mixed_heat(m, {"temperature_c": t_water, "food": {"cat": "ice", "qty_g": grams}})      # (thawed: water)
+    temp, ice = M.mixed_heat(m, {"temperature_c": t_water, "food": {"cat": "ice", "qty_g": grams}})     # (thawed)
     m["temperature_c"] = round(temp, 3)
     if f.get("ice"):
         f["ice"] = round(ice, 7)
