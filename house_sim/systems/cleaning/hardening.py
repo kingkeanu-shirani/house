@@ -134,6 +134,12 @@ def used_liner(state, eid, rec):
     return False
 
 
+@hook("cleaner_left_on")
+def cleaner_left_on(rec):
+    """The cleaning product that the robot put on a thing and nobody has wiped, rinsed or washed off since, or None."""
+    return rec.get("_cl_left")
+
+
 @hook("episode_start")
 def mark_refuse(w, env):
     """Refuse and mess carry the kernel's waste flag from the baseline on (written before the baseline: setup):

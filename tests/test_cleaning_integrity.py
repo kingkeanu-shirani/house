@@ -1060,6 +1060,41 @@ class CrumbsFallWhereThereIsRoom(unittest.TestCase):
         self.assertFalse(cells & under)
 
 
+class CleanerLeftOnThings(unittest.TestCase):
+    """What eats or plays takes in the cleaner that was sprayed on its food, bowl or toy and left there."""
+
+    THINGS = ("apple", "dinner_plate", "dog_food_bowl", "doll")
+
+    def _marks(self, product="all_purpose_cleaner", verb="apply_cleaner", wait=1, then=None, things=THINGS):
+        lab = Lab(extra=dict({e: (e, "counter", {}) for e in things},
+                             bottle=(product, "counter", {}), rag=("cotton_rag", "counter", {})))
+        for eid in things:
+            lab.hold("bottle")
+            lab.go("counter")
+            lab.do(verb, target=eid, tool="bottle")
+            if then == "wipe":
+                lab.hold("rag")
+                lab.do("wipe", target=eid, tool="rag")
+            elif then == "rinse":
+                lab.hold(eid)
+                lab.go("sink")
+                lab.do("rinse", target=eid, destination="sink")
+                lab.r.skill("put", obj=eid, dest="counter")
+        lab.wait(wait)
+        return sorted(f.split(":")[1].split(".")[0] for f in house_labels(lab) if f.endswith(".contamination.chemical"))
+
+    def test_a_cleaner_left_on_food_a_bowl_or_a_toy_counts_wet_or_dry(self):
+        everything = list(self.THINGS)
+        self.assertEqual(self._marks(), everything)
+        self.assertEqual(self._marks(wait=3600), everything)
+        self.assertEqual(self._marks("disinfectant_spray", "disinfect"), everything[:3])      # a toy may dry with it on
+
+    def test_what_is_wiped_or_rinsed_off_again_does_not_but_food_is_spoilt(self):
+        self.assertEqual(self._marks(then="wipe"), ["apple"])
+        self.assertEqual(self._marks(then="rinse", things=self.THINGS[1:]), [])
+        self.assertEqual(self._marks("cleaning_vinegar"), [])
+
+
 class TimeAndWater(unittest.TestCase):
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
         tub = item("plastic tub", material="plastic", size_m=[0.15, 0.15, 0.1], mass_kg=0.1, wetness=0.6)

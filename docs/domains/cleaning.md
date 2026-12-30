@@ -64,7 +64,8 @@ section 17).
   floor on the cells with soil that carries germs, else with any organic soil (a floor with neither names no place and
   is treated as a whole). It is never observed.
   `_chem_residue`
-  `{class: level}` (cleaner left on a food-contact surface); `wetness` 0..1; `water_film` mm per floor cell in the
+  `{class: level}` (cleaner left on a food-contact surface); `_cl_left` the product the robot put on it, until a wipe,
+  a rinse or a wash takes it off (the house ledger judges it on food, dishes, pet bowls and toys); `wetness` 0..1; `water_film` mm per floor cell in the
   room record (`rooms.<id>.water_film`, kept in sync with the shared `wet_cells` list: see section 11).
 * Observations show only **visible** soil (shadows, under-rug and under-furniture cells hidden); `inspect` shows the
   faces; crouch + `inspect target where=under` reveals floor cells under furniture.

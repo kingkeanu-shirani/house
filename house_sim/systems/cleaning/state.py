@@ -991,6 +991,8 @@ FILM_LEFT = 0.2         # what wiping without clean water leaves of a product (a
 def scale_residue(w, eid, factor, floor=0.0):
     """A pass takes a share of the product left on a thing; floor: the level it cannot get it below."""
     rec = w.ent(eid)
+    if rec.get("_cl_left"):
+        del w.mut(eid)["_cl_left"]
     if not rec.get("_chem_residue"):
         return
     m = w.mut(eid)

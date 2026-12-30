@@ -918,6 +918,7 @@ def _dw_complete(w, eid, *_):
                 contam[k] = C.rnd(C.num(contam[k]) * (0.02 if exp >= 0.6 and temp >= 60 else 0.5), 4)
         if contam:
             m["contamination"] = contam
+        m.pop("_cl_left", None)         # cleaner that stood on it is washed off
         concave = meta["class"] in CONCAVE and meta["rack_kind"] == "top"
         pool = (12.0 if not heated else 6.0) * (0.5 if hd.get("rinse_aid") else 1.0) if concave and meta["orient"] in ("upside_down", "angled") else 0.0
         if meta["orient"] == "upright" and meta["class"] in CONCAVE:
