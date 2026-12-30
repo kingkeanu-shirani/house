@@ -242,7 +242,7 @@ def h_devices(ctx, devices, outlet=None, route="along_wall"):
     return out
 
 
-OVERLOAD = 1.3        # of the rating: it trips again within 9 minutes, and two 3 kW heaters do it to a British 20 A circuit
+OVERLOAD = 1.3        # of the rating: trips again within 9 minutes; on a British 20 A circuit two 3 kW heaters
 
 
 def _overloading(ctx, breaker, devices):
@@ -250,7 +250,8 @@ def _overloading(ctx, breaker, devices):
     heaters are 25 A at 120 V, but 13 A at 230 V) the appliances are the stronger models sold for this house's grid; a
     plug that does not fit the receptacle becomes the region's."""
     recs = [ctx.config["entities"][dev] for dev in devices]
-    drawn, rating_w = sum(C.num(r.get("power_w")) for r in recs), C.num(breaker.get("rating_a"), 15.0) * C.voltage(ctx.config)
+    drawn = sum(C.num(r.get("power_w")) for r in recs)
+    rating_w = C.num(breaker.get("rating_a"), 15.0) * C.voltage(ctx.config)
     if drawn <= 0:
         raise SpecError("electrical.overload: the devices need a power_w to have tripped the breaker")
     for rec in recs:

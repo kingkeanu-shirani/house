@@ -500,7 +500,8 @@ class VentAndFilterTests(unittest.TestCase):
         h = self.covered_vent(cell=(4, 9), floor_cell=(4, 9))
         h.c["people"]["dad"] = {"name": "Dad", "location": "living", "pos": [6, 10], "max_lift_kg": 25.0}
         apply_setup(h.c, [{"op": "helper", "name": "manipulation.co_carry_job",
-                           "args": {"person": "dad", "item": "stand", "route": ["kitchen"]}}], h.reg, 0, {"catalog_id": "test"})
+                           "args": {"person": "dad", "item": "stand", "route": ["kitchen"]}}],
+                    h.reg, 0, {"catalog_id": "test"})
         env = h.env()
         near(self, env, "stand")
         ok(self, env.step("support", "stand", mode="end"))

@@ -616,8 +616,10 @@ class BreakerTests(unittest.TestCase):
     def test_an_overload_needs_a_load(self):
         with self.assertRaises(SpecError):
             build([{"op": "room", "var": "lr", "type": "living_room"},
-                   {"op": "spawn", "var": "h1", "type": "generic_item", "floor": "{lr}", "props": dict(HEATER, power_w=0.0)},
-                   {"op": "helper", "name": "electrical.overload", "args": {"room": "{lr}", "devices": ["{h1}"], "trip": True}}])
+                   {"op": "spawn", "var": "h1", "type": "generic_item", "floor": "{lr}",
+                    "props": dict(HEATER, power_w=0.0)},
+                   {"op": "helper", "name": "electrical.overload",
+                    "args": {"room": "{lr}", "devices": ["{h1}"], "trip": True}}])
 
     def test_a_wet_breaker_shocks_by_either_verb(self):
         for verb in ("reset_breaker", "switch_off"):

@@ -764,8 +764,9 @@ def stale_water(rec):
 
 
 def _pour_in(m, stood, have, stale, added):
-    """`added` litres of `stale` water (tap water: (0, 0)) ran into a vessel that held `have` litres of `stood`: they mix
-    by volume. In a tank the film stays what it is: water poured in never makes it better, only a rinse (_rinsed) does."""
+    """`added` litres of `stale` water (tap water: (0, 0)) ran into a vessel that held `have` litres of `stood`: they
+    mix by volume. In a tank the film stays what it is: water poured in never makes it better, only a rinse (_rinsed)
+    does."""
     if _is_tank(m) and have <= RINSE_MIN_L:
         stood = (0.0, 0.0)
     age, bacteria = [(old * have + new * added) / max(1e-6, have + added) for old, new in zip(stood, stale)]
@@ -789,7 +790,8 @@ def _tank_levels(ctx):
              and entities[ctx.args[key]].get("category") not in DRAIN_CATS}
     if not any(_is_tank(rec) or rec.get("_stale_water") for rec in named.values()):
         named = {}
-    ctx.data["tanks"] = {e: (C.num(rec.get("liquid_l")), rec.get("contamination"), stale_water(rec)) for e, rec in named.items()}
+    ctx.data["tanks"] = {e: (C.num(rec.get("liquid_l")), rec.get("contamination"), stale_water(rec))
+                         for e, rec in named.items()}
 
 
 def _tank_changed(ctx, result):

@@ -255,7 +255,8 @@ def circuit_of(state, eid):
         return rec["circuit"]
     if rec.get("hardwired") and rec.get("relation") == "part" and rec.get("category") == "detector":
         return (ents.get(rec.get("location")) or {}).get("circuit") or room_circuit(state, eid)     # as mains_ok
-    if rec.get("hardwired") or rec.get("category") in ("light", "ceiling_fan") or isinstance(rec.get("appliance"), dict):
+    if (rec.get("hardwired") or rec.get("category") in ("light", "ceiling_fan")
+            or isinstance(rec.get("appliance"), dict)):
         return room_circuit(state, eid)
     return None
 
