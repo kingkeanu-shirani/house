@@ -64,7 +64,7 @@ touched until a mechanism actually changes ("lazy").
 |---|---|---|
 | `open`, `locked` | top level (core) | `open` is true whenever the opening extent is > 0 (an ajar door is open) |
 | `damage` | top level | dict `{kind: severity 0..1}` (convention: cracked, bent, dented, strained, stripped, crushed, broken, ...); the human-readable descriptions go to `damage_notes` (last 10) |
-| `latched` | top level | the latch caught. A door/gate can be closed (`open` false) and still unlatched: it drifts or blows open, and a push test opens it |
+| `latched` | top level | the latch caught. A door/gate can be closed (`open` false) and still unlatched: it drifts or blows open unless it is bolted, barred or padlocked, and a push test opens it |
 | `child_lock` | top level | true = an installed child lock is engaged (same convention as admin_inventory/outdoor_plants) |
 | `sealed` | top level | container lid sealed (leak/air tight) |
 | `mech.kind` | | `hinged_door`, `sliding_door`, `pocket_door`, `bifold_door`, `bypass_door`, `french_door`, `storm_door`, `double_door`, `hatch`, `overhead_door`, `gate`, `sash_window`, `casement_window`, `slider_window`, `hopper_window`, `skylight`, `drawer`, `cabinet_door`, `push_open_cabinet`, `lift_up_cabinet`, `glass_front_cabinet`, `lazy_susan`, `blind_corner_pullout`, `closet_hinged/bifold/bypass/pocket`, `hinged_lid`, `sliding_lid`, `snap_lid`, `screw_lid`, `cr_cap`, `squeeze_turn`, `press_fit`, `flip_top`, `latch_clasp`, `magnetic_clasp`, `hidden_button`, `tamper_seal`, `tumbler_hatch`, `curtain`, `blind`, `shutter`, `pet_door`, `high_chair`, `alarm_panel` |

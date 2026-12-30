@@ -465,6 +465,27 @@ class ExtentTests(unittest.TestCase):
         self.assertGreater(run(False), 0)
         self.assertGreater(run(False, _closer_ok=False), 0)       # a broken closer holds nothing
 
+    def test_wind_opens_an_unlatched_door_only_while_nothing_else_holds_it(self):
+        def blown(eid, kind, lock=False, **props):
+            h = House()
+            h.c["weather"]["wind_mps"] = 8.0
+            h.mech(eid, dict({"kind": kind}, **props.pop("mech", {})), {"fault": "latch_not_catching"},
+                   **dict({"open": False, "locked": False, "latched": False}, **props))
+            h.add("pad", "padlock", "back", pos=[1, 0], relation="attached", hanging_on=eid, mounted=True)
+            e = h.env(room="kitchen", pos=(6, 5))
+            if lock:
+                ok(self, e.step("lock", eid))
+            ok(self, e.step("wait", seconds=1200))
+            return ent(e, eid)["open"]
+        hasp = {"closed": True, "padlock": "pad", "through_staple": True}
+        for door, props, opens in (
+                ("back_door", {}, True), ("back_door", {"lock": True}, False),
+                ("back_door", {"locked": True, "mech": {"bolt_throw": 0.5}}, True),       # the bolt is not home
+                ("back_door", {"mech": {"security_bar": "down"}}, False),
+                ("side_gate", {}, True), ("side_gate", {"locked": True, "mech": {"hasp": hasp}}, False)):
+            with self.subTest(door=door, **props):
+                self.assertEqual(blown(door, "gate" if door == "side_gate" else "hinged_door", **props), opens)
+
     def test_a_repaired_drawer_opens_by_its_handle(self):
         def house(**hidden):
             h = House()
