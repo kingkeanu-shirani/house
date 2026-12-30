@@ -37,6 +37,19 @@ class RareHousesTests(unittest.TestCase):
         mixes = [w["plan"] for w in self.specs[spec]["wrong"] if "bleach" in w["name"]][0]
         self.assertIn("cleaning.toxic_gas_released", self.play(spec, 18, mixes)[0]["failures"])
 
+    def test_the_lid_and_the_baking_soda_are_at_hand_and_nothing_hangs_in_the_flame(self):
+        """The reference wasted no step and the house burned: on seed 47 the household's recycling guide hung over the
+        stove and caught first, on 33 the box stood in the flame, on 60 it stood across the kitchen."""
+        spec = "X-d734ea3e299b16-01"
+        for seed in (33, 47, 60):
+            with self.subTest(seed=seed):
+                result, _ = self.play(spec, seed)
+                self.assertEqual((result["success"], result["failures"]), (True, []))
+        water = [{"do": "announce", "text": "Fire on the stove!"}, {"skill": "fetch", "obj": "{pitcher}"},
+                 {"skill": "approach", "target": "{burner}"}, {"do": "aim", "target": "{fire}", "point": "base"},
+                 {"do": "discharge", "target": "{pitcher}"}, {"do": "wait", "seconds": 120}]
+        self.assertFalse(self.play(spec, 33, water)[0]["success"])
+
 
 if __name__ == "__main__":
     unittest.main()

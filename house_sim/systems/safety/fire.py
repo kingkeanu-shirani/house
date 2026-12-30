@@ -66,6 +66,7 @@ STAGE_DEVELOPED_KW = 400.0
 REIGNITE_OIL_C = 300.0           # keep the lid on until the oil is below this (fire point ~315-340 C)
 OIL_AUTOIGNITION_C = 370.0       # an unattended pan of oil ignites on its own (cooking oils ~370-435 C)
 OIL_SMOKE_C = 230.0
+FLAME_KW_M2 = 40.0               # the heat flux on what stands in the flame itself
 FUEL_GONE_MJ = 0.01             # a fire whose fuel is down to this has nothing left to relight
 SCORCH_C = 200.0                 # food or empty cookware on a burner scorches above this
 
@@ -565,7 +566,7 @@ def _fluxes(state, fire_id):
         d = math.sqrt(gap ** 2 + max(0.0, abs(ez - (base_z + flame / 2.0)) - flame / 2.0) ** 2)
         q = 0.3 * hrr / (4.0 * math.pi * max(0.15, d) ** 2)
         if horiz - reach <= radius + 0.25 and 0.0 <= dz <= flame:
-            q = max(q, 40.0)
+            q = max(q, FLAME_KW_M2)
         out.append((eid, q))
     return out
 

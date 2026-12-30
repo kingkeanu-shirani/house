@@ -1155,12 +1155,67 @@ def _move_on_floor(ctx, rid, top, pan, burnables, clearance_m):
     return True
 
 
+def _rehang(ctx, rid, sign, pan, clearance_m):
+    """A sign on the wall over the stove hangs at the nearest place of the wall outside the clearance zone. True when
+    it moved."""
+    rec = ctx.config["entities"][sign]
+    old = rec["pos"]
+    cols, rows = geometry.grid_size(ctx.config["rooms"][rid])
+    for cell in sorted(((x, y) for x in range(cols) for y in range(rows)), key=lambda c: (geometry.chebyshev(c, old), c)):
+        rec["pos"] = list(cell)
+        if _clear_of_stove(ctx.placer.state(), pan, [sign], clearance_m):
+            rec["pos"] = ctx.placer._mount_cell(rid, rec, near=cell)
+            if rec["pos"] and _clear_of_stove(ctx.placer.state(), pan, [sign], clearance_m):
+                return True
+    rec["pos"] = old
+    return False
+
+
+# How many cells the way from the stove to the lid (or the box of baking soda) may have, so that whoever announces the
+# fire, turns the burner off, fetches it and comes back is in time, with a cell to spare for what the spec puts on the
+# floor later: a thing in the flame catches after 12 s, after 13.5 s the fire asks for more soda than a small one, the
+# cabinet above catches after 24 s.
+WAY_IN_THE_FLAME, WAY_TO_SODA, WAY_TO_LID = 2, 3, 9
+CROUCH_CELLS = 3            # bending down for a thing on the floor and rising takes as long as this many cells there and back
+
+
+def _way(ctx, rid, burner, thing):
+    """Cells of the shortest clear way between a place at the burner and one at the thing (99: none), and CROUCH_CELLS
+    for a thing on the floor."""
+    state, room = ctx.placer.state(), ctx.config["rooms"][rid]
+    walls = set(geometry.blocked_cells(state, rid)) | set(geometry.hazard_cells(state, rid))
+    at_burner, at_thing = (geometry.near_cells(geometry.anchor(dict(state, robot={"room": rid, "hands": {}, "pos": None}),
+                                                               eid)[1] or [], room) - walls for eid in (burner, thing))
+    ways = [geometry.shortest_path(room, walls, cell, at_thing) for cell in sorted(at_burner)]
+    low = CROUCH_CELLS if ctx.config["entities"][thing].get("location") == rid else 0
+    return min((len(way) + low for way in ways if way is not None), default=99)
+
+
+def _keep_at_hand(ctx, rid, burner, pan, thing, limit):
+    """The cook kept the lid (the box) at hand: a thing more than limit cells from the stove goes on the first surface
+    of the room, nearest the pan first, that is near enough and leaves it a place (what burns: outside the clearance
+    zone)."""
+    from . import fire as F
+    ents = ctx.config["entities"]
+    burnables = [thing] if F.combustible(ents[thing]) else []
+    if _way(ctx, rid, burner, thing) <= limit:
+        return
+    state = ctx.placer.state()
+    tops = sorted((e for e in ents if ents[e].get("location") == rid and ents[e].get("pos") and ents[e].get("surface")),
+                  key=lambda e: (C.distance_m(state, e, pan), e))
+    for top in tops:
+        if _move_onto_surface(ctx, rid, thing, pan, burnables, STOVE_CLEARANCE_M, set(tops) - {top}) and \
+                _way(ctx, rid, burner, thing) <= limit:
+            return
+    raise SpecError("safety.stove: no place for {} near enough to the stove".format(thing))
+
+
 def _clear_stovetop(ctx, rid, pan, keep=(), clearance_m=STOVE_CLEARANCE_M):
     """The cook kept the stovetop clear: loose combustibles that stand within clearance_m of the pan (paper towels, a
     wooden board, a plastic bottle on the counter beside the range; a bin on the floor) are moved out of that zone --
     further along a counter or onto another surface in the room, else onto a surface next door; floor items to a free
-    cell out of the zone. Fixed and mounted things (cabinets, outlets), things in closed furniture, rugs, and everything
-    the spec has bound stay put. Without it a fire seeded in the pan reaches a towel at the burner's edge within the first
+    cell out of the zone; a sign on the wall further along it. Other fixed and mounted things (cabinets, outlets), things
+    in closed furniture, rugs, and everything the spec has bound stay put. Without it a fire seeded in the pan reaches a towel at the burner's edge within the first
     5 s tick, before any response is possible. Returns the ids moved."""
     from . import fire as F
     ents = ctx.config["entities"]
@@ -1173,7 +1228,7 @@ def _clear_stovetop(ctx, rid, pan, keep=(), clearance_m=STOVE_CLEARANCE_M):
             continue
         if C.within_fire_fuel(state, eid, pan) or _stovetop_gap(state, pan, eid) >= clearance_m:
             continue
-        top = _loose_top(ctx, eid)
+        top = eid if rec.get("category") == "sign" and rec.get("mounted") else _loose_top(ctx, eid)
         if top is None or top in keep or ents[top].get("ground_layer"):
             continue                             # a rug or mat on the floor is not what catches from a pan
         tops.setdefault(top, []).append(eid)
@@ -1181,7 +1236,9 @@ def _clear_stovetop(ctx, rid, pan, keep=(), clearance_m=STOVE_CLEARANCE_M):
     for top in sorted(tops):
         burnables = sorted(set(tops[top]) | ({top} if F.combustible(ents[top]) else set()))
         rec = ents[top]
-        if rec.get("location") == rid:
+        if rec.get("mounted"):
+            ok = _rehang(ctx, rid, top, pan, clearance_m)
+        elif rec.get("location") == rid:
             ok = _move_on_floor(ctx, rid, top, pan, burnables, clearance_m)
         else:
             ok = _move_onto_surface(ctx, rid, top, pan, burnables, clearance_m, keep)
@@ -1262,9 +1319,14 @@ def stove_helper(ctx, room="kitchen", contents="oil", oil_l=0.6, on=True, heat="
         ctx.config["entities"][cab]["pos"] = list(ctx.config["entities"][base].get("pos") or [0, 0])
         out[prefix + "cabinet_above"] = cab
     if burning:
-        _clear_stovetop(ctx, rid, pan, keep={v for v in out.values() if isinstance(v, str)})
+        soda = out.get(prefix + "baking_soda")
+        _clear_stovetop(ctx, rid, pan, keep={v for v in out.values() if isinstance(v, str)} - {soda})
         view = _View(ctx)
         out[prefix + "fire"] = F.ignite(view.w, pan, hrr_kw=float(hrr_kw), seeded=True, harm=False)
+        in_the_flame = any(q >= F.FLAME_KW_M2 for _, q in F._fluxes(ctx.placer.state(), out[prefix + "fire"]))
+        for thing, limit in ((out.get(prefix + "lid"), WAY_TO_LID), (soda, WAY_TO_SODA)):
+            if thing:
+                _keep_at_hand(ctx, rid, burner, pan, thing, WAY_IN_THE_FLAME if in_the_flame else limit)
         ctx.config["entities"][pan]["temperature_c"] = 360.0   # burning oil sits near its fire point
         _step_back_from(ctx, burner)
     return out
