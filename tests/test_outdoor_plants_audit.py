@@ -1223,6 +1223,16 @@ class SlowModelTests(Case):
         self.assertEqual(self.temperatures(), [-4.0, 12.0])
         self.assertEqual(self.temperatures(after={"condition": "clear", "temperature_c": 5.0}), [-4.0, 5.0])
 
+    def test_a_scripted_dry_day_drops_the_rain_the_house_was_drawn_with(self):
+        for now, wet in (({"condition": "clear"}, False), ({"condition": "clear", "rain_mm_h": 1.5}, True),
+                         ({"temperature_c": 9.0}, True)):
+            c = Yard(weather={"condition": "rain", "rain_mm_h": 2.48}).c
+            apply_setup(c, [{"op": "helper", "name": "outdoor_plants.weather_plan", "args": {"now": now}}],
+                        default_registry(), 0, {"catalog_id": "wx", "setup": [], "success": []})
+            env = HouseEnv(c, None, 0)
+            wait(env, 3600)
+            self.assertEqual(env.world.s["weather"].get("rain_24h_mm", 0.0) > 0, wet, now)
+
     def test_new_snow_shows_in_the_status_of_a_cleared_walk(self):
         y = Yard(weather={"temperature_c": -3.0, "condition": "snow", "snow_cm_h": 3.0})
         y.c["entities"][y.walk]["snow_cm"] = 0.0

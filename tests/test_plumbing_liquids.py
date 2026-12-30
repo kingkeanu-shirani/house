@@ -1991,6 +1991,13 @@ class HelpersAndSkills(unittest.TestCase):
         wait(self, env, 3600)
         self.assertGreaterEqual(psec(env)["irrigation"]["zone_1"]["minutes"], 19.0)
 
+    def test_a_dry_irrigation_day_keeps_no_rain_of_the_day_it_was_drawn_with(self):
+        env, b = self.build([{"op": "weather", "condition": "rain", "rain_mm_h": 2.48},
+                             {"op": "helper", "name": "plumbing_liquids.irrigation", "args": {"rain": False}}],
+                            seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
+        self.assertEqual(env.world.s["weather"]["condition"], "clear")
+        self.assertFalse(env.world.s["weather"].get("rain_mm_h"))
+
     def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
                              {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
