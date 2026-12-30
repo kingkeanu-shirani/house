@@ -1262,15 +1262,32 @@ def _time_at(ws, i, hi, state):
         if word in ("am", "pm"):
             h = h % 12 + (12 if word == "pm" else 0)
             return h * 60 + m, j + 1
-        if word == "o'clock":
+        if word == "oclock":
             j += 1
-            word = ws[j] if j < hi else None
-        if 1 <= h <= 12 and h in lex["pm_hours"]:
+        k = i - 1 if i and ws[i - 1] in AT_WORDS else i
+        part = ws[k - 1] if k and ws[k - 1] in DAY_PARTS else None      # "tomorrow evening at nine"
+        k = j
+        while part is None and k < min(hi, j + 4):                      # "nine in the evening", "9 at night"
+            part = ws[k] if ws[k] in DAY_PARTS else None
+            if ws[k] not in ("in", "the", "at", "on", "this", "tomorrow") and ws[k] not in lex["weekdays"]:
+                break
+            k += 1
+        if part is not None:
+            late = h % 12 if part in ("afternoon", "evening") else h % 12 - 5       # "2 at night" is am
+            h = h % 12 + 12 * (part != "morning" and late >= 0 and (h != 12 or part == "afternoon"))
+        elif h in lex["pm_hours"]:
             h += 12
-        elif h == 12:
-            h = 12
         return (h % 24) * 60 + m, j
 
+    def alone(j):
+        """No unit and no thing counted follows: "at 3.30 kg", "by 5 to 6 degrees" are no times."""
+        return j >= hi or _unit_at(ws, j, hi, state) is None and ws[j] not in UNIT_LIKE
+
+    def whole(num, most):
+        return num is not None and num[0] == int(num[0]) and 1 <= num[0] <= most
+
+    if re.match(r"^\d{1,2}\.[0-5]\d$", w) and (nxt in ("am", "pm") or i and ws[i - 1] in AT_WORDS and alone(i + 1)):
+        w = w.replace(".", ":")
     if re.match(r"^\d+:\d\d$", w):
         h, m = (int(x) for x in w.split(":"))
         if h > 23 or m > 59:
@@ -1279,7 +1296,7 @@ def _time_at(ws, i, hi, state):
             return h * 60 + m, None, i + 1
         value, end = ampm(h, m, i + 1)
         return value, None, end
-    if re.match(r"^\d+$", w) and nxt in ("am", "pm", "o'clock"):
+    if re.match(r"^\d+$", w) and nxt in ("am", "pm", "oclock"):
         h = int(w)
         if not 1 <= h <= 12:
             return None
@@ -1296,10 +1313,24 @@ def _time_at(ws, i, hi, state):
                 h, mins = (h - 1) or 12, 60 - mins
             value, end = ampm(h, mins, num[1])
             return value, None, end
-    if w in AT_WORDS and nxt is not None and i + 1 < hi:
-        num = _number_at(ws, i + 1, hi)
-        if num is not None and num[0] == int(num[0]) and 1 <= num[0] <= 12 and ws[i + 1] not in ("a", "an") and \
-                (num[1] >= hi or (_unit_at(ws, num[1], hi, state) is None and ws[num[1]] not in UNIT_LIKE)):
+    k = i + (w in AT_WORDS)
+    num = _number_at(ws, k, hi) if k < hi and ws[k] not in ("a", "an") else None
+    if whole(num, 59):                      # "at ten to six", "twenty past four", "five minutes to three"
+        j = num[1] + (ws[num[1]:num[1] + 1] in (["minutes"], ["minute"]))
+        hour = _number_at(ws, j + 1, hi) if ws[j:j + 1] in (["to"], ["past"]) else None
+        if whole(hour, 12) and alone(hour[1]) and (
+                ws[j] == "past" or j > num[1] or w in AT_WORDS and w != "around" and num[0] in (5, 10, 20, 25)):
+            h, mins = int(hour[0]), int(num[0])
+            if ws[j] == "to":
+                h, mins = (h - 1) or 12, 60 - mins
+            value, end = ampm(h, mins, hour[1])
+            return value, None, end
+    if w in AT_WORDS and whole(num, 12):
+        mins = _number_at(ws, num[1], hi) if not ws[k].isdigit() else None
+        if whole(mins, 59) and mins[0] >= 10 and alone(mins[1]):        # "at three thirty"
+            value, end = ampm(int(num[0]), int(mins[0]), mins[1])
+            return value, None, end
+        if alone(num[1]):
             value, end = ampm(int(num[0]), 0, num[1])
             return value, None, end
     if w in lex["raw"]["relative_time"] and i + 1 < hi:
@@ -1332,6 +1363,7 @@ def _time_at(ws, i, hi, state):
     return None
 
 
+DAY_PARTS = frozenset(("morning", "afternoon", "evening", "night", "tonight"))
 AT_WORDS = frozenset(("at", "by", "around", "until", "till", "before", "after"))
 UNIT_LIKE = frozenset(("minute", "minutes", "hour", "hours", "second", "seconds", "of", "day", "days", "time",
                        "times", "percent", "%", "degrees", "people", "person"))

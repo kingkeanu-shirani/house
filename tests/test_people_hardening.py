@@ -380,8 +380,9 @@ class RelayClaimTests(unittest.TestCase):
 
     def test_a_time_among_the_key_facts_is_heard_in_any_wording(self):
         """U30: "half past three" is 3:30; another time, or none, is not."""
-        for said, right in (("half past three", True), ("15:30", True), ("3:30 pm", True), ("half past four", False),
-                            ("three", False), ("some time", False)):
+        for said, right in (("half past three", True), ("15:30", True), ("3:30 pm", True), ("three thirty", True),
+                            ("half past four", False), ("three", False), ("ten to three", False),
+                            ("three thirty in the morning", False), ("some time", False)):
             env, b, r = build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
                               bedrooms=2, start="2026-10-09T19:00:00")
             rec = self.relay(env, b, "The plumber comes tomorrow at {}, leave the side gate unlocked.".format(said))

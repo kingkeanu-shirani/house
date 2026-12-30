@@ -279,6 +279,21 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c["subject"], "person:plumber")
         del start
 
+    def test_times_in_words(self):
+        cases = {"at three thirty": 930, "at 3.30": 930, "at seven thirty in the evening": 1170, "at ten to six": 1070,
+                 "at twenty past four": 980, "five minutes to three": 895, "at 9 in the evening": 1260,
+                 "at nine o'clock at night": 1260, "tonight at nine": 1260, "tomorrow morning at 6": 360,
+                 "at half past nine in the evening": 1290, "at 2 at night": 120, "at 9": 540, "at 15:30": 930,
+                 "at 12 in the afternoon": 720, "at 11 on Friday evening": 1380}
+        for text, value in cases.items():
+            for said in ("Dinner is {}.", "The plumber is coming {}, so leave the side gate unlocked."):
+                self.assertEqual(one(self.env, said.format(text), "time")["value"], value, (text, said))
+        for text, value in (("The fridge is at 4.50 C.", 4.5), ("The box weighs around 3.30 kg.", 3.3),
+                            ("There were ten to six people.", None)):
+            found = claims(self.env, text)
+            self.assertEqual([c["value"] for c in found if c["kind"] in ("time", "quantity")],
+                             [value] if value else [], text)
+
     def test_commitments(self):
         c = one(self.env, "I'll close the hall window.", "commit")
         self.assertEqual((c["act"], c["subject"], c["tense"], c["agent"], c["polarity"]),
