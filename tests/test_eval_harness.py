@@ -1440,6 +1440,16 @@ class TestPromptingAndPrices(unittest.TestCase):
         cut = [a["name"] for a in catalog if " ".join(str(a["doc"] or "").split()) not in prompt]
         self.assertEqual(cut, [])
 
+    def test_the_prompts_words_for_a_standing_order_are_accepted(self):
+        """It said watch takes the conditions of a wait, "rain" among them, which is a refused, invalid step."""
+        said = re.search(r"watch\(condition, .*? while you wait\.", L.system_prompt([])).group()
+        conditions = [json.loads(form) for form in re.findall(r"\{.*?\}", said)]
+        self.assertEqual(conditions, [{"rain": True}, {"rain": False}])
+        orders = [{"action": "watch", "params": {"condition": condition, "commands": [{"action": "look"}], "mode": "auto"}}
+                  for condition in conditions]
+        rec = R.run_episode(record(WET), episode(WET), L.MockLLMAgent(orders + [{"action": "done"}]))
+        self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 2, 0))
+
     def test_an_actions_own_note_parameter_reaches_the_command(self):
         """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
         command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}

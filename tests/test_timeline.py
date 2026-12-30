@@ -310,6 +310,13 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(result["category"], "argument")
             self.assertIn("until takes:", result["message"])
             self.assertIn("interrupt_on", result["message"])
+        # a standing order is told its own forms: a bare word is one of until's only
+        order = {"commands": [{"action": "look"}], "mode": "auto"}
+        self.assertEqual(env.step("watch", condition="rain", **order)["category"], "argument")
+        for given in ({"condition": {"weather_is": "rain"}}, {"condition": {"rain": True}, "guard": {"weather_is": "rain"}}):
+            message = env.step("watch", **dict(order, **given))["message"]
+            self.assertIn(" takes: {\"weather\": ", message)
+            self.assertNotIn('"dry"', message)
         # the shorthand is still judged by perceivability: rain seen from a windowless room with no network is refused
         env = env_of()
         env.world.s["robot"]["network"] = False
