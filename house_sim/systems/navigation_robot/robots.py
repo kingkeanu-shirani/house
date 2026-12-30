@@ -13,8 +13,8 @@ wrapping hair on the brushes. Encounters on its floor: cords tangle it and get c
 is unplugged), socks jam the brush roll, small hard items are swallowed into the bin, fringed rugs
 stop it, and a wet mop drags water over rugs. It returns to its dock when done or below 15 % and
 can only dock when the dock's clearance zone (1.5 m in front, 0.5 m sides) is clear. Its schedule's room and its dock
-must be joined to where it is by open, step-free floor (reaches): it takes no stairs and opens no door. A wet mop pad
-left on the dock over hardwood for 8 h damages the floor. Lifting it out of a normal run cancels
+must be joined to where it is by open, step-free floor (reaches): it takes no stairs or elevator and opens no
+door. A wet mop pad left on the dock over hardwood for 8 h damages the floor. Lifting it out of a normal run cancels
 the job.
 Levels are kept to LEVEL_DIGITS, so many short steps add up to what one long step does.
 A household robot announces itself (a `household_robot` notice from where it is, TIER1_SWEEP 6.1):
@@ -139,13 +139,13 @@ def run_seconds(state, rid, data):
 
 
 def reaches(state, start, goal):
-    """Whether a household robot rolls from room start to room goal: no stairs or steps, no hatch, no shut door."""
+    """Whether a household robot rolls from room start to room goal: no stairs, steps, hatch, elevator or shut door."""
     joined = [start]
     for rid in joined:
         for _, conn in sorted(state.get("connections", {}).items()):
             door = state["entities"].get(conn.get("door"))
-            if rid in conn["rooms"] and conn.get("kind") != "stairs" and not conn.get("steps") \
-                    and not conn.get("needs_ladder") and (door is None or door.get("open")):
+            if rid in conn["rooms"] and conn.get("kind") not in ("stairs", "elevator_door", "hatch") and \
+                    not conn.get("steps") and not conn.get("needs_ladder") and (door is None or door.get("open")):
                 joined.extend(other for other in conn["rooms"] if other not in joined)
     return goal in joined
 

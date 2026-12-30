@@ -2500,6 +2500,17 @@ class TestRobotVacuum(unittest.TestCase):
             self.assertEqual((rec["location"], rec["rv"]["state"]), ("living", "docked"), room)
             self.assertEqual(env.world.s["entities"]["floor_" + room]["soil"]["dust"] < 0.4, goes, room)
 
+    def test_it_does_not_take_the_elevator(self):
+        c = building()
+        reg = default_registry()
+        c["entities"]["rvdock"] = dict(reg.make("robot_vacuum_dock", "lobby", plugged_in=True), pos=[4, 4])
+        c["entities"]["rv"] = dict(reg.make("robot_vacuum", "corridor", rv={"dock": "rvdock", "state": "idle"}), pos=[2, 8])
+        env = HouseEnv(c, seed=1)
+        ok(self, step(env, "start", "rv", program="home"))
+        ok(self, step(env, "wait", seconds=60))
+        rec = env.world.s["entities"]["rv"]
+        self.assertEqual((rec["location"], rec["rv"]["error"]), ("corridor", "cannot_find_dock"))
+
     def test_a_door_shut_behind_it_keeps_it_in_the_room(self):
         m = self.away("living", (8, 0), state="docked", docked=True, schedule=[{"at": "12:01", "room": "bath"}])
         env = m.env(room="hall", pos=(3, 2))
