@@ -1624,8 +1624,8 @@ writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 A frame's writes reach the log at its commit, and before that where `w.log_writes()` hands them over: before a step's own
 verdict and before each command of an auto standing order. `util.command_records(env)` lists what the robot did, its
 standing orders' commands included (the `"orders"` of the step's history record).
-`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
-src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
+`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`), and `w.new_id` gives none of its ids out
+again. Mess flows: `w.mess_flow(kind, amount, src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
 `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
 `loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None, run_on_s=None) -> evaluation`
 (the declared-done goal, for schema 2 and 3 once what the robot started has met it; the settle window, open while an

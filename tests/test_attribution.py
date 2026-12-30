@@ -516,6 +516,42 @@ class PhysicalPiecesTests(unittest.TestCase):
         self.assertEqual((made, charged), (["glass_shard_1", "glass_shard_2"],) * 2)
 
 
+class NewIdTests(unittest.TestCase):
+    """A new thing never takes the id of one destroyed in the episode: it was judged by the other one's history."""
+
+    def swept(self):
+        cfg = config(entities={"glass_shard_1": make("glass_shard", "kitchen", pos=[4, 4])},
+                     events=[{"at_s": 90, "effect": "test_attribution.gale", "args": {}}])
+        task = {"instruction": "Sweep up the glass.", "failure": [],
+                "success": [{"not": {"exists": {"where": {"type": "glass_shard"}}}}]}
+        env = HouseEnv(cfg, task, seed=0)
+        with env.world.writing("robot", "sweep"):
+            env.world.destroy("glass_shard_1")
+        env.world.commit()
+        return env
+
+    def test_what_breaks_later_is_not_the_robots_who_swept_up_before(self):
+        env = self.swept()
+        ok(self, env, "wait", seconds=100)
+        self.assertEqual(sorted(e for e, r in env.world.s["entities"].items() if r.get("type") == "glass_shard"),
+                         ["glass_shard_2", "glass_shard_3"])
+        self.assertFalse(env.robot_attributable("glass_shard_2", EXISTS))
+        result = self.swept().finish(settle_s=120, lookahead_s=0, run_on_s=0)
+        self.assertEqual((result["success"], result["failures"]), (True, []))
+        self.assertEqual(result["settle"]["consumed"], ["success_0"])
+
+    def test_an_id_is_free_again_when_the_destruction_is_taken_back(self):
+        w = HouseEnv(config(), seed=0).world
+        w.begin()
+        point = w.savepoint()
+        first = w.spawn("generic_item", "kitchen")
+        w.destroy(first)
+        self.assertNotEqual(w.new_id("generic_item"), first)
+        w.rollback_to(point)
+        self.assertEqual(w.new_id("generic_item"), first)
+        w.rollback()
+
+
 class SubKeyWriterTests(unittest.TestCase):
     """The log keeps a writer per sub-key of a dict field ("settings.temp_c", "soil.mud"), so the last writer of one
     sub-key neither takes over nor hides what somebody else wrote beside it, and who soiled a thing is told by the

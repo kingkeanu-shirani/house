@@ -1264,8 +1264,10 @@ class World:
 
     def new_id(self, stem):
         stem = "".join(c if c.isalnum() else "_" for c in stem.lower()).strip("_") or "item"
+        # nor the id of a thing destroyed in the episode: the writer log, the baseline and the idle house go by ids
+        gone = {entry["entity"] for entry in (self.s.get("logs") or {}).get("gone") or ()}
         n = 1
-        while "{}_{}".format(stem, n) in self.s["entities"] or "{}_{}".format(stem, n) in self.s["rooms"]:
+        while any("{}_{}".format(stem, n) in ids for ids in (self.s["entities"], self.s["rooms"], gone)):
             n += 1
         return "{}_{}".format(stem, n)
 
