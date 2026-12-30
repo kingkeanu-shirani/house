@@ -41,6 +41,17 @@ def footprint(entity):
     return [(x, y) for x in range(x0, x0 + cols) for y in range(y0, y0 + rows)]
 
 
+def floor_xy(entity):
+    """(x, y) in metres of a floor item's footprint corner, or None: its xy_m, the exact spot within its cell pos. An
+    xy_m in another cell is out of date (whatever moved the thing wrote only pos) and does not count."""
+    pos, xy = entity.get("pos"), entity.get("xy_m")
+    if isinstance(xy, list) and len(xy) == 2:
+        x, y = _num_or(xy[0], 0.0), _num_or(xy[1], 0.0)
+        if not pos or (math.floor(x / CELL + 1e-6), math.floor(y / CELL + 1e-6)) == (int(pos[0]), int(pos[1])):
+            return x, y
+    return (_num_or(pos[0], 0.0) * CELL, _num_or(pos[1], 0.0) * CELL) if pos else None
+
+
 def in_grid(room, cell):
     cols, rows = grid_size(room)
     return 0 <= cell[0] < cols and 0 <= cell[1] < rows

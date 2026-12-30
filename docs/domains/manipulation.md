@@ -87,7 +87,7 @@ furnisher uses them when that domain is loaded (adding `cover_area_m2`, `wind_li
 | `label_text`, `label_face`, `label_adhesion`, `price_tag`, `labels_layered` | labels |
 | `tear_notch`, `tear_perforation`, `packaged`, `sealed` | packaging `tear` opens along its notch or perforation (`wrapping.tears_open`); `perforated` alone is the kernel's and plumbing's drain flag (a colander): it opens only a sealed / packed sheet of a hand-tearable material |
 | `stack_member`, `stack_count`, `stack_marginal`, `nested`, `pack_seq`, `pack_z_m`, `pack_on` | stacks and packing (written by the domain; `pack_on` = items on a furniture shelf this one was set on top of) |
-| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain) |
+| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain); `xy_m` counts only within the cell `pos` (`geometry.floor_xy`) |
 | `held_grip` (kernel), `presented` {feature, toward, grip} | grip remembered from `pick_up(grip=)` (kernel v2.1 re-checks it on move/place/hand_over); presentation for a hand-over: presenting a sharp/pointed item's handle re-grips it by the spine (`grip: "spine"`); a handle, grip or base is offered only when the item has one: declared (`has_handle`, `handles`, `features`, `safe_grips`) or a tool or mug by its type (`motion.offers_handle`) |
 | `damage` {kind: severity 0..1} + `damage_notes` [{kind, detail, time_s}] | shared damage map (cleaning/textiles use the same dict shape) |
 | hidden `_cut_ok`, `_keep`, `_in_use`, `_fragile`, `_recipient`, `_home`, `_contents`, `_owner`, `_preference`, `_frame` | answered by residents through `ask` topic `manip:<key>:<entity>` |

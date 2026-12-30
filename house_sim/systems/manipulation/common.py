@@ -19,7 +19,8 @@ Coordinate conventions
 * Room frame: x = column direction (east), y = row direction (south, down the grid),
   meters from the room's top-left corner. Angles: 0 deg = +x, 90 deg = +y.
 * Floor items: ``pos`` [col, row] (kernel cell) and optional continuous ``xy_m``
-  [x, y] (top-left corner of the footprint). Missing ``xy_m`` means pos * CELL.
+  [x, y] (top-left corner of the footprint). An ``xy_m`` that is missing or not in the
+  cell ``pos`` (something moved it by its cell) means pos * CELL (geometry.floor_xy).
 * Surface items: ``spos`` [x, y] meters from the surface's corner (kernel).
 * ``yaw_deg`` is an object's heading relative to its parent frame; ``features``
   maps functional features (handle, front, blade_edge, label, zipper ...) to an
@@ -373,10 +374,7 @@ def sound_db(w, eid, db, source_kind, room=None, stat=0.0):
 # poses
 
 def floor_xy(rec):
-    if isinstance(rec.get("xy_m"), list) and len(rec["xy_m"]) == 2:
-        return num(rec["xy_m"][0]), num(rec["xy_m"][1])
-    pos = rec.get("pos") or [0, 0]
-    return num(pos[0]) * CELL, num(pos[1]) * CELL
+    return geometry.floor_xy(rec) or (0.0, 0.0)
 
 
 def floor_rect(rec):
@@ -388,8 +386,9 @@ def floor_rect(rec):
 def set_floor_xy(w, eid, x, y, yaw=None):
     """Move a room-located entity to continuous coordinates and keep pos consistent."""
     m = w.mut(eid)
-    m["xy_m"] = [round(float(x), 3), round(float(y), 3)]
-    m["pos"] = [int(math.floor(float(x) / CELL + 1e-6)), int(math.floor(float(y) / CELL + 1e-6))]
+    x, y = round(float(x), 3), round(float(y), 3)
+    m["xy_m"] = [x, y]
+    m["pos"] = [int(math.floor(x / CELL + 1e-6)), int(math.floor(y / CELL + 1e-6))]
     if yaw is not None:
         m["yaw_deg"] = round(float(yaw) % 360.0, 2)
         m["rot"] = rot_for_yaw(yaw)

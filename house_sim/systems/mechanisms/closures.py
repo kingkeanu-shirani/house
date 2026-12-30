@@ -603,6 +603,7 @@ def _slide_aside(w, item, room, avoid):
     best = min(options)
     rm = w.mut(item)
     rm["pos"] = [int(best[3]), int(best[2])]
+    rm.pop("xy_m", None)
     rm["_pushed_aside"] = True      # a record of the push, not damage (the thing itself is fine; its placement is judged)
     return True
 

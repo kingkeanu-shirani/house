@@ -581,12 +581,10 @@ def _place_new(state, eid, cmap, _depth):
     if "connects" in rec:
         return _door_place(state, eid, rec, w, d, h)
     if loc in state["rooms"]:
-        if isinstance(rec.get("xy_m"), list) and len(rec["xy_m"]) == 2:
-            x0, y0 = _num(rec["xy_m"][0]), _num(rec["xy_m"][1])
-        elif rec.get("pos") is not None:
-            x0, y0 = _num(rec["pos"][0]) * CELL, _num(rec["pos"][1]) * CELL
-        else:
+        place = geometry.floor_xy(rec)
+        if place is None:
             return None
+        x0, y0 = place
         fw, fd = (d, w) if int(rec.get("rot", 0) or 0) % 180 == 90 else (w, d)
         if rec.get("pos") is not None and _wall_mounted(rec):
             x0, y0 = _wall_snap(state["rooms"][loc], rec, x0, y0, fw, fd)

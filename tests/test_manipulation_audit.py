@@ -588,6 +588,48 @@ class LiftAndPlaceTests(unittest.TestCase):
             self.assertEqual(said, [False, False] if perception else [True, False])
 
 
+class OnePlaceTests(unittest.TestCase):
+    """What moves a thing the robot set down moves it for the grid, the camera, the hands and the goals alike."""
+    def places(self, e, eid):
+        from house_sim.kernel import sight
+        from house_sim.kernel.phys import statics
+        from house_sim.systems.manipulation.goals import g_poses
+        rec = ent(e, eid)
+        corner = [c * geometry.CELL for c in rec["pos"]]
+        box = sight.entity_box(e.world.s, eid)
+        self.assertEqual([box.x0, box.y0], corner)
+        x, y = statics.room_point(e.world.s, eid)
+        self.assertEqual([round(x - rec["size_m"][0] / 2, 6), round(y - rec["size_m"][1] / 2, 6)], corner)
+        return {tuple(cell) for cell in ([8, 3], rec["pos"]) if
+                g_poses(e.world, {"items": {eid: {"location": rec["location"], "cell": cell}}})["ok"]}
+
+    def test_a_bag_a_door_pushes_aside(self):
+        m = Mini()
+        m.c["connections"]["c_lk"]["door"] = "door"
+        m.add("door", "door", "living", pos=[9, 3], open=False, mech={"kind": "hinged_door", "swing_into": "living"})
+        m.add("bag", "generic_item", "living", label="bag", size_m=[0.3, 0.3, 0.25], mass_kg=1.0)
+        e = m.env(pos=(8, 4), hold={"right": "bag"})
+        ok(self, e.step("place", "bag", cell=[8, 3]))
+        self.assertEqual(self.places(e, "bag"), {(8, 3)})
+        ok(self, e.step("open", "door"))
+        moved = tuple(ent(e, "bag")["pos"])
+        self.assertNotEqual(moved, (8, 3))
+        self.assertEqual(self.places(e, "bag"), {moved})
+
+    def test_a_carton_the_wind_slides(self):
+        from house_sim.kernel.phys import lawbook
+        with lawbook.forced(wind=True):
+            m = Mini()
+            m.add("carton", "generic_item", "yard", label="carton", material="cardboard", size_m=[0.4, 0.4, 0.4], mass_kg=0.3)
+            e = m.env(room="yard", pos=(8, 4), hold={"right": "carton"})
+            ok(self, e.step("place", "carton", cell=[8, 3]))
+            e.world.s["weather"]["wind_mps"] = 14.0
+            ok(self, e.step("wait", seconds=60))
+            moved = tuple(ent(e, "carton")["pos"])
+            self.assertNotEqual(moved, (8, 3))
+            self.assertEqual(self.places(e, "carton"), {moved})
+
+
 class HandOverTests(unittest.TestCase):
     """Offering a handle spares the hand that takes it only when there is a handle."""
 
