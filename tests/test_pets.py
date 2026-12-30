@@ -271,6 +271,17 @@ class FeedingTests(unittest.TestCase):
             ok(self, step(env, "feed", "dog_bowl", food="can", amount=200, unit="g", measure="scale"))
             self.assertEqual(pet(env, "dog_1")["double_fed"], again)
 
+    def test_a_can_is_one_meal_for_a_cat_that_eats_wet_food_only(self):
+        """Nobody set its portion, so it is the default one, in grams of dry food: 32 g, as much energy as 115 g of wet."""
+        for grams, double in ((85.0, False), (300.0, True)):
+            h = House(start="2026-10-09T06:30:00")
+            h.pet("cat_1", "cat", room="bedroom", pos=[4, 1], diet={"foods": ["cat_wet"]})
+            h.add("bowl", "cat_food_bowl", "living", pos=[5, 4], owner="cat_1", bowl_capacity_l=1.0)
+            h.add("can", "cat_wet_food_can", "table", open=True, opened=True, remaining_g=grams)
+            env = h.env("living", [5, 5], hold={"right": "can"})
+            ok(self, step(env, "feed", "bowl", food="can", amount=1.0, unit="can"))
+            self.assertEqual(bool(pet(env, "cat_1").get("double_fed")), double, grams)
+
     def test_eyeballing_needs_no_scale_but_is_inaccurate(self):
         env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
         ok(self, self._serve(env, amount=120, unit="g", measure="eyeball"))
