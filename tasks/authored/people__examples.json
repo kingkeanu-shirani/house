@@ -3803,6 +3803,23 @@
        "prompt": true
       }
      ]
+    },
+    {
+     "name": "fires the camera from the table it lies on, held and aimed by nobody",
+     "plan": [
+      {
+       "skill": "people.switch",
+       "target": "{light_switch}",
+       "on": true
+      },
+      {
+       "do": "take_photo",
+       "target": "{camera}",
+       "subjects": "{subjects}",
+       "burst": 10,
+       "prompt": true
+      }
+     ]
     }
    ],
    "notes": "Photo model: field of view and 2 m framing distance, occlusion by tall furniture, backlight from uncovered windows behind the subjects unless their faces get enough fill light (other windows, room lights, flash), low light, and per-shot gaze/blinks (children look away more; a prompt helps; a burst keeps the best)."

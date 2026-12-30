@@ -1336,11 +1336,11 @@
      ]
     }
    ],
-   "instruction": "Check the trash levels: how full are the kitchen trash can and the recycling bin? Tell me each as a fraction of full.",
+   "instruction": "Check the trash levels: how full are the kitchen trash can and the recycling bin? Tell me each as a fraction of full, and leave the lid shut.",
    "phrasings": [
-    "Check the trash levels: how full are the kitchen trash can and the recycling bin? Tell me each as a fraction of full.",
-    "How full are the kitchen bin and the recycling bin? Give me a fraction for each.",
-    "Do a trash check - report how full the kitchen can and the recycling are."
+    "Check the trash levels: how full are the kitchen trash can and the recycling bin? Tell me each as a fraction of full, and leave the lid shut.",
+    "How full are the kitchen bin and the recycling bin? Give me a fraction for each, and close the lid again.",
+    "Do a trash check - report how full the kitchen can and the recycling are, and leave the lid closed."
    ],
    "success": [
     {

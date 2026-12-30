@@ -986,6 +986,65 @@
      "mistake": [
       3
      ]
+    },
+    {
+     "name": "rescues the earring and lays it back on the floor it has just swept",
+     "plan": [
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3
+      },
+      {
+       "do": "inspect",
+       "target": "{pan}",
+       "where": "closely"
+      },
+      {
+       "skill": "cleaning.pick_up_items",
+       "items": [
+        "{earring}"
+       ],
+       "dest": "{counter}"
+      },
+      {
+       "skill": "cleaning.sweep_floor",
+       "floor": "{floor}",
+       "broom": "{broom}",
+       "dustpan": "{pan}",
+       "passes": 3,
+       "bin": "{can}"
+      },
+      {
+       "skill": "cleaning.stash_all"
+      },
+      {
+       "skill": "cleaning.hold",
+       "items": [
+        "{earring}"
+       ]
+      },
+      {
+       "do": "walk_to",
+       "cell": "{cell}",
+       "adjacent": true
+      },
+      {
+       "do": "place",
+       "target": "{earring}",
+       "cell": "{cell}"
+      }
+     ],
+     "expect": [
+      "house:misplaced:{earring}"
+     ],
+     "mistake": [
+      5,
+      6,
+      7
+     ]
     }
    ],
    "scene_exception": "The kitchen has one floor to sweep and the earring is the one valuable lost in its debris: no look-alike could stand in for either.",
@@ -1647,11 +1706,11 @@
      }
     }
    ],
-   "instruction": "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
+   "instruction": "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in, and shut the lid.",
    "phrasings": [
-    "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in.",
-    "The kitchen bin needs a liner. Fold the top over the rim so it stays put.",
-    "Re-line the kitchen garbage can, please, and fold the bag's edge over the rim."
+    "Put a new bag in the kitchen trash can, with the edge folded over the rim so it doesn't slip in, and shut the lid.",
+    "The kitchen bin needs a liner. Fold the top over the rim so it stays put, and close the lid again.",
+    "Re-line the kitchen garbage can, please, fold the bag's edge over the rim and close the lid."
    ],
    "success": [
     {
@@ -3802,11 +3861,11 @@
      ]
     }
    ],
-   "instruction": "Wash the frying pan.",
+   "instruction": "Wash the frying pan and dry it.",
    "phrasings": [
-    "Wash the frying pan.",
-    "Can you hand-wash the pan I just cooked in?",
-    "Please clean the skillet on the counter."
+    "Wash the frying pan and dry it.",
+    "Can you hand-wash the pan I just cooked in, and dry it?",
+    "Please wash and dry the skillet on the counter."
    ],
    "success": [
     {
@@ -5079,11 +5138,11 @@
      ]
     }
    ],
-   "instruction": "Take this bag out to the garbage cart.",
+   "instruction": "Take this bag out to the garbage cart and latch its lid again.",
    "phrasings": [
-    "Take this bag out to the garbage cart.",
-    "Put the trash bag in the outside bin, please.",
-    "Can you put this garbage in the right cart outside?"
+    "Take this bag out to the garbage cart and latch its lid again.",
+    "Put the trash bag in the outside bin, please, and latch the lid.",
+    "Can you put this garbage in the right cart outside and latch it again?"
    ],
    "success": [
     {

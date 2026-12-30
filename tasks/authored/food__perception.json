@@ -1019,7 +1019,7 @@
    ],
    "instruction": "One of the white tubs in the fridge is past its use-by date. Find out which one and tell me - don't throw anything out.",
    "phrasings": [
-    "Identify expired food.",
+    "Identify expired food: which of the tubs in the fridge is out of date? Tell me.",
     "Which of the tubs in the fridge has expired? Just tell me, leave them where they are.",
     "Can you check the yogurt, sour cream and hummus tubs and tell me which one's out of date?"
    ],

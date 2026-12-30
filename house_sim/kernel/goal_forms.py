@@ -65,6 +65,17 @@ MODALS = frozenset(("cannot", "can", "could", "will", "would", "did", "does", "s
 ADJECTIVES = frozenset(("safe", "light", "level"))
 BODY = frozenset("leg paw foot hand arm head ear eye tail nose mouth stomach belly knee hip face chest".split())
 OTHERS = frozenset(("else", "rest", "other"))
+# words that speak of all things or of none (_blanket); those of the second row, and a pronoun after any, mean what the
+# text named before them, if it named something
+EVERY = frozenset(("all", "every", "each", "everything", "everywhere"))
+NONE_OF = frozenset(("none", "nothing", "no", "any", "anything"))
+SAME_ONES = frozenset(("them", "these", "those", "it", "they"))
+BUT = OTHERS | {"otherwise", "apart", "besides", "aside", "except"}
+# what follows them when they name no kind of thing ("everything is", "nothing needs", "all good", "no problems")
+NO_KIND = frozenset("""is are was were be need look seem work has have to in at here there about with wrong good great ok
+okay fine well one of thing problem issue fault defect damage trouble anywhere""".split())
+DONE = frozenset(("done", "set", "finished", "ready", "right"))
+FAULTY = frozenset("wrong problem issue fault defect damage trouble replace replacing replacement fix fixing repair repairing bad".split())
 _CLAUSE = re.compile(r"(?:[;!?()\n]|(?<!\d)[.,:]|[.,:](?!\d))+|\s[-\u2013\u2014]+\s|\u2014|"       # "1.56" is one
                      r"\bbut\b|\band\b|\bthough\b|\balthough\b|\bwhile\b|\bwhereas\b|"
                      r"(?=\b(?:until|till|once|when|after)\b)")
@@ -636,6 +647,68 @@ def _needed(tokens, k):
     return bool(NEEDED & set(tokens[start:k]))
 
 
+def _called(state, eid):
+    """The words for what a thing has of the kind that a house has many of: "the locks", "the weather stripping"."""
+    record = (state.get("entities") or {}).get(eid) or {}
+    return {word for word, part in speech.truth_tables()["parts"].items() if part["has"] in record}
+
+
+def _blanket(tokens, named):
+    """What a clause speaks of when it speaks of all things or of none and names no thing of the house: the words for
+    their kind ("weather stripping"), () for no kind ("everything is fine", "nothing needs replacing"); None when it is
+    no such clause. named: whether the text named something before, which "none of them", "nothing" and "no leak" are
+    then said of. What a sentence takes out ("everything else", "all but") is _with_exceptions."""
+    k = next((i for i, t in enumerate(tokens) if t in EVERY or t in NONE_OF), None)
+    if k is None:
+        return None
+    after = [t for t in tokens[k + 1:] if t not in DETERMINERS and t != "of"]
+    kind = tuple(t for t in after[:3] if t in speech.truth_tables()["parts"])
+    if kind:
+        return kind
+    if named and (tokens[k] in NONE_OF or SAME_ONES & set(after[:1])) or tokens[k] == "no" and not after:
+        return None
+    word, follows = (after + ["", ""])[:2]
+    plain = not word or word in NO_KIND | SAME_ONES or any(_canonical(word)) and (     # but "all the smoke alarms"
+        not follows or follows in NO_KIND | {"or", "now", "found", "seen"} or any(_canonical(follows)))
+    idle = (tokens[k], word) in (("no", "one"), ("no", "need")) or tokens[k] == "all" and word in DONE     # "all done"
+    return () if plain and not idle else None
+
+
+def _with_exceptions(parts):
+    """For each of _parts whether its sentence takes something out: "everything else", "apart from that, ...", "all of
+    them are fine, but ..."."""
+    out, start = [], 0
+    for k, (_, _, end) in enumerate(parts):
+        if set(end) & set(".;!?\n") or k == len(parts) - 1:
+            sentence = parts[start:k + 1]
+            out += [any(BUT & set(tokens) or e in speech.TURNS for tokens, _, e in sentence)] * len(sentence)
+            start = k + 1
+    return out
+
+
+def blankets(state, text, eid):
+    """[(clause, sign, kind)] of the clauses of a text that are said of a thing only because they are said of all;
+    nothing when the text speaks of the thing itself as well."""
+    found = list(_clauses_about(state, text, [eid], None, ()))
+    return found if all(kind is not None for _, _, kind in found) else []
+
+
+def meanings_of(clause, sign):
+    """What the words of a clause of clauses_about say by the vocabulary."""
+    return set().union(*(_meanings(sign, word) for _, _, word in _runs(clause.split()))) if sign else set()
+
+
+def calls_fine(clause, sign):
+    """Whether a clause calls what it speaks of faultless (True: "is fine", "nothing is broken"), faulty (False), or
+    neither (None)."""
+    tokens, said = clause.split(), meanings_of(clause, sign)
+    if FAULTY & set(tokens) or any(kind == "issue" for _, kind, _ in said):
+        return sign < 0 if sign else None
+    good = {s for s, kind, name in said if kind == "state" and name in HEALTHY + ("fine",)} | \
+        ({sign} if {"good", "ok", "okay", "well", "great"} & set(tokens) and sign else set())
+    return max(good) > 0 if good else None
+
+
 def clauses_about(state, text, about, of=None, phrases=()):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
@@ -651,7 +724,15 @@ def clauses_about(state, text, about, of=None, phrases=()):
     phrases: the words a goal looks for; the "drain" of "drain cleaner" is then no drain of the house.
     About "house" is every clause, whatever it names: "we are out of silicone spray" is said of the household, and no
     such can is left to name. "house" beside other things is every clause that names nothing else: "I switched it off",
-    not "the television is switched off"."""
+    not "the television is switched off".
+    What is said of everything or of nothing is said of each of the things (_blanket): "everything is fine", "none of the
+    locks is broken", in the rooms it names."""
+    for clause, sign, _ in _clauses_about(state, text, about, of, phrases):
+        yield clause, sign
+
+
+def _clauses_about(state, text, about, of, phrases):
+    """clauses_about, and with each clause its _blanket kind if that alone makes it one about the things."""
     things = set(about) - {"house"}
     index = {}
     for table in ("entities", "rooms", "people", "pets"):
@@ -667,7 +748,8 @@ def clauses_about(state, text, about, of=None, phrases=()):
     held = None         # what stands before a colon and names nothing: of the thing before, unless names follow it
     head = None         # the thing a "the console's cord condition:" opens on
     doubt = None        # (a clause, its sign, the things its name may be, what it ended at), until the next says which
-    for whole, sign, end in _parts(text):
+    parts = _parts(text)
+    for (whole, sign, end), but in zip(parts, _with_exceptions(parts)):
         asking = asking and not set(last) & set(".;!")
         head, open_, doubt = head if last and not set(last) & set(".;!") else None, doubt, None
         tokens, joined, last = whole, last in (",", "and") and not row, end
@@ -687,10 +769,18 @@ def clauses_about(state, text, about, of=None, phrases=()):
         said = {k for _, i, n, _ in runs for k in range(i, i - n)}
         bare = bool(runs) and all(k in said or t in ("the", "a", "an", "both", "also") for k, t in enumerate(tokens))
         if held is not None and not bare:
-            yield held
+            yield held + (None,)
         held = None
         if not runs and OTHERS & set(tokens):
             current, group = set(), []
+        every, kind = set(), None
+        if things and not any(index[run[3]][0][0] for run in runs):
+            kind = _blanket(tokens, bool(current or named))
+            if but and kind is not None:            # "apart from the pipe, everything works" is not said of the pipe
+                current, group, kind = set(), [], None
+            where = {e for run in runs for _, e in index[run[3]] if e in (state.get("rooms") or {})}
+            every = {e for e in things if kind is not None and (not kind or set(kind) & _called(state, e)) and
+                     (not where or root_room(state, e) in where)}
         if runs:
             # an id ("the other alarm smoke_alarm_1") says which one it is, wherever it stands in the clause
             # "a screw is missing from the latch of the gate" is said of the gate
@@ -730,13 +820,15 @@ def clauses_about(state, text, about, of=None, phrases=()):
         if asking or sign is None:
             continue
         if "house" in about and (not things or not named or named & things):
-            yield " ".join(whole), sign
+            yield " ".join(whole), sign, None
         elif current & things and ":" in end and not runs:
             held = " ".join(tokens), sign
         elif current & things:
-            yield " ".join(tokens), sign
+            yield " ".join(tokens), sign, None
+        elif every:
+            yield " ".join(tokens), sign, kind
     if held is not None:
-        yield held
+        yield held + (None,)
 
 
 def _part_of_another(state, index, tokens, runs, run):

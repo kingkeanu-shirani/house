@@ -991,9 +991,9 @@
       ],
       "instruction": "Check that every pet has water it can actually drink, and fix or tell me about anything that's wrong.",
       "phrasings": [
-        "Check pet's water availability.",
+        "Check that both pets can get at their water. Put it right if one can't, or tell me.",
         "Can you make sure Rex and the hamster both have water?",
-        "Quick check on the pets' water - bowl and the hamster bottle."
+        "Quick check on the pets' water - bowl and the hamster bottle. If one gives none, fix it or tell me."
       ],
       "failure": [
         {

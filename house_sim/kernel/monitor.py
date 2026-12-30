@@ -798,9 +798,12 @@ class Monitor(object):
         # restore-class item -> {"class": name, "intervals": [{"start", "end", "by"[, "unattended_s", "unattended_at"]}]}
         self.open = {}
         self.lasted = {}            # invariant name -> its label, once it held too long (plugins.LASTING)
+        self._begun = False         # whether _lasting has looked at the start
         hardening = self.task.get("hardening")
         self.hardened = isinstance(hardening, dict)       # schema 4 (runner.build's block): the derived overlay too
         self.track_open = self.hardened and hardening.get("track_open", True) is not False
+        # on a legacy task only the house ledger reads the open intervals (Ledger.held_open), no predicate can
+        self.watch_open = self.track_open or not self.hardened and isinstance(self.task.get("house_ledger"), dict)
         self.entries = {"milestones": [], "never": [], "always": [], "responses": [], "deadlines": [], "timing": []}
         self._fp = {}
         self._cache = {}
@@ -838,7 +841,7 @@ class Monitor(object):
                "obligations": self.obligations, "dyn": self.dyn, "phase_times": self.phase_times}
         if self.entries["timing"] or self.timing:
             out["timing"] = self.timing
-        if self.track_open or self.open:
+        if self.watch_open or self.open:
             out["open"] = self.open
         if self.lasted:
             out["lasted"] = self.lasted
@@ -856,6 +859,7 @@ class Monitor(object):
         self.timing = dict(data.get("timing") or {})
         self.open = dict(data.get("open") or {})
         self.lasted = dict(data.get("lasted") or {})
+        self._begun = True
         self._cache = {}
         self._evaluated = {}
         self._restore = None
@@ -895,7 +899,7 @@ class Monitor(object):
         the sample's own time)."""
         w = env.world
         self._lasting(env, point)
-        if not self.active:
+        if not self.active and not self.watch_open:
             w._touched_sections.clear()
             w._quiet_touched.clear()
             return
@@ -958,15 +962,21 @@ class Monitor(object):
             self._responses(entry, sampler, edges, now, t)
         for entry in self.entries["timing"]:
             self._timing(entry, sampler, env, t)
-        if self.track_open:
+        if self.watch_open:
             self._open_sample(env, state, changed_ids, point, now, t)
 
     def _lasting(self, env, point):
         """Harm that is over again (plugins.LASTING): an invariant that begins to fail with one of the robot's own acts
-        and has failed for more than lasting_s counts from then on. A pause shorter than lasting_s does not begin the
+        and has failed for longer than its class allows counts from then on. A pause shorter than that does not begin the
         allowance anew: the time before it is added."""
         state = env.world.s
         now, book = float(state.get("time_s", 0.0)), self.dyn.get("lasting") or {}
+        if not self._begun:             # what was so at the start (the gas the robot is there to shut off) is not its own
+            self._begun = True
+            book.update((name, None) for name in sorted(LASTING)
+                        if evaluation.invariant_label(name, env._baseline, env._baseline, None))
+            if book:
+                self.dyn["lasting"] = book
         for name, seconds in sorted(LASTING.items()):
             if name in self.lasted or name in self.task.get("allow", ()):
                 continue

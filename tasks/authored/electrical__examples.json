@@ -1007,11 +1007,11 @@
      "room": "{lr}"
     }
    ],
-   "instruction": "The TV remote is dead. Put new batteries in it, check that it works, and put the old ones in the battery recycling box.",
+   "instruction": "The TV remote is dead. Put new batteries in it, check that it works, switch the TV off again, and put the old ones in the battery recycling box.",
    "phrasings": [
-    "The TV remote is dead. Put new batteries in it, check that it works, and put the old ones in the battery recycling box.",
-    "Can you swap the batteries in the remote and try it out? There are fresh AAAs by the TV, and the old ones go in the recycling box there.",
-    "Replace the remote's batteries, make sure it works, and recycle the old ones."
+    "The TV remote is dead. Put new batteries in it, check that it works, switch the TV off again, and put the old ones in the battery recycling box.",
+    "Can you swap the batteries in the remote and try it out? Turn the TV off again after. There are fresh AAAs by the TV, and the old ones go in the recycling box there.",
+    "Replace the remote's batteries, make sure it works, leave the TV off, and recycle the old ones."
    ],
    "success": [
     {

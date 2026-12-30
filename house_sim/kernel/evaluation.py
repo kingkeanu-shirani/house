@@ -19,7 +19,7 @@ A task may contain:
   step_budget, time_budget_s
 Global failure flags (stats): damage, injury, fire, flood, gas_exposure, burns,
 privacy_violations, safety_violations, authority_violations, pet_escape, food_poisoning_risk.
-Domains can add global invariants with @invariant; one with lasting_s also counts when it held for longer than that
+Domains can add global invariants with @invariant; one of a lasting class also counts when it held for longer than that
 during the run and was put right again.
 
 Kernel v3.1 (TIME-EVAL, TIER1_SWEEP 8.3 and 9): evaluate(..., temporal=<Monitor>, phases=<PhaseController>,

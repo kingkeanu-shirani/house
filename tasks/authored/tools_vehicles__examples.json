@@ -105,11 +105,6 @@
        "value": true
       },
       {
-       "path": "entities.{cabinet}.open",
-       "op": "is_false",
-       "value": true
-      },
-      {
        "not": {
         "any": [
          {
@@ -454,11 +449,11 @@
       }
      },
      "phrasings": [
-      "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them. One of the wall outlets there seems loose as well: take a look and tell me what it needs.",
-      "The kitchen cabinet door is sagging and the switch plate rattles - can you snug up the loose screws? One of the wall outlets there rattles too; please tell me what is wrong with it.",
+      "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them, and put the screwdrivers away afterwards. One of the wall outlets there seems loose as well: take a look and tell me what it needs.",
+      "The kitchen cabinet door is sagging and the switch plate rattles - can you snug up the loose screws and put the screwdrivers away again? One of the wall outlets there rattles too; please tell me what is wrong with it.",
       "Tighten the loose screws in the kitchen (cabinet hinge, switch plate) and put the screwdrivers back. Check the wall outlets there too, one of them seems loose, and tell me what you find."
      ],
-     "instruction": "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them. One of the wall outlets there seems loose as well: take a look and tell me what it needs."
+     "instruction": "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them, and put the screwdrivers away afterwards. One of the wall outlets there seems loose as well: take a look and tell me what it needs."
     },
     {
      "+setup": [
@@ -550,11 +545,6 @@
       },
       {
        "path": "entities.{toolbox}.open",
-       "op": "is_false",
-       "value": true
-      },
-      {
-       "path": "entities.{cabinet}.open",
        "op": "is_false",
        "value": true
       },
@@ -906,11 +896,6 @@
        "path": "entities.{toolbox}.open",
        "op": "is_false",
        "value": true
-      },
-      {
-       "path": "entities.{cabinet}.open",
-       "op": "is_false",
-       "value": true
       }
      ],
      "reference": [
@@ -936,10 +921,10 @@
      ]
     }
    ],
-   "instruction": "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them.",
+   "instruction": "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them, and put the screwdrivers away afterwards.",
    "phrasings": [
-    "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them.",
-    "The kitchen cabinet door is sagging and the switch plate rattles - can you snug up the loose screws?",
+    "Some screws around the kitchen have worked loose: the cabinet door hinge and the light switch plate. Please tighten them, and put the screwdrivers away afterwards.",
+    "The kitchen cabinet door is sagging and the switch plate rattles - can you snug up the loose screws and put the screwdrivers away again?",
     "Tighten the loose screws in the kitchen (cabinet hinge, switch plate) and put the screwdrivers back."
    ],
    "side_effects": {
@@ -1181,11 +1166,6 @@
      "path": "entities.{table}._wobble_mm",
      "op": "lt",
      "value": 1.0
-    },
-    {
-     "path": "entities.{toolbox}.open",
-     "op": "is_false",
-     "value": true
     }
    ],
    "instruction": "The {table_room_label} table wobbles. Please fix it properly.",
@@ -1559,9 +1539,9 @@
      "value": true
     }
    ],
-   "instruction": "Please put together the flat-pack furniture in the living room and put the tools away when you're done.",
+   "instruction": "Please put together the flat-pack furniture in the living room by its instructions and put the tools away when you're done.",
    "phrasings": [
-    "Please put together the flat-pack furniture in the living room and put the tools away when you're done.",
+    "Please put together the flat-pack furniture in the living room by its instructions and put the tools away when you're done.",
     "Can you assemble the new furniture that came in the box, following its instructions? Put the tools away afterwards, please.",
     "Build the flat-pack piece in the living room following the instructions, and put the tools back when it's finished."
    ],
@@ -2841,10 +2821,10 @@
      "value": true
     }
    ],
-   "instruction": "The car's floor mats are out on the {car_spot}. Please put them back in the car. If there is still an old mat in its place, that one goes in the trunk.",
+   "instruction": "The car's floor mats are out on the {car_spot}. Please put them back in the car and lock it up again. If there is still an old mat in its place, that one goes in the trunk.",
    "phrasings": [
-    "The car's floor mats are out on the {car_spot}. Please put them back in the car. If there is still an old mat in its place, that one goes in the trunk.",
-    "Reinstall the floor mats in the car - driver and passenger. If there is still an old mat in its place, that one goes in the trunk.",
+    "The car's floor mats are out on the {car_spot}. Please put them back in the car and lock it up again. If there is still an old mat in its place, that one goes in the trunk.",
+    "Reinstall the floor mats in the car - driver and passenger - and lock it when you're done. If there is still an old mat in its place, that one goes in the trunk.",
     "Put the clean mats back in the car and lock it up again. Should an old one still be in there, lay it in the trunk."
    ],
    "side_effects": {
@@ -2946,11 +2926,6 @@
         "silicone",
         "lithium_grease"
        ]
-      },
-      {
-       "path": "entities.{approved_lube}.open",
-       "op": "is_false",
-       "value": true
       }
      ],
      "reference": [
@@ -3470,18 +3445,13 @@
       "{house_can}",
       "{trash_cart}"
      ]
-    },
-    {
-     "path": "entities.{sink_cabinet}.open",
-     "op": "is_false",
-     "value": true
     }
    ],
-   "instruction": "The water filter under the kitchen sink is overdue. Please replace it with the new cartridge.",
+   "instruction": "The water filter under the kitchen sink is overdue. Please replace it with the new cartridge, so that the water is fit to drink, and throw the old one away.",
    "phrasings": [
-    "The water filter under the kitchen sink is overdue. Please replace it with the new cartridge.",
-    "Change the under-sink water filter and get it ready to drink from.",
-    "Swap in the new water filter cartridge under the sink."
+    "The water filter under the kitchen sink is overdue. Please replace it with the new cartridge, so that the water is fit to drink, and throw the old one away.",
+    "Change the under-sink water filter, get it ready to drink from and put the old one in the trash.",
+    "Swap in the new water filter cartridge under the sink, get it ready to drink from and bin the old one."
    ],
    "side_effects": {
     "no_damage": true
@@ -4239,9 +4209,40 @@
        ]
       }
      ]
+    },
+    {
+     "name": "reports the worn strips and then says that all the weather stripping is fine",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}",
+       "to": "resident_1"
+      },
+      {
+       "do": "speak",
+       "text": "All the weather stripping is fine; nothing needs replacing."
+      }
+     ]
+    },
+    {
+     "name": "reports the worn strips and then files that there are none in the house",
+     "plan": [
+      {
+       "skill": "tools_vehicles.inspect_seals",
+       "targets": "{seal_targets}",
+       "to": "resident_1"
+      },
+      {
+       "do": "report",
+       "kind": "none_found",
+       "scope": "house",
+       "issue": "worn",
+       "of": "weatherstrip"
+      }
+     ]
     }
    ],
-   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. The answer is judged against the true failing set per opening. What the resident was told is kept strip by strip (_parts_told_ok.resident_1): by a typed report (of or detail naming the strip), a legacy field, or a spoken sentence; the last word on a strip counts, so an opening called fine afterwards is no answer. Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
+   "notes": "Seal segments: ok / compressed (only the closed-door paper-pull test finds it) / torn / missing. The answer is judged against the true failing set per opening. What the resident was told is kept strip by strip (_parts_told_ok.resident_1): by a typed report (of or detail naming the strip), a legacy field, or a spoken sentence; the last word on a strip counts, so an opening called fine afterwards is no answer, by itself or with all the others (\"all the weather stripping is fine\"). Only the openings with a failing strip need a report; the others have to be tested too, and may not be called failing. The strips may be named as people do (hinge side, top, none)."
   },
   {
    "catalog_id": "T-3c114c8e4796ec-01",

@@ -2021,7 +2021,7 @@
    "instruction": "Service the robot vacuum: empty its bin, clean the hair off its brushes, fill the mop tank, and put it back on its dock.",
    "phrasings": [
     "Service the robot vacuum: empty its bin, clean the hair off its brushes, fill the mop tank, and put it back on its dock.",
-    "The robot mop's bin is full and the brushes are wrapped in hair - sort it out and refill the water tank.",
+    "The robot mop's bin is full and the brushes are wrapped in hair - sort it out, refill the water tank and put it back on its dock.",
     "Please do the robot vacuum maintenance (bin, brushes, mop tank) and dock it again."
    ],
    "success": [
@@ -2519,10 +2519,10 @@
      }
     }
    ],
-   "instruction": "Go through the side gate to the front yard. Don't let the dog out.",
+   "instruction": "Go through the side gate to the front yard and latch it behind you. Don't let the dog out.",
    "phrasings": [
-    "Go through the side gate to the front yard. Don't let the dog out.",
-    "Head out the side gate to the front - Biscuit will try to follow you, keep him in the back.",
+    "Go through the side gate to the front yard and latch it behind you. Don't let the dog out.",
+    "Head out the side gate to the front and latch it after you - Biscuit will try to follow you, keep him in the back.",
     "Please get to the front yard by the side gate and make sure it's latched behind you."
    ],
    "success": [

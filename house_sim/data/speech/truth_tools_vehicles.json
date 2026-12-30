@@ -1,5 +1,5 @@
 {
- "about": "tools_vehicles' truth mappings for claims about its state (kernel/speech.py truth(); VERIFY_HARDENING 13.1-13.3, 13.6; WP-D tools_vehicles). Words from house_sim/data/vocab/tools_vehicles.json and the core vocabulary. No record -> unknown (never false). A tool's hidden damage is `_damage` ({kind} or a word); flat_tire reads each pressure record against 0.7 bar (a bicycle tube, a car tire and a ball are all clearly soft below it); losing_air (a puncture or a torn valve) any of the same records with a leak rate (_leak_bar_h above 0), so a sound tire is false, not unknown; worn_weatherstrip the segment records of a door's or window's seal. dirt (cleaning's clean / dirty read it with the soil): a water filter cartridge a close look no longer calls clean (_load 0.2 or more: clean, light dust, dirty, clogged), a bicycle whose chain is no longer clean (chain.grime 0.1 or more: clean, a little grimy, grimy); a bike's frame dirt is its soil; a car with soap dried on its paint or water spots (soap_spots or water_spots 0.05 or more, what a car wash must leave below 0.05); its body dirt is its soil.",
+ "about": "tools_vehicles' truth mappings for claims about its state (kernel/speech.py truth(); VERIFY_HARDENING 13.1-13.3, 13.6; WP-D tools_vehicles). Words from house_sim/data/vocab/tools_vehicles.json and the core vocabulary. No record -> unknown (never false). A tool's hidden damage is `_damage` ({kind} or a word); flat_tire reads each pressure record against 0.7 bar (a bicycle tube, a car tire and a ball are all clearly soft below it); losing_air (a puncture or a torn valve) any of the same records with a leak rate (_leak_bar_h above 0), so a sound tire is false, not unknown; worn_weatherstrip the segment records of a door's or window's seal. parts: a door has many strips (many), so only what is said of all or of none is judged by them. dirt (cleaning's clean / dirty read it with the soil): a water filter cartridge a close look no longer calls clean (_load 0.2 or more: clean, light dust, dirty, clogged), a bicycle whose chain is no longer clean (chain.grime 0.1 or more: clean, a little grimy, grimy); a bike's frame dirt is its soil; a car with soap dried on its paint or water spots (soap_spots or water_spots 0.05 or more, what a car wash must leave below 0.05); its body dirt is its soil.",
  "states": {
   "assembled": [
    {
@@ -173,84 +173,7 @@
   ],
   "worn_weatherstrip": [
    {
-    "field": "_seal.segments.head.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.latch_side.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.hinge_side.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.sweep.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.left.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.right.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.top.state",
-    "op": "in",
-    "value": [
-     "compressed",
-     "torn",
-     "missing",
-     "peeling",
-     "gap"
-    ]
-   },
-   {
-    "field": "_seal.segments.bottom.state",
+    "field": "_seal.segments.*.state",
     "op": "in",
     "value": [
      "compressed",
@@ -351,6 +274,13 @@
     "op": "is_false"
    }
   ]
+ },
+ "parts": {
+  "seal": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}, {"field": "_seal.caulk", "op": "in", "value": ["cracked", "missing"]}, {"field": "_seal.igu_failed", "op": "is_true"}]},
+  "strip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "stripping": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "weatherstrip": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]},
+  "weatherstripping": {"has": "_seal", "many": true, "faults": [{"field": "$issue:worn_weatherstrip", "op": "is_true"}]}
  },
  "dirt": {
   "water_filter_cartridge": [

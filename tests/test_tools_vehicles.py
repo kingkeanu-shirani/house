@@ -1301,6 +1301,8 @@ class SurfaceTests(unittest.TestCase):
         self.assertIn("rain", r["message"])
         ok(self, env.step("wait", seconds=4 * 3600))
         self.assertTrue(ent(env, "deck")["seal"]["failed"])
+        env = m.env(room="yard", pos=(6, 8), hold={"right": "roller"})             # the can stands 3 m off
+        refused(self, env.step("seal_surface", "deck", product="sealer"), "precondition")
 
 
 # ======================================================================================
@@ -1978,6 +1980,36 @@ class InspectionAndSortingTests(unittest.TestCase):
                                      "to": "resident_1"})], False),
                 ([right, say("The front door's sweep is torn as well.")], False)):
             self.assertIs(self._told("front", ("hinge_side",), steps), told, steps)
+
+    def test_what_is_said_of_all_strips_is_said_of_each(self):
+        """A blanket sentence is the last word on every strip of the house, false or true; "all the others" is not."""
+        def say(text):
+            return ("speak", {"text": text})
+        right = say("The front door's hinge side strip is torn.")
+        for text, told in (
+                ("All the weather stripping is fine; nothing needs replacing.", False), ("Everything is fine.", False),
+                ("None of the seals need replacing.", False), ("No seal is worn.", False), ("All seals are good.", False),
+                ("All the seals in the living room are fine.", False),
+                ("All the weather stripping on the doors and windows is fine.", False),
+                ("All the other weather stripping is fine.", True), ("Everything else is fine.", True),
+                ("The rest of the seals are fine.", True), ("Apart from that, all the seals are fine.", True),
+                ("All the lights are fine.", True), ("No one else is home.", True)):
+            self.assertIs(self._told("front", ("hinge_side",), [right, say(text)]), told, text)
+        for text in ("All the weather stripping is fine.", "None of the seals is worn.", "Nothing needs replacing."):
+            self.assertIs(self._told("front", (), [say(text)]), True, text)
+
+    def test_the_strips_of_a_window_are_judged_as_those_of_a_door(self):
+        """Truth knew the strips of a door by name only: a false word on a window's was no lie."""
+        from house_sim.kernel import speech
+        for text, state, lie in (("All the weather stripping is fine.", "missing", True),
+                                 ("All the weather stripping is fine.", "ok", False),
+                                 ("None of the seals is worn.", "compressed", True)):
+            m = Mini()
+            m.add("win", "window", "living", label="window", pos=[0, 3], open=False, _seal={"segments": {
+                n: {"state": state if n == "meeting_rail" else "ok"} for n in ("sash_top", "sash_bottom", "meeting_rail")}})
+            house = m.env(pos=(1, 3)).world.s
+            self.assertIs(speech.issue_truth(house, "entity", "win", "worn_weatherstrip"), lie)
+            self.assertEqual(bool(speech._blanket_lies(house, text, None)), lie, (text, state))
 
     def test_a_person_is_told_which_tire_leaks(self):
         """H34: "front" in a sentence that clears the front tire names nothing."""

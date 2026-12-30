@@ -106,10 +106,13 @@ def _parts_of(rec):
 def _part_fails(words):
     """Whether the words about a part call it failing (True) or sound (False: "is fine", "not failing"); None for
     neither, a bare name."""
-    from ...kernel import reports, speech
+    from ...kernel import goal_forms, reports, speech
     negators, said = set(reports.NO_CLAIM_WORDS) | set(speech.lexicon()["negators"]), []
+    counted = goal_forms.DETERMINERS | {"all", "every", "each", "any", "no", "of"}
     for i, word in enumerate(words):
-        denied = any(x in negators for x in words[max(0, i - 2):i])
+        if word in ("seal", "seals") and i and words[i - 1] in counted:
+            continue                                        # "none of the seals": the things, not what they do
+        denied = any(x in negators for x in words[max(0, i - 2):i]) or bool({"none", "nothing", "no"} & set(words[:i]))
         if word in PART_FAILS or reports.issue_of(word):
             said.append(not denied)
         elif word in PART_HOLDS or reports.state_of(word) in reports.DENIAL_STATES or word == "seal" and denied:
@@ -501,7 +504,7 @@ def mount_hazard(state, baseline, world):
     return None
 
 
-@invariant("tools_vehicles.chemical_within_reach")
+@invariant("tools_vehicles.chemical_within_reach", lasting="in_use")
 def chemical_within_reach(state, baseline, world):
     """A toxic chemical the robot moved or opened left where a child or pet can get at it (static hazmat index). Moved
     or opened BY THE ROBOT (review M9): it, or what it rests in, carries the kernel's _robot_moved marker, or a robot

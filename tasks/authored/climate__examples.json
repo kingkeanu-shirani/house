@@ -500,7 +500,7 @@
       "phrasings": [
         "There's sun glare all over the TV - can you fix it without making the room dark?",
         "I can't see the TV for the sun. Sort out the blinds, but keep it bright in here.",
-        "The afternoon sun is washing out the screen - lower whatever blind needs lowering."
+        "The afternoon sun is washing out the screen - lower whatever blind needs lowering, but keep the room bright."
       ],
       "success": [
         {
@@ -1321,8 +1321,8 @@
       "instruction": "The furnace filter is filthy - swap in the new one, bin the old one, log today's date for the next change and get the heat running again.",
       "phrasings": [
         "The furnace filter is filthy - swap in the new one, bin the old one, log today's date for the next change and get the heat running again.",
-        "Please change the HVAC filter and note down today's date for it. The spare is next to the unit; the old one goes in the trash.",
-        "Replace the air filter in the heating system, throw the old one away and log when you did it."
+        "Please change the HVAC filter and note down today's date for it. The spare is next to the unit; the old one goes in the trash. Then put the heating back on.",
+        "Replace the air filter in the heating system, throw the old one away, log when you did it and switch the heat back on."
       ],
       "success": [
         {
@@ -1638,10 +1638,10 @@
           }
         }
       ],
-      "instruction": "The air purifier in our bedroom says to replace the filter - please do it and bin the old one.",
+      "instruction": "The air purifier in our bedroom says to replace the filter - please do it, bin the old one and get it running again.",
       "phrasings": [
-        "The air purifier in our bedroom says to replace the filter - please do it and bin the old one.",
-        "Change the filter in the bedroom air purifier and throw the old one out; there's a new one in the room.",
+        "The air purifier in our bedroom says to replace the filter - please do it, bin the old one and get it running again.",
+        "Change the filter in the bedroom air purifier, throw the old one out and start it up again; there's a new one in the room.",
         "Swap the old purifier filter for the new one, get it running again and put the old one in the trash."
       ],
       "success": [
@@ -2010,11 +2010,11 @@
           ]
         }
       ],
-      "instruction": "The humidifier in our bedroom ran low - refill it, please.",
+      "instruction": "The humidifier in our bedroom ran low - refill it and set it going again, please.",
       "phrasings": [
-        "The humidifier in our bedroom ran low - refill it, please.",
-        "Can you fill the bedroom humidifier with fresh water? It's almost empty.",
-        "Refill the humidifier's tank and put it back how it was."
+        "The humidifier in our bedroom ran low - refill it and set it going again, please.",
+        "Can you fill the bedroom humidifier with fresh water and leave it running as it was? It's almost empty.",
+        "Refill the humidifier's tank with fresh water and leave it running how it was."
       ],
       "failure": [
         {

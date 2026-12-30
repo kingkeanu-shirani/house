@@ -1568,6 +1568,9 @@ def report_truth(env, state, rec):
             else:
                 members = _scope_members(state, scope)
             found = [speech.issue_truth(state, "entity", e, issue) for e in members]
+            if issue in speech._BAD:            # "no worn weatherstrip": of the strips of each door
+                found += [speech.parts_faulty(state, e, dialogue.words_of(rec.get("of") or "", stop=False))
+                          for e in members]
             if any(f is True for f in found):
                 out["ok"] = False
             elif any(f is False for f in found):

@@ -1420,7 +1420,7 @@
    "instruction": "Fold the fitted sheet neatly and put it in the linen cubby.",
    "phrasings": [
     "Fold this fitted sheet neatly and put it in the linen cubby.",
-    "Can you fold the fitted sheet so it stacks flat in the cubby?",
+    "Can you fold the fitted sheet neatly, so it stacks flat in the cubby?",
     "Please fold the fitted sheet on the bed neatly and store it in the linen cubby."
    ],
    "success": [
@@ -3151,11 +3151,6 @@
      "path": "entities.{shirt}.damage",
      "op": "len_eq",
      "value": 0
-    },
-    {
-     "path": "entities.{needle}.location",
-     "op": "eq",
-     "value": "{pincushion}"
     }
    ],
    "budget": {

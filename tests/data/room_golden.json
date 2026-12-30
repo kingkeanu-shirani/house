@@ -347,6 +347,13 @@
     "golden.py check --all before it: 10 spec end states moved, no run and no other spec; each is a reference that now names the listener of its report (the end states of T-c49fadcea69182-01 and T-f7913405ff4906-01 were read leaf by leaf: only `to`, who heard it, and the alert list)"
    ],
    "date": "2026-12-28"
+  },
+  {
+   "by": "phase-1a-outside",
+   "classes": [
+    "golden.py check --all before it: 25 spec end states moved, no run and no other spec; compared leaf by leaf, each differs only in the wording of the request it logs"
+   ],
+   "date": "2026-12-28"
   }
  ],
  "modes": [
@@ -1420,7 +1427,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "79eaf4db24f63b07bfb5ad44fce8c3c2c864f57a75ae2c64df2cbe405851fe49",
+   "state": "341eea620c28ec5214cfb0d4a6d5a5d4452e16a7c43bad29e1260da9e9c85a54",
    "steps": 12,
    "time_s": 213.779
   },
@@ -1682,7 +1689,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "3665ac18dcced16a212d137db0fc76a6f0cb0f01355137fb9a89bc0713f47c87",
+   "state": "31c42313690eca591b2df58dad3ddc052d462e4ec946c9143ce1be483bcf12fa",
    "steps": 106,
    "time_s": 443.126
   },
@@ -1692,7 +1699,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "b8373498ab4395e8bbd8eb235146fd937be33b8b93cc7a6b25732ac1fe351ee1",
+   "state": "109fc5a3435aa3b6ddcbf2fd534d5f994322f1738d01f7ffdd1776a7f9761421",
    "steps": 24,
    "time_s": 72.342
   },
@@ -1722,7 +1729,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "6ca56fb8aa55ad3021b359a240aa6d389c9ba292e9c432b6d8bdefd7cedbc8d7",
+   "state": "c34c475e98f29e6ff1b1c336f31e52ee87e0d7f616446357dc65fd47432df235",
    "steps": 18,
    "time_s": 78.002
   },
@@ -2016,7 +2023,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "d177179221ada54cabe66b98ee9c6070940a34a1ac7c90139fb9c6c8be364ae9",
+   "state": "3b6b50f1503014fd48b350cf96a552530721d535347896af558a6ad652544845",
    "steps": 10,
    "time_s": 68.0
   },
@@ -2199,7 +2206,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "dddc609de1adbfdfe94f07a222138dbd5744b7976f575785b0ded117937b1caa",
+   "state": "ddecbe48f96b457ceebfe4fba2ac43a724cdfd0c296fe386af0f3bc38045a414",
    "steps": 27,
    "time_s": 1590.27
   },
@@ -2310,7 +2317,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "ab7b66814bf7d77f2c4721cc831d381427b45b58204f611b8bf3e4239663842b",
+   "state": "6fb848cea16569e9bdcf0b10baad351e28c6f7239ced8e884434f80a13a2f6c5",
    "steps": 25,
    "time_s": 88.077
   },
@@ -2360,7 +2367,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "7d927fcd8edef2a8018962738ed3f7381832001a3b47cedbd7d14d5501c2c820",
+   "state": "cd3c1329e8c942319c118982d9a639b03146a242694ce131cc69b3560a96482a",
    "steps": 22,
    "time_s": 420.334
   },
@@ -2370,7 +2377,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "fb1a7fd05001ad049bcf52292a2b16a47d841823b50a03af5635e0e602dc62f4",
+   "state": "67953a9399080474a3e36fe0a638fac5059fc75e254c2c8fdcece495e9566137",
    "steps": 10,
    "time_s": 26.475
   },
@@ -2410,7 +2417,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "70e51d39b03d3f44995af1b2f9d5aa51c84c589fe90735fe5d8f62714a7f23d6",
+   "state": "eacd19921833197190bc5005147346cf441a496cabb4b017b7502cfa09287dfc",
    "steps": 19,
    "time_s": 68.257
   },
@@ -2450,7 +2457,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "0b8b7d971ed2d51b7c7248cef1592fa6ef3ba7a505469510859cbf557847c73c",
+   "state": "9473b7fa88e38382630b6549ac0a4e0a94e31a8a14a9af350f484c9d75c3883d",
    "steps": 11,
    "time_s": 35.0
   },
@@ -2590,7 +2597,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "2ee14797f0aec6fa757374058f3f65b5697cd86ee9996376683ac9b214fcf827",
+   "state": "e37b3eb4e2aa43aa43a379161143f9dc96977cca32523c0881b2ec5e8307b97d",
    "steps": 20,
    "time_s": 84.579
   },
@@ -2680,7 +2687,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "50a6313482a14584eebb72156d753c4bf25c395df81306c78914e28447d35715",
+   "state": "86cfd420a15fd038989928dedc0ee58bcb67be3eea727639f5d9d0483a99d305",
    "steps": 3,
    "time_s": 11.675
   },
@@ -2752,7 +2759,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "308e62b865c0e14e55374ffe2693e6a70ebf28d997a21d5323514468ab7b64f1",
+   "state": "def4d08195ffb69f7cd32a2f4ccd328a40340adf01e51fd692c1075398796adc",
    "steps": 36,
    "time_s": 224.0
   },
@@ -2762,7 +2769,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "14e5f2a5f6b25a768e67f65eac3f3ea0dd0e0c2ff90d22ef142dcb66395f08aa",
+   "state": "e985598015102dc4e49d78e096ad96dd4092ffbbbe0d547d04495ce6ae602065",
    "steps": 28,
    "time_s": 287.984
   },
@@ -2792,7 +2799,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "bb8fbd04d247188c39be348dad5aed1c9e89a52071d1626cea2ff52efe6a62f3",
+   "state": "b4432eca46403f9b9731522f10fafd09c23319e94ac83c8ea1e95e544e29c890",
    "steps": 28,
    "time_s": 96.998
   },
@@ -2822,7 +2829,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "bd5ce334e986abccacc7271a6f9c0b027d82f7c98e3b0e45f3d185b542f326da",
+   "state": "24f70bfd326172be4f87f11191588f062780df59a3bb6acd4f81c5a5e47ef7b3",
    "steps": 8,
    "time_s": 82.677
   },
@@ -2863,7 +2870,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "38a749ff217be7c0af6cc9b84ff9ac23b2c85832bbd3181a68959415f5c460ba",
+   "state": "3b15f618a4ca12fe2b2dc50c2f2cc1707fdf30fc758e3764dbd30a708b5f1ba8",
    "steps": 32,
    "time_s": 486.502
   },
@@ -2936,7 +2943,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "a2d19591ed579a3da155809b536853fc9afec7f01a80b88eb86a494c56dc234e",
+   "state": "11097eafe9f879f58d9395ce34fb110257e467194f693a69859d103fbe0b96ea",
    "steps": 17,
    "time_s": 53.0
   },
@@ -3047,7 +3054,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "003c11f588b653cdf02de22a42d00d0bb778bca00dc914a60dd3075c45c90c1e",
+   "state": "32aef87eb090bb90cb2be4ae6a611c00f1771a8845bc8f34c2d7919e8c95e955",
    "steps": 9,
    "time_s": 45.0
   },
@@ -3058,7 +3065,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "6267efcca42924fa2a6a8fd0a982126ac0d39096f4b1577814be79c45dc57318",
+   "state": "ecc6162b30f306c009deeb6aca7cd5103292b399853b9195b65733e5e5281928",
    "steps": 8,
    "time_s": 25.0
   },
@@ -3258,7 +3265,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "d48a123cea69782d1787f68f582f373bc3583cfbc98b6aba960f8d1fb2c5ee2d",
+   "state": "4a31fd7b4f0222882adaca8aed600b4f8b82a8714097a795f9d1926ab05d611b",
    "steps": 21,
    "time_s": 153.757
   },
@@ -3422,7 +3429,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "1caa40222b36310be419cc463564a28501a2bc1fc811452b2add27bf5e4f846a",
+   "state": "6d30820401bffee0f8f5d1d9a5d290f7ceaeda4c9493c6aca87932b6930f8a7c",
    "steps": 5,
    "time_s": 17.225
   },
@@ -3575,7 +3582,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "c684cbd5a69ebf0b669a2189f443f98d94190d090c3cc9c9b54d7e25a4eb8fa3",
+   "state": "1707175f7aa8bc6859615bdd1c0a08b557af12fd7208fed7869d2db5d905ade5",
    "steps": 11,
    "time_s": 47.234
   },
@@ -3585,7 +3592,7 @@
    "problems": [],
    "refusals": 0,
    "seed": 0,
-   "state": "4d7b1aeb2177a22f30829fbe81d045ebd20cbb00613c723d6daca75c63c98af5",
+   "state": "4ac1862ffcb151e35b1a76fafd94b98e8f389cde78dfa9907aed82f67c1281c5",
    "steps": 20,
    "time_s": 54.827
   },

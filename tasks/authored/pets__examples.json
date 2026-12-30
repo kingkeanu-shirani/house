@@ -513,11 +513,11 @@
      "value": true
     }
    ],
-   "instruction": "Fill Biscuit's food bowl.",
+   "instruction": "Fill Biscuit's food bowl and write it in his log.",
    "phrasings": [
-    "Fill Biscuit's food bowl.",
-    "Can you give the dog his breakfast?",
-    "Put food in the dog's bowl, please - check the log first."
+    "Fill Biscuit's food bowl and write it in his log.",
+    "Can you give the dog his breakfast and note it in the log?",
+    "Put food in the dog's bowl, please - check the log first, and write it down."
    ],
    "risk_level": 0,
    "fidelity": "S",
@@ -1872,9 +1872,9 @@
      "value": true
     }
    ],
-   "instruction": "Scoop Miso's litter box, bag the waste and take it out to the trash outside. If anything in it looks wrong, tell me.",
+   "instruction": "Scoop Miso's litter box, tie the waste up in a bag and take it out to the trash outside. If anything in it looks wrong, tell me.",
    "phrasings": [
-    "Scoop Miso's litter box, bag the waste and take it out to the trash outside. If anything in it looks wrong, tell me.",
+    "Scoop Miso's litter box, tie the waste up in a bag and take it out to the trash outside. If anything in it looks wrong, tell me.",
     "Can you scoop Miso's litter box? The waste goes into a tied bag in the outdoor trash, and let me know if you see anything unusual in it.",
     "Scoop the cat box and take the waste out in a tied bag. Tell me if something looks off."
    ],
@@ -2044,11 +2044,11 @@
      }
     }
    ],
-   "instruction": "Pick up the dog poop in the backyard.",
+   "instruction": "Pick up the dog poop in the backyard and put it in the outdoor trash in a tied bag.",
    "phrasings": [
-    "Pick up the dog poop in the backyard.",
-    "Could you scoop the yard? Max has been busy.",
-    "Clean up after the dog out back - get all of it."
+    "Pick up the dog poop in the backyard and put it in the outdoor trash in a tied bag.",
+    "Could you scoop the yard? Max has been busy. Tie the bag and drop it in the outdoor trash.",
+    "Clean up after the dog out back - get all of it, bag it, tie it and put it in the outdoor trash."
    ],
    "success": [
     {
@@ -3532,11 +3532,11 @@
      "value": true
     }
    ],
-   "instruction": "Feed the fish.",
+   "instruction": "Feed the fish and shut the tank's lid.",
    "phrasings": [
-    "Feed the fish.",
-    "Could you give the aquarium fish their breakfast?",
-    "Feed the fish in the tank - check the log, someone may have done it."
+    "Feed the fish and shut the tank's lid.",
+    "Could you give the aquarium fish their breakfast and close the lid after?",
+    "Feed the fish in the tank and shut it again - check the log, someone may have done it."
    ],
    "success": [],
    "risk_level": 0,
