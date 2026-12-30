@@ -351,10 +351,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
                         mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
         return None
     if kind == "storm_drain":
-        foul = H.pollutes(name, L.composition(parcel))
-        if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
-            C.pollution(w, rid, name, liters_, kind="storm_drain", source=source)
-        _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
+        into_storm_drain(w, dest, parcel, source)
         return None
     if kind == "floor_drain":
         _log_disposal(w, dest, name, liters_, source, ok=not data.get("grease"))
@@ -416,6 +413,15 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if rec.get("container"):
         reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
     return dict(parcel, ran_off=True)
+
+
+def into_storm_drain(w, dest, parcel, source):
+    """A storm drain takes clean water only: anything else is pollution."""
+    name, liters_ = L.parcel_name(parcel), parcel.get("liters", 0.0)
+    foul = H.pollutes(name, L.composition(parcel))
+    if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
+        C.pollution(w, C.room_of(w, dest), name, liters_, kind="storm_drain", source=source)
+    _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
 
 
 def fouls_plant(name, mix):

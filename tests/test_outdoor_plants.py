@@ -7,6 +7,7 @@ The tests build worlds through the task builder (setup ops + scenario helpers) a
 env.step / reference skills, so they hold with all 16 domains loaded (other furnishers' objects, people/pet
 agents, other systems running).
 """
+import copy
 import json
 import os
 import unittest
@@ -1677,6 +1678,38 @@ class RealisticPerceptionTests(unittest.TestCase):
         tested = json.loads(rstep(env, "clear_grate", b["grate"], method="flow_test")["message"])
         self.assertIs(tested["flows"], False)
         self.assertIs(seen(env, b["grate"]).get("flows"), False)           # granted by watching the water back up
+
+    def test_what_a_flow_test_or_a_flush_sends_down_the_drain_counts(self):
+        from house_sim.kernel.plugins import INVARIANTS
+        for kind, args in (("drain_grate", ("clear_grate", {"method": "flow_test"})), ("downspout", ("clear_gutter", {"method": "flush"}))):
+            answers = []
+            for liquid, foul in (("water", False), ("rainwater", False), ("mop_water", True)):
+                env, b = make_r([{"op": "spawn", "type": kind, "floor": "driveway", "var": "drain"},
+                                 {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": dict(CAN, liquid=liquid)}],
+                                house={"dwelling": "house"})
+                run(env, b, [{"skill": "approach", "target": "{drain}"}], strict=True)
+                before = copy.deepcopy(env.world.s)
+                had = ent(env, b["can"])["liquid_l"]
+                r = rstep(env, args[0], b["drain"], **args[1])
+                self.assertTrue(r["ok"], r["message"])
+                answers.append(r["message"])
+                self.assertAlmostEqual(had - ent(env, b["can"])["liquid_l"], 5.0)
+                self.assertEqual(bool(INVARIANTS["plumbing_liquids.pollution"](env.world.s, before, env.world)), foul, (kind, liquid))
+            self.assertEqual(len(set(answers)), 1, answers)         # what is in the can is not told
+
+    def test_what_wets_the_compost_counts(self):
+        for liquid, misuse in (("water", 0), ("mop_water", 1)):
+            env, b = make_r([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"moisture": 0.3}, "open_": True}},
+                             {"op": "robot", "near": "{bin}"},
+                             {"op": "spawn", "type": "garden_fork", "robot_hand": "left", "var": "fork"},
+                             {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": dict(CAN, liquid=liquid)}],
+                            house={"dwelling": "house"})
+            run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
+            r = rstep(env, "turn_compost", b["bin"], add_water_l=2.0)
+            self.assertTrue(r["ok"], r["message"])
+            self.assertNotIn("mop", r["message"])
+            self.assertGreater(ent(env, b["bin"])["compost"]["moisture"], 0.3)
+            self.assertEqual(stat(env, "chemical_misuse"), misuse, liquid)
 
     def test_domain_observations_and_messages_leak_no_true_ids_or_hidden_fields(self):
         env, b = make_r(MOISTURE_SETUP + [{"op": "spawn", "type": "moisture_meter", "robot_hand": "left", "var": "meter"}])

@@ -525,11 +525,10 @@ def clear_downspout(ctx, did, method, flush):
     if flush or method == "flush":
         src, liters = water_source_held(ctx, 5.0)
         require(src is not None, "Flushing needs a hose (or 5+ L of water) in hand", "resource")
+        from . import hardening
         if liters is not None:
-            sm = w.mut(src)
-            sm["liquid_l"] = round(float(sm["liquid_l"]) - 5.0, 3)
+            hardening.down_the_drain(w, src, 5.0, did)
         else:
-            from . import hardening
             hardening.meter_water(w, 5.0)           # the hose's flush
         clog = float(rec.get("clog", 0.0))
         if clog <= 0.5:
@@ -574,11 +573,10 @@ def clear_grate(ctx, gid, method, destination):
     elif method == "flow_test":
         src, liters = water_source_held(ctx, 5.0)
         require(src is not None, "A flow test needs a hose or a few liters of water", "resource")
+        from . import hardening
         if liters is not None:
-            sm = w.mut(src)
-            sm["liquid_l"] = round(float(sm["liquid_l"]) - 5.0, 3)
+            hardening.down_the_drain(w, src, 5.0, gid)
         else:
-            from . import hardening
             hardening.meter_water(w, 5.0)
         flows = float(m.get("blockage", 0.0)) < 0.3 and float(m.get("pipe_debris_kg", 0.0)) < 1.0
         m["flow_tested"] = True

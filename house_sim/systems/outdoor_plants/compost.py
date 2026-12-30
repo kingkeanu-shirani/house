@@ -340,10 +340,9 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         any_liquid = C.realistic(ctx)
         src = C.find_held(ctx, lambda r: r.get("liquid_container") and (any_liquid or r.get("liquid") in ("water", "rainwater")) and float(r.get("liquid_l", 0)) > 0)
         require(src is not None, "Hold a can with water to wet the pile", "resource")
-        have = float(w.ent(src).get("liquid_l", 0.0))
-        use = min(have, float(add_water_l))
-        sm = w.mut(src)
-        sm["liquid_l"] = round(have - use, 3)
+        from . import verbs
+        use, liquid = verbs.draw_water(ctx, src, "container", float(add_water_l))
+        verbs.wrong_liquid(ctx, liquid, [], bid)
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))
         c["moisture"] = round(min(0.9, float(c.get("moisture", 0.5)) + use / max(5.0, total)), 4)
     if add_browns:
