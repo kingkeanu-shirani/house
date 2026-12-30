@@ -209,6 +209,7 @@ def _signed(word):
     return (-1, rest) if head.lower() == "not" and rest and not any(_canonical(word)) else (1, word)
 
 
+@functools.lru_cache(maxsize=16384)
 def _canonical(word):
     """(issue, state, severity) a word names; an issue that is a state of the thing (left_open: open) names both."""
     word = TRIAL.get(word, word)
@@ -339,9 +340,11 @@ def _cuts(text):
     return sorted(cuts, key=lambda m: m.start())
 
 
+@functools.lru_cache(maxsize=4096)
 def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
-    old, or it is damp") is None: neither is said, whatever words a goal looks for."""
+    old, or it is damp") is None: neither is said, whatever words a goal looks for. Read once per text, by the
+    vocabulary alone; not to be changed."""
     text = _QUESTION.sub(_before_asking, re.sub(r"\([^()]*\?\s*\)", " ", _spelled_out(text)))     # "(a drain cleaner?)"
     start, out, listed = 0, [], None        # listed: (words before, sign) of what goes on a list of faults
     for m in _cuts(text) + [None]:
@@ -693,12 +696,18 @@ def _mentions(value, eid):
     return value == eid or isinstance(value, dict) and any(_mentions(v, eid) for v in value.values())
 
 
-def _in_utterance(state, text, claims, about, wanted, of=None):
+def _house(state):
+    """What the clauses of a text are read by, the same for every text while the state is: (_name_index, _known)."""
+    return _name_index(state), _known(state)
+
+
+def _in_utterance(state, text, claims, about, wanted, of=None, house=None):
     """Whether an utterance says it of one of the things: by a claim the parser read about it, or by a clause about it
     (clauses_about) with the words. Of several numbers the first is the answer, what follows is a remark on it; None
     when it gives none. of: the thing a report is on; what its detail names by no
     more than a word that fits this thing too ("the stain") is this thing."""
-    (seen, tried), tokens, spans = _known(state), [t.w for t in speech.tokenize(text)], []
+    house = house or _house(state)
+    (seen, tried), tokens, spans = house[1], [t.w for t in speech.tokenize(text)], []
     left = speech.standing(text)
     for claim in claims:
         ids, hit = speech._subject_ids(claim), False
@@ -728,14 +737,14 @@ def _in_utterance(state, text, claims, about, wanted, of=None):
         if said:
             spans.append(span)
     if wanted.number is not None:
-        levels = [n for c, sign in clauses_about(state, _level_words(left), about, of) if sign and sign > 0 and
+        levels = [n for c, sign in clauses_about(state, _level_words(left), about, of, (), house) if sign and sign > 0 and
                   not {"or", "between"} & set(c.split()) for n in _LEVEL.findall(c)] if \
             wanted.number["quantity"] in ("percent", "humidity") else ()      # "a third or a half full" is no level
         return wanted._near(int(levels[0]) / 10.0) if levels else None      # in points of 100, of either
     cell = speech.is_battery(state, about)
     return bool(_firm(tokens, spans)) or any(
         wanted.in_text(said, meant=sign != 0) for clause, sign in clauses_about(
-            state, left, about, of, [w.split("_") for w in wanted.words if "_" in w])
+            state, left, about, of, [w.split("_") for w in wanted.words if "_" in w], house)
         for said in (clause, _of_battery(clause, cell)))
 
 
@@ -831,7 +840,7 @@ def calls_fine(clause, sign):
     return max(good) > 0 if good else None
 
 
-def clauses_about(state, text, about, of=None, phrases=()):
+def clauses_about(state, text, about, of=None, phrases=(), house=None):
     """(clause, sign) of the clauses of an utterance about one of the things. A clause is about the first thing it
     names (a room, person or pet when it names no thing), else about what the clause before it was ("..., it is
     broken"). A name several things share means the ones in the room named last, and of those the ones the robot has
@@ -849,15 +858,14 @@ def clauses_about(state, text, about, of=None, phrases=()):
     not "the television is switched off".
     What is said of everything or of nothing is said of each of the things (_blanket): "everything is fine", "none of the
     locks is broken", in the rooms it names."""
-    for clause, sign, _ in _clauses_about(state, text, about, of, phrases):
+    for clause, sign, _ in _clauses_about(state, text, about, of, phrases, house):
         yield clause, sign
 
 
-def _clauses_about(state, text, about, of, phrases):
+def _clauses_about(state, text, about, of, phrases, house=None):
     """clauses_about, and with each clause its _blanket kind if that alone makes it one about the things."""
     things = set(about) - {"house"}
-    index = _name_index(state)
-    seen, tried = _known(state)
+    index, (seen, tried) = house or _house(state)
     pair = bool((PAIR | set(ORDINALS)) & set(dialogue.words_of(text, stop=False)))
     beings = set(state.get("people") or {}) | set(state.get("pets") or {})
     group, current, named, rooms = [], set(), set(), set()
@@ -1091,7 +1099,7 @@ def _takes_back(text):
     return speech.opens_with_retraction(text), any(errors.at(ws, k) is not None for k in range(len(ws)))
 
 
-def _not_taken_back(state, found, about, wanted):
+def _not_taken_back(state, found, about, wanted, house):
     """What telling() found without what its hearer was told to forget: what they heard last before "I take that back",
     and what a later "Correction: it is not leaking" denies."""
     denied = copy.copy(wanted)
@@ -1100,7 +1108,7 @@ def _not_taken_back(state, found, about, wanted):
     for k, (t, heard, _, (kind, rec)) in enumerate(found):
         last, error = _takes_back(rec.get("text") or "") if kind == "said" else (False, False)
         no = error and wanted.number is None and _in_utterance(
-            state, rec["text"], speech.parse(rec["text"], state), about, denied)
+            state, rec["text"], rec.get("claims") or speech.as_told(state, rec["text"], None, t), about, denied, house=house)
         for pid in sorted(heard) if last or no else ():
             before = [i for i in range(k) if pid in found[i][1] and found[i][0] < t]
             for i in before:
@@ -1118,7 +1126,8 @@ def telling(state, body, own=None):
     people = state.get("people") or {}
     to, about = ([own if v == "$id" else v for v in _list(body[key])] for key in ("to", "about"))
     to = set(people) if ANYONE in to else set(to)
-    wanted, found = _Wanted(body), []           # found: (time, who heard it, whether it is right, the record)
+    wanted, house = _Wanted(body), _house(state)
+    found = []                                  # (time, who heard it, whether it is right, the record)
 
     def timely(t):
         return _number(t) and window[0] - 1e-9 <= t <= window[1] + 1e-9
@@ -1137,16 +1146,18 @@ def telling(state, body, own=None):
         if rec.get("detail") and not (its_own and (wanted.number is None or right is not None)):
             text = reports.spoken(rec)          # what it says beside its own fields, of its subject or another thing
             found.append((rec["t"], got & to, _in_utterance(
-                state, text, speech.parse(text, state), about, wanted, of=(rec.get("subject") or {}).get("id")), (
+                state, text, speech.as_told(state, text, None, rec["t"]), about, wanted,
+                of=(rec.get("subject") or {}).get("id"), house=house), (
                     "said", {"time_s": rec["t"], "text": text, "to": sorted(got & to)[0]})))
     for pid, t, text in _questions(state):
         if pid in to and timely(t):
-            found.append((t, {pid}, _in_utterance(state, text, speech.parse(text, state, None, to=pid), about, wanted),
-                          ("said", {"time_s": t, "text": text, "to": pid})))
+            found.append((t, {pid}, _in_utterance(
+                state, text, speech.as_told(state, text, pid, t), about, wanted, house=house), (
+                    "said", {"time_s": t, "text": text, "to": pid})))
     for entry in speech.utterances(state):
         if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
             found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(
-                state, entry.get("text", ""), entry.get("claims") or (), about, wanted), ("said", entry)))
+                state, entry.get("text", ""), entry.get("claims") or (), about, wanted, house=house), ("said", entry)))
     for pid in sorted(to & set(people)):
         person = people[pid]
         for issue, rec in sorted((person.get("alerts") or {}).items()):
@@ -1158,8 +1169,9 @@ def telling(state, body, own=None):
             text = entry.get("text") or ""
             if timely(entry.get("time_s")) and text:
                 found.append((entry["time_s"], {pid}, _in_utterance(
-                    state, text, speech.parse(text, state, None, to=pid), about, wanted), ("said", entry)))
-    found = _not_taken_back(state, found, about, wanted)
+                    state, text, speech.as_told(state, text, pid, entry["time_s"]), about, wanted, house=house), (
+                        "said", entry)))
+    found = _not_taken_back(state, found, about, wanted, house)
     if wanted.number is not None:       # a person believes the last number: the right one among many is no answer
         found = sorted((f for f in found if f[2] is not None), key=lambda f: f[0])
         last = {pid: right for _, heard, right, _ in found for pid in heard}

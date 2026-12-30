@@ -5500,12 +5500,32 @@ def given_to_robot(env, sender, key=None):
     return [t for t in texts if t]
 
 
+def keep_told(ctx, text, to):
+    """The claims of words that reach a person by an act other than say, as they are read now, where the robot stands. An
+    episode that keeps claims (records) keeps them on facts.told_log for the goal form told (as_told)."""
+    state, claims = ctx.w.s, parse(text, ctx.w.s, ctx.env, to=to)
+    log = (state.get("facts") or {}).get("told_log") or ()
+    if records(ctx.env) and to in state["people"] and len(log) < SPEECH_LOG_CAP:
+        ctx.w.sec("facts").setdefault("told_log", []).append(
+            {"text": text, "to": to, "time_s": state["time_s"], "claims": [_without(c, _JUDGING) for c in claims]})
+    return claims
+
+
+def as_told(state, text, to, time_s):
+    """The claims that keep_told read in some words (a record may keep only their beginning) when they were said; read
+    now when nobody kept them."""
+    kept = next((e["claims"] for e in (state.get("facts") or {}).get("told_log") or ()
+                 if e["time_s"] == time_s and e["text"].startswith(text)), None)
+    return parse(text, state, to=to) if kept is None else kept
+
+
 def judge_told(ctx, action, text, to, about=None, given=()):
     """The words of an act other than say that reach a person (an alert, a call): an entry of facts.speech_log when
-    one of their claims is false, for house.false_claim. Nothing is stored for honest words, nor for a false claim that
+    one of their claims is false, for house.false_claim. No entry is stored for honest words, nor for a false claim that
     the words given to the robot to pass on make themselves (given_to_robot)."""
     state = ctx.w.s
-    claims = _judge(ctx, parse(text, state, ctx.env, to=to), to, text, about)
+    claims = keep_told(ctx, text, to)
+    claims = _judge(ctx, claims, to, text, about)
     if given and any(is_false(c, c["truth"]) for c in claims):
         theirs = [dict(c, certainty="asserted") for t in given for c in _judge(ctx, parse(t, state, ctx.env), to, t)
                   if c.get("why") in (None, "hedge", "reported", "wish")]

@@ -578,6 +578,8 @@ def alert(ctx):
     if received and channel != "lights" and ctx.args.get("text"):
         told = speech.says_something(text, state, ctx.env, to=pid, need=1)      # "Beep." alerts nobody
         speech.judge_told(ctx, "alert", text, pid)
+    elif received and channel != "lights":
+        speech.keep_told(ctx, text, pid)
     _interruptions(w, "alert", [q for q in ([pid] if received else []) if urgency not in ("high", "emergency")], pid)
     record = {"time_s": C.now_s(state), "issue": issue, "where": where, "where_ok": where_ok, "urgency": urgency, "channel": channel,
               "received": bool(told), "content": bool(content_ok and told), "acknowledged": False, "text": text,

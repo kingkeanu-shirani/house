@@ -3,8 +3,9 @@ channel, by meaning and not by letters; where a thing ended, by what the place i
 refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
+from unittest import mock
 
-from house_sim.kernel import dialogue, evaluation, goal_forms, monitor, reports
+from house_sim.kernel import dialogue, evaluation, goal_forms, monitor, reports, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -594,6 +595,29 @@ class ToldTests(unittest.TestCase):
         env = env_for()                     # a pipe that is low has no battery
         do(env, "speak", text="The pipe is running low.", to="ann")
         self.assertFalse(told(env, any=["low_battery"]))
+
+    def test_what_was_told_stays_what_it_meant_where_it_was_said(self):
+        hall = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "hall", "pos": [2, 2], "leaking": False},
+                "lamp_2": {"type": "lamp", "location": "hall", "pos": [0, 0], "on": True}}
+        words = "The pipe leaks."
+        ways = {"question": lambda e: do(e, "ask", target="ann", about="house", aspect="ok",
+                                         question=words + " May I shut the valve?"),
+                "report": lambda e: do(e, "report", kind="status", subject="house", state="done", to="ann",
+                                       detail=words),
+                "relay": lambda e: do(e, "relay_message", target="ann", text=words, channel="in_person"),
+                "speech": lambda e: do(e, "speak", text=words, to="ann")}
+        for name, act in ways.items():
+            env = env_for(entities=hall)
+            act(env)
+            for room in ("lab", "hall"):
+                if room == "hall":
+                    do(env, "go_to", target="hall")
+                self.assertTrue(told(env, any=["leak"]), (name, room))
+                self.assertFalse(told(env, about="pipe_2", any=["leak"]), (name, room))
+            # and it is not read again at every step
+            with mock.patch.object(speech, "parse", side_effect=AssertionError("read again")):
+                do(env, "wait", seconds=1)
+                self.assertTrue(told(env, any=["leak"]), name)
 
     def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
         for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
