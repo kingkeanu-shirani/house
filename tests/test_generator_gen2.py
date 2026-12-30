@@ -152,6 +152,15 @@ class Composition(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile.compose(random.Random("x"), {"residents": {"composition": "roommates"}, "bedrooms": 1})
 
+    def test_a_household_that_fits_when_minors_share_leaves_nobody_without_a_bedroom(self):
+        for seed in range(400):
+            for beds in (2, 3, 4):
+                comp = profile.compose(random.Random("profile:{}".format(seed)), {"bedrooms": beds})
+                people = {m["id"]: m for m in comp["people"]}
+                rooms = _rooms("master_bedroom", "living_room", *["bedroom"] * (beds - 1))
+                homes, _, overflow = profile.assign_bedrooms(comp, people, rooms, "living_room_1")
+                self.assertEqual(overflow, [], (seed, beds, homes))
+
     def test_bedrooms_follow_the_people_domain_rule_and_sharing(self):
         a, c, e, i = {"role": "adult"}, {"role": "child"}, {"role": "elderly"}, {"role": "infant"}
         self.assertEqual(profile.bedrooms_needed([a]), 1)
@@ -292,6 +301,10 @@ class Profiles(unittest.TestCase):
         self.assertEqual(homes["child_1"], homes["child_2"])
         self.assertEqual(homes["child_3"], "master_bedroom_1")
         self.assertEqual((sharing, overflow), ([["child_1", "child_2"]], []))
+        homes, sharing, overflow = profile.assign_bedrooms({"relation": "self"}, dict(family, elder_1={"role": "elderly", "age": 80}),
+                                                           _rooms("master_bedroom", "bedroom", "bedroom", "living_room"), "living_room_1")
+        self.assertEqual(sorted([homes["elder_1"], homes["child_1"]]), ["bedroom_1", "bedroom_2"])     # the minors pair up for it
+        self.assertEqual((homes["child_3"], sharing, overflow), ("master_bedroom_1", [["child_1", "child_2"]], []))
         nursery = _rooms("master_bedroom", "nursery", "living_room")
         homes, _, _ = profile.assign_bedrooms({}, {"resident_1": {"role": "adult"}, "child_1": {"role": "infant", "age": 0.3}}, nursery, "living_room_1")
         self.assertEqual(homes["child_1"], "nursery_1")

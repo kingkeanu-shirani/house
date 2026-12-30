@@ -367,8 +367,8 @@ def pet_records(rng, composition, rooms):
 def assign_bedrooms(composition, people, rooms, start_room):
     """Bedrooms by the people domain's rule (first two adults in the primary bedroom, then one bedroom each in sorted
     order; householders of any role count as its adults, so an older couple shares) except that roommates sleep apart,
-    an infant takes the nursery when there is one, and when bedrooms run out minors share (two to a room, closest in
-    age) and an infant sleeps in its parents' room. Returns (homes {pid: room}, sharing [[pids]] outside the primary
+    an infant takes the nursery when there is one, and when bedrooms run out the other adults and grandparents have
+    theirs first, minors share (two to a room, closest in age) and an infant sleeps in its parents' room. Returns (homes {pid: room}, sharing [[pids]] outside the primary
     bedroom, overflow [pids] left with only the start room)."""
     relations = {m["id"]: m.get("relation") for m in composition.get("people", ()) if "id" in m}
     adults = sorted(pid for pid, p in people.items() if householder(p, relations.get(pid)))
@@ -391,6 +391,8 @@ def assign_bedrooms(composition, people, rooms, start_room):
             homes[pid] = nurseries[0]
             queue.remove(pid)
     overflow = []
+    if len(queue) > len(free):          # who cannot share chooses first; an infant, who has its parents' room, last
+        queue.sort(key=lambda pid: (people[pid].get("role") in MINOR_ROLES, people[pid].get("role") == "infant"))
     for pid in queue:
         if free:
             homes[pid] = free.pop(0)
