@@ -81,7 +81,10 @@ actions (undo, scheduled commands, domain chains) are covered by the enclosing s
 A consequence is the **robot's** when it happens in the action phase (the action and its settle), or when the robot
 arranged the entity: the entity itself or a support in its location chain (what it rests on or in, up to the
 furniture) carries `_robot_moved`, an underscore marker the action-phase settle writes on everything an action placed,
-moved, filled, resized or fastened (opening or closing alone writes none; never observed). A support failure
+moved, filled, resized or fastened (opening or closing alone writes none; never observed). When a person, a pet or a
+scripted change then puts the entity on, in or under something else, the substep's settle takes the marker off and
+keeps where the robot had it in `_robot_left`; a fall or a slide that counts against the robot leaves it on.
+A support failure
 (a collapsing or creeping slot, a hanger pulling out, a handle tearing, a crushed body, a toppling stack, overbalanced
 furniture) is also the robot's when the load that made it fail carries the marker: the failing support carries load
 the robot added. Siblings under the same furniture never count, so a scripted bump that knocks a centrepiece off the

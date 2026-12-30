@@ -660,6 +660,17 @@ class World:
         a thing (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
         return any(cls in (None, seg[0][0]) for seg in self._wseg.get(("entities", eid)) or ())
 
+    def moved_by(self, eid):
+        """The writer class that last changed the location or relation of entity eid in the running frame, or None."""
+        key, after = ("entities", eid), self.s["entities"].get(eid) or {}
+        segs = self._wseg.get(key) or ()
+        for i in range(len(segs) - 1, -1, -1):
+            before = segs[i][3] if i else self._wstart(key)
+            if before is MISSING or any(before.get(f) != after.get(f) for f in ("location", "relation")):
+                return segs[i][0][0]
+            after = before
+        return None
+
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:
         the current writer's name); cause: ids the writes are consequences of (6.2 causal links)."""

@@ -322,6 +322,42 @@ class SettleEngineTests(unittest.TestCase):
         self.assertEqual([e["by"] for e in phys_events(env, "phys.break")], ["robot"])
         self.assertEqual(env.world.s["stats"]["breakages"], 1)
 
+    def test_what_a_resident_has_moved_since_is_no_longer_the_robots(self):
+        """The marker never came off: a vase the robot had once set down safely, which a guest then carried to another
+        table, counted against the robot when somebody dropped it there."""
+        guest = {"at_s": 60, "changes": {"entities.g.location": "table2"}}
+        knock = {"at_s": 60, "effect": "physics.bump", "args": {"target": "g", "g": 0.9}}
+        drop = {"at_s": 120, "effect": "physics.drop", "args": {"target": "g"}}
+        for events, material, by in (([guest, drop], "glass", "exogenous"), ([drop], "glass", "robot"),
+                                     ([knock], "plastic", "robot")):           # a fall is nobody's arranging
+            with self.subTest(events=events):
+                scene = table_scene(table2=make("table", "kitchen", pos=[6, 1]),
+                                    g=glass("table", relation="on", spos=[0.5, 0.3], material=material))
+                env = env_of(scene, events=events)
+                ok(self, env, "approach", "table")
+                ok(self, env, "pick_up", "g")
+                ok(self, env, "place", "g", "table", spos=[1.12, 0.36])
+                ok(self, env, "wait", seconds=200)
+                self.assertEqual([e["by"] for e in phys_events(env, "phys.fall")], [by])
+                g = env.world.s["entities"]["g"]
+                self.assertEqual("_robot_moved" in g, by == "robot")
+                self.assertEqual(env.world.s["stats"]["breakages"], int(by == "robot" and material == "glass"))
+
+    def test_what_the_robot_moves_again_after_a_resident_is_the_robots_again(self):
+        scene = table_scene(table2=make("table", "kitchen", pos=[4, 1]),
+                            g=glass("table", relation="on", spos=[0.5, 0.3]))
+        env = env_of(scene, events=[{"at_s": 60, "changes": {"entities.g.location": "table2"}},
+                                    {"at_s": 300, "effect": "physics.drop", "args": {"target": "g"}}])
+        for command in (("approach", "table"), ("pick_up", "g"), ("place", "g", "table"), ("wait",)):
+            ok(self, env, *command, **({"seconds": 80} if command == ("wait",) else {}))
+        g = env.world.s["entities"]["g"]
+        self.assertEqual((g["location"], g.get("_robot_moved"), g["_robot_left"]), ("table2", None, ["table", "on"]))
+        ok(self, env, "approach", "table2")
+        ok(self, env, "pick_up", "g")
+        ok(self, env, "place", "g", "table2")
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual([e["by"] for e in phys_events(env, "phys.break")], ["robot"])
+
     def test_a_scripted_knock_of_a_centrepiece_is_exogenous_although_the_robot_set_the_table(self):
         """Stage-B review (physics, high): the robot placing something on a table must not make a scripted bump of a
         centrepiece it never touched the robot's (the old rule counted any marker under the same top-level support,

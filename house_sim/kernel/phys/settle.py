@@ -13,7 +13,9 @@ systems and events. It never refuses and never raises ActionError: a consequence
              (else from its journal snapshot: the state at step start; created this step: no snapshot), plus the
              entities destroyed this step
     marker   in the action phase every dirty entity the action arranged (any change but an open / close alone) gets
-             ``_robot_moved: True`` (once): the attribution marker of 6.4 (an underscore field: never observed)
+             ``_robot_moved: True`` (once): the attribution marker of 6.4 (an underscore field: never observed). In a
+             substep the marker comes off what somebody else (a person, a pet, a scripted change: a volition writer)
+             has put on, in or under something else since; ``_robot_left`` keeps where the robot had it till then
     roots    the dirty entities, their new and old support chains up to the top-level support, what rests on them,
              what rested on a destroyed entity (its orphans), and what a phys.items_above hook says a dirty item now
              rests on inside a container (the hook's inverse)
@@ -98,7 +100,7 @@ def _arranged(before, now):
 
 
 def _touched(w, scratch):
-    """(dirty ids, destroyed ids, old locations {id: location before}, arranged ids) from the touches since the
+    """(dirty ids, destroyed ids, {id: (location, relation) before}, arranged ids) from the touches since the
     cursor; updates the signature cache and the cursor. arranged: the dirty ids whose change was more than an open or
     close (the attribution marker's set)."""
     ids, cursor = w.touched_since(scratch.get("cursor", 0), CONSUMER)
@@ -119,7 +121,7 @@ def _touched(w, scratch):
         if before == now:
             continue
         if before is not None:
-            old[eid] = before[0]
+            old[eid] = before[:2]
         if now is None:
             gone.append(eid)
         else:
@@ -139,16 +141,34 @@ def _mark(w, arranged):
             w.mut(eid)["_robot_moved"] = True
 
 
+def _unmark(w, old):
+    """Take the marker off what a person, a pet or a scripted change has moved elsewhere in this substep: where and how
+    it stands is no longer the robot's doing. A fall or a slide that counts against the robot leaves it on."""
+    entities = w.s["entities"]
+    charged = set()
+    for record in impact.consequences(w):
+        if record.get("by") == "robot":
+            charged.update(record.get("ids") or ())
+    for eid in sorted(old):
+        rec = entities.get(eid)
+        if rec is None or not rec.get("_robot_moved") or eid in charged:
+            continue
+        if old[eid] != (rec.get("location"), rec.get("relation")) and w.moved_by(eid) == "volition":
+            m = w.mut(eid)
+            del m["_robot_moved"]
+            m["_robot_left"] = list(old[eid])
+
+
 def _roots(state, dirty, gone, old, cmap):
     roots = set()
     entities = state["entities"]
     for eid in dirty:
         roots.add(eid)
         roots.update(_chain(state, eid))
-        roots.update(_from_chain(state, old.get(eid)))
+        roots.update(_from_chain(state, old.get(eid, (None,))[0]))
         roots.update(c for c in cmap.get(eid, ()) if entities[c].get("relation", "on") in CHILD_RELATIONS)
     for eid in gone:
-        roots.update(_from_chain(state, old.get(eid)))
+        roots.update(_from_chain(state, old.get(eid, (None,))[0]))
         roots.update(cmap.get(eid, ()))              # orphans: they still name the destroyed support
     from ..plugins import HOOKS
     if HOOKS.get("phys.items_above"):
@@ -248,6 +268,8 @@ def _settle(env, w, scratch, phase, ctx):
     action = phase == "action"
     if action and arranged:
         _mark(w, arranged)
+    elif not action:
+        _unmark(w, old)
     travel = None
     if action and lawbook.active("carry") and any((state["robot"].get("hands") or {}).values()):
         travel = travel_of(env, ctx)

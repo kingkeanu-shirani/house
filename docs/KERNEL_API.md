@@ -1442,7 +1442,8 @@ The adoption integrator applied the precise kernel requests of the 16 domain own
 
 **Evaluation.** `evaluation.robot_moved(state, baseline, eid)`: a `no_moves_except` move counts against the robot only
 when it arranged eid or what eid rested on at the start (the settle pass's `_robot_moved` marker on eid or its baseline
-location chain), or a physics consequence attributed to the robot (`"by": "robot"`) targeted eid. Wind, rain, pets,
+location chain), when somebody else moved eid on from another place than its first one where the robot had left it
+(`_robot_left`), or a physics consequence attributed to the robot (`"by": "robot"`) targeted eid. Wind, rain, pets,
 people and scripted events moving things no longer fail a task by themselves (TIER1_DECISIONS harm attribution;
 people K-SIDE-EFFECT, admin_inventory 3).
 
@@ -1618,7 +1619,7 @@ current state wherever a hardened task's predicates read it, 8.2); `@settings_sk
 entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
 what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
 cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
-writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+writer), `w.moved_by(eid)` (the class that last changed its location or relation in the running step), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
 `logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
 src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to

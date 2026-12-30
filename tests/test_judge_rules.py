@@ -346,6 +346,9 @@ class EvaluationRules(unittest.TestCase):
         self.assertEqual(self.failures({"side_effects": {"no_moves_except": ["cup"]}}, by_robot, before), [])
         self.assertEqual(self.failures(still, scene({"cup": moved, "tray": dict(tray, _robot_moved=True)}), before),
                          ["moved:cup"], "it fell off the tray that the robot had set down")
+        for left, found in ((["tray", "on"], []), (["sink", "in"], ["moved:cup"])):
+            by_guest = scene({"cup": dict(moved, _robot_left=left), "tray": tray})
+            self.assertEqual(self.failures(still, by_guest, before), found, "a guest moved it on from " + left[0])
         for by, found in (("robot", ["moved:cup"]), ("cat", [])):
             hit = scene(fell["entities"], event_log=[{"target": "cup", "by": by, "kind": "phys.fall", "time_s": 1.0}])
             self.assertEqual(self.failures(still, hit, before), found, by)
