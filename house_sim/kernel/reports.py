@@ -1308,7 +1308,8 @@ def _uses(node, wanted, depth=0):
 # for fine, dry, tight or sealed, or for a repair ("no leak found", "looks dry", "unknown", "fixed"); any other value
 # (true, yes, a part's name, damp, a description) reports the issue
 NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "false", "isnt", "arent", "wasnt",
-                  "dont", "doesnt", "didnt", "cant", "cannot", "couldnt", "unknown", "unsure", "unclear", "uncertain")
+                  "dont", "doesnt", "didnt", "cant", "cannot", "couldnt", "unknown", "unsure", "unclear", "uncertain",
+                  "neither", "nor", "nobody")
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
 DENIAL_ANSWERS = ("clear", "negative", "absent", "zero", "pass", "passed", "intact", "normal", "undamaged", "clean",
                   "secure")         # as the whole value

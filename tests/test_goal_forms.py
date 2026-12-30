@@ -67,6 +67,16 @@ class ToldTests(unittest.TestCase):
                 self.assertTrue(told(env, to="anyone", any=["leak"]), name)
                 self.assertFalse(told(env, about="closet_1", any=["leak"]), name)
 
+    def test_neither_nor_and_nobody_deny(self):
+        for text in ("Neither the pipe nor the lamp leaks.", "The pipe is neither damp nor leaking.",
+                     "The pipe is not damp, nor is it leaking."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), (False, True), text)
+        self.assertNotIn((1, "state", "locked"), goal_forms.says("Nobody has locked the door."))
+        self.assertTrue(reports.legacy_denies("neither leaking nor cracked"))
+        self.assertFalse(reports.legacy_denies("leaking at the joint"))
+
     def test_what_was_taken_back_is_told_to_nobody(self):
         leak, back = "The pipe is leaking.", "I take that back."
         dee = {pid: {"label": pid.title(), "role": "adult", "location": "lab", "pos": [x, 4], "has_phone": True}
