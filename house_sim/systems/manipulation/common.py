@@ -1063,14 +1063,30 @@ def free_hands(w):
     return [h for h in ("right", "left") if held.get(h) is None and kbody.arm_health(w.s, h) > 0]
 
 
+def liftable_furniture(w, rec, eid):
+    """A loose chair or small table, not marked portable, that the robot can carry all the same."""
+    if rec.get("portable") or not is_kind(rec, "furniture", "seat", "table"):
+        return False
+    if not rec.get("movable", True) or rec.get("anchored") or rec.get("mounted") or rec.get("fixed_in_place"):
+        return False
+    if max(dims(rec)[:2]) > 2.2:
+        return False
+    return subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) + 1e-9
+
+
 def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     """Move eid into the robot's free hand(s) (used by unstack/unpack/extract/untwist...), through the body like core
     pick_up (TIER1_INTEGRATION 1.5): the grasp its size allows (ctx.require_grasp: a pinch for a small item unless a
     grip was given; too small or a power grip on a small item refused) and the derated capacity of the hands used and
     the total carried load (ctx.check_lift: an overload is refused at lift-off, counted and felt; nothing drops).
-    A person's thing is taken only when they offer it (core.require_offered). Returns the hands used."""
+    A person's thing is taken only when they offer it (core.require_offered); what is built in, or a chair somebody
+    sits on, is refused as pick_up refuses it. Returns the hands used."""
     from ..core import end_offer, require_offered
+    from .handling import require_unoccupied
     w = ctx.w
+    rec = w.ent(eid)
+    require(rec.get("portable") or liftable_furniture(w, rec, eid), "It is fixed in place or too large to lift")
+    require_unoccupied(ctx, eid)
     owner = require_offered(ctx, eid)
     hands = free_hands(w)
     if both:

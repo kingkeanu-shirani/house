@@ -916,6 +916,46 @@ class NothingHoldsItselfTests(unittest.TestCase):
 
 
 # ======================================================================================
+class BuiltInThingsTests(unittest.TestCase):
+    """What pick_up calls fixed in place comes into the hands by no other verb either."""
+
+    def test_extract_leaves_doors_windows_and_sinks_where_they_are(self):
+        for kind in ("door", "window", "kitchen_sink", "light_switch", "wall_outlet", "water_heater", "floor_surface"):
+            with self.subTest(kind=kind):
+                m = Mini()
+                m.add("it", kind, "living", pos=[2, 3])
+                e = m.env()
+                ok(self, e.step("crouch"))
+                refused(self, e.step("extract", "it"), "fixed in place")
+                self.assertEqual((ent(e, "it")["location"], e.world.s["robot"]["hands"]), ("living", {"left": None, "right": None}))
+
+    def test_unpack_takes_the_sponge_and_leaves_the_valve(self):
+        m = Mini()
+        m.add("cab", "cabinet", "living", pos=[2, 3], open=True)
+        m.add("zvalve", "shutoff_valve", "cab", relation="in")
+        m.add("sponge", "sponge", "cab", relation="in")
+        e = m.env()
+        ok(self, e.step("crouch"))
+        ok(self, e.step("unpack", "cab"))
+        self.assertEqual((ent(e, "sponge")["location"], ent(e, "zvalve")["location"]), ("robot", "cab"))
+        refused(self, e.step("unpack", "zvalve"), "fixed in place")
+        refused(self, e.step("unpack", "cab"), "not packed in anything")
+        self.assertEqual(ent(e, "zvalve")["location"], "cab")
+
+    def test_a_chair_is_extracted_unless_somebody_sits_on_it(self):
+        for seated in (False, True):
+            with self.subTest(seated=seated):
+                m = Mini()
+                m.add("c", "chair", "living", pos=[2, 3])
+                m.person("ann", "living", (2, 3), **({"seat": "c"} if seated else {}))
+                e = m.env()
+                ok(self, e.step("crouch"))
+                r = e.step("extract", "c")
+                refused(self, r, "sitting on it") if seated else ok(self, r)
+                self.assertEqual(ent(e, "c")["location"], "living" if seated else "robot")
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

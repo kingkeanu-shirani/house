@@ -1194,10 +1194,10 @@ def unpack(ctx):
     w = ctx.w
     target = ctx.args["target"]
     rec = ctx.obj(target, touch=True)
-    if rec.get("container") and contents(w, target):
+    items = [c for c in contents(w, target) if w.ent(c).get("portable")]     # not the pipes and valves in a sink cabinet
+    if rec.get("container") and items:
         container = target
         require(not rec.get("openable") or rec.get("open"), "Open it first")
-        items = contents(w, container)
         item = max(items, key=lambda c: (C.num(w.ent(c).get("pack_seq")), c))
     else:
         item = target

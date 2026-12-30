@@ -44,16 +44,6 @@ FLAP_LIFT_KG = 5.0           # lifted by its flaps (grip edges), a box holds at 
 # ----------------------------------------------------------------------------------
 # pick_up
 
-def _liftable_furniture(w, rec, eid):
-    if rec.get("portable") or not C.is_kind(rec, "furniture", "seat", "table"):
-        return False
-    if not rec.get("movable", True) or rec.get("anchored") or rec.get("mounted") or rec.get("fixed_in_place"):
-        return False
-    if max(C.dims(rec)[:2]) > 2.2:
-        return False
-    return C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) + 1e-9
-
-
 def require_unoccupied(ctx, eid):
     """Nobody is lifted with the furniture they sit or lie on."""
     who = C.occupied_by(ctx.w, eid)
@@ -73,7 +63,7 @@ def _before_pick_up(ctx):
         require_unoccupied(ctx, target)
         # what is made to be carried (a bed tray, a dish rack) keeps what is on it
         ctx.data["manip_lifted_furniture"] = not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))
-        if _liftable_furniture(w, rec, target):
+        if C.liftable_furniture(w, rec, target):
             w.mut(target)["portable"] = True
     if rec.get("wedged") and ctx.args.get("grip") == "edges":
         raise ActionError("No clearance to grip its sides; slide the neighbours apart or push it out from behind first")
