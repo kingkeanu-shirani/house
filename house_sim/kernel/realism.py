@@ -71,7 +71,7 @@ import re
 
 from . import body, geometry, sight
 from .errors import NOT_VISIBLE, ActionError
-from .world import STRICT_INDEX, clone
+from .world import STRICT_INDEX, shared_copy
 
 GLANCE, INSPECT, TOUCH, READ, MEASURE = 0, 1, 2, 3, 4
 LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": TOUCH, "touched": TOUCH,
@@ -3493,7 +3493,7 @@ class Realism:
             # env.mind.map, which observing does not write: kernel v3.1)
             self.out_obj(km, visible=perceived_ids, issue=True)
         if self.record_observations:
-            self.observed.append(clone(obs))
+            self.observed.append(shared_copy(obs))
             if isinstance(self.observed, ObservationLog):
                 self.observed.note(self._evidence_snapshot(state, visible))
         return obs

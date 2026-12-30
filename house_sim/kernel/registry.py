@@ -24,7 +24,7 @@ import operator
 import warnings
 from pathlib import Path
 
-from .world import clone
+from .world import shared_copy
 
 TYPE_DIR = Path(__file__).resolve().parent.parent / "data" / "types"
 # keys a file-level look-alike group may set (besides "members"); see kernel/realism.py and docs/PERCEPTION.md
@@ -62,7 +62,7 @@ BASE_PROPS = {
 
 def _merge(base, extra, own=False):
     """extra merged into a copy of base (own: into base, which is the caller's own copy)"""
-    result = base if own else clone(base)
+    result = base if own else shared_copy(base)
     for key, value in extra.items():
         if key.startswith("+"):
             name = key[1:]

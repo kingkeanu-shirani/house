@@ -102,6 +102,7 @@ A savepoint marks the frame's segment counts, quiet writes and pending records, 
 logged after it; rollback drops the frame's. Cost: one dict lookup per journaled write, one clone per change of
 writer of a record within a frame, one field diff per written record at commit (VERIFY_HARDENING 6.2's 15 % limit).
 """
+import copy
 import marshal
 import os
 from collections.abc import Mapping
@@ -109,6 +110,7 @@ from collections.abc import Mapping
 from .errors import ActionError
 from .predicates import MISSING, differences, get_path, is_within, root_room
 
+_SHARED = frozenset((str, int, float, bool, type(None)))     # what no copy needs a copy of
 RESERVED_IDS = {"hand", "robot", "floor", "nobody", "household"}
 # list sections (a fresh one starts as []); notices .. requests are the sweep's (16.6): report_log and dialogue_log are
 # written by PEOPLE-IO's verbs, the others by the kernel's timeline, engine and phases
@@ -474,6 +476,17 @@ class _Writing(object):
 
 def clone(value):
     return marshal.loads(marshal.dumps(value))
+
+
+def shared_copy(value):
+    """copy.deepcopy of plain data, several times as fast. For a copy that is kept: it shares the strings, of which a
+    clone has its own (a house of clones takes half as much memory again)."""
+    kind = type(value)
+    if kind is dict:
+        return {key: shared_copy(v) for key, v in value.items()}
+    if kind is list:
+        return [shared_copy(v) for v in value]
+    return value if kind in _SHARED else copy.deepcopy(value)
 
 
 def _plain(value):

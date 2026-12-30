@@ -54,7 +54,7 @@ reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall cloc
 import copy
 import multiprocessing
 
-from ..kernel.world import clone
+from ..kernel.world import shared_copy
 from . import run
 from .agents import action_catalog, filter_result, is_done
 from .common import load_authored
@@ -126,7 +126,7 @@ class HouseTaskEnv(object):
         info = {"instruction": task.get("instruction", ""), "action_catalog": action_catalog(env),
                 "catalog_id": self.catalog_id, "seed_tag": tag, "step_budget": self._max,
                 "time_budget_s": self._time_budget, "camera": env.camera_mode}
-        return clone(self._obs), info
+        return shared_copy(self._obs), info
 
     def step(self, action):
         if self._over:
@@ -176,7 +176,7 @@ class HouseTaskEnv(object):
         self._obs = {"observation": result.get("observation") or env.observe(), "last_result": filter_result(result)}
         if env.world.s.get("time_s", 0.0) > self._time_budget:
             return self._end("time_budget")
-        return clone(self._obs), self._progress(), False, False, {"steps": self._steps}
+        return shared_copy(self._obs), self._progress(), False, False, {"steps": self._steps}
 
     def _progress(self, evaluation=None):
         """The progress term: w * (goal fraction now - before). The evaluator runs only when the term is on."""
@@ -206,7 +206,7 @@ class HouseTaskEnv(object):
         info = {"steps": self._steps, "end_reason": reason, "success": success, "vacuous": self._vacuous,
                 "goal_fraction": self._goal_fraction(evaluation),
                 "reward_terms": terms}
-        return clone(self._obs), sum(terms.values()), reason == "done", reason != "done", info
+        return shared_copy(self._obs), sum(terms.values()), reason == "done", reason != "done", info
 
     @staticmethod
     def _goal_fraction(evaluation):
