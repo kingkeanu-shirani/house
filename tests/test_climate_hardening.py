@@ -866,6 +866,23 @@ class ScenarioHelpers(unittest.TestCase):
     def rank(eid):
         return int(eid.rsplit("_", 1)[1])
 
+    def test_a_house_without_a_thermostat_gets_a_system_with_one_and_any_other_stays_as_it_is(self):
+        from house_sim.generator import generate_house
+        from house_sim.tasks.setup import apply_setup
+        for region, own in (("us", True), ("jp", False)):
+            config = generate_house(1, region=region)
+            before = copy.deepcopy(config["entities"])
+            stats = [e for e, r in before.items() if r.get("climate_kind") == "thermostat"]
+            self.assertEqual(bool(stats), own, region)
+            ops = [{"op": "helper", "name": "climate.thermostat", "args": {"var": "t"}}]
+            tid = apply_setup(config, ops, default_registry(), 0, {"catalog_id": "T-climate-helper-01"})["t"]
+            if own:
+                self.assertEqual((tid, config["entities"]), (stats[0], before))
+            kinds = {r.get("climate_kind") for r in config["entities"].values()}
+            self.assertIn("hvac_system", kinds, region)
+            self.assertNotIn("mini_split", kinds, region)
+            self.assertEqual(config["entities"][tid]["climate_kind"], "thermostat", region)
+
     def test_which_spare_filter_is_placed_first_says_nothing_about_which_fits(self):
         ops = [{"op": "helper", "name": "climate.hvac_filter_job", "args": {"system": "furnace_ac", "nominal": "16x25x1", "wrong": "20x20x1"}}]
         for schema in (2, 4):

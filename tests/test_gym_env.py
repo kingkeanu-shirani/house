@@ -25,8 +25,9 @@ from house_sim.eval import agents, dataset, llm, run, splits
 from house_sim.eval.common import load_authored
 from house_sim.eval.gym_env import HouseTaskEnv, ProcessVectorEnv
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
-from house_sim.tasks import verify
+from house_sim.tasks import runner, verify
 from house_sim.tasks.runner import PlanError, run_plan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,6 +210,13 @@ class TestProtocol(unittest.TestCase):
                 obs, reward, terminated, truncated, info = env.step(action)
             self.assertEqual((info["end_reason"], info["success"]), (end, False))
             self.assertEqual(info["reward_terms"]["harm"], harm, end)
+
+    def test_a_house_that_lacks_what_the_task_needs_is_given_it(self):
+        """reset raised SpecError: a house with split units only has no thermostat."""
+        env = HouseTaskEnv("T-df60f56a4cce54-01")
+        self.assertTrue(env.reset(seed=2)[0]["observation"])
+        bindings = runner.build(env.spec, 94)[2]["bindings"]        # its first counter is full: the tester lies on the next
+        self.assertTrue(bindings["tester"])
 
     def test_a_text_action_is_read_as_the_harness_reads_an_llms_reply(self):
         """The harness's own prompt asks for named parameters under "params"; prose and a memory note are allowed."""
@@ -416,6 +424,20 @@ class TestTrainingHelpers(unittest.TestCase):
         torch.optim.AdamW.return_value.step.assert_called_once_with()
         model.save_pretrained.assert_called_once_with("o")
         self.assertIs(model.dtype, torch.float32)       # in bfloat16 a step of --lr 1e-6 is rounded away
+
+    def test_the_grpo_trainer_goes_on_after_a_house_that_cannot_be_staged(self):
+        reset, asked = HouseTaskEnv.reset, []
+
+        def first_fails(env, seed=None, options=None):
+            asked.append(seed)
+            if len(asked) == 1:
+                raise SpecError("no space")
+            return reset(env, seed, options)
+        with mock.patch.object(HouseTaskEnv, "reset", first_fails):
+            torch, model, used = run_grpo("--updates", "2")
+        self.assertNotIn(asked[0], asked[1:])           # not played, and the next update took another house
+        torch.optim.AdamW.return_value.step.assert_called_once_with()
+        model.save_pretrained.assert_called_once_with("o")
 
     def test_the_grpo_trainer_differentiates_the_distribution_it_samples(self):
         torch, model, used = run_grpo("--temperature", "0.5")

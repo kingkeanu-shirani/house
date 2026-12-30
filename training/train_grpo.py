@@ -13,6 +13,7 @@ import random
 
 import house_training as ht
 from house_sim.eval.gym_env import HouseTaskEnv
+from house_sim.kernel.errors import SpecError
 
 
 def main(argv=None):
@@ -59,6 +60,11 @@ def main(argv=None):
         env = HouseTaskEnv(rng.choice(args.specs), max_steps=args.max_steps,
                            reward_weights={"progress": args.progress_weight})
         index = rng.randrange(10 ** 6)          # a train seed index: every member of the group plays this house
+        try:
+            env.reset(seed=index)
+        except SpecError as exc:                # a rare house has no place for the task's scene: no reason to end a run
+            print("update {} {} seed index {}: skipped, {}".format(update, env.catalog_id, index, exc))
+            continue
         model.eval()
         group = []
         for _ in range(args.group):

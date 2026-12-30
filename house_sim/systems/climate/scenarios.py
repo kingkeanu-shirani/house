@@ -155,6 +155,13 @@ def hvac_helper(ctx, system="furnace_ac", mode=None, units=None, heat_c=21.0, co
     return out
 
 
+@scenario_helper("climate.thermostat")
+def thermostat_helper(ctx, var="thermostat"):
+    """The house's own thermostat, untouched. A house without one (split units in each room) gets a heat pump with one."""
+    found = ctx.placer.find("thermostat")
+    return {var: found[0] if found else hvac_helper(ctx, "heat_pump")["thermostat"]}
+
+
 @scenario_helper("climate.rooms")
 def rooms_helper(ctx, temps=None, rh=None, co2=None, odor=None, pm25=None):
     cfg = ctx.config

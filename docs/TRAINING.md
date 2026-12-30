@@ -126,6 +126,8 @@ under `nonce_key` (a public default), so the same seed and the same actions give
 every process; pass your own `nonce_key` for other handles. The first reset of a task and seed builds a whole house and
 runs what the episode is judged against: expect seconds (a schema-4 task: tens of seconds). Every later one, also in
 another process, reads that from `reports/cache/` (a few tenths of a second), until the simulator's code changes.
+A rare house has no place for what a task sets up: `reset` then raises `SpecError`; take another index, as
+`train_grpo.py` does.
 
 **Several envs.** `ProcessVectorEnv([catalog_id, ...], **env_kwargs)` runs one env per process (spawned, so the same
 on every platform) and returns lists in the order given; `reset(seed=s)` gives env `i` the index `s + i`, and a `None`
