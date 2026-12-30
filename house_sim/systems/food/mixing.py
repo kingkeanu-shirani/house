@@ -29,7 +29,8 @@ FATS = {"butter", "salted_butter", "unsalted_butter", "olive_oil", "vegetable_oi
 ACIDS = {"vinegar", "lemon_juice", "lime_juice", "red_wine_vinegar", "balsamic_vinegar"}
 WATER_FRACTION = {"milk": 0.87, "water": 1.0, "buttermilk": 0.89, "heavy_cream": 0.58, "egg_white": 0.88,
                   "egg_yolk": 0.5, "raw_egg": 0.75, "beaten_egg": 0.75, "oat_milk": 0.9, "almond_milk": 0.95,
-                  "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88}
+                  "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88,
+                  "lime_juice": 0.92, "juice": 0.88, "wine": 0.87, "vinegar": 0.95, "soy_sauce": 0.7, "coconut_milk": 0.7}
 
 DOUGHY = 0.2            # share of flour above which a mix with a finished sauce or puree in it is a batter or dough
 
@@ -64,7 +65,7 @@ def classify(comp):
         return "creamed_butter", "paste", 0
     if water / total > 0.45:
         return "mixture", "liquid", 0
-    if water / total < 0.05:
+    if water / total < 0.05 and fat / total < 0.5:
         return "dry_mix", "powder", 0
     return "mixture", "paste", 0
 
@@ -344,6 +345,12 @@ def add(w, rec, vessel, relation=None, eid=None):
                     # joins the dish, which stays what it was (it used to be reclassified from a composition whose
                     # main part carried no water, so a soup with a scoop of powder became a "dry mix" powder)
                     M.merge_into(w, other, rec)
+                elif _finished(f) and f.get("phase") in ("liquid", "paste") and M.qty(rec) > M.qty(orec):
+                    # a soup or sauce poured over a little oil, butter or milk: that joins the dish, in this order too
+                    new = M.deposit(w, rec, vessel, relation, merge=False, eid=eid)
+                    M.merge_into(w, new, other)
+                    M.destroy_food(w, other)
+                    other = new
                 else:
                     g_old, g_new = M.qty(orec), float(f.get("qty_g", 0.0))
                     h = float((of.get("mix") or {}).get("h", 1.0 if len(of.get("composition") or {}) <= 1 else 0.0))

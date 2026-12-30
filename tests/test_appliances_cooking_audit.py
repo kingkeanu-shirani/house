@@ -1039,6 +1039,41 @@ class StepLengthTests(unittest.TestCase):
                     self.assertEqual(stat(env, "spills") > 0, over, ent(env, "pot")["_vessel"])
 
 
+class OilInThePanTests(unittest.TestCase):
+    def pan(self, seconds, foods=(), **liquid):
+        kit = Kit("electric_coil")
+        bid = kit.k["burner_lf"]
+        kit.item("pan", bid, relation="on", **dict(FRYPAN, liquid_container=True, **liquid))
+        for kind, cat, phase, grams in foods:
+            kit.item(kind, "pan", relation="in", size_m=[0.1, 0.1, 0.05], mass_kg=grams / 1000.0, volume_l=grams / 1000.0,
+                     food={"kind": kind, "cat": cat, "phase": phase, "qty_g": grams})
+        kit.c["entities"][bid]["settings"] = {"heat": "medium"}
+        env = kit.env()
+        wait(env, seconds)
+        return env, ent(env, "pan")["temperature_c"]
+
+    def test_a_sauce_over_a_little_oil_or_fat_simmers(self):
+        sauce = ("tomato_sauce", "sauce", "liquid", 600.0)
+        for liquid in ({"liquid": "oil", "liquid_l": 0.02}, {"liquid": "grease", "liquid_l": 0.03}, {}):
+            with self.subTest(liquid=liquid):
+                env, temp = self.pan(480, [sauce], **liquid)
+                self.assertAlmostEqual(temp, 100.0, delta=2.0)
+                self.assertTrue(200.0 < ent(env, "tomato_sauce")["food"]["qty_g"] < 550.0)
+                self.assertFalse(ent(env, "pan").get("smoking"))
+
+    def test_oil_heats_past_the_boil_with_nothing_wet_left_in_it(self):
+        oil = ("vegetable_oil", "oil", "liquid", 60.0)
+        splash = ("soup", "prepared", "liquid", 40.0)
+        for foods, liquid in (((), {"liquid": "oil", "liquid_l": 0.4}), ((splash,), {"liquid": "oil", "liquid_l": 0.4}),
+                              ((oil,), {})):
+            with self.subTest(foods=foods):
+                env, temp = self.pan(1500, foods, **liquid)
+                self.assertGreater(temp, 180.0)
+                if oil in foods:            # poured from its bottle it is oil as well: it neither boils nor boils away
+                    self.assertEqual(ent(env, "vegetable_oil")["food"]["qty_g"], 60.0)
+                    self.assertFalse(ent(env, "pan")["_vessel"].get("boil_dry"))
+
+
 def rice_kit(grams, liters, cooker=False):
     kit = Kit("electric_coil")
     if cooker:

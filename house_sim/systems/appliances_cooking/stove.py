@@ -145,7 +145,9 @@ def water_frac(food_rec):
 
 
 def contents_profile(state, vid):
-    """(liquid_l, liquid kind, liquid mass kg, liquid heat capacity J/K, solids J/K, liquid food ids, foam factor, oil)."""
+    """(liquid_l, liquid kind, liquid mass kg, liquid heat capacity J/K, solids J/K, watery food ids, oil food ids, foam
+    factor, oil). A pan is an oil pan (no boiling point) only when nothing watery is in it: a sauce over a little oil or
+    rendered fat boils at 100 C until its water is gone."""
     rec = state["entities"][vid]
     liq_l = C.num(rec.get("liquid_l"))
     kind = rec.get("liquid") or "water"
@@ -153,7 +155,7 @@ def contents_profile(state, vid):
     liq_mass = liq_l * dens
     liq_cap = liq_mass * cp
     solids = 0.0
-    liquid_foods = []
+    liquid_foods, oils = [], []
     starch = 0.0
     for c in C.children(state, vid):
         crec = state["entities"][c]
@@ -165,10 +167,15 @@ def contents_profile(state, vid):
         m = C.mass_kg(crec)
         saucy = f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY))
         if (f.get("phase") == "liquid" or saucy) and water_frac(crec) > DRY_WATER_FRAC and not C.is_batter(crec):
-            liquid_foods.append(c)
             liq_mass += m
-            liq_cap += m * 3800.0
             fk = C.food_kind(crec)
+            if C.is_oil(fk):
+                oils.append(c)
+                liq_cap += m * C.liquid_props(fk)[1]
+                smoke = min(smoke or 999.0, C.liquid_props(fk)[4])
+                continue
+            liquid_foods.append(c)
+            liq_cap += m * 3800.0
             ff = C.liquid_props(fk)[3] if fk in C.LIQUIDS else (2.0 if "milk" in fk or f.get("cat") == "dairy" else 0.35)
             foam = max(foam, ff)
         else:
@@ -177,8 +184,13 @@ def contents_profile(state, vid):
                 starch = max(starch, 0.8 if "bean" not in C.food_kind(crec) else 1.0)
     if liq_l > 0 or liquid_foods:
         foam = max(foam, starch)
+    oil = bool(oils) or (C.is_oil(kind) and liq_l > 0)
+    if liquid_foods or (liq_l > 0 and not C.is_oil(kind)):
+        oil, boil = False, boil or 100.0
+    elif oil:
+        boil = None
     return {"liq_l": liq_l, "kind": kind, "liq_mass": liq_mass, "liq_cap": liq_cap, "solids": solids, "foods": liquid_foods,
-            "foam": foam, "oil": C.is_oil(kind) and liq_l > 0, "boil": boil if not C.is_oil(kind) else None, "smoke": smoke,
+            "oils": oils, "foam": foam, "oil": oil, "boil": boil, "smoke": smoke,
             "thick": any(state["entities"][f].get("food", {}).get("thick") for f in liquid_foods) or kind in ("stew", "sauce", "tomato_sauce")}
 
 
@@ -451,9 +463,10 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     if removed > 0:
         hv["evaporated_l"] = C.rnd(C.num(hv.get("evaporated_l")) + removed, 4)
     prof2 = contents_profile(state, vid) if removed > 0 else prof
-    if has_liq and prof2["liq_mass"] <= 0.005:
-        _boiled_dry(w, vid, bid, hv, prof)
-        has_liq = False
+    if has_liq and (prof2["liq_mass"] <= 0.005 or (boil is not None and prof2["oil"])):
+        _boiled_dry(w, vid, bid, hv, prof)          # (what oil was in it is left)
+        has_liq = prof2["oil"]
+        boil = None
     # ---- regime
     oil = prof2["oil"]
     if has_liq and boil is not None:
@@ -510,7 +523,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         hv["scorch"] = C.rnd(C.num(hv.get("scorch")) + dt * f / 900.0, 4)
         if C.num(hv["scorch"]) >= 1.0 and not hv.get("scorched"):
             _scorch_bottom(w, vid, hv, prof2["foods"], rid)
-    if scorch and not has_liq and hv.get("residue") and T1 >= RESIDUE_SCORCH_C and not hv.get("scorched"):
+    if scorch and (boil is None or not has_liq) and hv.get("residue") and T1 >= RESIDUE_SCORCH_C and not hv.get("scorched"):
         # the milk film, sauce or food left in a pot that boiled dry burns onto the bottom
         _scorch_bottom(w, vid, hv, [c for c in C.children(state, vid) if C.is_food(state["entities"][c])], rid)
         from ..core import add_soil
@@ -542,7 +555,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         C.visual_event(w, "pan_smoking", source=vid, room=rid, size_m=0.4)   # a wisp of smoke over the pan starts
     m["smoking"] = smoking
     m["_vessel"] = hv
-    for fid in prof2["foods"]:
+    for fid in prof2["foods"] + prof2["oils"]:
         if fid in state["entities"]:
             fm = w.mut(fid)
             fm["temperature_c"] = C.rnd(T1, 3)
@@ -963,7 +976,7 @@ def food_into_hot_pan(w, food_id, vid):
     f = frec.get("food") or {}
     wet = C.num(frec.get("wetness")) + (0.6 if C.num(f.get("ice")) > 0.1 or t_food < -2 else 0.0) + (0.4 if f.get("wet") else 0.0)
     rid = C.room_of(state, vid)
-    if prof["oil"] and t_pan >= 140.0 and wet >= 0.2:
+    if C.is_oil(vrec.get("liquid")) and prof["liq_l"] > 0 and t_pan >= 140.0 and wet >= 0.2:
         spatter_l = min(prof["liq_l"] * 0.3, 0.02 + 0.08 * wet)
         m = w.mut(vid)
         m["liquid_l"] = C.rnd(max(0.0, C.num(m.get("liquid_l")) - spatter_l), 4)

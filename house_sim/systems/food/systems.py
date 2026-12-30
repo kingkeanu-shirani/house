@@ -195,7 +195,7 @@ def food_thermal(w, dt, tick):
                 freeze = min(1.0 - ice, max(0.0, energy) / latent)
                 ice += freeze
                 t_new = (tf - 0.3) if ice < 1.0 - 1e-6 else (tf - 0.3) - max(0.0, energy - freeze * latent) / (m_kg * D.CP_FROZEN)
-        if f and f.get("phase") == "liquid" and t_new > 100.0:
+        if f and f.get("phase") == "liquid" and t_new > 100.0 and f.get("cat") != "oil":
             t_new = 100.0
         if sink is not None:
             heat_into[sink] = heat_into.get(sink, 0.0) + released

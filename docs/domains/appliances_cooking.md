@@ -206,7 +206,8 @@ Sub-models:
 
 * **Burners and vessels**: gas flow, flame colour (blue/yellow with a misaligned cap), CO source, induction pan
   detection (no pan 60 s -> off), element temperatures and residual heat; per vessel the lumped balance with
-  regimes cold/warm/steaming/simmering/rolling_boil, shimmering/smoking for oil, boiling_dry/hot_dry; foam growth
+  regimes cold/warm/steaming/simmering/rolling_boil, shimmering/smoking for oil (a pan with nothing watery in it: a
+  sauce over a little oil holds 100 C until its water is gone), boiling_dry/hot_dry; foam growth
   for starch/protein liquids (milk foam factor 2), boil-over (soils the cooktop, can blow out a gas flame; what goes
   over is foam, without the grains of a pot of rice: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
   on a coil on high, so an unwatched pot boils over again and again until dry), scorch of thick contents unstirred

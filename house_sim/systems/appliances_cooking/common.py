@@ -115,7 +115,7 @@ def liquid_props(name):
 
 def is_oil(name):
     name = str(name or "").lower()
-    return name in OIL_KINDS or name.endswith("_oil") or name == "grease"
+    return name in OIL_KINDS or name.endswith(("_oil", "grease"))
 
 
 # ----------------------------------------------------------------------------------------------

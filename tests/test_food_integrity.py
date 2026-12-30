@@ -1013,6 +1013,25 @@ class Mixing(unittest.TestCase):
         self.assertAlmostEqual(rec["volume_l"], 2.57, delta=0.05)
         self.assertAlmostEqual(rec["food"]["composition"]["carrot"], 70.0, delta=0.1)
 
+    def test_a_soup_or_sauce_poured_over_oil_stays_what_it_is(self):
+        oil = ("vegetable_oil", 18.0, "oil", "liquid")
+        for first, then, kind, phase in (
+                (oil, ("soup", 400.0, "prepared", "liquid"), "soup", "liquid"),
+                (("soup", 400.0, "prepared", "liquid"), oil, "soup", "liquid"),
+                (oil, ("pasta_sauce", 400.0, "prepared", "paste"), "pasta_sauce", "paste"),
+                (oil, ("wine", 100.0, "alcohol", "liquid"), "mixture", "liquid"),
+                (("vegetable_oil", 300.0, "oil", "liquid"), ("soup", 200.0, "prepared", "liquid"), "mixture", "paste"),
+                (oil, ("sugar", 200.0, "sweet", "granular"), "dry_mix", "powder")):
+            env, b, r = scene([BOWL])
+            w = env.world
+            for name, grams, cat, state in (first, then):
+                rec = M.portion_record(w.s, dict(w.reg.make("food_item", b["bowl"]), food={
+                    "kind": name, "cat": cat, "phase": state, "qty_g": grams}), grams)
+                X.add(w, rec, b["bowl"])
+            got = contents(env, b["bowl"])
+            self.assertEqual([(f["kind"], f["phase"]) for f in got], [(kind, phase)], (first, then))
+            self.assertEqual(got[0]["composition"], {first[0]: first[1], then[0]: then[1]})
+
     def test_a_puree_with_enough_flour_becomes_a_batter(self):
         for flour, kind in ((200.0, "batter"), (15.0, "mashed_banana")):
             env, b, r = scene([BOWL])
