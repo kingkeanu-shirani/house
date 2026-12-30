@@ -1379,6 +1379,19 @@ class BareHandTests(unittest.TestCase):
                     ok(self, e.step(verb, target))
                     self.assertEqual(ent(e, "x")["location"], "robot")
 
+    def test_a_glass_yanked_out_of_the_one_it_sticks_in_breaks_in_the_hand(self):
+        for method, broken in ((None, True), ("twist_free", False)):
+            with self.subTest(method=method):
+                m = table_house()
+                glass = {"size_m": [0.08, 0.08, 0.12], "mass_kg": 0.25, "fragile": True, "material": "glass",
+                         "accepts_items": True, "stackable": True}
+                m.add("lower", "generic_item", "table", spos=[0.3, 0.2], **glass)
+                m.add("upper", "generic_item", "lower", spos=[0, 0], stack_member=True, nested=True, stuck_nested=True, **glass)
+                e = m.env()
+                ok(self, e.step("unstack", "lower", **({"method": method} if method else {})))
+                self.assertEqual((ent(e, "upper")["location"], ent(e, "upper")["broken"], stat(e, "breakages")),
+                                 ("robot", broken, int(broken)))
+
     def test_a_knife_taken_off_its_board_is_held_by_the_handle(self):
         m = table_house()
         m.add("board", "generic_item", "table", spos=[0.3, 0.2])

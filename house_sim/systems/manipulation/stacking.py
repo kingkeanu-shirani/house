@@ -397,15 +397,18 @@ def unstack(ctx):
     rec = C.robj(ctx, top, touch=True, grasp=True)
     both = C.needs_two_hands(ctx, top)
     m = w.mut(top)
+    yanked = False
     if rec.get("stuck_nested"):
         if ctx.args.get("method") == "twist_free":
             ctx.spend(8.0)
             m["stuck_nested"] = False
-        elif C.is_fragile(rec):
-            C.break_item(w, top, "yanked_apart_while_stuck")
+        else:
+            yanked = C.is_fragile(rec)
     for key in STACK_FIELDS:
         m.pop(key, None)
     C.take_into_hand(ctx, top, ctx.args.get("hand"), both=both)
+    if yanked:          # in the hand by now: its shards are no reason to refuse the grip
+        C.break_item(w, top, "yanked_apart_while_stuck")
     _refresh_base(w, members[0])
     dest = ctx.args.get("destination")
     if dest and ctx.holding(top):
