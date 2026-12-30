@@ -1266,6 +1266,8 @@ class Ledger(object):
                     out.extend(self._touched_unchanged(eid, before, after,
                                                        self._entry_for(self.envelope.get("change"), eid), out, never))
                 continue
+            if never is None and self._thrown_away(eid, before, after):
+                continue
             type_name = before.get("type") or after.get("type")
             restore = self.restore_class(before)
             changes = self._entry_for(self.envelope.get("change"), eid)
@@ -1462,6 +1464,11 @@ class Ledger(object):
             return self.log.attributable(eid, path) is not False
         return True
 
+    def _thrown_away(self, eid, before, after):
+        """Whether e lies in a bin or a drain and may: refuse, or what consume or deliver lets go. What the bin does to
+        it there is no harm."""
+        return bool(self.loss_location(before, after)) and bool(before.get("waste") is True or self._consumed(eid))
+
     def _consumed(self, eid):
         """The envelope entry that allows e to be used up (6.6): consume, deliver, or a consume_by consumer's list."""
         found = self._first(self._entry_for(self.envelope.get("consume"), eid), "consume") or \
@@ -1511,7 +1518,7 @@ class Ledger(object):
         watch = domain_watch()
         for eid in self.candidates():
             before, after = self.B[eid], self.F.get(eid)
-            if after is None or after == before:
+            if after is None or after == before or self._thrown_away(eid, before, after):
                 continue
             if self.charged_soil(eid, before, after) > SOIL_EPS:
                 f = Finding("house.soiled", eid, before=round(soil_total(before), 6), after=round(soil_total(after), 6))

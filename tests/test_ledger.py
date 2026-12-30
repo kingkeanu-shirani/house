@@ -481,6 +481,22 @@ class FieldGuardTests(GuardCase):
         self.move("vase", "box", "in")
         self.assertEqual(labels(allowed, self.before, self.after), [])
 
+    def test_what_may_be_thrown_away_cannot_be_harmed_in_the_bin(self):
+        marks = {"contamination": {"bacteria": 0.3}, "soil": {"food": 0.4}, "label_text": "smeared"}
+        harms = ["house.changed:cup.label_text", "house.damaged:cup.contamination.bacteria", "house.soiled:cup"]
+        for envelope, was, where, found in (
+                ({"consume": ["cup"]}, {}, "bin", []), ({"deliver": {"cup": "bin"}}, {}, "bin", []),
+                ({"move": {"cup": {"to": ["bin"]}}}, {"waste": True}, "bin", []),
+                ({}, {}, "bin", harms + ["house.lost:cup"]),
+                ({"consume": ["cup"]}, {}, None, harms)):                               # spoilt, but not thrown away
+            self.setUp()
+            self.before["entities"]["cup"].update(was)
+            self.after["entities"]["cup"].update(was, **marks)
+            if where:
+                self.move("cup", where, "in")
+            got = labels(task(envelope), self.before, self.after)
+            self.assertEqual([f for f in got if ":cup" in f], sorted(found), (envelope, was, where))
+
     def test_a_change_within_the_tolerance_is_nothing(self):
         self.after["entities"]["thermostat"]["setpoint_c"] = 20.004
         self.assertEqual(labels(task(), self.before, self.after), [])
