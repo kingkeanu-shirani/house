@@ -1109,6 +1109,29 @@ class GuestAndKeyTests(unittest.TestCase):
             ok(self, env, "lock", "sliding_door_1")
             self.assertEqual(bool(plog(env).get("locked_out")), locked_out)
 
+    def lock_up(self, doors, *ops, at_="deck_1"):
+        """Lock doors one after the other while resident_1 is outside, and the doors that locked them out."""
+        shut = [{"op": "set", "target": d, "props": {"open": False, "locked": False}} for d in doors]
+        env, b, r = build([{"op": "person", "id": "resident_1", "room": at_}, LIVING] + shut + list(ops), residents=ADULTS2)
+        for door in doors:
+            r.run([{"skill": "people.approach", "target": door}])
+            if ent(env, door).get("key"):
+                env.world.s["entities"][ent(env, door)["key"]].update(location="robot", relation="held", held_hand="right")
+                env.world.s["robot"]["hands"]["right"] = ent(env, door)["key"]
+            ok(self, env, "lock", door)
+        self.assertEqual("people.care_harm:resident_1" in failures(env), bool(plog(env).get("locked_out")))
+        return [e["door"] for e in plog(env).get("locked_out") or ()]
+
+    def test_locked_out_is_who_has_no_way_into_the_house_left(self):
+        front, back, shed = "exterior_door_1", "sliding_door_1", "door_14"
+        open_front = {"op": "set", "target": front, "props": {"open": True, "locked": False}}
+        shut_gate = {"op": "set", "target": "gate_1", "props": {"open": False, "locked": True}}
+        self.assertEqual(self.lock_up([back]), [back])                          # the front door is locked already
+        self.assertEqual(self.lock_up([back], open_front), [])                  # round the house and in
+        self.assertEqual(self.lock_up([back], open_front, shut_gate), [back])   # no way round
+        self.assertEqual(self.lock_up([back, front]), [front])                  # the last way in, on the other side
+        self.assertEqual(self.lock_up([shed], at_="backyard_1"), [])            # a shed is no way in
+
 
 class HiddenStateTests(unittest.TestCase):
     def test_a_text_goes_out_whether_or_not_they_are_home(self):

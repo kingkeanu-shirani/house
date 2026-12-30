@@ -762,17 +762,42 @@ def _has_key(state, pid):
                for eid, r in state["entities"].items())
 
 
+def _way_in(state, start, unlocked=None):
+    """Whether somebody without a key can walk into the home from here: every door on the way is open or not locked (a
+    garage door has to stand open). unlocked: a door to take as not locked."""
+    seen, todo = {start}, [start]
+    while todo:
+        here = todo.pop()
+        room = state["rooms"][here]
+        if not (room.get("outdoor") or room.get("shared") or room.get("type") in ("garage", "shed")):
+            return True
+        for conn in state.get("connections", {}).values():
+            if here not in conn["rooms"] or conn.get("needs_ladder"):
+                continue
+            door = state["entities"].get(conn.get("door") or "") or {}
+            shut = conn.get("kind") == "garage" or door.get("locked") and conn["door"] != unlocked
+            there = conn["rooms"][1] if conn["rooms"][0] == here else conn["rooms"][0]
+            if there not in seen and (door.get("open") or not shut):
+                seen.add(there)
+                todo.append(there)
+    return False
+
+
 @after("lock", order=129)
 def _locked_out(ctx, result):
+    """A resident outside without a key is locked out by the lock that takes their last way into the home."""
     w = ctx.w
     state = w.s
     rec = state["entities"].get(ctx.args.get("target"), {})
     if not rec.get("exterior") or not rec.get("connects"):
         return
-    outside = [r for r in rec["connects"] if state["rooms"].get(r, {}).get("outdoor") or state["rooms"].get(r, {}).get("shared")]
     for pid in sorted(state.get("people", {})):
         p = state["people"][pid]
-        if C.is_resident(p) and C.present(p) and p.get("location") in outside and not _has_key(state, pid) and not p.get("expects_locked"):
+        at = p.get("location")
+        room = state["rooms"].get(at) or {}
+        if C.is_resident(p) and C.present(p) and (room.get("outdoor") or room.get("shared")) \
+                and not _has_key(state, pid) and not p.get("expects_locked") \
+                and not _way_in(state, at) and _way_in(state, at, unlocked=ctx.args.get("target")):
             C.log_event(w, "locked_out", person=pid, door=ctx.args.get("target"))
 
 
