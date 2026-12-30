@@ -793,6 +793,9 @@ What the hardened verification does not solve, and what is still open:
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
   in-process agent could read private attributes, so run untrusted agents in a separate process.
+* An error that a gateway puts inside a `choices` entry of an answer (instead of beside it) still counts as the model's
+  unusable reply: it is booked and cached. An explicit `private_dir`, or one `--run-id` with two `--out` folders, is not
+  protected against a second test run writing over the first one's private transcripts and replays.
 
 ## 9. Not claimed
 
