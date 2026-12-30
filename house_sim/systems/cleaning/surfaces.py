@@ -1084,10 +1084,11 @@ def rinse(ctx):
             if trec.get("cl_hair"):
                 deposit_waste(w, dest, {"hair": float(trec["cl_hair"])}, source=target)
                 m["cl_hair"] = 0.0
-        if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0:
+        opened = S.is_liquid_container(trec) and not liquids.container_closed(trec)     # a shut one keeps what is in it
+        if opened and float(trec.get("liquid_l", 0.0) or 0.0) > 0:
             from . import floors
             floors.dump_liquid(ctx, target, dest)
-        if trec.get("cl_chem") and S.is_liquid_container(trec):
+        if trec.get("cl_chem") and opened:
             w.mut(target)["cl_chem"] = {}
         drain_debris(w, dest, trec)
         water_shock(w, target, WATER_C[temp], "rinsed in {} water".format(temp))
