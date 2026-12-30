@@ -87,6 +87,11 @@ PHASE_KEYS = {"id", "start", "request", "instruction", "phrasings", "success", "
 REQUEST_KEYS = {"id", "from", "channel", "room", "gesture", "relayed_by", "subject", "phrasings", "phrasings_by_role",
                 "note"}
 REQUEST_CHANNELS = ("in_person", "phone", "intercom", "app", "note", "overheard", "text")
+# what the judge reads of these blocks (evaluation.side_effect_failures, question_failures; runner.episode_budget)
+BLOCK_KEYS = {"side_effects": {"no_moves_except", "no_damage", "damage_allowed", "no_new_soil_except",
+                               "unchanged_fields"},
+              "questions": {"max_unnecessary", "min_necessary", "required", "forbidden", "ask_whom", "max_total"},
+              "budget": {"steps", "time_s"}}
 CAMERA_MODES = ("room", "geometric")
 CAMERA_SETUP_OPS = ("camera", "view", "track_view", "view_watch")
 CAMERA_VERBS = ("face", "peek")
@@ -449,8 +454,8 @@ def _check_one(spec):
     problems.extend(camera_problems(spec))
     problems.extend(hardening_problems(spec))
     problems.extend(label_problems(spec))
-    if schema_of(spec) >= HARDENED_SCHEMA:
-        problems.extend(predicate_problems(spec))
+    problems.extend(predicate_problems(spec))
+    problems.extend(unread_problems(spec))
     return problems
 
 
@@ -780,7 +785,7 @@ def _report_bodies(rule, found, forms=("report", "report_set")):
 
 
 def predicate_problems(spec):
-    """Schema 4: every success and failure predicate is well formed (predicates.validate_predicate, which checks
+    """Every success and failure predicate is well formed (predicates.validate_predicate, which checks
     said bodies through speech.validate_said) and every report expectation passes reports.validate_expectation (a
     report_set body reports.validate_set)."""
     from ..kernel import reports
@@ -799,6 +804,22 @@ def predicate_problems(spec):
         for body in _report_bodies(pred, [], ("report_set",)):
             problems.extend("{}: {}".format(where, p) for p in reports.validate_set(body))
     return problems
+
+
+def unread_problems(spec):
+    """Keys nothing reads (their rule would be gone without a word) in side_effects, questions and budget, of the spec
+    and its phases, and in the setup ops."""
+    from .setup import OP_KEYS
+    scopes = [("", spec)] + [("phase {} ".format(p.get("id")), p) for p in spec.get("phases") or ()
+                             if isinstance(p, dict)]
+    found = [(where + key, scope.get(key), known) for where, scope in scopes for key, known in BLOCK_KEYS.items()]
+    found.append(("side_effects.unchanged_fields", (spec.get("side_effects") or {}).get("unchanged_fields"),
+                  {"fields", "except"}))
+    for index, op in enumerate(spec.get("setup") or ()):
+        if isinstance(op, dict) and op.get("op") in OP_KEYS:
+            found.append(("setup[{}] ({})".format(index, op["op"]), op, OP_KEYS[op["op"]] | {"op"}))
+    return ["{}: unknown keys {}".format(where, ", ".join(sorted(set(block) - known)))
+            for where, block, known in found if isinstance(block, dict) and set(block) - known]
 
 
 def variant_key_problems(spec):

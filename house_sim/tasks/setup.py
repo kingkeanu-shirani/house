@@ -1959,6 +1959,21 @@ OPS = {"room": op_room, "find": op_find, "spawn": op_spawn, "set": op_set, "set_
        "track_view": op_track_view, "view_watch": op_view_watch, "facts": op_facts,
        "prior_knowledge": op_prior_knowledge, "calendar": op_calendar,
        "shuffle": op_shuffle, "sample": op_sample, "arrange": op_arrange, "time": op_time}
+# the keys each op reads. Not here: the ops that refuse an unknown key themselves (robot, robot_fault, camera,
+# prior_knowledge, arrange, time) and those that write their keys into a section (weather, user_sim, household ...)
+OP_KEYS = {name: frozenset(keys.split()) for name, keys in {
+    "room": "type var required pick", "find": "type var room room_type where within required pick",
+    "spawn": "type var eid count props required on spos in shelf row hang floor near cell obstruct furniture wall mount "
+             "height under behind held_by robot_hand at",
+    "set": "target props deep", "set_path": "path value", "remove": "target",
+    "move": "target to cell near obstruct relation spos shelf", "remove_people": "except", "remove_pets": "except",
+    "person": "id role label var room near cell posture props", "pet": "id species label var room near cell posture props",
+    "event": "at_s at_step when repeat_s changes effect args kind log", "memory": "key value scope", "approvals": "add",
+    "lights": "room on daylight", "choose": "var from weights", "randint": "var min max", "uniform": "var min max round",
+    "bind": "var value", "helper": "name args prefix var", "assert": "pred", "phys": "target props",
+    "load": "target items slot shelf kg fraction var", "edge": "target on side margin_m", "stage": "target state creep_s",
+    "check_physics": "strict", "view": "target props", "track_view": "ids", "view_watch": "name viewer targets every_s",
+    "facts": "add", "calendar": "events sources", "shuffle": "from var", "sample": "from k var rest"}.items()}
 NEW_SPEC_SCHEMA = 3          # specs authored under tier 1: the physics lint is an error for them (TIER1_INTEGRATION 1.13)
 
 
