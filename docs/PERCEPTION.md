@@ -106,8 +106,11 @@ state, derived from the actions that succeeded, so replays and saved states repr
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
 knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
-(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot
-carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
+(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). An `inspect` or `read` grant
+without fields teaches only what the thing shows as the step ends: a closed opaque jug teaches neither how full it is nor
+of what, and a device with its cover shut nothing about what its slots hold, so opening it later tells no more than if
+it had never been inspected. Where a hook lets only a part of a value show, the part is what is remembered once the value
+has changed. Knowledge of things the robot carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
 kicking a toy aside) survives the move.
 
 **The grant gate** (review H7 / I3, check R4). An inspect or touch grant is applied only when the robot could have
@@ -395,7 +398,9 @@ records (outside world state; never in an observation):
   the world's action trail: `{"step", "t", "action", "ok", "args" (true ids), "ids", "targets": {eid: {"unresolved",
   "group", "novel", "level", "ident", "seen", "fields": {field: perceived above glance}, "values": {field: true}}}}`.
 * **Grant log** (`Realism.grants_log`): `{"step", "t", "id", "level", "values"}` per knowledge grant a step applied
-  (prior knowledge at setup is step 0); never-tier fields are not logged.
+  (prior knowledge at setup is step 0). Not logged: never-tier fields, and what the robot was not shown because it cannot
+  tell the thing apart (an unread look-alike's label, category and contents, what was poured from it); the act log's
+  `fields` and an observation's `levels` leave the same out.
 * **Timed observations**: `Realism.observed` is an `ObservationLog` (still a list) with `stamps[i] = (time_s, step)`
   and, per observation, `evidence[i] = {eid: {"levels", "truth"}}`. Recording needs `record_observations`
   (`perceive.enable(env)`).

@@ -554,8 +554,19 @@ class KernelRound5RealismTests(unittest.TestCase):
             env.step("approach", self.h(env, "counter_1"))
             details = json.loads(env.step("inspect", self.h(env, "counter_1"))["message"])
             self.assertEqual(set(details["soil"]), {"crumbs"})
-        finally:
+            # what the look could not show is not remembered either, when the soil changes a little afterwards ...
+            env.world.set_path("entities.counter_1.soil", {"grease": 0.455, "crumbs": 0.1})
+            self.assertEqual(self.seen(env, "counter_1")["soil"], details["soil"])
+            # ... until a look with nothing in the way showed it
+            visible_soil.fields = ()
             HOOKS["perceivable_value"].remove(entry)
+            both = json.loads(env.step("inspect", self.h(env, "counter_1"))["message"])["soil"]
+            self.assertEqual(set(both), {"crumbs", "grease"})
+            env.world.set_path("entities.counter_1.soil", {"grease": 0.46, "crumbs": 0.1})
+            self.assertEqual(self.seen(env, "counter_1")["soil"], both)
+        finally:
+            if entry in HOOKS["perceivable_value"]:
+                HOOKS["perceivable_value"].remove(entry)
 
     # R6 ------------------------------------------------------------------------------------------------------
     def test_r6_dict_fields_render_buckets_and_dotted_rules(self):
@@ -1065,6 +1076,37 @@ class ClosedThingsTests(unittest.TestCase):
         bare = {"dryer_1": dict(devices["dryer_1"][0], slots={})}          # a dryer set up without the slot
         self.assertEqual(self.look(bare, "dryer_1")[1]["lint_screen"], "missing")
 
+    def test_a_look_at_a_closed_thing_teaches_nothing_for_when_it_is_open(self):
+        """Inspected closed, opened by somebody else, seen from the doorway: as if it had never been inspected, but for
+        what the closed thing showed; inspected open, the contents are known."""
+        jug = {"type": "generic_item", "label": "jug", "category": "jug", "location": "counter_1", "relation": "on",
+               "material": "ceramic", "container": True, "openable": True, "open": False, "liquid": "milk",
+               "liquid_l": 0.63, "fill_level": 0.63, "capacity_l": 1.0, "portable": True, "size_m": [0.2, 0.2, 0.3]}
+        remote = {"type": "remote_control", "location": "counter_1", "relation": "on"}
+        slots = json.loads(json.dumps(default_registry().make("remote_control", "room_1")["slots"]))
+        slots["cell_1"]["item"] = "part_1"
+        things = {"jug_1": jug, "remote_1": dict(remote, slots=slots),
+                  "part_1": {"type": "aaa_battery", "location": "remote_1", "relation": "part", "slot": "cell_1"}}
+        for eid, opens, hidden in (("jug_1", "open", {"liquid"}), ("remote_1", "cover_open", set())):
+            env, _, closed = self.look(things, eid)
+            handle = env.realism.handles.handle(eid)
+            env.step("go_to", "room_2")
+            env.world.set_path("entities.{}.{}".format(eid, opens), True)
+            env.step("go_to", "room_1")
+            shown = env.observe()["visible_entities"][handle]
+            self.assertFalse(hidden & set(shown), eid)
+            if eid == "jug_1":
+                self.assertEqual(shown["fill_level"], "half")
+            else:
+                self.assertEqual(shown["slots"], closed["slots"])
+            env.step("approach", handle)
+            env.step("inspect", handle)
+            shown = env.observe()["visible_entities"][handle]
+            if eid == "jug_1":
+                self.assertEqual(shown["liquid"], "milk")
+                self.assertAlmostEqual(shown["fill_level"], 0.63, delta=0.15)
+            else:
+                self.assertEqual(shown["slots"]["cell_1"]["item"], env.realism.handles.handle("part_1"))
 
     def test_a_closed_bag_does_not_tell_what_was_packed_or_how_much(self):
         def case(items):

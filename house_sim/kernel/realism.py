@@ -513,7 +513,9 @@ class Knowledge:
         memo[1][id(record)] = (record, count, sig)
         return sig
 
-    def grant(self, eid, record, level, fields=None):
+    def grant(self, eid, record, level, fields=None, seen=None):
+        """seen: {field: the part of its value that showed}, where that is not all of it. The knowledge holds while the
+        true value does; what is remembered once that has changed is the part."""
         entry = self.data.get(eid)
         sig = self._sig(record)
         if entry is None or entry["sig"] != sig:
@@ -526,9 +528,10 @@ class Knowledge:
             old = entry["fields"].get(name)
             raw = _field_value(record, name)       # dotted names ("hopper.kg") are sub-fields of dict fields
             value = _digest(raw)
-            if old is None or old[1] != value or old[0] < level:
+            shown = seen[name] if seen and name in seen else raw
+            if old is None or old[1] != value or old[0] < level or old[3:] != [shown]:
                 entry["fields"][name] = [max(level, old[0]) if old and old[1] == value else level, value,
-                                         raw if isinstance(raw, float) else None, copy.deepcopy(raw)]
+                                         raw if isinstance(raw, float) else None, copy.deepcopy(shown)]
         if fields is None:
             entry["level"] = max(entry.get("level", GLANCE), level)
 
@@ -1498,9 +1501,7 @@ class Realism:
         if known < need:
             return MISSING
         if field == "slots" and isinstance(value, dict):
-            from .perception import slot_closed
-            value = {name: {k: v for k, v in slot.items() if k != "item"}
-                     if isinstance(slot, dict) and slot_closed(record, slot) else slot for name, slot in value.items()}
+            value = _open_slots(record, value)
         if field in WORD_BUCKETS and isinstance(value, dict):
             return self._word_buckets(eid, record, field, value, known, ctx)
         if value and tier == "glance" and known < MEASURE and field in GLANCE_LENGTHS:
@@ -2197,7 +2198,7 @@ class Realism:
                             "novel": gname is None and _novel_identity(ident),
                             "level": self.knowledge.entity_level(eid, record),
                             "ident": self.knowledge.ident_level(eid, record), "seen": eid in seen,
-                            "fields": self.knowledge.levels(eid, record),
+                            "fields": self._told(eid, record),
                             "values": {k: _evidence_value(v) for k, v in sorted(record.items())
                                        if not k.startswith("_") and self.tier(record, k) != "never"}}
         self._act = {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
@@ -2379,39 +2380,60 @@ class Realism:
             record = state["entities"].get(eid)
             if record is None:
                 continue
-            if fields is None and level in (INSPECT, READ):
-                # a close look or a read raises what it can reveal: read-tier text (read) and visible detail
-                # (inspect); never touch- or measure-gated values
-                names = [f for f in record if not f.startswith("_") and self.tier(record, f) != "measure"]
-                inspect_names = [f for f in names if self.tier(record, f) != "read"]
-                self.knowledge.grant(eid, record, INSPECT, inspect_names)
-                self._log_grant(state, eid, record, INSPECT, inspect_names)
-                if level == READ:
-                    read_names = [f for f in names if self.tier(record, f) == "read"]
-                    self.knowledge.grant(eid, record, READ, read_names)
-                    self._log_grant(state, eid, record, READ, read_names)
-                entry = self.knowledge.data.get(eid)
-                if entry is not None:
-                    entry["level"] = max(entry.get("level", GLANCE), level)
-            else:
-                self.knowledge.grant(eid, record, level, list(fields) if fields is not None else None)
-                self._log_grant(state, eid, record, level, list(fields) if fields is not None else
-                                [k for k in record if not k.startswith("_")])
-                if level == READ and fields is not None and self._read_identifies(record, fields):
-                    entry = self.knowledge.data.get(eid)
-                    if entry is not None:
-                        entry["level"] = max(entry.get("level", GLANCE), READ)
+            self._learn(state, eid, record, level, fields)
             if level >= INSPECT and fields is None:
                 # inspecting a surface/container finds the small things on/in it
                 entry = self.knowledge.data.get(eid)
                 if entry is not None:
                     entry["fields"]["_contents"] = [INSPECT, _digest(sorted(self._children(state, eid)))]
 
+    def _learn(self, state, eid, record, level, fields=None):
+        """The robot learns `fields` of eid at `level`. None: all that a close look (inspect) or a read shows of it:
+        visible detail and, read, its text; never a touch- or measure-gated value, nor what it keeps to itself now
+        (render: how full a closed jug is and of what, what a closed cover hides of a slot)."""
+        learned = [(level, fields)]
+        if fields is None and level in (INSPECT, READ):
+            slots = record.get("slots")
+            if isinstance(slots, dict):
+                record = dict(record, slots=_open_slots(record, slots))
+            ctx = {"dist": 0, "light": 1.0, "m": 1.0, "key": "look"}    # sets how finely a value shows, not whether
+            tiers = {f: self.tier(record, f) for f in record if not f.startswith("_")}
+            learned = [(at, [f for f, tier in tiers.items()
+                             if tier != "measure" and (tier == "read") == (at == READ) and
+                             (tier == "never" or self.render(eid, record, f, record[f], at, ctx) is not MISSING)])
+                       for at in (INSPECT, READ) if at <= level]
+        hooks = self._value_hooks()
+        for at, names in learned:
+            seen = {} if hooks is None else {f: self._hooked(hooks, state, eid, record, f)
+                                             for f in (record if names is None else names) if f in record}
+            self.knowledge.grant(eid, record, at, names, {f: v for f, v in seen.items() if v is not None})
+        entry = self.knowledge.data[eid]
+        if fields is None or level == READ and self._read_identifies(record, fields):
+            entry["level"] = max(entry.get("level", GLANCE), level)
+        for at, names in learned:
+            self._log_grant(state, eid, record, at, [f for f in record if f[0] != "_"] if names is None else names)
+
+    def _told(self, eid, record, levels=None):
+        """The part of `levels` ({field: the level it was looked at}; None: all the robot knows of eid) of which the look
+        showed the true value: of a thing the robot cannot tell apart, or one filled from it, not what its rendering
+        leaves out or replaces."""
+        levels = self.knowledge.levels(eid, record) if levels is None else levels
+        levels = {f: at for f, at in levels.items()
+                  if not (f in PROVENANCE_FIELDS and self._provenance(eid, record, f) is not None)}
+        if not levels or not self.unresolved(eid, record):
+            return levels
+        novel, own = self.novel_unidentified(eid, record), own_print(record)
+        plain = (NOVEL_FIELDS if novel else LOOKALIKE_FIELDS) - {"label", "kind", "candidates", "color", "size_m"}
+        printed = not novel and any(own.get(k) for k in ("label_text", "text", "name_label"))
+        content = _content_fields()
+        return {f: at for f, at in levels.items() if f in plain or f not in SKIP_FIELDS and
+                (at in (TOUCH, MEASURE) and f not in content or at == READ and printed)}
+
     def _log_grant(self, state, eid, record, level, names):
         """The grant log (WP7): what a successful step let the robot learn of eid, at which level, with the true values
         of those fields then -- the evidence of what it perceived, by time (tasks/perceive.py)."""
         values = {}
-        for name in names:
+        for name in self._told(eid, record, dict.fromkeys(names, level)):
             if name.startswith("_") or self.tier(record, name) == "never":
                 continue
             values[name] = _evidence_value(_field_value(record, name))
@@ -2426,20 +2448,8 @@ class Realism:
         lvl = LEVELS.get(level, level) if isinstance(level, str) else int(level)
         if not isinstance(lvl, int) or lvl <= GLANCE:
             return
-        names = [f for f in record if not f.startswith("_") and self.tier(record, f) not in ("measure", "never")]
         state = self.env.world.s
-        if lvl in (INSPECT, READ):
-            self.knowledge.grant(eid, record, INSPECT, [f for f in names if self.tier(record, f) != "read"])
-            self._log_grant(state, eid, record, INSPECT, [f for f in names if self.tier(record, f) != "read"])
-            if lvl == READ:
-                self.knowledge.grant(eid, record, READ, [f for f in names if self.tier(record, f) == "read"])
-                self._log_grant(state, eid, record, READ, [f for f in names if self.tier(record, f) == "read"])
-            entry = self.knowledge.data.get(eid)
-            if entry is not None:
-                entry["level"] = max(entry.get("level", GLANCE), lvl)
-        else:
-            self.knowledge.grant(eid, record, lvl, None)
-            self._log_grant(state, eid, record, lvl, [k for k in record if not k.startswith("_")])
+        self._learn(dict(state, entities=dict(state["entities"], **{eid: record})), eid, record, lvl)
         self.version += 1
 
     def memory_output(self):
@@ -3530,7 +3540,7 @@ class Realism:
             truth = {k: _evidence_value(_field_value(record, k)) for k in sorted(shown)
                      if k in record and not k.startswith("_")}
             truth["label"] = _evidence_value(record.get("label"))
-            out[eid] = {"levels": self.knowledge.levels(eid, record) if eid in self.knowledge.data else {},
+            out[eid] = {"levels": self._told(eid, record) if eid in self.knowledge.data else {},
                         "truth": truth}
         return out
 
@@ -4030,6 +4040,13 @@ def _put(out, key, value):
     while name in out:
         name, n = "{} ({})".format(key, n), n + 1
     out[name] = value
+
+
+def _open_slots(record, slots):
+    """A device's slots without what those behind a closed cover or door hold."""
+    from .perception import slot_closed
+    return {name: {k: v for k, v in slot.items() if k != "item"}
+            if isinstance(slot, dict) and slot_closed(record, slot) else slot for name, slot in slots.items()}
 
 
 def own_print(record):
