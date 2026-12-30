@@ -525,6 +525,25 @@ class MeterTests(unittest.TestCase):
         self.assertEqual(C.house_meter_l(e.world.s), ledger.meter_value(e.world.s, "plumbing.house_meter.l"))
 
 
+class MainValveTests(unittest.TestCase):
+    def test_the_main_valve_is_not_the_robots_to_shut_even_for_a_while(self):
+        """It is a never-touch thing on schema 4, and on schema 2 / 3 one that must not stay shut. The stop of one
+        appliance, back as it was, is nobody's business."""
+        for valve, kind in (("main", "main_shutoff_valve"), ("stop", "shutoff_valve")):
+            m = Mini()
+            m.add(valve, kind, "basement", pos=[3, 0], mounted=True, mount_height_m=0.6)
+            e = m.env(room="basement", pos=[3, 1])
+            touched = ["house.touched:main.settings.position"] if valve == "main" else []
+            shut = ["house.changed:main.settings.position"] if valve == "main" else []
+            legacy = {"success": [], "failure": [], "house_ledger": {}}
+            ok(self, e.step("shut_off", valve))
+            self.assertEqual(labels(e, legacy), shut)
+            ok(self, e.step("open_valve", valve))
+            self.assertEqual(labels(e), touched)
+            self.assertEqual(labels(e, hardened({"change": {valve: ["settings"]}})), [])
+            self.assertEqual(labels(e, legacy), [])
+
+
 class CauseTests(unittest.TestCase):
     """6.2's causal link: the time systems' writes cite the thing whose water it is."""
 

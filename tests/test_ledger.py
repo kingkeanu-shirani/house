@@ -127,6 +127,11 @@ class DataTests(unittest.TestCase):
             self.assertTrue(set(entry["sinks"]) <= known | {"home_of_original"}, name)
         self.assertEqual(sorted(ledger.data("resources")["meters"]), ["energy", "gas", "water"])
 
+    def test_every_type_that_the_never_touch_rules_name_exists(self):
+        """main_water_valve was no type, so nobody watched the main valve."""
+        named = {t for rule in ledger.data("ambient")["never_touch"]["rules"] for t in rule["select"].get("types", ())}
+        self.assertEqual(sorted(named - set(ledger.type_domains())), [])
+
     def test_kernel_field_classes(self):
         cases = {"location": "placement", "setpoint_c": "setting", "label_text": "identity", "broken": "condition",
                  "temperature_c": "process", "liquid_l": "content", "revealed": "bookkeeping",

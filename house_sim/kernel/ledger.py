@@ -1071,7 +1071,7 @@ class Ledger(object):
         if any(eid in self.selected(s) for s in self.protections.get("never_touch") or ()):
             return ALL_FIELDS
         for rule in spec["rules"]:
-            if _matches(record, rule["select"]):
+            if _matches(record, rule["select"]) and not (self.legacy and rule.get("hardened_only")):
                 return ALL_FIELDS if rule.get("fields") is None else frozenset(rule["fields"])
         if spec.get("private_device_of_other") and record.get("private") and \
                 record.get("category") in spec.get("private_device_categories", ()):
