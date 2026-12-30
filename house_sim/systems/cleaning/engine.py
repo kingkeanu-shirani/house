@@ -178,6 +178,8 @@ def dispensed_classes(rec, product, strength):
     if not rec.get("product"):
         for cls, power in S.solution_classes(rec).items():
             classes[cls] = max(classes.get(cls, 0.0), power)
+        for cls, power in S.reacting_classes(rec).items():
+            classes[cls] = max(classes.get(cls, 0.0), S.WEAKEST * power)
     return classes
 
 
@@ -185,7 +187,7 @@ def products_there(w, eid, faces):
     """[{class: strength}] of the products on these faces of eid (a floor: "cell:c,r"): what is still on one of them,
     what one left there and what is in its water."""
     rec = w.ent(eid)
-    present = [S.solution_classes(rec)] if S.is_liquid_container(rec) else []
+    present = [S.reacting_classes(rec)] if S.is_liquid_container(rec) else []
     for face in faces:
         present.append(S.residue_of(rec, face))
         for entry in applied_on(rec, face):
@@ -208,7 +210,7 @@ def work_products(w, eid, faces, tool=None, liquid=None):
     classes = tool_classes(w, tool) if tool else {}
     if liquid:
         products = products + sorted(w.ent(liquid).get("cl_chem") or {})
-        for cls, power in S.solution_classes(w.ent(liquid)).items():
+        for cls, power in S.reacting_classes(w.ent(liquid)).items():
             classes[cls] = max(classes.get(cls, 0.0), power)
     for product in products:
         if M.product_classes(product):

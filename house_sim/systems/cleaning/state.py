@@ -1070,6 +1070,22 @@ def solution_classes(rec):
     return classes
 
 
+WEAKEST = 0.05      # of its label strength: what a weak solution of a product is taken for at least
+REACT_ML_PER_L = 1.0        # less of a product in a litre of water is the trace a rinse leaves (bleach: 0.05 of its dose)
+
+
+def reacting_classes(rec):
+    """{class: power} of the products dissolved in a liquid that others can react with: one amount per litre for all of
+    them, not a share of their very different label strengths, so it is the same which of two went in first."""
+    liters = float(rec.get("liquid_l", 0.0) or 0.0)
+    classes = {}
+    for product, ml in sorted((rec.get("cl_chem") or {}).items()):
+        if liters > 0 and float(ml) >= REACT_ML_PER_L * liters:
+            for cls, power in M.product_classes(product).items():
+                classes[cls] = max(classes.get(cls, 0.0), power)
+    return classes
+
+
 def strength_of(rec, product):
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
     ml = float((rec.get("cl_chem") or {}).get(product, 0.0))

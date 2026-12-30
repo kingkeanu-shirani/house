@@ -350,7 +350,7 @@ def apply_cleaner(ctx):
         run_off(w, target, bottle, liquid, amount, 1000.0 * absorb)
         return "Applied {} ml of {} to {}".format(round(amount), S.product_text(ctx, product, bottle), target)
     if liquid_target:
-        return dose_container(ctx, target, product, amount, poured, classes, bottle, dirt)
+        return dose_container(ctx, target, product, amount, poured, bottle, dirt)
     if S.is_floor(trec) or S.is_stairs(trec):
         from . import floors
         message = floors.apply_to_floor(ctx, target, product, amount, strength, classes, bottle=bottle)
@@ -396,7 +396,10 @@ def bottle_product(w, bottle):
     if not chem:
         return "water", 1.0
     product = max(sorted(chem), key=lambda p: S.strength_of(rec, p))
-    return product, max(0.05, S.strength_of(rec, product))
+    strength = S.strength_of(rec, product)
+    if strength < S.WEAKEST and not S.reacting_classes(rec):
+        return "water", 1.0         # what a rinse left in it
+    return product, max(S.WEAKEST, strength)
 
 
 def take_from_bottle(w, bottle, amount_ml):
@@ -423,12 +426,13 @@ def take_from_bottle(w, bottle, amount_ml):
     return amount_ml, poured
 
 
-def dose_container(ctx, target, product, amount, poured, classes, bottle, dirt):
+def dose_container(ctx, target, product, amount, poured, bottle, dirt):
     """amount ml out of a bottle, holding `poured` {product: ml} and `dirt` grams, into the liquid of target."""
     w = ctx.w
     rec = w.ent(target)
     rid = w.root_room(target) or w.robot["room"]
-    present = S.solution_classes(rec)
+    classes = S.reacting_classes({"liquid_l": amount / 1000.0, "cl_chem": poured})
+    present = S.reacting_classes(rec)
     if rec.get("product") and float(rec.get("amount_ml", 1.0)) > 0:       # a product's own bottle still holds it
         present = dict(M.product_classes(rec["product"]), **present)
     hazard = M.incompatibility(classes, present) or M.incompatibility(classes, S.residue_of(rec))

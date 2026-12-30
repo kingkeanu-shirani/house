@@ -2318,7 +2318,7 @@ def dump_liquid(ctx, container, dest):
     kind = dumped_kind(rec, dirty)              # logged only for a kind some domain registers (state.flow)
     src = ("entity", container)
     if S.is_liquid_container(drec) and not drec.get("drain"):
-        hazard = M.incompatibility(classes, S.solution_classes(drec))
+        hazard = M.incompatibility(S.reacting_classes(rec), S.reacting_classes(drec))
         if hazard:
             S.gas_event(w, w.root_room(dest), hazard, dest)
         dm = w.mut(dest)
@@ -2352,7 +2352,7 @@ def dump_liquid(ctx, container, dest):
             w.stat("spills")
             outcome += " (onto the floor)"
     elif drec.get("drain") or drec.get("toilet") or drec.get("floor_drain"):
-        hazard = M.incompatibility(classes, S.residue_of(drec))
+        hazard = M.incompatibility(S.reacting_classes(rec), S.residue_of(drec))
         if hazard:
             S.gas_event(w, w.root_room(dest), hazard, dest)
         if drec.get("water_source") and not drec.get("toilet"):

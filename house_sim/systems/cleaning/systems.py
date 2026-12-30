@@ -1238,11 +1238,7 @@ def before_mixing(ctx):
     w = ctx.w
     rec = w.s["entities"].get(ctx.args.get("target")) or {}
     eid, faces, cells = _pour_spot(w, ctx.args.get("destination"))
-    products = sorted(rec.get("cl_chem") or {}) if rec.get("liquid_l") else [rec.get("product")]
-    classes = {}
-    for product in products:
-        for cls, power in M.product_classes(product).items():
-            classes[cls] = max(classes.get(cls, 0.0), power)
+    classes = S.reacting_classes(rec) if rec.get("liquid_l") else M.product_classes(rec.get("product"))
     if eid and classes:
         strength = S.solution_classes(rec) if rec.get("liquid_l") else classes
         there = E.products_there(w, eid, faces)

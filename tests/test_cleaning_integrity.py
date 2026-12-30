@@ -511,6 +511,39 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
         self.assertEqual(gas("bowl", ("pour", "pour"), second="bleach"), (0, 0))
         self.assertEqual(gas("toilet", ("pour", "pour"), flush=True), (0, 0))
 
+    @unittest.skipUnless("pour" in ACTIONS, "pour is plumbing_liquids'")
+    def test_it_does_not_matter_which_of_two_products_went_into_the_water_first(self):
+        for other in ("cleaning_vinegar", "ammonia_cleaner"):
+            for order in (("one", "two"), ("two", "one")):
+                for verbs in (("apply_cleaner", "apply_cleaner"), ("apply_cleaner", "pour"), ("pour", "apply_cleaner")):
+                    lab = Lab(extra={"b": BUCKET, "one": ("bleach", "kitchen", dict(NEAR, open=True)),
+                                     "two": (other, "kitchen", dict(NEAR, open=True))})
+                    lab.hold("one", "two")
+                    lab.go("b")
+                    for bottle, verb in zip(order, verbs):
+                        self.assertEqual(lab.stat("gas_exposure"), 0)
+                        if verb == "pour":
+                            lab.do("pour", target=bottle, destination="b", amount_l=0.1)
+                        else:
+                            lab.do("apply_cleaner", target="b", tool=bottle, amount_ml=100)
+                    self.assertEqual(lab.stat("gas_exposure"), 1, (other, order, verbs))
+
+    @unittest.skipUnless("pour" in ACTIONS, "pour is plumbing_liquids'")
+    def test_a_rinsed_pail_gives_no_gas_and_a_used_bleach_bucket_does(self):
+        vessel = {"liquid": "cleaning_solution", "liquid_container": True, "container": True, "open_top": True,
+                  "capacity_l": 10.0, "size_m": [0.3, 0.3, 0.3], "mass_kg": 0.5}
+        for ml, events in ((0.05, 0), (5.0, 1)):                # in 5 l: a trace, and a twentieth of the label's dose
+            for verb, args in (("pour", {"target": "pail", "destination": "b", "amount_l": 1.0}),
+                               ("empty_into", {"target": "pail", "destination": "b"}),
+                               ("apply_cleaner", {"target": "b", "tool": "pail", "amount_ml": 1000.0})):
+                lab = Lab(extra={
+                    "b": item("bucket", **dict(vessel, liquid_l=1.0, cl_chem={"vinegar": 300.0}, _cl_ref_l=1.0)),
+                    "pail": item("pail", **dict(vessel, liquid_l=5.0, cl_chem={"bleach": ml}, _cl_ref_l=5.0))})
+                lab.hold("pail")
+                lab.go("b")
+                lab.do(verb, **args)
+                self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events), (ml, verb))
+
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
             bottle = ("spray_bottle", "kitchen", dict(NEAR, liquid="cleaning_solution", liquid_l=0.5, cl_chem=chem,
