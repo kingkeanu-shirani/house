@@ -783,6 +783,7 @@ def _clauses_about(state, text, about, of, phrases):
     for (whole, sign, end), but in zip(parts, _with_exceptions(parts)):
         asking = asking and not set(last) & set(".;!")
         head, open_, doubt = head if last and not set(last) & set(".;!") else None, doubt, None
+        mid = bool(last) and not set(last) & set(".;!")
         tokens, joined, last = whole, last in (",", "and") and not row, end
         somebody = any(e in beings for t in tokens for _, e in index.get(t, ()))
         worded = {k for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p
@@ -804,6 +805,8 @@ def _clauses_about(state, text, about, of, phrases):
         held = None
         if not runs and OTHERS & set(tokens):
             current, group = set(), []
+        if runs and current and _measures(whole, min(run[1] for run in runs), said, mid):
+            runs = []
         every, kind = set(), None
         if things and not any(index[run[3]][0][0] for run in runs):
             kind = _blanket(tokens, bool(current or named))
@@ -895,6 +898,21 @@ def _opens_question(tokens, names):
     if tokens[0] == "so" and (len(tokens) - 1 in names or tokens[k + 1:] == [] and after and after[0] in SUBJECTS):
         return False                    # "the closet is open, so is the fridge"
     return bool(after) and (after[0] in SUBJECTS or k in names or after[0] in speech._DETERMINERS and k + 1 in names)
+
+
+def _measures(tokens, start, said, mid):
+    """Whether a clause says of the thing before it how it stands to the one it names at start, or what it needs: "...,
+    beyond my step stool", "it is too high for the ladder", "it needs a ladder". said: where names stand; mid: whether
+    it goes on with a sentence."""
+    lead = [t for t in tokens[:start] if t not in DETERMINERS]
+    of_it = lead[:1] in (["it"], ["they"])
+    lead = [t for t in lead[of_it:] if t not in BEFORE_STATE]
+    if not lead or not (of_it or mid):
+        return False
+    if lead[0] == "need":
+        return bool({"a", "an"} & set(tokens[max(0, start - 2):start]))
+    return all(k in said for k in range(start, len(tokens))) and (
+        lead in (["beyond"], ["above"]) or lead[-1] == "than" or lead[0] == "too" and lead[-1] == "for")
 
 
 def _is_name(tokens, i, j, somebody):

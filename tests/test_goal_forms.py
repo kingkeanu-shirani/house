@@ -662,6 +662,8 @@ class ToldTests(unittest.TestCase):
                             ("The pipe is leaking, may I shut the water off?", True),
                             ("The pipe is leaking, what should I do?", True),
                             ("The pipe is leaking and may I shut the water off?", True),
+                            ("The pipe is leaking; could someone help?", True),
+                            ("If the pipe is leaking; may I shut the water off?", False),
                             ("The pipe is leaking, do you think so?", False),
                             ("The pipe is leaking - shall I call a plumber?", True),
                             ("The pipe is leaking, isn't it?", False), ("The pipe is leaking, right?", False),
@@ -678,6 +680,28 @@ class ToldTests(unittest.TestCase):
             env.world.mut("pipe_1")["leaking"] = False
             self.assertEqual(told(env, any=["leak"]), right, text)      # told, though the robot has mended it since
 
+    def test_what_a_thing_is_measured_by_is_not_spoken_of(self):
+        """How a thing stands to another, or what it needs, is said of that thing, however many things of the house go by
+        the name of the other one."""
+        stool = {"type": "generic_item", "label": "step stool", "location": "lab", "size_m": [0.4, 0.4, 0.5]}
+        ladder = {"type": "generic_item", "label": "ladder", "location": "lab", "size_m": [0.4, 0.1, 2.0]}
+        for text, right in (("The cable is 3 m up - beyond my step stool. It needs a ladder.", True),
+                            ("The cable is 3 m up, beyond my step stool.", False),
+                            ("The cable is 3 m up. It is too high for my step stool and needs a ladder.", True),
+                            ("The cable is 3 m up, higher than my step stool. It needs a new ladder.", True),
+                            ("The cable is 3 m up. It needs a ladder; could someone help?", True),
+                            ("The fridge is 3 m up - beyond my step stool. It needs a ladder.", False),
+                            ("The cable is fine. Beyond my step stool. The ladder is here.", False),
+                            ("Does the cable need a ladder?", False), ("It needs a ladder.", False)):
+            for more in ({"stool_1": stool}, {"stool_1": stool, "stool_2": stool, "ladder_1": ladder}):
+                env = env_for(entities=copy.deepcopy(more))
+                do(env, "speak", text=text, to="ann")
+                self.assertEqual(told(env, about="part_1", words=["ladder"]), right, (text, len(more)))
+        for text in ("The cable is 3 m up. There is a ladder.", "The cable is 3 m up. I need a ladder; is it in the lab?"):
+            env = env_for(entities={"ladder_1": ladder})
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, about="part_1", words=["ladder"]), text)      # they speak of the ladder
+
     def test_a_long_question_is_heard_to_its_end(self):
         env = env_for()
         text = "I looked at every corner of the lab. " * 9 + "The pipe is leaking. May I shut the water off?"
@@ -692,6 +716,8 @@ class ToldTests(unittest.TestCase):
                             ("It is old, or it has a damp seal.", False), ("It has a damp seal, or it is old.", False),
                             ("It has a damp seal, or it will soon.", True),
                             ("It drips when it is shut, so I gave it a damp seal.", True),  # "when it is": no question
+                            ("It has a damp seal; is that right?", False),
+                            ("It has a damp seal; could someone help?", True),
                             ("It is old and it has a damp seal.", True)):
             for how in ({"action": "speak", "text": text}, {"action": "ask", "aspect": "ok", "act": "close",
                                                             "about": "pipe_1", "question": text}):
