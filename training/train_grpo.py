@@ -6,7 +6,7 @@ Each update plays a group of episodes of one spec on one train seed (the same ho
 reward, normalises the returns within the group and takes one policy-gradient step on every command the policy
 generated, weighted by its episode's advantage. One on-policy step per group, so GRPO's ratio clip never binds; there
 is no KL penalty to a reference model (add one for long runs). Needs a GPU and training/requirements.txt (not installed
-by this project). Untested here: the development machine has no GPU.
+by this project). It ran here only on the CPU, with a tiny random model.
 """
 import argparse
 import random

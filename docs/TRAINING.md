@@ -198,8 +198,9 @@ offline); only the test split is, once, at the end.
 1. A CUDA machine and a separate virtual environment: `pip install -r training/requirements.txt`.
 2. A chat model with at least a 32k-token context and a chat template (the prompt is 12-25k tokens).
 3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
-4. Check the example scripts against the installed TRL / transformers versions (they were written, not run), then
-   GRPO from the SFT model on verified specs, evaluating each checkpoint on dev.
+4. Check the example scripts against the installed TRL / transformers versions (they ran here only on the CPU with a tiny
+   random model, under transformers 5.27.1 and TRL 1.20), then GRPO from the SFT model on
+   verified specs, evaluating each checkpoint on dev.
 5. Likely additions: LoRA (`peft`) to fit the long prompts and the GRPO example's float32 weights (with gradients and
    Adam state about 16 bytes per parameter; in bfloat16 its small steps would be rounded away), a KL penalty, batched
    generation across a `ProcessVectorEnv`.
