@@ -8,8 +8,8 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook
 from ..core import subtree_mass
-from .common import (admin_facts, ancestors, authority, household, need_tool, requester, require_readable,
-                     resolve_name, slug, visual_event, words_in)
+from .common import (address_in, admin_facts, ancestors, authority, household, need_tool, requester, require_readable,
+                     resolve_name, slug, visual_event)
 from .hardening import derived_window_address_ok, shows_address, writing
 from .perceive import count_seen, dumps, order_ids, privacy_violation, was_read
 
@@ -259,7 +259,7 @@ def deliverable(w, eid):
     if rec.get("window") and rec.get("window_address_ok"):
         return True
     for name, entry in sorted(book.items()):
-        if words_in(entry.get("address"), text):
+        if address_in(entry.get("address"), text):
             return True
     return not book and bool(text)
 
