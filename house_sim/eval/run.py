@@ -62,6 +62,9 @@ NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"
 _NONCE_INFO = b"house-harness/episode-nonce/v1"
 DEFAULT_CAPS = {"max_steps": None, "max_sim_s": None, "max_wall_s": 3600.0, "max_tokens": None, "max_cost_usd_episode": None,
                 "max_cost_usd": None, "require_done": True, "max_consecutive_invalid": None}
+FILTERS = ("ids", "sections", "kinds", "domains", "limit", "seeds", "seeds_per_entry", "verify", "verify_seeds",
+           "verify_perception", "verify_workers", "perception", "camera", "agent_options", "allow_network", "transport",
+           "cache_dir", "use_cache", "rpm", "run_id", "private_dir", "save_replays", "emit")     # what run() takes
 UNPARSEABLE = "__unparseable__"          # an unknown action: the environment refuses it and counts an invalid step
 FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
@@ -76,6 +79,18 @@ MAX_WORKERS = 61                         # the largest process pool concurrent.f
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def _refuse_unknown(what, given, known):
+    unknown = sorted(set(given) - set(known))
+    if unknown:
+        raise TypeError("unknown {}: {} (there are: {})".format(what, ", ".join(unknown), ", ".join(known)))
+
+
+def _all_caps(caps):
+    """The given caps over the defaults. A misspelt one would cap nothing, so it is a TypeError."""
+    _refuse_unknown("caps", caps or {}, DEFAULT_CAPS)
+    return dict(DEFAULT_CAPS, **(caps or {}))
 
 
 def _jsonable(value):
@@ -867,7 +882,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
     # rejecting a field quotes), as a key cut in two would no longer be found
     scrub_error = secret_scrubber(getattr(getattr(agent, "provider", None), "extra_body", None))
-    caps = dict(DEFAULT_CAPS, **(caps or {}))
+    caps = _all_caps(caps)
     code_versions = dict(code_versions or versions())
     if camera not in (None,) + CAMERA_MODES:
         raise ValueError("camera must be room or geometric")
@@ -1255,7 +1270,8 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
 def _default_run_id(agent_spec, split):
     """<agent>-<split>-<UTC second>-<random>: two runs started in the same second still get their own folders."""
     slug = re.sub(r"[^A-Za-z0-9]+", "-", canonical_name(agent_spec)).strip("-")[:48]
-    return "{}-{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), secrets.token_hex(3))
+    return "{}-{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+                                secrets.token_hex(3))
 
 
 def _commitment_root(root=ROOT):
@@ -1338,13 +1354,16 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     episodes must not share a process); capped at MAX_WORKERS. With 2 or more, agent_options and an injected transport
     must pickle, and each worker gets its own copy of them; a calling script must call run() under
     `if __name__ == "__main__":`, as each worker imports the main script again (RuntimeError before anything runs).
-    filters: ids, sections, kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"),
-    verify_seeds, perception, camera ("room" | "geometric": every episode in that camera mode; None: each spec's own),
-    agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id,
-    private_dir, save_replays (default True), emit (print-like or None). Returns the run summary (also written to run.json).
+    caps: names of DEFAULT_CAPS. filters (any other name of either is a TypeError, before anything runs): ids, sections,
+    kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"), verify_seeds,
+    verify_perception, verify_workers, perception, camera ("room" | "geometric": every episode in that camera mode;
+    None: each spec's own), agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id, private_dir,
+    save_replays (default True), emit (print-like or None). Returns the run summary (also written to run.json).
     For the test split the LLM response cache defaults to private_dir/cache, and a cache_dir or private_dir inside the
     repository, the results root or out_dir is refused (ValueError) before anything is written. Everything written or
     printed goes through one scrubber built here (llm.secret_scrubber)."""
+    _refuse_unknown("arguments of run() (a cap goes into caps)", filters, FILTERS)
+    caps = _all_caps(caps)
     context = multiprocessing.get_context("spawn")  # workers start clean on every platform (no forked state or locks)
     if int(workers or 1) > 1 and not dry_run:
         _check_workers_start(context)
@@ -1353,7 +1372,6 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     scrub = secret_scrubber()
     emit = filters.get("emit", print)
     say = (lambda text: emit(scrub(text))) if emit else (lambda text: None)
-    caps = dict(DEFAULT_CAPS, **(caps or {}))
     # a key HOUSE knows, typed into a plain input, would name the results folder (cut to a slug the scrubber cannot
     # match) and be sent and recorded as given
     for source, value in (("the agent spec", agent_spec), ("the agent option model (--agent-opt model=)", given.get("model")),
@@ -1573,11 +1591,11 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 "planned_episodes": plan,
                 "planned_episodes_sha256": hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode("utf-8")).hexdigest()}
     try:
-        with (out_dir / "run.json").open("x", encoding="utf-8") as handle:      # "x": of two runs at once, one is refused
+        with (out_dir / "run.json").open("x", encoding="utf-8") as handle:  # "x": of two runs at once, one is refused
             handle.write(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)))
     except FileExistsError:
-        raise ValueError("refusing to overwrite the run in {}: give another --out or --run-id, or remove that folder".format(
-            scrub(out_dir))) from None
+        raise ValueError("refusing to overwrite the run in {}: give another --out or --run-id, or remove that "
+                         "folder".format(scrub(out_dir))) from None
     from ..kernel.plugins import load_domains
     load_domains()                      # import every domain once before any episode starts
 

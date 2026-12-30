@@ -831,7 +831,8 @@ kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "non
 verify_perception, verify_workers, perception, camera ("room" | "geometric" | None), save_replays, agent_options,
 allow_network, transport (inject a fake;
 it never uses the default cache), cache_dir, use_cache, rpm, run_id, private_dir, emit`. caps: `max_steps, max_sim_s,
-max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. LLM agent
+max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. Any other name of a
+filter or a cap is a `TypeError` before anything runs (a misspelt money cap would cap nothing). LLM agent
 options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free). With `workers`
 above 1, call `run()` under `if __name__ == "__main__":`: each worker process is spawned and imports the main script
 again, so a script without the guard would start runs in its workers. `run()` first tries one worker and raises

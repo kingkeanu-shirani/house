@@ -62,9 +62,10 @@ from .compact import compact_message, compact_observation, cut_text, empty
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
-FORCED_TOOL_CHOICE_ACCEPTED = (     # whole names, a release date aside: claude-opus-5 takes it, claude-opus-5-5 does not
+FORCED_TOOL_CHOICE_ACCEPTED = (     # whole names, a release date aside: claude-opus-5 does, claude-opus-5-5 does not
     "claude-fable-5", "claude-mythos-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
-    "claude-opus-4-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-5-5", "claude-haiku-4-5")
+    "claude-opus-4-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-5-5",
+    "claude-haiku-4-5")
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
 MAX_NESTING = 50               # lists and objects inside each other: a standing order of orders stays far below

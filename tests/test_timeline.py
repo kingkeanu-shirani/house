@@ -313,7 +313,8 @@ class WaitTests(unittest.TestCase):
         # a standing order is told its own forms: a bare word is one of until's only
         order = {"commands": [{"action": "look"}], "mode": "auto"}
         self.assertEqual(env.step("watch", condition="rain", **order)["category"], "argument")
-        for given in ({"condition": {"weather_is": "rain"}}, {"condition": {"rain": True}, "guard": {"weather_is": "rain"}}):
+        unknown = {"weather_is": "rain"}
+        for given in ({"condition": unknown}, {"condition": {"rain": True}, "guard": unknown}):
             message = env.step("watch", **dict(order, **given))["message"]
             self.assertIn(" takes: {\"weather\": ", message)
             self.assertNotIn('"dry"', message)

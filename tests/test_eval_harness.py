@@ -463,6 +463,19 @@ class TestCaps(Temp):
         rec = R.run_episode(record(WET), episode(WET), self.looping_agent(), caps={"max_cost_usd_episode": 0.0001})
         self.assertEqual((rec["end_reason"], rec["steps"], rec["cost_usd"]), ("cost_cap", 0, 0.0))
 
+    def test_an_unknown_name_of_a_cap_or_a_filter_is_refused(self):
+        """A misspelt money cap, or one given beside the caps, was ignored: the run spent what it liked."""
+        agent = L.MockLLMAgent([])
+        for wrong in ({"caps": {"max_cost": 0.3}}, {"max_cost_usd": 0.3}, {"id": [WET]}):
+            for more in ({}, {"dry_run": True}):
+                with self.assertRaisesRegex(TypeError, next(iter(wrong.get("caps", wrong)))):
+                    R.run("mock", "dev", [record(WET)], self.tmp / "out", verify="none", seeds=[0], emit=None,
+                          **wrong, **more)
+        with self.assertRaisesRegex(TypeError, "max_step"):
+            R.run_episode(record(WET), episode(WET), agent, caps={"max_step": 1}, out_dir=self.tmp / "out")
+        self.assertFalse((self.tmp / "out").exists())
+        self.assertEqual(agent.transport.calls, [])
+
     def test_run_cost_cap_is_shared_across_episodes(self):
         specs = [record(WET), record(GLASSES)]
         summary = R.run("mock", "dev", specs, self.tmp / "run", caps={"max_cost_usd": 0.3}, verify="none", seeds=[0], emit=None,
@@ -1052,8 +1065,9 @@ class TestAnthropicProvider(Temp):
             self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
                              {"type": "tool", "name": "act", "disable_parallel_tool_use": True}, model)
         # the others answer it with a 400, which stops a run at its first request; so may a model HOUSE does not know
-        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-6",
-                      "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-6-20261201", "claude-new-9"):
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1",
+                      "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2",
+                      "claude-opus-5-6-20261201", "claude-new-9"):
             self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
                              {"type": "auto", "disable_parallel_tool_use": True}, model)
         self.assertEqual(L.AnthropicProvider("claude-new-9", tool_choice="tool").tool_choice, "tool")
@@ -1378,10 +1392,10 @@ class TestBookedCost(Temp):
             left, name = list(answers), str(len(answers))
             for hits in (0, 1):
                 fake = L.FakeTransport(lambda url, headers, body: left.pop(0))
-                run = R.run(spec, "dev", [record(WET)], self.tmp / (name + str(hits)), verify="none", emit=None, seeds=[0],
-                            transport=fake, cache_dir=self.tmp / ("cache" + name), agent_options={"backoff_base": 0})
-                self.assertEqual((run["end_reasons"], run["invalid_steps"], run["llm_responses"], run["llm_cache_hits"]),
-                                 ({"done": 1}, 0, 1, hits), spec)
+                run = R.run(spec, "dev", [record(WET)], self.tmp / (name + str(hits)), verify="none", emit=None,
+                            seeds=[0], transport=fake, cache_dir=self.tmp / ("cache" + name), agent_options={"backoff_base": 0})
+                self.assertEqual((run["end_reasons"], run["invalid_steps"], run["llm_responses"],
+                                  run["llm_cache_hits"]), ({"done": 1}, 0, 1, hits), spec)
                 self.assertEqual(run["tokens"]["output"], 10 if "openai" in spec else 50)
             self.assertEqual(left, [])
         # one that stays is the endpoint's failure, not the model's
@@ -1446,8 +1460,8 @@ class TestPromptingAndPrices(unittest.TestCase):
         said = re.search(r"watch\(condition, .*? while you wait\.", L.system_prompt([])).group()
         conditions = [json.loads(form) for form in re.findall(r"\{.*?\}", said)]
         self.assertEqual(conditions, [{"rain": True}, {"rain": False}])
-        orders = [{"action": "watch", "params": {"condition": condition, "commands": [{"action": "look"}], "mode": "auto"}}
-                  for condition in conditions]
+        orders = [{"action": "watch", "params": {"condition": condition, "commands": [{"action": "look"}],
+                                                 "mode": "auto"}} for condition in conditions]
         rec = R.run_episode(record(WET), episode(WET), L.MockLLMAgent(orders + [{"action": "done"}]))
         self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 2, 0))
 
@@ -1638,7 +1652,8 @@ class TestTestSplitPrivacy(Temp):
         def run(name, split, asked, **more):
             with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(asked)], "splits")):
                 return R.run(endpoint, split, [record(WET)], self.tmp / name, verify="none", emit=printed.append,
-                             run_id=name, private_dir=self.tmp / "private" / name, transport=L.FakeTransport(refuse), **more)
+                             run_id=name, private_dir=self.tmp / "private" / name,
+                             transport=L.FakeTransport(refuse), **more)
         summary = run("quoted", "test", private)
         self.assertEqual(summary["aborted"], "fatal provider error: LLMFatalError: HTTP 422")
         with mock.patch.object(R, "make_agent", lambda *a, **k: Quotes()):
