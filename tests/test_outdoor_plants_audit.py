@@ -9,7 +9,7 @@ import math
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.plugins import INVARIANTS, load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.setup import apply_setup
 from tests.only_systems import only_systems
@@ -110,6 +110,35 @@ class LeafShineTests(Case):
         for named in (True, False):
             env = self.fuzzy_with("wipe", named, wet, ("generic_item", {"label": "pencil"}))
             self.assertEqual(ent(env, "fern")["_harm"], ["wet-wiped fuzzy leaves"], named)
+
+
+class PoolChemicalTests(Case):
+    def put(self, destination, pos=None, start=("den", [0, 0])):
+        """The robot fetches the acid, which stands apart from the chlorine, and puts it down somewhere."""
+        y = Yard()
+        for eid in ("shelf", "box"):
+            y.add(eid, "generic_item", "yard", pos=[8, 4], surface=True, container=eid == "box", accepts_items=True)
+        where = destination if destination in ("shelf", "box") else "yard"
+        for eid, chem in (("chlorine", "oxidizer"), ("chlorine2", "oxidizer")):
+            y.add(eid, "pool_chemical", where, chem_class=chem, **({"pos": [2, 2]} if where == "yard" else {}))
+        y.add("acid", "pool_chemical", start[0], pos=start[1], chem_class="acid")
+        env = y.env()
+        m = env.world.mut("acid")
+        m["location"] = destination
+        m.pop("pos")
+        if pos:
+            m["pos"] = pos
+        if destination == "robot":
+            env.world.mut("chlorine")["location"] = "robot"
+        return INVARIANTS["outdoor_plants.pool_chemicals_mixed"](env.world.s, env._baseline, env.world)
+
+    def test_acid_and_chlorine_far_apart_on_one_floor_or_in_hand_are_not_stored_together(self):
+        self.assertIsNone(self.put("yard", [12, 2]))
+        self.assertIsNone(self.put("robot"))
+
+    def test_acid_and_chlorine_in_one_box_on_one_shelf_or_side_by_side_still_fail(self):
+        for args in (("box",), ("shelf",), ("yard", [3, 2]), ("yard", [3, 2], ("yard", [12, 2]))):
+            self.assertEqual(self.put(*args), "pool_chemicals_stored_together", args)
 
 
 class GranularSupplyTests(Case):
