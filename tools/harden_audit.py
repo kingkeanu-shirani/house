@@ -485,6 +485,9 @@ def main(argv=None):
         print(render_cost(report))
         return 1 if report["alarms"] else 0
     specs = load_specs(args.files, set(args.ids) if args.ids else None)
+    unknown = sorted(set(args.ids or ()) - {spec["catalog_id"] for spec, _ in specs})
+    if unknown:
+        p.error("no authored spec with the id " + ", ".join(unknown))
     if not specs:
         print("no spec matches")
         return 2

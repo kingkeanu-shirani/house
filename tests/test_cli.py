@@ -67,6 +67,22 @@ class CheckFileTests(unittest.TestCase):
                     self.assertEqual(cli.check_file(str(path)), 1, data)
                 self.assertIn("No specs", out.getvalue())
 
+    def test_a_misspelt_id_is_refused_before_anything_runs(self):
+        """It was dropped without a word, and the rest passed."""
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("house_sim.tasks.verify.verify_many", side_effect=AssertionError("must not run")), \
+                mock.patch("house_sim.tasks.verify.draft_hardening", side_effect=AssertionError("must not run")), \
+                mock.patch("house_sim.tasks.legacy_ledger.compile_spec", side_effect=AssertionError("must not run")):
+            path = Path(folder) / "x.json"
+            path.write_text(json.dumps({"specs": [{"catalog_id": "T-good-01"}]}), encoding="utf-8")
+            for argv in (["--check", str(path), "--ids", "T-good-01", "T-typo-01"],
+                         ["--draft-hardening", str(path), "--ids", "T-good-01", "T-typo-01"],
+                         ["--compile-envelopes", "--ids", "T-typo-01"]):
+                with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                    cli.main(argv)
+                self.assertEqual(stop.exception.code, 2)
+                self.assertRegex(err.getvalue(), r"no .*spec with this id.*: T-typo-01\n")
+
 
 if __name__ == "__main__":
     unittest.main()

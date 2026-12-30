@@ -51,7 +51,7 @@ import sys
 from collections import Counter, OrderedDict
 from pathlib import Path
 
-from ..catalog import ROOT, read_jsonl
+from ..catalog import ROOT, read_jsonl, require_known
 from .cli import hide_arguments
 from .compact import cut_text
 
@@ -1200,6 +1200,7 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
     harness = harness_fingerprint()
     perception_fp = perception_fingerprint()
     records = spec_records(root)
+    require_known(catalog_ids, [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select_records(records, kinds, domains, sections, catalog_ids)
     conflicts = select_records(records, kinds, domains, sections, catalog_ids, statuses=("DUPLICATE",))
     if verify_now:

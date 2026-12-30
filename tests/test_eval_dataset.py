@@ -159,6 +159,12 @@ class SeedGuardTests(unittest.TestCase):
             dataset.export(self.tmp / "out", split="test", catalog_ids=[CANDIDATES[0]])
         self.assertFalse((self.tmp / "out").exists())
 
+    def test_a_misspelt_id_is_refused_before_anything_runs(self):
+        with mock.patch.object(dataset, "verify_records_now", side_effect=AssertionError("must not verify")):
+            with self.assertRaisesRegex(ValueError, "T-typo-01"):
+                dataset.export(self.tmp / "out", catalog_ids=[CANDIDATES[0], "T-typo-01"], verify_now=True)
+        self.assertFalse((self.tmp / "out").exists())
+
     def test_private_seed_refused_before_anything_runs(self):
         private = splits.PRIVATE_BASE + 12345
         with mock.patch.object(dataset, "verify_records_now", side_effect=AssertionError("must not verify")):

@@ -28,6 +28,13 @@ ADAPT_HEADINGS = {
 }
 
 
+def require_known(asked, known, what):
+    """ValueError naming the asked ids that are not among the known ones: a misspelt id would shrink the work unseen."""
+    unknown = sorted(set(asked or ()) - set(known))
+    if unknown:
+        raise ValueError("{}: {}".format(what, ", ".join(unknown)))
+
+
 def parse_catalog(path):
     """Keep every nonblank physical line as a heading or an entry.
 

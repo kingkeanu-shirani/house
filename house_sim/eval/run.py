@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from multiprocessing.managers import BaseManager
 from pathlib import Path
 
-from ..catalog import ROOT, read_jsonl
+from ..catalog import ROOT, read_jsonl, require_known
 from ..kernel.world import shared_copy
 from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
@@ -1381,6 +1381,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if conflicts:
         from .common import conflict_note
         say("WARNING: " + conflict_note(conflicts))
+    require_known(filters.get("ids"), [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select(records, filters.get("ids"), filters.get("sections"), filters.get("kinds"), filters.get("domains"))
     if not selected:
         raise ValueError("no specs match the filters")

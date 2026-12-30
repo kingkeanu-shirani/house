@@ -493,6 +493,9 @@ def main(argv=None):
     p.add_argument("--today")
     p.add_argument("--no-write", action="store_true", help="leave the evidence file's records alone")
     args = p.parse_args(argv)
+    unknown = sorted(set(args.ids or ()) - set(read_records(args.evidence or ROOT / EVIDENCE_FILE)))
+    if unknown:
+        p.error("no evidence record with the id " + ", ".join(unknown))
     from house_sim.kernel.plugins import load_domains
     load_domains()
     started = time.perf_counter()

@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import __version__
-from .catalog import ROOT, read_jsonl
+from .catalog import ROOT, read_jsonl, require_known
 
 HELP = '''Commands (IDs come from observations):
  look [around|up|down|left|right|behind|ID] | move ROOM | approach ID | walk_to (JSON) | inspect ID [WHERE] | read ID
@@ -458,10 +458,8 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
     if not ids:
         print("--draft-hardening needs --ids")
         return 2
+    require_known(ids, [s.get("catalog_id") for s in specs], "no spec with this id in " + str(path))
     specs = [s for s in specs if s.get("catalog_id") in set(ids)]
-    if not specs:
-        print("No specs with those ids in", path)
-        return 1
     load_domains()
     drafts = [draft_hardening(spec, seeds=seeds, gen=gen) for spec in specs]
     text = json.dumps(drafts if len(drafts) > 1 else drafts[0], indent=1, default=str)
@@ -477,11 +475,12 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
     from .tasks.verify import OWN, SEEDS, eval_modes, verify_many
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     specs = data.get("specs", []) if isinstance(data, dict) else data
-    if ids:
-        specs = [s for s in specs if s.get("catalog_id") in set(ids)]
     if not specs:
-        print("No specs{} in {}".format(" with those ids" if ids else " (a \"specs\" list)", path))
+        print("No specs (a \"specs\" list) in {}".format(path))
         return 1
+    if ids:
+        require_known(ids, [s.get("catalog_id") for s in specs], "no spec with this id in " + str(path))
+        specs = [s for s in specs if s.get("catalog_id") in set(ids)]
     options = {}
     if modes:
         wanted = []
