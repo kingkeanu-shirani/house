@@ -1297,8 +1297,8 @@ def packaged_files(root=None):
     """{"sdist": [...], "wheel": [...]}: the files an sdist would contain (setuptools defaults: package modules,
     setup.py's package_data, setup.py, README*, MANIFEST.in; then MANIFEST.in commands in order, with setuptools'
     glob rules) and the extra resources the wheel gets from setup.py's build step (catalog, tasks, reports, demos,
-    docs/domains copied wholesale, plus coverage.csv). The wheel list deliberately ignores the build step's own ignore patterns,
-    so a private file in those folders is reported even if one of them would happen to skip it."""
+    docs/domains copied wholesale, plus coverage.csv). The wheel list deliberately ignores the build step's own ignore
+    patterns, so a private file in those folders is reported even if one of them would happen to skip it."""
     root = Path(root) if root else ROOT
     files = _tree_files(root)
     packages = set()
