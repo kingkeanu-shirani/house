@@ -36,7 +36,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
+from ...kernel.phys import contain, impact as kimpact, statics as kstatics, support as ksupport
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
@@ -854,8 +854,14 @@ def contents(w, container):
     return [c for c in w.children(container) if w.ent(c).get("relation") == "in"]
 
 
+def _volume(w, ids):
+    """Litres these things take up together, loose fill aside: phys.contain's count, the one core place lets them in by
+    (bowls nest, textiles are pressed together)."""
+    return contain.effective_volume([(c, w.ent(c)) for c in ids if not w.ent(c).get("void_fill")])
+
+
 def used_volume(w, container):
-    return sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container) if not w.ent(c).get("void_fill"))
+    return _volume(w, contents(w, container))
 
 
 def void_fraction(w, container):
@@ -863,8 +869,8 @@ def void_fraction(w, container):
     cap = C.num(rec.get("capacity_l"))
     if cap <= 0:
         return 0.0
-    fill = used_volume(w, container) + sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container) if w.ent(c).get("void_fill"))
-    fill += C.num(rec.get("void_fill_l"))
+    # uncompressed: towels and clothes with room to spare spring back and leave no gap for things to shift in
+    fill = sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container)) + C.num(rec.get("void_fill_l"))
     return round(max(0.0, 1.0 - fill / cap), 3)
 
 
@@ -1075,8 +1081,7 @@ def register_packed(ctx, eid, container, orientation=None):
     z = 0.0
     if layered:
         if inner and cap > 0:
-            z = min(C.num(inner[2]), used_volume(w, container) * 1e-3 / max(0.01, floor_area) - C.num(rec.get("volume_l"), 0.5) * 1e-3 / max(0.01, floor_area))
-            z = max(0.0, z)
+            z = min(C.num(inner[2]), _volume(w, items) * 1e-3 / max(0.01, floor_area))
     else:
         direct = [] if rec.get("void_fill") else _direct_supports(w, container, eid, level)
         if direct:
@@ -1160,7 +1165,7 @@ def pack(ctx):
     require(geometry.fits_inside(size, inner), "It does not fit inside", "precondition")
     cap = C.num(drec.get("capacity_l"))
     if cap > 0 and not rec.get("void_fill"):
-        volume = used_volume(w, dest) + C.num(rec.get("volume_l"), 0.5)
+        volume = _volume(w, contents(w, dest) + [eid])
         require(volume <= cap * (1.08 if drec.get("soft_sided") else 1.0) + 1e-9, "Not enough room inside", "precondition")
     place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)

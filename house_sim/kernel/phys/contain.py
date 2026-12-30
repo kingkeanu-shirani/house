@@ -94,7 +94,7 @@ def opening_ok(item, container):
     return section <= opening * squeeze + EPS
 
 
-def _effective_volume(entries):
+def effective_volume(entries):
     """Volume (l) a set of (id, record) occupies once nest groups stack and textiles compress (step 3)."""
     total, groups = 0.0, {}
     for eid, record in entries:
@@ -119,7 +119,7 @@ def _contents(state, container, skip=None):
 
 def nested_volume_l(state, container):
     """Volume (l) the items now `in` a container occupy, nest groups stacked and textiles compressed."""
-    return _effective_volume(_contents(state, container))
+    return effective_volume(_contents(state, container))
 
 
 def fits(state, item, container, count_existing=True):
@@ -134,7 +134,7 @@ def fits(state, item, container, count_existing=True):
     if capacity > 0:
         item_id = item if isinstance(item, str) else ""
         entries = _contents(state, container, item_id) if count_existing and isinstance(container, str) else []
-        if _effective_volume(entries + [(item_id, irec)]) > capacity + EPS:
+        if effective_volume(entries + [(item_id, irec)]) > capacity + EPS:
             return False, VOLUME_REASON
     return True, None
 

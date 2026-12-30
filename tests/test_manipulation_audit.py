@@ -1075,6 +1075,52 @@ class ToldFromAfarTests(unittest.TestCase):
 
 
 # ======================================================================================
+class OneVolumeRuleTests(unittest.TestCase):
+    """What core place lets in (phys.contain: textiles are pressed together, bowls nest) also closes, zips and travels."""
+
+    def hamper(self, kind="bath_towel", count=8, inside=False, **props):
+        m = table_house()
+        m.add("hamper", "generic_item", "living", label="hamper", container=True, accepts_items=True, capacity_l=60.0,
+              size_m=[0.5, 0.4, 0.6], pos=[2, 4], mass_kg=2.0, **dict({"openable": True, "open": True}, **props))
+        for i in range(count):
+            extra = {"relation": "in"} if inside else {"spos": [0, 0]}
+            m.add("i%d" % i, kind, "hamper" if inside else "table", volume_l=10.0, mass_kg=0.5, **extra)
+        return m.env(pos=(2, 3))
+
+    def test_a_hamper_of_towels_is_filled_closed_and_carried(self):
+        for verb, args in (("place", {"relation": "in"}), ("pack", {})):
+            with self.subTest(verb=verb):
+                e = self.hamper()
+                for i in range(8):
+                    ok(self, e.step("pick_up", "i%d" % i))
+                    ok(self, e.step(verb, "i%d" % i, "hamper", **args))
+                ok(self, e.step("close", "hamper"))
+        e = self.hamper(inside=True, openable=False)
+        for verb, target in (("crouch", ""), ("pick_up", "hamper"), ("stand", ""), ("move", "kitchen")):
+            ok(self, e.step(verb, target))
+        self.assertEqual([ent(e, "i%d" % i)["location"] for i in range(8)], ["hamper"] * 8)
+
+    def test_a_suitcase_of_towels_zips(self):
+        zipper = {"zipper": {"closed_frac": 0.0}, "openable": False}
+        ok(self, self.hamper(inside=True, **zipper).step("zip", "hamper"))
+        refused(self, self.hamper("generic_item", inside=True, **zipper).step("zip", "hamper"), "too full")
+
+    def test_eight_hard_things_are_still_too_much(self):
+        refused(self, self.hamper("generic_item", inside=True).step("close", "hamper"), "bulge")
+        e = self.hamper("generic_item", inside=True, count=6)
+        ok(self, e.step("close", "hamper"))
+        e = self.hamper("generic_item", inside=True, openable=False)
+        for verb, target in (("crouch", ""), ("pick_up", "hamper"), ("stand", ""), ("move", "kitchen")):
+            ok(self, e.step(verb, target))
+        self.assertEqual(sum(ent(e, "i%d" % i)["location"] != "hamper" for i in range(8)), 1)
+
+    def test_towels_leave_no_gap_for_a_glass_to_shift_in(self):
+        from house_sim.systems.manipulation.stacking import void_fraction
+        self.assertEqual(void_fraction(self.hamper(inside=True, count=6).world, "hamper"), 0.0)
+        self.assertEqual(void_fraction(self.hamper(inside=True, count=3).world, "hamper"), 0.5)
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

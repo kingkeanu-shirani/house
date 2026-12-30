@@ -702,8 +702,8 @@ def _carry_contents(ctx, eid, motion, rid, kernel_carry=False):
     # heaped open containers shed items
     if rec.get("container") and not C.container_closed(rec) and C.num(rec.get("capacity_l")) > 0:
         inside = [c for c in w.children(eid) if w.ent(c).get("relation") == "in"]
-        used = sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in inside)
-        if used > C.num(rec["capacity_l"]) * 1.0 + 1e-9 and motion > 0.6 and inside:
+        from .stacking import used_volume
+        if used_volume(w, eid) > C.num(rec["capacity_l"]) + 1e-9 and motion > 0.6:
             last = max(inside, key=lambda c: (C.num(w.ent(c).get("pack_seq"), 0), c))
             C.drop_item(w, last, hand_z, rid, w.robot.get("pos"), cause="fell_out_of_heaped_container")
         if not kernel_carry:
