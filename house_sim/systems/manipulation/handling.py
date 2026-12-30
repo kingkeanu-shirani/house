@@ -495,7 +495,7 @@ def _before_open(ctx):
     target = ctx.args.get("target")
     if target not in w.s["entities"]:
         return
-    on_top = [c for c in w.children(target) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+    on_top = stacked_on(w, target)
     require(not on_top, "{} is stacked on its lid; take it off first".format(", ".join(C.id_order(ctx, on_top))), "precondition")
 
 
@@ -726,11 +726,16 @@ def _carry_contents(ctx, eid, motion, rid, kernel_carry=False):
                     C.spill_liquid(w, child, amount, onto_surface=eid)
 
 
+def stacked_on(w, eid):
+    """The stack members that stand directly on eid: one, or several side by side."""
+    return [c for c in w.children(eid) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+
+
 def stack_chain(w, eid):
     """Items stacked above eid (bottom-up), following single stack members."""
     chain, current, seen = [], eid, {eid}
     while True:
-        nxt = [c for c in w.children(current) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+        nxt = stacked_on(w, current)
         if not nxt or nxt[0] in seen:
             return chain
         chain.append(nxt[0])

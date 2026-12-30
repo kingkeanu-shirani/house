@@ -1390,6 +1390,52 @@ class BareHandTests(unittest.TestCase):
 
 
 # ======================================================================================
+class SideBySideTests(unittest.TestCase):
+    """Two things that stand next to each other on one base are two columns, not one pile."""
+
+    def books(self):
+        m = table_house(size_m=[1.4, 0.8, 0.75], surface_size_m=[1.4, 0.8])
+        m.add("atlas", "book", "table", spos=[0.1, 0.1], size_m=[0.4, 0.3, 0.04], mass_kg=1.5, stackable=True, accepts_items=True)
+        for eid, x in (("cup_a", 0.7), ("cup_b", 0.85), ("lid", 1.0)):
+            m.add(eid, "generic_item", "table", size_m=[0.08, 0.08, 0.06], mass_kg=0.2, spos=[x, 0.1], stackable=True)
+        e = m.env()
+        for cup, x in (("cup_a", 0.02), ("cup_b", 0.25)):
+            ok(self, e.step("pick_up", cup))
+            ok(self, e.step("place", cup, destination="atlas", spos=[x, 0.1]))
+        return e
+
+    def test_unstack_takes_the_one_that_was_named(self):
+        for cup, other in (("cup_a", "cup_b"), ("cup_b", "cup_a")):
+            with self.subTest(cup=cup):
+                e = self.books()
+                ok(self, e.step("unstack", cup))
+                self.assertEqual((ent(e, cup)["location"], ent(e, other)["location"]), ("robot", "atlas"))
+                self.assertEqual(ent(e, "atlas")["stack_count"], 2)
+
+    def test_what_is_stacked_on_one_goes_on_that_one_and_comes_off_first(self):
+        e = self.books()
+        ok(self, e.step("pick_up", "lid"))
+        ok(self, e.step("stack", "lid", destination="cup_b"))
+        self.assertEqual(ent(e, "lid")["location"], "cup_b")
+        ok(self, e.step("unstack", "cup_b"))
+        self.assertEqual((ent(e, "lid")["location"], ent(e, "cup_b")["location"]), ("robot", "atlas"))
+
+    def test_pulled_from_under_both_the_base_brings_both_down(self):
+        e = self.books()
+        refused(self, e.step("extract", "atlas", method="lift_stack"), "side by side")
+        ok(self, e.step("extract", "atlas"))
+        self.assertEqual([ent(e, i)["location"] for i in ("atlas", "cup_a", "cup_b")], ["robot", "living", "living"])
+
+    def test_one_pulled_from_under_its_lid_leaves_the_other_standing(self):
+        e = self.books()
+        ok(self, e.step("pick_up", "lid"))
+        ok(self, e.step("stack", "lid", destination="cup_b"))
+        ok(self, e.step("extract", "cup_b"))
+        self.assertEqual([ent(e, i)["location"] for i in ("atlas", "cup_a", "cup_b", "lid")],
+                         ["table", "atlas", "robot", "living"])
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

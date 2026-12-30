@@ -334,6 +334,8 @@ Approximations to know about:
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
+* Of things that stand side by side on one base, `stack_count` counts the first column only (the base and what stands
+  above each other on it); the kernel judges no stack there at all, as for a tray with several cups.
 
 Laws that duplicate a domain's own rules are deferred until the domain adopts them (`data/physics/laws.json`; stage D1
 flips them): active today are only orphan (an item whose support vanished falls), overflow, drips and staged creep.

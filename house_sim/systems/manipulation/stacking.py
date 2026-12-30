@@ -40,7 +40,7 @@ from ...kernel.phys import contain, impact as kimpact, statics as kstatics, supp
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
-from .handling import after_placement, edge_margin, require_unoccupied
+from .handling import after_placement, edge_margin, require_unoccupied, stacked_on
 from .motion import LEVEL, turned
 from .records import INSERT_FIELDS, STACK_FIELDS
 
@@ -55,24 +55,20 @@ def stack_parent(w, eid):
     return None
 
 
-def stack_base(w, eid):
-    current, seen = eid, {eid}
-    while True:
-        parent = stack_parent(w, current)
-        if parent is None or parent in seen:
-            return current
-        seen.add(parent)
-        current = parent
-
-
 def stack_above(w, eid):
     from .handling import stack_chain
     return stack_chain(w, eid)
 
 
 def stack_members(w, eid):
-    base = stack_base(w, eid)
-    return [base] + stack_above(w, base)
+    """The column eid belongs to, bottom-up: down from eid to the stack's base, then what stands on eid. Of things side
+    by side on one base it is eid's own column; asked for the base itself, the first of them."""
+    column = [eid]
+    while True:
+        parent = stack_parent(w, column[0])
+        if parent is None or parent in column:
+            return column + stack_above(w, eid)
+        column.insert(0, parent)
 
 
 def nests_into(upper, lower):
@@ -505,12 +501,13 @@ def extract(ctx):
         if tool and C.material(w.ent(tool)) in ("metal", "steel", "aluminum"):
             w.stat("electrical_hazard")
             C.note_event(w, "shock_risk", eid, tool=tool)
-    above = stack_above(w, eid)
+    above = stacked_on(w, eid)          # one, or several side by side
     both = C.needs_two_hands(ctx, eid) and not above
     msg = "Extracted " + eid
     if above:
         if method == "lift_stack":
-            upper_mass = sum(C.subtree_mass(w, e) for e in above[:1])
+            require(len(above) == 1, "Several things stand on it side by side; take them off first", "capability")
+            upper_mass = C.subtree_mass(w, above[0])
             require(len(C.free_hands(w)) == 2, "Both hands are needed: one holds the items above", "capability")
             require(upper_mass <= kbody.capacity_kg(w.s, None, above[0]) + 1e-9, "The items above are too heavy to hold with one hand", "capability")
             first = above[0]
@@ -528,9 +525,9 @@ def extract(ctx):
             ctx.spend(4.0)
             msg += " while holding the items above; they were set back down"
         else:
-            members = stack_members(w, eid)
-            index = members.index(above[0])
-            topple_from(ctx, members, index, "pulled_from_under")
+            for first in above:
+                members = stack_members(w, first)
+                topple_from(ctx, members, members.index(first), "pulled_from_under")
             msg += "; the items above toppled"
     if rec.get("wedged"):
         if method in ("slide", "push_from_behind"):

@@ -308,8 +308,8 @@ def _release_parent(w, eid, before):
         w.mut(parent)["attached_parts"] = [p for p in prec["attached_parts"] if p != eid]
     # the stack it came off
     if before.get("stack_member"):
-        from .stacking import _refresh_base, stack_base
-        _refresh_base(w, stack_base(w, parent))
+        from .stacking import _refresh_base, stack_members
+        _refresh_base(w, stack_members(w, parent)[0])
 
 
 def reconcile(w, ids=None, verb=None):
