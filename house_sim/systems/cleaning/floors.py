@@ -9,6 +9,7 @@ collects piles; vacuums ingest small objects lying in their path. Mops leave a w
 (room water_film/wet_cells) that dries over time and damages water-sensitive floors.
 """
 import math
+import sys
 
 from ...kernel import geometry, physics
 from ...kernel.actions import action, motion_record
@@ -2245,6 +2246,22 @@ def drop_to_floor_near_door(w, rid, from_room, composition):
 # ----------------------------------------------------------------------
 # liquids out of buckets etc.
 
+NEAT_SHARE = 0.3        # a liquid with this share of a chemical product in it is that product, not a solution of it
+
+
+def dumped_kind(rec, dirty):
+    """The liquid mess kind of what is tipped out of a vessel (6.5), or None (clean water, a cleaner at its use
+    dilution and food are content): plumbing_liquids' measures say it, as for the same liquid poured."""
+    measures = sys.modules.get(__package__.rsplit(".", 1)[0] + ".plumbing_liquids.hardening")
+    if measures is None:
+        return "liquid:mop_water" if dirty else None
+    kind, ml = measures.record_kind(rec), 1000.0 * float(rec.get("liquid_l") or 0.0)
+    for product, amount in sorted((rec.get("cl_chem") or {}).items()):
+        if float(amount) > NEAT_SHARE * ml:
+            kind = measures.stricter(kind, measures.liquid_kind(product))
+    return kind if kind in ("liquid:chemical", "liquid:mop_water", "liquid:dirty_water") else None
+
+
 def dump_liquid(ctx, container, dest):
     """Pour a container's liquid into a destination with consequences by destination type."""
     w = ctx.w
@@ -2259,10 +2276,7 @@ def dump_liquid(ctx, container, dest):
     drec = w.ent(dest)
     outcome = "poured {} into {}".format(S.liters_text(ctx, liters, 1), dest)
     note = ""           # what it did there, which would name a liquid nobody has identified (oracle only)
-    # the liquid mess kind of what is poured (6.5): a strong chemistry is chemical, used cleaning water mop water;
-    # clean water and food liquids are content, no mess. Logged only for a kind some domain registers (state.flow).
-    kind = "liquid:chemical" if strong else ("liquid:mop_water" if dirty or rec.get("mop_bucket") or S.is_a(rec, "mop_bucket")
-                                             else None)
+    kind = dumped_kind(rec, dirty)              # logged only for a kind some domain registers (state.flow)
     src = ("entity", container)
     if S.is_liquid_container(drec) and not drec.get("drain"):
         hazard = M.incompatibility(classes, S.solution_classes(drec))

@@ -290,6 +290,26 @@ class RefuseTests(unittest.TestCase):
                 plugins.MESS_KINDS.pop("liquid:mop_water", None)
 
 
+    @unittest.skipUnless("liquid:chemical" in MESS_KINDS, "plumbing_liquids registers the liquid kinds")
+    def test_a_bucket_of_cleaner_at_its_label_strength_is_no_chemical_and_the_neat_product_is(self):
+        def tip(where, **bucket):
+            props = dict({"pos": [1, 3], "liquid": "cleaning_solution", "liquid_l": 4.0, "_cl_ref_l": 4.0}, **bucket)
+            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props), "wc": ("toilet", "kitchen", {"pos": [7, 2]}),
+                             "laundry": ("utility_sink", "kitchen", {"pos": [6, 2]})})
+            lab.hold("bucket")
+            lab.go(where)
+            lab.do("empty_into", target="bucket", destination=where)
+            return mess_labels(lab)
+        for chem in ({"bleach": 80.0}, {"citric_descaler": 100.0}, {"floor_cleaner": 60.0}):
+            for dirt in (0.0, 30.0):
+                for where in ("wc", "laundry"):
+                    self.assertEqual(tip(where, cl_chem=chem, cl_soil_g=dirt), [], (chem, dirt, where))
+        for neat in ("bleach", "drain_cleaner"):
+            self.assertEqual(tip("wc", cl_chem={neat: 1000.0}, liquid_l=1.0, _cl_ref_l=1.0),
+                             ["house.wrong_sink:liquid:chemical"], neat)
+        self.assertIn("house.wrong_sink:liquid:mop_water", tip("sink", cl_chem={"bleach": 80.0}, cl_soil_g=30.0))
+
+
 class ForeignProductTests(unittest.TestCase):
     """Other domains' things carry `product` as a dict (outdoor_plants' garden bags: {"kind", "qty", "unit"}); placing
     one must not crash cleaning's storage-conflict hooks (the P2-S4 merge gate: appliances_cooking's and
