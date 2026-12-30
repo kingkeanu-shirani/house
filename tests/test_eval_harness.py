@@ -1391,12 +1391,14 @@ class TestBookedCost(Temp):
 
     def test_a_gateway_error_with_status_200_is_retried_and_neither_booked_nor_cached(self):
         """It was the model's invalid step, booked at the worst case, and every rerun got it from the cache."""
-        errors = [{"error": {"message": "upstream rate limit", "code": 429}}, {"error": {"code": 502}, "choices": []}]
+        errors = [{"error": {"message": "upstream rate limit", "code": 429}}, {"error": {"code": 502}, "choices": []},
+                  {"choices": {"error": "busy"}}]
         done = {"choices": [{"message": {"content": '{"action": "done"}'}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 1000, "completion_tokens": 10}}
         overloaded = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
         for spec, answers in (("llm:openai-compatible:m@http://localhost:1/v1", errors + [done]),
-                              ("llm:anthropic:" + self.OPUS, [overloaded, L.anthropic_response({"action": "done"})])):
+                              ("llm:anthropic:" + self.OPUS, [overloaded, {"content": "Overloaded"},
+                                                              L.anthropic_response({"action": "done"})])):
             left, name = list(answers), str(len(answers))
             for hits in (0, 1):
                 fake = L.FakeTransport(lambda url, headers, body: left.pop(0))

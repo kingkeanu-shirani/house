@@ -872,7 +872,7 @@ class AnthropicProvider:
     @staticmethod
     def answered(response):
         """Whether the model replied, if only with nothing: a gateway can send an upstream's error with status 200."""
-        return response.get("content") is not None
+        return isinstance(response.get("content"), list)
 
     @staticmethod
     def usage(response):
@@ -938,7 +938,7 @@ class OpenAICompatibleProvider:
 
     @staticmethod
     def answered(response):
-        return bool(response.get("choices"))
+        return isinstance(response.get("choices"), list) and bool(response["choices"])
 
     @staticmethod
     def usage(response):
