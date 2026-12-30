@@ -18,9 +18,9 @@ reports/cache/houses/ in the project (git-ignored), or root= per call. One subdi
 two processes building the same house write the same bytes.
 
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
-(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
-generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A change to any
-of them starts a new directory; the first house written to it prunes the old ones (prune()).
+(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ and resources/
+(path and content): the generator, the kernel, every domain's furnishers and type data, and the task modules domains
+import. A change to any of them starts a new directory; the first house written to it prunes the old ones (prune()).
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
 house (verify="once", the default; "always" compares every hit, "never" none); a difference raises CacheError, so a
