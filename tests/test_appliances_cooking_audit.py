@@ -855,6 +855,27 @@ class MicrowaveContentsTests(unittest.TestCase):
                 self.assertEqual(self.cook(30, **dish), ["arcing_damaged_item", "arcing_damaged_microwave"])
         self.assertEqual(self.cook(180, material="ceramic"), [])
 
+    def test_frozen_food_takes_its_melting_heat_once(self):
+        """200 g of peas need 61 kJ to thaw, two minutes of 500 W; they were barely thawed after eight."""
+        def heated(seconds):
+            kit = Kit("electric_coil")
+            kit.add("mw", "microwave", "counter_2")
+            kit.item("dish", "mw", relation="in", size_m=[0.2, 0.2, 0.05], mass_kg=0.3, accepts_items=True,
+                     container=True, capacity_l=0.6, material="ceramic")
+            kit.add("peas", "frozen_peas_bag", "dish", relation="in", package=None, openable=False, temperature_c=-18.0,
+                    food={"qty_g": 200.0, "ice": 1.0}, mass_kg=0.2, volume_l=0.3, size_m=[0.12, 0.12, 0.03])
+            env = kit.env()
+            ok(env, "approach", "mw")
+            ok(env, "set", "mw", setting="time_s", value=seconds)
+            ok(env, "start", "mw")
+            wait(env, seconds)
+            wait(env, 10)
+            return ent(env, "peas")
+        self.assertGreater(heated(60)["food"]["ice"], 0.5)          # too short: still frozen
+        self.assertLess(heated(120)["food"]["ice"], 0.5)
+        self.assertLess(heated(180)["food"]["ice"], 0.01)
+        self.assertGreater(heated(240)["_core_c"], 45.0)
+
     def test_the_minute_belongs_to_the_dish_and_not_to_one_run(self):
         kit = Kit("electric_coil")
         kit.add("mw", "microwave", "counter_2")

@@ -185,8 +185,8 @@ def _mw_food(w, fid, energy, dt, rid, mid):
     surf = C.num(rec.get("temperature_c"), 21.0)
     avg = energy / (mass * cp)
     ice = C.num((rec.get("food") or {}).get("ice"))
-    if ice > 0.0 and surf <= 0.0:
-        avg *= 0.3
+    if ice > 0.0 and surf <= 0.0 and rec.get("_tt") is None:
+        avg *= 0.3              # the food domain takes the melting heat of its own items out of their warmth itself
     d_surf, d_core = 1.25 * avg, 0.7 * avg
     new_surf = surf + d_surf
     m = w.mut(fid)
