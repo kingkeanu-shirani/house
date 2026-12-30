@@ -99,7 +99,7 @@ IRREGULAR = {"children": "child", "people": "person", "men": "man", "women": "wo
              "wolves": "wolf", "calves": "calf", "thieves": "thief", "dice": "die", "glasses": "glasses",
              "pants": "pants", "trousers": "trousers", "jeans": "jeans", "shorts": "shorts", "scissors": "scissors",
              "tongs": "tongs", "pliers": "pliers", "clothes": "clothes", "news": "news", "series": "series",
-             "species": "species", "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
+             "species": "species", "perhaps": "perhaps", "besides": "besides", "does": "does", "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
              "tomatoes": "tomato", "heroes": "hero", "echoes": "echo", "volcanoes": "volcano",
              "cookies": "cookie", "movies": "movie", "brownies": "brownie", "smoothies": "smoothie",
              "hoodies": "hoodie", "onesies": "onesie", "veggies": "veggie", "calories": "calorie",

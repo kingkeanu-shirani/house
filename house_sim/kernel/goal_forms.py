@@ -46,7 +46,7 @@ BEFORE_STATE = frozenset(("is", "are", "was", "were", "be", "been", "still", "le
 # severity aliases that say nothing of the kind in a sentence ("some 5 mm wide", "the hall light")
 NO_SEVERITY = frozenset(("some", "light", "no", "nothing"))
 SHUT = {"sealed": "closed", "unsealed": "open"}
-CALLING = frozenset(("call", "contact", "phone"))       # who asks to call a vet says that one is needed
+CALLING = frozenset(("call", "contact", "smartphone"))      # "phone a vet" (its normal form) says one is needed
 # a look, and the words between its "for" and what it was for ("I checked the sink for any signs of a leak")
 LOOKING = frozenset("""look looked looking check checked checking test tested testing inspect inspected inspecting
 examine examined examining search searched searching scan scanned scanning watch watched watching monitor monitored

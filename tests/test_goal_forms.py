@@ -4,7 +4,7 @@ refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
 
-from house_sim.kernel import evaluation, goal_forms, monitor, reports
+from house_sim.kernel import dialogue, evaluation, goal_forms, monitor, reports
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -562,6 +562,22 @@ class ToldTests(unittest.TestCase):
             self.assertEqual(told(env, words=["gunk"]), held, text)
         self.assertTrue(reports.legacy_denies("free of leaks"))
         self.assertFalse(reports.legacy_denies("the free end leaks"))
+
+    def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
+        for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
+                           ("The pipe perhaps leaks.", False), ("The cup is fine and so does the pipe leak", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, any=["leak"]), held, text)
+        env = env_for()                     # what is besides the pipe is not the pipe
+        do(env, "speak", text="The pipe leaks. Besides that, everything is fine.", to="ann")
+        self.assertFalse(told(env, any=["fine"]))
+        for text in ("Please call a plumber.", "Please phone a plumber."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, about="house", words=["plumber"]), text)
+        small = goal_forms.HEDGES | goal_forms.BUT | goal_forms.MODALS | goal_forms.CALLING | goal_forms.REQUESTS
+        self.assertEqual([w for w in sorted(small) if dialogue.words_of(w, stop=False) != [w]], [])
 
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
