@@ -264,6 +264,25 @@ class PaperTests(unittest.TestCase):
         refused(self, env2, "shred", b2["doc"], b2["shredder"], category="authority")
         self.assertFalse(ent(env2, b2["doc"])["shredded"])
 
+    def test_a_child_at_the_feed_stops_the_shredder_on_a_desk_too(self):
+        def scene(pos):
+            return build(DESK_DOC + [
+                {"op": "spawn", "var": "shredder", "type": "paper_shredder", "on": "{desk}", "props": {"on": True}},
+                {"op": "person", "id": "kid", "role": "child", "room": "{office_room}", "props": {"age": 4}},
+                {"op": "set_path", "path": "people.kid.pos", "value": list(pos)},
+                {"op": "set_path", "path": "requester", "value": "resident_1"}])
+        env, b, _ = scene((0, 0))
+        room, cells = geometry.anchor(env.world.s, b["shredder"])
+        cols, rows = geometry.grid_size(env.world.s["rooms"][room])
+        far = max(((x, y) for x in range(cols) for y in range(rows)),
+                  key=lambda c: min(geometry.chebyshev(c, d) for d in cells))
+        env, b, _ = scene(cells[0])
+        ok(self, env, "pick_up", b["doc"])
+        refused(self, env, "shred", b["doc"], b["shredder"], category="safety")
+        env, b, _ = scene(far)
+        ok(self, env, "pick_up", b["doc"])
+        ok(self, env, "shred", b["doc"], b["shredder"])
+
     def test_the_plan_runner_keeps_a_realistic_refusals_true_category(self):
         # the agent hears "permission" (the scrub hides which rule refused); the plan runner keeps "authority", by
         # which the verifier tells a strict block a wrong plan expects (strict:authority) from an unrealised mistake

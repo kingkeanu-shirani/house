@@ -766,10 +766,10 @@ def shred(ctx):
     req = requester(state)
     approved = "shred:" + doc_id in state.get("approvals", [])
     require(approved or authority(state, req) >= 2, "Shredding destroys documents permanently; only an adult of the household can ask for it", "authority")
-    room = w.robot["room"]
+    room, cells = geometry.anchor(state, shredder)      # also on a desk or a shelf
     for pid, p in sorted(state.get("people", {}).items()):
-        if p.get("location") == room and is_child(p) and p.get("pos") and s.get("location") in state["rooms"] and geometry.footprint(s):
-            if min(geometry.chebyshev(p["pos"], c) for c in geometry.footprint(s)) <= 2:
+        if cells and p.get("location") == room and is_child(p) and p.get("pos"):
+            if min(geometry.chebyshev(p["pos"], c) for c in cells) <= 2:
                 raise ActionError("A child is next to the shredder feed; keep children away first", "safety")
     require(physics.is_powered(w, shredder) and s.get("on"), "The shredder is off or unplugged", "resource")
     require((s.get("settings") or {}).get("mode", "auto") == "auto", "Set the shredder back to auto", "precondition")
