@@ -1191,7 +1191,7 @@ class PackTests(unittest.TestCase):
         e = m.env(pos=(1, 2), hold={"right": "umbrella", "left": "pole"})
         ok(self, e.step("pack", "umbrella", "stand"))
         self.assertEqual(ent(e, "umbrella")["location"], "stand")
-        self.assertEqual(e.step("pack", "pole", "stand")["message"], "It does not fit inside")      # it would topple the stand
+        self.assertEqual(e.step("pack", "pole", "stand")["message"], "It does not fit inside")      # it would topple it
 
     def test_unpack_takes_the_top_item_and_refuses_buried_ones(self):
         e = self._scene().env(pos=(1, 2), hold={"right": "books", "left": "glass"})

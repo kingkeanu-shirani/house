@@ -368,8 +368,8 @@ def assign_bedrooms(composition, people, rooms, start_room):
     """Bedrooms by the people domain's rule (first two adults in the primary bedroom, then one bedroom each in sorted
     order; householders of any role count as its adults, so an older couple shares) except that roommates sleep apart,
     an infant takes the nursery when there is one, and when bedrooms run out the other adults and grandparents have
-    theirs first, minors share (two to a room, closest in age) and an infant sleeps in its parents' room. Returns (homes {pid: room}, sharing [[pids]] outside the primary
-    bedroom, overflow [pids] left with only the start room)."""
+    theirs first, minors share (two to a room, closest in age) and an infant sleeps in its parents' room. Returns
+    (homes {pid: room}, sharing [[pids]] outside the primary bedroom, overflow [pids] left with only the start room)."""
     relations = {m["id"]: m.get("relation") for m in composition.get("people", ()) if "id" in m}
     adults = sorted(pid for pid, p in people.items() if householder(p, relations.get(pid)))
     others = sorted(pid for pid, p in people.items() if pid not in adults and
