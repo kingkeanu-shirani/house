@@ -224,7 +224,7 @@ unchanged.
 | `mix` | strokes, speed, method (stir, fold, beat, cream, cut_in) | | homogeneity, dry pockets, gluten; order of additions logged for recipe checks | |
 | `stir` | strokes, speed, scrape_bottom | heat-safe utensil (plastic melts in hot pans) | evens temperature, stops scorching, stirs poured water through (dilutes salt); scraping a burnt bottom spreads burnt flavour; foam stirred in clouds stock | |
 | `knead` | minutes, added_flour_g, flour | both hands free, floured surface; added flour comes from the open bag or bowl named in `flour` | gluten toward windowpane; extra flour dries dough | |
-| `roll_dough` | thickness_mm, rotate, flour_g, passes | rolling pin | even sheet vs oval/thin edges; warm butter pastry tears | |
+| `roll_dough` | thickness_mm, rotate, flour, flour_g, passes | rolling pin | even sheet vs oval/thin edges; warm butter pastry tears; the dusting comes from the open bag or bowl named in `flour`, without it a lean dough sticks | |
 | `shape` | form, count, destination, method scale/eyeball, spacing_mm, seam, fold_ends | | dough pieces (+-2 % by scale, +-20 % eyeballed); tortilla wraps/tacos; cold tortillas crack | |
 | `strain` | destination, tool (colander, sieve, fine mesh, cheesecloth), keep, reserve_ml, reserve_to | strainer set in the destination | solids kept unless two of their dimensions fit the mesh (a thin slice stays); fat must not go down a drain (invariant) | |
 | `sift` | destination, tool, amount_g | | lumps > 1 mm removed; sifted flour ~110 g/cup | |

@@ -1086,12 +1086,6 @@ class Mixing(unittest.TestCase):
         self.assertEqual((got["kind"], got["qty_g"]), ("soup", 800.0))
         self.assertEqual(got["composition"], {"soup": 500.0, "water": 300.0})
         self.assertFalse(ent(env, b["bowl"]).get("liquid_l"))
-        env, b, r = scene([spawn("dough", "food_item", on("board"), size_m=[0.1, 0.1, 0.05], mass_kg=0.3,
-                                 food={"kind": "dough", "cat": "dough", "phase": "dough", "qty_g": 300.0}),
-                           spawn("pin", "rolling_pin", on("counter"))])
-        r.skill("fetch", obj=b["pin"])
-        r.do("roll_dough", target=b["dough"], thickness_mm=3, flour_g=8)
-        self.assertEqual(food(env, b["dough"])["composition"], {"dough": 300.0, "all_purpose_flour": 4.0})
 
     def test_squeezed_juice_and_zest_are_what_they_are_called(self):
         env, b, r = scene([spawn("lemon", "lemon", on("board"), food={"cut": "halved", "pieces": 2}),
@@ -1451,6 +1445,37 @@ class LaidOnItself(unittest.TestCase):
             self.assertEqual((res["ok"], res["category"]), (False, "argument"), res["message"])
             self.assertEqual(food(env, b[target])["qty_g"], before)
         self.assertEqual(stat(env, "internal_errors"), 0)
+
+
+class RolledDough(unittest.TestCase):
+    def rolled(self, **args):
+        env, b, r = scene([spawn("dough", "food_item", on("board"), size_m=[0.1, 0.1, 0.05], mass_kg=0.3,
+                                 food={"kind": "dough", "cat": "dough", "phase": "dough", "qty_g": 300.0}),
+                           spawn("flour", "all_purpose_flour", on("counter"), open=True, opened=True),
+                           spawn("sugar", "sugar_bag", on("counter"), open=True, opened=True),
+                           spawn("pin", "rolling_pin", on("counter"))])
+        r.skill("fetch", obj=b["pin"])
+        r.skill("approach", target=b["dough"])
+        had = food(env, b["flour"])["qty_g"]
+        res = env.step("roll_dough", b["dough"], **{k: b.get(v, v) if k == "flour" else v for k, v in args.items()})
+        return res, ent(env, b["dough"]), had - food(env, b["flour"])["qty_g"]
+
+    def test_the_flour_comes_out_of_the_bag_that_is_named(self):
+        res, dough, used = self.rolled(flour="flour", flour_g=20)
+        self.assertTrue(res["ok"], res["message"])
+        self.assertEqual((used, dough["food"]["qty_g"], dough["mass_kg"]), (20.0, 310.0, 0.31))
+        self.assertEqual(dough["food"]["composition"], {"dough": 300.0, "all_purpose_flour": 10.0})
+        self.assertIn("wheat", dough["allergens"])
+        self.assertFalse(dough["food"]["sheet"]["stuck"])
+
+    def test_no_flour_comes_from_nowhere(self):
+        res, dough, used = self.rolled(flour_g=200)
+        self.assertTrue(res["ok"], res["message"])
+        self.assertEqual((used, dough["food"]["qty_g"], dough["food"].get("composition")), (0.0, 300.0, None))
+        self.assertEqual((dough["food"]["sheet"]["stuck"], dough["food"]["sheet"]["tough"]), (True, False))
+        self.assertIn("without flour", res["message"])
+        res, dough, _ = self.rolled(flour="sugar", flour_g=20)
+        self.assertEqual((res["ok"], res["category"]), (False, "argument"))
 
 
 class ShakenDrinks(unittest.TestCase):

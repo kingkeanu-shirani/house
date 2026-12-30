@@ -351,6 +351,16 @@ def stir(ctx):
     return out
 
 
+def _take_flour(ctx, grams):
+    """(portion, grams) of the flour in the open bag or bowl named in flour."""
+    source, srec, _ = _source_food(ctx, ctx.args["flour"])
+    ctx.refuse_unidentified(source)         # the same refusal for sugar and flour nobody has told apart yet
+    require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
+    portion, grams = M.take(ctx.w, source, grams)
+    require(grams > 0, "There is no flour left in it", "precondition")
+    return portion, grams
+
+
 @action("knead", params={"target": "entity", "minutes": {"type": "number", "default": 8, "min": 0.5, "max": 30},
                          "added_flour_g": {"type": "number", "default": 0, "min": 0, "max": 500}, "flour": "?entity"},
         duration=C.duration(480.0), irreversible=True, operates=True, noise=0.1, timing="commanded",
@@ -369,11 +379,7 @@ def knead(ctx):
     added = float(ctx.args["added_flour_g"])
     if added > 0:
         require(ctx.args.get("flour"), "Name the flour to work in (flour: an open bag or a bowl of it)", "argument")
-        source, srec, _ = _source_food(ctx, ctx.args["flour"])
-        ctx.refuse_unidentified(source)         # the same refusal for sugar and flour nobody has told apart yet
-        require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
-        portion, added = M.take(w, source, added)
-        require(added > 0, "There is no flour left in it", "precondition")
+        portion, added = _take_flour(ctx, added)
         M.merge_into(w, eid, portion)
         X.reclassify(w, eid)
         surface = rec.get("location")
@@ -398,11 +404,13 @@ def knead(ctx):
 
 
 @action("roll_dough", params={"target": "entity", "tool": "?entity", "thickness_mm": {"type": "number", "default": 4.0, "min": 1.0, "max": 30.0},
-                              "rotate": {"type": "bool", "default": True}, "flour_g": {"type": "number", "default": 8, "min": 0, "max": 200},
+                              "rotate": {"type": "bool", "default": True}, "flour": "?entity",
+                              "flour_g": {"type": "number", "default": 8, "min": 0, "max": 200},
                               "passes": {"type": "int", "default": 10, "min": 1, "max": 60}},
         duration=C.duration(120.0), irreversible=True, operates=True, noise=0.05,
         doc="Roll dough on a floured surface with a held rolling pin to an even thickness, rotating a quarter turn between "
-            "passes (else an oval with thin edges). Butter-rich pastry above ~15 C sticks and tears; heavy flouring toughens.")
+            "passes (else an oval with thin edges). flour names the open bag or bowl flour_g is dusted from (none: a lean "
+            "dough sticks). Butter-rich pastry above ~15 C sticks and tears; heavy flouring toughens.")
 @P.perceived_result
 def roll_dough(ctx):
     w = ctx.w
@@ -416,7 +424,13 @@ def roll_dough(ctx):
     C.free_hand_for_steadying(ctx, "guide the pin")
     thickness = float(ctx.args["thickness_mm"])
     passes = int(ctx.args["passes"])
-    flour = float(ctx.args["flour_g"])
+    flour = float(ctx.args["flour_g"]) if ctx.args.get("flour") else 0.0
+    if flour > 0:
+        dusting, flour = _take_flour(ctx, flour)
+        M.resize(dusting, flour * 0.5)          # half of it stays on the surface
+        M.merge_into(w, eid, dusting)
+        rec = w.ent(eid)
+        f = rec["food"]
     vol_ml = M.volume_ml(rec)
     needed = max(4, int(round(math.log(max(1.5, 40.0 / thickness), 1.25))))
     achieved = thickness * (1.0 + max(0, needed - passes) * 0.15)
@@ -435,14 +449,14 @@ def roll_dough(ctx):
     m["food"]["sheet"] = sheet
     m["food"]["cut"] = "rolled"
     m["size_m"] = [round(min(0.6, diameter / 1000.0), 3), round(min(0.6, diameter / 1000.0 * (1.0 if ctx.args["rotate"] else 0.75)), 3), round(achieved / 1000.0, 4)]
-    if flour:
-        comp = m["food"].setdefault("composition", {m["food"].get("kind", "food"): M.qty(m)})
-        comp["all_purpose_flour"] = round(comp.get("all_purpose_flour", 0.0) + flour * 0.5, 2)
-        if surface in w.s["entities"]:
-            add_soil(w, surface, "dust", min(0.3, 0.02 + flour / 300.0))
+    if flour and surface in w.s["entities"]:
+        add_soil(w, surface, "dust", min(0.3, 0.02 + flour / 300.0))
     C.tool_touch(ctx, pin, eid, 0.4)
     C.seconds(ctx, 10.0 + passes * 6.0)
-    return {"target": eid, "sheet": sheet}
+    out = {"target": eid, "sheet": sheet}
+    if not flour and ctx.args["flour_g"]:
+        out["note"] = "rolled without flour (flour names the open bag or bowl it comes from)"
+    return out
 
 
 @action("shape", params={"target": "entity", "form": "str:rolls|loaf|round|balls|baguette|wrap|burrito|taco",
