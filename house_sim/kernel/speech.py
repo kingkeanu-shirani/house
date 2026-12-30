@@ -220,6 +220,8 @@ _AFTER_VERB = frozenset(("and", "again", "now", "for", "so", "then", "too", "as"
                          "until", "already", "in", "with", "when", "before", "after", "by", "if", "yet"))
 # what may stand behind a list of names ("the tub, the sink and the toilet ..."); a verb makes the last its own subject
 _LIST_ENDS = _PUNCT_CLAUSE | _PUNCT_SEGMENT | _PLACE_WORDS | {"and", "or", "too", "also", "as", "again", "now"}
+# between "I checked it for" and what the look was for: "any signs of damage, leaks or drips"
+_SOUGHT = frozenset(("a", "an", "any", "sign", "signs", "traces", "evidence", "of", "or", "and", ","))
 _FINITE = frozenset(("is", "are", "was", "were", "has", "have", "am"))
 
 _DATA = {}
@@ -1850,8 +1852,11 @@ class _Parse(object):
                 k -= 1
             if k >= a and (self.toks[k].owner or ws[k] == "for" or ws[k] in _DETERMINERS - {"a", "an", "this", "that"}):
                 return True             # "the leak at the sink is fixed", "I checked it for leaks"
-            if k > a and ws[k] in ("a", "an", "any") and ws[k - 1] == "for":
-                return True             # "I looked for a leak"
+            x = i - 1
+            while x > a and (ws[x] in _SOUGHT or any(dialogue.singular(ws[x]) in table for table in _word_index())):
+                x -= 1
+            if x > a and ws[x] == "for" and not set(ws[end:end + 1]) & lex["copulas"]:
+                return True             # "I looked for a leak", "for any signs of damage or a leak"
             if any(d["kind"] == "commit" and d.get("act") != "find" and a <= d["span"][0] and
                    d["span"][1] in (k, k + 1) for d in self.claims):
                 return True             # "I fixed a leak"

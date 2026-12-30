@@ -448,6 +448,23 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="I didn't pause the pipe.")
         self.assertTrue(told(env, words=["not pause"]))
 
+    def test_what_a_look_was_for_and_what_once_was_so_is_not_told(self):
+        for text in ("I checked the pipe for leaks.", "I checked the pipe for leaks and found none.",
+                     "I inspected the pipe for signs of a leak.", "I looked at the pipe for any drips or leaks.",
+                     "I tested the pipe for cracks, leaks and drips.", "I'll look for a leak at the pipe.",
+                     "Please check the pipe for leaks.", "The pipe was leaking last year.",
+                     "The pipe leaked two days ago."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, any=["leak"]), text)
+        for text in ("I checked the pipe for leaks, and it leaks.", "I checked the pipe for cracks: it is leaking.",
+                     "The pipe was leaking, so I put a bucket under it.", "I found a leak at the pipe.",
+                     "The pipe has been leaking since last week.", "I looked for the cause: the pipe leaks.",
+                     "I looked at the pipe, it leaked."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, any=["leak"]), text)
+
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
                             ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),

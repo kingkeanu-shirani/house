@@ -46,6 +46,11 @@ BEFORE_STATE = frozenset(("is", "are", "was", "were", "be", "been", "still", "le
 NO_SEVERITY = frozenset(("some", "light", "no", "nothing"))
 SHUT = {"sealed": "closed", "unsealed": "open"}
 CALLING = frozenset(("call", "contact", "phone"))       # who asks to call a vet says that one is needed
+# a look, and the words between its "for" and what it was for ("I checked the sink for any signs of a leak")
+LOOKING = frozenset("""look looked looking check checked checking test tested testing inspect inspected inspecting
+examine examined examining search searched searching scan scanned scanning watch watched watching monitor monitored
+monitoring feel felt listen listened listening""".split())
+LOOKED_FOR = frozenset("a an any more other further possible new visible hidden sign trace evidence of or".split())
 # verbs of a trial, read as SMALL is (the speech parser would take "I passed the stove" for a claim about the stove)
 TRIAL = {"work": "working", "pass": "working", "passed": "working", "fail": "not_working", "failed": "not_working"}
 # "a or b" is no answer (_firm); these end the part of a clause that an "or" chooses between, and these after an "or"
@@ -240,6 +245,22 @@ def _runs(tokens):
             i += 1
 
 
+def _looked_for(tokens, i):
+    """Whether what stands at i is only what a look was for: "I checked the sink for leaks" finds none."""
+    k = i - 1
+    while k > 0 and (tokens[k] in LOOKED_FOR or any(_canonical(tokens[k]))):
+        k -= 1
+    return k > 0 and tokens[k] == "for" and bool(LOOKING & set(tokens[:k]))
+
+
+def _long_ago(tokens):
+    """Whether a clause tells how a thing once was: "it was leaking last year", "it leaked two days ago"."""
+    days = speech.lexicon()["past_days"]
+    return bool(({"was", "were"} | speech.lexicon()["past_issues"]) & set(tokens)) and (
+        bool({"yesterday", "ago"} & set(tokens)) or
+        any(a == "last" and b in days | {"night"} for a, b in zip(tokens, tokens[1:])))
+
+
 def _spelled_out(text):
     """A text with its "n't" as a word: "isn't" is "is not", "can't" and "can not" are "cannot". "The spot, which is
     cold" is "the spot is cold"."""
@@ -267,7 +288,7 @@ def _parts(text):
     """The clauses with what ends each: a mark, a word ("and") or nothing. The sign of the two sides of a choice ("it is
     old, or it is damp") is None: neither is said, whatever words a goal looks for."""
     text = _QUESTION.sub(_before_asking, re.sub(r"\([^()]*\?\s*\)", " ", _spelled_out(text)))     # "(a drain cleaner?)"
-    start, out = 0, []
+    start, out, sought = 0, [], False
     for m in list(_CLAUSE.finditer(text)) + [None]:
         tokens, end = dialogue.words_of(text[start:m.start() if m else len(text)], stop=False), m and m.group().strip()
         if tokens:
@@ -279,6 +300,11 @@ def _parts(text):
                 sign = 0                    # "it is still leaking, though not dripping right now"
             if tokens[0] == "or" and sign and out:      # (sign 0: "or it will leak", what comes of it)
                 sign, out[-1] = None, (out[-1][0], None, out[-1][2])
+            if sought and all(t in LOOKED_FOR or any(_canonical(t)) for t in tokens):
+                sign = 0                    # "I checked it for leaks, | drips | and cracks"
+            else:
+                sought = _looked_for(tokens, len(tokens))
+            sought = sought and end in (",", "and")
             out.append((tokens, sign, end or ""))
         elif out and end in speech.TURNS:               # ", but" is one joint
             out[-1] = out[-1][:2] + (end,)
@@ -427,7 +453,8 @@ class _Wanted(object):
         for tokens, sign in _clauses(text):
             if sign is None:
                 continue
-            hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings]
+            hits = [(i, j) for i, j, word in _runs(tokens) if sign and meant and _meanings(sign, word) & self.meanings
+                    and not _looked_for(tokens, i) and not _long_ago(tokens)]
             asks = _asks(tokens) and not CALLING & set(tokens[:2])      # "do not water it" are its own words
             hits += [(i, i + len(p)) for p in phrases for i in range(len(tokens)) if tokens[i:i + len(p)] == p and
                      not (asks and (i or tokens[0] != "do")) and not _wished(tokens[:i]) and
@@ -500,6 +527,8 @@ class _Wanted(object):
         if claim.get("tense") == "future":
             return False
         if kind in ("state", "issue"):
+            if claim.get("aside"):                  # "I checked it for leaks", "it was leaking last year"
+                return None
             return bool(self.meanings & _meanings(sign, value or ""))
         if kind == "none_found":                    # "nothing wrong with it" names no issue: it is fine
             return bool(self.meanings & (_meanings(-sign, value) if value else _meanings(sign, "fine")))
