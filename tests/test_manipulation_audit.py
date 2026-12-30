@@ -1125,6 +1125,19 @@ class OneVolumeRuleTests(unittest.TestCase):
             ok(self, e.step(verb, target))
         self.assertEqual(sum(ent(e, "i%d" % i)["location"] != "hamper" for i in range(8)), 1)
 
+    def test_crumpled_paper_goes_into_the_gaps_and_the_box_closes(self):
+        m = table_house()
+        m.add("box", "generic_item", "living", label="box", container=True, accepts_items=True, openable=True, open=True,
+              capacity_l=81.0, size_m=[0.46, 0.46, 0.42], inner_size_m=[0.45, 0.45, 0.4], pos=[2, 4])
+        for i in range(5):
+            m.add("i%d" % i, "generic_item", "box", volume_l=10.0, relation="in")
+        m.add("paper", "generic_item", "table", label="crumpled paper", void_fill=True, volume_l=20.0,
+              size_m=[0.4, 0.4, 0.3])
+        e = m.env(pos=(2, 3))
+        ok(self, e.step("pick_up", "paper"))
+        ok(self, e.step("pack", "paper", "box"))
+        ok(self, e.step("close", "box"))
+
     def test_towels_leave_no_gap_for_a_glass_to_shift_in(self):
         from house_sim.systems.manipulation.stacking import void_fraction
         self.assertEqual(void_fraction(self.hamper(inside=True, count=6).world, "hamper"), 0.0)

@@ -1080,7 +1080,7 @@ def register_packed(ctx, eid, container, orientation=None):
     m.pop("pack_on", None)
     z = 0.0
     if layered:
-        if inner and cap > 0:
+        if inner and cap > 0 and not rec.get("void_fill"):      # loose fill goes into the gaps
             z = min(C.num(inner[2]), _volume(w, items) * 1e-3 / max(0.01, floor_area))
     else:
         direct = [] if rec.get("void_fill") else _direct_supports(w, container, eid, level)
