@@ -1094,12 +1094,20 @@ class TestAnthropicProvider(Temp):
         noted = json.dumps(dict({"note": 'a } and a { " in it'}, **order))
         nameless = json.dumps({"params": order["params"]})
         unquoted = whole.replace('"rain"', "rain")
-        for text in (whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), unquoted, nameless,
-                     "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait."):
+        broken_at_its_start = [start + whole[1:] for start in (
+            "{, ", "{ // when it rains\n", '{"when it rains" ', "{the-order: 1, ", '{{"note": "x"}, ')]
+        broken_at_its_start += [whole.replace('"', "\u201c", 2), whole.replace('"', "", 1)]
+        for text in [whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), unquoted, nameless,
+                     "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait.",
+                     "<think>Hm.</think> <think>Should I " + look, "Hm. <thinking>Should I " + look
+                     ] + broken_at_its_start:
             self.assertEqual(L.to_command(text), (None, None), text)
+        self.assertEqual(L.to_command('{"action": "look", "note": "it said <think>"}')[1], "it said <think>")
         for before in ("", "Sure: ", "I {really} mean ", '<think>Should I say {"action": "done"}? No</think>\n',
                        'Should I say {"action": "done"}? No.</think>', 'The form is {"action": NAME, "params": {}}. ',
-                       "{", '{"seen": {"door": "open"}} ', unquoted + " no: "):
+                       "{", '{"seen": {"door": "open"}} ', unquoted + " no: ", "Not {kitchen, hall}: ",
+                       '<think>Hm.</think> <think>Or {"action": "done"}? No</think> ',
+                       '<thinking>Should I say {"action": "done"}? No</thinking> '):
             self.assertEqual(L.to_command(before + look + " }")[0], {"action": "look"}, before)
         self.assertEqual(L.to_command('{"command": ' + look + "}")[0], {"action": "look"})
         agent = L.MockLLMAgent([whole[:-1], look, {"action": "done"}])     # asked again, and the second reply counts

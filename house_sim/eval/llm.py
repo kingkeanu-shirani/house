@@ -699,12 +699,13 @@ def _too_deep(value):
     return bool(level)
 
 
-_OBJECT_START = re.compile(r"""\{\s*(?:"[^"]*"|'[^']*'|\w+)\s*:""")     # a brace that opens an object, not one in prose
+_BRACES = re.compile(r"\{(?:\s*\{)*")          # {{"action": ...}}: a template's doubled braces open one object
+_THINK, _THOUGHT = re.compile(r"<think(?:ing)?>"), re.compile(r"</think(?:ing)?>")
 _QUOTED_OR_BRACE = re.compile(r'"(?:[^"\\]|\\.)*"|[{}]', re.S)
 
 
 def _object_end(text, start):
-    """Where the object that opens at start closes; the end of the text when it was cut."""
+    """Where the brace that opens at start closes; the end of the text when it was cut."""
     depth = 0
     for mark in _QUOTED_OR_BRACE.finditer(text, start):
         depth += {"{": 1, "}": -1}.get(mark.group(), 0)
@@ -731,20 +732,16 @@ def extract_json(text):
     command inside it was not given."""
     if not isinstance(text, str):
         return None
-    _, closed, reply = text.partition("</think>")
-    if closed:                  # some servers leave out the opening tag
-        text = reply
-    elif text.lstrip().startswith("<think>"):
-        return None
-    decoder, at = json.JSONDecoder(), text.find("{")
-    while at >= 0:
+    text = _THOUGHT.split(text)[-1]         # some servers leave out the opening tag
+    decoder, end, at = json.JSONDecoder(), 0, text.find("{")
+    while at >= 0 and not _THINK.search(text, end, at):
         try:
-            value, end = decoder.raw_decode(text, at)
+            command = _own_command(decoder.raw_decode(text, _BRACES.match(text, at).end() - 1)[0])
         except (ValueError, RecursionError):
-            value, end = {}, _object_end(text, at) if _OBJECT_START.match(text, at) else at + 1
-        command = _own_command(value)
+            command = None
         if command is not None:
             return command
+        end = _object_end(text, at)
         at = text.find("{", end)
     return None
 
