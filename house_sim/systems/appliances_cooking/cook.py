@@ -718,7 +718,7 @@ def _check_doneness_body(ctx):
     hctx = heat_context(state, target)
     surf = C.num(rec.get("temperature_c"), 21.0)
     core = C.num(rec.get("_core_c"), C.num(hc.get("core_c"), surf)) if rec.get("_tt") is not None else C.num(hc.get("core_c"), surf)
-    out = {"target": target, "method": method}
+    out, tool, food = {"target": target, "method": method}, None, C.food_module("model")
     if method == "thermometer":
         tool = _held_tool(ctx, ("thermometer", "measure_temperature"))
         require(tool is not None, "Hold a probe thermometer to take an internal temperature", "capability")
@@ -749,11 +749,6 @@ def _check_doneness_body(ctx):
             out["reading"]["field"] = "core_temp_c"
         # the probe measured the food at that point (to its accuracy_c); the knowledge is about the core, not the surface
         ctx.grant(target, "measure", ["_core_c", "internal_temp_c"])
-        if (rec.get("food") or {}).get("raw") or (rec.get("food") or {}).get("needs_cooking") and not hc.get("safe"):
-            tm = w.mut(tool)
-            contam = dict(tm.get("contamination") or {})
-            contam["raw_meat"] = round(min(1.0, C.num(contam.get("raw_meat")) + 0.5), 3)
-            tm["contamination"] = contam
         ctx.data["seconds"] = 6.0
     elif method == "toothpick":
         tool = _held_tool(ctx, ("cake_tester", "toothpick", "skewer", "test_doneness"))
@@ -765,7 +760,7 @@ def _check_doneness_body(ctx):
             out["result"] = "comes out clean" if core >= done else "moist crumbs cling" if core >= done - 8 else "wet batter on it"
         ctx.data["seconds"] = 6.0
     elif method == "fork":
-        cls = prof.get("cls")
+        tool, cls = _held_tool(ctx, ("fork",)), prof.get("cls")
         if cls == "veg":
             out["result"] = {"raw": "hard", "crunchy": "resists, firm centre", "crisp_tender": "pierces with slight resistance",
                              "tender": "slides in easily", "mushy": "falls apart"}.get(hc.get("doneness"), "hard")
@@ -779,6 +774,7 @@ def _check_doneness_body(ctx):
             out["result"] = "no clear signal"
         ctx.data["seconds"] = 4.0
     elif method == "press":
+        tool = food and food.hands_target(state)
         if prof.get("cls") == "meat":
             level = next(word for limit, word in STEAK_LEVELS if core < limit)
             out["result"] = {"blue": "very soft", "rare": "soft, like the base of the thumb", "medium_rare": "springy",
@@ -797,6 +793,8 @@ def _check_doneness_body(ctx):
     hcm["checks"] = int(C.num(hcm.get("checks"))) + 1
     hcm.setdefault("check_log", []).append({"t": C.now(w), "method": method, "core_c": round(core, 1)})
     del hcm["check_log"][:-20]
+    if food and tool:       # what goes into the food takes its germs and allergens along and leaves its own there
+        food.contact(w, tool, target, 0.5)
     facts = w.sec("facts")
     facts.setdefault("doneness", {})[target] = {k: v for k, v in out.items() if k != "target"}
     facts.setdefault("inspected", {})[target] = state["time_s"]

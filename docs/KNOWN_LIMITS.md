@@ -315,6 +315,8 @@ Not modeled:
   dish. A food whose category is `other` or unknown cooks by the words in its name, else like meat.
 * A dough takes up half the flour it is rolled in, but its hydration is not worked out anew. Grinding and mashing in
   several short calls does less than in one long one.
+* One wash by hand in soapy water takes about two thirds of the germs off a tool: a probe or knife that was in raw
+  chicken needs two before it no longer dirties ready food.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.

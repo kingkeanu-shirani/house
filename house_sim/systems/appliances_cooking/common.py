@@ -626,6 +626,11 @@ def safety_loaded():
     return system_loaded("safety.air")
 
 
+def food_module(name):
+    """The food domain's module (model) when that domain is loaded, else None. Never imports it."""
+    return sys.modules.get("house_sim.systems.food." + name) if food_safety_loaded() else None
+
+
 def safety_module(name):
     """The safety domain's module (air, fire, gas) when that domain is loaded, else None. Never imports it."""
     if not safety_loaded():

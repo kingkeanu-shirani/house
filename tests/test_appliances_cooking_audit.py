@@ -1153,6 +1153,45 @@ class CookedAsWhatItIsTests(unittest.TestCase):
         self.assertEqual(COOK.profile(reg.make("pork_roast", "x"))["safe_c"], 63.0)
 
 
+class DirtyProbeTests(unittest.TestCase):
+    """What goes into raw chicken and then into ready food carries the raw juice, by check_doneness as by inspect."""
+
+    def raw_juice(self, method, tool, first="chicken_breast", second="potato_salad", washes=0):
+        kit = Kit("electric_coil")
+        kit.item("sink", "kitchen", pos=[2, 5], portable=False, water_source=True, drain=True, container=True,
+                 accepts_items=True, liquid_container=True, liquid="water", liquid_l=8.0, capacity_l=20.0,
+                 cl_chem={"dish_soap": 20.0}, temperature_c=45.0, material="stainless",
+                 inner_size_m=[0.7, 0.45, 0.25], size_m=[0.8, 0.5, 0.9])
+        kit.add("sponge", "sponge", "counter_2")
+        for eid, name in (("first", first), ("second", second)):
+            kit.add(eid, "serving_bowl", "counter_1")
+            kit.add(eid + "_food", name, eid, relation="in", temperature_c=4.0)
+        if tool:
+            kit.add("tool", tool, "counter_1")
+        env = kit.env()
+        if tool:
+            hold(env, "tool")
+        ok(env, "approach", "first")
+        ok(env, "check_doneness", "first_food", method=method)
+        if washes:
+            hold(env, "sponge")
+            ok(env, "approach", "sink")
+        for _ in range(washes):
+            ok(env, "wash", "tool", "sink", tool="sponge")
+        ok(env, "approach", "second")
+        ok(env, "check_doneness", "second_food", method=method)
+        return ent(env, "second_food").get("contamination", {}).get("raw_meat", 0.0)
+
+    def test_a_dirty_probe_contaminates_ready_food_and_a_washed_one_does_not(self):
+        for method, tool in (("thermometer", "instant_read_thermometer"), ("toothpick", "cake_tester"), ("fork", "fork"),
+                             ("press", None)):
+            self.assertGreater(self.raw_juice(method, tool), 0.05, method)
+        self.assertLess(self.raw_juice("thermometer", "instant_read_thermometer", washes=2), 0.05)
+        self.assertEqual(self.raw_juice("thermometer", "instant_read_thermometer", first="roast_chicken"), 0.0)
+        self.assertEqual(self.raw_juice("thermometer", "instant_read_thermometer", first="carrot"), 0.0)
+        self.assertEqual(self.raw_juice("visual", None), 0.0)
+
+
 class DelayedDishwasherTests(unittest.TestCase):
     def started(self):
         kit = dw_kit()
