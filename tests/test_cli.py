@@ -91,7 +91,8 @@ class CommandLineTests(unittest.TestCase):
             self.prompt("save st.json")
 
     def test_a_path_is_taken_as_typed(self):
-        for typed, path in (("C:\\new\\st.json", "C:\\new\\st.json"), ('"C:\\my home\\st.json"', "C:\\my home\\st.json"),
+        for typed, path in (("C:\\new\\st.json", "C:\\new\\st.json"),
+                            ('"C:\\my home\\st.json"', "C:\\my home\\st.json"),
                             ("'a b.json'", "a b.json"), ("my home/st.json", "my home/st.json"),
                             ("it's.json", "it's.json"), ("  st.json ", "st.json")):
             for verb in ("save", "replay_log"):

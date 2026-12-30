@@ -10,7 +10,7 @@ class Build(build_py):
         super().run()
         root=Path(__file__).resolve().parent
         out=Path(self.build_lib)/'house_sim/resources'
-        for folder in ('catalog','tasks','reports','demos'):
+        for folder in ('catalog','tasks','reports','demos','docs/domains'):
             shutil.copytree(root/folder,out/folder,dirs_exist_ok=True,ignore=shutil.ignore_patterns('split_key','test_manifest.json','test_phrasings.json','*.key',
                 'analysis','cache','verifier_key','episode_nonce.key','*__PRIVATE*','private_results'))
 

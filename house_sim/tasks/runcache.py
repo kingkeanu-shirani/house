@@ -28,8 +28,9 @@ import os
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DIR = ROOT / "reports" / "cache" / "runs"
+from ..catalog import WORK
+
+DEFAULT_DIR = WORK / "reports" / "cache" / "runs"
 DIR_ENV = "HOUSE_SIM_RUN_CACHE_DIR"
 SWITCH_ENV = "HOUSE_SIM_RUN_CACHE"
 MAX_BYTES = 2 * 1024 ** 3

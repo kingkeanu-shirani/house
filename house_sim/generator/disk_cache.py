@@ -37,15 +37,16 @@ import tempfile
 import zlib
 from pathlib import Path
 
+from ..catalog import WORK
+
 FORMAT = 1
 ENV_DIR = "HOUSE_SIM_HOUSE_CACHE"
 OFF = ("off", "none", "0")
 PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
-PROJECT = PACKAGE.parent
-DEFAULT_DIR = PROJECT / "reports" / "cache" / "houses"
+DEFAULT_DIR = WORK / "reports" / "cache" / "houses"
 PRIVATE_BASE = 900_000_000                                   # eval/splits.PRIVATE_BASE: hidden seeds start here
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
-SKIP_DIRS = ("__pycache__", "eval")                          # top-level house_sim/ folders generation never reads
+SKIP_DIRS = ("__pycache__", "eval", "resources")             # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
 GZIP_LEVEL = 1
 OUTPUTS = ("registry", "report", "trace")                    # generate_house arguments that are objects, not inputs

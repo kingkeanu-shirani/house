@@ -791,6 +791,8 @@ What the hardened verification does not solve, and what is still open:
   still paid per episode. Runs made before records named their branch have neither figure.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
+* An installed package writes its check log, run cache and house cache to the current folder, but `--verify`, `--compile`
+  and the idle houses of schema-4 agent runs still write inside the package (`house_sim/resources`): verify in a clone.
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
   in-process agent could read private attributes, so run untrusted agents in a separate process.
 

@@ -5,9 +5,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-if not (ROOT / "catalog").is_dir():
-    ROOT = Path(__file__).resolve().parent / "resources"
+# ROOT holds the catalog, the specs and the review records; WORK takes logs and caches. Both are the checkout, but an
+# installed package reads what setup.py put into resources/ and writes to the current folder, never beside the package
+ROOT = WORK = Path(__file__).resolve().parent.parent
+if not (ROOT / "catalog" / "entries.jsonl").is_file():
+    ROOT, WORK = Path(__file__).resolve().parent / "resources", Path.cwd()
 
 APPENDIX_HEADINGS = {
     "Emergency, Safety, and First Aid", "Delicate Electronics and IT Maintenance",

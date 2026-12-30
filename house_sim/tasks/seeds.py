@@ -29,8 +29,8 @@ indexed seed of the spec's generation with that feature that is not already a he
 import hashlib
 import itertools
 import json
-import os
 
+from ..catalog import ROOT
 from .spec import choose_variant, expand, variant_index
 
 DEV_SEEDS = (0, 1, 2, 41, 97)
@@ -50,8 +50,7 @@ EXTRA_N = 10                        # extra seeds of tools/run_check.py extra
 FEATURE_SEEDS_MAX = 2
 FEATURES = ("winder_stairs", "multi_floor", "no_garage", "apartment", "imperial", "pets", "gen2_belongings",
             "small_kitchen")
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FEATURE_INDEX = os.path.join(ROOT, "catalog", "records", "seed_features.json")
+FEATURE_INDEX = str(ROOT / "catalog" / "records" / "seed_features.json")
 
 
 def _variants(spec):
