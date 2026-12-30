@@ -748,6 +748,7 @@ def marinate(ctx):
         mrec = w.ent(mid)
     C.require_open(mrec, ctx=ctx, eid=mid)
     require(M.is_liquid(mrec) or M.food(mrec).get("phase") == "paste", "Use a liquid or paste marinade", "argument")
+    require(mid != fid, "Marinate it in something else than itself", "argument")
     dest = ctx.args["destination"]
     drec = C.vessel_reach(ctx, dest)
     require(drec.get("container"), "Marinate in a container or bag", "argument")
@@ -813,6 +814,7 @@ def season(ctx):
     sid = ctx.args["seasoning"]
     srec = ctx.obj(sid, touch=True)
     require(M.food(srec) and M.food(srec).get("phase") in ("powder", "granular", "liquid", "paste"), "That is not a seasoning", "argument")
+    require(sid not in targets, "Season it with something else than itself", "argument")
     require(ctx.holding(sid) or ctx.args.get("tool"), "Hold the shaker/mill, or scoop with a held measuring spoon", "precondition")
     C.require_open(srec, ctx=ctx, eid=sid)              # (shakers and mills are always open)
     k = M.kind(srec)
@@ -895,6 +897,7 @@ def coat(ctx):
         crec = w.ent(cid)
     C.require_open(crec, ctx=ctx, eid=cid)
     C.require_open(trec, ctx=ctx, eid=tid)
+    require(cid != tid, "Coat it with something else than itself", "argument")
     require(M.qty(crec) > 0.01, "There is none left to coat it with", "precondition")
     method = ctx.args.get("method") or "dredge"
     ck = M.kind(crec)

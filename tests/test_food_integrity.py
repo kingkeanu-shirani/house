@@ -1409,8 +1409,8 @@ class UnsafeSpread(unittest.TestCase):
     def issues(self, use, source, **source_props):
         env, b, r = scene([eater(allergies=["peanut"]), spawn("bread", "bread_slice", on("board")),
                            spawn("source", source, on("counter"), open=True, opened=True, **source_props),
-                           spawn("knife", "butter_knife", on("counter")), spawn("bag", "zip_top_bag", on("counter"), open=True),
-                           spawn("fish", "salmon_fillet", on("board"))])
+                           spawn("knife", "butter_knife", on("counter")), spawn("fish", "salmon_fillet", on("board")),
+                           spawn("bag", "zip_top_bag", on("counter"), open=True)])
         use(b, r)
         return {e: [i.split(":")[0] for i in M.eater_issues(env.world.s, "guest", [b[e]])] for e in ("bread", "fish")}
 
@@ -1435,6 +1435,22 @@ class UnsafeSpread(unittest.TestCase):
             self.assertIn("unsafe_food", self.issues(use, "mayonnaise_jar", _abused=True)[eaten], use.__name__)
             traces = self.issues(use, "mayonnaise_jar", _trace_allergens=["peanut"])[eaten]
             self.assertEqual(("allergen" in good, "allergen" in traces), (False, True), use.__name__)
+
+
+class LaidOnItself(unittest.TestCase):
+    def test_a_food_is_not_coated_seasoned_or_marinated_with_itself(self):
+        env, b, r = scene([spawn("garlic", "garlic_clove", on("board")), spawn("bowl", "mixing_bowl", on("counter")),
+                           spawn("may", "mayonnaise_jar", on("counter"), open=True, opened=True)])
+        r.skill("fetch", obj=b["may"])
+        r.skill("approach", target=b["garlic"])
+        for verb, target, args in (("coat", "garlic", {"coating": b["garlic"], "amount_g": 50}),
+                                   ("season", "may", {"seasoning": b["may"], "amount_g": 5}),
+                                   ("marinate", "may", {"marinade": b["may"], "destination": b["bowl"]})):
+            before = food(env, b[target])["qty_g"]
+            res = env.step(verb, b[target], **args)
+            self.assertEqual((res["ok"], res["category"]), (False, "argument"), res["message"])
+            self.assertEqual(food(env, b[target])["qty_g"], before)
+        self.assertEqual(stat(env, "internal_errors"), 0)
 
 
 class ShakenDrinks(unittest.TestCase):
