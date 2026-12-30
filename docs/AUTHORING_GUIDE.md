@@ -149,7 +149,7 @@ Every draw comes from the setup RNG `random.Random("setup:<catalog_id>:<seed>")`
 | `shuffle` | `{"op": "shuffle", "var": "order", "from": [...] or "{group}"}` | `order` (a seeded permutation) and `order_1 .. order_n` |
 | `sample` | `{"op": "sample", "var": "dry", "from": "{plants}", "k": 2 or {"min": 1, "max": 3}, "rest": "wet"}` | a subset of a drawn size (default 1 .. n-1) in the order of `from`; `rest` the others |
 | `arrange` | `{"op": "arrange", "items": "{bottles}", "on": "{counter}" or ["{c1}", "{c2}"], "order": "shuffled", "gap_m": [0.05, 0.25], "var": "row"}` | places the things left to right in a seeded order with random gaps, wrapping to the next surface; `row` the order |
-| `time` | `{"op": "time", "var": "onset", "min": 600, "max": 3000, "never_p": 0.25, "step_s": 30}` | a time, or null with probability `never_p` (an `event` whose `at_s` is null is not scheduled) |
+| `time` | `{"op": "time", "var": "onset", "min": 600, "max": 3000, "never_p": 0.25, "step_s": 30}` | a time, or null with probability `never_p` (an `event` or `robot_fault` whose `at_s` is null never happens) |
 | `choose` | `{"op": "choose", "var": "burner", "from": [...], "weights": [3, 1, 1]}` | one option, weighted (without `weights` exactly the old choice) |
 
 In schema 4, `spawn` with `count` binds `var_1 .. var_n` to the members in a seeded order (no positional tells), and

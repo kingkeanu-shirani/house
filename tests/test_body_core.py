@@ -712,6 +712,14 @@ class SetupTests(CoreTestCase):
         self.ok(env, "wait", seconds=300)
         self.assertIsNotNone(robot(env)["fault_state"]["camera_dirty"]["cleared_s"])
 
+    def test_a_fault_at_a_time_drawn_as_never_does_not_strike(self):
+        cfg, bindings = built([{"op": "bind", "var": "t", "value": None},
+                               {"op": "robot_fault", "var": "fault", "kind": "camera_dirty", "at_s": "{t}",
+                                "until_s": 600}])
+        self.assertEqual(bindings["fault"], "camera_dirty")
+        self.assertFalse((cfg.get("robot") or {}).get("fault_state"))
+        self.assertEqual([e for e in cfg.get("events") or () if "fault" in e["effect"]], [])
+
     def test_a_chosen_fault_is_drawn_with_the_setup_rng_and_bound(self):
         options = ["camera_dirty", "network_down", "arm_weak:left", "none"]
         seen = {}

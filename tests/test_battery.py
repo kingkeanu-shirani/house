@@ -1479,6 +1479,15 @@ class PrivateTests(unittest.TestCase):
         self.assertEqual(len(pols), 8)
         self.assertEqual(sorted({p.meta["tau"] for p in pols}), sorted(t for _s, t in top))
 
+    def test_the_must_pass_summary_leaves_accepted_exemptions_out(self):
+        from house_sim.tasks import escapes
+        from house_sim.tasks.battery.mustpass import summary
+        runs = [{"id": "M2.home@0#o0", "outcome": "fails"}, {"id": "M4.late@0#0", "outcome": "fails"}]
+        rows = {"M2.home": {"policy": "M2.home", "decision": "accept"}}
+        for accepted, left in ((rows, 1), ({}, 2)):
+            with mock.patch.object(escapes, "accepted_records", return_value=accepted):
+                self.assertEqual(summary(runs, book_spec())["failed_unexempt"], left)
+
     def test_p7_keeps_the_private_pool_houses_out_of_the_project(self):
         # review B-security-1: the pool's houses went to reports/cache/houses/<fp>/<hidden seed>_*.json.gz
         from house_sim.eval import splits

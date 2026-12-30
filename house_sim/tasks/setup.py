@@ -707,7 +707,7 @@ def op_robot_fault(ctx, op):
         raise SpecError("robot_fault: at_s must be a number of seconds, at least 0")
     if until_s is not None and (not _is_number(until_s) or until_s <= float(at_s or 0.0)):
         raise SpecError("robot_fault: until_s must be a time after at_s")
-    if kind is None:
+    if kind is None or ("at_s" in op and at_s is None):         # none drawn, or a time drawn as "never" (as op_event)
         return
     spec = body_faults.FAULT_KINDS[kind]
     if latent and spec["detect"] != body_faults.LATENT:
