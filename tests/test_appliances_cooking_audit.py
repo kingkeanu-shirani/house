@@ -1581,5 +1581,64 @@ class BrokenOvenTests(unittest.TestCase):
         self.assertEqual([e["kind"] for e in AC.read_section(env.world.s)["log"]].count("oil_smoking"), 1)
 
 
+class BurntPotTests(unittest.TestCase):
+    """Milk that boiled dry burns onto the pot: it smells while the pot is hot, until it is washed off."""
+
+    def smells(self, env):
+        return [s["kind"] for s in env.observe().get("smells", []) if s["kind"] == "burning_food"
+                and s["intensity"] == 0.5]                              # (the room's air has its own odour)
+
+    def heat(self, env, bid, seconds):
+        ok(env, "approach", bid)
+        if ent(env, "pot")["location"] != bid:
+            if ent(env, "pot")["location"] != "robot":
+                hold(env, "pot")
+            ok(env, "approach", bid)
+            ok(env, "load", "pot", bid, handle="in")
+        ok(env, "set", bid, setting="heat", value="medium")
+        wait(env, seconds)
+        ok(env, "set", bid, setting="heat", value="off")
+
+    def burnt(self):
+        kit = Kit("electric_coil")
+        kit.item("pot", "counter_1", **dict(SAUCEPAN, liquid_container=True, liquid="milk", liquid_l=0.05))
+        kit.item("sink", "kitchen", pos=[2, 5], portable=False, water_source=True, drain=True, container=True,
+                 accepts_items=True, liquid_container=True, liquid_l=0.0, capacity_l=20.0, material="stainless",
+                 inner_size_m=[0.7, 0.45, 0.25], size_m=[0.8, 0.5, 0.9])
+        kit.add("sponge", "sponge", "counter_2")
+        env, bid = kit.env(), kit.k["burner_lf"]
+        self.heat(env, bid, 240)
+        self.assertEqual(self.smells(env), ["burning_food"])
+        self.assertGreater(ent(env, "pot")["soil"]["burnt"], 0.5)
+        wait(env, 2 * 3600)
+        self.assertEqual(self.smells(env), [])                          # cold, it does not read as a fire
+        return env, bid
+
+    def test_a_scorched_pot_smells_again_when_it_is_heated_unwashed(self):
+        env, bid = self.burnt()
+        self.heat(env, bid, 200)
+        self.assertEqual(self.smells(env), ["burning_food"])
+        self.assertEqual(ent(env, "pot")["boil_state"], "boiling_dry")
+        poke(env, "pot", liquid="water", liquid_l=1.0, temperature_c=20.0)           # filled again: not dry, still burnt
+        self.heat(env, bid, 30)
+        kept = ent(env, "pot")["_vessel"]
+        self.assertEqual((kept.get("boil_dry"), kept.get("scorched")), (None, True))
+
+    def test_a_washed_pot_has_nothing_left_to_burn(self):
+        env, bid = self.burnt()
+        hold(env, "sponge")
+        hold(env, "pot")
+        ok(env, "approach", "sink")
+        for soil, left in (({"burnt": 0.6}, True), ({"burnt": 0.01}, False)):        # rinsed; scrubbed before that
+            poke(env, "pot", soil=dict(soil), soil_faces={})
+            ok(env, "wash", "pot", "sink", tool="sponge")
+            self.assertEqual(bool(ent(env, "pot")["_vessel"].get("residue")), left)
+        self.heat(env, bid, 200)
+        pot = ent(env, "pot")
+        self.assertGreater(pot["temperature_c"], 150.0)
+        self.assertEqual((self.smells(env), pot["boil_state"]), ([], "hot_dry"))
+        self.assertLess(pot["soil"].get("burnt", 0.0), 0.05)
+
+
 if __name__ == "__main__":
     unittest.main()

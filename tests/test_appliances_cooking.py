@@ -1655,17 +1655,18 @@ class DishwasherTests(unittest.TestCase):
         self.assertEqual(ent(env, kit.dw["dishwasher"])["load_state"], "clean")
         self.assertEqual(stat(env, "damage"), 0)
 
-    def test_the_wash_takes_an_allergen_off_what_the_water_reaches(self):
+    def test_the_wash_takes_an_allergen_and_a_burnt_film_off_what_the_water_reaches(self):
         kit = dw_kit()
         add_dishes(kit)
         for dish in ("plate_1", "mug_1"):
-            kit.c["entities"][dish]["contamination"] = {"allergen_milk": 0.6}
+            kit.c["entities"][dish].update(contamination={"allergen_milk": 0.6}, _vessel={"residue": "milk", "max_c": 99.0})
         env = kit.env()
         load_all(env, kit, [(e, p, r, pos, ("upright" if e == "mug_1" else o), c) for e, p, r, pos, o, c in DISHES])
         run_cycle(env, kit)
         left = {dish: ent(env, dish)["contamination"]["allergen_milk"] for dish in ("plate_1", "mug_1")}
         self.assertLess(left["plate_1"], 0.05)
         self.assertGreater(left["mug_1"], 0.2)
+        self.assertEqual(ent(env, "plate_1")["_vessel"], {"max_c": 99.0})
 
     def test_upright_cups_and_nested_bowls_stay_dirty(self):
         kit = dw_kit()

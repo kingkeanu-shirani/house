@@ -414,6 +414,8 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     hA = h * area_out * ua_factor
     cap = C.num(rec.get("mass_kg"), 1.0) * specific_heat(rec) + prof["liq_cap"] + prof["solids"]
     has_liq = prof["liq_mass"] > 0.005
+    if has_liq:
+        hv.pop("boil_dry", None)            # filled again
     boil = prof["boil"] if has_liq else None
     if boil is not None and boil_c is not None:
         boil = float(boil_c)
@@ -526,8 +528,6 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     if scorch and (boil is None or not has_liq) and hv.get("residue") and T1 >= RESIDUE_SCORCH_C and not hv.get("scorched"):
         # the milk film, sauce or food left in a pot that boiled dry burns onto the bottom
         _scorch_bottom(w, vid, hv, [c for c in C.children(state, vid) if C.is_food(state["entities"][c])], rid)
-        from ..core import add_soil
-        add_soil(w, vid, "burnt", 0.6)
     if not has_liq and T1 > 250.0:
         _dry_overheat(w, vid, T1, rid, dt)
     if oil:
@@ -627,7 +627,9 @@ def _boiled_dry(w, vid, bid, hv, prof):
 
 
 def _scorch_bottom(w, vid, hv, foods, rid):
+    from ..core import add_soil
     hv["scorched"] = True
+    add_soil(w, vid, "burnt", 0.6)
     C.log(w, "scorched_bottom", vessel=vid)
     for fid in foods:
         if fid in w.s["entities"]:

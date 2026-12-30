@@ -234,6 +234,9 @@ def _sounds_for(state, eid, rec, now):
     return out
 
 
+BURNT_SMELL_C = 60.0        # a scorched pot smells while it is hot
+
+
 @observer("appliances_cooking.senses", order=120)
 def senses(env, w, obs):
     state = w.s
@@ -276,7 +279,8 @@ def senses(env, w, obs):
                 sounds.append(entry)
             elif carries:
                 sounds.append({"kind": kind, "loudness": round(loud * 0.5, 2), "source_hint": _room_label(state, room)})
-        if room == rid and (rec.get("smoking") or (rec.get("_vessel") or {}).get("scorched")):
+        if room == rid and (rec.get("smoking") or C.liquid_c(rec) >= BURNT_SMELL_C
+                            and (rec.get("_vessel") or {}).get("scorched")):
             smells.append({"kind": "burning_food", "intensity": 0.5, "source_hint": _room_label(state, room)})
     if not C.safety_loaded():
         for room in [rid] + sorted(neighbors):
