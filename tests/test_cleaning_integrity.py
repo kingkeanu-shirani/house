@@ -706,13 +706,14 @@ class FloorWork(unittest.TestCase):
             self.assertLess(lab.soil("floor_kitchen", "crumbs"), 0.2)
             self.assertAlmostEqual(debris_g(lab), before, delta=0.3)
 
-    def test_leaves_all_over_a_patio_do_not_vanish_when_one_cell_is_swept(self):
+    def test_leaves_all_over_a_patio_do_not_vanish_when_one_cell_is_wiped(self):
         lab = Lab(room_props={"yard": {"terrain": "pavers"}},
-                  props={"floor_yard": {"material": "pavers", "soil": {"leaves": 0.3}}, "broom": {"location": "yard"}})
+                  props={"floor_yard": {"material": "pavers", "soil": {"leaves": 0.3}}, "cloth": {"location": "yard"}})
         lab.go("light_hall")
         lab.go("trash_cart")
-        lab.hold("broom")
-        lab.do("sweep", target="floor_yard", tool="broom", cells=[[2, 2]])
+        lab.hold("cloth")
+        lab.do("crouch")
+        lab.do("wipe", target="floor_yard", tool="cloth", cells=[[2, 2]])
         self.assertEqual(lab.soil("floor_yard", "leaves"), 0.3)
 
     def test_debris_is_not_swept_through_a_shut_door(self):
