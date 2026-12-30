@@ -491,7 +491,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         parts += [("shadow", item) for item in S.exposed_shadows(w, eid)]
     removed, loose = {}, {}
     dirty_tool = tool is not None and float(w.ent(tool).get("soil_load", 0.0) or 0.0) > 0.7 and action not in ("rinse", "squeegee")
-    hot_water_on_protein = temp == "hot"
+    hot_water_on_protein = temp == "hot" and not M.material(rec).get("textile")     # a cloth's: textile_at_tap
     for part_kind, part_name in parts:
         if part_kind == "face":
             soil = dict(S.face_soil(w.ent(eid), face))

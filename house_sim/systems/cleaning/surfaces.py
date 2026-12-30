@@ -1060,6 +1060,7 @@ def rinse(ctx):
         basin_soapy = dip and S.solution_classes(drec).get("surfactant", 0.0) > 0.15
         faces = E.parse_faces(ctx, trec, ctx.args.get("face"), "rinse_item", held=True)
         seconds, share = _rinse_time(ctx, 8.0 + 4.0 * len(faces))
+        run_hooks("textile_at_tap", w, target, WATER_C[temp])
         for face in faces:
             if not basin_soapy:
                 E.clean_face(ctx, target, face, "rinse", wetness=1.0, mech=0.25, temp=temp, contact_s=10.0 * share,

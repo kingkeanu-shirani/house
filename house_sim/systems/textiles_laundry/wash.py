@@ -612,6 +612,61 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
         S.notice(w, "appliance_done", eid, "washer_done")         # the end chime
 
 
+def _label_harms(w, item, agit, t, share, why):
+    """What agitation and water at t C do to a cloth against its fibre and its label, in a drum or by hand."""
+    rec = w.ent(item)
+    fab, c = M.fabric(rec), M.care(rec)
+    if c.get("wash") == "dry_clean" and fab.get("machine_ok") is not False:
+        M.add_damage(w, item, "dry_clean_only_washed", share, why=why)
+        whole = 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03
+        M.add_shrink(w, item, whole * share, why)
+    # --- shrink / felting / agitation
+    if fab.get("felts"):
+        felt = max(0.0, (agit - 0.15) * 1.2) + max(0.0, (t - 30.0) / 60.0)
+        if felt > 0.02:
+            shrunk = M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt) * share, why + " (wool felting)")
+            if felt > 0.15 and shrunk > 0.15:
+                M.add_damage(w, item, "felted", 1.0, why=why)
+    elif fab.get("agitation_shrink"):
+        amount = max(0.0, agit - 0.3) * 0.15 + max(0.0, t - 30.0) / 300.0
+        if amount > 0.01:
+            M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount) * share, why + " (rayon)")
+    elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
+        # not at a heat its care label allows: such linen is made for it
+        M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
+    if agit > M.max_agitation(rec) + 0.12 and (fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2 or c.get("wash") == "hand"):
+        M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
+                     why=why + " (too much agitation)")
+    if t > float(c.get("wash_max_c", 95)) + 5:
+        if fab.get("elastic"):
+            M.add_damage(w, item, "elastic_damage", 0.5 * share, why=why)
+        if rec.get("color_class") in ("dark", "color", "red_bleeds") and not fab.get("felts"):
+            M.add_damage(w, item, "faded", 0.3 * share, why=why + " (too hot for the label)", stat=False)
+        if fab.get("heat_damage_c") and t > float(fab["heat_damage_c"]):
+            M.add_damage(w, item, "heat_damaged_backing", share, why=why)
+
+
+# agitation of a hand that works a cloth with a sponge or a brush: hard is more than a hand-wash label takes
+HAND_FORCE = {"light": 0.1, "normal": M.HAND_AGITATION, "hard": 0.4}
+
+
+@hook("textile_at_tap")
+def washed_at_tap(w, eid, t, force=None, share=1.0):
+    """Cleaning's `wash` (force: the hand's; share of its faces) or `rinse` (force None) holds a thing under a tap at t C."""
+    rec = w.ent(eid)
+    if not M.is_textile(rec):
+        return
+    protein = [k for k in M.stains(rec) if M.stain_class(k) == "protein"]
+    if t >= 40 and protein:
+        M.set_stain(w, eid, protein, "hot water from the tap set a protein stain")
+    if force is None:
+        return
+    if M.fabric(rec).get("water_ok") is False:
+        M.destroy_textile(w, eid, "washed a material that must not be immersed")
+    else:
+        _label_harms(w, eid, HAND_FORCE[force], t, share, "washed by hand at {:.0f}C".format(t))
+
+
 def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
                zipper_open, heavy, pocket_effects, final):
     """What `share` of a whole wash phase does to an item in the drum. final: the cycle ends with it."""
@@ -629,39 +684,13 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
     # --- unsuitable for water / machines at all
     if fab.get("machine_ok") is False or c.get("wash") == "none":
         M.destroy_textile(w, item, why + " (not machine washable)")
-    elif c.get("wash") == "dry_clean" and spec["agitation"] > 0:
-        M.add_damage(w, item, "dry_clean_only_washed", share, why=why)
-        whole = 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03
-        M.add_shrink(w, item, whole * share, why)
     # --- shrink / felting / agitation
     if spec["agitation"] > 0:
-        if fab.get("felts"):
-            felt = max(0.0, (agit - 0.15) * 1.2) + max(0.0, (t - 30.0) / 60.0)
-            if felt > 0.02:
-                shrunk = M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt) * share, why + " (wool felting)")
-                if felt > 0.15 and shrunk > 0.15:
-                    M.add_damage(w, item, "felted", 1.0, why=why)
-        elif fab.get("agitation_shrink"):
-            amount = max(0.0, agit - 0.3) * 0.15 + max(0.0, t - 30.0) / 300.0
-            if amount > 0.01:
-                M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount) * share, why + " (rayon)")
-        elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
-            # not at a heat its care label allows: such linen is made for it
-            M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
-        if agit > M.max_agitation(rec) + 0.12 and (fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2 or c.get("wash") == "hand"):
-            M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
-                         why=why + " (too much agitation)")
+        _label_harms(w, item, agit, t, share, why)
         if zipper_open and (fab.get("delicate") or M.is_knit(rec)) and not bagged:
             M.add_damage(w, item, "snagged", 0.3 * share, why="snagged by open zippers/hooks in the load")
         if heavy and (fab.get("delicate") or rec.get("delicate")) and not bagged:
             M.add_damage(w, item, "abraded", 0.3 * share, why="abraded by heavy items in the same load")
-        if t > float(c.get("wash_max_c", 95)) + 5:
-            if fab.get("elastic"):
-                M.add_damage(w, item, "elastic_damage", 0.5 * share, why=why)
-            if rec.get("color_class") in ("dark", "color", "red_bleeds") and not fab.get("felts"):
-                M.add_damage(w, item, "faded", 0.3 * share, why=why + " (too hot for the label)", stat=False)
-            if fab.get("heat_damage_c") and t > float(fab["heat_damage_c"]):
-                M.add_damage(w, item, "heat_damaged_backing", share, why=why)
         if M.buttons_fastened(rec) and rec.get("has_buttons"):
             M.add_damage(w, item, "buttonhole_stress", 0.1 * share, why="washed with every button done up", stat=False)
         if rec.get("shoelace") and not bagged and w.ent(washer).get("agitator") and not rec.get("_wash_share"):

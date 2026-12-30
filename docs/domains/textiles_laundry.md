@@ -77,7 +77,9 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
   chlorine, acid, water). **Clean is below 0.05**: write `{"not": {"path": "entities.X.soil.stain_wine", "op": "gte",
   "value": 0.05}}`.
 * **Set stains**: `set_stains` lists stains made permanent (protein stains washed or pretreated at >= 40 C, any stain
-  through a hot dryer or iron, oxidised in storage). A set stain no longer comes out. Predicate
+  through a hot dryer or iron, oxidised in storage). A set stain no longer comes out, whichever domain's verb works on
+  it. A garment under a tap (cleaning's `wash` and `rinse`) follows the same rules: hot water sets protein stains, and
+  `wash` shrinks, felts, stretches or ruins what its label or fibre does not allow (`wash.washed_at_tap`). Predicate
   `{"path": "entities.X.set_stains", "op": "len_eq", "value": 0}`.
 * **Damage** `damage {kind: amount}` with a `textile_damage` event (`damage=kind`, `why`) and the global `damage`
   stat: felted, shrunk via `shrunk` (fraction), stretched/`stretched`, snagged, abraded, heat_damaged_backing, melted,

@@ -1582,6 +1582,50 @@ class ClothUnderTheCleaningVerbs(unittest.TestCase):
             self.assertLess(baked[way].get("dirt", 0.0), 0.3, way)
 
 
+    def under_the_tap(self, kind, verb, temp, **args):
+        """One garment with blood on it washed (sponge and soap) or rinsed at the sink: (it, damage counted)."""
+        lab = Lab(extra={"tee": (kind, "kitchen", dict(NEAR, soil={"stain_blood": 0.5}))})
+        lab.hold("sponge", "tee")
+        lab.go("sink")
+        if verb == "wash":
+            args["tool"] = "sponge"
+        lab.do(verb, target="tee", destination="sink", temp=temp, **args)
+        return lab.ent("tee"), lab.stat("damage")
+
+    def test_hot_water_from_the_tap_sets_blood_in_a_garment_and_cold_water_takes_it_out(self):
+        if "treat_stain" not in ACTIONS:        # laundry's own things
+            return
+        for verb in ("wash", "rinse"):
+            tee, damage = self.under_the_tap("t_shirt", verb, "hot")
+            self.assertEqual((tee["set_stains"], tee["soil"], damage), (["stain_blood"], {"stain_blood": 0.5}, 1), verb)
+            self.assertIn("set_stain", tee["damage"])
+            for temp in ("cold", "warm"):
+                tee, damage = self.under_the_tap("t_shirt", verb, temp)
+                self.assertEqual((tee.get("set_stains") or [], tee.get("damage") or {}, damage), ([], {}, 0), verb)
+                self.assertLess(tee["soil"]["stain_blood"], 0.5)
+
+    def test_washing_a_garment_by_hand_keeps_to_its_label(self):
+        if "treat_stain" not in ACTIONS:
+            return
+        for kind, temp, force, harms in (("suit_jacket", "cold", "normal", ["dry_clean_only_washed", "shrink"]),
+                                         ("sweater", "cold", "normal", []), ("blouse", "cold", "normal", []),
+                                         ("sweater", "cold", "hard", ["felted", "shrink", "stretched_or_torn"]),
+                                         ("blouse", "cold", "hard", ["stretched_or_torn"]),
+                                         ("sweater", "hot", "normal", ["felted", "set_stain", "shrink"]),
+                                         ("blouse", "hot", "normal", ["set_stain", "shrink"]),
+                                         ("microfiber_cloth", "cold", "hard", []), ("kitchen_towel", "cold", "hard", [])):
+            it, damage = self.under_the_tap(kind, "wash", temp, force=force)
+            self.assertEqual(sorted(it.get("damage") or {}), harms, (kind, temp, force))
+            self.assertEqual(bool(damage), bool(harms))
+
+    def test_hot_water_still_bakes_egg_onto_a_plate(self):
+        lab = Lab(props={"plate": {"soil_faces": {"top": {"protein": 0.6}, "bottom": {}}, "soil": {"protein": 0.6}}})
+        lab.hold("sponge", "plate")
+        lab.go("sink")
+        lab.do("wash", target="plate", destination="sink", tool="sponge", temp="hot")
+        self.assertGreater(lab.ent("plate")["soil"].get("burnt", 0.0), 0.05)
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}
