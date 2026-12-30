@@ -120,7 +120,7 @@ def step_oven(w, oid, dt):
             watts = C.num(params.get("bake_w"), 3000.0)
     if on and is_broken(rec):
         watts *= 0.3
-    if watts > 0:                   # the meters the ledger reads (6.8): electric elements or a gas oven's burner
+    if on:                          # the meters the ledger reads (6.8): electric elements or a gas oven's burner
         gas = params.get("fuel") == "gas"
         H.book_energy(w, oid, 0.0 if gas else watts, watts if gas else 0.0, dt)
     cap = C.num(params.get("cavity_c_j_k"), 16000.0)

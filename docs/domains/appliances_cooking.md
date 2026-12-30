@@ -1057,6 +1057,11 @@ touched). A dishwasher's fills go on the water meter as each wash phase starts (
 final rinse 20 % each of the program's water). The oven left at 250 C for 40 minutes books about 1.75 kWh; before, none
 of these heaters booked anything.
 
+What carries a rating is on climate's meter. The kettle (on its base), slow, rice and pressure cooker, waffle maker,
+griddle, mixer, espresso machine, toaster oven and air fryer hand it the joules they used in each step
+(`hardening.book_energy` -> `_used_j`), so a thermostat's pauses cost nothing; the toaster, microwave, dishwasher,
+fridges and the other machines are booked by their rating while they run.
+
 ### 12.4 Mess (6.5) and hazard zones (13.5)
 
 This domain logs no mess flow and registers no mess kind. What it creates is liquid out of a vessel (coffee missing the

@@ -317,6 +317,8 @@ Not modeled:
   dish. A food whose category is `other` or unknown cooks by the words in its name, else like meat.
 * A dough takes up half the flour it is rolled in, but its hydration is not worked out anew. Grinding and mashing in
   several short calls does less than in one long one.
+* A kettle, slow cooker, waffle maker, griddle or stand mixer is on the energy meter, but puts no load on the breaker of
+  its circuit. A dishwasher is metered at its full rating for its whole program.
 * One wash by hand in soapy water takes about two thirds of the germs off a tool: a probe or knife that was in raw
   chicken needs two before it no longer dirties ready food.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in

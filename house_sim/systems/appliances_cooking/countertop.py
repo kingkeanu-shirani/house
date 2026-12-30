@@ -23,6 +23,7 @@ from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import cook
+from . import hardening as H
 from . import percept as P
 from . import stove as S
 
@@ -541,6 +542,7 @@ def step_kettle(w, kid, dt):
     if target != "boil" and not holds:      # the thermostat opens at the target, within the substep
         rest = max(0.0, dt - short_j / watts)
         dt -= rest
+    H.book_energy(w, base, watts / 0.95, 0.0, dt)
     S._step_vessel(w, kid, base, watts, dt, room_c, rid, 1.0, [], ua_factor=0.6, scorch=False, foams=False)
     rec = state["entities"][kid]
     temp = C.num(rec.get("temperature_c"), 21.0)
@@ -887,6 +889,7 @@ def step_mixer(w, mid, dt):
     speed = C.num((rec.get("settings") or {}).get("speed"))
     if speed <= 0 or not C.powered(w, mid):
         return
+    H.book_energy(w, mid, C.num(rec.get("power_w"), 325.0), 0.0, dt)
     bowl = next((c for c in C.children(state, mid, "on") if state["entities"][c].get("ac_kind") == "mixer_bowl"), None)
     if not bowl:
         return
@@ -924,6 +927,8 @@ def step_plate_heater(w, eid, dt):
     T_new = t_ss + (T - t_ss) * math.exp(-dt * ua / cap)
     if on:                                  # the thermostat switches within the substep
         T_new = min(T_new, sp + 4.0) if heating else max(T_new, sp - 4.0)
+        used = cap * (T_new - T) / dt + ua * ((T + T_new) / 2.0 - room_c)       # what warmed it and what it gave off
+        H.book_energy(w, eid, max(0.0, min(C.num(rec.get("power_w"), 1000.0), used)), 0.0, dt)
     hp["heating"] = bool(heating)
     ready = sp > 0 and T_new >= sp - 6.0
     m = w.mut(eid)
@@ -1021,6 +1026,7 @@ def step_slow_cooker(w, sid, dt):
             C.log(w, "slow_cooker_auto_warm", cooker=sid)
     if level == "warm":
         hs["warm_s"] = C.rnd(C.num(hs.get("warm_s")) + dt, 1)
+    H.book_energy(w, sid, watts, 0.0, dt)
     target_base = room_c + (watts / 170.0) * 120.0
     tb = C.num(rec.get("temperature_c"), room_c)
     tb = target_base + (tb - target_base) * math.exp(-dt / 600.0)
@@ -1109,6 +1115,7 @@ def step_rice_cooker(w, rcid, dt):
                 if C.is_food(state["entities"][c]):
                     C.mut_hidden(w, c, "_cook")[1]["keep_warm_too_long"] = True
     w.mut(rcid)["_rice"] = hr
+    H.book_energy(w, rcid, watts / 0.9, 0.0, dt)          # a tenth never reaches the pot
     if pot:
         S._step_vessel(w, pot, rcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.4, scorch=False,
                         foams=False)                # its lid vents the steam; a pot filled to the rim still runs over
@@ -1225,6 +1232,7 @@ def step_pressure_cooker(w, pcid, dt):
     hp["kpa"] = C.rnd(kpa, 2)
     m = w.mut(pcid)
     m["_pressure"] = hp
+    H.book_energy(w, pcid, watts / 0.9, 0.0, dt)
     float_up = kpa > 3.0
     if (m.get("pressure") or {}).get("float_up") != float_up or abs(C.num((m.get("pressure") or {}).get("kpa")) - kpa) > 0.5:
         m["pressure"] = {"kpa": round(kpa, 1), "float_up": float_up}

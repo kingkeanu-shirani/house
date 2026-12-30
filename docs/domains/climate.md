@@ -174,7 +174,8 @@ accumulated dt (kernel v2.1 periodic systems).
 `climate.meter` (period 120 s): every other domain's metered device (`power_w` when active else `standby_w`, zero when
 unplugged, unpowered or its switched strip / smart plug is off), sampled once per period and booked for the
 accumulated dt at the tariff of that moment (standby/appliance states change on minute scales; HVAC stays per
-substep). `climate.energy.by_device` always exists (possibly empty).
+substep). A cooking appliance that counts what it used (`_used_j`, joules) is booked by that instead of its rating, and
+the count goes back to 0. `climate.energy.by_device` always exists (possibly empty).
 
 `climate.slow` (period 300 s): humidifier-tank water ages (`water_age_h`) and grows bacteria with the exact solution
 of db/dt = (0.1/day) f(T) (1 + 3b) for the accumulated dt, T the tank's `temperature_c` at that moment (the kernel

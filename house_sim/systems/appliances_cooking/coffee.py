@@ -21,6 +21,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook
 from . import common as C
+from . import hardening as H
 from . import percept as P
 
 FLOW_L_PER_S = 0.2 / 60.0
@@ -423,6 +424,9 @@ def _french_press(ctx, target, rec):
 # ----------------------------------------------------------------------------------------------
 # espresso machine heating and the wand
 
+BOILER_HOLD_W = 200.0
+
+
 def step_espresso(w, eid, dt):
     state = w.s
     rec = state["entities"][eid]
@@ -432,6 +436,8 @@ def step_espresso(w, eid, dt):
     else:
         target = C.room_temp(state, C.room_of(state, eid))
     t = C.num(esp.get("boiler_c"), 21.0)
+    if target == 95.0:                  # full power until it is ready, then what keeps it hot
+        H.book_energy(w, eid, BOILER_HOLD_W if t >= 90.0 else C.num(rec.get("power_w"), 1450.0), 0.0, dt)
     t = target + (t - target) * math.exp(-dt / 100.0)
     esp["boiler_c"] = C.rnd(t, 2)
     esp["ready"] = t >= 90.0

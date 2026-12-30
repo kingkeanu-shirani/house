@@ -169,17 +169,21 @@ def add_meter(w, resource, amount, device=None, digits=6):
 
 
 def metered_elsewhere(rec):
-    """Climate's meter books a device that carries power_w or standby_w (its draw while active): this domain books
-    only the heaters that carry neither (burners, a range's oven)."""
+    """Climate's meter books a device that carries power_w or standby_w: this domain books only the heaters that carry
+    neither (burners, a range's oven)."""
     return rec.get("power_w") is not None or rec.get("standby_w") is not None
 
 
 def book_energy(w, eid, electric_w=0.0, gas_w=0.0, dt=0.0):
-    """dt seconds of a heater's electric draw and gas burn on the energy meters (kWh)."""
+    """dt seconds of an appliance's electric draw and gas burn on the energy meters (kWh). One on climate's meter is
+    handed the joules it used (`_used_j`), which that meter books instead of its rating and takes back to 0."""
     if dt <= 0:
         return
     rec = w.s["entities"].get(eid) or {}
-    if electric_w > 0 and not metered_elsewhere(rec):
+    if metered_elsewhere(rec):
+        if electric_w > 0 or rec.get("_used_j") is None:
+            w.mut(eid)["_used_j"] = C.rnd(C.num(rec.get("_used_j")) + electric_w * dt, 1)
+    elif electric_w > 0:
         add_meter(w, "energy", electric_w * dt / 3.6e6, device=eid)
     if gas_w > 0:
         add_meter(w, "gas", gas_w * dt / 3.6e6, device=eid)

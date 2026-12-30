@@ -189,6 +189,38 @@ class MeterTests(unittest.TestCase):
         HD.book_energy(env.world, bid, 2000.0, 0.0, 3600.0)
         self.assertAlmostEqual(meter(env, "energy"), 2.0, places=6)
 
+    def test_countertop_appliances_are_booked_by_what_they_use(self):
+        """A kettle, a slow cooker, a waffle iron and a mixer used nothing; a toaster oven and an espresso machine drew
+        their full rating all the time."""
+        def kettle(kit):
+            return B.build_kettle(kit.p, "counter_1", eid="x", liquid_l=1.0)["kettle_base"]
+        for name, build, start, seconds, low, high in (
+                ("kettle", kettle, ("switch_on", {}), 600, 0.10, 0.15),
+                ("slow cooker", lambda k: B.build_slow_cooker(k.p, "counter_1", eid="x")["slow_cooker"],
+                 ("set", {"setting": "level", "value": "low"}), 8 * 3600, 1.0, 1.5),
+                ("waffle maker", lambda k: k.add("x", "waffle_maker", "counter_1") or "x",
+                 ("set", {"setting": "browning", "value": 4}), 960, 0.2, 0.33),
+                ("mixer", lambda k: B.build_stand_mixer(k.p, "counter_1", eid="x")["mixer"],
+                 ("set", {"setting": "speed", "value": 4}), 360, 0.03, 0.06),
+                ("toaster oven", lambda k: k.add("x", "toaster_oven", "counter_1") or "x",
+                 ("preheat", {"temp": 200, "unit": "c"}), 3600, 0.5, 1.0),
+                ("espresso machine", lambda k: B.build_espresso(k.p, "counter_1", eid="x")["espresso"],
+                 ("switch_on", {}), 3600, 0.2, 0.4)):
+            kit = Kit("electric_coil")
+            metered = build(kit)
+            env = kit.env()
+            ok(env, "approach", "x")
+            ok(env, start[0], "x", **start[1])
+            wait(env, seconds)
+            wait(env, 240)              # (the meter reads every two minutes; the machines run on)
+            used = env.world.s["climate"]["energy"]["by_device"].get(metered, 0.0)
+            self.assertTrue(low < used < high, (name, used))
+        ok(env, "switch_off", "x")
+        wait(env, 240)
+        before = env.world.s["climate"]["energy"]["by_device"]["x"]
+        wait(env, 3600)
+        self.assertAlmostEqual(env.world.s["climate"]["energy"]["by_device"]["x"], before, delta=0.005)
+
     def test_a_dishwasher_draws_its_water_on_the_water_meter(self):
         kit = dw_kit()
         add_dishes(kit)
