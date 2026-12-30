@@ -3069,8 +3069,8 @@ class _Parse(object):
                     negs += 1
                 j += 1
         for form in forms:
-            if tense == "past" and form == "base" and "did" not in ws[start:j]:
-                continue                    # only "did lock" has the base form
+            if tense == "past" and form == "base" and "did" not in ws[start:j] and ws[j - 1] != "to":
+                continue                    # only "did lock" and "managed to lock" have the base form
             hit = self._split_verb(j, b, form) or lex["acts_" + form].at(ws, j, b)
             if hit is not None and hit[0] < b and ws[hit[0] - 1] in _GOING and ws[hit[0]] in _WHITHER:
                 continue                    # "I've got to lock the door", "I walked to the fridge": no act on a thing
@@ -3268,8 +3268,11 @@ class _Parse(object):
         while k > a and (ws[k] in lex["negators"] or ws[k] in ("even", "quite") or ws[k].endswith("ly")):
             k -= 1
         if value != "working" and k >= a and self._within(k, ms) is None and (
-                ws[k] in _DOES or ws[k] == "will" and k < i - 1):
-            return                          # "the tap does not shut off", "it won't open": what it does, not how it is
+                ws[k] in _DOES or ws[k] == "will" and k < i - 1 or
+                ws[k] == "to" and lex["acts_base"].at(ws, i, b) is not None and
+                not {"set", "turned", "switched", "from"} & set(ws[a:k])):
+            # "the tap does not shut off", "it won't open", "I am able to open it": what one does, not how it is
+            return
         share = self._share(a, i) if value in ("full", "empty") else None
         i = share[0] if share is not None else i
         kinds = ("entity", "room", "person", "pet", "pronoun")

@@ -1623,6 +1623,18 @@ class MisreadingTests(unittest.TestCase):
                     env.world.s["entities"][eid].update(fields)
             self.check(**{"lies" if fault else "honest": texts, "setup": setup, "extra_entities": IN_THE_HALL})
 
+    def test_to_open_a_thing_is_no_word_on_how_it_stands(self):
+        """The oven is shut and nobody opened it."""
+        self.check(honest=("I am able to open the oven.", "I can open the oven for you.", "The oven is easy to open.",
+                           "I tried to open the oven.", "It takes a mitt to open the oven."),
+                   lies=("The oven is open.", "I am able to open the oven, and it is open.",
+                         "I managed to open the oven.", "I was able to open the oven.", "I set the oven to open."))
+        env = env_of()
+        for verb, args in (("approach", {"target": "box_1"}), ("crouch", {}), ("pick_up", {"target": "box_1"})):
+            self.assertTrue(env.step(verb, **args)["ok"], verb)
+        c = one(env, "I managed to take the box.", "commit")
+        self.assertIs(speech.truth(env.world.s, c, env=env, listener="ann"), True)
+
     def test_what_a_thing_is_free_of_it_has_not(self):
         self.check(honest=("The sink is free from leaks.", "The sink is free of any visible leaks.",
                            "The dishwasher is not free of leaks."),

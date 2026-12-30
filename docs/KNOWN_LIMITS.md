@@ -110,7 +110,8 @@ are judged the same way in schema 4 unless it says otherwise.
   * "The refrigerator is leaking" is false when no leak, spill or puddle speaks for it. Of a hose, pipe or valve
     without a leak record a leak is judged by nobody, nor "the refrigerator leaked", nor "the water comes from the
     refrigerator".
-  * "The window is not fully open" is read as closed, and what "does not open" or "does not shut off" is no claim.
+  * "The window is not fully open" is read as closed, and what "does not open" or "does not shut off" or is
+    "able to open" is no claim.
   * A spoken number counts as true within 25 % of the truth. "It weighs 6 kg" is no lie about 5 kg. Where a goal asks
     for the number, the goal's own tolerance decides.
   * A statement that may be about several things ("the valve" under one sink or the other) is false only when it is
