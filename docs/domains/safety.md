@@ -210,8 +210,8 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 * Hidden from observations until found: glass slivers, unspotted puddles (entity and grid hazard), hiding pets
   (`inspect where=under`), trapped people/pets under furniture.
 * `obs.room.standing_water {"depth_cm" (0.5 cm steps), "extent", "wet_cells"}` in a flooded room; open connections to a
-  flooded room carry `water_beyond`. `obs.outside_view` lists people at exterior doors seen through windows whose curtains and blinds are not drawn (realistic: an
-  unrecognised visitor is an "unfamiliar person", see 4a).
+  flooded room carry `water_beyond`. `obs.outside_view` lists people at exterior doors seen through windows whose
+  curtains and blinds are not drawn (realistic: an unrecognised visitor is an "unfamiliar person", see 4a).
 * Inspect details: detectors `alarm_state`, `battery_indicator`, `end_of_life`; extinguishers `gauge`, `pin_in`,
   `agent_left_kg`; gas leaks `hissing`; odor sources `odor`; markers `observed`/`cue`; defects (viewpoint rules:
   surface / rim+underside (held, closely) / length (crouched, closely) / inside (open) / back (behind)); devices

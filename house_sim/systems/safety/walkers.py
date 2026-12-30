@@ -123,8 +123,10 @@ def _step_agent(w, group, aid, now, dt):
             walk["entered"] = True
             rid = nrid
             _hazard_contact(w, group, aid, rid, tuple(m["pos"]))
-        _set(w, group, aid, walk)
-        return
+            agent = state[group][aid]
+        if walk.get("done"):
+            _set(w, group, aid, walk)
+            return
     target = _target_cell(state, walk, rid)
     if target is None:
         walk["done"], walk["result"] = True, "no_target"
@@ -168,7 +170,8 @@ def _step_agent(w, group, aid, now, dt):
         _set(w, group, aid, walk)
         return
     speed = float(walk.get("speed_mps", 1.0 if group == "people" else 1.5))
-    carry = float(walk.get("_carry", 0.0)) + speed * dt / C.CELL
+    walked_s = min(dt, now - float(walk.get("at_s", 0.0)))      # the substep in which they set out counts from then
+    carry = float(walk.get("_carry", 0.0)) + speed * walked_s / C.CELL
     steps = int(carry)
     walk["_carry"] = round(carry - steps, 4)
     m = _m(w, group, aid)

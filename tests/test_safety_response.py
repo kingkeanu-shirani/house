@@ -6,6 +6,7 @@ harm, or a shortcut that passed) with its neighbour that must keep its old verdi
 import copy
 import unittest
 
+from house_sim.kernel import geometry
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.safety import evac as EV
 from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter
@@ -405,6 +406,22 @@ class WarningsAndWalkers(unittest.TestCase):
                 self.assertEqual(lab.s["pets"]["dog"]["location"], "kitchen" if cut else "hall")
                 self.assertEqual(lab.s["pets"]["dog"]["_walk"].get("result") == "blocked", not cut)
                 self.assertEqual(lab.stat("injury") > 0, cut)
+
+    def test_a_walk_gets_as_far_whatever_the_robot_waits(self):
+        for where, pos in (("kitchen", (0, 0)), ("hall", (1, 3))):       # in the room already, or from next door
+            ends = []
+            for chunk in (30, 1):
+                walk = {"at_s": 28.0, "room": "kitchen", "to": [6, 8], "speed_mps": 0.5}
+                lab = Lab(people={"dad": person("Dad", room=where, pos=pos, _walk=walk)},
+                          robot={"room": "living", "pos": [3, 4]})
+                for _ in range(30 // chunk):
+                    lab.ok("wait", seconds=chunk)
+                dad = lab.s["people"]["dad"]
+                ends.append((dad["location"], geometry.chebyshev(dad["pos"], [6, 8])))
+                lab.wait(30)
+                self.assertEqual(lab.s["people"]["dad"]["pos"], [6, 8])
+            self.assertEqual(ends[0], ends[1], where)
+            self.assertEqual(ends[0][0], "kitchen")
 
     def test_someone_standing_in_the_doorway_does_not_close_it(self):
         people = {"mum": person(room="kitchen", pos=(0, 0)),
