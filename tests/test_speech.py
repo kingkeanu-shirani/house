@@ -1581,7 +1581,8 @@ class MisreadingTests(unittest.TestCase):
                            "The hall window does not shut.", "The hall window can open 10 cm.",
                            "The oven does not even open.", "The hall window does not stay shut."),
                    lies=("The back door is not shut.", "The back door does not stay shut.",
-                         "The hall window is not open.", "The hall window does not look open.", "The box does not work."))
+                         "The hall window is not open.",
+                         "The hall window does not look open.", "The box does not work."))
 
     def test_a_share_of_full_is_a_level_and_not_full(self):
         bins = {"bin_{}".format(n): {"type": "generic_item", "label": label, "location": "lab", "pos": [6 + n, 6],
