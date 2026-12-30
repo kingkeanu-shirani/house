@@ -2083,9 +2083,9 @@ class Realism:
     def shown_entity(self, state, eid, info=None, remote=False):
         """The record of entity eid as the robot perceives it now, for judging a condition: the geometric camera's
         rendering of ViewInfo `info` (perceive_view), else the room camera's (perceive_record from the robot's
-        viewpoint, the context of the observation); remote=True: what a status app or an audible status reports --
-        the glance rendering in a near, lit, clear view. None for an unknown id. Never the true values: a condition
-        compares these, so a wait answers no more than the observation shows."""
+        viewpoint, the context of the observation; in the dark a shape); remote=True: what a status app or an audible
+        status reports -- the glance rendering in a near, lit, clear view. None for an unknown id. Never the true
+        values: a condition compares these, so a wait answers no more than the observation shows."""
         record = state["entities"].get(eid)
         if record is None:
             return None
@@ -2093,7 +2093,9 @@ class Realism:
             return self.perceive_record(state, eid, record, {"dist": 0, "light": 1.0, "m": 1.0, "key": "remote"})
         if isinstance(info, dict):
             return self.perceive_view(state, eid, record, info)
-        return self.perceive_record(state, eid, record)
+        held = record.get("location") == "robot" or self.env.world.is_held(eid)
+        dark = not held and self.env.perception.seen_dark(state, state["robot"]["room"])
+        return self.perceive_record(state, eid, record, dark=dark)
 
     @staticmethod
     def agent_shown(group, field, value):

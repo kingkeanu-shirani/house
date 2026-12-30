@@ -1137,6 +1137,40 @@ class TimeAndWater(unittest.TestCase):
             self.assertLess(seen[2], seen[1])
 
 
+class ShutBottles(unittest.TestCase):
+    """What is in a closed bottle stays there, under the tap and in the bin."""
+    SHUT = {"openable": True, "open": False, "sealed": True}
+
+    @staticmethod
+    def bottle(**props):
+        return dict({"label": "milk jug", "liquid_container": True, "liquid": "milk", "liquid_l": 0.8, "capacity_l": 1.0,
+                     "size_m": [0.1, 0.1, 0.2], "mass_kg": 0.1, "portable": True}, **props)
+
+    def test_rinsing_empties_an_open_jug_only(self):
+        for state, left in ((self.SHUT, 0.8), ({"openable": True, "open": True}, 0.0), ({}, 0.0)):
+            lab = Lab(extra={"jug": ("generic_item", "kitchen", self.bottle(pos=[1, 3], **state))})
+            lab.hold("jug")
+            lab.go("sink")
+            lab.do("rinse", target="jug", destination="sink")
+            self.assertEqual(lab.ent("jug")["liquid_l"], left, state)
+        spray = {"pos": [1, 3], "liquid": "cleaning_solution", "liquid_l": 0.5, "cl_chem": {"bleach": 10.0}}
+        lab = Lab(extra={"s": ("spray_bottle", "kitchen", spray)})
+        lab.hold("s")
+        lab.go("sink")
+        lab.do("rinse", target="s", destination="sink")
+        self.assertEqual((lab.ent("s")["liquid_l"], lab.ent("s")["cl_chem"]), (0.5, {"bleach": 10.0}))
+
+    def test_a_bag_leaks_with_an_open_bottle_only(self):
+        for state, leaks in ((self.SHUT, False), ({"openable": True, "open": True}, True), ({}, True)):
+            lab = Lab(extra={"jug": ("generic_item", "can", self.bottle(relation="in", **state))})
+            lab.go("can")
+            lab.do("open", target="can")
+            lab.do("uninstall", target="can", slot="liner")
+            self.assertEqual(bool(lab.ent("liner1").get("leaking")), leaks, state)
+            lab.do("move", target="hall")
+            self.assertEqual(lab.soil("floor_kitchen", "garbage_juice") > 0, leaks, state)
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}
