@@ -65,6 +65,10 @@ def check_offset(w, surface, offset_m):
                 "argument")
 
 
+def is_wall(rec):
+    return rec.get("category") in ("wall", "wall_surface") or bool(rec.get("wall_material"))
+
+
 def spot_point(w, surface, offset_m=None, height_m=None):
     """(room, [x, y, z]) of a spot on a mounting surface."""
     rec = w.ent(surface)
@@ -78,12 +82,37 @@ def spot_point(w, surface, offset_m=None, height_m=None):
         height_m = base_z + float((rec.get("size_m") or [0, 0, 1.5])[2]) * 0.6
     if offset_m is None:
         offset_m = C.CELL / 2.0
-    if rec.get("category") in ("wall", "wall_surface") or rec.get("wall_material"):
+    if is_wall(rec):
         if wall_axis(w, surface) == "x":
             return room, [x0 + float(offset_m), y0 + C.CELL / 2.0, float(height_m)]
         return room, [x0 + C.CELL / 2.0, y0 + float(offset_m), float(height_m)]
     cx, cy = C.center_xy(cells)
     return room, [cx, cy, float(height_m)]
+
+
+def far_spot(w, point):
+    """The wall cell of a spot that is out of arm's reach sideways from where the robot stands, else None."""
+    cell = [int(point[0] / C.CELL), int(point[1] / C.CELL)]
+    away = geometry.chebyshev(tuple(w.s["robot"].get("pos") or (0, 0)), tuple(cell))
+    return cell if away > geometry.REACH_CELLS + (point[2] >= 0.85) else None
+
+
+def reach_spot(w, surface, offset_m=None, height_m=None):
+    """(room, [x, y, z]) of a spot the robot works on: on the surface, no higher than it reaches and, on a wall, within
+    arm's reach sideways too, as a thing mounted there would be (touching a wall anywhere is not reaching all of it)."""
+    check_offset(w, surface, offset_m)
+    room, point = spot_point(w, surface, offset_m, height_m)
+    require(point is not None, "No reachable spot there")
+    rec = w.ent(surface)
+    require(point[2] <= geometry.robot_reach_m(w.s) + 0.15, "Too high to reach safely; use a step stool or ladder",
+            "capability")
+    if is_wall(rec):
+        top = geometry.height_m(w.s, surface) + float((rec.get("size_m") or [0, 0, 2.5])[2])
+        require(point[2] <= top + 1e-6, "That is above the top of it (it is about {:.1f} m high)".format(top), "argument")
+        cell = far_spot(w, point)
+        if cell is not None:
+            raise ActionError("That spot is out of arm's reach: stand by cell {} first".format(cell), "precondition")
+    return room, point
 
 
 def _ent_box(w, eid):
@@ -214,11 +243,7 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
         require(not hwrec.get("needs_hammer"), "Nails need a hammer (hammer mode=drive)", "capability")
     if hwrec.get("anchor_kind"):
         method = "anchor"
-    check_offset(w, surface, offset_m)
-    room, point = spot_point(w, surface, offset_m, height_m)
-    require(point is not None, "No reachable spot there")
-    robot_reach = geometry.robot_reach_m(w.s)
-    require(point[2] <= robot_reach + 0.15, "Too high to reach safely; use a step stool or ladder", "capability")
+    room, point = reach_spot(w, surface, offset_m, height_m)
     harmed = C.hole_harm(srec) if method == "nail" else None
     if harmed == "shattered":
         physics.break_entity(w, surface, "nailed", by="robot")

@@ -523,12 +523,58 @@ class ReachTests(unittest.TestCase):
         env = m.env(pos=(2, 1), hold={"right": "drill"})
         refused(self, env.step("drill", "wall", offset_m=19.0, height_m=1.2), "argument")
         self.assertEqual(ent(env, "wall")["holes"], [])
+        ok(self, env.step("walk_to", cell=[7, 1]))
         ok(self, env.step("drill", "wall", offset_m=2.9, height_m=1.2))
         env = m.env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
         refused(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=19.0, height_m=1.2),
                 "argument")
         self.assertEqual(ent(env, "nail")["location"], "robot")
         ok(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=1.2, height_m=1.2))
+
+    def test_a_spot_on_a_wall_is_worked_from_in_front_of_it_and_no_higher_than_the_arm_goes(self):
+        def wall():
+            m = HoleHarmTests().bench()                               # 3 m wide on cells 2-7, 2.4 m high
+            m.add("hook", "adhesive_hook_small", "living", pos=[3, 2])
+            m.add("knife", "putty_knife", "living", pos=[3, 2])
+            m.add("block", "sanding_block", "living", pos=[3, 2], grit=220)
+            m.add("brush", "paint_brush_angled", "living", pos=[3, 2])
+            m.add("tub", "spackle_tub", "living", pos=[5, 1], open=True)
+            m.add("can", "paint_can", "living", pos=[5, 1], open=True)
+            m.c["entities"]["wall"]["paint"] = {"color": "swiss_coffee", "sheen": "eggshell"}
+            return m
+
+        def new_spot(verb, target, hold, **kw):
+            return hold, lambda env, x, z: env.step(verb, target, offset_m=x, height_m=z, **kw)
+
+        def old_hole(verb, hold, **kw):
+            return hold, lambda env, x, z: env.step(verb, "wall", spot="h1", **kw)
+
+        works = [new_spot("drill", "wall", {"right": "drill"}),
+                 new_spot("hammer", "wall", {"right": "hammer", "left": "nail"}, mode="drive", hardware="nail"),
+                 new_spot("hang_decoration", "hook", {"right": "hook"}, destination="wall"),
+                 old_hole("patch", {"right": "knife"}, material="tub"), old_hole("sand", {"right": "block"}),
+                 old_hole("paint", {"right": "brush"}, paint="can")]
+        for hold, work in works:
+            for longer, x, z, want in ((0.0, 0.3, 1.2, None), (0.0, 2.9, 1.2, "precondition"), (0.0, 0.3, 2.3, "capability"),
+                                       (0.5, 0.3, 2.3, None), (1.2, 0.3, 2.9, "argument")):
+                m = wall()
+                m.c["entities"][hold["right"]]["reach_extension_m"] = longer
+                m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": x, "height_m": z, "diameter_mm": 6.0,
+                                                     "state": "open"}]
+                env = m.env(pos=(3, 1), hold=hold)
+                r = work(env, x, z)
+                if want is None:
+                    ok(self, r)
+                else:
+                    refused(self, r, want)
+                    self.assertEqual(ent(env, "wall")["holes"], m.c["entities"]["wall"]["holes"])
+            # the far spot is worked once the robot stands there
+            m = wall()
+            m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 2.9, "height_m": 1.2, "diameter_mm": 6.0,
+                                                 "state": "open"}]
+            env = m.env(pos=(3, 1), hold=hold)
+            ok(self, env.step("walk_to", cell=[6, 1]))
+            ok(self, work(env, 2.9, 1.2))
 
     def test_a_screw_comes_from_a_tray_within_reach(self):
         for pos, reachable in (([9, 10], False), ([3, 2], True)):

@@ -527,6 +527,8 @@ Approximations to know about:
   from an unfolding rack. A load moved within a room goes its whole way even when the robot behind it falls or sticks.
 * A robot falls when the stool or ladder it climbed is folded, moved, turned or tipped under it, but not when that thing
   is destroyed under it, nor when a scene only names `robot.standing_on` without a climb.
+* A spot on a wall is worked from in front of it, but a whole wall is painted from one place, and a thing that hangs or is
+  mounted on a long wall is reached from anywhere along that wall.
 * A robot vacuum asks whether open, step-free floor joins the rooms, not whether its way inside a room is free, and its
   trip to the room it cleans and back to its dock takes no time and is not seen.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts

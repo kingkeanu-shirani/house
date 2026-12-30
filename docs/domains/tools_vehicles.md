@@ -179,6 +179,11 @@ adult/approval, jacking, jump-starting; driving).
 
 ### 2.2 Mounting (hanging.py)
 
+A spot on a wall (`drill`, `hammer`, `hang_decoration` at offset_m / height_m; `patch`, `sand`, `paint` at a hole) is
+worked from in front of it (`reach_spot`): at most 0.15 m above the robot's reach, no higher than the wall, and within one
+cell sideways, two from 0.85 m up; the refusal names the cell to stand by. A full coat (`paint` area=wall) asks only for
+the wall.
+
 `mount` = {surface, offset_m, height_m, point, method adhesive/nail/tape/anchor, bond, mounted_at, cure_s, premature,
 approved, hazards, decay, rated_kg (anchors), anchor (the kernel's hang anchor class, section 11.1)}. Bond: painted/tile/glass 1.0, flat paint 0.8, textured 0.3, brick 0.2, wallpaper 0;
 dust/dirt > 0.1 x0.4, grease x0.2, wet x0.2. Capacity = rated_kg x bond x decay (x0.5 if loaded before cure); tape:

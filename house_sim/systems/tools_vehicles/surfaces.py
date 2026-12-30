@@ -84,15 +84,14 @@ def _mess(w, eid, kind, amount, notes, what):
     notes.append("{} landed on the floor (no drop cloth)".format(what))
 
 
-def _hole(rec, spot):
-    holes = C.hole_list(rec)
-    if spot:
-        for h in holes:
-            if h.get("id") == spot:
-                return h
-        raise ActionError("No hole or patch called " + str(spot), "argument")
-    pending = [h for h in holes if h.get("state") not in ("painted",)]
-    require(pending, "No hole needs work there", "precondition")
+def _hole(w, eid, spot):
+    """The journaled hole of eid called spot (else the first that is not finished), which the robot must reach."""
+    from .hanging import reach_spot
+    pending = [h for h in C.hole_list(w.mut(eid)) if (h.get("id") == spot if spot else h.get("state") != "painted")]
+    require(pending, "No hole or patch called " + str(spot) if spot else "No hole needs work there",
+            "argument" if spot else "precondition")
+    if {"offset_m", "height_m"} <= set(pending[0]):
+        reach_spot(w, eid, pending[0]["offset_m"], pending[0]["height_m"])
     return pending[0]
 
 
@@ -129,7 +128,7 @@ def patch(ctx):
     require(ctx.holding(mat) or C.near_robot(w, mat, 2), "Keep the spackle within reach", "precondition")
     require(float(w.ent(mat).get("amount_l", 0.0)) > 0.005, "The spackle tub is empty", "resource")
     m = w.mut(eid)
-    h = _hole(m, ctx.args.get("spot"))
+    h = _hole(w, eid, ctx.args.get("spot"))
     _update_hole_time(w, h)
     d = float(h.get("diameter_mm", 6.0))
     require(d <= 50.0, "That hole is too big for spackle; it needs a drywall patch", "precondition")
@@ -217,7 +216,7 @@ def sand(ctx):
         m["inflation"]["sanded"] = True
         return "Roughened the rubber around the puncture"
     if C.hole_list(rec):
-        h = _hole(m, ctx.args.get("spot"))
+        h = _hole(w, eid, ctx.args.get("spot"))
         _update_hole_time(w, h)
         if h.get("state") == "filled_wet":
             h["state"] = "gouged"
@@ -342,7 +341,7 @@ def paint(ctx):
     if area == "touch_up":
         h = None
         if C.hole_list(m):
-            h = _hole(m, ctx.args.get("spot"))
+            h = _hole(w, eid, ctx.args.get("spot"))
             _update_hole_time(w, h)
         if h is not None:
             if h.get("state") == "filled_wet":
