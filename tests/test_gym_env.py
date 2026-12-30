@@ -6,6 +6,7 @@ leaks nothing the perception audit flags, is deterministic across processes, and
 seeds. Run in normal and HOUSE_SIM_STRICT=1 mode.
 """
 import copy
+import gc
 import importlib.util
 import json
 import os
@@ -14,6 +15,7 @@ import socket
 import tempfile
 import unittest
 import urllib.request
+import weakref
 from pathlib import Path
 from unittest import mock
 
@@ -171,6 +173,19 @@ class TestRewardMatchesHarnessAndVerifier(unittest.TestCase):
 
 
 class TestProtocol(unittest.TestCase):
+    def test_the_next_reset_frees_the_last_house_without_the_collector(self):
+        env = HouseTaskEnv(sample_ids()[0])
+        env.reset(seed=0)
+        env.step({"action": "look"})
+        env.step({"action": "done"})
+        world = weakref.ref(env._env.world)
+        gc.disable()
+        try:
+            env.reset(seed=0)
+            self.assertIsNone(world())
+        finally:
+            gc.enable()
+
     def test_done_budget_text_actions_and_reward_terms(self):
         env = HouseTaskEnv(sample_ids()[0], max_steps=2, reward_weights={"progress": 1.0})
         obs, info = env.reset(seed=1)

@@ -103,7 +103,7 @@ class HouseTaskEnv(object):
     def reset(self, seed=None, options=None):
         from ..kernel.engine import HouseEnv
         from ..kernel.realism import NONCE_KEY
-        self._over = True               # a reset that raises leaves no half-old episode to step
+        self.close()                    # a reset that raises leaves no half-old episode to step
         house_seed = self._house_seed(seed, options or {})
         config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
         del plans                       # reference / wrong plans and bindings are privileged: never kept
@@ -152,6 +152,10 @@ class HouseTaskEnv(object):
         return self._advance(result)
 
     def close(self):
+        if self._env is not None:
+            # an env, its world and its perception point at each other: cut loose, their house is freed now and not when
+            # the collector comes round
+            vars(self._env).clear()
         self._env, self._over = None, True
 
     # ----- internals ------------------------------------------------------------------------------------------------
