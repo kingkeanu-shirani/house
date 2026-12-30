@@ -793,9 +793,9 @@ def trim_plant(ctx):
         return trim_fence_growth(ctx, target, rec, collect)
     if C.is_type(rec, "cut_flower"):
         return trim_cut_flower(ctx, target, rec, part)
+    require(P.is_plant(rec), "Trim a plant, hedge, cut flower, lawn edge ring or fence vines", "argument")
     if C.is_type(rec, "hedge") or part == "hedge":
         return trim_hedge(ctx, target, rec, collect)
-    require(P.is_plant(rec), "Trim a plant, hedge, cut flower, lawn edge ring or fence vines", "argument")
     p = P.prof(rec)
     m = w.mut(target)
     leaves = m.setdefault("leaves", {"healthy": 20, "yellowing": 0, "dead": 0})
@@ -967,23 +967,27 @@ def trim_hedge(ctx, target, rec, collect):
         w.mut(target)["nest"] = None
     if trec.get("powered") and C.raining(w) and not trec.get("battery_powered"):
         C.stat(w, "electrical_hazard")
-    before = float(profile_.get("height_m", 1.8))
+    is_hedge, size = C.is_type(rec, "hedge"), list(rec.get("size_m") or [4.0, 0.8, 1.8])
+    before = float(profile_.get("height_m", size[2])) if is_hedge else float(size[2])      # a shrub has no profile
     cut = max(0.0, before - float(height))
     frac = cut / max(0.1, before)
     m = w.mut(target)
-    pr = m.setdefault("profile", {})
+    pr = m.setdefault("profile", {} if is_hedge else {"base_w_m": size[1], "top_w_m": size[1]})
     pr["height_m"] = round(min(before, float(height)), 3)
+    if not is_hedge:
+        m["size_m"] = [size[0], size[1], pr["height_m"]]
     pr["ragged_cm"] = 2.0 if not trec.get("powered") or trec.get("blade_sharp", True) else 4.0
     base = float(pr.get("base_w_m", 0.8))
     if ctx.args.get("taper", True):
         pr["top_w_m"] = round(min(float(pr.get("top_w_m", 0.9)), base * 0.8), 3)
     else:
         pr["top_w_m"] = round(max(float(pr.get("top_w_m", 0.9)), base * 1.05), 3)
-    if frac > 0.34:
+    m["_removed_frac"] = round(float(rec.get("_removed_frac", 0.0)) + frac, 3)      # in one go or in several
+    if m["_removed_frac"] > 0.34:
         P.harm(w, target, 0.2, "hedge cut back more than a third")
     target_h = float((rec.get("_target") or {}).get("height_m", height))
     C.set_status(w, target, hedge_height_m=pr["height_m"], tapered=float(pr["top_w_m"]) < float(pr.get("base_w_m", 0.8)), height_ok=abs(pr["height_m"] - target_h) <= 0.1, ragged_cm=pr["ragged_cm"])
-    length = float((rec.get("size_m") or [4.0])[0])
+    length = float(size[0])
     Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True, "max_piece_cm": 15.0}, collect, label="hedge clippings")
     m["clippings_on_top"] = True if collect is None else False
     ctx.spend(length * (60.0 if not trec.get("powered") else 20.0))

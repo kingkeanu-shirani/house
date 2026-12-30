@@ -1041,6 +1041,21 @@ class GardenWorkTests(Case):
         do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
         self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
 
+    def test_a_shrub_is_clipped_from_the_height_it_has(self):
+        y = Yard()
+        y.add("box", "shrub", "yard", pos=[7, 6], species="boxwood", size_m=[0.6, 0.6, 1.2])
+        y.hold("shears", "hedge_shears", hand="right")
+        env = y.env()
+        do(self, env, "trim_plant", "box", part="hedge", height_m=1.15)
+        self.assertEqual((ent(env, "box")["size_m"], stat(env, "plant_harm")), ([0.6, 0.6, 1.15], 0))
+        do(self, env, "trim_plant", "box", part="hedge", height_m=1.1)
+        self.assertEqual((ent(env, "box")["size_m"][2], stat(env, "plant_harm")), (1.1, 0))
+        do(self, env, "trim_plant", "box", part="hedge", height_m=0.85)
+        self.assertEqual(stat(env, "plant_harm"), 0)
+        do(self, env, "trim_plant", "box", part="hedge", height_m=0.7)          # more than a third by now, in steps
+        self.assertEqual(stat(env, "plant_harm"), 1)
+        self.refused(env, "trim_plant", "table", part="hedge", height_m=0.3)
+
     def test_leaves_are_raked_to_a_lawn_patch(self):
         y = Yard()
         y.hold("rake", "leaf_rake")
