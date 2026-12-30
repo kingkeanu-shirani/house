@@ -1140,7 +1140,7 @@ def product_full_ml(w, rec):
 
 
 def product_of(rec):
-    """The product a container is sold with, by its name (outdoor_plants' bags keep a dict of figures under that key)."""
+    """The product a container is sold with, by its name (outdoor_plants' bags keep a dict of figures there)."""
     product = rec.get("product")
     return product if isinstance(product, str) and product else None
 

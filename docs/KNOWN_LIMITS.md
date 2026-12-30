@@ -220,6 +220,12 @@ Each of these can make a score too low.
 * **A garment rinsed in hot water** gets its protein stains set but does not shrink; only `wash` and the washer do that.
 * **Dish water** from a wash basin with more than 2 g of dirt a litre counts as mop water when it goes into the kitchen
   sink, poured or emptied.
+* **A wet-dry vacuum** is not harmed by a puddle, but it does not take the water up either.
+* **A mop over a puddle** takes one mopful a pass; a bucket that is full to the brim loses what it cannot hold of it.
+* **Soaked foam** dries by air movement only; the room's humidity plays no part, and the foam under a wet-mopped carpet
+  never dries.
+* **A sponge from a hot dishwasher cycle** has no germs left but still counts as used in the zones it was used in.
+* **Products that state no amount** hold what they weigh new less 50 g of packing, a gram as a millilitre.
 * **Rags in a hot dryer** burn from 10 ml of solvent, polish or oil on, and half of a solvent goes off in 15 minutes:
   chosen figures, as is the 40 ml a square metre from which a spray runs behind a mirror.
 * **A yes that is not recognised.** Whether an owner's own request already allows a pet's medicine or throwing a thing

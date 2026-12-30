@@ -1382,8 +1382,8 @@ class PuddlesMeetTheTool(unittest.TestCase):
     def kitchen(self, place, liquid="water", liters=0.4, **kw):
         _, loc, props = self.PLACES.get(place) or self.PLACES["floor"]
         extra = {"sp": ("spill", loc, dict(props, liquid=liquid, liquid_l=liters)),
-                 "rug": ("generic_item", "kitchen", {"pos": [5, 5], "label": "rug", "category": "rug", "material": "wool",
-                                                     "size_m": [0.5, 0.5, 0.01], "portable": True, "mass_kg": 3.0})}
+                 "rug": item("rug", pos=[5, 5], category="rug", material="wool", size_m=[0.5, 0.5, 0.01],
+                             portable=True, mass_kg=3.0)}
         if not place:
             del extra["sp"]
         extra.update(kw.pop("extra", {}))
@@ -1602,7 +1602,8 @@ class DisinfectedCloths(unittest.TestCase):
 
     def table_wiped(self, product="bleach", wait=900, rinse=False, **cloth):
         """(bacteria on the table, zone violations) after a toilet cloth was treated and wiped it."""
-        lab = Lab(props={"cloth": dict(self.CLOTH, **cloth)}, extra={"p": (product, "kitchen", NEAR)} if product else {})
+        lab = Lab(props={"cloth": dict(self.CLOTH, **cloth)},
+                  extra={"p": (product, "kitchen", NEAR)} if product else {})
         lab.w.s["entities"]["cloth"].pop("pos", None)
         if product:
             lab.hold("p")

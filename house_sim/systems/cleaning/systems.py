@@ -126,8 +126,9 @@ def chemistry(w, dt, tick):
                 changed = True
                 if wet_until >= start + float(kill_s) and strength >= 0.5:
                     soil = _face_soil_for(w, eid, face)
-                    carried = rec.get("cl_carried") or {}           # the dirt in a cloth shields like that on a surface
-                    organic = sum(float(v) for part in (soil, carried) for k, v in sorted(part.items()) if k in S.ORGANIC)
+                    # the dirt a cloth holds shields the germs in it like that on a surface
+                    organic = sum(float(v) for part in (soil, rec.get("cl_carried") or {})
+                                  for k, v in sorted(part.items()) if k in S.ORGANIC)
                     log = KILL_LOG.get(product, 2.0) if organic < 0.15 else 0.5
                     S.scale_contamination(w, eid, math.pow(10.0, -log), face=face)
                     if log >= 2.0 and rec.get("cl_used_zones"):
