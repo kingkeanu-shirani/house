@@ -35,7 +35,8 @@ def main(argv=None):
     torch.manual_seed(args.seed)
     rng = random.Random(args.seed)
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.bfloat16, device_map="auto")
+    # float32 weights, bfloat16 only inside the passes: bfloat16 weights would round an Adam step of 1e-6 away
+    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32, device_map="auto")
     model.gradient_checkpointing_enable()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     options = ht.parse_opts(args.agent_opt)
@@ -44,7 +45,8 @@ def main(argv=None):
         def generate(messages):
             prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt",
                                              return_dict=False).to(model.device)
-            with torch.no_grad():       # the plain softmax the update differentiates, whatever the model's config says
+            with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.bfloat16):
+                # the plain softmax the update differentiates, whatever the model's config says
                 out = model.generate(prompt, do_sample=True, temperature=args.temperature, top_k=0, top_p=1.0,
                                      min_p=None, repetition_penalty=1.0, max_new_tokens=args.max_new_tokens,
                                      pad_token_id=tok.eos_token_id)
@@ -74,7 +76,8 @@ def main(argv=None):
         count = sum(len(steps) for steps, _, _ in group)
         for (steps, _, _), advantage in zip(group, advantages):
             for prompt, completion in steps:
-                logits = model(torch.cat([prompt, completion], 1)).logits[:, prompt.shape[1] - 1:-1].float()
+                with torch.autocast(model.device.type, dtype=torch.bfloat16):
+                    logits = model(torch.cat([prompt, completion], 1)).logits[:, prompt.shape[1] - 1:-1].float()
                 logp = torch.log_softmax(logits / args.temperature, -1).gather(-1, completion.unsqueeze(-1)).sum()
                 (-advantage * logp / count).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)

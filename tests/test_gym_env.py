@@ -338,7 +338,8 @@ def run_grpo(*options):
     the sampling settings of every reply)."""
     torch, transformers, used = mock.MagicMock(), mock.MagicMock(), []
     tok = transformers.AutoTokenizer.from_pretrained.return_value
-    model = transformers.AutoModelForCausalLM.from_pretrained.return_value
+    load = transformers.AutoModelForCausalLM.from_pretrained
+    model = load.return_value
     ids = mock.MagicMock(shape=(1, 5))
     ids.to.return_value = ids
 
@@ -360,6 +361,7 @@ def run_grpo(*options):
             training_helpers("train_grpo").main(["--model", "m", "--out", "o", "--specs", sample_ids()[0],
                                                  "--updates", "1", "--group", "2", "--max-steps", "1",
                                                  "--agent-opt", "doc_chars=0", *options])
+    model.dtype = load.call_args[1]["torch_dtype"]
     return torch, model, used
 
 
@@ -401,6 +403,7 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertGreater(len(used), 2)
         torch.optim.AdamW.return_value.step.assert_called_once_with()
         model.save_pretrained.assert_called_once_with("o")
+        self.assertIs(model.dtype, torch.float32)       # in bfloat16 a step of --lr 1e-6 is rounded away
 
     def test_the_grpo_trainer_differentiates_the_distribution_it_samples(self):
         torch, model, used = run_grpo("--temperature", "0.5")

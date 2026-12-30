@@ -195,8 +195,9 @@ offline); only the test split is, once, at the end.
 3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
 4. Check the example scripts against the installed TRL / transformers versions (they were written, not run), then
    GRPO from the SFT model on verified specs, evaluating each checkpoint on dev.
-5. Likely additions: LoRA (`peft`) to fit the long prompts, a KL penalty, batched generation across a
-   `ProcessVectorEnv`.
+5. Likely additions: LoRA (`peft`) to fit the long prompts and the GRPO example's float32 weights (with gradients and
+   Adam state about 16 bytes per parameter; in bfloat16 its small steps would be rounded away), a KL penalty, batched
+   generation across a `ProcessVectorEnv`.
 
 ## Tests
 
