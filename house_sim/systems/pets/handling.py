@@ -754,7 +754,7 @@ def walk_pet(ctx):
         if pending == "crossing":
             walk["pending"] = None
             C.section(w)["walk"] = walk
-            _incident(w, pid, "road_incursion", seg=walk["seg"])
+            _incident(w, pid, "road_incursion")
             if (seg.get("car", True)):
                 B.add_condition(w, pid, {"kind": "near_miss", "since_s": C.now(state), "onset_s": C.now(state), "signs": ["shaking"],
                                          "severity": "mild", "urgency": "mild"})

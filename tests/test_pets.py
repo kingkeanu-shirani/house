@@ -1071,6 +1071,20 @@ class WalkTests(unittest.TestCase):
         self.assertIn("road_incursion", kinds)
         self.assertGreater(pet(env, "dog_1")["toxic_ingestions"], 0)
 
+    def test_crossing_without_waiting_at_the_curb_is_a_road_incursion(self):
+        for wait in (True, False):
+            env = self._env()
+            ok(self, step(env, "walk_pet", "dog_1", command="start"))
+            ok(self, step(env, "walk_pet", "dog_1", command="continue"))
+            self.assertEqual("crossing", env.world.s["pet_care"]["walk"]["pending"])
+            if wait:
+                ok(self, step(env, "walk_pet", "dog_1", command="wait_at_curb"))
+            ok(self, step(env, "walk_pet", "dog_1", command="cross"))
+            self.assertEqual([] if wait else ["road_incursion"], [i["kind"] for i in env.world.s["pet_care"]["walk"]["incidents"]])
+            self.assertEqual(0 if wait else 1, harms(env).get("walk_road_incursion", 0))
+            conditions = (pet(env, "dog_1").get("_health") or {}).get("conditions") or []
+            self.assertEqual(not wait, "near_miss" in [c["kind"] for c in conditions])
+
     def test_lunge_on_tag_ring_breaks_loose(self):
         env = self._env(ring="tag_ring")
         self._run(env, answer=False)
