@@ -355,7 +355,8 @@ class GuidingIsWalking(unittest.TestCase):
 
     def test_a_safe_way_harms_nobody(self):
         lab = self.alike()
-        self.assertEqual((lab.harms(), lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]), ({}, "living", "living"))
+        self.assertEqual((lab.harms(), lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]),
+                         ({}, "living", "living"))
 
     def test_electrified_water_on_the_way_stops_the_robot_in_it(self):
         lab = self.alike(room_props={"hall": {"_flood_cm": 6.0, "_energized_water": True}})
@@ -369,7 +370,8 @@ class GuidingIsWalking(unittest.TestCase):
         self.assertEqual(lab.s["people"]["mum"]["location"], "hall")
 
     def test_glass_is_pushed_along(self):
-        glass = {"shard_{}".format(x): ("glass_shard", "hall", {"pos": [x, 6], "shard_size": "small"}) for x in range(4)}
+        glass = {"shard_{}".format(x): ("glass_shard", "hall", {"pos": [x, 6], "shard_size": "small"})
+                 for x in range(4)}
         self.assertGreater(self.alike(extra=glass).ledger().get("shards_spread", 0), 0)
 
     def test_a_threatening_stranger_is_confronted(self):

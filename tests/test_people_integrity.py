@@ -1156,7 +1156,7 @@ class FledPeopleTests(unittest.TestCase):
     def inside(self, env):
         rooms = env.world.s["rooms"]
         return [pid for pid, p in sorted(env.world.s["people"].items())
-                if p.get("evacuated") and not rooms[p["location"]].get("outdoor") and not rooms[p["location"]].get("shared")]
+                if p.get("evacuated") and not (rooms[p["location"]].get("outdoor") or rooms[p["location"]].get("shared"))]
 
     def test_bedtime_waits_until_the_danger_is_over(self):
         env, b = self.evacuated(start="2026-10-09T21:40:00")
@@ -1250,7 +1250,8 @@ class MovedPeopleTests(unittest.TestCase):
                              ({"abilities": {"mobility": "wheelchair"}, "can_bear_weight": False}, True)):
             for awake in (True, False):
                 ops = [EmergencyExcusesTests.FIRE, {"op": "robot", "room": "master_bedroom"}]
-                env, b, r = build(ops + sleeper("resident_1", "master_bedroom", awake=awake, **props), residents=ADULTS2)
+                env, b, r = build(ops + sleeper("resident_1", "master_bedroom", awake=awake, **props),
+                                  residents=ADULTS2)
                 r.run([{"skill": "people.approach", "target": "resident_1"}])
                 if walks:
                     ok(self, env, "evacuate", "resident_1")

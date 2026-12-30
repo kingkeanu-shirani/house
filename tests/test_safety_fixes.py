@@ -716,7 +716,8 @@ class PlacedPeople(unittest.TestCase):
 
 class DeviceHelper(unittest.TestCase):
     def test_a_device_on_something_soft_builds_in_a_room_without_a_bed(self):
-        config, task, oracle = build(scene([{"op": "helper", "name": "safety.device_heat", "args": {"room": "kitchen"}}]), 3)
+        op = {"op": "helper", "name": "safety.device_heat", "args": {"room": "kitchen"}}
+        config, task, oracle = build(scene([op]), 3)
         env, b = make_env(config, task, 3), oracle["bindings"]
         entities = env.world.s["entities"]
         duvet = entities[b["device"]]["location"]
