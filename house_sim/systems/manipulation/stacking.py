@@ -823,6 +823,7 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         need = min(C.dims(rec))
         used = row_usage(w, dest, int(shelf))
         require(used + need <= width * 1.04 + 1e-9, "No room in that row", "precondition")
+        place_hooks(ctx, eid, dest, "in", BEFORE)
         release_from_hands(w, eid)
         place_item(ctx, eid, dest, "in", None, None, shelf)
         m = w.mut(eid)
@@ -836,6 +837,7 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         w.log_move(eid, "robot", dest)
         after_placement(ctx, eid)
         update_row_lean(w, dest, int(shelf))
+        place_hooks(ctx, eid, dest, "in", AFTER, "")
         return "Inserted {} into the row{}".format(eid, " (tight)" if m.get("wedged") else "")
     require(drec.get("container") or drec.get("accepts_in"), "That has no opening to insert into", "precondition")
     place_hooks(ctx, eid, dest, "in", BEFORE)
@@ -1382,6 +1384,7 @@ def arrange(ctx):
     yaw = ctx.args.get("yaw_deg")
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "You can only arrange things in the current room")
+        place_hooks(ctx, eid, dest, "on", BEFORE)
         _release_if_held(ctx, eid)
         if yaw is not None:         # turned first: the spot has to be free for it as it will stand
             w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
@@ -1389,6 +1392,7 @@ def arrange(ctx):
         place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
         _set_down(ctx, eid)
         w.log_move(eid, "robot", dest)
+        place_hooks(ctx, eid, dest, "on", AFTER, "")
         return "Arranged {} on the floor".format(eid)
     drec = ctx.obj(dest, touch=True)
     C.require_apart(w, eid, dest)
@@ -1433,11 +1437,12 @@ def arrange(ctx):
             dpose = C.world_pose(w, dest)
             ix, iy = dpose[1], dpose[2]
         yaw = (C.bearing(ix, iy, target_pose[1], target_pose[2]) - offset - parent_yaw) % 360.0
-    relation = "in" if drec.get("container") else "on"
+    stacked = side == "on" and drec.get("portable") and not drec.get("surface")
+    relation = "in" if drec.get("container") and not stacked else "on"
     place_hooks(ctx, eid, dest, relation, BEFORE)
     _release_if_held(ctx, eid)
     if side == "on":
-        if drec.get("portable") and not drec.get("surface"):
+        if stacked:
             m = w.mut(eid)
             for key in ("spos", "pos", "shelf", "held_hand", "xy_m"):
                 m.pop(key, None)
@@ -1448,6 +1453,7 @@ def arrange(ctx):
                 m["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.log_move(eid, "robot", dest)
             settle_stack(ctx, eid)
+            place_hooks(ctx, eid, dest, relation, AFTER, "")
             return "Arranged {} on {}".format(eid, dest)
         spos = None
     if spos is not None:
