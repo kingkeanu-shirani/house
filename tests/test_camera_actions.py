@@ -229,6 +229,44 @@ class LookTests(unittest.TestCase):
                 self.assertEqual((result["ok"], result["message"], result["category"]),
                                  (False, "That is not visible here", "perception"), (verb, target[:20]))
 
+    def test_a_thing_out_of_sight_is_looked_for_where_it_was_last_seen(self):
+        """Realistic: look and face at a handle never show where the thing went, nor that it went; what is still there
+        is looked at from anywhere in the room."""
+        scene = {"ward_1": item("lab", size=(0.5, 1.0, 1.6), pos=[6, 3], blocks_path=True, portable=False),
+                 "table_1": {"type": "table", "location": "lab", "pos": [4, 7], "size_m": [1.0, 0.6, 0.75],
+                             "accepts_items": True},
+                 "cup_1": item("table_1", portable=True), "ball_1": item("lab", pos=[9, 3], portable=True)}
+        start = {"location": "table_1", "relation": "on"}
+
+        def poses(verb, change=None):
+            env = env_of(scene, pos=(3, 4), perception="realistic")
+            cup = env.realism.handles.handle("cup_1")
+            self.assertTrue(env.step("look", cup)["ok"])
+            self.assertIn(cup, env.observe()["visible_entities"])
+            env.step("face", "north")
+            env.world.begin()
+            if change is None:
+                env.world.destroy("cup_1")
+            else:
+                env.world.mut("cup_1").update(change)
+            env.world.commit()
+            result = env.step(verb, cup)
+            pose = env.observe()["camera"]["pose"]
+            return result["ok"], result["message"], pose["facing_deg"], pose["pan_deg"], pose["tilt_deg"]
+        behind = {"location": "lab", "pos": [9, 3]}                         # behind the wardrobe
+        for verb in ("look", "face"):
+            there, moved = poses(verb, start), poses(verb, behind)
+            self.assertTrue(there[0] and moved[0], (there, moved))
+            self.assertEqual(moved[2:], there[2:])                          # the pose of the place on the table
+            self.assertEqual(poses(verb), moved)                            # destroyed: no other answer either
+        self.assertEqual(poses("look", start)[1], "You look at it")
+        self.assertEqual(poses("look", behind)[1], "You look where you last saw it")
+        env = env_of(scene, pos=(3, 4), perception="realistic")             # never seen: as for any other verb
+        result = env.step("look", env.realism.handles.handle("ball_1"))
+        self.assertEqual((result["ok"], result["message"]), (False, "That is not visible here"))
+        ward = env.step("look", env.realism.handles.handle("ward_1"))
+        self.assertEqual((ward["ok"], ward["message"]), (True, "You look at it"))
+
     def test_head_pan_and_tilt(self):
         env = env_of(pos=(5, 5), facing=0.0)
         result, seconds = step(env, "look", "", pan=40.0, tilt=-20.0)

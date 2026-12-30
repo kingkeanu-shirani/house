@@ -46,7 +46,9 @@ that the cat is not hiding in this room. Pets read like an id no pet has; a resi
 a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Three refusals keep
 their reason: `go_to` a thing whose place the robot knows (a locked door on the way), one about a device the verb works
 on over the network from any room (`set` through its app, `print`; a handler names such a thing in
-`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `raw_message` (the task runner's
+`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `look` and `face` at a thing out of
+sight aim where the robot last saw it (its memory, `camera.last_seen_point`), whether it is still there or not; at one it
+never saw they are refused, unless it is a fixture of the room's map. `raw_message` (the task runner's
 privileged results) keeps the guard's own words.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task

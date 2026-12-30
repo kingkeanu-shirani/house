@@ -559,8 +559,18 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
 
 def _view_target(ctx, target):
     """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
-    make them out from here (the head turned to "alice" would show which figure she is)."""
-    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    make them out from here (the head turned to "alice" would show which figure she is), and a thing out of sight at
+    the "place" where it was last seen (its own would show where it is now); one never seen only when it is on the map
+    (camera.map_fixture)."""
+    state = ctx.w.s
+    seen = (getattr(ctx.env.mind, "seen", None) or {}) if ctx.realistic else {}
+    if ctx.realistic and not (seen.get(target) or {}).get("agent") and \
+            (target in seen or target in state["entities"] and not camera.map_fixture(state, target)) and \
+            not ctx.env.perception.visible(state, target):
+        point = camera.last_seen_point(state, seen, target)
+        require_access(point is not None, "That is not visible here", "perception")
+        return "place", target, point
+    found = camera.view_target(state, target, ctx.env.perception)
     if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
         found = None
     require_access(found is not None, "That is not visible here", "perception")
@@ -584,6 +594,8 @@ def _geometric_look(ctx):
     if point is not None:
         if kind == "entity":
             message = "You look at it"
+        elif kind == "place":
+            message = "You look where you last saw it"
         elif kind == "agent":
             message = "You look at {}".format(named)
         else:

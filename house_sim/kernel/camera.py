@@ -3390,6 +3390,24 @@ def view_target(state, target, perception=None):
     return None
 
 
+def last_seen_point(state, seen, eid):
+    """Where the robot last saw a thing (seen: its memory, mind.seen), the furniture or the person it was on at the
+    place it last saw those: the point look and face aim at while the thing is out of sight, whether it is still
+    there, has moved or is gone. None when that was in another room, in the robot's own hand, or never."""
+    from .mind import BELIEF_FIELDS
+    then = dict(state, entities=dict(state["entities"]), people=dict(state.get("people") or {}),
+                pets=dict(state.get("pets") or {}))
+    at, done = eid, set()
+    while at in seen and at not in done:
+        done.add(at)
+        belief = seen[at]
+        group = then[belief.get("agent") or "entities"]
+        group[at] = {k: v for k, v in (group.get(at) or {}).items() if k not in BELIEF_FIELDS}
+        group[at].update((k, belief[k]) for k in BELIEF_FIELDS + ("posture",) if belief.get(k) is not None)
+        at = belief.get("location")
+    return _target_point(then, eid) if done and at != "robot" else None
+
+
 def agent_visible(state, aid, world=None, as_shape=False):
     """True when the robot can make out a person or pet now (geometric mode; the action-level rule of can_see for
     agents): in its room, not concealed, and in line of sight from its eye in some direction, lit to 0.05 with
