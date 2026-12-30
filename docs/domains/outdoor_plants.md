@@ -760,7 +760,7 @@ artificial plant's plain-inspect `appearance` is that of the species it imitates
   not report flow.
 * verb results drop what the robot could not perceive: repot verdicts (`pot_size_ok`, `mix_ok`, `depth_ok`) and the unread
   bag's `mix`; fertilizer issues other than a too-strong dose; sowing `depth_quality`; weeding `wanted_plants_removed`
-  (ask `plants:keep:<id>`); a filled leaf bag's exact `bag_kg` (a lifted `bag_weight` class instead); a refused material
+  (ask `plants:keep:<id>`); `supported` and `girdling_risk` of a stake or tie; `worked_wet` of a loosened bed; a filled leaf bag's exact `bag_kg` (a lifted `bag_weight` class instead); a refused material
   draw no longer names the bag's actual contents.
 * observers: `outdoor_plants.forecast` keeps the weather app's numbers when the robot has network; outdoors without
   network it gives no forecast and `weather_now` as sky, temperature word, wind word and gusty flag.

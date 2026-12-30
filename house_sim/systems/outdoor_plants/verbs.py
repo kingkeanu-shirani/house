@@ -1518,7 +1518,7 @@ def loosen_bed(ctx, bed_id, rec, tool):
     C.set_status(w, bed_id, **values)
     Gd.bed_status(w, bed_id)
     ctx.spend(Gd.bed_area(rec) * 300.0)
-    return json.dumps(values, sort_keys=True)
+    return json.dumps(C.drop_keys(ctx, values, ("worked_wet",)), sort_keys=True)
 
 
 @action("fill_hole", params={"target": "entity", "source": "?entity", "layered": {"type": "bool", "default": True}, "level": "?str:flush|mound"},
@@ -2417,7 +2417,7 @@ def secure_outdoor(ctx):
         st = w.ent(dest).get("_op_status") or {}
         out.update(supported=st.get("supported"), girdling_risk=st.get("girdling_risk"))
         ctx.spend(20.0 * int(ctx.args.get("count") or 1))
-        return json.dumps(out, sort_keys=True)
+        return json.dumps(C.drop_keys(ctx, out, ("supported", "girdling_risk")), sort_keys=True)
     if method == "strap":
         if C.is_type(rec, "patio_umbrella"):
             require(not rec.get("open"), "Close the umbrella before strapping it", "precondition")

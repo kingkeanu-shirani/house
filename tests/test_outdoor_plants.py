@@ -1679,6 +1679,42 @@ class RealisticPerceptionTests(unittest.TestCase):
         self.assertIs(tested["flows"], False)
         self.assertIs(seen(env, b["grate"]).get("flows"), False)           # granted by watching the water back up
 
+    def test_a_tie_a_stake_and_a_loosened_bed_do_not_tell_how_they_are_judged(self):
+        def bed(maker, rwc=0.5):
+            env, b = maker([{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "backyard", "rwc": rwc, "plants": [
+                                {"species": "tomato", "role": "crop"}]}}, {"op": "robot", "near": "{bed}"},
+                            {"op": "spawn", "type": "plant_stake", "robot_hand": "left", "var": "stake"},
+                            {"op": "spawn", "type": "plant_tie", "robot_hand": "right", "var": "tie"}], house={"dwelling": "house", "require": ["backyard"]})
+            run(env, b, [{"skill": "approach", "target": "{bed}"}], strict=True)
+            return env, b
+        answers, judged = [], []
+        for pattern, slack in (("figure_eight", 1.5), ("tight", 0.0)):
+            env, b = bed(make_r)
+            for var, args in (("stake", {"method": "stake"}), ("tie", {"method": "tie", "pattern": pattern, "slack_cm": slack})):
+                r = rstep(env, "secure_outdoor", b[var], destination=b["plant1"], **args)
+                self.assertTrue(r["ok"], r["message"])
+                answers.append(sorted(json.loads(r["message"])))
+            judged.append(status(env, b["plant1"])["girdling_risk"])
+        self.assertEqual(answers, [["method", "target"]] * 4)
+        self.assertEqual(judged, [False, True])                     # the ledger still knows
+        answers = []
+        for rwc in (0.5, 1.0):
+            env, b = bed(make_r, rwc)
+            fork = env.world.spawn("garden_fork", env.world.s["robot"]["room"], pos=list(env.world.s["robot"]["pos"]))
+            for var in ("stake", "tie"):
+                env.world.destroy(b[var])
+            robot = env.world.robot_m()
+            robot["hands"].update(left=fork, right=fork)
+            env.world.mut(fork).update(location="robot", relation="held", held_hand="right")
+            env.world.commit()
+            r = rstep(env, "dig", b["bed"], loosen=True, depth_cm=20.0, avoid=[h(env, b["plant1"])])
+            self.assertTrue(r["ok"], r["message"])
+            answers.append(json.loads(r["message"]))
+            self.assertEqual(stat(env, "worked_wet_soil"), int(rwc > 0.95))
+        self.assertEqual(answers[0], answers[1])
+        env, b = bed(make)
+        self.assertIn("supported", json.loads(env.step("secure_outdoor", b["stake"], destination=b["plant1"], method="stake")["message"]))
+
     def test_what_a_flow_test_or_a_flush_sends_down_the_drain_counts(self):
         from house_sim.kernel.plugins import INVARIANTS
         for kind, args in (("drain_grate", ("clear_grate", {"method": "flow_test"})), ("downspout", ("clear_gutter", {"method": "flush"}))):
