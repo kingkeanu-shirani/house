@@ -27,15 +27,18 @@ GAS_HAZARD_PCT = 0.05
 SMOKE_HAZARD_K = 0.05
 
 
+@hook("medical_emergencies")
+def _by_condition(state):
+    """The people in a medical emergency by the condition this domain keeps of them."""
+    conditions = [(pid, p.get("_condition") or {}) for pid, p in sorted(state.get("people", {}).items())]
+    return [pid for pid, cond in conditions if cond.get("emergency") or cond.get("responsive") is False
+            or cond.get("breathing") in ("abnormal", "none")]
+
+
 def medical_cases(state):
-    """The people in a medical emergency: by the condition this domain keeps of them, or by people's own rules (the hook
-    medical_emergencies: a fall, someone unconscious or choking)."""
-    cases = {pid for pids in run_hooks("medical_emergencies", state) for pid in pids}
-    for pid, p in state.get("people", {}).items():
-        cond = p.get("_condition") or {}
-        if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
-            cases.add(pid)
-    return cases
+    """The people in a medical emergency: by the condition this domain keeps of them, or by people's own rules (a fall,
+    someone unconscious or choking)."""
+    return {pid for pids in run_hooks("medical_emergencies", state) for pid in pids}
 
 
 def active_hazards(state):

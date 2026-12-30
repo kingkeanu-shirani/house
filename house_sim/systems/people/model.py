@@ -301,9 +301,13 @@ def can_walk(p):
 
 def fled(state, p):
     """They left the house, or took shelter in it, from a danger that is not over: nothing of their own takes them back
-    into it. (Safety's marks and hazards; somebody hurt or an intruder keeps nobody out.)"""
-    if not (p.get("evacuated") or p.get("sheltered") or p.get("_evac")):
-        return False
+    into it."""
+    return bool(p.get("evacuated") or p.get("sheltered") or p.get("_evac")) and in_danger(state)
+
+
+def in_danger(state):
+    """Whether a danger to everybody in the house is on (somebody hurt or an intruder is none), or a storm to shelter
+    from is coming."""
     return any(set(kinds) - {"medical", "intruder"} for kinds in run_hooks("emergency_hazards", state)) or \
         any(run_hooks("shelter_warning", state))
 

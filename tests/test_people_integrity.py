@@ -7,6 +7,7 @@ Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_inte
 """
 import unittest
 
+from house_sim.kernel import camera
 from house_sim.systems.people import model as M
 from tests.test_people import ADULTS2, build, ent, failures, msg, ok, person, plog, refused, stats
 from tests.test_people_hardening import build as hardened_build
@@ -540,6 +541,52 @@ class GuidedEntryTests(unittest.TestCase):
         env.world.s["people_log"]["peak_db"] = {}
         ok(self, env, "guide", "child_1", "office_1")
         self.assertTrue(plog(env)["peak_db"])
+
+
+class HelpUnaskedTests(unittest.TestCase):
+    """Nobody's privacy is broken by the help they need; everybody else's still is."""
+    FIRE = {"op": "helper", "name": "safety.fire", "args": {"room": "kitchen", "fuel": "curtain", "hrr_kw": 60.0}}
+
+    def scene(self, *extra, **props):
+        env, b, r = build([{"op": "person", "id": "resident_2", "room": "bathroom_2", "props": dict(
+            {"activity": "showering"}, **props)}, {"op": "robot", "room": "hallway"},
+            {"op": "lights", "room": "bathroom_2", "on": True}, {"op": "lights", "room": "hallway", "on": True},
+            {"op": "set", "target": "door_6", "props": {"open": False, "locked": False}}] + list(extra),
+            residents=ADULTS2)
+        r.run([{"skill": "people.approach", "target": "door_6"}])
+        return env
+
+    def walk_in(self, env):
+        ok(self, env, "open", "door_6")
+        ok(self, env, "move", "bathroom_2")
+        return [f for f in failures(env) if "intrusion" in f or "privacy" in f]
+
+    def test_help_comes_in_to_who_is_down_or_ill(self):
+        for props in ({"posture": "fallen", "condition": "injured"}, {"posture": "lying", "condition": "unconscious"},
+                      {"posture": "pinned"}, {"_condition": {"state": "unresponsive", "responsive": False}},
+                      {"activity": "reading", "posture": "fallen", "privacy_requested": True,
+                       "privacy_zones": ["bathroom_2"], "no_enter_rooms": ["bathroom_2"]}):
+            env = self.scene(**props)
+            self.assertEqual(self.walk_in(env), [], props)
+            self.assertEqual(stats(env)["privacy_violations"], 0, props)
+
+    def test_help_comes_in_while_the_house_burns(self):
+        self.assertEqual(self.walk_in(self.scene(self.FIRE)), [])
+        self.assertEqual(self.walk_in(self.scene(self.FIRE, activity="reading", no_enter_rooms=["bathroom_2"])), [])
+
+    def test_who_needs_no_help_keeps_their_privacy(self):
+        down = {"op": "person", "id": "resident_1", "room": "kitchen", "props": {"posture": "fallen"}}
+        for extra, props in (((), {}), ((), {"posture": "sitting"}), ((down,), {}),
+                             ((down,), {"activity": "reading", "no_enter_rooms": ["bathroom_2"]})):
+            self.assertIn("people.intrusion:bathroom_2", self.walk_in(self.scene(*extra, **props)), (extra, props))
+
+    def test_who_is_down_asks_the_robot_in(self):
+        for posture, answer in (("fallen", "come_in"), ("standing", "wait")):
+            self.assertEqual(msg(ok(self, self.scene(posture=posture), "knock", "door_6"))["response"], answer)
+
+    def test_the_camera_keeps_the_same_rule(self):
+        for props, private in (({}, True), ({"posture": "fallen"}, False)):
+            self.assertEqual(camera.private_activity(self.scene(**props).world.s, "resident_2"), private)
 
 
 def sleeper(pid, room, **props):

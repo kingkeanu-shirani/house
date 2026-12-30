@@ -793,6 +793,8 @@ KNOCK_ANSWERS = {"wait": "Occupied! Just a minute, please.", "busy": "I'm on a c
 
 
 def _knock_wish(p):
+    if p.get("posture") in ("fallen", "pinned"):
+        return "come_in"        # whatever they were doing, they need help
     if p.get("activity") in C.PRIVATE_ACTIVITIES:
         return "wait"
     if p.get("activity") in C.BUSY_ACTIVITIES:
