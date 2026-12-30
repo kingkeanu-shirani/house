@@ -101,7 +101,8 @@ class LeafShineTests(Case):
         return env
 
     def test_only_the_tool_that_was_used_touches_the_leaves(self):
-        brush = ("generic_item", {"label": "soft brush", "tool_kind": "soft_brush", "category": "brush", "mass_kg": 0.05})
+        brush = ("generic_item", {"label": "soft brush", "tool_kind": "soft_brush", "category": "brush",
+                                  "mass_kg": 0.05})
         for other in (("generic_item", CAN), ("generic_item", {"label": "bottle of olive oil"})):
             for named in (True, False):
                 env = self.fuzzy_with("dust", named, brush, other)
@@ -1274,8 +1275,9 @@ class SlowModelTests(Case):
             for _ in range(600 // chunk):
                 self.assertTrue(env.step("wait", seconds=chunk)["ok"])
         wx = env.world.s["weather"]
-        return {"day": wx.get("rain_24h_mm"), "week": wx.get("rain_7d_mm"), "cushion": ent(env, "cushion").get("wetness"),
-                "pool": ent(env, "sheet").get("pooled_water_l"), "walk": ent(env, y.walk).get("wetness"),
+        return {"day": wx.get("rain_24h_mm"), "week": wx.get("rain_7d_mm"),
+                "cushion": ent(env, "cushion").get("wetness"), "pool": ent(env, "sheet").get("pooled_water_l"),
+                "walk": ent(env, y.walk).get("wetness"),
                 "snow": ent(env, y.walk).get("snow_cm")}
 
     def test_light_rain_and_snow_are_the_same_however_the_time_is_cut(self):

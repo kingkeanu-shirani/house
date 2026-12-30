@@ -1355,7 +1355,8 @@ class Leaks(unittest.TestCase):
         m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
               _leak={"component": "supply_line", "rate_lpm": 0.02, "when": "always", "to": {"entity": "base"}})
         m.add("table", "table", "living", pos=[2, 2], material="wood")
-        m.add("pot", "generic_item", "table", spos=[0.0, 0.0], category="planter", size_m=[0.25, 0.25, 0.3], drip_lpm=0.02)
+        m.add("pot", "generic_item", "table", spos=[0.0, 0.0], category="planter", size_m=[0.25, 0.25, 0.3],
+              drip_lpm=0.02)
         m.add("bucket", "generic_item", "living", pos=[6, 6], liquid_container=True, accepts_items=True, surface=True,
               capacity_l=5.0, material="plastic", waterproof=True, size_m=[0.3, 0.3, 0.3])
         m.add("rag", "generic_item", "bucket", spos=[0.0, 0.0], size_m=[0.1, 0.1, 0.1], drip_lpm=0.007)
@@ -1381,8 +1382,8 @@ class Leaks(unittest.TestCase):
 
     def test_a_cabinet_whose_rag_soaks_up_the_leak_stays_dry_until_the_rag_is_full(self):
         m = Mini()
-        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, accepts_items=True, base_material="particleboard",
-              size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
+        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, accepts_items=True,
+              base_material="particleboard", size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
         m.add("rag", "towel", "base", relation="in", material="cotton", mass_kg=0.2)
         m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
               _leak={"component": "supply_line", "rate_lpm": 0.05, "when": "always", "to": {"entity": "base"}})
@@ -1390,7 +1391,8 @@ class Leaks(unittest.TestCase):
         for _ in range(20):
             wait(self, e, 7)
         self.assertGreater(ent(e, "rag")["wetness"], 0.0)
-        self.assertEqual([ent(e, "base").get(k) or 0.0 for k in ("cabinet_water_l", "water_damage", "wetness")], [0.0] * 3)
+        for field in ("cabinet_water_l", "water_damage", "wetness"):
+            self.assertFalse(ent(e, "base").get(field), field)
         wait(self, e, 7200)
         self.assertGreater(ent(e, "base")["water_damage"], 0.3)
 

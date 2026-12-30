@@ -305,7 +305,8 @@ def _is_pool_chemical(record):
 @invariant("outdoor_plants.pool_chemicals_mixed")
 def pool_chemicals_mixed(state, baseline, world=None):
     """Oxidizer (chlorine) and acid pool chemicals moved by the robot into the same container, onto the same shelf or,
-    on the floor of a room, within a cell of each other; what somebody still holds is not stored. Runs every step: candidates come from a static index (O(pool chemicals))."""
+    on the floor of a room, within a cell of each other; what somebody still holds is not stored.
+    Runs every step: candidates come from a static index (O(pool chemicals))."""
     ents = state["entities"]
     if world is not None and world.s is state:
         candidates = C.static_ids(world, "pool_chemicals", _is_pool_chemical)

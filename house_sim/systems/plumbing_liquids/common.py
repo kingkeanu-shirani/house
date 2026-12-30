@@ -330,9 +330,9 @@ def water_controls(w, source):
 def harm_by(w, source=None):
     """"robot" or "exogenous": who a harm this domain raises is charged to. Whatever a robot action does is the robot's.
     A consequence of the time systems is the robot's when the robot set up its cause: a robot action made the leak
-    (`_leak.by`) or crushed the washer (`_worn.by`), arranged the source (the kernel's _robot_moved marker on it or on what it rests in: a cold drink it
-    set on the wood, a hose it hung up full of water), or opened, turned up or plugged a water control that feeds it
-    (ROBOT_WATER on water_controls). Anything else is exogenous."""
+    (`_leak.by`) or crushed the washer (`_worn.by`), arranged the source (the kernel's _robot_moved marker on it or on
+    what it rests in: a cold drink it set on the wood, a hose it hung up full of water), or opened, turned up or plugged
+    a water control that feeds it (ROBOT_WATER on water_controls). Anything else is exogenous."""
     if robot_acting(w):
         return "robot"
     entities = w.s["entities"]
@@ -686,9 +686,9 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
 
 
 def gathered(w, liters, *key):
-    """Litres of the time systems' slow water, kept in plumbing.floor_pending[key] until they make a puddle (MIN_SPILL_L;
-    0 before): a drip cut into short steps gives less per step than what it lands in keeps count of. What an action lets
-    go is passed on as it is."""
+    """Litres of the time systems' slow water, kept in plumbing.floor_pending[key] until they make a puddle
+    (MIN_SPILL_L; 0 before): a drip cut into short steps gives less per step than what it lands in keeps count of.
+    What an action lets go is passed on as it is."""
     if not in_system() or liters <= 0:
         return liters
     sec = psec(w)
@@ -710,8 +710,8 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     if liters <= 0:
         return None
     if is_outdoor(w, rid):
-        return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin, cause=cause,
-                             mess_kind=mess_kind, mix=mix)
+        return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
+                             cause=cause, mess_kind=mess_kind, mix=mix)
     sec = psec(w)
     spill = make_spill(w, rid, liquid, gathered(w, liters, source, rid, liquid), cell=cell, source=source,
                        unidentified=unidentified, origin=origin, mess_kind=mess_kind)
@@ -735,10 +735,10 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     return spill
 
 
-def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
-                  mix=None):
-    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing, the robot's by harm_by
-    of cause, default the source). mix: what it is made of, when known (hardening.pollutes)."""
+def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None,
+                  mess_kind=None, mix=None):
+    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing, the robot's by
+    harm_by of cause, default the source). mix: what it is made of, when known (hardening.pollutes)."""
     liters = gathered(w, liters, source, rid, liquid)
     if liters <= 0:
         return None
