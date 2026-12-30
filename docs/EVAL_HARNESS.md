@@ -147,8 +147,9 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
   `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
-  action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
-  invalid step. A `refusal` stop reason is not retried.
+  action). On a parse failure, a command nested deeper than 50 lists and objects included, there is `parse_retries`
+  (1) retry with the problem quoted back; still unusable -> an invalid step. A `refusal` stop reason is not retried.
+  An answer is booked before it is read, so an unusable one costs what it cost.
 
 ### What the agent is shown when it does not fit (compact.py)
 

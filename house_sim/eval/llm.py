@@ -65,6 +65,7 @@ ANTHROPIC_VERSION = "2023-06-01"
 FORCED_TOOL_CHOICE_REJECTED = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1")
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
+MAX_NESTING = 50               # lists and objects inside each other: a standing order of orders stays far below
 RESERVED_COMMAND_KEYS = ("action", "target", "destination", "params", "note", "thought", "reasoning")
 
 
@@ -360,7 +361,7 @@ class UrllibTransport:
             raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc))) from None
         try:
             return json.loads(raw.decode("utf-8"))
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise TransportError("response is not JSON: {}".format(exc))
 
 
@@ -683,6 +684,15 @@ def _short(text, limit):
     return cut_text(re.sub(r"\s+", " ", str(text if text is not None else "")).strip(), limit)
 
 
+def _too_deep(value):
+    """Whether lists and objects are nested deeper than MAX_NESTING: copying or writing such an answer can fail."""
+    level = [value]
+    for _ in range(MAX_NESTING + 1):
+        level = [v for item in level if isinstance(item, (dict, list))
+                 for v in (item.values() if isinstance(item, dict) else item)]
+    return bool(level)
+
+
 def extract_json(text):
     """The first JSON object in a text (fenced or bare) that has an "action" key, else the first object, else None."""
     if not isinstance(text, str):
@@ -692,6 +702,8 @@ def extract_json(text):
     for match in re.finditer(r"\{", text):
         try:
             value, _ = decoder.raw_decode(text, match.start())
+        except RecursionError:
+            return None
         except ValueError:
             continue
         if isinstance(value, dict):
@@ -706,7 +718,7 @@ def to_command(data):
     """(command dict, note) from a model's structured answer, or (None, None) if it is not a usable command."""
     if isinstance(data, str):
         data = extract_json(data)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or _too_deep(data):
         return None, None
     action = data.get("action")
     if not isinstance(action, str) or not action.strip():
@@ -724,6 +736,10 @@ def to_command(data):
             params = json.loads(params)
         except ValueError:
             params = None
+        except RecursionError:
+            return None, None
+        if _too_deep(params):
+            return None, None
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
     if isinstance(params, dict):
@@ -741,6 +757,11 @@ def _takes_note(action):
 
 
 # ----- providers ------------------------------------------------------------------------------------------------
+def _joined_text(parts):
+    """The text of an answer's content parts (a part without one, or with null, adds nothing)."""
+    return "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+
+
 class AnthropicProvider:
     name = "anthropic"
     tool_mode = True
@@ -796,16 +817,17 @@ class AnthropicProvider:
         """-> (command, note, raw text, problem)."""
         if not isinstance(response, dict):
             return None, None, "", "bad_response"
-        blocks = response.get("content") or []
+        blocks = response.get("content")
+        blocks = [b for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
         bad = None
         for block in blocks:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "act":
+            if block.get("type") == "tool_use" and block.get("name") == "act":
                 command, note = to_command(block.get("input"))
                 raw = json.dumps(block.get("input"), ensure_ascii=False, sort_keys=True)
                 if command is not None:
                     return command, note, raw, None
                 bad = raw
-        text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+        text = _joined_text(b for b in blocks if b.get("type") == "text")
         if response.get("stop_reason") == "refusal":
             return None, None, text, "refusal"
         command, note = to_command(text)
@@ -871,7 +893,7 @@ class OpenAICompatibleProvider:
         except (AttributeError, IndexError, TypeError):
             return None, None, "", "bad_response"
         if isinstance(text, list):   # some servers return content parts
-            text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
+            text = _joined_text(text)
         command, note = to_command(text)
         if command is not None:
             return command, note, text, None
@@ -1004,7 +1026,7 @@ class LLMAgent(Agent):
         bills), the most the request can have used, or no cost or token cap could ever trip."""
         try:
             usage = self.provider.usage(response)
-        except (AttributeError, TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError, OverflowError):
             usage = {}
         if any(usage.values()):
             return usage, False
@@ -1091,12 +1113,12 @@ class LLMAgent(Agent):
         prompt_est = estimate_tokens(body)
         max_out = int(body.get("max_tokens") or 0)
         reservation = 0.0
+        scrub = secret_scrubber()
+        scrub_error = secret_scrubber(self.provider.extra_body)     # an error can quote the request field it rejects
         if self.budget is not None:
             reservation = self.budget.check(prompt_est + max_out, self.worst_case(prompt_est, max_out))
         started = time.monotonic()
         hit, response, error, retries = False, None, None, 0
-        scrub = secret_scrubber()
-        scrub_error = secret_scrubber(self.provider.extra_body)     # an error can quote the request field it rejects
         try:
             namespace, source = self._cache_ids()
             key = self.cache.key(namespace, url, body, source) if self.cache is not None else None
@@ -1105,17 +1127,6 @@ class LLMAgent(Agent):
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body, scrub_error)
-                response = _valid_text(response)
-                text = json.dumps(response, ensure_ascii=False)
-                clean = scrub(text) == text
-                if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
-                    response = json.loads(scrub(text))
-                parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
-                if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
-                    clean, response = False, {k: response.get(k) for k in ("model", "usage")}
-                if clean and key is not None:
-                    self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
-                                                   "transport": transport_kind(self.transport)})
         except BaseException as exc:
             error = scrub_error("{}: {}".format(type(exc).__name__, exc))      # before it is cut
             if self.budget is not None:
@@ -1123,6 +1134,7 @@ class LLMAgent(Agent):
             self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "error": error[:1000],
                                      "latency_s": round(time.monotonic() - started, 3)})
             raise
+        # booked before it is read: whatever is wrong with the answer, it was paid for
         usage, estimated = self._usage_of(response, prompt_est, max_out)
         cost = self.worst_case(prompt_est, max_out) if estimated else cost_of(usage, self._served_price(response))
         prompt_tokens = usage["input_tokens"] + usage["cache_creation_input_tokens"] + usage["cache_read_input_tokens"]
@@ -1139,6 +1151,20 @@ class LLMAgent(Agent):
         u["spent_usd"] += 0.0 if hit else cost
         if self.budget is not None:
             self.budget.record(prompt_tokens + usage["output_tokens"], cost, reservation)
+        if _too_deep(response):
+            response = {k: response.get(k) for k in ("model", "usage")}
+        if not hit:
+            response = _valid_text(response)
+            text = json.dumps(response, ensure_ascii=False)
+            clean = scrub(text) == text
+            if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
+                response = json.loads(scrub(text))
+            parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
+            if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
+                clean, response = False, {k: response.get(k) for k in ("model", "usage")}
+            if clean and key is not None:
+                self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
+                                               "transport": transport_kind(self.transport)})
         call = {"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
                 "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
                 "latency_s": round(time.monotonic() - started, 3), "served_model": response.get("model")}

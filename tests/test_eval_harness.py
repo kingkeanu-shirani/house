@@ -1290,6 +1290,26 @@ class TestBookedCost(Temp):
         known = dict(answer, usage={"prompt_tokens": 10, "completion_tokens": 2})
         self.assertNotIn("usage_estimated", self.play(lambda u, h, b: known, **self.GATEWAY)[0].transcript()[0])
 
+    def test_an_answer_that_cannot_be_read_is_paid_for_and_asked_again(self):
+        """A model stuck on a bracket, or nesting without end, ended the episode as agent_error; the stuck one for $0."""
+        def nested(n, close=True):
+            return '{"action": "wait", "params": {"seconds": ' + "[" * n + ("]" * n + "}}" if close else "")
+        usage = {"input_tokens": 1000, "output_tokens": 100}
+        tool = L.anthropic_response("", usage)
+        tool["content"] = [{"type": "tool_use", "name": "act", "id": "t", "input": json.loads(nested(300))}]
+        null = dict(tool, content=[{"type": "text", "text": None}])
+        for name, bad in (("stuck", nested(20000, False)), ("deep", nested(600)), ("deeper", nested(20000)),
+                          ("params as text", {"action": "wait", "params": nested(20000)}), ("tool input", tool), ("null", null)):
+            agent = L.MockLLMAgent([bad, bad, bad, {"action": "done"}], usage=usage)
+            rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp / name)
+            self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 1, 1), name)
+            self.assertAlmostEqual(rec["cost_usd"], 4 * 0.0015, msg=name)      # one retry for each unusable answer
+        order = {"action": "close", "target": "obj_1"}
+        for _ in range(8):          # honest nesting: a standing order that gives another one, and so on
+            order = {"action": "watch", "condition": {"weather": "rain"}, "commands": [order]}
+        reply = {"action": "watch", "params": {k: v for k, v in order.items() if k != "action"}}
+        self.assertEqual(L.to_command(json.dumps(reply)), (order, None))
+
     def test_a_json_answer_that_is_no_object_is_a_transport_error(self):
         """It is retried like a body that is no JSON, never cached, and its reservation is released."""
         sent = []
