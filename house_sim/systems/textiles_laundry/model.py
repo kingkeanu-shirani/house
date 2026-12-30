@@ -477,8 +477,8 @@ def robot_caused(w, eid):
     near = {eid, *holders, *w.descendants(drum or eid)}
     times = (w.s.get("facts") or {}).get("action_times") or {}
     return any(ents[n].get("_robot_moved") or any(
-        verb not in PASSING_BY and verb in ACTIONS and ACTIONS[verb].category == "physical" for verb in times.get(n) or ())
-        for n in sorted(near))
+        verb in ACTIONS and ACTIONS[verb].category == "physical" and verb not in PASSING_BY
+        for verb in times.get(n) or ()) for n in sorted(near))
 
 
 def charge(w, stat, cause, robot=None):
