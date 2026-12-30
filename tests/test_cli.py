@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -106,6 +107,17 @@ class HeadlessTests(unittest.TestCase):
                              capture_output=True, cwd=str(cli.ROOT), env=env)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
+
+
+class QuickStartTests(unittest.TestCase):
+    def test_the_cost_it_shows_is_what_the_dry_run_says(self):
+        """It was a quarter too low. Within 10 %, so that a small change of the prompt needs no new example."""
+        total = re.compile(r"TOTAL: .*?~(\d+) input tokens.*expected ~\$([\d.]+), worst case \$([\d.]+)")
+        page = total.search((cli.ROOT / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
+        with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["bench", "--agent", "llm:anthropic", "--dry-run"]), 0)
+        for shown, now in zip(page.groups(), total.search(out.getvalue()).groups()):
+            self.assertLess(abs(float(shown) - float(now)), 0.1 * float(now), (page.group(), now))
 
 
 class CheckFileTests(unittest.TestCase):
