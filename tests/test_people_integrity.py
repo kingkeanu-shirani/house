@@ -1154,9 +1154,8 @@ class FledPeopleTests(unittest.TestCase):
         env.world.mut(b["leak"])["_hazard"] = None
 
     def inside(self, env):
-        rooms = env.world.s["rooms"]
-        return [pid for pid, p in sorted(env.world.s["people"].items())
-                if p.get("evacuated") and not (rooms[p["location"]].get("outdoor") or rooms[p["location"]].get("shared"))]
+        indoor = {rid for rid, room in env.world.s["rooms"].items() if not (room.get("outdoor") or room.get("shared"))}
+        return [pid for pid, p in sorted(env.world.s["people"].items()) if p.get("evacuated") and p["location"] in indoor]
 
     def test_bedtime_waits_until_the_danger_is_over(self):
         env, b = self.evacuated(start="2026-10-09T21:40:00")
