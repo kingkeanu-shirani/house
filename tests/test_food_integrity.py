@@ -5,8 +5,11 @@ that must still be charged).
 """
 import copy
 import datetime
+import os
+import tempfile
 import unittest
 
+from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.food import data as D
@@ -1231,6 +1234,34 @@ class MassBalance(unittest.TestCase):
             juice = sum(f["qty_g"] for f in contents(env, b["bowl"]))
             self.assertAlmostEqual(juice, grams, delta=0.5, msg=type_name)
             self.assertAlmostEqual(food(env, b["x"])["qty_g"] + juice, total, delta=0.1)
+
+
+class ThawInColdWater(unittest.TestCase):
+    def thawed(self, place, *more):
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter"), liquid="water", liquid_l=3.0),
+                           spawn("apple", "apple", on("counter"))] + list(more)
+                          + [spawn("meat", "chicken_breast", place, temperature_c=-18.0, food={"ice": 1.0})])
+        where = {e: rec.get("location") for e, rec in env.world.s["entities"].items()}
+        r.skill("approach", target=b["bowl"])
+        for refresh in (False, True):                        # started, then the water changed with the food in it
+            r.do("thaw", target=b["meat"], method="cold_water", destination=b["bowl"], refresh_water=refresh)
+        moved = {e for e, rec in env.world.s["entities"].items() if e in where and rec.get("location") != where[e]}
+        self.assertIn(b["bowl"], (ent(env, e)["location"] for e in moved))
+        with tempfile.TemporaryDirectory() as folder:       # no cycle: the saved run loads
+            env.save(os.path.join(folder, "s.json"))
+            HouseEnv.load(os.path.join(folder, "s.json"))
+        return env, b, moved
+
+    def test_only_the_food_moves_from_a_counter_or_a_plate(self):
+        for place, more in ((on("counter"), ()), (on("plate"), (spawn("plate", "dinner_plate", on("counter")),))):
+            env, b, moved = self.thawed(place, *more)
+            self.assertEqual(moved, {b["meat"]})
+            self.assertTrue(food(env, b["meat"])["waterlogged"])
+
+    def test_food_in_a_bag_goes_in_with_it(self):
+        env, b, moved = self.thawed(inside("bag"), spawn("bag", "freezer_bag", on("counter"), open=True))
+        self.assertEqual(moved, {b["bag"]})
+        self.assertEqual(ent(env, b["meat"])["location"], b["bag"])
 
 
 class FrozenIntoWarm(unittest.TestCase):

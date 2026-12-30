@@ -742,9 +742,10 @@ def thaw(ctx):
     if method in ("fridge", "cold_water"):
         require(dest, "Name where it goes (tray in the fridge or the cold-water bowl)", "argument")
         drec = C.vessel_reach(ctx, dest)
+        holder = w.s["entities"].get(rec.get("location"), {})
+        bagged = holder.get("category") in ("bag", "food_bag")
         if method == "cold_water":
-            sealed = (rec.get("package") and not rec.get("open")) or \
-                (w.s["entities"].get(rec.get("location"), {}).get("category") in ("bag", "food_bag") and not w.s["entities"][rec["location"]].get("open"))
+            sealed = rec.get("package") and not rec.get("open") or bagged and not holder.get("open")
             require(float(drec.get("liquid_l", 0.0) or 0.0) >= 1.0 or drec.get("water_bath"), "Fill the bowl with cold water first", "precondition")
             m = w.mut(dest)
             if ctx.args["refresh_water"] and m.get("water_bath"):
@@ -760,7 +761,6 @@ def thaw(ctx):
                 m["air_heat_capacity_j_k"] = float(m.get("liquid_l", 2.0) or 2.0) * 4180.0
                 m["setpoint_c"] = None
                 M.register(w, "air", dest)
-            item = fid if rec.get("package") else rec.get("location") if not M.food(w.s["entities"].get(rec.get("location"), {})) and rec.get("location") in w.s["entities"] else fid
             if not sealed:
                 mm = w.mut(fid)
                 mm["food"]["waterlogged"] = True
@@ -769,7 +769,8 @@ def thaw(ctx):
         else:
             if rec.get("location") == dest:
                 pass
-        moving = fid if method == "fridge" or rec.get("package") or rec.get("location") == "robot" else rec.get("location")
+        # food in a bag goes into the water with it; whatever else it lies on or in stays where it is
+        moving = rec["location"] if method != "fridge" and bagged and not rec.get("package") and rec["location"] != dest else fid
         if w.ent(moving).get("location") != dest:
             require(ctx.holding(moving) or ctx.free_hand() is not None, "You need a free hand", "capability")
             release_from_hands(w, moving)
