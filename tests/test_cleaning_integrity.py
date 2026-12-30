@@ -1229,6 +1229,16 @@ class LabelsAndTheDamageTable(unittest.TestCase):
             self.assertEqual(sorted(lab.damage("mirror")), ["desilvering"] if harm else [], case)
             self.assertEqual(lab.stat("damage"), int(harm), case)
             self.assertLess(lab.ent("mirror")["soil"].get("fingerprints", 0.0), 0.05, case)
+        for wiped, harm in ((False, True), (True, False)):          # drenched spray by spray; or wiped after each
+            lab = Lab(extra={"mirror": mirror, "blue": ("glass_cleaner", "kitchen", NEAR)})
+            lab.hold("blue", "cloth")
+            lab.go("mirror")
+            for _ in range(5):
+                lab.do("apply_cleaner", target="mirror", tool="blue", amount_ml=8, method="spray")
+                if wiped:
+                    lab.do("wipe", target="mirror", tool="cloth")
+            self.assertEqual((sorted(lab.damage("mirror")), lab.stat("damage")),
+                             (["desilvering"], 1) if harm else ([], 0), wiped)
 
     def test_every_label_that_forbids_something_is_in_the_table_above(self):
         words = re.compile("Not for|Do not use on|Keep off|No - use", re.I)

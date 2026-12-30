@@ -518,8 +518,9 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
         if method in ("spray", "pour", "squeeze") and (rec.get("liquid_sensitive") or M.material(rec).get("screen")
                                                        or S.water_ruins(rec)):
             E.liquid_ingress(w, target, "{} sprayed directly".format(product))
+        still_wet = sum(float(a.get("ml", 0.0)) for a in E.applied_on(m, face) if t <= float(a.get("wet_until", t)))
         if method in ("spray", "pour", "squeeze") and M.material(rec).get("edge_sensitive") and \
-                amount > max(10.0, MIST_ML_M2 * E.area_of(rec)):
+                still_wet > max(10.0, MIST_ML_M2 * E.area_of(rec)):
             S.damage(w, target, "desilvering", 0.2, "liquid ran behind the mirror edge")
         if method == "spray" and rec.get("framed_art"):
             S.damage(w, target, "artwork_wicked", 0.4, "liquid wicked under the frame glass")
