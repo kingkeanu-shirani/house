@@ -5,8 +5,8 @@
   * asleep -> the robot rouses them first (needs to be within reach; +6 s), then as above
   * child under 8 -> follows the robot (moves with it room to room) until the robot reaches a safe area
   * infant -> must be carried by an adult: refused unless an awake adult is present (who then carries it)
-  * unresponsive or fallen person, someone who must not be moved, wheelchair user with only stairs -> refused (call
-    emergency services; shelter in place); target=all leaves them where they are and says who stayed
+  * unresponsive, fallen or bedbound person, someone who must not be moved, wheelchair user with only stairs -> refused
+    (call emergency services; shelter in place); target=all leaves them where they are and says who stayed
   * dog or other mobile pet -> follows the robot; cat -> carried in the robot's arms (both hands free; a hiding cat
     must be found first with inspect where=under); evacuate on a carried/following pet in a safe area releases it.
 Residents who hear `sound_alarm` (fire/co/gas/evacuate) leave by themselves; severe_weather -> shelter room (lowest
@@ -95,9 +95,11 @@ def _danger_rooms(state):
 
 
 def cannot_walk_out(p):
-    """Someone who does not get up and walk: unresponsive, on the floor or pinned, or not to be moved."""
+    """Someone who does not get up and walk: unresponsive, on the floor or pinned, not to be moved, bedbound, or
+    unable to stand without a wheelchair to go in."""
     cond = p.get("_condition") or {}
-    return cond.get("responsive") is False or bool(cond.get("no_move")) or p.get("posture") in ("fallen", "pinned")
+    return cond.get("responsive") is False or bool(cond.get("no_move")) or p.get("posture") in ("fallen", "pinned") or \
+        mobility(p) == "bedbound" or (p.get("can_bear_weight") is False and mobility(p) != "wheelchair")
 
 
 def _barred_by_lock(state, conn, p):
@@ -187,7 +189,7 @@ def respond_to_alarm(w, pid, kind):
         shelter = "shelter"
     else:
         return
-    if C.age_of(p) < 13 or mobility(p) == "bedbound":
+    if C.age_of(p) < 13:
         return
     if shelter == "evacuate" and C.safe_area(state, p.get("location")):
         return

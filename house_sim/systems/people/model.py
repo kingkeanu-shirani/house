@@ -292,9 +292,11 @@ def _drop_everything(w, pid):
 
 
 def can_walk(p):
-    """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
+    """Someone who could get up and walk (or wheel) off: not down on the floor, unresponsive, confined to bed or
+    unable to stand."""
+    mobility = C.abilities(p)["mobility"]
     return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
-        C.abilities(p)["mobility"] != "bedbound"
+        mobility != "bedbound" and (p.get("can_bear_weight") is not False or mobility == "wheelchair")
 
 
 def go_out(w, pid):

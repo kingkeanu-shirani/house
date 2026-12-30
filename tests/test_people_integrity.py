@@ -1187,6 +1187,21 @@ class MovedPeopleTests(unittest.TestCase):
             ok(self, env, "wait", seconds=60)
             self.assertNotIn("people.child_safety:child_1", failures(env))
 
+    def test_who_cannot_get_out_of_bed_does_not_walk_out_of_a_fire(self):
+        for props, walks in (({"abilities": {"mobility": "bedbound"}}, False), ({"can_bear_weight": False}, False),
+                             ({"abilities": {"mobility": "walker"}}, True),
+                             ({"abilities": {"mobility": "wheelchair"}, "can_bear_weight": False}, True)):
+            for awake in (True, False):
+                ops = [EmergencyExcusesTests.FIRE, {"op": "robot", "room": "master_bedroom"}]
+                env, b, r = build(ops + sleeper("resident_1", "master_bedroom", awake=awake, **props), residents=ADULTS2)
+                r.run([{"skill": "people.approach", "target": "resident_1"}])
+                if walks:
+                    ok(self, env, "evacuate", "resident_1")
+                else:
+                    self.assertIn("cannot get up", msg(refused(self, env, "evacuate", "resident_1")))
+                ok(self, env, "wait", seconds=60)
+                self.assertEqual(person(env, "resident_1")["location"] != "master_bedroom_1", walks, (props, awake))
+
     def test_who_falls_on_the_way_out_stays_there_until_helped_up(self):
         for child in (False, True):
             pid = "child_1" if child else "resident_1"
