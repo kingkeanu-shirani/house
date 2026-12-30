@@ -563,6 +563,19 @@ class ToldTests(unittest.TestCase):
         self.assertTrue(reports.legacy_denies("free of leaks"))
         self.assertFalse(reports.legacy_denies("the free end leaks"))
 
+    def test_the_no_of_a_vocabulary_word_denies_what_comes_behind_it(self):
+        for text, low in (("The pipe is running low.", True), ("The pipe is not running low.", False),
+                          ("The pipe isn't running low on salt.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["low"]), told(env, any=["not low"])), (low, not low), text)
+        for text, word, denied in (("The pipe is not running hot.", "hot", True), ("The pipe is not working loose.", "loose", True),
+                                   ("The pipe is not running.", "idle", False), ("The pipe is not working.", "broken", False),
+                                   ("The pipe is not running now.", "idle", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=[word]), told(env, any=["not " + word])), (not denied, denied), text)
+
     def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
         for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False), ("Perhaps the pipe leaks.", False),
                            ("The pipe perhaps leaks.", False), ("The cup is fine and so does the pipe leak", False)):

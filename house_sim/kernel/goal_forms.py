@@ -234,12 +234,16 @@ def _meanings(sign, word):
 
 
 def _runs(tokens):
-    """(start, end, word) of the vocabulary words in normalized tokens, the longest first at each place."""
+    """(start, end, word) of the vocabulary words in normalized tokens, the longest first at each place. The not of "not
+    running low" is no part of "not running": it denies what comes behind."""
     i = 0
     while i < len(tokens):
         for n in range(min(4, len(tokens) - i), 0, -1):
             word = "_".join(tokens[i:i + n])
             state = i + 1 == len(tokens) or tokens[i + 1] in AFTER_STATE or i and tokens[i - 1] in BEFORE_STATE
+            behind = tokens[i] == "not" and "".join(tokens[i + n:i + n + 1])
+            if behind and behind not in SMALL and any(_canonical(behind)):
+                continue
             if any(_canonical(word)) and (state or word not in SMALL and word not in TRIAL):
                 yield i, i + n, word
                 i += n
