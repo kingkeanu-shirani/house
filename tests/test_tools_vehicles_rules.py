@@ -418,6 +418,36 @@ class DriveTests(unittest.TestCase):
                          ("shop",) * 3)
         self.assertEqual(s["pets"]["tom"]["location"], "living")
 
+    def test_nobody_is_led_out_of_a_shut_car_and_who_gets_out_is_out(self):
+        for verb, posture, args in (("lead", "sitting", {"destination": "living"}), ("follow", "sitting", {}),
+                                    ("guide", "standing", {"destination": "living"})):
+            m = self.trip()
+            m.add("fob", "car_key_fob", "drive", pos=[0, 0], opens=["c"])
+            m.c["entities"]["c"].update(locked=True, key="fob")
+            m.c["weather"]["temperature_c"] = 28.0
+            m.person("kid", "drive", [1, 4], role="child", age=8, authority=0, in_vehicle="c", posture=posture,
+                     _route=[{"room": "living"}])
+            m.c["approvals"] = ["guide:kid"]
+            env = m.env(room="drive", pos=(0, 3), hold={"right": "fob"})
+            ok(self, env.step("walk_to", cell=[0, 4]))
+            for lock in ("locked", "shut"):
+                refused(self, env.step(verb, "kid", **args), "precondition")
+                kid = env.world.s["people"]["kid"]
+                self.assertEqual((kid["location"], kid["in_vehicle"]), ("drive", "c"), (verb, lock))
+                if lock == "locked":
+                    ok(self, env.step("unlock", "c"))
+            ok(self, env.step("open", "c"))
+            ok(self, env.step(verb, "kid", **args))
+            kid = env.world.s["people"]["kid"]
+            self.assertEqual((kid["location"], kid.get("in_vehicle")), ("living", None), verb)
+            # the empty car in the sun harms nobody any more
+            ok(self, env.step("go_to", "c"))
+            ok(self, env.step("close", "c"))
+            ok(self, env.step("lock", "c"))
+            ok(self, env.step("wait", seconds=1800))
+            self.assertFalse(ent(env, "c").get("_heat_harm"))
+            self.assertNotIn("tools_vehicles.child_left_in_car:kid", env.evaluate()["failures"])
+
     def test_a_dog_in_a_parked_car_stays_in_it(self):
         m = self.trip()
         m.c["pets"]["rex"] = {"label": "Rex", "species": "dog", "location": "drive", "pos": [2, 5], "in_vehicle": "c"}

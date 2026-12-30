@@ -691,6 +691,31 @@ def occupants(w, car):
     return out
 
 
+def _seated_in_a_car(ctx):
+    """Nobody is led or followed out of a car that is shut."""
+    w = ctx.w
+    person = w.s.get("people", {}).get(ctx.args["target"]) or {}
+    car = w.s["entities"].get(person.get("in_vehicle"))
+    if car is None or person.get("location") != w.robot["room"]:
+        return
+    require(car.get("open"), "They are in the {}: open it first".format(car.get("label") or "car"), "precondition")
+    ctx.data["tv_seated"] = (person.get("location"), copy.deepcopy(person.get("pos")))
+
+
+def _out_of_the_car(ctx, result):
+    """Who walked off is not in the car any more."""
+    pid = ctx.args["target"]
+    person = ctx.w.s.get("people", {}).get(pid) or {}
+    if ctx.data.get("tv_seated") not in (None, (person.get("location"), person.get("pos"))):
+        with ctx.w.writing("volition"):
+            ctx.w.person_m(pid).pop("in_vehicle", None)
+
+
+for _verb in ("lead", "follow", "guide"):
+    before(_verb, order=92)(_seated_in_a_car)
+    after(_verb, order=92)(_out_of_the_car)
+
+
 @before("lock", order=92)
 def _lock_with_occupant(ctx):
     w = ctx.w
@@ -1453,6 +1478,7 @@ def drive_to(ctx):
     m["location"] = dest_room
     m["pos"] = list(spot)
     pm = w.person_m(driver)
+    pm.pop("in_vehicle", None)
     pm["location"] = dest_room
     pm["pos"] = None
     pm["pos"] = _step_out_cell(w.s, dest_room, car)
