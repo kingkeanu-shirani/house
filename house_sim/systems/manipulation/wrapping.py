@@ -552,7 +552,7 @@ def remove_tape(ctx):
     rec = ctx.obj(eid, touch=True)
     tool = ctx.args.get("tool")
     notes = []
-    if rec.get("seams"):
+    if rec.get("seams") and ctx.args.get("where") != "surface":
         seams = dict(rec["seams"])
         keys = ["top", "bottom"] if ctx.args.get("where") == "all" else ["bottom" if ctx.args.get("where") == "bottom_seam" else "top"]
         for key in keys:
@@ -577,7 +577,7 @@ def remove_tape(ctx):
         m["sealed"] = False
         return "Opened the tape on {}{}".format(eid, "; " + ", ".join(notes) if notes else "")
     kinds = list(rec.get("tape_on_surface") or [])
-    taped_items = [c for c in w.children(eid) if w.ent(c).get("taped_with")]
+    taped_items = [c for c in w.children(eid) if w.ent(c).get("taped_with") and w.ent(c).get("relation") == "attached"]
     require(kinds or taped_items or rec.get("taped_with"), "There is no tape on it", "precondition")
     fast = ctx.args.get("speed") == "fast" or C.num(ctx.args.get("angle_deg"), 150.0) < 120.0
     kinds_all = sorted(set(kinds + [w.ent(c).get("taped_with") for c in taped_items] + ([rec.get("taped_with")] if rec.get("taped_with") else [])))

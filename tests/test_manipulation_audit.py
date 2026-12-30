@@ -287,6 +287,24 @@ class CoverAndWrapTests(unittest.TestCase):
             self.assertEqual(C.padding_mm(ent(e, "vase")), padding)
         refused(self, m.env().step("wrap", "vase", tool="table"), "not a wrapping material")
 
+    def test_tape_on_a_box_and_the_tape_of_its_seam_come_off_apart(self):
+        m = table_house()
+        m.add("box", "box", "table", spos=[0.1, 0.1], open=False, sealed=True, seams={"top": {"taped": "strip"}})
+        m.add("cell", "generic_item", "box", relation="in", label="battery", taped_with="clear")
+        m.add("note", "sticky_note", "living")
+        m.add("roll", "clear_tape", "living")
+
+        def left(where):
+            e = m.env(hold={"right": "note", "left": "roll"})
+            ok(self, e.step("tape", "note", tool="roll", destination="box"))
+            ok(self, e.step("remove_tape", "box", where=where))
+            return (ent(e, "note")["location"], ent(e, "box")["sealed"], ent(e, "box")["seams"]["top"]["taped"],
+                    ent(e, "cell")["location"], ent(e, "cell")["taped_with"])
+        self.assertEqual(left("surface"), ("living", True, "strip", "box", "clear"))
+        self.assertEqual(left("top_seam"), ("box", False, "none", "box", "clear"))
+        e = m.env()
+        refused(self, e.step("remove_tape", "box", where="surface"), "no tape on it")
+
 
 class FastenerTests(unittest.TestCase):
     def test_a_plain_wrapped_flag_crashes_no_verb(self):
