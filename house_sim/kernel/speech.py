@@ -65,8 +65,9 @@ Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and u
   subject of the utterance that is no person, else the conversation's (dialogue.<pid>.last); role words with nobody of
   that name in the house are "person:<role>". Plural nouns and universal quantifiers ("the windows", "all the doors",
   "both bottles") are the named set in the named room, else the robot's room, else the house (quant "all"); "some", "one
-  of", "a", a number of fewer than those (count) give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). quant says of
-  how many the claim holds with its polarity: "the pipes are not leaking" denies it of all of them. "A, B and C
+  of", "a" and a number below that of the things in scope ("count") give quant "some"; a singular noun naming several
+  things in scope is ambiguous (quant "some"). quant says of how many the claim holds with its polarity: "the pipes are
+  not leaking" denies it of all of them. "A, B and C
   are ..." is a claim about each; "the dishwasher next to the sink is ..." one about the dishwasher. A noun the house
   has no name for ("the pantry is empty") is subject None, never the thing named next to it; a name with a modifier that
   none of its things has, or of another thing's part ("the entry door", "its door", "the door of the oven"), is
@@ -920,10 +921,11 @@ def _scope_mentions(ws, ms, state, robot_room):
     return keep
 
 
-def _resolve_quant(ws, m, a, state, scope_room, talk_room=None):
+def _resolve_quant(ws, m, a, state, scope_room, talk_room=None, whole=False):
     """quant and ids of a mention after scoping: universal / plural -> all (in the scope room when any member is
     there), existential -> some, a singular naming several in scope -> some. talk_room: the room the utterance was about
-    before, when that may be the one that is meant instead."""
+    before, when that may be the one that is meant instead. whole: the clause speaks of the whole house, so "no window"
+    and "the windows" are those of the house ("the door" stays the one here)."""
     q = _quantifier(ws, m, a)
     m.every = q == "all"
     if m.every:
@@ -933,13 +935,13 @@ def _resolve_quant(ws, m, a, state, scope_room, talk_room=None):
     if m.kind != "entity" or len(m.ids) <= 1:
         m.quant = "all" if q == "all" and m.plural else ("some" if q == "some" and len(m.ids) > 1 else "one")
         return m
-    if m.room is None and scope_room is not None:
+    if m.room is None and scope_room is not None and not (whole and (m.plural or q)):
         inside = [e for e in m.ids if root_room(state, e) == scope_room]
         there = [e for e in m.ids if root_room(state, e) == talk_room and talk_room != scope_room]
         if inside and there:
             m.readings = [inside, there]
         inside = inside or there
-        if len(inside) >= (max(2, m.count) if m.count and m.plural else 1):     # "one of the windows": there are several
+        if len(inside) >= (max(2, m.count) if m.count and m.plural else 1):     # "one of the windows": of several
             m.wide = len(inside) < len(m.ids)
             m.ids = inside
     if q == "all" or (m.plural and q != "some"):
@@ -1441,6 +1443,22 @@ class _Parse(object):
     def _within(self, k, ms):
         """The mention the word at k is part of, else None."""
         return next((m for m in ms if m.kind != "pronoun" and m.i <= k < m.j), None)
+
+    def _whole_house(self, a, b, ms):
+        """Whether a clause speaks of the whole house: "in the house", "of our home", "I checked the entire house",
+        "everywhere"; not "at the back of the house"."""
+        ws = self.ws
+        for k in range(a, b):
+            if self.lex["house"].at(ws, k, b) is None or self._within(k, ms) is not None:
+                continue
+            p = k - 1
+            while p >= a and (ws[p] in _DETERMINERS or ws[p] in ("whole", "entire")):
+                p -= 1
+            if ws[k] == "everywhere" or {"whole", "entire"} & set(ws[p + 1:k + 2]) or p >= a and ws[p] in (
+                    "in", "of", "inside", "throughout", "around", "across") and not (
+                        p > a and ws[p - 1] in _WHICH_ONE | {"side", "part", "half", "end", "rest", "outside"}):
+                return True
+        return False
 
     def _at_place(self, m, b, ms):
         """"The stop valves under the bathroom sink" are the ones there: of several things of one name, those whose own
@@ -2050,8 +2068,10 @@ class _Parse(object):
         # the room a location claim puts its subject in is no scope for that subject ("the mug is in the kitchen"
         # must not pick the mug that is there)
         scope_room = next((m.ids[0] for m in ms if m.kind == "room" and not self._location_place(m, a)), None)
+        whole = self._whole_house(a, b, ms)
         for m in ms:
-            _resolve_quant(ws, m, a, state, scope_room or self.robot_room, None if scope_room else self.talk_room)
+            _resolve_quant(ws, m, a, state, scope_room or self.robot_room, None if scope_room else self.talk_room,
+                           whole)
         for m in ms:
             self._at_place(m, b, ms)
         for m in ms:

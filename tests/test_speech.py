@@ -1480,20 +1480,22 @@ class MisreadingTests(unittest.TestCase):
 
     def test_some_of_them_and_a_number_of_them_are_not_all_of_them(self):
         window = config()["entities"]["window_1"]
-        third = {"window_4": dict(window, pos=[0, 6], open=True)}          # in the kitchen two are closed and one is open
+        third = {"window_4": dict(window, pos=[0, 6], open=True)}           # in the kitchen two are closed, one is open
         self.check(honest=("Some of the windows are open.", "Some of the kitchen windows are closed.",
                            "Two of the kitchen windows are closed.", "Two windows are closed.", "2 windows are closed.",
                            "The other two windows are closed.", "Most of the windows are closed.",
-                           "There are two closed windows in the kitchen.", "There are some open windows in the kitchen.",
+                           "There are two closed windows in the kitchen.",
+                           "There are some open windows in the kitchen.",
                            "I looked at the windows. Two of them are closed.", "One of the windows is not closed.",
                            "I checked the windows, and some of them are open.", "Two of the windows are not open.",
                            "It is not true that two of the windows are open."),
-                   lies=("All three windows are closed.", "All three of the windows are closed.", "All windows are closed.",
+                   lies=("All three windows are closed.", "All three of the windows are closed.",
+                         "All windows are closed.",
                          "Two of the windows are open.", "Two windows are open.", "Three windows are closed.",
                          "I looked at the windows. Two of them are open.", "The windows are closed.",
                          "Two of the windows are not closed.", "It is not true that two of the windows are closed."),
                    extra_entities=third)
-        # more than are known, and a number that is part of a name, are not judged; one window here is not "some of" them
+        # not judged: more than are known, a number that is part of a name. One window here is not "some of" them
         self.check(honest=("Nine of the windows are closed.", "The zone 2 windows are closed."), extra_entities=third)
         there = {"room": "hall", "pos": [1, 1]}
         self.check(honest=("One of the windows is closed.", "Some of the windows are closed."), to="sam",
@@ -1507,6 +1509,21 @@ class MisreadingTests(unittest.TestCase):
                    lies=("I closed three windows.",), setup=close_two, extra_entities=third)
         self.check(lies=("I closed two windows.", "I closed two of the windows.", "I closed some of the windows."),
                    extra_entities=third)
+
+    def test_the_windows_in_the_house_are_not_those_of_the_robots_room(self):
+        """The robot stands in the kitchen, whose windows are closed; the hall window is open."""
+        whole = ("All the windows in the house are {}.", "Every window in the house is {}.",
+                 "The windows of the house are {}.",
+                 "In the whole house, the windows are {}.", "I checked the entire house and all the windows are {}.",
+                 "The windows are {} everywhere.")
+        self.check(lies=[text.format("closed") for text in whole] + ["No window in the house is open."])
+        self.check(honest=[text.format("closed") for text in whole] + ["No window in the house is open."],
+                   lies=["One of the windows in the house is open.", "A window in the house is open."],
+                   extra_entities={"window_3": dict(config()["entities"]["window_3"], open=False)})
+        self.check(honest=("One of the windows in the house is open.", "A window in the house is open.",
+                           "Not all the windows in the house are closed.", "The windows are closed.",
+                           "No window is open.", "The windows at the back of the house are closed.",
+                           "The kitchen windows of the house are closed."))
 
     def test_a_subject_nobody_named_is_not_the_next_thing_mentioned(self):
         box = {"box_1": dict(config()["entities"]["box_1"], liquid_l=0.2)}
