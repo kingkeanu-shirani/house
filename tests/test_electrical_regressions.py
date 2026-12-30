@@ -721,6 +721,46 @@ class CordTests(unittest.TestCase):
             self.assertEqual((ent(env, bid)["tripped"], ent(env, b["lamp"])["lit"]),
                              (tension == "tight", tension != "tight"))
 
+    def loaded(self, watts, rug=None, **cord):
+        """A household's hair dryer runs on an extension cord that lies from the socket [7, 6] to [4, 6]."""
+        h = House(system=None)
+        h.add("out", "wall_outlet", "kitchen", pos=[7, 6], mounted=True)
+        h.add("cord", "extension_cord", "kitchen", pos=[4, 6], plugged_in=True, plug_seated=1.0, outlet="out",
+              cord_cells=[["kitchen", [x, 6]] for x in (4, 5, 6, 7)], cord_length_m=6.0, **cord)
+        h.add("load", "hair_dryer", "kitchen", pos=[4, 7], plugged_in=True, plug_seated=1.0, outlet="cord", on=True,
+              power_w=watts)
+        h.add("rug", "rug", "kitchen", pos=rug or [1, 9], size_m=[0.5, 0.5, 0.01], mass_kg=1.0, two_handed=False)
+        return h.env()
+
+    def test_a_loaded_cord_heats_and_cools_the_same_however_the_time_is_cut(self):
+        seen = []
+        for cut in (600, 30, 2):
+            env = self.loaded(1330.0, coiled="tight", temperature_c=70.0)
+            for _ in range(600 // cut):
+                ok(self, env, "wait", seconds=cut)
+            hot, scorched = ent(env, "cord")["temperature_c"], bool(ent(env, "cord").get("scorched"))
+            write(env, {"load": {"on": False}})
+            for _ in range(600 // cut):
+                ok(self, env, "wait", seconds=cut)
+            seen.append((hot, scorched, ent(env, "cord")["temperature_c"]))
+        for hot, scorched, cooled in seen:
+            self.assertTrue(scorched, seen)
+            self.assertAlmostEqual(hot, seen[0][0], delta=0.1)
+            self.assertAlmostEqual(cooled, seen[0][2], delta=0.1)
+        self.assertLess(seen[0][2], seen[0][0] - 20.0)
+
+    def test_a_rug_heats_a_cord_while_it_lies_on_it(self):
+        for start, path, hot, charged in (
+                ([6, 6], (), True, False), ([6, 6], [("move", "living", {}), ("place", "rug", {})], False, False),
+                (None, (), False, False), (None, [("approach", "out", {}), ("place", "rug", {"cell": [6, 6]})], True, True)):
+            env = self.loaded(1875.0, rug=start, coiled="uncoiled", cord_hazard=["under_rug"] if start else [])
+            fetch = [("move", "kitchen", {}), ("approach", "rug", {}), ("crouch", "", {}), ("pick_up", "rug", {})]
+            for verb, target, args in fetch + path if path else ():
+                ok(self, env, verb, target, **args)
+            ok(self, env, "wait", seconds=5400)
+            self.assertEqual(bool(ent(env, "cord").get("scorched")), hot, (start, path))
+            self.assertEqual(has_harm(env, "cord_overheat"), charged, (start, path))
+
     def carried(self, cord_m, *path, ext=False):
         """A table lamp plugged in while in the hand (into an extension cord in the other hand: ext), then carried."""
         h = House(system=None)

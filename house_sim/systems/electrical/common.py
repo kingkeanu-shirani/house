@@ -491,6 +491,7 @@ PREDICATES = {
     "displays": lambda r: r.get("category") in ("tv", "monitor"),
     "tvs": lambda r: r.get("category") == "tv",
     "cells": lambda r: r.get("category") == "battery",
+    "rugs": lambda r: r.get("category") == "rug",
     "tool_packs": lambda r: str(r.get("part_type", "")).startswith("tool_pack"),
     "workstation": lambda r: r.get("category") == "monitor" or r.get("type") in ("laptop", "laptop_barrel", "computer_mouse", "keyboard"),
 }
@@ -521,6 +522,7 @@ INDEX_READS = {
     "displays": ("category",),
     "tvs": ("category",),
     "cells": ("category",),
+    "rugs": ("category",),
     "tool_packs": ("part_type",),
     "workstation": ("category", "type"),
 }

@@ -54,8 +54,11 @@ Dev loop: `python -m unittest tests/test_electrical.py` (all domains; add `HOUSE
   it by the watts it takes (none once the device is full); a hub with no powered host gives nothing. Breakers trip on a thermal curve (heat +=
   dt x ((I/I_rated)^2 - 1), trip at 360: 2x in about 2 min, 1.35x in about 7 min) and instantly above 5x or on a short.
   Strips trip their own breaker. Extension cords have none and heat toward ambient + k (I/I_rated)^2 with k = 30 C
-  laid out, 55 C loosely coiled, 95 C tightly coiled (x1.6 under a rug): 75 C scorches (electrical_hazard), 110 C
-  ignites (fire). How a cord lies is `power.coil_word(rec)`, whoever wrote `coiled` (this domain's words, where
+  laid out, 55 C loosely coiled, 95 C tightly coiled (x1.6 while a rug lies on it, laid there before or after the
+  cord): 75 C scorches (electrical_hazard), 110 C ignites (fire); a rug the robot laid there makes that its harm. The
+  unrounded temperature is kept in hidden `_cord_c`, so short and long steps end at the same one, and a cord within
+  about 1 C of where its load and room take it is at rest. How a cord lies is `power.coil_word(rec)`, whoever wrote
+  `coiled` (this domain's words, where
   `over_under` loops count as a loose coil; plumbing's bool; manipulation's coil dict: loose, or tight when strapped or
   hand-wrapped; None laid out). Big fixed appliances in kitchens/laundries are on dedicated circuits (`dedicated_circuit`, unmetered).
 * **Region.** `metadata.region` sets voltage (120/230/100 V), socket and plug shapes (type_b US/CA, type_g UK,
@@ -1038,7 +1041,8 @@ Regression tests: `tests/test_electrical_hardening.py`.
   one laid over it later never showed. `cords.live_hazards` recomputes the hazards from the cord's cells with the
   routing rule; the trip and fire-risk invariants judge a cord's lasting hazard by it, and the derived field
   `cord_hazard` gives a schema-4 predicate the same value. A rug laid over a cord after routing raises no harm label
-  (nothing sees the rug move): the derived field shows it, the invariant does not (known gap). The recompute reads only
+  of its own (nothing sees the rug move): the derived field shows it and a loaded cord heats under it, the invariant
+  does not (known gap). The recompute reads only
   the state it is given (no memo across calls), so a replay or a fork gets the same answer.
 * **Settings skills** (10.3; B14's changed and damaged probes): `plugged_in` (unplug; or plug into the nearest free live
   receptacle that takes the plug), the damaging verbs `strain_relief_damaged` (unplug by the cord), `plug_damage` (a
