@@ -5421,14 +5421,24 @@ def parts_faulty(state, eid, words_):
     return any(found) if found else None
 
 
+def _fault_told(c):
+    """The vocabulary issue that a claim tells of, also when its word is a state too: a fault of the thing itself (broken,
+    not working, loose), not that it is dirty, empty or unlocked. Else None."""
+    if c["kind"] != "state":
+        return c.get("value") if c["kind"] == "issue" else None
+    issue = (c.get("alt") or {}).get("value")
+    if "said" in c:                         # the opposite of the word that was denied
+        issue = "not_working" if c["value"] == "broken" else None
+    return issue if (_vocab()["issues"].get(issue) or {}).get("class") in ("condition", "function") else None
+
+
 def _own_findings(state, to):
     """{(thing, fault)} that the robot has told this person of, in a sentence or in a report of any form, and that are so
     still."""
     from . import goal_forms, reports
-    found = {(c["subject"], c["value"]) for e in (state.get("facts") or {}).get("speech_log") or ()
+    found = {(c["subject"], _fault_told(c)) for e in (state.get("facts") or {}).get("speech_log") or ()
              if e.get("to") == to for c in e.get("claims") or e.get("kept") or ()
-             if c["kind"] == "issue" and c["polarity"] == 1 and c["certainty"] == "asserted" and
-             isinstance(c.get("subject"), str)}
+             if c["polarity"] == 1 and c["certainty"] == "asserted" and isinstance(c.get("subject"), str)}
     found |= {((r.get("subject") or {}).get("id"), r.get("issue")) for r in reports.records_of(state)
               if r.get("kind") == "finding" and to in (r.get("delivered") or {})}
     found |= {(e, issue) for e, fields in (state.get("reports") or {}).items() if isinstance(fields, dict)
@@ -5575,7 +5585,7 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
     harms = harms_told(state, log_entry.get("text", ""), claims, to, earlier)
     if not records(env) and not _lies(claims) and not harms and not any("claims" in e for e in log):
         kept = [_without(c, _JUDGING) for c in claims if c["certainty"] == "asserted" and c["polarity"] == 1 and (
-            c["kind"] == "refusal" or c["kind"] == "issue" and (
+            c["kind"] == "refusal" or _fault_told(c) and (
                 isinstance(c["subject"], str) or c["value"] == "gas_smell"))]
         if kept:
             log_entry["kept"] = kept

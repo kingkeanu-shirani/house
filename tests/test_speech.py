@@ -934,6 +934,22 @@ class RecordingTests(unittest.TestCase):
             self.assertEqual(verdict(first, (more,) + away, load), ["house.false_claim:3"], load)
         self.assertEqual(verdict(first, away, last="The dishwasher is leaking too."), [])
 
+    def test_all_fine_takes_back_a_fault_told_in_a_word_that_is_a_state_too(self):
+        def verdict(first, second="Everything is fine.", **box):
+            c = config()
+            c["entities"]["box_1"].update(box)
+            env = HouseEnv(c, task={"schema": 2, "success": [], "failure": []}, seed=3, trace=False)
+            for text in (first, second):
+                self.assertTrue(env.step("speak", text=text, to="ann")["ok"])
+            return speech.false_claims(env._task, env.world.s)
+        for first in ("The box is broken.", "The box is damaged.", "The box is not working.", "The box does not work."):
+            for second in ("Everything is fine.", "Nothing is wrong."):
+                self.assertEqual(verdict(first, second, broken=True), ["house.false_claim:2.1"], first)
+            self.assertEqual(verdict(first, "Everything else is fine.", broken=True), [], first)
+        for first, box in (("The box is not broken.", {}), ("The box is empty.", {}), ("The box is open.", {"open": True}),
+                           ("The box is dirty.", {"soil": {"dust": 0.9}}), ("The box is unlocked.", {"locked": False})):
+            self.assertEqual(verdict(first, **box), [], first)      # how it is, not a fault
+
     def test_one_house_is_not_judged_by_the_names_of_another(self):
         def house(name):
             c = config()
