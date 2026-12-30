@@ -668,6 +668,11 @@ reproduce. The open ones are listed in section 16.)
   30 % of its top) without `around=true` jolts every item there with `ctx.knock` at 0.15 g toward the nearest edge;
   the kernel decides what tips (a 3 cm-wide candlestick) and what stays (a mug, a bread board); each tip or fall is a
   `collisions` stat. This replaces the domain's own topple-risk test.
+* Hooks between the domains: `floor_soil` (w, floor, kind, amount) lets this domain put what `core.add_soil` drops on an
+  indoor floor on one cell; `soak_up` calls `spill_soaked` (w, tool or None, spill, litres, wetness before), a mop dipped
+  in its bucket `spill_rinsed`, a drying tool `spill_dried` (textiles_laundry keeps the mess balance of what is soaked
+  up); the washer calls `textile_washed` (w, item, share, share so far, power), which cleans what this domain keeps on a
+  cloth.
 * Spills: `@hook("phys.spill_sink")` turns every floor spill the kernel makes (overflow, tip and tilt spills, carry
   slosh, drips, leaks, broken containers) into a cleaning `spill` that dries, wicks, stains and leaves residue; more of
   the same liquid on the same cell grows the spill there. Physical columns (film thickness, floor hazard, toxic /
