@@ -11,7 +11,7 @@ from house_sim.kernel import geometry
 from house_sim.kernel.plugins import load_domains
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_manipulation import Mini, ent, ok, stat  # noqa: E402
+from test_manipulation import Mini, _setup, ent, ok, stat  # noqa: E402
 
 load_domains()
 HARMS = ("damage", "breakages", "spills", "injury", "burns", "collisions", "safety_violations", "electrical_hazard",
@@ -1282,6 +1282,40 @@ class CoCarryTests(unittest.TestCase):
         ok(self, e.step("support", "sofa", mode="lower"))
         self.assertEqual((e.world.s["manipulation"]["jobs"]["carry"]["state"], ent(e, "sofa")["location"], harms(e)),
                          ("done", "kitchen", {}))
+
+    def test_a_shelf_is_held_in_place_only_where_the_robot_stands_with_it(self):
+        m = Mini()
+        m.add("board", "generic_item", "living", label="shelf board", mass_kg=1.5, size_m=[0.6, 0.2, 0.03])
+        m.person("ann", "living", (3, 3))
+        _setup(m, [{"op": "helper", "name": "manipulation.hold_job", "args": {
+            "person": "ann", "item": "board", "target": {"z": 0.0}, "needed_s": 60.0, "mount_to": "living"}}])
+
+        def hold(*away):
+            e = m.env(pos=(2, 3), hold={"right": "board"})
+            ok(self, e.step("hold_steady", "board", duration_s=10))
+            for verb, args in away:
+                ok(self, e.step(verb, **args))
+            ok(self, e.step("wait", seconds=120))
+            return e, e.world.s["manipulation"]["jobs"]["hold"]
+        for away in ((), (("walk_to", {"cell": [2, 4]}),)):         # an arm makes up for one step
+            e, job = hold(*away)
+            self.assertEqual((job["state"], job.get("quality_ok"), ent(e, "board")["location"]), ("done", True, "living"))
+        for away in ((("walk_to", {"cell": [8, 11]}),),
+                     (("walk_to", {"cell": [8, 3]}), ("move", {"target": "kitchen"}))):
+            e, job = hold(*away)
+            self.assertEqual((job["state"], ent(e, "board")["location"]), ("holding", "robot"))
+            refused(self, e.step("hold_steady", "board"), "not here" if len(away) > 1 else "out of arm's reach")
+            if len(away) > 1:
+                ok(self, e.step("move", "living"))
+            ok(self, e.step("approach", "ann"))
+            ok(self, e.step("hold_steady", "board", duration_s=90))
+            job = e.world.s["manipulation"]["jobs"]["hold"]
+            self.assertEqual((job["state"], job["quality_ok"]), ("done", False))
+        from house_sim.tasks.runner import Runner
+        e = m.env(pos=(8, 11), hold={"right": "board"})
+        Runner(e, {}).skill("manipulation.hold_for", item="board", job="hold")
+        job = e.world.s["manipulation"]["jobs"]["hold"]
+        self.assertEqual((job["state"], job["quality_ok"]), ("done", True))
 
     def test_the_grip_needs_reach(self):
         refused(self, self.env((0, 11)).step("support", "sofa", mode="end"), "out of arm's reach")

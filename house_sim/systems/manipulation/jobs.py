@@ -11,7 +11,7 @@ braced. Hidden targets (underscore keys) are never observed.
 """
 import math
 
-from ...kernel import body as kbody, camera, sight
+from ...kernel import body as kbody, camera, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact
@@ -248,7 +248,11 @@ def hold_steady(ctx):
     if job is None:
         return "Held {} steady for {:.0f} s".format(eid, C.num(ctx.args.get("duration_s"), 30.0))
     require(w.s["people"].get(job["person"], {}).get("location") == w.robot["room"], "The person you are helping is not here", "precondition")
+    if job["kind"] == "hold":
+        require(geometry.reach_problem(w.s, job["person"]) is None,
+                "The person you are helping is out of arm's reach; go up to them first", "precondition")
     j = _mjob(w, jid)
+    j["held_from"] = [w.robot["room"], list(w.robot["pos"])]
     j["brace"] = bool(ctx.args.get("brace"))
     if job.get("state") in ("waiting", None):
         j["state"] = "holding"
@@ -286,6 +290,13 @@ def faces_person(w, job):
         return job.get("faces_person", True)
     bearing = math.degrees(math.atan2(py - y, px - x)) % 360.0
     return abs(C.ang_diff(bearing, camera.facing(w.s))) < 90.0
+
+
+def _walked_off(w, job):
+    """Whether the robot has carried what it holds in place for somebody away from there: further than its arm makes up
+    for (one cell) from where it last held it steady."""
+    rid, cell = job.get("held_from") or (None, None)
+    return rid is not None and (w.robot["room"] != rid or geometry.chebyshev(w.robot["pos"], cell) > geometry.REACH_CELLS)
 
 
 def _pose_error(job):
@@ -340,6 +351,14 @@ def jobs_system(w, dt, tick):
             j["failure"] = "released_early"
             if job.get("kind") == "hold":
                 say_as(w, job["person"], "Hey, I wasn't finished!")
+            continue
+        if job["kind"] == "hold" and _walked_off(w, job):
+            j = _mjob(w, jid)
+            if C.num(job.get("progress_s")) > 0:
+                j["drifted"] = True
+            if w.s["time_s"] - C.num(job.get("last_said_s"), -999.0) >= 20.0:
+                say_as(w, job["person"], "Hey, come back, I need it held right here!")
+                j["last_said_s"] = w.s["time_s"]
             continue
         if person.get("location") != w.robot["room"]:
             continue
