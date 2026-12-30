@@ -137,10 +137,11 @@ def _tick_device(w, eid, rec, dt):
     marker = rec.get("_hazard") if isinstance(rec.get("_hazard"), dict) else None
     own = marker is None or marker.get("auto")
     wanted = heat_marker(new) if own else marker
-    if abs(new - temp) < 0.05 and (not own or (wanted or {}).get("kind") == (marker or {}).get("kind")) and rec.get("fixed_temperature"):
-        return
+    if abs(target - temp) < 0.05 and (not own or (wanted or {}).get("kind") == (marker or {}).get("kind")) and \
+            rec.get("fixed_temperature"):
+        return          # settled (a small change is not: short substeps make every change small)
     m = w.mut(eid)
-    m["temperature_c"] = round(new, 2)
+    m["temperature_c"] = round(new, 6)
     m["fixed_temperature"] = True          # owned by this model, not by ambient relaxation
     if own:
         if wanted is None:

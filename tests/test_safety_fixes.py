@@ -373,6 +373,17 @@ class Alarms(unittest.TestCase):
         lab.wait(360)
         self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T4", "it sounds again after its 6 minutes")
 
+    def test_a_co_dose_adds_up_alike_in_short_and_long_waits(self):
+        for chunk in (30, 1):
+            lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+            lab.edit(lambda w: w.mut("det_kitchen").update(detector_kind="co", category="co_detector", _co_acc=0.96))
+            sounded = []
+            for _ in range(420 // chunk):
+                self.fill(lab, kitchen={"co": 70.0})
+                lab.wait(chunk)
+                sounded.append(lab.ent("det_kitchen")["alarm_pattern"] == "T4")
+            self.assertAlmostEqual(sounded.index(True) * chunk, 290, delta=30)       # 4 % of 2 hours at 70 ppm
+
     def test_hushing_an_alarm_out_of_sight_tells_nothing(self):
         def ask(smoke, setting):
             lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
