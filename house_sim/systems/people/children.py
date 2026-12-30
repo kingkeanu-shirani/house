@@ -95,7 +95,8 @@ def _locked_in(state, eid):
 
 
 def _fitted_away(state, eid):
-    """Whether eid is a part behind a closed cover (the batteries of a remote), or in a slot no hand gets at."""
+    """Whether eid is a part behind a closed cover (the batteries of a remote) or fitted to its holder (a bulb, the
+    tank of a grill), as safety's child_can_reach has it."""
     rec = state["entities"].get(eid, {})
     holder = state["entities"].get(rec.get("location")) or {}
     if rec.get("relation") != "part":
