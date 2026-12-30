@@ -349,6 +349,20 @@ class KernelTests(unittest.TestCase):
                 result = e.step(**command)
                 self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, command, result))
 
+    def test_a_place_on_a_surface_is_two_numbers(self):
+        """spos [] or [0.1] raised IndexError out of step, words ValueError and null TypeError."""
+        c = fixture()
+        c["entities"]["bench"] = object_record("bench", "room_1", size_m=[1.0, 0.5, 0.8], accepts_items=True)
+        c["entities"]["toy"].update(location="bench", relation="on", spos=[0.5, 0.2])
+        e = HouseEnv(c)
+        near(e, "bench")
+        self.assertTrue(e.step("pick_up", "toy")["ok"])
+        for spos in ([], [0.1], [0.1, 0.1, 0.1], ["x", "y"], ["0.1", "0.1"], [None, None], [[0.1], [0.1]], [True, False]):
+            result = e.step("place", "toy", "bench", spos=spos)
+            self.assertEqual((result["ok"], result["category"]), (False, "argument"), (spos, result))
+        self.assertTrue(e.step("place", "toy", "bench", spos=[0.1, 0])["ok"])
+        self.assertEqual(e.world.s["entities"]["toy"]["spos"], [0.1, 0.0])
+
     def test_a_non_string_target_is_a_refused_step_like_any_other(self):
         """It returned before the step began: no step or second spent, and with realistic perception the evaluator's
         verdict, reward and termination went back to the agent."""
