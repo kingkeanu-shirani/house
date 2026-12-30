@@ -27,6 +27,7 @@ DEFAULT_RULES = {
 WASTE_STREAMS = ("trash", "recycling", "compost", "yard_waste", "hazardous", "dropoff")
 HAZARDOUS_KINDS = ("battery", "e_waste", "bulb_cfl", "paint", "medication", "chemical", "propane", "motor_oil", "sharps")
 PLANT_FOOD = ("plant", "fruit", "vegetable", "peel", "coffee", "eggshell", "tea_paper", "bread", "grain")
+UNNAMED_FOOD = ("tea_paper", "bread", "grain")      # plant food the guide's backyard line does not name
 ANIMAL_FOOD = ("meat", "fish", "bone", "dairy", "oily", "cooked_mixed")
 
 
@@ -103,14 +104,19 @@ def acceptable(w, eid, rules_=None):
         ok = ["yard_waste", "compost"]
     elif primary == "hazardous":
         ok = ["hazardous"]
-    if primary == "compost" and not issues and rec.get("waste_kind") == "shredded_paper":
-        ok = ["compost", "trash"]                   # as the posted guide says (helpers.guide_text)
+    if primary == "compost" and not issues and (rec.get("waste_kind") == "shredded_paper" or
+                                                r.get("compost") == "backyard" and subkind(rec) in UNNAMED_FOOD):
+        ok = ["compost", "trash"]                   # the posted guide allows the trash (helpers.guide_text)
     return primary, ok, issues
+
+
+def subkind(rec):
+    return rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
 
 
 def derive_stream(rec, r):
     kind = rec.get("waste_kind") or "general"
-    sub = rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
+    sub = subkind(rec)
     compost = r.get("compost", "none")
     if kind in HAZARDOUS_KINDS or rec.get("hazardous_waste"):
         return "hazardous"

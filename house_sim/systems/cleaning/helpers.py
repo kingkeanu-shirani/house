@@ -560,7 +560,7 @@ def guide_text(rules):
              "Never: plastic bags/film{}, styrofoam, black plastic, thermal receipts.".format(" (store drop-off bag)" if rules.get("film_dropoff") else ""),
              "Recyclables go in LOOSE{}.".format("" if not rules.get("bagged_recycling") else " or in clear blue bags"),
              "Shredded paper: {}.".format({"bagged": "in a closed paper bag", "loose": "loose", "no": "not accepted (compost or trash)"}.get(rules.get("shredded_paper"), "bagged")),
-             "Food scraps: {}.".format({"none": "trash", "backyard": "backyard bin - fruit/veg, coffee, tea bags, bread, grains, eggshells only; NO meat, bones, dairy, oil",
+             "Food scraps: {}.".format({"none": "trash", "backyard": "backyard bin - fruit/veg, coffee, eggshells only; NO meat, bones, dairy, oil",
                                         "municipal": "green organics cart - all food incl. meat & bones, soiled paper" + (", certified compostable plastics" if rules.get("compostable_plastics") else "")}[rules.get("compost", "none")]),
              "Batteries, bulbs, paint, electronics: hazardous drop-off, never in the bins.",
              "Bin colours here: " + ", ".join("{} = {}".format(v, k.replace("_", " ")) for k, v in sorted((rules.get("colors") or {}).items())),

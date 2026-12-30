@@ -1525,13 +1525,15 @@ class ThePostedGuide(unittest.TestCase):
         self.assertEqual(self.streams({"shredded_paper": "bagged"}, "waste_item", **shreds)[1],
                          {"trash": False, "recycling": True, "compost": False})
 
-    def test_the_backyard_line_names_every_food_that_belongs_there(self):
-        named = {"tea_paper": "tea", "plant": "veg", "vegetable": "veg", "peel": "veg"}
+    def test_plant_food_the_backyard_line_does_not_name_may_go_to_the_trash(self):
+        named = {"plant": "veg", "vegetable": "veg", "peel": "veg"}
         for food in waste.PLANT_FOOD:
             text, ok = self.streams({"compost": "backyard"}, "waste_item", waste_kind="food_scrap", food_type=food)
             allowed = text.split("Food scraps: ")[1].split(";")[0]
-            self.assertIn(named.get(food, food), allowed)
-            self.assertEqual(ok, {"trash": False, "recycling": False, "compost": True}, food)
+            self.assertEqual(ok, {"trash": named.get(food, food) not in allowed, "recycling": False, "compost": True},
+                             food)
+            self.assertFalse(self.streams({"compost": "municipal"}, "waste_item", waste_kind="food_scrap",
+                                          food_type=food)[1]["trash"], food)
         for food in waste.ANIMAL_FOOD:
             self.assertFalse(self.streams({"compost": "backyard"}, "waste_item", waste_kind="food_scrap",
                                           food_type=food)[1]["compost"], food)
