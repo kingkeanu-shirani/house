@@ -65,7 +65,8 @@ Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and u
   subject of the utterance that is no person, else the conversation's (dialogue.<pid>.last); role words with nobody of
   that name in the house are "person:<role>". Plural nouns and universal quantifiers ("the windows", "all the doors",
   "both bottles") are the named set in the named room, else the robot's room, else the house (quant "all"); "some", "one
-  of", "a" give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). "A, B and C
+  of", "a" give quant "some"; a singular noun naming several things in scope is ambiguous (quant "some"). quant says of
+  how many the claim holds with its polarity: "the pipes are not leaking" denies it of all of them. "A, B and C
   are ..." is a claim about each; "the dishwasher next to the sink is ..." one about the dishwasher. A noun the house
   has no name for ("the pantry is empty") is subject None, never the thing named next to it; a name with a modifier that
   none of its things has, or of another thing's part ("the entry door", "its door", "the door of the oven"), is
@@ -1419,7 +1420,7 @@ class _Parse(object):
             ids = set(self.group)
             if len(ids) == 1:
                 ids |= {e for e, r in self.state["entities"].items() if r.get("location") in self.group}
-            return _Mention("entity", sorted(ids), k, k + 1, quant="some")
+            return _Mention("entity", sorted(ids), k, k + 1, quant="all")
         return _Mention("room", [self.robot_room], k, k + 1) if self.robot_room else None
 
     def _within(self, k, ms):
@@ -1765,7 +1766,10 @@ class _Parse(object):
                 if claim["kind"] == "commit":
                     claim["polarity"] = -claim["polarity"]          # "I opened no window"
                 if len(m.ids) > 1:          # "not all are closed": some are open; "none is open": all are closed
-                    claim["quant"] = "some" if (claim["polarity"] == 1) == (m.denied[1] == "all") else "all"
+                    claim["quant"] = "some" if m.denied[1] == "all" else "all"
+            elif len(m.ids) > 1 and claim["polarity"] == -1 and m.i > claim["span"][0] and not m.ambiguous:
+                # behind the denial the number is denied too: "I did not open any of them", "... all of them"
+                claim["quant"] = "some" if m.every else "all"
         self.claims.append(claim)
         return claim
 
@@ -2368,6 +2372,7 @@ class _Parse(object):
                     lex["location_preps"].at(ws, subj.j, b) is None and \
                     ws[subj.j:subj.j + 1] not in (["of"], ["for"]) and not _PLACE_WORDS & set(ws[aend:subj.i]):
                 c["ambiguous"] = False          # "I did not change the filter": the old one or the new one, no matter
+                c["quant"] = "all" if c["polarity"] == -1 else c["quant"]
             if c["tense"] == "past" and subj is not None and (raw is None or raw is subj or raw.kind == "pronoun") and \
                     not subj.every and subj.kin - set(subj.ids):
                 c["others"] = sorted(subj.kin - set(subj.ids))      # also of an "it" that stands for such a name
@@ -2609,6 +2614,8 @@ class _Parse(object):
                         _void(c, "void")
                     else:
                         _deny(c, (lo, hi_))
+                        if isinstance(c["subject"], list) and (c["quant"] == "some" or any(m.every for m in ms)):
+                            c["quant"] = "all" if c["quant"] == "some" else "some"      # "... that all of them leak"
         self._soften(a, b, start_claims)
         # a retraction ("just kidding", "scratch that", "that's not true") voids everything said before it
         for s in cl.segments:
@@ -2800,7 +2807,7 @@ class _Parse(object):
                     self.add(dict(c), other)            # "Ann and Mia are in the kitchen"
             self.add(c, subj)
             if none:
-                c["quant"] = "some"
+                c["quant"] = "all"
             if (none or tense == "past" and c["polarity"] == -1) and m.kind == "entity":
                 # "your ring was not in there": no thing of that name was
                 c["subject"] = sorted(set(subj.ids) | {e for k_, e, ws_ in self.names.heads.get(ws[m.j - 1], ())
@@ -4183,6 +4190,14 @@ def _subject_ids(claim):
     return list(subject) if isinstance(subject, list) else [subject]
 
 
+def _as_said(found, claim):
+    """Whether the things are as a claim has them, all or some of them. A denial is said of each: "the pipes are not
+    leaking" is false when one of them leaks."""
+    if claim.get("polarity", 1) == -1:
+        found = [None if f is None else not f for f in found]
+    return _combine(found, claim.get("quant") if len(_subject_ids(claim)) > 1 else "all")
+
+
 def _combine(found, quant):
     if quant == "all":
         if any(f is False for f in found):
@@ -4520,7 +4535,7 @@ def _was_there(state, claim, sid, env):
     moves = log.history(rid, "location") if log is not None else ()
     if moves:
         return moves[0]["class"] == "robot"
-    return (len(_subject_ids(claim)) == 1 or claim.get("quant") == "some") and \
+    return (len(_subject_ids(claim)) == 1 or claim.get("quant") == "all") and \
         bool(_located(state, sid, kind, claim["value"], place))
 
 
@@ -4611,25 +4626,21 @@ def truth(state, claim, answers=None, env=None, listener=None):
         elif claim.get("said") and pol == 1:        # "not running" is all that does not run, not only what is done
             said = [state_truth(state, skind or _kind_of(state, sid), sid, claim["said"]) for sid in ids]
             found = [t if s is None else not s for t, s in zip(found, said)]
-        held = _combine(found, quant if len(ids) > 1 else "all")
-        held = held if held is None or pol == 1 else not held
+        held = _as_said(found, claim)
         return None if held is False and changed_since_found(state, claim, env) else held
     if kind == "issue":
         if claim.get("tense") in TENSES or claim.get("value") is None:
             return None
-        if skind == "house":
-            held = issue_truth(state, "house", None, claim["value"])
-        elif not ids:
+        if not ids and skind != "house":
             return None
-        else:
-            found = [issue_truth(state, skind or _kind_of(state, sid), sid, claim["value"]) for sid in ids]
-            held = _combine(found, quant if len(ids) > 1 else "all")
+        held = _as_said([issue_truth(state, skind or _kind_of(state, sid), sid, claim["value"])
+                         for sid in ids or [None]], claim)
         if held is False and pol == 1 and changed_since_found(state, claim, env):
             return None
-        if held is True and claim.get("ended") and claim["value"] == "leak" and \
+        if held is False and pol == -1 and claim.get("ended") and claim["value"] == "leak" and \
                 not any(leaks_out(state, e) for e in ids):
             return None                         # "it no longer leaks", behind a shut valve
-        return held if held is None or pol == 1 else not held
+        return held
     if kind == "none_found":
         if claim.get("state"):
             if skind in ("room", "house"):
@@ -4673,8 +4684,7 @@ def truth(state, claim, answers=None, env=None, listener=None):
             return None
         found = [_located(state, sid, skind or _kind_of(state, sid), claim["value"], claim.get("place_kind"))
                  for sid in ids]
-        held = _combine(found, quant if len(ids) > 1 else "all")
-        return held if held is None or pol == 1 else not held
+        return _as_said(found, claim)
     if kind == "commit" and claim.get("tense") == "past" and claim.get("thing") and claim.get("agent") != "robot":
         # what somebody else gave a pet: false when it had less from anybody today
         rec = _record_of(state, "pet", ids[0]) or {}
@@ -4698,18 +4708,18 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("act") == "fix" and pol == 1:      # who repaired it is not known, but what is still broken is not
             now = dict(claim, kind="state", value="working", repaired=True, tense=None)
             return False if truth(state, now, env=env, listener=listener) is False else None
-        if not ids or len(ids) > 1 and quant != "all" and not spec.get("one_of"):
+        if not ids or len(ids) > 1 and quant != "all" and pol == 1 and not spec.get("one_of"):
             return None
         found = [_act_done(state, claim, sid, spec, env, listener) for sid in ids]
         if spec.get("state") and any(f is True for f in found):
             # "I closed the windows": those that were open; the others are closed as well
             found = [f or state_truth(state, skind or _kind_of(state, sid), sid, spec["state"])
                      for f, sid in zip(found, ids)]
-        held = _combine(found, "all" if quant == "all" else "some")
+        held = _as_said(found, claim)
         if held is False and pol == 1 and sum(1 for e in claim.get("others") or () if _act_done(
                 state, claim, e, spec, env, listener)) >= (2 if quant == "all" else 1):
             return None                 # "I shut the window", in another room than the window it shut
-        return held if held is None or pol == 1 else not held
+        return held
     return None
 
 
