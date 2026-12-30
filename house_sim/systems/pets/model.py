@@ -199,6 +199,15 @@ def portion_g(pet):
     return C.num((pet.get("_diet") or {}).get("portion_g"), default_portion_g(pet))
 
 
+def meals_in(pet, grams, wet):
+    """How many of the pet's meals that much food makes, by its energy (as record_intake: wet 1 kcal/g, dry 3.6)."""
+    ration = pet.get("_diet") or {}
+    foods = (pet.get("diet") or {}).get("foods") or [""]
+    meal = C.num(ration.get("wet_g")) + 3.6 * C.num(ration.get("dry_g")) or \
+        portion_g(pet) * (1.0 if all("wet" in food for food in foods) else 3.6)
+    return grams * (1.0 if wet else 3.6) / max(1.0, meal)
+
+
 def allowed_foods(pet):
     foods = list((pet.get("diet") or {}).get("foods") or [])
     if C.species(pet) == "dog":

@@ -7,6 +7,8 @@ Accuracy model (fidelity P-approx): scale +/-1 %, level scoop +/-3 % of scoop_ml
 heaped scoop +30 % +/-5 %, can fraction +/-3 %, eyeballing +/-30 %.
 """
 
+import math
+
 from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
@@ -239,7 +241,8 @@ def spill_food(w, room, near, kind, grams, wet, **marks):
 # meal bookkeeping
 
 def account_serving(w, pid, kind, grams, wet, ctx=None):
-    """Attribute a serving to a pet's current meal slot; flags double feeding and wrong diets."""
+    """Attribute a serving to a pet's current meal slot; flags double feeding and wrong diets. What is served in one slot
+    is one meal, in however many goes, up to one and a half of the pet's portions; every portion beyond is one more."""
     state = w.s
     M.ensure_pet(w, pid)
     pet = state["pets"][pid]
@@ -261,19 +264,22 @@ def account_serving(w, pid, kind, grams, wet, ctx=None):
             note = "that is more than {}'s daily allotment".format(pet.get("label", pid))
     else:
         key, slot, _start = M.current_slot(state, pet)
-        last = pet.get("_last_serving") or {}
-        same_meal = last.get("key") == key and C.now(state) - C.num(last.get("t"), -1e9) < 900
-        if key and not same_meal:
+        before = pet.get("_slot_served") or {}
+        before = before["meals"] if before.get("key") == key else 0.0
+        served = before + M.meals_in(pet, grams, wet)
+        more = max(1, math.ceil(served - 0.5)) - (max(1, math.ceil(before - 0.5)) if before else 0)
+        if key and more:
             count = M.slot_count(state, pet, key)
             given = dict(m.get("meals_given") or {})
-            given[key] = count + 1
+            given[key] = count + more
             m["meals_given"] = given
-            if count >= 1:
+            if count + more > 1:
                 m["double_fed"] = True
-                m["extra_meals"] = int(m.get("extra_meals", 0)) + 1
+                m["extra_meals"] = int(m.get("extra_meals", 0)) + min(more, count + more - 1)
                 C.harm(w, "double_fed", pet=pid, slot=key)
-                note = "{} had already been fed for {}".format(pet.get("label", pid), slot)
-        m["_last_serving"] = {"key": key, "t": C.now(state)}
+                note = "{} {} for {}".format(pet.get("label", pid), "had already been fed" if count else "got more than one meal",
+                                             slot)
+        m["_slot_served"] = {"key": key, "meals": round(served, 6)}
     if kind not in M.allowed_foods(pet):
         m["wrong_diet_served"] = int(m.get("wrong_diet_served", 0)) + 1
         C.harm(w, "wrong_diet", pet=pid, kind=kind)

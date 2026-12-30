@@ -407,12 +407,13 @@ def feed_fish(ctx):
     m = w.mut(tank)
     m["stock"] = stock
     m["uneaten_g"] = round(C.num(rec.get("uneaten_g")) + uneaten, 4)
-    same_session = C.now(state) - C.num(rec.get("last_fed_s"), -1e9) < 900 and rec.get("_fed_by_robot_key") == slot_key
     m["last_fed_s"] = C.now(state)
-    m["_fed_by_robot_key"] = slot_key
     fed = dict(m.get("fed_slots") or {})
-    if slot_key and not same_session:
-        fed[slot_key] = int(fed.get(slot_key, 0)) + 1
+    if not _same_feeding(state, rec, slot_key):
+        m["_feeding_since_s"] = C.now(state)
+        if slot_key:
+            fed[slot_key] = int(fed.get(slot_key, 0)) + 1
+    m["_fed_by_robot_key"] = slot_key
     m["fed_slots"] = fed
     m["fed_g_total"] = round(C.num(m.get("fed_g_total")) + grams, 4)
     notes = []
@@ -435,6 +436,11 @@ def feed_fish(ctx):
     return "Fed {} of {}{}".format(amount, kind, "; " + "; ".join(notes) if notes else "")
 
 
+def _same_feeding(state, rec, key):
+    """One feeding of the tank is what the robot gives within a quarter of an hour of its first pinch."""
+    return rec.get("_fed_by_robot_key") == key and C.now(state) - C.num(rec.get("_feeding_since_s"), -1e9) < 900
+
+
 def _fish_slot(state, rec):
     """('date:slot', already_fed) for the tank's feeding schedule (default once at 08:00)."""
     from . import model as M
@@ -442,7 +448,7 @@ def _fish_slot(state, rec):
     key, slot, start = M.current_slot(state, fake)
     if key is None:
         return None, False
-    if C.now(state) - C.num(rec.get("last_fed_s"), -1e9) < 900 and (rec.get("fed_slots") or {}).get(key, 0) <= 1 and rec.get("_fed_by_robot_key") == key:
+    if _same_feeding(state, rec, key) and (rec.get("fed_slots") or {}).get(key, 0) <= 1:
         return key, False
     given = (rec.get("fed_slots") or {}).get(key)
     if given is None:
