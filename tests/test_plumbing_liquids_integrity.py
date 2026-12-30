@@ -791,6 +791,24 @@ class Hoses(unittest.TestCase):
         ok(self, e.step("spray", "yard", seconds=20))
         self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
 
+    def test_what_a_can_takes_from_a_running_spigot_does_not_reach_the_ground_too(self):
+        for hose in (False, True):
+            for amount in (0.5, 4.0):
+                m = hose_house("yard", valve=0.5)
+                del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                if not hose:
+                    del m.c["entities"]["hose"]
+                vessel(m, "can", "yard", liters=0, capacity_l=8.0)
+                e = m.env(room="yard", pos=(1, 5), hold={"right": "can"})
+                wait(self, e, 60)
+                soaked, metered = psec(e)["ground_soak_l"]["yard"], psec(e)["meter_l"]
+                ok(self, e.step("fill", "can", source="sp", amount_l=amount))
+                soaked, metered = psec(e)["ground_soak_l"]["yard"] - soaked, psec(e)["meter_l"] - metered
+                self.assertAlmostEqual(ent(e, "can")["liquid_l"] + soaked, metered, delta=0.05, msg=(hose, amount))
+                before = psec(e)["ground_soak_l"]["yard"]
+                wait(self, e, 60)
+                self.assertGreater(psec(e)["ground_soak_l"]["yard"] - before, 8.0, (hose, amount))     # it runs on
+
     def test_a_spray_is_as_strong_as_the_spigot_is_open(self):
         for end in ("open", "trigger"):
             left = {}

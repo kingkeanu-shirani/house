@@ -156,7 +156,7 @@ def spigot_step(w, eid, dt, cache):
     if potential > 0:
         if hose is None:
             flow = potential
-            liters = flow * dt / 60.0
+            liters = flow * C.rest_of_substep(w, w.ent(eid).get("_intercept_until_s"), dt) / 60.0    # until then a can took it
             if C.is_outdoor(w, rid):
                 C.outdoor_water(w, rid, C.cell_of(w, eid), "water", liters, source=eid)
             else:
@@ -194,7 +194,9 @@ def hose_step(w, hose, potential, dt):
         if end_open(w, hose):
             out = min(potential, end_flow_lpm(w, hose))
             flow = max(flow, out)
-            liters = out * C.rest_of_substep(w, rec.get("_spraying_until_s"), dt) / 60.0     # until then spray did
+            taken = max(C.num(rec.get("_spraying_until_s"), -1.0),
+                        C.num((w.s["entities"].get(rec.get("attached_to")) or {}).get("_intercept_until_s"), -1.0))
+            liters = out * C.rest_of_substep(w, taken, dt) / 60.0       # until then a spray or a can had it
             if liters > 1e-9:
                 rid, cell, container = hose_end_location(w, hose)
                 nid = nozzle_of(w, hose)
