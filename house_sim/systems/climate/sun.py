@@ -232,11 +232,11 @@ def sunlit_cells(state, rid, z=0.0, w=None):
     if not windows:
         return []
     cols, rows = geometry.grid_size(room)
-    out = []
+    out, apertures = [], {}
     for yy in range(rows):
         for xx in range(cols):
             x, y = C.cell_center((xx, yy))
-            if beam_at(state, rid, x, y, z, az, alt, windows)[0] >= 0.15:
+            if beam_at(state, rid, x, y, z, az, alt, windows, apertures)[0] >= 0.15:
                 out.append([xx, yy])
     return out
 

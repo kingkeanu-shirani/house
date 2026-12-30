@@ -71,7 +71,7 @@ import re
 
 from . import body, geometry, sight
 from .errors import NOT_VISIBLE, ActionError
-from .world import STRICT_INDEX
+from .world import STRICT_INDEX, clone
 
 GLANCE, INSPECT, TOUCH, READ, MEASURE = 0, 1, 2, 3, 4
 LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": TOUCH, "touched": TOUCH,
@@ -2790,7 +2790,7 @@ class Realism:
 
     def from_handles(self, value):
         if isinstance(value, str):
-            return TOKEN_RE.sub(lambda m: self.handles.resolve(m.group(0)) or m.group(0) if HANDLE_RE.match(m.group(0)) else m.group(0), value)
+            return value if "obj_" not in value else TOKEN_RE.sub(lambda m: self.handles.resolve(m.group(0)) or m.group(0) if HANDLE_RE.match(m.group(0)) else m.group(0), value)
         if isinstance(value, list):
             return [self.from_handles(v) for v in value]
         if isinstance(value, dict):
@@ -3493,7 +3493,7 @@ class Realism:
             # env.mind.map, which observing does not write: kernel v3.1)
             self.out_obj(km, visible=perceived_ids, issue=True)
         if self.record_observations:
-            self.observed.append(copy.deepcopy(obs))
+            self.observed.append(clone(obs))
             if isinstance(self.observed, ObservationLog):
                 self.observed.note(self._evidence_snapshot(state, visible))
         return obs
