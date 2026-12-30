@@ -669,7 +669,8 @@ class World:
             if before is MISSING or any(before.get(f) != after.get(f) for f in ("location", "relation")):
                 return segs[i][0][0]
             after = before
-        return None
+        return next((rec[3] for rec in reversed(self._wpend)            # flushed early (SEGMENT_CAP)
+                     if rec[0] == "w" and rec[1] == eid and rec[2] in ("location", "relation")), None)
 
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:

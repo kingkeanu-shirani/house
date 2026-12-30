@@ -343,6 +343,26 @@ class SettleEngineTests(unittest.TestCase):
                 self.assertEqual("_robot_moved" in g, by == "robot")
                 self.assertEqual(env.world.s["stats"]["breakages"], int(by == "robot" and material == "glass"))
 
+    def test_who_moved_a_thing_does_not_depend_on_how_often_it_was_written_before(self):
+        """The writer log is flushed early when a record changes writers often in one long wait (a thing out in the
+        rain); a flush between the guest's move and the settle pass left the marker on."""
+        for cap in (1, 2, 16):
+            with self.subTest(cap=cap), mock.patch("house_sim.kernel.world.SEGMENT_CAP", cap):
+                scene = table_scene(table2=make("table", "kitchen", pos=[6, 1]),
+                                    g=glass("table", relation="on", spos=[0.5, 0.3]))
+                env = env_of(scene)
+                for command in (("approach", "table"), ("pick_up", "g"), ("place", "g", "table")):
+                    ok(self, env, *command)
+                w = env.world
+                w.begin()
+                with w.writing("volition", "guest"):
+                    w.mut("g").update(location="table2")
+                for name in ("rain", "sun", "rain"):
+                    with w.writing("physical", name):
+                        w.mut("g")["wetness"] = 0.5
+                settle.settle(env, "substep")
+                self.assertNotIn("_robot_moved", w.s["entities"]["g"])
+
     def test_what_the_robot_moves_again_after_a_resident_is_the_robots_again(self):
         scene = table_scene(table2=make("table", "kitchen", pos=[4, 1]),
                             g=glass("table", relation="on", spos=[0.5, 0.3]))
