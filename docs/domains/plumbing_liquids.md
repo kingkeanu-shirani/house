@@ -455,7 +455,7 @@ and any product, chemical, fertilizer, grease, sewage or used cleaning water ont
 not drinks) = pollution; dirty/mop/toilet water or chemicals into a kitchen sink contaminate it and the dishes in it
 (`plumbing_liquids.food_zone`); liquid into a trash bin (`leaking`, `plumbing.counts.bad_disposal_l`; a bin is a real
 waste receptacle, `transfer.is_bin`: food, mail or packing material that names its waste stream is a surface the liquid
-runs over); poured or emptied into the garbage disposal it goes down the disposal's sink; what liquid reaches gets wet
+runs over), less what the thing and its contents soak up: that stays in them and is as spilt there (`spills`, a mess parcel) unless it is clean water on a cloth; poured or emptied into the garbage disposal it goes down the disposal's sink; what liquid reaches gets wet
 through the kernel's wetting (`common.wet`, section 0d); products: `product_tag` mismatch sets `product_mismatch`,
 undiluted liquid soap in a `foaming` pump sets `clogged`, `requires_liquid` (distilled water appliances) sets
 `wrong_liquid`; what goes on a plant goes through outdoor_plants' `water_plant` when loaded, which draws it from the can

@@ -26,6 +26,8 @@ check of the receiving vessel (law-gated: it acts once the thermal_shock law is 
 container the robot holds stops where its hand reaches its holding limit (body.hold_capacity_left). Wringing uses
 the kernel's absorption capacity (absorb_l = absorption x dry mass) where it has one.
 """
+import sys
+
 from ...kernel import body as KB
 from ...kernel import outcomes
 from ...kernel.actions import action
@@ -398,21 +400,42 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         product_checks(w, dest, rec, name, parcel)
         if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
             return dict(parcel, cracked=True)        # it cracked: what was poured runs out where it stood
-        reached_contents(w, dest, name, liters_, soak=False)
+        reached_contents(w, dest, parcel)
         over = L.add(w, dest, parcel)
         return over
     # a surface, appliance or container that cannot hold liquid (a roll-top bread box, a colander): it runs over it
-    # and over what it holds, then on to what it stands on
+    # and over what it holds, then on to what it stands on, less what they soak up
     C.plog(w, "poured_onto", target=dest, liters=C.rnd(liters_, 3), liquid=name)
     rec = w.ent(dest)
-    C.wet(w, dest, liters_, name, source=source)        # all of it runs over it (the kernel's wetting and hooks)
+    wetted = rec.get("category") in CLOTHS and H.liquid_class(name, None, liters_, parcel.get("soil_g"), parcel.get("mix")) == "water"
+    left = liters_ - soaked_up(w, dest, parcel, liters_, source, spilt=not wetted)
     if C.water_sensitive(rec):
         if liters_ >= C.WATER_DAMAGE_L and not w.ent(dest).get("water_damaged"):
             w.mut(dest)["water_damaged"] = True
             C.harm(w, "damage", dest)
     if rec.get("container"):
-        reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
-    return dict(parcel, ran_off=True)
+        left -= reached_contents(w, dest, parcel, soak=left, source=source)     # a container's contents are in the way
+    if left < 1e-4:                     # wet() answers in tenths of a millilitre: what is left is its rounding
+        if not wetted:
+            w.stat("spills")            # a drink in the sofa is as spilt as one under it
+        return None
+    return dict(L.split_parcel(parcel, 1.0 - left / liters_)[1], ran_off=True)
+
+
+CLOTHS = ("towel", "cloth", "sponge", "cleaning_cloth", "cleaning_tool")     # clean water poured on one wets it, no spill
+
+
+def soaked_up(w, eid, parcel, liters_, source=None, spilt=True):
+    """Litres of a parcel run over eid (the kernel's wetting, whose hooks see all of them): returns those it soaks up, 0
+    for a thing that only takes a film. Spilt ones stay a mess where they are (textiles_laundry's absorbed liquid)."""
+    absorbs = PL.absorb_capacity_l(PP.props(w.s, eid)) > 0
+    kept = C.wet(w, eid, liters_, L.parcel_name(parcel), source=source)
+    if not absorbs:
+        return 0.0
+    textiles = sys.modules.get(__package__.rsplit(".", 1)[0] + ".textiles_laundry.hardening")
+    if spilt and textiles is not None:
+        textiles.record_absorbed(w, eid, H.parcel_kind(parcel), parcel.get("origin"), kept)
+    return kept
 
 
 def into_storm_drain(w, dest, parcel, source):
@@ -461,15 +484,16 @@ def _food_contact(rec):
     return isinstance(rec.get("food"), dict) or bool(rec.get("food_safe")) or rec.get("category") in FOOD_CONTACT_CATEGORIES
 
 
-def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
+def reached_contents(w, holder, parcel, soak=0.0, source=None):
     """Liquid poured into a vessel, or over a container that cannot hold it, reaches what the holder holds (independent
     review L3: bleach mop water poured over a loaf left it only wet). Food and food-contact things it reaches are
-    contaminated by what the liquid carries (contamination_of), and so is a food-contact holder; soak: the liquid ran
-    over the contents rather than pooling around them, so they get wet too, each with its share of what ran through
+    contaminated by what the liquid carries (contamination_of), and so is a food-contact holder; soak: the litres that
+    ran over the contents rather than pooling around them, so they get wet too, each with its share of what ran through
     (the kernel's wetting, common.wet; a vessel's contents are left to its owners: plain water poured into a pot of
-    pasta joins the food, the food domain's contract). Returns the ids reached."""
-    if liters_ <= 0.005 or holder not in w.s["entities"]:
-        return []
+    pasta joins the food, the food domain's contract). Returns the litres they soaked up."""
+    if parcel["liters"] <= 0.005 or holder not in w.s["entities"]:
+        return 0.0
+    liquid, kept = L.parcel_name(parcel), 0.0
     marks = contamination_of(liquid)
     reached = []
     children = [c for c in sorted(w.children(holder))
@@ -478,7 +502,7 @@ def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
         crec = w.ent(child)
         reached.append(child)
         if soak:
-            C.wet(w, child, liters_ / len(children), liquid, source=source)
+            kept += soaked_up(w, child, parcel, soak / len(children), source)
             if child not in w.s["entities"]:
                 continue        # a phys.wetted hook did away with it
             crec = w.ent(child)
@@ -490,7 +514,7 @@ def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
             C.contaminate(w, holder, kind_, level)
     if marks and reached:
         C.plog(w, "contents_contaminated", holder=holder, liquid=liquid, reached=reached)
-    return reached
+    return kept
 
 
 def product_checks(w, dest, rec, name, parcel):
