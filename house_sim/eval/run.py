@@ -1157,16 +1157,24 @@ def _accepts(fn, name):
     return name in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
 
 
+# what of an agent's info() a test episode's log shows as it is: HOUSE writes it, never from the instruction
+PUBLIC_INFO = ("provider", "model", "price", "transport", "cache_namespace", "cache_source", "system_prompt_sha256")
+
+
 def _safe_info(agent, private=False, digest=None):
+    """agent.info() for the log. A private episode's says of any detail but PUBLIC_INFO only that there is one (numbers
+    aside): its text can quote the instruction. The whole goes to the private transcript (_write_outputs)."""
     try:
         info = dict(agent.info() or {})
     except Exception as exc:  # noqa: BLE001
         return {"info_error": error_text(exc, private, str)[:200]}
-    if private and "memory_note" in info:
+    if private:
         # an LLM's free-text note may paraphrase the private test instruction: results/ keep only a KEYED digest
         # (private_text_digest; an unkeyed hash would let anyone confirm a guessed note offline), or nothing
-        note = info.pop("memory_note")
-        info["memory_note_hmac"] = digest("memory_note", note) if digest is not None and isinstance(note, str) and note else None
+        noted, note = "memory_note" in info, info.pop("memory_note", None)
+        info = {k: v if k in PUBLIC_INFO or not v or isinstance(v, (int, float)) else "<private>" for k, v in info.items()}
+        if noted:
+            info["memory_note_hmac"] = digest("memory_note", note) if digest is not None and isinstance(note, str) and note else None
     return info
 
 
@@ -1202,6 +1210,9 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
         transcript = agent.transcript() or []
     except Exception:  # noqa: BLE001
         transcript = []
+    details = _safe_info(agent) if private else None
+    if details:
+        transcript = transcript + [{"kind": "info", "info": details}]
     if private_error:
         transcript = transcript + [{"kind": "error", "error": private_error}]
     if transcript:

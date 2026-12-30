@@ -1684,6 +1684,25 @@ class TestTestSplitPrivacy(Temp):
         # a public episode shows the text
         self.assertIn(PRIVATE_MARKER, run("dev", "dev", dict(episode(WET), phrasing=private["phrasing"]))["aborted"])
 
+    def test_an_agents_own_details_are_published_without_their_text(self):
+        """The search baseline logs the goal it cut out of the instruction, the oracle the text of its plan's error."""
+        ep = dict(episode(WET, split="test", tag="test:0123456789ab"), phrasing="Put the zanzibar in the sink.")
+        with mock.patch("house_sim.tasks.runner.run_plan", side_effect=ValueError("no zanzibar")):
+            for name, given in (("search", {"goal": "<private>", "notes": []}),
+                                ("oracle", {"plan_error": "<private>", "plan_refusals": [], "shadow_steps": 0})):
+                rec = R.run_episode(record(WET), ep, A.make_agent(name), out_dir=self.tmp / name,
+                                    private_dir=self.tmp / "private" / name)
+                info = json.loads((self.tmp / name / rec["log"]).read_text(encoding="utf-8"))["agent_info"]
+                self.assertEqual({k: info[k] for k in given}, given)
+                self.assertNotIn("zanzibar", tree_text(self.tmp / name))
+                kept = [json.loads(line) for path in (self.tmp / "private" / name / "transcripts").glob("*.jsonl")
+                        for line in path.read_text(encoding="utf-8").splitlines()]
+                self.assertIn("zanzibar", json.dumps([e["info"] for e in kept if e["kind"] == "info"]), name)
+        dev = R.run_episode(record(WET), dict(episode(WET), phrasing=ep["phrasing"]), A.make_agent("search"),
+                            out_dir=self.tmp / "dev")
+        dev_log = json.loads((self.tmp / "dev" / dev["log"]).read_text(encoding="utf-8"))
+        self.assertEqual(dev_log["agent_info"]["goal"], ["zanzibar", "sink"])
+
     def test_loggable_command_keeps_only_what_reaches_the_simulator_for_private_episodes(self):
         secret = PRIVATE_MARKER + " restated"
         cases = [({"action": "look", "_raw": secret, "_why": secret}, {"action": "look"}),

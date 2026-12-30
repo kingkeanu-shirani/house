@@ -754,7 +754,10 @@ the agent puts into the arguments it actually sends (for example an `ask`) is lo
 re-scoring needs it. An error is published by its type and HTTP status only (`LLMFatalError: HTTP 422`, in the log, in
 `run.json` `aborted` and on the console), because its text can quote the request; the whole text is the last line of the
 private transcript (`"kind": "error"`), or `harness_error.txt` in the private directory when the harness itself failed.
-Dev/train logs keep the command and the error text. `run.json` `commitment_root`
+Of an agent's own details (`agent_info`) a test log keeps the model, its price and the numbers; any other one that holds
+something reads `"<private>"` (the goal `search` cuts out of the instruction, the oracle's `plan_error`) and is whole in
+the private transcript (`"kind": "info"`).
+Dev/train logs keep the command, the error text and the details. `run.json` `commitment_root`
 is `splits.commitment_root()` (the published `reports/test_commitment.json`, or `HOUSE_AI_COMMITMENT_FILE` in a
 sandbox, see docs/SPLITS.md).
 
