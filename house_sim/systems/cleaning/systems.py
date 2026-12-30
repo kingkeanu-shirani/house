@@ -35,6 +35,8 @@ def _face_soil_for(w, eid, face):
 
 
 def _set_face_kind(w, eid, face, kind, level):
+    if S.stain_set(w.ent(eid), kind):
+        return
     if face.startswith("cell:"):
         part = S.mut_cell(w, eid, face[5:])
     elif face == "all":
@@ -339,9 +341,7 @@ def _dissolve(w, eid, classes, dt, hot, interior=False):
                 level = float(soil.get(kind, 0.0))
                 if level > 0.0005:
                     rate = dt * min(1.5, power) / tau * (4.0 if hot else 1.0)
-                    part = S.mut_face(w, eid, face)
-                    part[kind] = S.rnd(level * math.exp(-rate))
-                    S.sync(w, eid)
+                    _set_face_kind(w, eid, face, kind, level * math.exp(-rate))
                     soil = S.face_soil(w.ent(eid), face)
 
 

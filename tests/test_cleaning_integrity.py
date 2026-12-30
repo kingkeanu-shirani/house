@@ -1539,6 +1539,49 @@ class ThePostedGuide(unittest.TestCase):
                                           food_type=food)[1]["compost"], food)
 
 
+class ClothUnderTheCleaningVerbs(unittest.TestCase):
+    WINE = {"stain_wine": 0.5, "stain_blood": 0.5, "dirt": 0.5}
+
+    def work_on(self, **props):
+        """Every way this domain works on a cloth, and what is left of its soil after each."""
+        tee = item("shirt", material="cotton", size_m=[0.4, 0.3, 0.02], mass_kg=0.2, soil=self.WINE, **props)
+        basin = {"liquid": "cleaning_solution", "liquid_l": 6.0, "cl_chem": {"bleach": 100.0, "oxygen_bleach": 100.0}}
+        left = {}
+        for way in ("wash", "rinse", "treat_upholstery", "scrub", "sprayed", "soaked"):
+            lab = Lab(extra={"tee": tee, "oxygen": ("oxygen_bleach", "kitchen", NEAR)},
+                      props={"sink": basin} if way == "soaked" else None)
+            if way in ("wash", "rinse"):
+                lab.hold("sponge", "tee")
+                lab.go("sink")
+                for _ in range(4):
+                    lab.do(way, target="tee", destination="sink", temp="cold",
+                           **({"tool": "sponge"} if way == "wash" else {}))
+            elif way == "sprayed":
+                lab.hold("oxygen", "cloth")
+                lab.go("tee")
+                lab.do("apply_cleaner", target="tee", tool="oxygen", amount_ml=20)
+                lab.do("wait", seconds=600)
+            elif way == "soaked":
+                put_in(lab, "tee", "sink", "in")
+                lab.do("wait", seconds=1800)
+            else:
+                lab.hold("cloth")
+                lab.go("tee")
+                for _ in range(4):
+                    lab.do(way, target="tee", tool="cloth")
+            left[way] = lab.ent("tee")["soil"]
+        return left
+
+    def test_a_stain_that_heat_set_stays_whatever_works_on_it_and_a_fresh_one_comes_out(self):
+        both = ["stain_blood", "stain_wine"]
+        fresh, baked = self.work_on(), self.work_on(set_stains=both)
+        for way in fresh:
+            self.assertEqual([baked[way].get(kind) for kind in both], [0.5, 0.5], way)
+            self.assertLess(min(fresh[way].get(kind, 0.0) for kind in both), 0.45, way)
+        for way in ("wash", "rinse", "treat_upholstery", "scrub"):          # the dirt on a set stain still comes off
+            self.assertLess(baked[way].get("dirt", 0.0), 0.3, way)
+
+
 class UnreadLiquids(unittest.TestCase):
     def test_tipping_a_bucket_on_the_lawn_does_not_name_what_was_in_it(self):
         said = {}

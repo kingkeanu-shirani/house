@@ -382,6 +382,11 @@ def face_soil(rec, face):
     return {}
 
 
+def stain_set(rec, kind):
+    """A stain that heat set in the cloth (textiles_laundry's set_stains) comes out no more, whatever works on it."""
+    return kind in (rec.get("set_stains") or ())
+
+
 def mut_face(w, eid, face):
     ensure_faces(w, eid)
     m = w.mut(eid)

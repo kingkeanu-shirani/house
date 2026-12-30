@@ -503,6 +503,8 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         for kind, level in sorted(soil.items()):
             if not isinstance(level, (int, float)) or level <= 0 or (kinds is not None and kind not in kinds):
                 continue
+            if S.stain_set(rec, kind):
+                continue
             info = M.soil_info(kind)
             if action == "dust" and info["cls"] != "loose" and kind not in ("fingerprints",):
                 continue
