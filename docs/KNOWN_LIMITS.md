@@ -331,6 +331,8 @@ Approximations to know about:
   by themselves. This holds for every kernel path (`tests/test_physics_settle.py` checks it metamorphically: gale
   gusts and bumps leave an idle robot's harm flags unchanged); harm flags that domain modules raise directly are
   attributed at each place that raises them.
+* The heat or cold of a room is the robot's when its own action cuts or gives a device's power. A breaker that trips
+  later on a load it plugged in, a gas valve it shut and a strip it switched while the grid was out are not counted.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.

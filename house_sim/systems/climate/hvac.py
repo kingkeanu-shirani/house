@@ -318,10 +318,11 @@ def period_targets(per, units):
     return {"heat": heat, "cool": cool}
 
 
-def _put_in_force(rec, setting, household):
+def _put_in_force(w, tid, setting, household):
     """The setpoints (C) a robot's change of `setting` puts in force: of the setpoints or period it edits, or of
     all a new mode uses, the ones that are not the household's own (household: attribution's state of the thermostat
     without the robot's changes)."""
+    rec = w.ent(tid)
     s = rec.get("settings") or {}
     scheduled = rec.get("schedule_enabled", True)
     if setting in ("heat_setpoint", "cool_setpoint"):
@@ -333,7 +334,7 @@ def _put_in_force(rec, setting, household):
         keys = [setting] if scheduled and setting in SCHEDULE_KEYS else []
     out = []
     for key in keys:
-        now, own = (_setpoints(state, key) for state in (A.working_state(rec), household))
+        now, own = (_setpoints(state, key) for state in (A.working_state(w, tid), household))
         out += [now[part] for part in MODE_USES.get(s.get("mode"), ())
                 if now[part] is not None and (own[part] is None or abs(now[part] - own[part]) > A.SAME_C)]
     return out
@@ -359,9 +360,8 @@ def _check_limits(ctx, eid, setting, old):
     lim = household_limits(w.s, eid)
     if not lim:
         return
-    rec = w.ent(eid)
-    before = (ctx.data.get(A.BEFORE_KEY) or {}).get(eid) or dict(A.working_state(rec), **{"set:" + setting: old})
-    used = _put_in_force(rec, setting, A.household_state(rec, before))
+    before = (ctx.data.get(A.BEFORE_KEY) or {}).get(eid) or dict(A.working_state(w, eid), **{"set:" + setting: old})
+    used = _put_in_force(w, eid, setting, A.household_state(w, eid, before))
     bad = [v for v in used if v < C.num(lim.get("min_c"), -99) - 0.3 or v > C.num(lim.get("max_c"), 99) + 0.3]
     if bad:
         w.stat("authority_violations")
