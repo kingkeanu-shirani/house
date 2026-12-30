@@ -636,6 +636,10 @@ listed only on cells a frame of this step surveyed or with a detected source (re
 un-inspected mirror looks like a doorway only while it is in frame. `camera_log` (coverage maps, looked-in containers,
 peeks, sightings, captures, events) is world state for evaluators and never appears in observations.
 
+**Connections.** The exits of the room are map: `id`, `to`, `kind`, `width_m`, `cell` and `door` are always listed. A
+door's `open` is what its record in `visible_entities` shows in this observation; while the door is out of view (or too far
+or dark to tell) the key is absent, which means unknown, not closed. The room camera always gives it.
+
 **Tools.** `tools/perception_audit.py --camera geometric` adds the camera leak checks (no `_view` / `camera_log`
 key; only detected things listed, each with a contract `view`; camera and lidar blocks within their contracts; no
 camera data in room mode); `tools/fuzz.py --camera geometric` fuzzes oracle and realistic houses with the camera's

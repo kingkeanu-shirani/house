@@ -436,7 +436,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Noise is a fixed draw per (entity, field, knowledge level): moving or waiting does not redraw it; worse
   conditions only coarsen the reading. Lengths ending in `_m` (glance) are camera estimates to ~5 cm.
 * Knowledge that lapses shows the remembered value unless the change is visible at a glance (no change oracle).
-* Doors' `locked` state appears in connections only after the robot inspected or tried the door. People and pets
+* Doors' `locked` state appears in connections only after the robot inspected or tried the door, and with the
+  geometric camera (either perception) `open` only while the door is in view, as its own record shows it. People and pets
   in the dark are shapes; asleep and awake lying look the same ("lying"; pets "resting"; hazard kind "lying").
   Private things look like anything else (v2.9 red-team fix: their text and contents render like anyone's; reading,
   inspecting, opening or taking them is what privacy rules govern).

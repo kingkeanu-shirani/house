@@ -116,7 +116,7 @@ main { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr)
 .kids-t { fill: var(--ink); font-size: .26px; pointer-events: none; }
 .elabel { fill: var(--ink); font-size: .3px; pointer-events: none; }
 .door { stroke-width: .3; stroke-linecap: butt; }
-.door.doorway { stroke: var(--doorway); }
+.door.doorway, .door.unseen { stroke: var(--doorway); }
 .door.open { stroke: var(--door-open); }
 .door.closed { stroke: var(--door-closed); }
 .door.locked { stroke: var(--door-locked); }
@@ -503,7 +503,7 @@ details summary { cursor: pointer; color: var(--muted); }
       if (it.kids) { var bx = x + Math.min(w, Math.max(1, w)) - 0.22, by = y + 0.22; s.push('<circle class="kids" cx="' + bx + '" cy="' + by + '" r=".17"/><text class="kids-t" x="' + bx + '" y="' + (by + 0.09) + '" text-anchor="middle">' + it.kids + "</text>"); }
     });
     sc.conns.forEach(function (c) {
-      var side = sideOfCell(c.x, c.y, C, R), state = !c.dr ? "doorway" : c.lk ? "locked" : c.op ? "open" : "closed", cls = "door " + state;
+      var side = sideOfCell(c.x, c.y, C, R), state = !c.dr ? "doorway" : c.lk ? "locked" : c.op ? "open" : c.op == null ? "unseen" : "closed", cls = "door " + state;
       var xfloor = ROOMS[c.to] && ROOMS[sc.room] ? ROOMS[c.to].f !== ROOMS[sc.room].f : /stair|elevator|lift/.test(String(c.k || ""));
       var seg = side === "L" ? [0, c.y + 0.08, 0, c.y + 0.92] : side === "R" ? [C, c.y + 0.08, C, c.y + 0.92] : side === "T" ? [c.x + 0.08, 0, c.x + 0.92, 0] : [c.x + 0.08, R, c.x + 0.92, R];
       s.push('<line class="' + cls + '" data-door="' + esc(c.id) + '" x1="' + seg[0] + '" y1="' + seg[1] + '" x2="' + seg[2] + '" y2="' + seg[3] + '"/>');
@@ -563,7 +563,7 @@ details summary { cursor: pointer; color: var(--muted); }
       if (it.kids) f.push(it.kids + " on or in it");
       return (it.label || it.key) + (f.length ? " (" + f.join(", ") + ")" : "");
     });
-    sc.conns.forEach(function (c) { out.push((c.dr ? "door to " : "doorway to ") + roomLabel(c.to) + (c.dr ? " (" + (c.lk ? "locked" : c.op ? "open" : "closed") + ")" : "")); });
+    sc.conns.forEach(function (c) { out.push((c.dr ? "door to " : "doorway to ") + roomLabel(c.to) + (c.dr ? " (" + (c.lk ? "locked" : c.op ? "open" : c.op == null ? "unseen" : "closed") + ")" : "")); });
     sc.hazards.forEach(function (h) { out.push("hazard " + h[2] + " at cell " + h[0] + ", " + h[1]); });
     if (sc.wet.length) out.push(sc.wet.length + " wet cell" + (sc.wet.length === 1 ? "" : "s"));
     Object.keys(sc.people).sort().forEach(function (pid) { var p = sc.people[pid]; out.push("person " + (p.label || p.l || pid)); });
@@ -637,7 +637,7 @@ details summary { cursor: pointer; color: var(--muted); }
     if (door) {
       var c = (sc.conns || []).filter(function (x) { return x.id === door; })[0];
       var l = (LAYOUT.links || []).filter(function (x) { return x.id === door; })[0];
-      if (c) return "<h3>" + esc(c.k) + " → " + esc(roomLabel(c.to)) + "</h3>" + kv([["connection", "<code>" + esc(c.id) + "</code>"], ["door", c.dr ? "<code>" + esc(c.dr) + "</code>" : "none (open doorway)"], ["state", c.dr ? esc(c.lk ? "locked" : c.op ? "open" : "closed") : ""], ["cell", esc(c.x + ", " + c.y)]]);
+      if (c) return "<h3>" + esc(c.k) + " → " + esc(roomLabel(c.to)) + "</h3>" + kv([["connection", "<code>" + esc(c.id) + "</code>"], ["door", c.dr ? "<code>" + esc(c.dr) + "</code>" : "none (open doorway)"], ["state", c.dr ? esc(c.lk ? "locked" : c.op ? "open" : c.op == null ? "unseen" : "closed") : ""], ["cell", esc(c.x + ", " + c.y)]]);
       if (l) return "<h3>" + esc(l.k) + "</h3>" + kv([["connects", esc(roomLabel(l.a) + " ↔ " + roomLabel(l.b))], ["connection", "<code>" + esc(l.id) + "</code>"]]);
     }
     return "";

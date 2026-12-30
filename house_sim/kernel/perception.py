@@ -280,6 +280,19 @@ class _Look:
         self.light, self.lit, self.holds = {}, {}, None
 
 
+def doors_in_view(obs):
+    """Geometric camera: whether the door of a connection is open is what its own record in this observation shows, and
+    is left out (with the water seen through it) while the door is not in view. The rest of a connection is map."""
+    for conn in obs["connections"]:
+        if "open" in conn:
+            shown = (obs["visible_entities"].get(conn["door"]) or {}).get("open")
+            if shown is None:
+                del conn["open"]
+                conn.pop("water_beyond", None)
+            else:
+                conn["open"] = shown
+
+
 class Perception:
     def __init__(self, env):
         self.env = env
@@ -756,6 +769,8 @@ class Perception:
         if powered:            # powered down: no sensor feeds any observer channel
             for _, _, fn in OBSERVERS:
                 fn(env, env.world, obs)
+        if sv is not None and records:
+            doors_in_view(obs)
         if hearing == "none":
             drop_sounds(obs)
         return obs

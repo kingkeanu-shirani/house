@@ -1771,6 +1771,23 @@ class DoorwayTests(unittest.TestCase):
         self.assertIsNone(camera.step_view(room))                            # room mode: no step view at all
         self.assertEqual(camera.through_doorways(room), [])
 
+    def test_whether_a_door_is_open_is_told_only_while_it_is_in_view(self):
+        def doors(perception, mode, is_open, facing):
+            cfg = door_config(door_open=is_open, facing=facing)
+            cfg["robot"]["pos"] = [2, 4]
+            obs = HouseEnv(cfg, seed=0, camera=mode, perception=perception).observe()
+            conn, = [c for c in obs["connections"] if c["to"] == "hall"]
+            self.assertEqual(conn.pop("door") in obs["visible_entities"], mode == "room" or facing == 180.0)
+            return conn
+        for perception in ("oracle", "realistic"):
+            self.assertEqual([doors(perception, "geometric", o, 180.0).get("open") for o in (True, False)],
+                             [True, False])
+            away = [doors(perception, "geometric", o, 0.0) for o in (True, False)]
+            self.assertEqual(away[0], away[1])
+            self.assertNotIn("open", away[0])
+            self.assertEqual((away[0]["kind"], away[0]["cell"]), ("doorway", [0, 4]))       # the map stays
+            self.assertEqual([doors(perception, "room", o, 0.0)["open"] for o in (True, False)], [True, False])
+
     def test_a_person_behind_a_garden_gate_is_seen_over_it(self):
         def beyond(pos=(1, 2), **gate):
             cfg = door_config(people={"ann": {"location": "hall", "pos": list(pos)}}, facing=180.0)

@@ -71,6 +71,7 @@ import re
 
 from . import body, geometry, sight
 from .errors import NOT_VISIBLE, ActionError
+from .perception import doors_in_view
 from .world import STRICT_INDEX, shared_copy
 
 GLANCE, INSPECT, TOUCH, READ, MEASURE = 0, 1, 2, 3, 4
@@ -3359,6 +3360,8 @@ class Realism:
         obs["connections"] = list(obs.get("connections", [])) + phantoms
         # listing order must not follow true ids: order by handle
         obs["visible_entities"] = {k: visible[k] for k in sorted(visible, key=lambda e: self.handles.handle(e))}
+        if geo:
+            doors_in_view(obs)
         hazards = []
         from .plugins import HOOKS
         hidden_kinds = HIDDEN_HAZARD_KINDS
