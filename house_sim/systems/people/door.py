@@ -301,7 +301,9 @@ def let_in(ctx):
         return {"admitted": target, "animal": True}
     p = C.person(state, target) or {}
     if p.get("admitted") and C.role(p) == "responder" and C.present(p):
-        return {"admitted": target}         # a crew walks in as soon as the door is open
+        # a crew walks in as soon as the door is open: only who stands at that door has let them in
+        require(state["entities"][_open_door(ctx, door, front_door(state))].get("exterior"), NOT_WAITING)
+        return {"admitted": target}
     waiting_at = p.get("at_door") if C.present(p) and not p.get("admitted") else None
     door = _open_door(ctx, door, waiting_at)
     require(door == waiting_at, NOT_WAITING)

@@ -123,6 +123,18 @@ class EmergencyCallTests(unittest.TestCase):
         self.assertEqual(person(env, "responder_1")["label"], "Kim")
         self.assertEqual(self.crews(env), ([("paramedics", "porch_1")], ["waiting"]))
 
+    def test_only_who_holds_the_door_hears_that_the_crew_is_in(self):
+        env, r, door = self.rescue(self.DOWN)
+        ok(self, env, "unlock", door)
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(self.crews(env)[1], ["at_scene"])
+        ok(self, env, "let_in", "responder_1")
+        inner = next(e for e, x in sorted(env.world.s["entities"].items())
+                     if x.get("category") == "door" and not x.get("exterior") and x.get("open"))
+        r.run([{"skill": "people.approach", "target": inner}])
+        for kw in ({}, {"door": inner}):
+            refused(self, env, "let_in", "responder_1", **kw)
+
     def test_a_crew_sent_away_is_gone(self):
         env, r, door = self.rescue(self.DOWN)
         ok(self, env, "answer_door", door)
