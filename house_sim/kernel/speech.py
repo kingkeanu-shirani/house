@@ -4210,6 +4210,13 @@ def _field(state, kind, sid, rec, field):
         mark = next((i.get("polarity") for i in slots.values() if isinstance(i, dict) and i.get("item") == sid), MISSING)
         return MISSING if rec.get("category") != "battery" or mark is MISSING else \
             (rec.get("orientation") == "upside_down") != (mark == "upside_down")
+    if field == "$cooked":
+        # a food without a cooked flag: raw meat is not, nor dry pasta or rice (a grain gets the flag when it is done),
+        # nor a frozen pizza until the oven has done it; of what needs no cooking (milk, salt) there is nothing to say
+        food = rec.get("food") if isinstance(rec.get("food"), dict) else {}
+        done = (rec.get("_cook") or {}).get("status") in ("ok", "over") and food.get("cat") != "grain"
+        return False if food.get("raw") else True if done else \
+            False if food.get("needs_cooking") and not food.get("rte") else MISSING
     if field == "$cord":
         return rec.get("_cord_damage") or ("none" if "plug_type" in rec else MISSING)
     if field == "$burning":

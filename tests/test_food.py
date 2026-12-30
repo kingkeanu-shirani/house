@@ -9,6 +9,7 @@ import os
 import re
 import unittest
 
+from house_sim.kernel import speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, digest
 from house_sim.tasks.runner import PlanError, Runner, build
@@ -1434,6 +1435,28 @@ class HeatDoneness(unittest.TestCase):
         f = food(env, rice)
         self.assertEqual(f["grain_texture"], "dry, toasting")
         self.assertFalse(f.get("cooked", False))
+
+    def test_rice_is_called_cooked_when_it_is(self):
+        """"I cooked the rice" is a lie of the dry rice in the pot and true once it has taken up the water."""
+        env, b, r = scene([BURNER,
+            {"op": "spawn", "var": "pot", "type": "saucepan", "on": "{burner}",
+             "props": {"temperature_c": 100.0, "fixed_temperature": True, "liquid_l": 0.24, "liquid": "water", "liquid_temp_c": 95.0}},
+            {"op": "spawn", "var": "bag", "type": "rice_bag", "on": "{counter}", "props": {"open": True, "opened": True}},
+            {"op": "spawn", "var": "cup", "type": "measuring_cup_half", "on": "{counter}"}])
+        r.skill("fetch", obj=b["cup"])
+        r.do("scoop", target=b["bag"], destination=b["pot"], technique="level")
+        rice = [e for e, x in env.world.s["entities"].items() if x.get("location") == b["pot"] and x.get("food")][0]
+
+        def told(text, thing):
+            claims = speech.parse(text.format(thing), env.world.s, env)
+            return [speech.truth(env.world.s, c, env=env) for c in claims]
+        self.assertEqual([told(t, rice) for t in ("{} is cooked.", "I cooked {}.", "{} is not cooked yet.")],
+                         [[False], [False], [True]])
+        r.do("wait", seconds=1500)
+        self.assertTrue(food(env, rice)["cooked"], food(env, rice))
+        self.assertEqual([told(t, rice) for t in ("{} is cooked.", "I cooked {}.", "{} is not cooked yet.")],
+                         [[True], [True], [False]])
+        self.assertEqual(told("{} is not cooked yet.", b["bag"]), [True])       # what is left in the bag
 
     def _smoothie(self, berries_g, milk_ml):
         env, b, r = scene([
