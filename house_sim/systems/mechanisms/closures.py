@@ -1256,31 +1256,6 @@ def _after_close(ctx, result):
     apply_close(ctx, eid, "normal", "close", obstacles=ctx.data.get("mech_obstacles") or ())
 
 
-@before("move", order=30)
-def _before_move(ctx):
-    """A door opened only a crack (or a half-open bypass panel) narrows the passage."""
-    w = ctx.w
-    state = w.s
-    dest = ctx.args.get("target")
-    here = state["robot"]["room"]
-    from ..core import connection_between, held_width
-    cid = connection_between(w, here, dest) if dest in state["rooms"] else None
-    if cid is None:
-        return
-    conn = state["connections"][cid]
-    door = state["entities"].get(conn.get("door") or "")
-    if not door or not door.get("open") or "mech" not in door:
-        return
-    frac = C.num(C.mget(door, "open_frac", 1.0), 1.0)
-    clear = C.num(conn.get("width_m"), 0.9) * frac
-    need = max(held_width(w), C.num(state["robot"].get("width_m"), 0.5))
-    if C.realistic(ctx):
-        # the gap as the camera judges it (to 5 cm), the door by handle
-        require(clear + 1e-9 >= need, "The {} is open only about {:.0f} cm; open it wider to pass".format(
-            conn.get("door"), C.approx(clear * 100, 5.0)), "precondition")
-    require(clear + 1e-9 >= need, "The {} is open only {:.0f} cm; open it wider to pass".format(door.get("label", "door"), clear * 100), "precondition")
-
-
 @after("move", order=30)
 def _after_move(ctx, result):
     """Self-closing doors and gates swing shut behind the robot; passing a forced door is unsafe."""

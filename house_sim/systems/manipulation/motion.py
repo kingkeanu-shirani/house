@@ -749,7 +749,7 @@ CROSSING_M = 3.0         # about how far a load travels when it is taken into th
 
 
 def _drag_to_room(ctx, eid, dest, aid_kind):
-    from ..core import connection_between
+    from ..core import connection_between, require_gap
     w = ctx.w
     require_movable(ctx, eid)
     here = w.robot["room"]
@@ -760,6 +760,7 @@ def _drag_to_room(ctx, eid, dest, aid_kind):
     require(conn.get("kind") != "stairs", "Do not drag it on the stairs; carry it or get help", "safety")
     rec = w.ent(eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through the doorway", "capability")
+    require_gap(ctx, cid, min(C.footprint_wd(rec)))
     force, ok = slide_force_ok(w, eid, aid_kind or C.foot_material(rec), "drag")
     require(ok, ("Too heavy to drag: it will not budge; use a dolly or get help" if C.realistic(ctx) else
                  "Too heavy to drag ({:.0f} N); use a dolly or get help".format(force)), "capability")
@@ -1116,7 +1117,7 @@ def _stands_free(w, eid, rid, cell):
 
 
 def _roll_to_room(ctx, eid, dest, on_base):
-    from ..core import connection_between
+    from ..core import connection_between, require_gap
     w = ctx.w
     here = w.robot["room"]
     require(dest in w.s["rooms"][here].get("exits", []), "Roll only to an adjacent room", "argument")
@@ -1127,6 +1128,7 @@ def _roll_to_room(ctx, eid, dest, on_base):
     rec = w.ent(eid)
     require_movable(ctx, eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through", "capability")
+    require_gap(ctx, cid, min(C.footprint_wd(rec)))
     x0, y0 = C.floor_xy(rec)
     entry = conn["cells"].get(dest) or [0, 0]
     target_cell = ctx.args.get("to_cell")

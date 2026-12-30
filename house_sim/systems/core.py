@@ -1072,6 +1072,24 @@ def require_lit(ctx, dest):
         raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
 
 
+def require_gap(ctx, cid, width):
+    """A door that stands open only part of the way (mech.open_frac) lets through what is as narrow as its gap: the
+    robot, and width (m), what it takes along. Whether that fits the whole passage is the verb's own question."""
+    state = ctx.w.s
+    conn = state["connections"][cid]
+    door = state["entities"].get(conn.get("door") or "") or {}
+    frac = (door.get("mech") or {}).get("open_frac")
+    if not door.get("open") or frac is None:
+        return
+    passage = float(conn.get("width_m", 0.9))
+    clear = passage * float(frac)
+    if clear + 1e-9 < max(min(width, passage), float(state["robot"].get("width_m", 0.5))):
+        # realistic: the gap as the camera judges it (to 5 cm), the door by handle
+        raise ActionError("The {} is open only {} cm; open it wider to pass".format(
+            *(conn["door"], "about {}".format(5 * round(clear * 20))) if ctx.realistic else
+            (door.get("label", "door"), "{:.0f}".format(clear * 100))), "precondition")
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -1095,6 +1113,7 @@ def move(ctx):
     if door_id:
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
+        require_gap(ctx, cid, held_width(w))
     # after the door: whether the room behind a closed one is lit is not seen from here
     require_lit(ctx, dest)
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")

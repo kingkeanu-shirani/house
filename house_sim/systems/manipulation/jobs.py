@@ -142,13 +142,14 @@ def support(ctx):
         require(leg < len(route), "You are already at the destination", "precondition")
         nxt = route[leg]
         here = w.robot["room"]
-        from ..core import connection_between
+        from ..core import connection_between, require_gap
         cid = connection_between(w, here, nxt)
         require(cid is not None, "No way through to " + nxt)
         conn = w.s["connections"][cid]
         door = w.s["entities"].get(conn.get("door") or "")
         if door is not None and not door.get("open"):
             raise ActionError("The {} is closed; your partner waits for you to get it opened".format(C.name_of(ctx, conn.get("door"), door.get("label", "door"))))
+        require_gap(ctx, cid, min(C.footprint_wd(rec)))
         entry = list(conn.get("cells", {}).get(nxt, [0, 0]))
         # the robot walks its end through the doorway (the body's guard, the walk paid and framed: common.walk_robot);
         # its partner keeps pace at the other end

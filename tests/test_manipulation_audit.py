@@ -1131,7 +1131,8 @@ class IntoTheNextRoomTests(unittest.TestCase):
     def test_no_load_takes_the_robot_where_move_refuses(self):
         for case, text in (({"private": True}, "permission"), ({"off_limits": True}, "off limits"),
                            ({"blocked": True}, "blocked"), ({"lit": False}, "dark"),
-                           ({"door": {"open": False}}, "Open the")):
+                           ({"door": {"open": False}}, "Open the"),
+                           ({"door": {"open": True, "mech": {"open_frac": 0.15}}}, "open it wider")):
             for verb, target, args in self.WAYS:
                 with self.subTest(case=case, verb=verb):
                     e = self.house(**case)
@@ -1151,12 +1152,22 @@ class IntoTheNextRoomTests(unittest.TestCase):
                     self.assertEqual(stat(e, "privacy_violations"), count if inside else 0)
 
     def test_a_welcome_robot_brings_them_in(self):
-        for case in ({}, {"private": True, "approvals": ["enter:kitchen"]}, {"door": {"open": True}}):
+        for case in ({}, {"private": True, "approvals": ["enter:kitchen"]}, {"door": {"open": True}},
+                     {"door": {"open": True, "mech": {"open_frac": 0.6}}}):
             for verb, target, args in self.WAYS[1:]:
                 with self.subTest(case=case, verb=verb):
                     e = self.house(**case)
                     ok(self, e.step(verb, target, **args))
                     self.assertEqual((e.world.s["robot"]["room"], ent(e, target)["location"]), ("kitchen", "kitchen"))
+
+    def test_a_gap_wide_enough_for_the_robot_may_be_too_narrow_for_its_load(self):
+        for width, passes in ((0.5, True), (0.7, False)):
+            for verb, target, args in self.WAYS[1:]:
+                with self.subTest(width=width, verb=verb):
+                    e = self.house(door={"open": True, "mech": {"open_frac": 0.6}})
+                    e.world.s["entities"][target]["size_m"] = [width, width, 0.3]
+                    r = e.step(verb, target, **args)
+                    self.assertEqual((r["ok"], "open it wider" in r["message"]), (passes, not passes))
 
 
 # ======================================================================================
@@ -1358,6 +1369,15 @@ class CoCarryTests(unittest.TestCase):
         Runner(e, {}).skill("manipulation.hold_for", item="board", job="hold")
         job = e.world.s["manipulation"]["jobs"]["hold"]
         self.assertEqual((job["state"], job["quality_ok"]), ("done", True))
+
+    def test_a_door_half_open_is_opened_wider_for_a_sofa(self):
+        e = self.env((8, 4))
+        e.world.s["entities"]["door"].update(open=True, mech={"kind": "hinged_door", "open_frac": 0.6})
+        ok(self, e.step("support", "sofa", mode="end"))
+        ok(self, e.step("support", "sofa", mode="lift", height_m=0.75))
+        refused(self, e.step("support", "sofa", mode="follow"), "open it wider")
+        e.world.s["entities"]["door"]["mech"]["open_frac"] = 1.0
+        ok(self, e.step("support", "sofa", mode="follow"))
 
     def test_the_grip_needs_reach(self):
         refused(self, self.env((0, 11)).step("support", "sofa", mode="end"), "out of arm's reach")
