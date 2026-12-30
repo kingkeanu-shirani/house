@@ -206,6 +206,8 @@ Each of these can make a score too low.
   Forgiving these would let a robot ask by trying.
 * **A yes that is not recognised.** Whether an owner's own request already allows a pet's medicine or throwing a thing
   away is read sentence by sentence. An unusual wording is no yes, and the robot has to ask.
+* **A thing no look finds.** In a few of a hundred houses the battery tester of T-df60f56a4cce54-01 lies at the back of
+  the counter behind taller things, where its own reference plan does not see it; a robot has to clear them away first.
 * **Another command for the same act.** Which commands write one record is in docs/CONVENTIONS.md section 12, from a
   sweep of all 243 specs on 2026-12-27: at each step that advanced a goal, every other command was tried on the same
   things. These pairs are left as they are, because the acts differ or the record cannot be told from the other command:
@@ -310,7 +312,9 @@ Not modeled:
   or radiation geometry. Burns use an interpolated time-temperature table.
 * The slow systems (temperatures, the energy meter, drying, spoilage, plants) run at fixed times, every 1 to 10 minutes,
   and take the house of that moment for the whole period: a lamp switched on 10 s before such a time warms, and is
-  booked, for 120 s, and one switched off then for none.
+  booked, for 120 s, and one switched off then for none. Food, and the air in a refrigerator, keep other times, some of
+  them counted from the start of each command: the same wait cut into other pieces leaves chilled food some tenths of a
+  degree warmer or colder.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
