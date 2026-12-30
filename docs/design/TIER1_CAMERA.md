@@ -264,6 +264,7 @@ Overrides are needed where `is_a` misleads: sofa is_a chair, nightstand is_a tab
 | sofa, armchair, recliner | size h | 0.10 (skirted types: 0) | 0 | |
 | chair (dining/office), stool, bench | size h | 0.42 | 0.6 | open back and legs |
 | table, desk, coffee table, side table | size h | h - slab | slab 0.04; below 0.85 (desk 0.4) | items under tables stay visible |
+| radiator (by category; the type hangs at its mount height) | size h | 0.10 | 0 | open floor for its air |
 | nightstand, dresser, cabinet, wardrobe, counter, vanity | size h | 0 | 0 | front opening |
 | bookshelf, open shelving | size h | 0 | 0 (back panel) | front opening, always open |
 | fridge, freezer | size h | 0 | 0 | front opening, `interior_light` true, `behind_gap_m` 0.08 |

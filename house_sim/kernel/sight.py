@@ -135,7 +135,8 @@ GLOSSY_MATERIALS = frozenset(["glass", "clear_plastic", "acrylic", "stainless_st
 # cabinet). Sources: bed frames and slatted bases leave 18-30 cm under the rails (under-bed boxes are sold 15-18 cm
 # tall); sofa and armchair legs are 8-15 cm; a dining chair seat is at about 0.45 m and its back and frame hide about
 # 40 % of what is behind; table tops are 2.5-4 cm thick and legs plus apron hide about 15 % of the band below; a desk's
-# modesty panel and pedestal hide about 60 %; refrigerator and freezer makers ask 2.5-5 cm behind for the condenser
+# modesty panel and pedestal hide about 60 %; a panel radiator stands 10-15 cm off the floor for its air (the type
+# "radiator" hangs at its mount_height_m instead); refrigerator and freezer makers ask 2.5-5 cm behind for the condenser
 # (0.08 m with the coil standoff), washers, dryers and dishwashers 5-10 cm for hoses and vents; foliage covers about
 # half of a plant's silhouette; wire cages and crates are mostly open (2-3 mm wire on 2.5 cm pitch, plus tray and
 # frame: 0.7); sheer curtains pass about 60 % of the view; a pool's top is at ground level.
@@ -145,6 +146,7 @@ CATEGORY_DEFAULTS = {
     "chair": {"clear_below_m": 0.42, "porosity": 0.6},
     "table": {"slab_m": 0.04, "below_porosity": 0.85},
     "desk": {"slab_m": 0.04, "below_porosity": 0.4},
+    "radiator": {"clear_below_m": 0.10},
     "cabinet": {"opening": "front"},
     "shelving": {"opening": "front"},
     "fridge": {"opening": "front", "interior_light": True, "behind_gap_m": 0.08},
@@ -161,7 +163,7 @@ CATEGORY_NAMES = {
     "bed": "bed",
     "sofa": "sofa", "armchair": "sofa", "recliner": "sofa", "loveseat": "sofa",
     "chair": "chair", "stool": "chair", "bench": "chair", "high_chair": "chair", "outdoor_chair": "chair",
-    "table": "table", "desk": "desk",
+    "table": "table", "desk": "desk", "radiator": "radiator",
     "nightstand": "cabinet", "dresser": "cabinet", "vanity": "cabinet", "counter": "cabinet", "tv_stand": "cabinet",
     "storage_furniture": "cabinet",
     "bookshelf": "shelving", "shelf_unit": "shelving", "closet_shelving": "shelving", "shoe_rack": "shelving",

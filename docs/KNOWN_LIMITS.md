@@ -281,6 +281,9 @@ A pass on one of these specs says a little less than its request:
   gas and a charcoal grill), or two in different rooms, can both stay, and a robot that picks the other one then fails.
 * A thing set down without a named spot lies flush with a corner of the surface. Only the people domain's reach check
   allows for that, so a goal about where on a table a thing stands can turn on whether the robot named the spot.
+* Furniture whose type states no gap under it (a bicycle, a grill, a washing machine on its feet) stands flat on the
+  floor: the robot can put nothing under it, however thin. A child or a pet that hides something under furniture does
+  not ask for room there.
 * Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
   locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
   moves the pinned layouts and waits for a reviewed re-record.

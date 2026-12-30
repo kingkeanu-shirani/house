@@ -13,6 +13,7 @@ from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import AFTER
 from house_sim.kernel.predicates import check, digest, pred
+from house_sim.kernel.registry import default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -47,13 +48,13 @@ class KernelTests(unittest.TestCase):
     def holding(self, size, pos=(2, 2), **extra):
         """An env in which the robot holds "thing" of this size, in room_1, with extra entities."""
         c = fixture()
-        c["entities"].update({k: object_record(k, "room_1", **v) for k, v in extra.items()})
+        c["entities"].update(extra)
         c["entities"]["thing"] = object_record("thing", "robot", portable=True, mass_kg=1, size_m=list(size))
         c["robot"] = dict(c.get("robot") or {}, room="room_1", pos=list(pos), hands={"left": None, "right": "thing"})
         return HouseEnv(c)
 
     def test_a_spot_that_is_no_pair_of_numbers_is_a_refused_command(self):
-        table = dict(pos=[3, 2], size_m=[1.2, 0.7, 0.7], surface=True, accepts_items=True, blocks_path=True)
+        table = object_record("table", "room_1", pos=[3, 2], size_m=[1.2, 0.7, 0.7], surface=True, accepts_items=True, blocks_path=True)
         for spos in (["a", 1], [0.1], [0.45, None], [], [[1], 2], [True, 0.1]):
             e = self.holding((0.2, 0.2, 0.1), table=table)
             result = e.step("place", "thing", "table", spos=spos)
@@ -75,6 +76,27 @@ class KernelTests(unittest.TestCase):
                                     for c in geometry.footprint(e.world.s["entities"]["thing"])))
             else:
                 self.assertIn("half in the wall", result["message"])
+
+    def test_a_thing_goes_under_or_behind_furniture_only_where_there_is_room_for_it(self):
+        def place(kind, relation, size, pos=(3, 0), robot=None, **props):
+            host = default_registry().make(kind, "room_1", pos=list(pos), **props)
+            e = self.holding(size, pos=robot or (3, 1 if props["size_m"][1] <= 0.5 else 2), host=host)
+            result = e.step("place", "thing", "host", relation=relation)
+            if not result["ok"]:
+                self.assertIn("no room for it {} that".format(relation), result["message"])
+                self.assertIn("thing", e.world.held_items())
+            return result["ok"]
+        suitcase, book, coin = (0.46, 0.29, 0.71), (0.2, 0.15, 0.04), (0.02, 0.02, 0.002)
+        shelf, sofa, desk = dict(size_m=[0.8, 0.3, 1.8]), dict(size_m=[1.8, 0.9, 0.85]), dict(size_m=[1.2, 0.6, 0.75])
+        for size, under_shelf, under_sofa, under_desk in ((suitcase, False, False, True), (book, False, True, True),
+                                                          (coin, False, True, True)):
+            self.assertEqual([place("bookshelf", "under", size, **shelf), place("sofa", "under", size, **sofa),
+                              place("desk", "under", size, **desk)], [under_shelf, under_sofa, under_desk], size)
+        # behind: the gap to the wall, or any thing where the back stands free
+        self.assertEqual([place("bookshelf", "behind", size, **shelf) for size in (suitcase, book)], [False, True])
+        self.assertTrue(place("sofa", "behind", suitcase, pos=(3, 3), robot=(2, 3), **sofa))
+        # what hangs on the wall leaves the floor below it free
+        self.assertTrue(place("cabinet", "under", suitcase, mounted=True, mount_height_m=1.4, size_m=[0.8, 0.3, 0.7]))
 
     def test_observations_are_copies(self):
         e = HouseEnv(fixture())

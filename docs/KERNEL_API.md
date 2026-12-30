@@ -214,7 +214,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   action on a thing (`engine.ACTION_LOG_CAP`, `world.trim_log`); `target` is the true id in every
   perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
-* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
+* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits, and refuses a named cell
+  from which the thing would reach into a wall; `under` / `behind` furniture it needs room for the thing's thinnest side
+  (`camera.under_gap_m`; the gap to the wall, or a back that stands free); `install` accepts
   `orientation`; `set` works without reach for `control_kinds: "app"` settings on `smart`/`remote_status` devices
   when the robot has network; light switches wired to the same lights (3-way, one per doorway in generated houses)
   stay in sync; `core.OBSERVABLE_FIELDS` / `core.AGENT_OBSERVABLE_FIELDS` may be extended by domains for `watch`.
