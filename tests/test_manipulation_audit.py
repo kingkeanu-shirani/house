@@ -1310,6 +1310,47 @@ class ArrangeAndAlignTests(unittest.TestCase):
 
 
 # ======================================================================================
+class LiftConsequencesTests(unittest.TestCase):
+    """The weight taken into the hand does the same whichever verb took it."""
+
+    def sack(self, where, rating=5.0, **kw):
+        m = Mini()
+        m.add("table", "table", "living", pos=[2, 2], size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+        m.add("crate", "generic_item", "table", container=True, accepts_items=True, spos=[0.5, 0.1],
+              size_m=[0.45, 0.45, 0.2], capacity_l=60.0)
+        m.add("sack", "generic_item", where, relation="in" if where == "crate" else "on", spos=[0.1, 0.1], category="bag",
+              tags=["bag"], material="paper", container=True, accepts_items=True, handle_rating_kg=rating, mass_kg=0.1,
+              size_m=[0.3, 0.2, 0.4], capacity_l=20.0, **kw)
+        m.add("rice", "generic_item", "sack", relation="in", mass_kg=6.0, size_m=[0.2, 0.15, 0.2])
+        return m.env(pos=(2, 3))
+
+    WAYS = (("pick_up", "table", "sack", {}), ("extract", "table", "sack", {}), ("unpack", "crate", "crate", {}),
+            ("unpack", "crate", "crate", {"destination": "table", "spos": [0.0, 0.0]}))
+
+    def test_an_overloaded_bag_tears_in_every_verb_that_lifts_it(self):
+        for verb, where, target, args in self.WAYS:
+            with self.subTest(verb=verb, args=args):
+                e = self.sack(where)
+                ok(self, e.step(verb, target, **args))
+                bag = ent(e, "sack")
+                self.assertEqual((bag["location"], bag.get("handles_torn")), ("living", True))
+                self.assertEqual(e.world.s["robot"]["hands"], {"left": None, "right": None})
+
+    def test_a_bag_within_its_rating_is_lifted_whole(self):
+        for verb, where, target, args in self.WAYS:
+            with self.subTest(verb=verb, args=args):
+                e = self.sack(where, rating=8.0)
+                ok(self, e.step(verb, target, **args))
+                bag = ent(e, "sack")
+                self.assertEqual((bag["location"], bag.get("handles_torn")), ("table" if args else "robot", None))
+
+    def test_the_overloaded_bag_comes_out_whole_when_it_is_held_from_below(self):
+        e = self.sack("crate")
+        ok(self, e.step("pick_up", "sack", grip="underneath"))
+        self.assertEqual((ent(e, "sack")["location"], ent(e, "sack").get("handles_torn")), ("robot", None))
+
+
+# ======================================================================================
 class CoCarryTests(unittest.TestCase):
     def env(self, pos):
         m = Mini()

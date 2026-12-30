@@ -1079,9 +1079,10 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     grip was given; too small or a power grip on a small item refused) and the derated capacity of the hands used and
     the total carried load (ctx.check_lift: an overload is refused at lift-off, counted and felt; nothing drops).
     A person's thing is taken only when they offer it (core.require_offered); what is built in, or a chair somebody
-    sits on, is refused as pick_up refuses it. Returns the hands used."""
+    sits on, is refused as pick_up refuses it. The lift has pick_up's consequences too (handling.lifted): a caller that
+    goes on with eid in the hand asks ctx.holding(eid) first. Returns the hands used."""
     from ..core import end_offer, require_offered
-    from .handling import require_unoccupied
+    from .handling import lift_origin, lifted, require_unoccupied
     w = ctx.w
     rec = w.ent(eid)
     require(rec.get("portable") or liftable_furniture(w, rec, eid), "It is fixed in place or too large to lift")
@@ -1100,7 +1101,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
             use = [hands[0]]
     grip = ctx.require_grasp(eid, use[0] if len(use) == 1 else "both", grip)
     ctx.check_lift(eid, use, subtree_mass(w, eid))
-    before = w.ent(eid).get("location")
+    before, origin = w.ent(eid).get("location"), lift_origin(ctx, eid)
     m = w.mut(eid)
     for key in ("spos", "pos", "shelf", "revealed", "xy_m", "pack_seq", "pack_z_m", "pack_on"):
         m.pop(key, None)
@@ -1114,6 +1115,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     end_offer(w, eid, owner)
     w.log_move(eid, before, "robot")
     grant_heft(ctx, eid)      # realistic: taking it into a hand tells how heavy it feels, as core pick_up does
+    lifted(ctx, eid, origin)
     return use
 
 

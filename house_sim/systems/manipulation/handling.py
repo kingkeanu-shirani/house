@@ -57,12 +57,9 @@ def _before_pick_up(ctx):
     if not isinstance(target, str) or target not in w.s["entities"]:
         return
     rec = w.ent(target)
-    ctx.data["manip_from"] = {"location": rec.get("location"), "relation": rec.get("relation"), "room": C.room_of(w, target),
-                              "height": geometry.height_m(w.s, target), "pos": rec.get("pos")}
+    ctx.data["manip_from"] = lift_origin(ctx, target)
     if C.is_kind(rec, "furniture", "seat", "table"):
         require_unoccupied(ctx, target)
-        # what is made to be carried (a bed tray, a dish rack) keeps what is on it
-        ctx.data["manip_lifted_furniture"] = not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))
         if C.liftable_furniture(w, rec, target):
             w.mut(target)["portable"] = True
     if rec.get("wedged") and ctx.args.get("grip") == "edges":
@@ -90,13 +87,27 @@ def gap_width(w, eid):
     return C.num(parent.get(key)) if parent.get(key) is not None else None
 
 
+def lift_origin(ctx, eid):
+    """Where eid is before it is lifted, for lifted()."""
+    rec = ctx.w.ent(eid)
+    return {"room": C.room_of(ctx.w, eid), "height": geometry.height_m(ctx.w.s, eid), "pos": rec.get("pos"),
+            # what is made to be carried (a bed tray, a dish rack) keeps what is on it
+            "sheds": C.is_kind(rec, "furniture", "seat", "table")
+            and not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))}
+
+
 @after("pick_up", order=40)
 def _after_pick_up(ctx, result):
-    w = ctx.w
     eid = ctx.args["target"]
-    if eid not in w.s["entities"] or not ctx.holding(eid):
-        return
-    origin = ctx.data.get("manip_from") or {}
+    if eid in ctx.w.s["entities"] and ctx.holding(eid):
+        lifted(ctx, eid, ctx.data.get("manip_from") or {})
+
+
+def lifted(ctx, eid, origin):
+    """What taking eid's weight into the hand does to it, whichever verb took it (pick_up, or one that goes through
+    common.take_into_hand): it is crushed or slips, a box bottom, a bag handle or a knot gives way, an unlatched case
+    swings open. Ask ctx.holding(eid) afterwards: it may be on the floor. origin: lift_origin before the lift."""
+    w = ctx.w
     rid = origin.get("room") or w.robot["room"]
     lift_h = C.num(origin.get("height")) + 0.15
     rec = w.ent(eid)
@@ -107,7 +118,7 @@ def _after_pick_up(ctx, result):
     grip = ctx.args.get("grip") or rec.get("held_grip")
     w.mut(eid)["held_grip"] = grip or ("two_hand" if hands == 2 else "normal")
     # loose items on lifted furniture slide off
-    if ctx.data.get("manip_lifted_furniture"):
+    if origin.get("sheds"):
         top = C.num(origin.get("height")) + C.num(rec.get("surface_height_m"), C.dims(rec)[2])
         for child in C.items_on(w, eid):
             C.drop_item(w, child, top + 0.1, rid, C.landing_cell(w, rid, origin.get("pos")), cause="slid_off_lifted_furniture")

@@ -413,7 +413,7 @@ def unstack(ctx):
     C.take_into_hand(ctx, top, ctx.args.get("hand"), both=both)
     _refresh_base(w, members[0])
     dest = ctx.args.get("destination")
-    if dest:
+    if dest and ctx.holding(top):
         release_from_hands(w, top)
         place_item(ctx, top, dest if dest not in w.s["rooms"] or dest != w.robot["room"] else None, None, C.xy_arg(ctx, "spos"), ctx.args.get("cell"), ctx.args.get("shelf"))
         after_placement(ctx, top)
@@ -1218,7 +1218,7 @@ def unpack(ctx):
     C.safe_handling(ctx, item)
     C.take_into_hand(ctx, item, ctx.args.get("hand"), both=C.needs_two_hands(ctx, item))
     dest = ctx.args.get("destination")
-    if dest:
+    if dest and ctx.holding(item):
         release_from_hands(w, item)
         place_item(ctx, item, dest if dest not in w.s["rooms"] else None, None, C.xy_arg(ctx, "spos"), ctx.args.get("cell"), None)
         after_placement(ctx, item)
