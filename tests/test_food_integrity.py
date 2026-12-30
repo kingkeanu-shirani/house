@@ -203,6 +203,17 @@ class UnsafeFoodServed(unittest.TestCase):
                   and ent(env, eid)["_food_status"]["class"] == "unsafe"}
         self.assertEqual(unsafe, {"mayonnaise_jar_open", "baby_puree_jar_open"})     # (opened powder keeps a month)
 
+    def test_a_perishable_package_without_a_place_or_ground_up_still_spoils(self):
+        fish = {"kind": "salmon", "cat": "fish", "qty_g": 200.0}
+        env, b, r = scene([
+            spawn("pack", "food_item", on("counter2"), package="tray", open=False, perishable=True, temperature_c=21.0,
+                  food=dict(fish, phase="solid")),
+            spawn("ground", "food_item", on("counter2"), perishable=True, temperature_c=4.0,
+                  food=dict(fish, phase="powder"))])
+        r.do("wait", seconds=4 * 3600)
+        self.assertEqual(ent(env, b["pack"])["_food_status"]["class"], "unsafe")
+        self.assertGreater(ent(env, b["ground"]).get("_spoil", 0.0), 0.0)
+
     def test_food_kept_hot_does_not_spoil_and_lukewarm_food_does(self):
         for pot_c, unsafe in ((80.0, False), (48.0, True)):
             env, b, r = scene([eater(), BURNER, {"op": "spawn", "var": "pot", "type": "stock_pot", "on": "{burner}",

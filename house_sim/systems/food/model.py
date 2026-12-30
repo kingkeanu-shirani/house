@@ -1237,9 +1237,11 @@ def zone_of(state, eid):
 
 
 def shelf_stable(rec):
-    """A pantry package nobody has opened or damaged: it keeps to its date at room temperature."""
-    return bool(rec.get("package") and not (rec.get("open") or rec.get("opened") or _damaged_package(rec)) and
-                (rec.get("storage") or "pantry") == "pantry")
+    """A pantry package nobody has opened or damaged: it keeps to its date at room temperature. A perishable one does
+    only when it names where it goes once opened (mayonnaise); a tray of fish without a place of its own does not."""
+    return bool(rec.get("package") and (rec.get("storage") or "pantry") == "pantry" and
+                (rec.get("storage_opened") or not rec.get("perishable")) and
+                not (rec.get("open") or rec.get("opened") or _damaged_package(rec)))
 
 
 def allowed_zones(state, rec):
