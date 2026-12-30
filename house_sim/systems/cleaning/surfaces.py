@@ -311,7 +311,7 @@ def apply_cleaner(ctx):
     liquid_target = (S.is_liquid_container(trec) and (trec.get("liquid_l") is not None) and not face_named) or method == "fill"
     if liquid_target and not tool_like:
         require(trec.get("open") or not trec.get("openable"), "Open it first", "precondition")
-        require(S.is_liquid_container(trec) or trec.get("product") or liquids.holds_liquid(w.s, target),
+        require(S.is_liquid_container(trec) or S.product_name(trec) or liquids.holds_liquid(w.s, target),
                 "It holds no liquid: put the product on its surface", "argument")
         S.norm_solution(w, target)
         liters = float(trec.get("liquid_l", 0.0) or 0.0)

@@ -1405,12 +1405,18 @@ def send_down_drain(w, eid, drain_id, source=None):
     glog(w, "item_down_drain", item=eid, drain=drain_id, source=source)
 
 
+def product_name(rec):
+    """The cleaning product a thing holds, or None: other domains' goods (a bag of grass seed) carry a record there."""
+    product = rec.get("product")
+    return product if isinstance(product, str) else None
+
+
 def dispenser(rec):
     """A held bottle a product can be applied from: a cleaning product, a mixed solution (cl_chem) or a refill /
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(rec.get("product") or rec.get("cl_chem") or
+    return bool(product_name(rec) or rec.get("cl_chem") or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 

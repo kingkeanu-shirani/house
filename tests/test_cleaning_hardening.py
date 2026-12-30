@@ -274,6 +274,29 @@ class ForeignProductTests(unittest.TestCase):
         self.assertTrue(lab.step("pick_up", "spray")["ok"])
         self.assertEqual(M.product_classes({"kind": "compost"}), {})
 
+    def test_a_held_garden_bag_is_no_cleaner(self):
+        """Holding one, disinfect, descale and apply_cleaner raised, and so did absorb when its label was unread."""
+        product = {"kind": "grass_seed", "qty": 1.0, "unit": "kg"}
+        things = {"bag": _on_counter("generic_item", 0.5, label="grass seed", mass_kg=1.0, product=product),
+                  "mug": _on_counter("generic_item", 0.7, label="mug", material="ceramic", size_m=[0.09, 0.09, 0.1]),
+                  "spray": _on_counter("all_purpose_cleaner", 0.9)}
+        for perception in ("oracle", "realistic"):
+            lab = Lab(perception=perception, extra=copy.deepcopy(things))
+            name = lab.env.realism.handles.handle if lab.env.realism else str
+            lab.r.strict = False
+            lab.go("counter")
+            self.assertTrue(lab.step("pick_up", name("bag"))["ok"])
+            for action, why in (("disinfect", "Hold a disinfectant"), ("descale", "Hold the descaler"),
+                                ("apply_cleaner", "Hold the cleaner bottle"), ("absorb", "Hold an absorbent towel")):
+                for tool in ({}, {"tool": name("bag")}):
+                    result = lab.step(action, name("mug"), **tool)
+                    self.assertEqual((result["ok"], result["category"]), (False, "capability"), (perception, action))
+                    self.assertIn(why, result["message"])
+            self.assertTrue(lab.step("pick_up", name("spray"))["ok"])
+            poured = lab.step("apply_cleaner", name("bag"), tool=name("spray"), method="fill")
+            self.assertIn("holds no liquid", poured["message"])
+            self.assertTrue(lab.step("apply_cleaner", name("mug"), tool=name("spray"))["ok"], perception)
+
 
 class MeterAndProjectionTests(unittest.TestCase):
     def test_cleaning_water_counts_on_the_house_meter(self):

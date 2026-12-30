@@ -1947,7 +1947,7 @@ def _unread_bottle(ctx):
         if S.unfamiliar(ctx, eid):
             continue                        # passed over, as core.require_tool does: an unfamiliar kettle pours nothing
         rec = w.ent(eid)
-        bottle = rec.get("product") or rec.get("cl_chem") or \
+        bottle = S.product_name(rec) or rec.get("cl_chem") or \
             (ctx.unresolved(eid) and (rec.get("liquid_l") is not None or isinstance(rec.get("trigger"), dict)))
         if bottle and S.tool_spec(rec).get("kind") not in ABSORB_TOOLS and not S.label_known(ctx, eid):
             return eid
