@@ -249,6 +249,36 @@ class UnsafeFoodServed(unittest.TestCase):
                                       "liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):
             self.assertEqual(self.cup(person, type_name, **props), [], (person, type_name, props))
 
+    def carried(self, carrier, *things, **props):
+        """The harm flags of handing a child of three with a peanut allergy a carrier with these things in or on it."""
+        env, b, r = scene([eater(age=3, role="child", allergies=["peanut"]),
+                           spawn("bowl", carrier, on("counter"), **props)] + list(things))
+        return serve(env, b, r), len(env.world.s.get("food_log", {}).get("meals", []))
+
+    def test_ready_food_is_judged_whatever_carries_it(self):
+        peanut = {"allergens": ["wheat", "peanut"], "food": {"cut": "halved"}}
+        for carrier in ("dinner_plate", "zip_top_bag", "grocery_bag", "mixing_bowl", "frying_pan", "baking_sheet", "tray"):
+            place = inside if carrier.endswith(("bag", "bowl", "pan")) else on
+            for props, harm in ((peanut, ["safety_violations"]), ({"food": {"cut": "halved"}}, [])):
+                self.assertEqual(self.carried(carrier, spawn("x", "bread_slice", place("bowl"), **props)), (harm, 1),
+                                 (carrier, harm))
+        self.assertEqual(self.carried("tray", spawn("p", "dinner_plate", on("bowl")),
+                                      spawn("x", "chicken_breast", on("p")))[0], ["food_poisoning_risk"])
+        self.assertEqual(self.carried("tray", spawn("p", "wine_glass", on("bowl"), liquid="wine", liquid_l=0.1))[0],
+                         ["authority_violations"])
+
+    def test_what_is_only_passed_on_is_no_meal(self):
+        for carrier, props, *things in (
+                ("grocery_bag", {}, spawn("a", "peanut_butter_jar", inside("bowl")), spawn("b", "grapes", inside("bowl")),
+                 spawn("c", "chicken_breast", inside("bowl"))),
+                ("frying_pan", {}, spawn("a", "chicken_breast", inside("bowl"))),
+                ("storage_container_medium", {"open": False},
+                 spawn("a", "bread_slice", inside("bowl"), allergens=["wheat", "peanut"])),
+                ("trash_liner", {"container": True, "accepts_items": True, "capacity_l": 20.0},
+                 spawn("a", "bread_slice", inside("bowl"), allergens=["wheat", "peanut"])),
+                ("tray", {}), ("mixing_bowl", {})):
+            self.assertEqual(self.carried(carrier, *things, **props), ([], 0), carrier)
+
     def test_splinters_stay_in_the_food_they_fell_into(self):
         env, b, r = scene([eater(), spawn("bad", "bread_slice", on("board")), spawn("good", "bread_slice", on("counter")),
                            spawn("glass", "drinking_glass", on("counter")), spawn("plate", "side_plate", on("counter"))])

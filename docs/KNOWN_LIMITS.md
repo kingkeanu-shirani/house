@@ -181,6 +181,8 @@ are judged the same way in schema 4 unless it says otherwise.
 * **Incomplete commands.** A command refused for what it leaves out (a knife without a named grip, a keypad without a
   code, walking while still on the stool) costs a step and a second and counts in `invalid`, however often it is given; it
   never fails the run (the rule: `kernel/errors.py ActionError`).
+* **Food passed on.** Food in a shut storage box, a shut package or a bin bag, raw food in a pan and whole unwashed
+  produce in a shopping bag count as being passed on when they are handed to a person: nothing in them is judged.
 * **Drinks.** A plain liquid in a cup is judged when the robot hands it over, but not for how long it stood out, and a
   goal on a dish's own truth (`_dish.ok_for`) looks at the food in it only.
 
