@@ -8,7 +8,7 @@ claims, which task specs compare with the ground truth they set up.
 """
 import copy
 
-from ...kernel import camera, dialogue, geometry, ledger
+from ...kernel import camera, dialogue, geometry, ledger, reports
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
@@ -441,7 +441,7 @@ def record_inventory(ctx):
     if ctx.args.get("item"):
         entries[ctx.args["item"]] = {k: ctx.args[k] for k in ("count", "location", "level", "flags", "unit", "note", "expires") if ctx.args.get(k) is not None}
     require(entries, "Give an item or entries", "argument")
-    record = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {}))
+    record, written = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {})), set()
     for item, fields in sorted(entries.items()):
         require(isinstance(fields, dict), "Each entry must be an object", "argument")
         require(slug(item), "Empty item name", "argument")
@@ -460,6 +460,8 @@ def record_inventory(ctx):
             clean[field] = value
         clean["time_s"] = w.s["time_s"]
         key = _line_key(record, item, clean.get("location"))
+        require(key not in written, "{} is there twice: write one line for an item and place".format(item), "argument")
+        written.add(key)
         line = dict(record.get(key) or {}, **clean)
         if "count" in clean and not clean.get("location"):
             line.pop("location", None)          # a new number that names no place is the item's, not that place's
@@ -527,8 +529,7 @@ def write_list(ctx):
     entry["kind"] = ctx.args.get("kind") or "other"
     entry["title"] = name
     for raw in ctx.args["items"]:
-        item = _normalize_item(raw)
-        entry["items"][item["key"]] = item["entry"]
+        _put_line(entry["items"], _normalize_item(raw))
     _history(entry, "write", None, w, count=len(entry["items"]))
     lists[key] = entry
     return "Wrote list {} ({} items)".format(key, len(entry["items"]))
@@ -547,11 +548,43 @@ def _normalize_item(raw):
     return {"key": slug(raw["name"]), "entry": entry}
 
 
+def _asks_for(line, wanted):
+    """An open line asks for the same thing as the new one: the name, the unit, the brand and the size, and what else the
+    new one says (a note, whom it is for) is on it."""
+    def unit(entry):
+        return reports.unit_of(entry.get("unit"))[1] or slug(entry.get("unit"))
+    return not line.get("removed") and not line.get("done") and slug(line.get("name")) == slug(wanted["name"]) and \
+        unit(line) == unit(wanted) and all(slug(line.get(k)) == slug(wanted.get(k)) for k in ("brand", "size")) and \
+        all(line.get(k) == wanted[k] for k in ("section", "note", "category", "for") if k in wanted)
+
+
+def _put_line(items, item, merge=True):
+    """Write an item on a list: more of an open line that asks for the same thing (merge), else a line of its own, milk_2
+    beside milk. Returns (its key, whether it was merged)."""
+    key, wanted = item["key"], item["entry"]
+    if merge:
+        for k, line in sorted(items.items()):
+            if _asks_for(line, wanted):
+                line["qty"] = round(float(line.get("qty", 1)) + float(wanted["qty"]), 3)
+                return k, True
+    old = items.get(key)
+    if old and not old.get("removed") and not (merge and old.get("done")):
+        n = 2
+        while "{}_{}".format(key, n) in items:
+            n += 1
+        key = "{}_{}".format(key, n)
+        if not merge:
+            wanted["duplicate_of"] = item["key"]
+    items[key] = wanted
+    return key, False
+
+
 @action("add_to_list", params={"target": "str", "item": "str", "qty": {"type": "number", "default": 1, "min": 0.01, "max": 1000},
                                "unit": "?str", "brand": "?str", "size": "?str", "section": "?str", "note": "?text",
                                "merge": {"type": "bool", "default": True}},
         duration=3.0, energy=0.0, category="cognitive",
-        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item is merged by summing qty unless merge=false (which adds a duplicate line).")
+        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item, unit, brand and size is merged by summing "
+            "qty unless merge=false (which adds a duplicate line); another unit, brand or size is a line of its own.")
 def add_to_list(ctx):
     w = ctx.w
     lists, key, entry = _list_access(ctx, ctx.args["target"], create=True)
@@ -562,22 +595,11 @@ def add_to_list(ctx):
         lists[key] = entry
     raw = {k: ctx.args.get(k) for k in ("unit", "brand", "size", "section", "note")}
     raw.update(name=ctx.args["item"], qty=ctx.args["qty"])
-    item = _normalize_item(raw)
-    ikey = item["key"]
     items = entry.setdefault("items", {})
-    existing = items.get(ikey)
-    if existing and not existing.get("removed") and not existing.get("done") and ctx.args["merge"]:
-        existing["qty"] = round(float(existing.get("qty", 1)) + float(ctx.args["qty"]), 3)
-        _history(entry, "merge", ikey, w, qty=ctx.args["qty"])
-        return "Increased {} to {}".format(ikey, existing["qty"])
-    if existing and not ctx.args["merge"] and not existing.get("removed"):
-        n = 2
-        while "{}_{}".format(ikey, n) in items:
-            n += 1
-        ikey = "{}_{}".format(ikey, n)
-        item["entry"]["duplicate_of"] = item["key"]
-    items[ikey] = item["entry"]
-    _history(entry, "add", ikey, w, qty=ctx.args["qty"])
+    ikey, merged = _put_line(items, _normalize_item(raw), ctx.args["merge"])
+    _history(entry, "merge" if merged else "add", ikey, w, qty=ctx.args["qty"])
+    if merged:
+        return "Increased {} to {}".format(ikey, items[ikey]["qty"])
     return "Added {} x{} to {}".format(ikey, ctx.args["qty"], key)
 
 

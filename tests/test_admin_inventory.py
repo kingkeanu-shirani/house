@@ -758,6 +758,41 @@ class InventoryTests(unittest.TestCase):
         ok(self, env, "write_list", "shopping", items=["bin bags", {"name": "hand soap", "qty": 500, "unit": "ml"}, "milk"])
         self.assertEqual(lines(env), {"trash_bag": 1, "hand_soap": 1, "milk": 1})
 
+    def test_only_what_asks_for_the_same_thing_is_one_line_of_a_list(self):
+        env, b, r = build(SHELF, require=())
+
+        def shop():
+            return env.world.s["household"]["lists"]["shopping"]
+        for line in ({"item": "milk", "unit": "gallon"}, {"item": "milk", "qty": 2, "unit": "l"}, {"item": "Milk", "unit": "gal"},
+                     {"item": "shampoo", "brand": "Dove"}, {"item": "shampoo", "brand": "Head & Shoulders"},
+                     {"item": "shampoo", "brand": "dove", "qty": 2}):
+            ok(self, env, "add_to_list", "shopping", **line)
+        self.assertEqual({k: (line["qty"], line.get("unit"), line.get("brand")) for k, line in shop()["items"].items()},
+                         {"milk": (2, "gallon", None), "milk_2": (2, "l", None),
+                          "shampoo": (3, None, "dove"), "shampoo_2": (1, None, "head & shoulders")})
+        self.assertAlmostEqual(shop()["open"]["milk"], 2 * 3.785 + 2, places=1)
+        self.assertEqual(shop()["open"]["shampoo"], 4)
+        ok(self, env, "cross_off", "shopping", item="milk_2")
+        self.assertAlmostEqual(shop()["open"]["milk"], 2 * 3.785, places=1)
+
+    def test_a_list_written_at_once_keeps_every_line(self):
+        env, b, r = build(SHELF, require=())
+        items = [{"name": "milk", "qty": 2, "brand": "Oatly"}, {"name": "milk", "qty": 1, "brand": "Horizon"},
+                 {"name": "bread", "for": "Sam"}, {"name": "bread", "for": "Ana"}, "eggs", "Eggs"]
+        ok(self, env, "write_list", "shopping", items=items)
+        shop = env.world.s["household"]["lists"]["shopping"]
+        self.assertEqual(shop["open"], {"milk": 3, "bread": 2, "egg": 2})
+        self.assertEqual(sorted(shop["items"]), ["bread", "bread_2", "eggs", "milk", "milk_2"])
+
+    def test_a_record_with_one_item_twice_is_refused_not_halved(self):
+        env, b, r = build(SHELF, require=())
+        refused(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5}, "Rolls": {"count": 7}},
+                category="argument")
+        self.assertFalse(env.world.s["household"].get("inventory", {}).get("paper"))
+        ok(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5, "location": "closet"},
+                                                            "Rolls": {"count": 7, "location": "garage"}})
+        self.assertEqual(env.world.s["household"]["stock"]["paper"]["rolls"]["count"], 12)
+
     def test_one_name_for_one_product(self):
         for product, names in {
                 "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)", "toilet paper 2-ply",
