@@ -12,7 +12,7 @@ folded) is judged on install; pulling a full liner bags the contents (tears when
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import lawbook, liquids
+from ...kernel.phys import lawbook
 from ...kernel.plugins import ACTIONS, after, before, hook
 from . import model as M
 from . import state as S
@@ -478,8 +478,7 @@ def liner_removed(ctx, device, slot, part):
     pm["accepts_items"] = True
     pm["container"] = True
     pm["portable"] = True
-    leaky = any(rec.get("leaks") or rec.get("liquid_l", 0) and not liquids.container_closed(rec)
-                for rec in map(w.ent, w.descendants(part)))
+    leaky = any(w.ent(c).get("leaks") or w.ent(c).get("liquid_l", 0) for c in w.descendants(part))
     if leaky and not prec.get("double_bagged"):
         pm["leaking"] = True
     # CONVENTIONS 5: max_load_kg = what the bag can bear (load_rating_kg is the pre-v2.1 name)
@@ -626,6 +625,7 @@ def empty_into(ctx):
         return ctx.env.perform({"action": "transfer", "target": target, "destination": dest, "method": "pour"}, ctx)
     moved = []
     outcome = []
+    from ...kernel.phys import liquids
     if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0 and not liquids.container_closed(trec):
         # a closed container (a trigger head, a cap screwed on) keeps its liquid when tipped, like a product bottle
         outcome.append(floors.dump_liquid(ctx, target, dest))
