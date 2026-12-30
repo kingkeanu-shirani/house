@@ -574,6 +574,12 @@ def change_aquarium_water(ctx):
             left = 1.0 - add / have
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
             conditioned = min(add, C.num(brec.get("conditioned_l")) * (1.0 - left))
+            from .litter import classify_cleaner
+            chem = dict(brec.get("cl_chem") or {})
+            mixed_ml = {k: C.num(v) * 1000.0 for k, v in (brec.get("_mix") or {}).items()
+                        if classify_cleaner({"product": k})[0] in ("bleach", "ammonia")}        # poured in as a liquid
+            cleaner_ml = sum(max(C.num(chem.get(k)), mixed_ml.get(k, 0.0)) for k in sorted({**chem, **mixed_ml}))
+            cleaner_ml *= 1.0 - left
             bm = w.mut(bucket)
             bm["liquid_l"] = round(have - add, 4)
             bm["conditioned_l"] = round(C.num(brec.get("conditioned_l")) * left, 3)
@@ -581,8 +587,6 @@ def change_aquarium_water(ctx):
                 bm["_mix"] = {k: round(C.num(v) * left, 4) for k, v in sorted(brec["_mix"].items())} if left else {}
             if "_last_l" in brec:
                 bm["_last_l"] = bm["liquid_l"]
-            chem = brec.get("cl_chem") or {}
-            cleaner_ml = sum(C.num(v) for v in chem.values()) * (1.0 - left)
             if chem:
                 bm["cl_chem"] = {k: round(C.num(v) * left, 2) for k, v in sorted(chem.items())} if left else {}
         else:

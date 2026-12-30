@@ -394,9 +394,10 @@ class OtherCommandTests(unittest.TestCase):
         env = self._tank(conditioned_l=0.0)
         ok(self, env.step(**pour))
         self.assertGreater(ent(env, "tank")["water"]["chlorine_ppm"], 0.1)
-        env = self._tank(cl_chem={"bleach_cleaner": 20.0})
-        ok(self, env.step(**pour))
-        self.assertGreater(ent(env, "tank")["water"]["chlorine_ppm"], 1.0)
+        for bleach in ({"cl_chem": {"bleach_cleaner": 20.0}}, {"_mix": {"water": 7.98, "chlorine_bleach": 0.02}}):
+            env = self._tank(**bleach)          # from cleaning's spray bottle, from the bottle by the washing machine
+            ok(self, env.step(**pour))
+            self.assertGreater(ent(env, "tank")["water"]["chlorine_ppm"], 1.0, bleach)
         env = self._tank()
         env.world.s["entities"]["bucket"]["liquid"] = "tank_water"
         refused(self, env.step(**pour), "precondition")
