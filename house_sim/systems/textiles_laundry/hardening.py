@@ -6,11 +6,11 @@ by a cycle (wash.py / dry.py set spent and waste: true) are refuse from the mome
 waste_item measure wants them in a waste container (a spent sheet left in the drum or a wad dropped on the floor is
 house.mess_relocated:waste_item for a schema-4 task) and house.lost / house.removed exempt them.
 
-Absorbed liquid (6.5, 6.11 "textiles_laundry reports absorbed liquid as parcels"): a textile that soaks up part of a
-spill (cleaning's absorb with a towel or cloth as the tool) records the litres and their mess kind and origin in the
-hidden field _spill ({"l": {"<kind>|<origin>": litres}, "ref_l": the water it held then}). absorbed_parcels(state,
-kind) reports what is still held -- each share scaled by the water the textile holds now over ref_l, so drying,
-wringing and washing take it out -- as (("entity", textile), origin, litres) for the kind's measure; the
+Absorbed liquid (6.5, 6.11 "textiles_laundry reports absorbed liquid as parcels"): whatever soaks up part of a spill
+(cleaning's soak_up, the `spill_soaked` hook: a textile, a sponge, a mop, whichever verb) records the litres and their
+mess kind and origin in the hidden field _spill ({"l": {"<kind>|<origin>": litres}, "wet": how wet it was then}).
+absorbed_parcels(state, kind) reports what is still held -- each share scaled by how wet the thing is now over that,
+so drying, wringing and washing take it out -- as (("entity", tool), origin, litres) for the kind's measure; the
 `mess_parcels` hook hands them to whichever domain registers the liquid kinds (plumbing_liquids; requested). Where
 the held liquid goes is logged as flows (only while a liquid kind is registered): into the washer's drain when the
 textile is washed, to loss:evaporation when it dries (the water class only: the ledger forgives evaporation of

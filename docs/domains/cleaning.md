@@ -57,7 +57,8 @@ section 17).
     shadow; lifting the item exposes it (the observer then shows it).
   * Floors: `_cells` `{"c,r": {kind: level}}` per 0.5 m cell plus `_cell_counts` `{kind: dirty cell count}`; the
     floor's `soil` is the max over cells. Cells under rugs, low furniture (`clearance_m` < 0.35) and blocked
-    footprints are part of `soil` but not visible.
+    footprints are part of `soil` but not visible. What another domain drops on an indoor floor (`core.add_soil`, the
+    `floor_soil` hook) lies on the open cell nearest the robot; an outdoor floor has one level for all of it.
 * `contamination` `{bacteria, raw_meat, biohazard, chemical}` (0..1): the highest level anywhere on the thing. Where it
   is lives in `cont_faces` `{face: {kind: level}}` (a floor: `"cell:c,r"`), and wiping or disinfecting a face lowers
   that face only (section 19). A scene may give the one number: it then holds on every face the robot can get at, on a
@@ -1015,7 +1016,9 @@ it must not touch. The rules they left:
   lays the things of a tipped container in the destination, or on it or the floor when it is no container. A pulled liner
   takes the can's sweepings and its food flags along. Shaking, dumping from high, granules, the brush roll's scatter and
   a vacuumed pile move grams and make none; more than a floor cell or a surface can show lies on the floor as a pile,
-  and what a disinfecting wipe, a rinse cloth or a cloth on the stairs loosens falls to the floor.
+  and what a disinfecting wipe, a rinse cloth or a cloth on the stairs loosens falls to the floor. A cloth on the floor
+  leaves crumbs and grit there unless `into` names a pan; what wet work turns to paste or takes into its water is
+  accounted for as `loss:wet_cleaning`.
 * **A container is emptied by handling it**: lids open, not into something inside it, held or light enough to tip.
 * **Products are bookkept.** `surfaces.take_from_bottle` returns the millilitres that came out and what was in them.
   `engine.work_products` is the one place where a tool's and a bucket's products reach a face or floor cell: they are

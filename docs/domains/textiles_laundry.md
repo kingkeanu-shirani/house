@@ -917,12 +917,12 @@ This domain registers no mess kind: lint and fluff are refuse items, liquids are
   `fresh_sheet` used to make the old sheet vanish; it goes into a free hand or the trash `into`), a dryer sheet a cycle
   spent (`spent` and `waste`). For a schema-4 task a spent sheet left in the drum or a wad dropped on the floor is
   `house.mess_relocated:waste_item`; binned it is sunk.
-* **Absorbed liquid** (6.11: "textiles_laundry reports absorbed liquid as parcels"): a textile that soaks up part of a
-  spill as cleaning's `absorb` tool records the litres with the spill's mess kind and origin (`hardening.spill_kind`:
+* **Absorbed liquid** (6.11: "textiles_laundry reports absorbed liquid as parcels"): what soaks up part of a
+  spill (cleaning's `soak_up`, by any verb: a textile, a sponge, a mop) records the litres with the spill's mess kind and origin (`hardening.spill_kind`:
   the kind plumbing_liquids' measures give that spill, so the removal from the floor and the arrival in the towel meet
   in one kind's balance; the origin its `contents_from`) in the hidden `_spill`.
-  `hardening.absorbed_parcels(state, kind)` reports what is still held -- scaled by the water the textile holds now
-  over what it held when recorded, so drying, wringing and washing take it out -- as `(("entity", textile), origin,
+  `hardening.absorbed_parcels(state, kind)` reports what is still held -- scaled by how wet it is now
+  over how wet it was when recorded, so drying, wringing and washing take it out -- as `(("entity", textile), origin,
   litres)`; the `mess_parcels` hook hands them to the domain that registers the liquid kinds (plumbing_liquids'
   `hardening.reported_parcels`, which drops the origin: one kind is one balance there). A wet towel is `elsewhere`
   (6.5): unlisted it is `house.mess_in_transit` or `house.mess_relocated`, and an envelope's `transit_ok` or `sinks`
