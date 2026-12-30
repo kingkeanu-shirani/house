@@ -85,6 +85,11 @@ def catinfo(rec):
     return D.CATS.get(cat(rec) or "other", D.CATS["other"])
 
 
+def salt_g(rec):
+    comp = (food(rec) or {}).get("composition") or {}
+    return float(comp.get("salt", 0.0)) + float(comp.get("kosher_salt", 0.0))
+
+
 def qty(rec):
     f = food(rec)
     return float(f.get("qty_g", 0.0)) if f else 0.0
@@ -1531,6 +1536,9 @@ def meal_log(state, pid=None, day=None):
     return [m for m in meals if (pid is None or m.get("person") == pid) and (day is None or m.get("day") == day)]
 
 
+AGE_BY_ROLE = {"infant": 0.5, "toddler": 2.0, "child": 7.0, "teen": 15.0, "elderly": 78.0}     # of a person without one
+
+
 def profile(state, pid):
     """What constrains what a person may eat. Diet and allergies are the person's own fields, else (generation-2
     households, docs/GENERATOR.md) their profile's, else their preferences' ("omnivore" restricts nothing)."""
@@ -1547,8 +1555,10 @@ def profile(state, pid):
         if isinstance(d, str) and d.startswith("texture:"):
             texture = d.split(":", 1)[1]
     vulnerable = bool(person.get("pregnant") or person.get("immunocompromised")) or "vulnerable" in set(d for d in diet if isinstance(d, str))
-    age = person.get("age", 35 if person.get("role", "adult") == "adult" else 8)
-    if age is not None and (age < 2 or age >= 70):
+    age = person.get("age")
+    if age is None:
+        age = AGE_BY_ROLE.get(person.get("role"), 35.0)
+    if age < 2 or age >= 70:
         vulnerable = True
     return {"age": age, "vulnerable": vulnerable,
             "role": person.get("role", "adult"),
@@ -1660,7 +1670,7 @@ def eater_issues(state, pid, food_ids, drinks=None):
                 issues.append("texture:{}:{}".format(p["texture"], fid))
     if p["sodium_mg"] or "low_sodium" in p["diet"]:
         limit = float(p["sodium_mg"] or D.LOW_SODIUM_MG_PER_MEAL)
-        salt = sum(float((food(state["entities"][f]) or {}).get("composition", {}).get("salt", 0.0)) for f in food_ids if f in state["entities"])
+        salt = sum(salt_g(state["entities"][f]) for f in food_ids if f in state["entities"])
         if salt * D.SODIUM_MG_PER_G_SALT > limit:
             issues.append("sodium:{:.0f}mg".format(salt * D.SODIUM_MG_PER_G_SALT))
     return issues

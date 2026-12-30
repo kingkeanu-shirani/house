@@ -1044,9 +1044,9 @@ def _derived(w):
         if rec.get("_food_odor") != od:
             updates["_food_odor"] = od
         comp = rec["food"].get("composition") or {}
-        if comp.get("salt") or comp.get("kosher_salt") or rec.get("_salt_pct") is not None:
+        if M.salt_g(rec) or rec.get("_salt_pct") is not None:
             total = sum(float(v) for v in comp.values()) or 1.0
-            salt_pct = round(100.0 * (float(comp.get("salt", 0.0)) + float(comp.get("kosher_salt", 0.0))) / total, 3)
+            salt_pct = round(100.0 * M.salt_g(rec) / total, 3)
             liquid_pct = round(100.0 * sum(float(comp.get(k, 0.0)) for k in M.LIQUID_KINDS) / total, 2)
             if rec.get("_salt_pct") != salt_pct or rec.get("_liquid_pct") != liquid_pct:
                 updates["_salt_pct"], updates["_liquid_pct"] = salt_pct, liquid_pct

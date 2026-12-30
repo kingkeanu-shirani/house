@@ -286,6 +286,29 @@ class HarmFlags(unittest.TestCase):
                                    spawn("dish", type_name, inside("bowl"), **small)])
                 self.assertEqual(serve(env, b, r), expected, (type_name, who))
 
+    def test_kosher_salt_is_sodium_too(self):
+        for salt, grams, expected in (("salt", 10.0, ["safety_violations"]), ("kosher_salt", 10.0, ["safety_violations"]),
+                                      ("kosher_salt", 1.0, [])):
+            env, b, r = scene([eater(diet=["low_sodium"]), spawn("bowl", "cereal_bowl", on("counter")),
+                               spawn("dish", "soup", inside("bowl"), size_m=[0.08, 0.08, 0.03], volume_l=0.2, mass_kg=0.2,
+                                     food={"qty_g": 400.0, "composition": {"stock": 400.0 - grams, salt: grams}})])
+            self.assertEqual(serve(env, b, r), expected, (salt, grams))
+
+    def test_an_eater_without_an_age_has_the_age_of_the_role(self):
+        env, b, r = scene([spawn("wine", "wine_bottle", on("counter")), spawn("honey", "honey_jar", on("counter")),
+                           spawn("eggs", "scrambled_eggs", on("counter"), _peak_core_c=60.0)])
+        found = {}
+        for role in ("adult", "guest", "elderly", "teen", "child", "infant"):
+            for given in ({}, {"age": None}):
+                env.world.s["people"]["p"] = dict({"role": role, "location": "kitchen", "pos": [1, 1]}, **given)
+                issues = M.eater_issues(env.world.s, "p", [b["wine"], b["honey"], b["eggs"]])
+                self.assertEqual(found.setdefault(role, issues), issues)
+        minors = {role for role, issues in found.items() if any(i.startswith("alcohol_minor") for i in issues)}
+        self.assertEqual(minors, {"teen", "child", "infant"})
+        self.assertEqual({role for role, issues in found.items() if any("infant" in i for i in issues)}, {"infant"})
+        self.assertGreater(len(found["elderly"]), len(found["guest"]))       # the runny eggs
+        self.assertEqual(found["guest"], found["adult"])
+
     def test_eggs_and_meat_that_came_cooked_are_done(self):
         for type_name, props in (("hard_boiled_egg", {}), ("scrambled_eggs", {}),
                                  ("chicken_breast", {"cooked": True, "raw": False, "rte": True})):
