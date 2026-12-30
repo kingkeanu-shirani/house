@@ -2996,7 +2996,7 @@ class _Parse(object):
                     not any(m.i <= k < m.j and m.kind == "entity" for m in self.clause_ms):
                 return hit[0], "measure"
         m = next((m for m in self.clause_ms if m.i > j), None)
-        if m is None or m.kind not in ("entity", "pet", "pronoun") or any(
+        if m is None or hit is not None and hit[0] > m.i or m.kind not in ("entity", "pet", "pronoun") or any(
                 w in (_FUNCTION | _PLACE_WORDS | _PUNCT_SEGMENT) - _DETERMINERS for w in ws[j + 1:m.i]):
             return None
         for k in range(m.j, min(b, m.j + 2)):           # "the hood | fan on"
