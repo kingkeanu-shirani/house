@@ -403,7 +403,7 @@ def fert_from_solution(ctx, pid, liters):
 
 @action("check_moisture", params={"target": "entity", "depth_cm": {"type": "number", "optional": True, "min": 0.5, "max": 30.0}, "cell": "?cell", "tool": "?entity"},
         duration=6.0, energy=0.003, category="perception",
-        doc="Feel or probe soil moisture at depth (finger to 5 cm, a held moisture meter to 20 cm): pots, plants, beds, trays, lawn patches (cell=[c,r]) or compost (squeeze test).")
+        doc="Feel or probe soil moisture at depth (finger to 5 cm, a held moisture meter to 20 cm): pots, plants, beds, trays, a lawn patch in arm's reach (cell=[c,r]) or compost (squeeze test).")
 def check_moisture(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -417,7 +417,7 @@ def check_moisture(ctx):
     crec = w.ent(container) if container else rec
     if C.is_type(crec, "lawn"):
         grid = crec.get("grid")
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, container) or [0, 0])
+        cell = L.patch_at_hand(ctx, container)
         i = L.idx(grid, cell[0], cell[1])
         value = grid["moisture_top"][i] if depth <= 2 else grid["moisture"][i]
         out.update(cell=cell, meter=int(round(C.clamp(1 + 9 * value, 1, 10))), feel="dry" if value < 0.3 else "moist" if value < 1.05 else "soggy")
@@ -1397,7 +1397,7 @@ def thin_seedlings(ctx):
                        "depth_cm": {"type": "number", "optional": True, "min": 1.0, "max": 120.0}, "onto": "?entity", "tool": "?entity",
                        "loosen": {"type": "bool", "default": False}, "incorporate": "?entity", "avoid": "?list"},
         duration=20.0, energy=0.04, category="physical", noise=0.1,
-        doc="Dig a planting hole (spos on a bed or cell on a lawn; diameter_cm, depth_cm) putting the soil onto a spread tarp (onto=...), or loosen a whole bed to depth_cm (loosen=true) "
+        doc="Dig a planting hole (spos on a bed or cell, a patch in arm's reach, on a lawn; diameter_cm, depth_cm) putting the soil onto a spread tarp (onto=...), or loosen a whole bed to depth_cm (loosen=true) "
             "working in compost from incorporate=..., keeping clear of plants listed in avoid. Hidden buried lines are struck if a hole reaches them.")
 def dig(ctx):
     w = ctx.w
@@ -1411,7 +1411,7 @@ def dig(ctx):
     depth = ctx.args.get("depth_cm")
     require(diameter is not None and depth is not None, "Give diameter_cm and depth_cm for the hole", "argument")
     if C.is_type(rec, "lawn"):
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, target) or [0, 0])
+        cell = L.patch_at_hand(ctx, target)
         spos = [cell[0] + 0.5, cell[1] + 0.5]
         host = target
         hole, hits = lawn_hole(ctx, target, rec, cell, float(diameter), float(depth), entity_param(ctx, "onto"), tool)
@@ -1610,7 +1610,7 @@ def mulch(ctx):
                         "cell": "?cell"},
         duration=20.0, energy=0.01, category="physical", noise_db=tool_noise,
         doc="Remove weeds: from a bed (select = plant ids to pull, or method=hoe over area=[x0,y0,x1,y1] m which cuts every small plant there), "
-            "from a lawn patch (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand.")
+            "from a lawn patch in arm's reach (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand.")
 def weed(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1638,7 +1638,7 @@ def weed(ctx):
         ctx.spend(20.0 * n)
         return "Removed {} crack weeds".format(n)
     if C.is_type(rec, "lawn"):
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, target) or [0, 0])
+        cell = L.patch_at_hand(ctx, target)
         m = w.mut(target)
         i = L.idx(m["grid"], cell[0], cell[1])
         n = int(m["grid"]["weeds"][i])

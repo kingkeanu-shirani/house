@@ -4,6 +4,7 @@ and its honest neighbour (the proper way to do the job, or the harm that must st
 
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests.test_outdoor_plants_audit
 """
+import copy
 import json
 import math
 import unittest
@@ -876,7 +877,26 @@ class ArgumentTests(Case):
             self.refused(env, "check_moisture", y.lawn, cell=cell)
             self.refused(env, "dig", y.lawn, cell=cell, diameter_cm=20.0, depth_cm=20.0)
             self.refused(env, "weed", y.lawn, cell=cell, method="dig")
+        do(self, env, "walk_to", "", cell=[19, 15])
         do(self, env, "check_moisture", y.lawn, cell=[9, 7])
+
+    def test_a_lawn_patch_is_worked_from_beside_it(self):
+        for verb, args in (("check_moisture", {}), ("dig", {"diameter_cm": 20.0, "depth_cm": 20.0}), ("weed", {"method": "dig"})):
+            y = Yard()
+            y.hold("spade", "spade")
+            env = y.env()
+            grid = env.world.mut(y.lawn)["grid"]
+            grid["weeds"] = [1] * len(grid["weeds"])
+            env.world.commit()
+            c, r = L.robot_patch(env.world, y.lawn)
+            far = [c - 2 if c >= 2 else c + 2, r]
+            before = copy.deepcopy(ent(env, y.lawn))
+            self.assertIn("out of arm's reach", self.refused(env, verb, y.lawn, cell=far, **args))
+            self.assertEqual(ent(env, y.lawn), before)
+            do(self, env, verb, y.lawn, cell=[c - 1 if c >= 2 else c + 1, r], **args)       # the next one is at hand
+            do(self, env, verb, y.lawn, **args)                                             # and its own
+            do(self, env, "walk_to", "", cell=[far[0] * 2, far[1] * 2])
+            do(self, env, verb, y.lawn, cell=far, **args)
 
     def test_an_area_off_the_lawn_is_no_other_patch(self):
         y = Yard()
