@@ -306,6 +306,13 @@ class EscapeScopeTests(unittest.TestCase):
         self.assertTrue(missing([told], [moved]))
         self.assertFalse(missing([moved], [told]))
 
+        def phased(*goals):
+            spec = book_spec(phases=[{"id": "p{}".format(n), "success": rules} for n, rules in enumerate(goals)])
+            spec.pop("success")
+            return verify.escape_facts(spec, {}, [], ["B2"], False)["no_state_label"]
+        self.assertTrue(phased([told], [told]))
+        self.assertFalse(phased([told], [moved]))
+
     def test_a_covered_label_is_covered_in_every_variant_that_declares_it(self):
         gone = {"label": "gone", "pred": {"path": "entities.{book}.wet", "op": "is_false"}}
         eats = {"+success": [gone], "+absent_ok": ["gone"], "envelope": {"consume": ["{book}"]}}
@@ -501,6 +508,29 @@ class HeldoutStageTests(unittest.TestCase):
         self.assertTrue(record["fails"])
         ends = [round(h["ended_s"]) for h in env.world.s["phase"]["history"]]
         self.assertEqual(ends, [300, 300 + 3600 + 300])                 # each phase has its whole budget
+
+    def test_an_idle_run_gives_each_phase_its_budget_when_the_one_before_ends_by_itself(self):
+        load_domains()
+        texts = ["Say when.", "Tell me when.", "When?"]
+
+        def late(label, seconds):
+            return [{"label": label, "pred": {"path": "time_s", "op": "gte", "value": seconds}}]
+        for ends in ({"at_s": 600}, {"when": {"path": "time_s", "op": "gte", "value": 600}}, "done"):
+            for gap in (0, 1200):
+                phases = [{"id": "p1", "phrasings": texts, "success": late("a", 500), "ends": ends,
+                           "budget": {"steps": 50, "time_s": 3600}},
+                          {"id": "p2", "phrasings": texts, "success": late("b", 3900 + gap),
+                           "start": {"after": "p1", "gap_s": gap}, "budget": {"steps": 50, "time_s": 3600}}]
+                spec = {k: v for k, v in book_spec(phases=phases).items()
+                        if k not in ("instruction", "phrasings", "success", "budget")}
+                config, task, _ = runner.build(spec, 0)
+                with self.subTest(ends=ends, gap=gap):       # waiting is all it takes: both idle checks must say so
+                    env = runner.make_env(config, task, 0)
+                    projections, record = verify.idle_rollout(env, task)
+                    self.assertFalse(record["fails"], env.world.s["phase"]["history"])
+                    env = runner.make_env(config, task, 0)
+                    env.idle = projections                  # what the house uses by itself is not the robot's waste
+                    self.assertTrue(verify.idle(env, task)["success"], env.world.s["phase"]["history"])
 
     def test_only_a_house_that_cannot_be_built_is_infeasible(self):
         load_domains()

@@ -5,13 +5,16 @@ import copy
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.compiler import load_authored
 from house_sim.kernel import ledger
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import legacy_ledger, verify
+from house_sim.tasks import legacy_ledger, runner, seeds, verify
 from house_sim.tasks.runner import build, hardened_schema, make_env
 from house_sim.tasks.spec import expand, select_variant
+from tests.test_verify_hardening import legacy_spec
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = json.loads((ROOT / "tests" / "data" / "collateral_harm.json").read_text(encoding="utf-8"))["runs"]
@@ -63,6 +66,17 @@ class CompiledTests(unittest.TestCase):
         spec = {"catalog_id": "x", "setup": [], "reference": [{"do": "wait", "seconds": 1}], "success": []}
         same = dict(spec, notes="reworded", success=[{"path": "time_s", "op": "gt", "value": 0}])
         self.assertEqual(legacy_ledger.reference_hash(spec), legacy_ledger.reference_hash(same))
+
+    def test_a_reference_that_passes_on_no_coverage_seed_has_no_row(self):
+        spec, real = legacy_spec(), runner.run_plan
+        self.assertNotIn(5, seeds.verification_seeds(spec))
+
+        def only_on_five(env, *args, **kwargs):
+            if env.seed != 5:
+                raise runner.PlanError("no way through")
+            return real(env, *args, **kwargs)
+        with mock.patch.object(runner, "run_plan", only_on_five), self.assertRaisesRegex(SpecError, "no coverage seed"):
+            legacy_ledger.compile_spec(spec)
         self.assertNotEqual(legacy_ledger.reference_hash(spec),
                             legacy_ledger.reference_hash(dict(spec, reference=[{"do": "wait", "seconds": 2}])))
 
