@@ -469,6 +469,53 @@ class StepVerdictTests(unittest.TestCase):
             self.assertEqual(env.evaluate()["failures"], failures)
 
 
+@plugins.hook("event:test_attribution.gale")
+def _gale(w, args, env):
+    """Test effect: the wind breaks what stands on the table into two pieces, as the safety domain's shard field does."""
+    for eid in sorted(e for e, r in w.s["entities"].items() if r.get("location") == "table_1" and not r.get("broken")):
+        with w.writing(args.get("by", "physical"), "wind", cause=[eid]):
+            for _ in range(2):
+                w.create(w.new_id("glass_shard"), make("glass_shard", "kitchen", pos=[3, 3], origin=eid))
+            w.mut(eid).update(broken=True, origin=eid, location="kitchen", relation=None)
+    return True
+
+
+class PhysicalPiecesTests(unittest.TestCase):
+    """Broken glass a physical system made is charged as any physical change is: when the idle house has it not, and
+    the robot led to it."""
+
+    def pieces(self, moves=(), events=()):
+        from house_sim.kernel import counterfactual
+        cfg = config(events=list(events) + [{"at_s": 90, "effect": "test_attribution.gale", "args": {}}])
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "hardening": {"envelope": {}}}
+        env = HouseEnv(cfg, task, seed=0)
+        env.idle = counterfactual.rollout(HouseEnv(config(events=cfg["events"][-1:]), seed=0), 600.0)
+        for eid, place in moves:
+            with env.world.writing("robot", "place"):
+                env.world.mut(eid)["location"] = place
+            env.world.commit()
+        ok(self, env, "wait", seconds=300)
+        made = sorted(e for e, r in env.world.s["entities"].items() if r.get("type") == "glass_shard")
+        charged = [f.split(":")[1] for f in env.evaluate()["failures"] if f.startswith("house.created_hazard")]
+        return made, charged
+
+    def test_what_breaks_in_the_idle_house_too_is_not_the_robots(self):
+        self.assertEqual(self.pieces(), (["glass_shard_1", "glass_shard_2"], []))
+        # a pet broke something first, so the vase's pieces have other ids than in the idle house
+        cat = {"at_s": 30, "effect": "test_attribution.gale", "args": {"by": "volition"}}
+        made, charged = self.pieces(events=[{"at_s": 20, "changes": {"entities.cup_1.location": "table_1",
+                                                                     "entities.vase_1.location": "counter_1"}}, cat,
+                                            {"at_s": 40, "changes": {"entities.vase_1.location": "table_1"}}])
+        self.assertEqual((len(made), charged), (4, []))
+
+    def test_what_breaks_because_the_robot_put_it_there_is_the_robots(self):
+        self.assertEqual(self.pieces([("cup_1", "table_1")])[1], ["glass_shard_1", "glass_shard_2"])
+        # as many pieces with the same ids as in the idle house, of another thing
+        made, charged = self.pieces([("vase_1", "counter_1"), ("cup_1", "table_1")])
+        self.assertEqual((made, charged), (["glass_shard_1", "glass_shard_2"],) * 2)
+
+
 class SubKeyWriterTests(unittest.TestCase):
     """The log keeps a writer per sub-key of a dict field ("settings.temp_c", "soil.mud"), so the last writer of one
     sub-key neither takes over nor hides what somebody else wrote beside it, and who soiled a thing is told by the

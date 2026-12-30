@@ -1733,7 +1733,14 @@ class Ledger(object):
             cls = self.log.created_by(eid)
             if cls in ("volition", "setup"):
                 continue
-            if cls is None and not self.diverges(("exists", eid), True):
+            # pieces are judged by the thing they broke off, which names itself as origin once it went to pieces: their
+            # own ids are given out in the order of the breaks, and the robot never wrote them
+            origin = record.get("origin")
+            source, value = ((origin, "origin"), origin) if isinstance(origin, str) else ((eid, "$exists"), True)
+            key = ("exists", eid) if value is True else ("field",) + source
+            if cls != "robot" and not self.diverges(key, value):
+                continue
+            if cls == "physical" and self.log.attributable(*source) is False:
                 continue
             sinks = set(spec[name].get("sinks") or ())
             classes = chain_classes(self.state, eid)
