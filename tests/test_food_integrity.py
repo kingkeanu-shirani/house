@@ -1319,6 +1319,31 @@ class FrozenIntoWarm(unittest.TestCase):
         self.assertTrue(5.0 < rec["temperature_c"] < 25.0, rec["temperature_c"])
 
 
+class PlateByPieces(unittest.TestCase):
+    def test_counted_food_is_served_by_the_piece(self):
+        for wanted, grams, left in ((2, 40.0, 18), (50, 400.0, 0)):          # (as many as there are)
+            env, b, r = scene([spawn("p", "dinner_plate", on("counter")), spawn("tongs", "kitchen_tongs", on("counter")),
+                               spawn("pack", "cookies_pack", on("counter"), open=True, opened=True)])
+            r.skill("fetch", obj=b["tongs"])
+            r.skill("approach", target=b["p"])
+            out = msg_json(r.do("plate", target=b["pack"], destination=b["p"], pieces=wanted)["message"])
+            served = food(env, out["plated"])
+            self.assertEqual((served["qty_g"], served["count"], food(env, b["pack"])["count"]), (grams, 20 - left, left))
+
+    def test_what_is_neither_cut_nor_counted_is_not_served_by_the_piece(self):
+        env, b, r = scene([spawn("p", "dinner_plate", on("counter")), spawn("tongs", "kitchen_tongs", on("counter")),
+                           spawn("board", "cutting_board", on("counter")),
+                           spawn("dish", "mashed_potatoes", on("board")), spawn("steak", "beef_steak", on("board"))])
+        r.skill("fetch", obj=b["tongs"])
+        r.skill("approach", target=b["p"])
+        before = food(env, b["dish"])["qty_g"]
+        res = env.step("plate", b["dish"], destination=b["p"], pieces=2)
+        self.assertEqual((res["ok"], res["category"]), (False, "argument"))
+        self.assertEqual(food(env, b["dish"])["qty_g"], before)
+        r.do("plate", target=b["steak"], destination=b["p"], pieces=1)      # a whole steak is one piece
+        self.assertEqual(ent(env, b["steak"])["location"], b["p"])
+
+
 class ShakenDrinks(unittest.TestCase):
     def test_a_shaken_can_sprays_unless_it_was_left_to_settle(self):
         for shake, wait, sprays in ((True, 0, True), (True, 600, False), (False, 0, False)):

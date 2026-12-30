@@ -598,14 +598,18 @@ def plate(ctx):
         tool_id = next((h for h in C.held_known(ctx) if set(w.ent(h).get("capabilities", [])) & {"serve", "ladle", "grip_food", "scoop"}), None)
         require(tool_id or M.food(frec).get("phase") in ("solid",), "Hold a serving utensil", "capability")
     f = frec["food"]
-    pieces = int(ctx.args.get("pieces") or 0)
+    pieces, units = int(ctx.args.get("pieces") or 0), None
     if pieces and f.get("pieces"):
         grams = M.qty(frec) * min(1.0, pieces / max(1, int(f["pieces"])))
+    elif pieces and f.get("unit_g"):
+        grams, units = None, pieces
     else:
+        require(not pieces or pieces == 1 and f.get("phase") == "solid",        # (one whole thing is one piece)
+                "It is neither cut nor counted in pieces: give amount_g, or leave both out to serve all of it", "argument")
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
         if grams < M.qty(frec) - 0.01:
             grams *= _by_eye(ctx, (src_vessel, dest))
-    part, moved = M.take(w, fid, grams)
+    part, moved = M.take(w, fid, grams, units)
     whole = M.moved_whole(w, fid)
     top = ctx.args.get("on_top_of")
     if top:
