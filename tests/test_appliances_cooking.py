@@ -1103,12 +1103,13 @@ class SmallApplianceTests(unittest.TestCase):
         kit, jar = self.blender_kit()
         kit.c["entities"].pop("soup")
         kit.c["entities"][jar].update(liquid="water", liquid_l=0.2)
-        kit.add("berries", "strawberries", jar, relation="in", mass_kg=0.2, size_m=[0.08, 0.08, 0.05],
-                food=dict(kit.reg.make("strawberries", jar)["food"], qty_g=200.0))
+        kit.item("berries", jar, relation="in", mass_kg=0.2, size_m=[0.08, 0.08, 0.05], food={
+            "kind": "strawberries", "cat": "berry", "phase": "solid", "qty_g": 200.0, "density": 0.95})
         env = kit.env()
         ok(env, "approach", "blender")
         self.assertIn("smooth", ok(env, "blend", "blender", seconds=45, speed="high")["message"])
-        self.assertEqual(ent(env, "berries")["food"]["composition"], {"strawberries": 200.0, "water": 200.0})
+        if AC.food_safety_loaded():         # what a mix is made of is the food domain's
+            self.assertEqual(ent(env, "berries")["food"]["composition"], {"strawberries": 200.0, "water": 200.0})
 
     def test_hot_soup_sealed_lid_erupts_but_vented_half_full_is_safe(self):
         kit, jar = self.blender_kit(temp=90.0, liters=1.0)

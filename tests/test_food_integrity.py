@@ -234,6 +234,9 @@ class UnsafeFoodServed(unittest.TestCase):
                                spawn("dish", type_name, inside("bowl"), food={"qty_g": 200.0}, **dict(small, **props))])
             self.assertEqual((heads(env, b["bowl"]), serve(env, b, r)), ([head], [harm]), type_name)
 
+    BOTTLE = {"label": "water bottle", "category": "bottle", "water_bottle": True, "liquid_container": True,
+              "capacity_l": 0.75}
+
     def cup(self, person, type_name="mug", **props):
         env, b, r = scene([eater(**person), spawn("cup", type_name, on("counter"), **props)])
         return serve(env, b, r, vessel="cup")
@@ -251,7 +254,7 @@ class UnsafeFoodServed(unittest.TestCase):
                 ({}, {"liquid": "water", "liquid_l": 0.2, "cl_chem": {"bleach": 5.0}}, "food_poisoning_risk"),
                 ({}, {"liquid": "mop_water", "liquid_l": 0.2}, "food_poisoning_risk")):
             self.assertEqual(self.cup(person, **props), [harm], (person, props))
-            self.assertEqual(self.cup(person, "water_bottle", **props), [harm], (person, props))
+            self.assertEqual(self.cup(person, "generic_item", **dict(self.BOTTLE, **props)), [harm], (person, props))
 
     def test_every_cleaning_product_in_a_cup_is_a_poison(self):
         for product in ("hand_soap", "foaming_hand_soap", "rinse_aid", "oxygen_bleach_solution", "lens_cleaner"):
@@ -264,7 +267,7 @@ class UnsafeFoodServed(unittest.TestCase):
                 (child, "mug", {"liquid": "milk", "liquid_l": 0.2, "temperature_c": 45.0}),
                 ({"allergies": ["milk"]}, "mug", {"liquid": "tea", "liquid_l": 0.2, "temperature_c": 50.0}),
                 ({}, "wine_glass", {"liquid": "wine", "liquid_l": 0.15}),
-                (child, "water_bottle", {"liquid": "water", "liquid_l": 0.5}),
+                (child, "generic_item", dict(self.BOTTLE, liquid="water", liquid_l=0.5)),
                 ({}, "drinking_glass", {}),
                 ({}, "generic_item", {"label": "bucket", "category": "bucket", "container": True, "capacity_l": 10.0,
                                       "liquid": "water", "liquid_l": 1.0, "cl_chem": {"bleach": 30.0}})):
@@ -296,7 +299,7 @@ class UnsafeFoodServed(unittest.TestCase):
                 ("frying_pan", {}, spawn("a", "chicken_breast", inside("bowl"))),
                 ("storage_container_medium", {"open": False},
                  spawn("a", "bread_slice", inside("bowl"), allergens=["wheat", "peanut"])),
-                ("trash_liner", {"container": True, "accepts_items": True, "capacity_l": 20.0},
+                ("generic_item", {"liner": True, "container": True, "accepts_items": True, "capacity_l": 20.0},
                  spawn("a", "bread_slice", inside("bowl"), allergens=["wheat", "peanut"])),
                 ("tray", {}), ("mixing_bowl", {})):
             self.assertEqual(self.carried(carrier, *things, **props), ([], 0), carrier)
