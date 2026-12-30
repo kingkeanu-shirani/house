@@ -955,6 +955,18 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
             self.assertEqual("scorched" in (ent(env, blouse).get("damage") or {}), harmed, temp)
             self.assertTrue(ent(env, blouse)["pressed"])
 
+    def test_wool_and_cashmere_take_the_two_dots_of_their_label_and_scorch_on_three(self):
+        for kind in ("sweater", "cashmere_sweater"):
+            for temp, harm in (("medium", None), ("high", "scorched")):
+                env, s, knit = T.IronSteamTests()._ironing(kind)
+                self.assertIn("WARM IRON (2 DOTS)", M.care_label_text(ent(env, knit)))
+                ok(env, "switch_on", s["iron"])
+                ok(env, "set", s["iron"], setting="temp", value=temp)
+                ok(env, "wait", seconds=180)
+                ok(env, "iron", knit)
+                self.assertEqual(sorted(ent(env, knit).get("damage") or {}), [harm] if harm else [], (kind, temp))
+                self.assertEqual(stat(env, "damage"), 1 if harm else 0, (kind, temp))
+
     def test_an_iron_somebody_else_left_on_is_not_the_robots_until_it_walks_away_from_it(self):
         env, iron = self._iron_in_bedroom()
         ok(env, "wait", seconds=60)
