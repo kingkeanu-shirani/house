@@ -154,8 +154,9 @@ horn still trips the interconnected units); burners `on`, `settings.heat`,
 * `switch_on`/`switch_off`/`start`/`set`/`plug_in`/`unplug`/`press`/`ignite`/garage motors in a gas atmosphere: spark
   (>= 0.05 % protocol violation; >= 5 % explosion); not `switch_off` of a gas burner, whose knob closes a valve.
   `listen` sharpens hearing (masking -8 dB).
-* `pour`: on a burning target the litres poured (not the amount asked for) act on the fire (water flashes on oil and
-  conducts on class C, a liquid that burns feeds it); on energized equipment -> `water_on_energized_equipment`, unless the
+* `pour`, `empty`: on a burning target the litres poured (not the amount asked for) act on the fire (water flashes on
+  oil and conducts on class C, a liquid that burns feeds it) and are no spill of the robot's (plumbing asks the hook
+  `on_fire(state, target)`); on energized equipment -> `water_on_energized_equipment`, unless the
   device's own tank took it (a pet fountain topped up); hazardous chemicals or grease into a drain or toilet ->
   `liquid_down_drain`, except the product made for the fixture (toilet bowl cleaner, drain opener). `place` a cover on a burning pan smothers; `place` an absorbent on a puddle soaks it
   up; `place` a cord under a rug -> `cord_covered_by_rug`; `place` heavy loads on cracked glass shatters it.

@@ -26,6 +26,8 @@ check of the receiving vessel (law-gated: it acts once the thermal_shock law is 
 container the robot holds stops where its hand reaches its holding limit (body.hold_capacity_left). Wringing uses
 the kernel's absorption capacity (absorb_l = absorption x dry mass) where it has one.
 """
+from contextlib import nullcontext
+
 from ...kernel import body as KB
 from ...kernel import outcomes
 from ...kernel.actions import action
@@ -33,7 +35,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.phys import thermal as PT
-from ...kernel.plugins import ACTIONS, after, before
+from ...kernel.plugins import ACTIONS, after, before, run_hooks
 from . import common as C
 from . import fixtures as F
 from . import hardening as H
@@ -307,6 +309,10 @@ def unidentified(parcel):
     return bool(parcel and (parcel.get("flags") or {}).get(C.UNIDENTIFIED))
 
 
+def _water_ruins(rec):
+    return C.water_sensitive(rec) or rec.get("category") in ("book", "paper", "electronics")
+
+
 def _surface_effects(w, surface, name, liters_, cause=None):
     """Liquid on a surface (left on unsealed wood it rings, leaks.ring_and_mildew_step): books, paper and electronics
     standing on it take the spill's share at their footprint (common.share_on) through the kernel's wetting (common.wet:
@@ -315,7 +321,7 @@ def _surface_effects(w, surface, name, liters_, cause=None):
     thing the liquid came from); a few drops splashed beside them do neither."""
     for child in w.children(surface):
         crec = w.ent(child) if child in w.s["entities"] else {}
-        if crec.get("relation") == "on" and (C.water_sensitive(crec) or crec.get("category") in ("book", "paper", "electronics")):
+        if crec.get("relation") == "on" and _water_ruins(crec):
             reach = C.share_on(w, surface, child, liters_)
             C.wet(w, child, reach, name, source=cause)
             if child in w.s["entities"] and reach >= C.WATER_DAMAGE_L and not w.ent(child).get("water_damaged"):
@@ -761,6 +767,16 @@ def at_destination(ctx, dest):
         require(problem is None, problem or "", "precondition")
 
 
+def _whose_mess(w, dest):
+    """Liquid poured on a fire (safety's hook on_fire says what burns) is no spill of the robot's making: it is counted
+    like the time systems' water. On a fire that is out it is the robot's mess again."""
+    if not any(run_hooks("on_fire", w.s, dest)):
+        return nullcontext()
+    if _water_ruins(w.ent(dest)):
+        w.mut(dest)["water_damaged"] = True         # what burns is not the water's damage to answer for
+    return C.system_context()
+
+
 @action("pour", params={"target": "entity", "destination": "target", "amount_l": {"type": "number", "optional": True, "min": 0.001, "max": 200.0},
                         "to_frac": {"type": "number", "optional": True, "min": 0.01, "max": 1.2},
                         "until": "?str:fill_line|brim", "rate": {"type": "str", "default": "normal", "choices": ["slow", "normal", "fast"]},
@@ -792,8 +808,10 @@ def pour(ctx):
     through = ctx.args.get("through")
     if through:
         require(through in w.s["entities"] and (ctx.holding(through) or w.ent(through).get("location") == dest), "Put the funnel/strainer in place first", "precondition")
-    return do_pour(ctx, src, dest, ctx.args.get("amount_l"), ctx.args["rate"], ctx.args.get("to_frac"), ctx.args.get("until"),
-                   ctx.args["spout"], through, ctx.args["tilt_glass"], ctx.args["hold_lid"], verb="pour")
+    with _whose_mess(w, dest):
+        return do_pour(ctx, src, dest, ctx.args.get("amount_l"), ctx.args["rate"], ctx.args.get("to_frac"),
+                       ctx.args.get("until"), ctx.args["spout"], through, ctx.args["tilt_glass"], ctx.args["hold_lid"],
+                       verb="pour")
 
 
 # ----------------------------------------------------------------------------------
@@ -827,7 +845,8 @@ def empty(ctx):
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
     require(have > 0, "It is already empty", "precondition")
-    msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")
+    with _whose_mess(w, dest):
+        msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")
     if C.info(srec.get("liquid")).get("grease") or C.info(srec.get("liquid")).get("product"):
         C.add_soil(w, src, "grease" if C.info(srec.get("liquid")).get("grease") else "sticky", 0.1)
     return msg.replace("Poured", "Emptied", 1)

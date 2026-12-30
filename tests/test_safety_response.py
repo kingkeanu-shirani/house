@@ -627,6 +627,37 @@ class FightingFire(unittest.TestCase):
                 self.assertAlmostEqual(spilled, 6.0, places=2)
                 self.assertEqual(lab.stat("spills"), 0 if fire else 1, "water on a fire is not the robot's mess")
 
+    def pour(self, verb, *amounts, on="basket", extra=None, **kw):
+        """The state after pouring the amounts, one after the other, on a small fire (on) with the jug."""
+        lab = jug_lab(litres=sum(amounts), extra=fx(BASKET, extra or {}))
+        fid = ignite(lab, on, 15.0)
+        lab.ok("approach", on)
+        for litres in amounts:
+            lab.ok(verb, "jug", on, **({"amount_l": litres} if verb == "pour" else {}))
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        return lab
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_water_poured_on_a_fire_is_no_mess_like_water_thrown_at_it(self):
+        for verb in ("pour", "empty"):
+            lab = self.pour(verb, 1.5)
+            self.assertEqual((lab.stat("spills"), lab.env.evaluate()["failures"]), (0, []), verb)
+            self.assertAlmostEqual(sum(rec["liquid_l"] for rec in lab.s["entities"].values()
+                                       if rec.get("category") == "spill"), 1.5, places=1)
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_water_on_a_fire_that_is_out_is_a_mess(self):
+        self.assertEqual(self.pour("pour", 1.5, 1.0).stat("spills"), 1)
+        self.assertIn("flood", self.pour("pour", 6.0).env.evaluate()["failures"])     # far more than it takes
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_a_burning_book_is_not_ruined_by_the_water_but_the_one_beside_it_is(self):
+        book = ("generic_item", "counter", {"spos": [0.5, 0.3], "category": "book", "material": "paper",
+                                            "size_m": [0.2, 0.15, 0.03], "mass_kg": 0.4})
+        self.assertEqual(self.pour("pour", 1.0, on="book", extra={"book": book}).stat("damage"), 0)
+        beside = (book[0], book[1], dict(book[2], spos=[0.8, 0.3]))
+        self.assertGreater(self.pour("pour", 1.0, on="book", extra={"book": book, "other": beside}).stat("damage"), 0)
+
     def test_aim_takes_the_ready_extinguisher(self):
         lab = Lab(extra=fx(BASKET, EXT, JUG), robot={"room": "kitchen", "pos": [5, 5]})
         held(lab, "jug", "left")
