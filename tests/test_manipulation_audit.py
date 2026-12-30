@@ -1073,14 +1073,14 @@ class BuiltInThingsTests(unittest.TestCase):
                     self.assertEqual(harms(e), {})
 
     def test_the_cabinet_under_the_sink_stays_with_its_pipes(self):
-        for pipe in (True, False):
-            with self.subTest(pipe=pipe):
+        for pipe, loose in ((True, False), (True, True), (False, False)):       # loose: a spare one kept in there
+            with self.subTest(pipe=pipe, loose=loose):
                 m = Mini()
                 m.add("cab", "cabinet", "living", pos=[2, 3])
                 if pipe:
-                    m.add("trap", "drain_trap", "cab", relation="in")
+                    m.add("trap", "drain_trap", "cab", relation="in", portable=loose)
                 r = m.env().step("push", "cab", direction="east", distance_m=0.3)
-                refused(self, r, "fixed in place") if pipe else ok(self, r)
+                refused(self, r, "fixed in place") if pipe and not loose else ok(self, r)
 
     def test_a_door_is_opened_not_pushed_along_the_wall(self):
         m = Mini()
