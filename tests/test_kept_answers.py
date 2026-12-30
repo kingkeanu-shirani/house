@@ -2,7 +2,10 @@
 one worked out with nothing kept."""
 import copy
 import unittest
+from unittest import mock
 
+from house_sim import audit
+from house_sim.eval import run
 from house_sim.kernel import dialogue, goal_forms, speech
 
 
@@ -66,6 +69,16 @@ class NameTests(unittest.TestCase):
         self.assertEqual([dialogue.phrase(x) for x in (1, True, 1.0)], ["1", "true", "1_0"])
         bare = dict(dialogue.vocabulary(), synonyms={})
         self.assertEqual(dialogue.phrase("the couch", vocab=bare), "couch")
+
+
+class CodeVersionTests(unittest.TestCase):
+    """run.versions: the files are read once a process and stand for the code it runs."""
+
+    def test_they_are_the_fingerprints_and_the_second_episode_reads_no_file(self):
+        now = {"code_fingerprint": audit.fingerprint(), "harness_fingerprint": audit.harness_fingerprint()}
+        self.assertEqual(run.versions(), now)
+        with mock.patch.object(audit, "fingerprint", side_effect=AssertionError("read again")):
+            self.assertEqual(run.versions(), now)
 
 
 if __name__ == "__main__":

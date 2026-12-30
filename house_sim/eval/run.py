@@ -23,6 +23,7 @@ replay_log and the leaderboard's replay_episode replay it in order (env.phase_do
 """
 import argparse
 import copy
+import functools
 import hashlib
 import hmac
 import json
@@ -203,11 +204,13 @@ def log_nonce(log, seed=None, key=None):
     return None
 
 
+@functools.lru_cache(maxsize=1)
 def versions():
     """{"code_fingerprint": house_sim.audit.fingerprint() (simulation code and data; deliberately excludes
     house_sim/eval), "harness_fingerprint": house_sim.audit.harness_fingerprint() (house_sim/eval/**: done protocol,
     normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ were
-    produced or scored by different code."""
+    produced or scored by different code. Read once: a process goes on with the code it has loaded, whatever is written to
+    the files after. Not to be changed."""
     from .. import audit
     out = {"code_fingerprint": audit.fingerprint()}
     out["harness_fingerprint"] = audit.harness_fingerprint() if hasattr(audit, "harness_fingerprint") else None
