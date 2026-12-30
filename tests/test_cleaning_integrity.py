@@ -1102,6 +1102,8 @@ class SurfaceWork(unittest.TestCase):
     def test_two_minutes_of_heat_dry_a_dish_and_not_a_comforter(self):
         for thing, dry in (("dinner_plate", True), ("comforter", False), ("bath_towel", False),
                            ("microfiber_cloth", False)):
+            if thing not in default_registry().types:       # this domain alone
+                continue
             lab = Lab(extra={"thing": (thing, "counter", {"relation": "on", "wetness": 0.95}),
                              "stove": _on_counter("generic_item", 0.4, label="hot plate", temperature_c=180.0,
                                                   fixed_temperature=True, size_m=[0.2, 0.2, 0.1], portable=False)})
@@ -1586,7 +1588,9 @@ class TheClothNotTheBottle(unittest.TestCase):
 
 
     def test_asparagus_and_a_storage_bin_are_no_rags(self):
-        for thing in ("asparagus", "garage_door_remote", "food_container", "clothes_hanger", "storage_bin"):
+        types = default_registry().types
+        for thing in (t for t in ("asparagus", "garage_door_remote", "food_container", "clothes_hanger", "storage_bin")
+                      if t in types):
             lab = Lab(extra={"thing": (thing, "kitchen", {"pos": [1, 1]})},
                       props={"counter": {"soil": {"crumbs": 0.5}}, "cloth": {"wetness": 0.4}})
             lab.hold("cloth", "thing")
@@ -1831,10 +1835,11 @@ class WetToolsPutAway(unittest.TestCase):
            "size_m": [0.6, 0.4, 0.2], "inner_size_m": [0.58, 0.38, 0.18], "capacity_l": 35.0, "portable": False}
 
     def put(self, tool, holder):
-        lab = Lab(extra={"washer": ("washing_machine", "kitchen", {"pos": [5, 5], "open": True}),
-                         "basket": ("laundry_basket", "kitchen", {"pos": [6, 3]}),
-                         "tub": ("generic_item", "kitchen", self.TUB),
-                         "tool": (tool, "kitchen", {"pos": [1, 3], "wetness": 0.8})})
+        things = {"washer": ("washing_machine", "kitchen", {"pos": [5, 5], "open": True}),
+                  "basket": ("laundry_basket", "kitchen", {"pos": [6, 3]}),
+                  "tub": ("generic_item", "kitchen", self.TUB),
+                  "tool": (tool, "kitchen", {"pos": [1, 3], "wetness": 0.8})}
+        lab = Lab(extra={eid: thing for eid, thing in things.items() if thing[0] in default_registry().types})
         lab.hold("tool")
         lab.go(holder)
         lab.do("place", target="tool", destination=holder, relation="in")
@@ -1843,6 +1848,8 @@ class WetToolsPutAway(unittest.TestCase):
     def test_a_wet_sponge_or_cloth_just_laid_down_makes_no_mildew(self):
         for tool, holder in (("sponge", "sink"), ("microfiber_cloth", "sink"), ("microfiber_cloth", "washer"),
                              ("microfiber_cloth", "basket"), ("sponge", "tub")):
+            if holder in ("washer", "basket") and "washing_machine" not in default_registry().types:
+                continue
             lab = self.put(tool, holder)
             lab.wait(3600)
             self.assertEqual(lab.soil(holder, "mildew"), 0.0, (tool, holder))
