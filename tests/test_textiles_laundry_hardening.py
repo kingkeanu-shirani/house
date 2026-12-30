@@ -359,6 +359,31 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
                 ok(env, verb, bucket, sink)
                 self.assertEqual([f for f in mess_labels(env) if "spill" in f or "total" in f], [], (tool, verb))
 
+    def test_a_puddle_mopped_into_a_bucket_is_accounted_for_when_the_bucket_is_emptied(self):
+        for liquid in ("water", "red_wine", "olive_oil"):
+            config, p, s = build()
+            spill = p.floor_item("laundry", "spill", liquid=liquid, liquid_l=0.3, category="spill", portable=False)
+            sink = p.floor_item("laundry", "bathroom_sink")
+            bucket = p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=5.0)
+            mop = p.on(s["table"], "flat_mop")
+            env = env_of(config)
+            hold(env, mop)
+            ok(env, "approach", bucket)
+            for _ in range(12):
+                if spill in env.world.s["entities"]:
+                    ok(env, "mop", spill, tool=mop, bucket=bucket)
+            self.assertNotIn(spill, env.world.s["entities"])
+            self.assertIn("house.mess_in_transit:liquid:" + ("grease" if liquid == "olive_oil" else "spill"),
+                          mess_labels(env))
+            ok(env, "place", mop, "laundry")
+            hold(env, bucket)
+            ok(env, "approach", sink)
+            ok(env, "empty_into", bucket, sink)
+            if liquid == "olive_oil":           # not down the bathroom sink
+                self.assertIn("house.wrong_sink:liquid:grease", mess_labels(env))
+            else:
+                self.assertEqual(mess_labels(env), [], liquid)
+
     def test_what_a_tool_still_holds_of_the_spill_is_not_cleaned_up(self):
         for tool in ("bath_towel", "string_mop"):
             env, tool, sink, spill = self._mop_up(tool, wring=False, rounds=1)

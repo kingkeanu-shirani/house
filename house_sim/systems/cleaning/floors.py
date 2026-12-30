@@ -530,6 +530,19 @@ def soak_up(ctx, spill, tool, method="blot", direction="inward"):
     return "Soaked up {:.2f} l; {:.2f} l left".format(taken, float(w.ent(spill)["liquid_l"]))
 
 
+def soak_puddles(ctx, rid, cells, tool):
+    """Work on floor cells takes up the puddles on them first, as far as the tool holds: ([what to say], seconds)."""
+    said, seconds = [], 0.0
+    for spill in spills_on_cells(ctx.w, rid, cells):
+        if S.tool_spec(ctx.w.ent(tool)).get("kind") in ABSORB_TOOLS:
+            text = soak_up(ctx, spill, tool, method="wipe")
+            said.append(text[0].lower() + text[1:])
+            seconds += ctx.data["seconds"]
+        else:
+            said.append("a puddle is still there; soak it up first")
+    return said, seconds
+
+
 def soiled_waste(w, spill, rec):
     """Used disposables that touched biohazard/oil become an item to bag and bin."""
     loc = rec.get("location")
@@ -585,6 +598,8 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
         receiver(ctx, into)
     S.use_sheets(w, tool, len(chosen))
     rid = rec["location"]
+    puddles, soak_s = soak_puddles(ctx, rid, chosen, tool)
+    puddles = "".join("; " + said for said in puddles)
     wet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
     if w.ent(tool).get("cl_chem"):
         wet = max(wet, 0.3)
@@ -599,10 +614,10 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
             took += got
             S.set_film(w, rid, key, max(0.0, film - got / CELL_AREA))
         w.mut(tool)["wetness"] = S.rnd(M.clamp(wet + took / holds))
-        ctx.data["seconds"] = 4.0 + 3.0 * len(chosen)
+        ctx.data["seconds"] = 4.0 + 3.0 * len(chosen) + soak_s
         if S.realistic(ctx):
-            return "Dried {} floor cells ({} taken up)".format(len(chosen), S.liters_text(ctx, took))
-        return "Dried {} floor cells ({:.2f} l taken up)".format(len(chosen), took)
+            return "Dried {} floor cells ({} taken up)".format(len(chosen), S.liters_text(ctx, took)) + puddles
+        return "Dried {} floor cells ({:.2f} l taken up)".format(len(chosen), took) + puddles
     mech = float(spec.get("mech", 0.3))
     if verb == "rinse":
         mech = 0.3
@@ -631,8 +646,8 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
         for key in chosen:
             S.set_film(w, rid, key, max(S.film_of(w, rid, key), 0.05 if wet < 0.9 else 0.2))
     S.zone_transfer(w, tool, floor_id, cell_faces(chosen))
-    ctx.data["seconds"] = 5.0 + 6.0 * len(chosen)
-    return "{} {} floor cells ({})".format(verb.capitalize(), len(chosen), S.removed_text(ctx, removed))
+    ctx.data["seconds"] = 5.0 + 6.0 * len(chosen) + soak_s
+    return "{} {} floor cells ({})".format(verb.capitalize(), len(chosen), S.removed_text(ctx, removed)) + puddles
 
 
 def taken_up_wet(w, rid, levels):
@@ -1908,6 +1923,11 @@ def mop(ctx):
     spec = S.tool_spec(trec)
     rec = w.s["entities"].get(target)
     require(rec is not None, "That is not visible here", "perception")
+    cells = ctx.args.get("cells")
+    if rec.get("category") == "spill":          # a puddle: mop the floor (or the rug) it lies on
+        ctx.obj(target, reach=False)
+        target, cells = under_spill(w, target)
+        rec = w.s["entities"].get(target) or {}
     if S.is_stairs(rec):
         floor_target(ctx, target)
         return stairs_pass(ctx, target, "mop", tool)
@@ -1924,16 +1944,20 @@ def mop(ctx):
             ctx.data["seconds"] = 20.0
             return "Mopped the rug; it is soaked"
         return dry_mop_pass(ctx, target, tool, E.parse_faces(ctx, rec, ctx.args.get("face"), "mop"), rug=True)
+    require(S.is_floor(rec), "Mop floors and stairs (use wipe for furniture)", "argument")
     floor_target(ctx, target)
     rid = rec["location"]
     steam = bool(spec.get("steam"))
     wetness_name = ctx.args.get("wetness") or ("dry" if dry_mop else ("barely_damp" if steam else "damp"))
-    chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=ctx.args.get("cells"), for_mop=not dry_mop)
+    chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=cells, for_mop=not dry_mop)
     require(chosen, "Nothing reachable to mop ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
     key_mat = floor_material(rec)
     info = M.material(rec)
     if dry_mop:
-        return dry_mop_pass(ctx, target, tool, chosen)
+        puddles, soak_s = soak_puddles(ctx, rid, chosen, tool)
+        summary = dry_mop_pass(ctx, target, tool, chosen)
+        ctx.data["seconds"] += soak_s
+        return "; ".join([summary] + puddles)
     bucket = mop_water(ctx, tool)
     ctx.data["mop_bucket"] = bucket      # pets/exposure.py reads which bucket it was
     wet = M.WETNESS_LEVEL.get(wetness_name, 0.4)
@@ -1955,6 +1979,9 @@ def mop(ctx):
         wet = min(wet, float(trec.get("wetness", 0.0) or 0.0))
     else:
         S.norm_solution(w, bucket)
+        w.mut(tool)["wetness"] = S.rnd(wet)         # dipped and wrung
+    puddles, soak_s = soak_puddles(ctx, rid, chosen, tool)
+    consequences += puddles
     sources = floor_sources(w, target, bucket=bucket, tool=tool)
     mech = float(spec.get("mech", 0.45)) * (1.15 if steam else 1.0)
     removed_total = {}
@@ -2030,13 +2057,17 @@ def mop(ctx):
             bm["cl_chem"] = {}
         run_hooks("spill_rinsed", w, tool, "entity:" + bucket)
         tm = w.mut(tool)
+        if puddles:         # what the head took up is wrung out into the bucket
+            soaked = max(0.0, float(tm["wetness"]) - wet) * S.absorbs_l(w, tool)
+            bm["liquid_l"] = S.rnd(min(float(bm.get("capacity_l") or 1e9), float(bm["liquid_l"]) + soaked), 4)
+            S.norm_solution(w, bucket)
         tm["wetness"] = S.rnd(wet)
         tm["soil_load"] = S.rnd(M.clamp(float(tm.get("soil_load", 0.0) or 0.0) * 0.3 + turb / 60.0))
     else:
         tm = w.mut(tool)
         tm["wetness"] = S.rnd(max(0.0, float(tm.get("wetness", 0.0) or 0.0) - area * 0.1))
     S.zone_transfer(w, tool, target, cell_faces(chosen))
-    ctx.data["seconds"] = 15.0 + area / 0.2 + (8.0 * math.ceil(area / 4.0) if bucket else 0.0)
+    ctx.data["seconds"] = 15.0 + area / 0.2 + (8.0 * math.ceil(area / 4.0) if bucket else 0.0) + soak_s
     summary = "Mopped {} cells {} ({})".format(len(chosen), wetness_name, S.removed_text(ctx, removed_total, empty="no soil"))
     if skipped:
         summary += "; left {} cells ({})".format(len(skipped), ", ".join(sorted(set(skipped.values()))))

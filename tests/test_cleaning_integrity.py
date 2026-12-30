@@ -1414,6 +1414,61 @@ class PuddlesMeetTheTool(unittest.TestCase):
             self.assertNotIn("water_in_motor", lab.damage("vac"), (place, target))
             self.assertEqual(lab.stat("electrical_hazard"), 0)
 
+    BUCKET_AND_MOP = {"mop": ("flat_mop", "kitchen", NEAR), "b": BUCKET}
+
+    def left(self, lab):
+        return (lab.w.s["entities"].get("sp") or {}).get("liquid_l", 0.0)
+
+    def test_a_mop_takes_a_puddle_up_into_its_bucket_mopful_by_mopful(self):
+        for liquid in ("water", "red_wine", "olive_oil"):
+            for target, args in (("floor_kitchen", {"cells": [[4, 4]]}), ("sp", {})):
+                lab = self.kitchen("floor", liquid, extra=self.BUCKET_AND_MOP)
+                lab.hold("mop")
+                lab.go("b")
+                first = lab.do("mop", target=target, tool="mop", **args)["message"]
+                self.assertIn("Mopped 1 cells", first)
+                self.assertRegex(first, "soaked up 0.07 l; 0.33 l left")
+                self.assertAlmostEqual(self.left(lab), 0.328, delta=0.002)
+                self.assertAlmostEqual(lab.ent("mop")["wetness"], 0.4)
+                used = 6.0 - lab.ent("b")["liquid_l"]           # what stays on the floor and in the mop
+                self.assertLess(used, 0.1)
+                for _ in range(20):
+                    if "sp" in lab.w.s["entities"]:
+                        lab.do("mop", target="floor_kitchen", tool="mop", cells=[[4, 4]])
+                self.assertNotIn("sp", lab.w.s["entities"])
+
+    def test_a_dry_mop_and_a_cloth_on_the_floor_take_up_what_they_hold(self):
+        for tool, verb, holds in (("mop", "mop", 0.12), ("cloth", "wipe", None), ("cloth", "dry", None)):
+            lab = self.kitchen("floor", extra=self.BUCKET_AND_MOP)
+            lab.hold(tool)
+            lab.go("sp")
+            if verb != "mop":
+                lab.do("crouch")
+            args = {"wetness": "dry"} if verb == "mop" else {}
+            lab.do(verb, target="floor_kitchen", tool=tool, cells=[[4, 4]], **args)
+            holds = holds or S.absorbs_l(lab.w, "cloth")
+            self.assertAlmostEqual(self.left(lab), 0.4 - holds, delta=0.002, msg=verb)
+            self.assertGreater(lab.ent(tool)["wetness"], 0.99)
+            again = lab.do(verb, target="floor_kitchen", tool=tool, cells=[[4, 4]], **args)["message"]
+            self.assertIn("saturated", again)
+
+    def test_a_brush_says_that_the_puddle_is_still_there(self):
+        lab = self.kitchen("floor", extra={"brush": ("scrub_brush", "kitchen", NEAR)})
+        lab.hold("brush")
+        lab.go("sp")
+        lab.do("crouch")
+        said = lab.do("scrub", target="floor_kitchen", tool="brush", cells=[[4, 4]])["message"]
+        self.assertIn("puddle is still there", said)
+        self.assertAlmostEqual(self.left(lab), 0.4, delta=0.002)
+
+    def test_mopping_elsewhere_leaves_the_puddle_and_a_table_is_not_mopped(self):
+        lab = self.kitchen("floor", extra=self.BUCKET_AND_MOP)
+        lab.hold("mop")
+        lab.go("b")
+        self.assertNotIn("soaked", lab.do("mop", target="floor_kitchen", tool="mop", cells=[[2, 4]])["message"])
+        self.assertAlmostEqual(self.left(lab), 0.4, delta=0.002)
+        refused(self, lab, "mop", "wipe for furniture", target="table", tool="mop")
+
 
 class SweptFromUnderFurniture(unittest.TestCase):
     """What lies under a sofa comes out with the broom and lies on the floor it was swept to."""
