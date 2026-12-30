@@ -177,6 +177,11 @@ def detach(ctx):
     if rec.get("relation") == "part" and rec.get("slot"):
         return ctx.env.perform({"action": "uninstall", "target": base, "slot": rec["slot"], "hand": ctx.args.get("hand") or ""}, ctx)
     require(rec.get("relation") == "attached", "It is not attached to anything")
+    if rec.get("hanging_on"):       # a padlock on a hasp
+        require(not rec.get("shackle_closed", True), "The padlock is shut; unlatch it first", "precondition")
+        require(C.free_hands(w), "No free hand", "capability")
+        ctx.env.perform({"action": "unlatch", "target": eid}, ctx)
+        return "Detached {}".format(eid)
     if rec.get("hung_points"):
         brec = w.ent(base)
         require(len(C.free_hands(w)) >= 1, "Free a hand first", "capability")
