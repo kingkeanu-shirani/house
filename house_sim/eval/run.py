@@ -1012,7 +1012,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         if env.world.s.get("time_s", 0.0) > time_budget:
             end_reason = "time_budget"
             break
-        if caps.get("max_wall_s") and time.monotonic() - wall0 > float(caps["max_wall_s"]):
+        if caps.get("max_wall_s") and time.monotonic() - wall0 - budget.waited_s > float(caps["max_wall_s"]):
             end_reason = "wall_clock"
             break
         reason = budget.exceeded()

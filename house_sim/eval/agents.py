@@ -21,6 +21,7 @@ import json
 import random
 import re
 import threading
+import time
 
 DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
 DONE = "done"
@@ -105,6 +106,7 @@ class Budget:
         self.ledger = ledger
         self.tokens = 0
         self.cost_usd = 0.0
+        self.waited_s = 0.0             # for the ledger: the other workers' time, not this agent's
 
     def check(self, est_tokens=0, est_cost=0.0):
         if self.max_tokens is not None and self.tokens + int(est_tokens) > self.max_tokens:
@@ -113,7 +115,11 @@ class Budget:
             raise BudgetExceeded("cost_cap", "episode spent ${:.4f} of ${:.4f}; next request may cost up to ${:.4f}".format(
                 self.cost_usd, self.max_cost_usd, float(est_cost)))
         if self.ledger is not None:
-            return self.ledger.reserve(est_cost)
+            asked = time.monotonic()
+            try:
+                return self.ledger.reserve(est_cost)
+            finally:
+                self.waited_s += time.monotonic() - asked
         return 0.0
 
     def record(self, tokens, cost, reservation=0.0):

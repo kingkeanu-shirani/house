@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import unittest
 import urllib.parse
@@ -546,6 +547,26 @@ class TestCaps(Temp):
         R.run("mock", "dev", [record(WET)], self.tmp / "option", verify="none", seeds=[0], emit=None, use_cache=False,
               transport=L.FakeTransport(look), agent_options={"max_steps": 1000})      # no cap: the option states one
         self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(budget))
+
+    def test_waiting_for_the_other_workers_money_is_not_the_agents_time(self):
+        """Near the run's cap requests queue for the ledger: a long episode ended as wall_clock, a failure of the agent,
+        by the number of workers alone."""
+        clock, now = [0.0], time.monotonic
+
+        class Queue(A.CostLedger):
+            def reserve(self, amount):
+                clock[0] += 5000.0
+                return super().reserve(amount)
+
+        def play(ledger, think_s):
+            def reply(body, index):
+                clock[0] += think_s
+                return {"action": "look"} if index < 2 else {"action": "done"}
+            with mock.patch("time.monotonic", lambda: now() + clock[0]):
+                rec = R.run_episode(record(WET), episode(WET), L.MockLLMAgent(reply), ledger=ledger)
+            return rec["end_reason"], rec["steps"]
+        self.assertEqual(play(Queue(10.0), 0.0), ("done", 2))
+        self.assertEqual(play(A.CostLedger(10.0), 5000.0), ("wall_clock", 1))
 
     def test_wall_clock_cap(self):
         rec = R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}] * 10), caps={"max_wall_s": 1e-9})

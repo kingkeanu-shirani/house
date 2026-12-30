@@ -366,7 +366,7 @@ environment, and replaces the secret values it knows wherever it writes or print
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt
   estimated at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of
   output). A request that fits the money spent, but not beside what the other workers reserved, waits for their answers
-  (the wait counts towards `--max-wall-s`). After each step the harness also checks the recorded totals. Once the run's
+  (the wait does not count towards `--max-wall-s`). After each step the harness also checks the recorded totals. Once the run's
   cap is reached, or refused one request, no further episode starts, although a cheaper one might still have fitted:
   the remaining episodes, and one cut before its agent's first answer, are skipped, without a record or a log
   (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a running one short
