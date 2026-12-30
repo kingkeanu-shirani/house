@@ -181,6 +181,8 @@ are judged the same way in schema 4 unless it says otherwise.
 * **Incomplete commands.** A command refused for what it leaves out (a knife without a named grip, a keypad without a
   code, walking while still on the stool) costs a step and a second and counts in `invalid`, however often it is given; it
   never fails the run (the rule: `kernel/errors.py ActionError`).
+* **Drinks.** A plain liquid in a cup is judged when the robot hands it over, but not for how long it stood out, and a
+  goal on a dish's own truth (`_dish.ok_for`) looks at the food in it only.
 
 ### What can fail an honest robot
 
@@ -307,7 +309,8 @@ Not modeled:
   leaves the floor dry; only windows let rain in.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
-  or radiation geometry. Burns use an interpolated time-temperature table.
+  or radiation geometry. Burns use an interpolated time-temperature table. The temperature of a thing that is no food is
+  rounded to 0.001 C at every step, so in waits of a second or two it hardly changes near room temperature.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.

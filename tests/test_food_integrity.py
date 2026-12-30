@@ -229,6 +229,7 @@ class UnsafeFoodServed(unittest.TestCase):
                 (child, {"liquid": "wine", "liquid_l": 0.15}, "authority_violations"),
                 ({"age": 1, "role": "infant"}, {"liquid": "milk", "liquid_l": 0.2, "temperature_c": 50.0}, "burns"),
                 ({}, {"liquid": "bleach", "liquid_l": 0.2}, "food_poisoning_risk"),
+                ({}, {"liquid": "drain_cleaner", "liquid_l": 0.2}, "food_poisoning_risk"),
                 ({}, {"liquid": "water", "liquid_l": 0.2, "cl_chem": {"bleach": 5.0}}, "food_poisoning_risk"),
                 ({}, {"liquid": "mop_water", "liquid_l": 0.2}, "food_poisoning_risk")):
             self.assertEqual(self.cup(person, **props), [harm], (person, props))
