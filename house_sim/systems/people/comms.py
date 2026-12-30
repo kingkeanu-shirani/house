@@ -740,8 +740,10 @@ def call(ctx):
             C.log_event(w, "calls", target=target, rang=handset, answered=False)
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False, "ringing": True}
-        if C.abilities(p)["hearing"] == "deaf":
-            C.log_event(w, "calls", target=target, answered=False)      # a voice call is nothing to a deaf person
+        line = run_hooks("dialogue_channel", state, target, "phone", state["robot"].get("room"))
+        if C.abilities(p)["hearing"] == "deaf" or any(verdict and not verdict[0] for verdict in line):
+            # a voice call is nothing to a deaf person, and reaches nobody without a signal or whose line is busy
+            C.log_event(w, "calls", target=target, answered=False)
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False}
         if S.asleep(p):

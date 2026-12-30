@@ -1357,6 +1357,17 @@ class TrueReplyTests(unittest.TestCase):
                                     text="Water leak in the kitchen"))["answered"], answered)
             self.assertEqual("leak" in (person(env, "resident_1").get("alerts") or {}), answered)
 
+    def test_who_has_no_signal_or_a_busy_line_does_not_take_a_call(self):
+        for props, answered in (({"activity": "away_no_signal", "away": True, "location": "outside"}, False),
+                                ({"activity": "call"}, False), ({"activity": "video_call"}, False),
+                                ({"activity": "reading"}, True), ({"away": True, "location": "outside"}, True)):
+            env, b, r = build([{"op": "person", "id": "resident_1", "room": "bedroom_1", "props": props}, LIVING],
+                              residents=ADULTS2)
+            self.assertEqual(msg(ok(self, env, "call", "resident_1", about="tap", text="The tap drips."))["answered"],
+                             answered, props)
+            self.assertEqual("tap" in (person(env, "resident_1").get("alerts") or {}), answered, props)
+            self.assertEqual("heard" in person(env, "resident_1"), answered, props)
+
     def test_a_hazard_behind_someone_is_announced_behind_them(self):
         env, b, r = build([{"op": "person", "id": "resident_1", "room": "living_room", "cell": [5, 5],
                             "props": {"facing_deg": 90.0, "abilities": {"vision": "blind"}}}, LIVING,
