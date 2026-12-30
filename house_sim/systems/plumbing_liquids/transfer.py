@@ -407,7 +407,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     # and over what it holds, then on to what it stands on, less what they soak up
     C.plog(w, "poured_onto", target=dest, liters=C.rnd(liters_, 3), liquid=name)
     rec = w.ent(dest)
-    wetted = rec.get("category") in CLOTHS and H.liquid_class(name, None, liters_, parcel.get("soil_g"), parcel.get("mix")) == "water"
+    wetted = rec.get("category") in CLOTHS and \
+        H.liquid_class(name, None, liters_, parcel.get("soil_g"), parcel.get("mix")) == "water"
     left = liters_ - soaked_up(w, dest, parcel, liters_, source, spilt=not wetted)
     if C.water_sensitive(rec):
         if liters_ >= C.WATER_DAMAGE_L and not w.ent(dest).get("water_damaged"):
@@ -422,7 +423,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     return dict(L.split_parcel(parcel, 1.0 - left / liters_)[1], ran_off=True)
 
 
-CLOTHS = ("towel", "cloth", "sponge", "cleaning_cloth", "cleaning_tool")     # clean water poured on one wets it, no spill
+CLOTHS = ("towel", "cloth", "sponge", "cleaning_cloth", "cleaning_tool")     # clean water poured on one is no spill
 
 
 def soaked_up(w, eid, parcel, liters_, source=None, spilt=True):

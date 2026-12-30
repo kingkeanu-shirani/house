@@ -630,20 +630,20 @@ class WaterOnFloors(unittest.TestCase):
     def test_what_a_thing_soaks_up_does_not_run_onto_the_floor_too(self):
         from house_sim.kernel.phys import liquids as PL, props as PP
 
-        def pour(target, liquid, liters, holder=None, **props):
+        def pour(target, liquid, liters, inside=None):
             """(litres in the things, litres in puddles, spills counted, litres of the liquid's mess kind)"""
             m = Mini()
-            m.add("bucket", "utility_bucket", "kitchen", pos=[3, 2], **dict({"liquid": liquid, "liquid_l": liters}, **props))
+            m.add("bucket", "utility_bucket", "kitchen", pos=[3, 2], liquid=liquid, liquid_l=liters)
             m.add(target, target, "kitchen", pos=[4, 1])
-            if holder:
-                m.add("inside", "generic_item", target, relation="in", **holder)
+            if inside:
+                m.add("inside", "generic_item", target, relation="in", **inside)
             e = m.env(room="kitchen", pos=(4, 2), hold={"left": "bucket", "right": "bucket"})
             ok(self, e.step("pour", "bucket", target))
             things = [t for t in (target, "inside") if t in e.world.s["entities"]]
             caps = {t: PL.absorb_capacity_l(PP.props(e.world.s, t)) for t in things}
             kind = H.liquid_kind(liquid)
-            return (sum(ent(e, t).get("wetness", 0.0) * caps[t] for t in things), sum(ent(e, s)["liquid_l"] for s in spills(e)),
-                    stat(e, "spills"), sum(l for _, _, l in H.parcels(e.world.s, kind)))
+            return (sum(ent(e, t).get("wetness", 0.0) * caps[t] for t in things),
+                    sum(ent(e, s)["liquid_l"] for s in spills(e)), stat(e, "spills"), sum(l for _, _, l in H.parcels(e.world.s, kind)))
         soaked, puddle, count, mess = pour("bath_towel", "water", 1.0)              # wetting a towel is no spill
         self.assertAlmostEqual(soaked, 1.0, delta=0.01)
         self.assertEqual((puddle, count, mess), (0, 0, 0))
@@ -652,11 +652,11 @@ class WaterOnFloors(unittest.TestCase):
         self.assertGreater(puddle, 1.0)
         self.assertEqual(count, 1)
         for target, liquid in (("sofa", "juice"), ("sofa", "water"), ("bath_towel", "dirty_water")):
-            soaked, puddle, count, mess = pour(target, liquid, 1.0)                 # in the sofa it is as spilt as under it
+            soaked, puddle, count, mess = pour(target, liquid, 1.0)             # in the sofa it is as spilt as under it
             self.assertAlmostEqual(soaked, 1.0, delta=0.01)
             self.assertEqual((puddle, count), (0, 1), (target, liquid))
             self.assertAlmostEqual(mess, 1.0, delta=0.01)
-        soaked, puddle, count, mess = pour("basket", "dirty_water", 2.0, holder=dict(
+        soaked, puddle, count, mess = pour("basket", "dirty_water", 2.0, inside=dict(
             label="shirt", category="garment", material="cotton", mass_kg=0.2, size_m=[0.3, 0.2, 0.05]))
         self.assertAlmostEqual(soaked + puddle, 2.0, delta=0.01)
         self.assertAlmostEqual(mess, 2.0, delta=0.01)

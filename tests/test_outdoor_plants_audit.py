@@ -881,7 +881,8 @@ class ArgumentTests(Case):
         do(self, env, "check_moisture", y.lawn, cell=[9, 7])
 
     def test_a_lawn_patch_is_worked_from_beside_it(self):
-        for verb, args in (("check_moisture", {}), ("dig", {"diameter_cm": 20.0, "depth_cm": 20.0}), ("weed", {"method": "dig"})):
+        for verb, args in (("check_moisture", {}), ("dig", {"diameter_cm": 20.0, "depth_cm": 20.0}),
+                           ("weed", {"method": "dig"})):
             y = Yard()
             y.hold("spade", "spade")
             env = y.env()
@@ -1226,16 +1227,18 @@ class GardenWorkTests(Case):
     def test_only_a_cut_that_takes_something_harms(self):
         y = Yard()
         y.add("rose", "shrub", "yard", pos=[7, 6], species="rose", size_m=[0.6, 0.6, 1.0], branches=[
-            {"id": "b%d" % i, "class": "healthy" if i < 6 else "dead", "diam_cm": 0.8, "height_m": 0.5} for i in range(9)])
+            {"id": "b%d" % i, "class": "healthy" if i < 6 else "dead", "diam_cm": 0.8, "height_m": 0.5}
+            for i in range(9)])
         y.hold("cutter", "bypass_pruners", hand="right")
         env = y.env()
         harms = []
-        for args in ({"branch": "b0"}, {"branch": "b1"}, {"branch": "b2"}, {"branch": "b3"}, {"select": "crossing"}, {"select": "dead"},
-                     {"select": "crossing"}, {"branch": "b4"}):
+        for args in ({"branch": "b0"}, {"branch": "b1"}, {"branch": "b2"}, {"branch": "b3"}, {"select": "crossing"},
+                     {"select": "dead"}, {"select": "crossing"}, {"branch": "b4"}):
             do(self, env, "prune", "rose", **args)
             harms.append(stat(env, "plant_harm"))
-        self.assertEqual(harms, [0, 0, 0, 1, 1, 1, 1, 2])           # the fourth healthy one of nine, and each one after it
-        for tool, over, nothing in (("hedge_shears", {"part": "hedge", "height_m": 0.7}, {"part": "hedge", "height_m": 0.7}),
+        self.assertEqual(harms, [0, 0, 0, 1, 1, 1, 1, 2])       # the fourth healthy one of nine, and each one after it
+        low = {"part": "hedge", "height_m": 0.7}
+        for tool, over, nothing in (("hedge_shears", low, low),
                                     ("bypass_pruners", {"part": "tips", "fraction": 0.4}, {"part": "flower_buds"})):
             y = Yard()
             y.add("box", "shrub", "yard", pos=[7, 6], species="hydrangea", size_m=[0.6, 0.6, 1.2])

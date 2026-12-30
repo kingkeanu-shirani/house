@@ -243,8 +243,8 @@ def poured_flow(w, src, liters, dest):
 
 
 def down_the_drain(w, src, liters, dest):
-    """`liters` out of held vessel src through a downspout or a drain grate: they end in the storm drain, by plumbing_liquids'
-    rule (pollution, mess flow) when that domain is loaded."""
+    """`liters` out of held vessel src through a downspout or a drain grate: they end in the storm drain, by
+    plumbing_liquids' rule (pollution, mess flow) when that domain is loaded."""
     P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".transfer")
     if P is None:
         m = w.mut(src)

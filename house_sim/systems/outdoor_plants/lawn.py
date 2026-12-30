@@ -160,14 +160,14 @@ def robot_patch(w, lid):
 
 
 def patch_at_hand(ctx, lid):
-    """[c, r] of the lawn patch a verb of one patch works: the one `cell` names, else the robot's own. The footprint of a lawn is
-    the whole yard, so the patch itself has to be in arm's reach: the robot's own or one next to it."""
+    """[c, r] of the lawn patch a verb of one patch works: the one `cell` names, else the robot's own. The footprint of a
+    lawn is the whole yard, so the patch itself has to be in arm's reach: the robot's own or one next to it."""
     here = robot_patch(ctx.w, lid) or (0, 0)
     cell = ctx.args.get("cell") or list(here)
     idx(ctx.w.s["entities"][lid]["grid"], cell[0], cell[1])
     require(max(abs(int(cell[0]) - here[0]), abs(int(cell[1]) - here[1])) <= 1,
-            "Go to that patch first; it is out of arm's reach (its floor cells start at [{}, {}])".format(int(cell[0]) * 2, int(cell[1]) * 2),
-            "capability")
+            "Go to that patch first; it is out of arm's reach (its floor cells start at [{}, {}])".format(
+                int(cell[0]) * 2, int(cell[1]) * 2), "capability")
     return cell
 
 

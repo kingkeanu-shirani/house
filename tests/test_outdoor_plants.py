@@ -1681,16 +1681,19 @@ class RealisticPerceptionTests(unittest.TestCase):
 
     def test_a_tie_a_stake_and_a_loosened_bed_do_not_tell_how_they_are_judged(self):
         def bed(maker, rwc=0.5):
-            env, b = maker([{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "backyard", "rwc": rwc, "plants": [
-                                {"species": "tomato", "role": "crop"}]}}, {"op": "robot", "near": "{bed}"},
+            env, b = maker([{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {
+                                "room": "backyard", "rwc": rwc, "plants": [{"species": "tomato", "role": "crop"}]}},
+                            {"op": "robot", "near": "{bed}"},
                             {"op": "spawn", "type": "plant_stake", "robot_hand": "left", "var": "stake"},
-                            {"op": "spawn", "type": "plant_tie", "robot_hand": "right", "var": "tie"}], house={"dwelling": "house", "require": ["backyard"]})
+                            {"op": "spawn", "type": "plant_tie", "robot_hand": "right", "var": "tie"}],
+                           house={"dwelling": "house", "require": ["backyard"]})
             run(env, b, [{"skill": "approach", "target": "{bed}"}], strict=True)
             return env, b
         answers, judged = [], []
         for pattern, slack in (("figure_eight", 1.5), ("tight", 0.0)):
             env, b = bed(make_r)
-            for var, args in (("stake", {"method": "stake"}), ("tie", {"method": "tie", "pattern": pattern, "slack_cm": slack})):
+            for var, args in (("stake", {"method": "stake"}),
+                              ("tie", {"method": "tie", "pattern": pattern, "slack_cm": slack})):
                 r = rstep(env, "secure_outdoor", b[var], destination=b["plant1"], **args)
                 self.assertTrue(r["ok"], r["message"])
                 answers.append(sorted(json.loads(r["message"])))
@@ -1713,32 +1716,37 @@ class RealisticPerceptionTests(unittest.TestCase):
             self.assertEqual(stat(env, "worked_wet_soil"), int(rwc > 0.95))
         self.assertEqual(answers[0], answers[1])
         env, b = bed(make)
-        self.assertIn("supported", json.loads(env.step("secure_outdoor", b["stake"], destination=b["plant1"], method="stake")["message"]))
+        r = env.step("secure_outdoor", b["stake"], destination=b["plant1"], method="stake")
+        self.assertIn("supported", json.loads(r["message"]))
 
     def test_what_a_flow_test_or_a_flush_sends_down_the_drain_counts(self):
         from house_sim.kernel.plugins import INVARIANTS
-        for kind, args in (("drain_grate", ("clear_grate", {"method": "flow_test"})), ("downspout", ("clear_gutter", {"method": "flush"}))):
+        for kind, verb, method in (("drain_grate", "clear_grate", "flow_test"), ("downspout", "clear_gutter", "flush")):
             answers = []
             for liquid, foul in (("water", False), ("rainwater", False), ("mop_water", True)):
                 env, b = make_r([{"op": "spawn", "type": kind, "floor": "driveway", "var": "drain"},
-                                 {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": dict(CAN, liquid=liquid)}],
+                                 {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can",
+                                  "props": dict(CAN, liquid=liquid)}],
                                 house={"dwelling": "house"})
                 run(env, b, [{"skill": "approach", "target": "{drain}"}], strict=True)
                 before = copy.deepcopy(env.world.s)
                 had = ent(env, b["can"])["liquid_l"]
-                r = rstep(env, args[0], b["drain"], **args[1])
+                r = rstep(env, verb, b["drain"], method=method)
                 self.assertTrue(r["ok"], r["message"])
                 answers.append(r["message"])
                 self.assertAlmostEqual(had - ent(env, b["can"])["liquid_l"], 5.0)
-                self.assertEqual(bool(INVARIANTS["plumbing_liquids.pollution"](env.world.s, before, env.world)), foul, (kind, liquid))
+                failed = INVARIANTS["plumbing_liquids.pollution"](env.world.s, before, env.world)
+                self.assertEqual(bool(failed), foul, (kind, liquid))
             self.assertEqual(len(set(answers)), 1, answers)         # what is in the can is not told
 
     def test_what_wets_the_compost_counts(self):
         for liquid, misuse in (("water", 0), ("mop_water", 1)):
-            env, b = make_r([{"op": "helper", "name": "outdoor_plants.compost", "args": {"room": "backyard", "state": {"moisture": 0.3}, "open_": True}},
+            env, b = make_r([{"op": "helper", "name": "outdoor_plants.compost",
+                              "args": {"room": "backyard", "state": {"moisture": 0.3}, "open_": True}},
                              {"op": "robot", "near": "{bin}"},
                              {"op": "spawn", "type": "garden_fork", "robot_hand": "left", "var": "fork"},
-                             {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": dict(CAN, liquid=liquid)}],
+                             {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can",
+                              "props": dict(CAN, liquid=liquid)}],
                             house={"dwelling": "house"})
             run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
             r = rstep(env, "turn_compost", b["bin"], add_water_l=2.0)
