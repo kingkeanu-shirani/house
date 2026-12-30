@@ -453,7 +453,7 @@ def tool_exposure(w, dt, tick):
         if wet <= 0.05 and not raining:
             continue
         outdoors = rec.get("location") != "robot" and _outdoors(w, eid)
-        if raining and outdoors and wet < 0.9:
+        if raining and outdoors and wet < 0.9 and C.in_the_open(w, eid):
             m = w.mut(eid, cause=eid)     # the rain on what lies out in it: the robot's only if it left it there (6.2)
             m["wetness"] = 0.95
             wet = 0.95

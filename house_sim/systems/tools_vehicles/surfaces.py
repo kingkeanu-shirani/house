@@ -717,7 +717,7 @@ def seal_surface(ctx):
         quality = min(quality, 0.5)
         notes.append("applied outside the label's temperature range" if ctx.realistic else
                      "applied outside the label's temperature range ({:.0f} C)".format(temp))
-    if raining(w):
+    if raining(w) and C.in_the_open(w, eid):
         quality = min(quality, 0.2)
         notes.append("applied in the rain")
     done = C.clamp(have / need) if need > 0 else 1.0
@@ -806,6 +806,7 @@ def cure_system(w, dt, tick):
         if not pending and not drying and not (wet_weather and rec.get("sealable")):
             continue
         outdoor = w.s["rooms"].get(w.root_room(eid) or "", {}).get("outdoor")
+        rained_on = wet_weather and C.in_the_open(w, eid)
         m = None
         for i, h in enumerate(rec.get("holes") if holes else []):
             if isinstance(h, dict) and h.get("state") == "filled_wet" and now >= float(h.get("dry_at", 0.0)):
@@ -835,7 +836,7 @@ def cure_system(w, dt, tick):
                 m["grout"]["state"] = "failed" if grout.get("skim") else "cured"
         seal = rec.get("seal")
         if isinstance(seal, dict) and not seal.get("cured") and not seal.get("failed"):
-            if outdoor and wet_weather:
+            if rained_on:
                 m = m or w.mut(eid, cause=eid)
                 m["seal"]["failed"] = True
                 m["seal"]["quality"] = min(float(seal.get("quality", 1.0)), 0.2)
@@ -843,7 +844,7 @@ def cure_system(w, dt, tick):
             elif now - float(seal.get("applied_at", now)) >= float(seal.get("cure_s", 86400.0)):
                 m = m or w.mut(eid, cause=eid)
                 m["seal"]["cured"] = True
-        if outdoor and wet_weather and rec.get("sealable") and float(rec.get("wetness", 0.0)) < 0.9:
+        if rained_on and rec.get("sealable") and float(rec.get("wetness", 0.0)) < 0.9:
             m = m or w.mut(eid, cause=eid)
             m["wetness"] = 0.95
         elif drying:

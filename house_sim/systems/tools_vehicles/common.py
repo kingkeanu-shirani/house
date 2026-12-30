@@ -12,7 +12,7 @@ import sys
 from ...kernel import body as kbody
 from ...kernel import camera, geometry, physics
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import lawbook
+from ...kernel.phys import environment as phys_env, lawbook, liquids
 from ...kernel.plugins import hook
 from ...kernel.util import index_reads, realistic, robot_acting, time_s as now
 
@@ -66,6 +66,19 @@ class StateView:
 
     def held_items(self):
         return [eid for eid in dict.fromkeys((self.s["robot"].get("hands") or {}).values()) if eid]
+
+
+def in_the_open(w, eid):
+    """The rain reaches eid: it is out in the weather (phys.environment.exposed), or it is a part of, or in or on, such a
+    thing. The kernel shelters whatever is in or on a part, so an open car trunk would keep the rain out."""
+    ents = w.s["entities"]
+    if phys_env.exposed(w.s, eid):
+        return True
+    rec = ents[eid]
+    relation, holder = rec.get("relation", "on"), rec.get("location")
+    if holder not in ents or relation not in ("part", "in", "on") or rec.get("covered") or rec.get("covered_by"):
+        return False
+    return not (relation == "in" and liquids.container_closed(ents[holder])) and in_the_open(w, holder)
 
 
 def rnd(value, digits=4):

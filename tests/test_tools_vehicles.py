@@ -1328,6 +1328,18 @@ class SurfaceTests(unittest.TestCase):
         env = m.env(room="yard", pos=(6, 8), hold={"right": "roller"})             # the can stands 3 m off
         refused(self, env.step("seal_surface", "deck", product="sealer"), "precondition")
 
+    def test_rain_does_not_reach_a_sealed_deck_under_a_roof(self):
+        for roofed in (True, False):
+            m = self.deck()
+            m.c["entities"]["deck"]["soil"] = {}
+            m.c["rooms"]["yard"]["roofed"] = roofed
+            m.c["weather"] = {"condition": "rain", "temperature_c": 18.0}
+            env = m.env(room="yard", pos=(1, 1), hold={"right": "roller"})
+            ok(self, env.step("seal_surface", "deck", product="sealer"))
+            ok(self, env.step("wait", seconds=60))
+            seal = ent(env, "deck")["seal"]
+            self.assertEqual((seal["quality"], seal["failed"]), (1.0, False) if roofed else (0.2, True))
+
     def test_the_next_can_goes_on_where_the_last_ran_out(self):
         m = self.deck()
         m.c["entities"]["deck"].update(area_m2=40.0, soil={})                      # 6.06 l, a can holds 3.78 l
@@ -1824,6 +1836,28 @@ class ToolTests(unittest.TestCase):
         ok(self, env.step("wait", seconds=3600))
         self.assertTrue(ent(env, "drill")["broken"])
         self.assertEqual(stat(env, "damage"), 1)
+
+    def test_rain_reaches_only_tools_in_the_open(self):
+        for shut in (True, False):
+            m = Mini()
+            m.c["weather"] = {"condition": "rain", "temperature_c": 12.0}
+            m.c["rooms"]["porch"] = {"type": "porch", "size_m": [3.0, 3.0], "floor_material": "wood", "outdoor": True}
+            m.c["connections"]["c_kp"] = {"rooms": ["kitchen", "porch"], "cells": {"kitchen": [0, 9], "porch": [0, 0]}, "width_m": 0.9}
+            m.add("car", "car", "drive", pos=[1, 4])
+            m.add("trunk", "car_trunk", "car", relation="part", open=not shut)
+            m.add("box", "toolbox", "yard", pos=[4, 4], open=not shut)
+            m.add("inner", "toolbox", "trunk", relation="in", open=True)
+            m.add("bench", "generic_item", "yard", pos=[8, 8], label="bench", size_m=[1.0, 0.5, 0.5])
+            for tool, where, relation in (("drill1", "trunk", "in"), ("drill2", "box", "in"), ("drill3", "inner", "in"), ("lid", "box", "on"),
+                                          ("under", "bench", "under"), ("porch_drill", "porch", "on")):
+                m.add(tool, "cordless_drill", where, relation=relation, _tv_handled=True)
+                m.add(tool + "_pack", "generic_item", tool, part_type="tool_pack_brand_a_18v", charge=1.0, relation="part")
+                m.c["entities"][tool]["slots"]["battery"]["item"] = tool + "_pack"
+            env = m.env(room="garage", pos=(2, 2))
+            ok(self, env.step("wait", seconds=60))
+            broken = {e for e in ("drill1", "drill2", "drill3", "lid", "under", "porch_drill") if ent(env, e).get("broken")}
+            self.assertEqual(broken, {"lid"} if shut else {"lid", "drill1", "drill2", "drill3"})
+            self.assertEqual(stat(env, "damage"), len(broken))
 
     def test_lubricant_policy_and_drips(self):
         m = Mini()
