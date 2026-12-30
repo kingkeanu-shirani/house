@@ -546,6 +546,10 @@ class Knowledge:
             return None
         return known[0], known[3]
 
+    def learned(self, eid, field):
+        """The level a field was learned at, whether or not that still holds (GLANCE: never)."""
+        return (self.stale(eid, field) or (GLANCE,))[0]
+
     @staticmethod
     def _holding(field, known, current):
         """The level of grant `known` for the field's current value: its level while the value is what was learned
@@ -630,15 +634,6 @@ class Knowledge:
             return VIEW_LEVELS["identify"]
         ident = entry.get("ident")
         return int(ident[0]) if ident and ident[1] == sig else 0
-
-    def holds(self, eid, record, field):
-        """True when a grant of `field` (at any level) still matches its current value."""
-        entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self._sig(record) or field not in entry["fields"]:
-            return False
-        known = entry["fields"][field]
-        current = record[field] if field in record else _field_value(record, field)
-        return known[1] == _digest(current)
 
     def dump(self):
         return copy.deepcopy(self.data)
@@ -1650,8 +1645,8 @@ class Realism:
     def perceive_record(self, state, eid, record, ctx=None, level_floor=GLANCE, dark=False, geo=None):
         """The perceived record of a visible entity. geo (geometric camera, identify level): {"faces": faces seen
         this step, "inspect": the view resolves it for a close look, "decl": its declared faces} -- glance fields that
-        need inspect acuity (a type's perception "acuity") and face-gated fields whose face was not seen are dropped
-        unless a grant of them still holds."""
+        need inspect acuity (a type's perception "acuity") and face-gated fields whose face was not seen show what the
+        robot remembers of them, or nothing."""
         ctx = ctx or self.context(state, eid, record)
         out = {}
         if dark:
@@ -1678,6 +1673,9 @@ class Realism:
             if tier == "never" or (field == "view" and isinstance(value, dict)):
                 continue
             if geo is not None and self._geo_drops(state, eid, record, field, tier, geo):
+                remembered = self._recall(eid, record, field, ctx, thermal)
+                if remembered is not MISSING:
+                    out[field] = remembered
                 continue
             if hooks is not None:
                 alt = self._hooked(hooks, state, eid, record, field)
@@ -1718,7 +1716,7 @@ class Realism:
         if _unidentified(ident, record):
             # an unresolved look-alike (or unfamiliar thing) shows only what every member of its group shows, so
             # the set of fields cannot give its identity away -- plus what the robot itself felt or measured
-            felt = {k for k in out if has_knowledge and self.knowledge.level(eid, record, k) >= TOUCH and self.tier(record, k) == "measure"}
+            felt = {k for k in out if self.knowledge.learned(eid, k) >= TOUCH and self.tier(record, k) == "measure"}
             novel = group is None and _novel_identity(ident)
             shown = NOVEL_FIELDS if novel else LOOKALIKE_FIELDS
             out = {k: v for k, v in out.items() if (k in shown or k in felt) and not (novel and _blank_print(k, v))}
@@ -1740,18 +1738,15 @@ class Realism:
         return "recognize" if field in RECOGNIZE_FIELDS else "identify"
 
     def _geo_drops(self, state, eid, record, field, tier, geo):
-        """Identify-level rendering in geometric mode: True to leave `field` out -- a glance field that needs inspect
-        acuity when the view does not resolve the thing that well, or a field gated by a declared face (4.6) that no
-        current frame saw -- unless a grant of it still holds (the robot read or examined it before)."""
-        if tier == "glance" and not geo["inspect"] and self.acuity_need(record, field) == "inspect" \
-                and not self.knowledge.holds(eid, record, field):
+        """Identify-level rendering in geometric mode: True when the view does not show `field` -- a glance field that
+        needs inspect acuity when the view does not resolve the thing that well, or a field gated by a declared face
+        (4.6) that no current frame saw."""
+        if tier == "glance" and not geo["inspect"] and self.acuity_need(record, field) == "inspect":
             return True
         decl = geo["decl"]
         if decl:
             face = sight.gated_face(state, eid, field)
-            if face is not None and face in decl and face not in geo["faces"] and \
-                    not self.knowledge.holds(eid, record, field):
-                return True
+            return face is not None and face in decl and face not in geo["faces"]
         return False
 
     def perceive_view(self, state, eid, record, info, ctx=None):
@@ -1761,8 +1756,8 @@ class Realism:
         group descriptor, a novel thing "unfamiliar object") and the large-scale states of RECOGNIZE_FIELDS (and
         fields whose acuity is "recognize"), and a container's fill bucket from 48 px; "identify" the full glance
         rendering. Below identify, identity fields follow the tracked identity (the best level the thing was seen at
-        since it last moved) and fields whose grant still holds stay; the field set never depends on the type
-        beyond the record's own large-scale states (unresolved look-alikes: LOOKALIKE_FIELDS only). Adds "view"."""
+        since it last moved) and what the robot learned of it stays, as remembered; the field set never depends on the
+        type beyond the record's own large-scale states (unresolved look-alikes: LOOKALIKE_FIELDS only). Adds "view"."""
         ctx = ctx or self.view_context(state, info)
         level = VIEW_LEVELS.get(info.get("level"), 0)
         sv_depth = self._geo_view.depth if self._geo_view is not None else True
@@ -1794,12 +1789,21 @@ class Realism:
             if _num(info.get("px"), 0.0) >= FILL_PX - 1e-9:
                 keep.update(FILL_FIELDS)
         if has_knowledge:
-            # what an action let the robot learn about it (an inspection, a reading, a measurement) and still holds
-            keep |= {k for k in full if k not in IDENTITY_KEYS and self.knowledge.level(eid, record, k) >= INSPECT}
+            # what an action let the robot learn about it (an inspection, a reading, a measurement): once it no longer
+            # holds, as remembered, for this view shows neither the change nor, by leaving it out, that there was one
+            for k in record:
+                if k in keep or k in IDENTITY_KEYS or k in SKIP_FIELDS:
+                    continue
+                if self.knowledge.level(eid, record, k) < INSPECT:
+                    remembered = self._recall(eid, record, k, ctx)
+                    if remembered is MISSING:
+                        continue
+                    full[k] = remembered
+                keep.add(k)
         if unresolved:
             novel = group is None and _novel_identity(ident)
             shown = NOVEL_FIELDS if novel else LOOKALIKE_FIELDS
-            keep &= shown | {k for k in full if self.knowledge.level(eid, record, k) >= TOUCH}
+            keep &= shown | {k for k in full if self.knowledge.learned(eid, k) >= TOUCH}
             if novel:
                 keep = {k for k in keep if not _blank_print(k, full.get(k))}
         for key in sorted(keep):
@@ -1901,10 +1905,16 @@ class Realism:
         old = self.knowledge.stale(eid, field)
         if old is None or old[0] < INSPECT:
             return MISSING
-        level, remembered = old
+        remembered = old[1]
         now_glance = self.render(eid, record, field, value, GLANCE, ctx, thermal=thermal)
         then_glance = self.render(eid, dict(record, **{field: remembered}), field, remembered, GLANCE, ctx, thermal=thermal)
-        if now_glance != then_glance:
+        return MISSING if now_glance != then_glance else self._recall(eid, record, field, ctx, thermal)
+
+    def _recall(self, eid, record, field, ctx, thermal=False):
+        """What the robot remembers of a field it learned by more than a glance, whatever it is now: what shows of a
+        field the present view does not show. MISSING when it never learned it."""
+        level, remembered = self.knowledge.stale(eid, field) or (GLANCE, None)
+        if level < INSPECT:
             return MISSING
         return self.render(eid, dict(record, **{field: remembered}), field, remembered, level, ctx, thermal=thermal)
 
@@ -3373,8 +3383,11 @@ class Realism:
         for conn in obs.get("connections", []):
             door = conn.get("door")
             drec = state["entities"].get(door) if door else None
-            if drec is not None and self.knowledge.level(door, drec, "locked") < INSPECT:
+            if drec is not None:
                 conn.pop("locked", None)
+                locked = self._recall(door, drec, "locked", self.context(state))
+                if locked is not MISSING:
+                    conn["locked"] = locked
         obs["connections"] = list(obs.get("connections", [])) + phantoms
         # listing order must not follow true ids: order by handle
         obs["visible_entities"] = {k: visible[k] for k in sorted(visible, key=lambda e: self.handles.handle(e))}

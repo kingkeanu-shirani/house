@@ -572,9 +572,9 @@ through a doorway; with the cameras off nothing is seen through one.
 | identify | 64 px and light 0.2, not backlit or in the sun's cone | the full glance rendering of room mode |
 
 Below identify the field set depends only on the level and the conditions, never on the type (an unresolved
-look-alike keeps only `LOOKALIKE_FIELDS`), and what an inspection, reading or measurement taught the robot (and still
-holds) stays. Inspect, read and measure tiers are unchanged: they need the grants of `inspect` / `read` / tools, which
-the camera's `inspect_check` / `read_check` gate (docs/ACTION_API.md).
+look-alike keeps only `LOOKALIKE_FIELDS`), and what an inspection, reading or measurement taught the robot stays, as it
+remembers it: a view that does not show a field tells neither its new value nor, by leaving it out, that it changed.
+Inspect, read and measure tiers are unchanged: they need the grants of `inspect` / `read` / tools, which the camera's `inspect_check` / `read_check` gate (docs/ACTION_API.md).
 
 **Detection band.** A thing 10-24 px across is detected with p = (px - 10) / 14 - 0.05 x max(0, siblings on its
 support - 3), drawn once per viewpoint: a fixed draw keyed by (seed, thing, the robot's cell, the frame's 45-degree
@@ -594,7 +594,7 @@ wrist (a grant of the field keeps it).
 
 **Face gating.** A field gated to a declared face (`view.faces`, `label_facing`, or a type's `"perception":
 {"faces": {field: face}}`; `label_text`, `recipient`, `address`, `barcode`, `order_id` follow the label face) shows
-only when a current frame saw that face, unless a grant of it still holds. Things without declared faces are never
+only when a current frame saw that face; else what the robot remembers of it shows, if it ever read or examined it. Things without declared faces are never
 gated. The geometric `read` follows the same rule: a type-mapped face the thing does not declare gates nothing (the
 head reads such a field like wrap-around text), and neither camera reads an `"up"` face half covered by things
 standing on it (a box stacked on a parcel's top label) until they are taken off. The geometric read grants the fields

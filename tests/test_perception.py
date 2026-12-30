@@ -537,6 +537,11 @@ class KernelRound5RealismTests(unittest.TestCase):
         rec = env.world.s["entities"]["bottle_9"]
         env.step("approach", self.h(env, "counter_1"))
         env.realism.knowledge.grant("bottle_9", rec, realism_module.TOUCH, ["mass_kg"])
+        jar = env.world.s["entities"]["salt_jar_1"]          # an unread look-alike: the felt weight stays when it changes
+        env.realism.knowledge.grant("salt_jar_1", jar, realism_module.TOUCH, ["mass_kg"])
+        felt = self.seen(env, "salt_jar_1")["mass_kg"]
+        env.world.set_path("entities.salt_jar_1.mass_kg", float(jar.get("mass_kg") or 0.0) + 9.0)
+        self.assertEqual(self.seen(env, "salt_jar_1")["mass_kg"], felt)
         self.assertEqual(self.seen(env, "bottle_9")["mass_kg"], "medium")      # 0.58 kg, not 0.08 kg ("light")
         env.realism.knowledge.grant("bottle_9", rec, realism_module.MEASURE, ["mass_kg"])
         self.assertAlmostEqual(self.seen(env, "bottle_9")["mass_kg"], 0.58, places=2)
