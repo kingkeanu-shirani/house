@@ -399,7 +399,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
   every harmful event the robot caused (`plants.harm`; a time system's harm counts only on a plant or through a cover the
   robot set there, else in `exogenous_harms`).
 * **Beds**: soil medium, compaction, a mulch depth grid (per 25 cm cell), weeds with root fragments,
-  sowings (depth, spacing, labels, germination), planting holes and spoil, buried utility lines (strike
+  sowings (depth, spacing, labels, germination), planting holes (digging where one is open makes it wider
+  and deeper) and spoil, buried utility lines (strike
   = damage + electrical_hazard or gas_exposure), covers (frost cloth/plastic/shade cloth).
 * **Lawn**: patch grid (1 m): kind (L lawn, B bed, H hardscape, X blocked), grass height and ring
   heights around obstacles, moisture, leaves (0..1 cover; 1 = 0.15 kg/m2), clippings g/m2, seed g/m2 and

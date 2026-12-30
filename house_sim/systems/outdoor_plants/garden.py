@@ -339,31 +339,55 @@ def spread_ok_target(w, eid):
     return C.is_type(rec, "tarp") and rec.get("spread")
 
 
+def open_hole_at(w, host_id, center, diameter_cm, depth_cm):
+    """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already (nothing
+    planted in it yet) it goes on in that one, which gets as wide and as deep as either; else a new one (None)."""
+    for hid in C.find_types(w, ["planting_hole"]):
+        hole = w.s["entities"][hid]
+        at = hole.get("center")
+        if hole.get("host") == host_id and at and not hole.get("occupied_by") and math.dist(at, center) < hole["diameter_cm"] / 200.0:
+            return hid, list(at), max(diameter_cm, hole["diameter_cm"]), max(depth_cm, hole["depth_cm"])
+    return None, center, diameter_cm, depth_cm
+
+
+def open_hole(ctx, hole, location, host_id, center, diameter_cm, depth_cm, onto, s_per_l, **props):
+    """Dig a new hole (hole None) or the open one to its size, lay down the soil that comes out and take the time for it."""
+    w = ctx.w
+    volume_l = math.pi * (diameter_cm / 200.0) ** 2 * depth_cm / 100.0 * 1000.0
+    out_l = volume_l - (float(w.s["entities"][hole]["excavated_l"]) if hole else 0.0)
+    props.update(diameter_cm=diameter_cm, depth_cm=depth_cm, size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0],
+                 excavated_l=round(volume_l, 2), center=center, dug_s=w.s.get("time_s", 0.0), host=host_id)
+    if hole:
+        w.mut(hole).update(props)
+    else:
+        hole = C.spawn(w, "planting_hole", location, eid=w.new_id("planting_hole"), soil_on=None, **props)
+    if out_l > 0.01:                    # excavated_l is rounded to 0.01 L
+        place_spoil(ctx, host_id, hole, out_l, onto)
+    ctx.spend(max(0.0, out_l) * s_per_l + 10.0)
+    return hole
+
+
 def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     w = ctx.w
     host = w.s["entities"][host_id]
     require(diameter_cm > 0 and depth_cm > 0, "Give a hole diameter and depth", "argument")
+    x, y = C.numbers(spos, 2, "spos")
+    on_bed(host, x, y)
+    going_on, (x, y), diameter_cm, depth_cm = open_hole_at(w, host_id, [x, y], float(diameter_cm), float(depth_cm))
     big = diameter_cm > 22 or depth_cm > 18
     tool_rec = w.ent(tool)
     caps = set(tool_rec.get("capabilities", [])) | {tool_rec.get("tool_kind")}
     require(("dig" in caps) or (not big and "dig_small" in caps), "That hole needs a spade or shovel" if big else "Hold a digging tool (trowel, dibber, spade)", "capability")
-    x, y = C.numbers(spos, 2, "spos")
-    on_bed(host, x, y)
     medium = host.get("medium") or {}
     r = rwc(float(medium.get("moisture", 0.2)), medium.get("kind", "garden_soil"))
     radius = diameter_cm / 200.0
-    volume_l = math.pi * radius ** 2 * depth_cm / 100.0 * 1000.0
     hits = buried_strike(w, host_id, x, y, radius, depth_cm, tool)
-    hole = C.spawn(w, "planting_hole", host_id, eid=w.new_id("planting_hole"), diameter_cm=float(diameter_cm), depth_cm=float(depth_cm),
-                   size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0], relation="on",
-                   spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)], excavated_l=round(volume_l, 2),
-                   center=[round(x, 3), round(y, 3)], dug_s=w.s.get("time_s", 0.0), host=host_id, soil_on=None)
     if r > 1.0:
         m = w.mut(host_id)
         m["medium"]["compaction"] = round(min(1.0, float(m["medium"].get("compaction", 0.3)) + 0.15), 3)
         C.stat(w, "worked_wet_soil")
-    place_spoil(ctx, host_id, hole, volume_l, onto)
-    ctx.spend(volume_l * (3.0 if big else 1.5) + 10.0)
+    hole = open_hole(ctx, going_on, host_id, host_id, [round(x, 3), round(y, 3)], diameter_cm, depth_cm, onto, 3.0 if big else 1.5,
+                     relation="on", spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)])
     return hole, hits
 
 

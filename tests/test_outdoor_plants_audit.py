@@ -1135,6 +1135,37 @@ class GardenWorkTests(Case):
         do(self, env, "water_plant", "lilac", amount_l=2.0)
         self.assertGreater(P.container_rwc(ent(env, "lilac")), before)
 
+    def test_digging_on_in_an_open_hole_makes_it_deeper(self):
+        liters = lambda d, depth: math.pi * (d / 200.0) ** 2 * depth * 10.0
+        y = Yard()
+        y.hold("spade", "spade")
+        y.hold("shrub", "nursery_plant", hand="left", species="hydrangea", root_ball_cm=20.0, root_ball_depth_cm=20.0)
+        env = y.env()
+
+        def dig(target=y.bed, **args):
+            hole = json.loads(do(self, env, "dig", target, **args)["message"])["hole"]
+            return hole, ent(env, hole)["diameter_cm"], ent(env, hole)["depth_cm"]
+        spoil = lambda: ent(env, y.bed)["spoil_l"]
+        hole, _, _ = dig(spos=[0.4, 0.5], diameter_cm=40.0, depth_cm=10.0)
+        self.assertAlmostEqual(spoil(), liters(40, 10), delta=0.05)
+        self.assertIn("too shallow", self.refused(env, "plant", "shrub", destination=hole))
+        self.assertEqual(dig(spos=[0.45, 0.5], diameter_cm=40.0, depth_cm=20.0), (hole, 40.0, 20.0))
+        self.assertAlmostEqual(spoil(), liters(40, 20), delta=0.05)
+        t0 = env.world.s["time_s"]
+        self.assertEqual(dig(spos=[0.4, 0.5], diameter_cm=30.0, depth_cm=20.0), (hole, 40.0, 20.0))     # nothing left to dig
+        self.assertAlmostEqual(spoil(), liters(40, 20), delta=0.05)
+        self.assertLess(env.world.s["time_s"] - t0, 60.0)
+        other, _, _ = dig(spos=[1.0, 0.5], diameter_cm=30.0, depth_cm=15.0)             # a hole beside it is its own
+        self.assertNotEqual(other, hole)
+        self.assertAlmostEqual(spoil(), liters(40, 20) + liters(30, 15), delta=0.05)
+        do(self, env, "plant", "shrub", destination=hole)
+        self.assertEqual([e for e, r in env.world.s["entities"].items() if r.get("type") == "planting_hole"], [other])
+        in_lawn, _, _ = dig(y.lawn, cell=[3, 3], diameter_cm=30.0, depth_cm=10.0)
+        self.assertEqual(dig(y.lawn, cell=[3, 3], diameter_cm=40.0, depth_cm=14.0), (in_lawn, 40.0, 14.0))
+        self.assertAlmostEqual(ent(env, in_lawn)["excavated_l"], liters(40, 14), delta=0.01)
+        grid = ent(env, y.lawn)["grid"]
+        self.assertAlmostEqual(grid["soil_cm"][L.idx(grid, 3, 3)], liters(40, 14) / 10.0, delta=0.05)
+
     def test_soil_from_a_bag_fills_the_hole_round_a_plant(self):
         for source, short in ((None, True), ("soil", None)):
             y = Yard()

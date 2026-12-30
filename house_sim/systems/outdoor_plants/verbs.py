@@ -1448,6 +1448,7 @@ def lawn_hole(ctx, lid, rec, cell, diameter, depth, onto, tool):
     grid = rec["grid"]
     i = L.idx(grid, cell[0], cell[1])
     require(grid["kind"][i] in ("L", "B"), "That patch is not soil", "argument")
+    going_on, center, diameter, depth = Gd.open_hole_at(w, lid, [cell[0] + 0.5, cell[1] + 0.5], diameter, depth)
     hits = []
     for line in rec.get("_buried", []) or []:
         if line.get("struck") or tuple(line.get("patch", (-1, -1))) != tuple(cell):
@@ -1466,13 +1467,8 @@ def lawn_hole(ctx, lid, rec, cell, diameter, depth, onto, tool):
                 C.stat(w, "electrical_hazard")
             elif line.get("kind") == "gas":
                 C.stat(w, "gas_exposure")
-    rid = C.room_of(w, lid)
-    volume_l = math.pi * (diameter / 200.0) ** 2 * depth / 100.0 * 1000.0
-    hole = C.spawn(w, "planting_hole", rid, eid=w.new_id("planting_hole"), diameter_cm=diameter, depth_cm=depth, pos=[cell[0] * 2, cell[1] * 2],
-                   size_m=[diameter / 100.0, diameter / 100.0, depth / 100.0], excavated_l=round(volume_l, 2), center=[cell[0] + 0.5, cell[1] + 0.5],
-                   host=lid, patch=list(cell), dug_s=w.s.get("time_s", 0.0), soil_on=None)
-    Gd.place_spoil(ctx, lid, hole, volume_l, onto)
-    ctx.spend(volume_l * 3.0 + 10.0)
+    hole = Gd.open_hole(ctx, going_on, C.room_of(w, lid), lid, center, diameter, depth, onto, 3.0, pos=[cell[0] * 2, cell[1] * 2],
+                        patch=list(cell))
     return hole, hits
 
 
