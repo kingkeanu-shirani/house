@@ -1037,8 +1037,8 @@ def held_or_fail(ctx, eid, message="Hold it first"):
 def require_apart(w, eid, dest):
     """core.place_item's rule, for the verbs that write a location themselves: a thing that ended up on, in or round
     itself or something it carries would be in no room any more, and w.descendants would never end."""
-    require(dest != eid and dest not in w.descendants(eid), "Cannot put an object on, in or round itself or something it carries",
-            "argument")
+    require(dest != eid and dest not in w.descendants(eid),
+            "Cannot put an object on, in or round itself or something it carries", "argument")
 
 
 def xy_arg(ctx, key):
@@ -1180,8 +1180,8 @@ def turn_label(w, eid, mapping):
 def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     """The robot walks as part of a verb (pushing a chair, wheeling a bin into the next room, following a co-carry
     partner): the body's mobility guard (ctx.require_mobile; a stairs crossing needs a body that climbs stairs), a
-    route in the current room to `cell` -- or, crossing `connection` into `room`, to that connection's doorway cell, with
-    what core move asks of the room and its door (welcome, not blocked, open, lit) --
+    route in the current room to `cell` -- or, crossing `connection` into `room`, to that connection's doorway cell,
+    with what core move asks of the room and its door (welcome, not blocked, open, lit) --
     and ctx.motion (the walk paid against the battery, the camera's motion frames, TIER1_INTEGRATION 1.4). The robot
     ends on `cell` (in `room` after a crossing). Returns True, or False when the battery cut the walk: the robot then
     stopped at the last cell it reached in its own room and powers down at settlement."""

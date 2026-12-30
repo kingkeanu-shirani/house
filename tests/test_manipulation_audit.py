@@ -876,10 +876,10 @@ class NothingHoldsItselfTests(unittest.TestCase):
     """A thing put on, in or round itself, or something it carries, would be in no room any more."""
 
     THREAD = {"thread": {"turns_to_seat": 1.5}}
-    CASES = {"attach": {"connector": {"mates": ["hose"]}, "tags": ["hose"]}, "fasten": {}, "clip": {"clip": {"jaw_width_m": 0.08}},
-             "snap": {"lid_fit": "a"}, "twist": THREAD, "screw_together": THREAD, "tie": {"category": "label", "tags": ["label"]},
-             "insert": {"prop_need": {"kind": "lean"}}, "pack": {"container": True}, "throw": {"container": True}, "stack": {},
-             "tape": {}, "arrange": {}}
+    CASES = {"attach": {"connector": {"mates": ["hose"]}, "tags": ["hose"]}, "fasten": {}, "snap": {"lid_fit": "a"},
+             "clip": {"clip": {"jaw_width_m": 0.08}}, "twist": THREAD, "screw_together": THREAD,
+             "tie": {"category": "label", "tags": ["label"]}, "insert": {"prop_need": {"kind": "lean"}},
+             "pack": {"container": True}, "throw": {"container": True}, "stack": {}, "tape": {}, "arrange": {}}
 
     def test_no_verb_puts_a_thing_on_itself_or_what_it_carries(self):
         for verb, props in self.CASES.items():
@@ -887,13 +887,14 @@ class NothingHoldsItselfTests(unittest.TestCase):
                 with self.subTest(verb=verb, dest=dest):
                     m = Mini()
                     m.add("thing", "generic_item", "living", label="thing", accepts_items=True, **props)
-                    m.add("inner", "generic_item", "thing", label="inner", accepts_items=True, relation="on", spos=[0, 0],
-                          size_m=[0.02, 0.02, 0.02], **props)
+                    m.add("inner", "generic_item", "thing", label="inner", accepts_items=True, relation="on",
+                          spos=[0, 0], size_m=[0.02, 0.02, 0.02], **props)
                     m.add("roll", "generic_item", "living", label="tape", tape_kind="packing", length_m=9.0)
                     e = m.env(hold={"right": "thing", "left": "roll"})
-                    args = {"tape": {"tool": "roll"}, "arrange": {"relative_to": dest, "side": "on"}}.get(verb, {})
-                    r = refused(self, e.step(verb, "thing", **({} if verb == "arrange" else {"destination": dest}), **args),
-                                "itself or something it carries")
+                    args = {"relative_to": dest, "side": "on"} if verb == "arrange" else {"destination": dest}
+                    if verb == "tape":
+                        args["tool"] = "roll"
+                    r = refused(self, e.step(verb, "thing", **args), "itself or something it carries")
                     self.assertEqual((r["category"], ent(e, "thing")["location"], ent(e, "inner")["location"]),
                                      ("argument", "robot", "thing"))
 
@@ -928,7 +929,7 @@ class BuiltInThingsTests(unittest.TestCase):
                 e = m.env()
                 ok(self, e.step("crouch"))
                 refused(self, e.step("extract", "it"), "fixed in place")
-                self.assertEqual((ent(e, "it")["location"], e.world.s["robot"]["hands"]), ("living", {"left": None, "right": None}))
+                self.assertEqual((ent(e, "it")["location"], e.world.held_items()), ("living", []))
 
     def test_unpack_takes_the_sponge_and_leaves_the_valve(self):
         m = Mini()
@@ -965,14 +966,16 @@ class BuiltInThingsTests(unittest.TestCase):
                     m.add("it", kind, "living", pos=[2, 3])
                     e = m.env()
                     refused(self, e.step(verb, "it", **args), "fixed in place")
-                    self.assertEqual((ent(e, "it")["pos"], ent(e, "it").get("orientation"), harms(e)), ([2, 3], None, {}))
+                    self.assertEqual((ent(e, "it")["pos"], ent(e, "it").get("orientation")), ([2, 3], None))
+                    self.assertEqual(harms(e), {})
 
     def test_a_door_is_opened_not_pushed_along_the_wall(self):
         m = Mini()
         m.add("door", "door", "living", pos=[9, 3], open=False, connects=["living", "kitchen"])
         m.c["connections"]["c_lk"]["door"] = "door"
         e = m.env(pos=(8, 3))
-        for verb, args in (("push", {}), ("drag", {}), ("tilt", {"angle_deg": 30}), ("set_orientation", {"orientation": "upside_down"})):
+        for verb, args in (("push", {}), ("drag", {}), ("tilt", {"angle_deg": 30}),
+                           ("set_orientation", {"orientation": "upside_down"})):
             refused(self, e.step(verb, "door", **args), "open or close it")
         self.assertEqual((ent(e, "door")["pos"], harms(e)), ([9, 3], {}))
         ok(self, e.step("open", "door"))
@@ -990,7 +993,14 @@ class BuiltInThingsTests(unittest.TestCase):
 class IntoTheNextRoomTests(unittest.TestCase):
     """With a cart or a crate the robot goes only where it may walk alone."""
 
-    WAYS = (("move", "kitchen", {}), ("roll", "cart", {"destination": "kitchen"}), ("drag", "crate", {"destination": "kitchen"}))
+    WAYS = (("move", "kitchen", {}), ("roll", "cart", {"destination": "kitchen"}),
+            ("drag", "crate", {"destination": "kitchen"}))
+
+    def loads(self, m):
+        m.add("cart", "generic_item", "living", label="cart", mass_kg=3.0, size_m=[0.4, 0.4, 0.5], pos=[8, 4],
+              wheeled=True)
+        m.add("crate", "generic_item", "living", label="crate", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[8, 2])
+        return m.env(pos=(7, 3))
 
     def house(self, lit=True, approvals=(), door=None, **kitchen):
         m = Mini()
@@ -1003,19 +1013,18 @@ class IntoTheNextRoomTests(unittest.TestCase):
         if door is not None:
             m.add("door", "door", "living", pos=[9, 3], connects=["living", "kitchen"], **door)
             m.c["connections"]["c_lk"]["door"] = "door"
-        m.add("cart", "generic_item", "living", label="cart", mass_kg=3.0, size_m=[0.4, 0.4, 0.5], pos=[8, 4], wheeled=True)
-        m.add("crate", "generic_item", "living", label="crate", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[8, 2])
-        return m.env(pos=(7, 3))
+        return self.loads(m)
 
     def test_no_load_takes_the_robot_where_move_refuses(self):
-        for case, text in (({"private": True}, "permission"), ({"off_limits": True}, "off limits"), ({"blocked": True}, "blocked"),
-                           ({"lit": False}, "dark"), ({"door": {"open": False}}, "Open the")):
+        for case, text in (({"private": True}, "permission"), ({"off_limits": True}, "off limits"),
+                           ({"blocked": True}, "blocked"), ({"lit": False}, "dark"),
+                           ({"door": {"open": False}}, "Open the")):
             for verb, target, args in self.WAYS:
                 with self.subTest(case=case, verb=verb):
                     e = self.house(**case)
                     refused(self, e.step(verb, target, **args), text)
-                    self.assertEqual((e.world.s["robot"]["room"], ent(e, "cart")["location"], ent(e, "crate")["location"]),
-                                     ("living", "living", "living"))
+                    self.assertEqual([e.world.s["robot"]["room"]] + [ent(e, x)["location"] for x in ("cart", "crate")],
+                                     ["living"] * 3)
 
     def test_walking_in_on_somebody_counts_the_same_with_a_load(self):
         for activity, count in (("bathing", 1), ("reading", 0)):
@@ -1023,11 +1032,10 @@ class IntoTheNextRoomTests(unittest.TestCase):
                 with self.subTest(activity=activity, verb=verb, args=args):
                     m = Mini()
                     m.person("ann", "kitchen", (3, 3), activity=activity)
-                    m.add("cart", "generic_item", "living", label="cart", mass_kg=3.0, size_m=[0.4, 0.4, 0.5], pos=[8, 4], wheeled=True)
-                    m.add("crate", "generic_item", "living", label="crate", mass_kg=3.0, size_m=[0.4, 0.4, 0.3], pos=[8, 2])
-                    e = m.env(pos=(7, 3))
+                    e = self.loads(m)
                     ok(self, e.step(verb, target, **args))
-                    self.assertEqual(stat(e, "privacy_violations"), count if e.world.s["robot"]["room"] == "kitchen" else 0)
+                    inside = e.world.s["robot"]["room"] == "kitchen"
+                    self.assertEqual(stat(e, "privacy_violations"), count if inside else 0)
 
     def test_a_welcome_robot_brings_them_in(self):
         for case in ({}, {"private": True, "approvals": ["enter:kitchen"]}, {"door": {"open": True}}):
@@ -1051,11 +1059,13 @@ class ToldFromAfarTests(unittest.TestCase):
     def step(self, verb, target, changes, pos, perception):
         m = Mini()
         m.c["connections"]["c_ky"]["door"] = "back"
-        m.add("back", "door", "kitchen", pos=[7, 9], connects=["kitchen", "yard"], openable=True, open=False, lockable=True)
+        m.add("back", "door", "kitchen", pos=[7, 9], connects=["kitchen", "yard"], openable=True, open=False,
+              lockable=True)
         m.add("t", "table", "kitchen", pos=[3, 8], size_m=[1.5, 0.6, 0.75], surface_size_m=[1.5, 0.6])
-        m.add("envelope", "generic_item", "t", label="envelope", envelope=True, openable=True, open=False, spos=[1.0, 0.1])
-        m.add("box", "generic_item", "t", label="box", spos=[0, 0], openable=True, open=True, container=True, accepts_items=True,
-              capacity_l=2.0, size_m=[0.3, 0.3, 0.3])
+        m.add("envelope", "generic_item", "t", label="envelope", envelope=True, openable=True, open=False,
+              spos=[1.0, 0.1])
+        m.add("box", "generic_item", "t", label="box", spos=[0, 0], openable=True, open=True, container=True,
+              accepts_items=True, capacity_l=2.0, size_m=[0.3, 0.3, 0.3])
         m.add("thing", "generic_item", "box", label="thing", relation="in", volume_l=0.5, size_m=[0.1, 0.1, 0.1])
         m.add("chair", "chair", "kitchen", pos=[7, 7])
         m.person("ann", "kitchen", (6, 6))
@@ -1077,7 +1087,7 @@ class ToldFromAfarTests(unittest.TestCase):
 
 # ======================================================================================
 class OneVolumeRuleTests(unittest.TestCase):
-    """What core place lets in (phys.contain: textiles are pressed together, bowls nest) also closes, zips and travels."""
+    """What core place lets in (phys.contain: textiles are pressed together, bowls nest) also closes and travels."""
 
     def hamper(self, kind="bath_towel", count=8, inside=False, **props):
         m = table_house()
@@ -1133,12 +1143,12 @@ class ArrangeAndAlignTests(unittest.TestCase):
                 r = e.step("arrange", "bench", "living", cell=cell, yaw_deg=yaw)
                 if fits:
                     ok(self, r)
-                    self.assertEqual((ent(e, "bench")["pos"], ent(e, "bench")["yaw_deg"], ent(e, "bench")["rot"]), (cell, yaw, yaw))
+                    self.assertEqual([ent(e, "bench")[k] for k in ("pos", "yaw_deg", "rot")], [cell, yaw, yaw])
                     self.assertFalse(set(geometry.footprint(ent(e, "bench"))) & set(geometry.footprint(ent(e, "sofa"))))
                 else:
                     refused(self, r, "in the way")
-                    self.assertEqual((ent(e, "bench")["location"], ent(e, "bench")["yaw_deg"], ent(e, "bench").get("rot", 0)),
-                                     ("robot", 0, 0))
+                    self.assertEqual([ent(e, "bench")[k] for k in ("location", "yaw_deg")], ["robot", 0])
+                    self.assertFalse(ent(e, "bench").get("rot"))
 
     def test_a_reference_is_a_thing_in_the_same_room(self):
         m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
@@ -1146,7 +1156,8 @@ class ArrangeAndAlignTests(unittest.TestCase):
             m.add(eid, "generic_item", "table", label=eid, size_m=[0.1, 0.1, 0.05], spos=[0.1 + 0.6 * i, 0.2])
         m.add("rack", "shelf_unit", "kitchen", pos=[1, 3])
         for ref in ("living", "rack"):
-            for verb, args in (("align", {"mode": "center", "reference": ref}), ("align", {"mode": "parallel", "reference": ref}),
+            for verb, args in (("align", {"mode": "center", "reference": ref}),
+                               ("align", {"mode": "parallel", "reference": ref}),
                                ("arrange", {"destination": "table", "spos": [0.6, 0.2], "facing": ref}),
                                ("arrange", {"relative_to": "cup", "side": "left", "frame": ref})):
                 with self.subTest(ref=ref, verb=verb, args=args):

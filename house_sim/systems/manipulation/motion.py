@@ -429,7 +429,8 @@ def require_movable(ctx, eid):
     require(rec.get("location") == w.robot["room"], "It must be on the floor of this room", "precondition")
     require_rug_free(w, eid, ctx)
     require("connects" not in rec, "It hangs in its frame; open or close it instead", "precondition")
-    require(rec.get("portable") or not rec.get("anchored") and not rec.get("mounted") and rec.get("movable", True) is not False and
+    require(rec.get("portable") or not rec.get("anchored") and not rec.get("mounted") and
+            rec.get("movable", True) is not False and
             (rec.get("movable") or C.is_kind(rec, *LOOSE_KINDS) or kenv.free_to_move(w.s, eid)),
             "It is fixed in place or anchored to the wall", "precondition")
     who = C.occupied_by(w, eid)

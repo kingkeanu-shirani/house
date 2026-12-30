@@ -1199,7 +1199,7 @@ def unpack(ctx):
     w = ctx.w
     target = ctx.args["target"]
     rec = ctx.obj(target, touch=True)
-    items = [c for c in contents(w, target) if w.ent(c).get("portable")]     # not the pipes and valves in a sink cabinet
+    items = [c for c in contents(w, target) if w.ent(c).get("portable")]     # not the pipes in a sink cabinet
     if rec.get("container") and items:
         container = target
         require(not rec.get("openable") or rec.get("open"), "Open it first")
@@ -1396,7 +1396,8 @@ def arrange(ctx):
     seen = C.perceived_view(ctx, ref, ctx.args.get("facing"), ctx.args.get("frame"))
     for other in filter(None, (ref, ctx.args.get("facing"), ctx.args.get("frame"))):
         pose = C.world_pose(seen, other)
-        require(pose is not None and pose[0] == C.room_of(w, dest), "The reference must be in the same room", "argument")
+        require(pose is not None and pose[0] == C.room_of(w, dest), "The reference must be in the same room",
+                "argument")
     if ref and side and side not in ("on",):
         parent_dims = C.surface_wd(drec)
         if side == "center":
@@ -1530,7 +1531,8 @@ def align(ctx):
     if mode == "center":
         if ref and ref != loc:
             rpose = C.world_pose(C.perceived_view(ctx, ref), ref)      # as the robot sees it
-            require(rpose is not None and rpose[0] == C.room_of(w, eid), "The reference must be in the same room", "argument")
+            require(rpose is not None and rpose[0] == C.room_of(w, eid), "The reference must be in the same room",
+                    "argument")
             local = C.surface_local(w, loc, rpose[1], rpose[2])
             x, y = local[0] - iw / 2.0, local[1] - idp / 2.0
         else:
