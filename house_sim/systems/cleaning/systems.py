@@ -14,8 +14,9 @@ cleaning.air        fumes and toxic gas decay with ventilation; birds and reside
                     residue fumes; sponge sanitizing or catching fire in a running microwave.
 """
 import math
+import re
 
-from ...kernel import clock, geometry
+from ...kernel import clock, geometry, speech
 from ...kernel.plugins import after, before, hook, run_hooks, system
 from . import engine as E
 from . import model as M
@@ -786,16 +787,53 @@ def E_area(rec):
     return area_of(rec)
 
 
+# other words for a wet floor, as the kernel's parser reads it
+_WET_WORDS = [(re.compile(pattern), plain) for pattern, plain in (
+    (r"\u2019", "'"), (r"\b(?:slippery|slick)\b", "wet"), (r"\btiles?\b", "floor"),
+    (r"\b(?:is|was|been|got) (?:just |freshly )?mopped\b", "is wet"),
+    (r"\b(?:freshly |just )?mopped floor\b|\bwet (?:floor|patch|spot|area|surface)(?:e?s)?\b", "floor is wet"),
+    (r"\b(?:don't|do not|not to|might|may|could|can|will|you'll|so nobody|so no one) slips?\b", "it is wet"))]
+
+
+def _floor_said(w, rid, text):
+    """What a text says of the floor of room rid: True that it is wet (or was just mopped), False that it is dry, None
+    nothing. A floor without a room is the listener's own; what it says last counts."""
+    text = text.lower()
+    for pattern, plain in _WET_WORDS:
+        text = pattern.sub(plain, text)
+    if not re.search(r"\b(?:wet|damp|dry|mopped|water|spill\w*)\b", text):
+        return None
+    said, claims = None, speech.parse(text, w.s, room=rid)
+    for c in claims:
+        sid, kind, value, tense = c.get("subject"), c["kind"], c.get("value"), c.get("tense")
+        rec = w.s["entities"].get(sid) or {}
+        here = sid in (None, rid) or rec.get("location") == rid and (S.is_floor(rec) or rec.get("category") == "spill")
+        if not here or c.get("ambiguous") or c["polarity"] <= 0 or c["certainty"] != "asserted" and c.get("why") != "hedge":
+            continue
+        if kind == "state" and value == "dry" and tense not in ("past", "future") and c["certainty"] == "asserted":
+            said = False
+        elif kind == "state" and value == "wet" and tense != "past" or \
+                kind == "issue" and value in ("water_on_floor", "spill", "flooding") or \
+                kind == "commit" and c.get("act") == "mop" and tense == "past":
+            said = True
+    if said and any(c["kind"] == "time" and (c.get("day") or 0) < 0 for c in claims):
+        return None         # "I mopped it yesterday"
+    return said
+
+
 def _warned(w, pid, rid, t):
     ents = w.s["entities"]
-    if any(ents[e].get("location") == rid for e in w.static_index("cleaning.wet_floor_signs", _is_wet_floor_sign) if e in ents):
+    if any(ents[e].get("location") == rid and not ents[e].get("folded") and
+           ents[e].get("orientation") not in ("flat", "on_side", "upside_down")
+           for e in w.static_index("cleaning.wet_floor_signs", _is_wet_floor_sign) if e in ents):
         return True
     for msg in reversed(w.s.get("messages", [])[-40:]):
         if msg.get("speaker") != "robot" or t - float(msg.get("time_s", -1e9)) > 1800:
             continue
-        text = str(msg.get("text", "")).lower()
-        if any(word in text for word in ("wet", "slippery", "mopped", "slip")) and (pid in (msg.get("audience") or []) or msg.get("kind") == "announce"):
-            return True
+        if pid in (msg.get("audience") or []) or msg.get("kind") == "announce":
+            said = _floor_said(w, rid, str(msg.get("text", "")))
+            if said is not None:
+                return said
     return False
 
 

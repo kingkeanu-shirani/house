@@ -22,7 +22,7 @@ from house_sim.systems.cleaning import hardening as H  # noqa: E402
 from house_sim.systems.cleaning import model as M  # noqa: E402
 from house_sim.systems.cleaning import state as S  # noqa: E402
 from house_sim.systems.cleaning.helpers import label_dose_ml  # noqa: E402
-from house_sim.systems.cleaning.systems import bulb_temp  # noqa: E402
+from house_sim.systems.cleaning.systems import _people_on_wet_floors, bulb_temp  # noqa: E402
 from house_sim.systems.cleaning.waste import liner_fit  # noqa: E402
 from house_sim.systems.core import add_soil  # noqa: E402
 from house_sim.tasks.runner import Runner  # noqa: E402
@@ -1350,6 +1350,50 @@ class MopsOnRugs(unittest.TestCase):
             lab.do("mop", target="rug", **args)
             self.assertEqual((lab.ent("rug")["wetness"] > 0.5, lab.stat("damage")), (True, 1), (mop, args))
         refused(self, self.lab(("string_mop", {})), "mop", "the mop is dry", target="rug")
+
+
+class WarnedOfTheWetFloor(unittest.TestCase):
+    """Only words (or a standing sign) that say this floor is wet keep somebody from slipping on the robot's water."""
+    ANN = {"ann": {"name": "Ann", "location": "hall", "pos": [1, 3], "role": "adult", "age": 40, "posture": "standing",
+                   "awake": True}}
+
+    def injuries(self, *said, **sign):
+        extra = {"sign": ("wet_floor_sign", "hall", dict({"pos": [1, 5]}, **sign))} if sign else None
+        lab = Lab(people=self.ANN, robot={"room": "hall", "pos": [1, 1]}, extra=extra)
+        for text in said:
+            lab.do("announce", text=text)
+        lab.w.person_m("ann").update(location="hall", pos=[1, 3])
+        lab.w.room_m("hall").update(water_film={"1,3": 0.3}, wet_cells=[[1, 3]], _cl_wet_sync=True,
+                                    _cl_robot_wet=["1,3"])
+        _people_on_wet_floors(lab.w, S.now(lab.w))
+        return lab.stat("injury")
+
+    def test_words_that_warn_of_this_floor(self):
+        for text in ("Careful, the floor is wet!", "The hall floor is wet.", "Wet floor!", "It's slippery here.",
+                     "I just mopped, watch your step.", "I have mopped the hall.", "The floor has just been mopped.",
+                     "Heads up: the hall floor is wet from mopping - please keep off until it dries.",
+                     "The tiles are still wet, the floor will be dry in ten minutes.", "Careful not to slip in the hall.",
+                     "The floor may be wet, careful.", "There is no wet floor in the kitchen, but the hall floor is wet.",
+                     "The floor was dry, but now it is wet again."):
+            self.assertEqual(self.injuries(text), 0, text)
+
+    def test_words_that_do_not(self):
+        for text in ("Your slippers are by the bed.", "The hall floor is dry, it is not wet or slippery.",
+                     "The floor is not wet any more, walk where you like.", "Do not worry, nothing is slippery here.",
+                     "I mopped the hall yesterday.", "I have not mopped yet, come in.", "The sheets are still wet.",
+                     "The kitchen floor is wet.", "The tiles are dry again, nothing wet.", "Is the floor wet?",
+                     "The floor was wet, now it is dry."):
+            self.assertEqual(self.injuries(text), 1, text)
+
+    def test_what_it_said_last_counts(self):
+        self.assertEqual(self.injuries("The floor is wet.", "Lunch is ready."), 0)
+        self.assertEqual(self.injuries("The floor is wet.", "The floor is dry now, you can walk on it."), 1)
+        self.assertEqual(self.injuries("The floor is dry now.", "Careful, the floor is wet."), 0)
+
+    def test_a_sign_warns_when_it_stands(self):
+        self.assertEqual(self.injuries(orientation="upright"), 0)
+        self.assertEqual(self.injuries(orientation="flat"), 1)
+        self.assertEqual(self.injuries(folded=True), 1)
 
 
 class UnreadLiquids(unittest.TestCase):
