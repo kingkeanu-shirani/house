@@ -798,14 +798,15 @@ class DeterminismTests(unittest.TestCase):
         def spent(verb, parts, perception):
             env = env_of(pos=(5, 5), perception=perception)
             for i in range(parts):
-                args = {"deg": 180.0 * (i + 1) / parts} if verb == "face" else {"pan": -90.0 + 180.0 * (i + 1) / parts}
-                self.assertTrue(env.step(verb, **args)["ok"])
+                args = {"face": {"deg": 180.0 * (i + 1) / parts}, "look": {"pan": -90.0 + 180.0 * (i + 1) / parts}}
+                self.assertTrue(env.step(verb, **args.get(verb, {}))["ok"])
             return env.world.s["time_s"]
         for verb in ("face", "look"):
             for parts in (1, 6, 12, 36):
                 exact, whole = (spent(verb, parts, p) for p in ("oracle", "realistic"))
                 self.assertEqual(whole % 1.0, 0.0)
                 self.assertGreaterEqual(whole + 0.5, exact, (verb, parts))
+        self.assertEqual(spent("stop", 1, "realistic"), 0.5)    # a declared duration is no computed one: it stays
 
     def test_observations_are_identical_across_hash_seeds(self):
         code = ("import sys; sys.path.insert(0, {root!r}); import warnings; warnings.simplefilter('ignore'); "

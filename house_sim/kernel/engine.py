@@ -1047,14 +1047,16 @@ class HouseEnv:
                 # realistic perception: the computed parts of a step's duration (a duration function, time a handler
                 # added) last whole seconds, so no hidden quantity behind them (mass, liters, identity) can be read off
                 # the clock below one second -- not even by offsetting the clock with actions of known fractional
-                # duration; declared constant durations stay as they are. What takes any time takes at least a second: a
-                # turn or a look around cut into small steps would be free
+                # duration; declared constant durations stay as they are. What takes any computed time takes at least a
+                # second: a turn or a look around cut into small steps would be free
                 base = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
-                exact = max(0.0, float(base)) + max(0.0, float(ctx.extra_time))
+                computed = max(0.0, float(ctx.extra_time))
+                seconds = whole_seconds(computed)
                 if callable(spec.duration):
+                    computed += max(0.0, float(base))
                     base = whole_seconds(max(0.0, float(base)))
-                seconds = base + whole_seconds(max(0.0, float(ctx.extra_time)))
-                if exact > 0.0:
+                seconds += base
+                if computed > 0.0:
                     seconds = max(1.0, seconds)
             else:
                 seconds = (spec.duration(ctx) if callable(spec.duration) else float(spec.duration)) + ctx.extra_time
