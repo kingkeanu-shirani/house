@@ -2,7 +2,7 @@
 (docs/design/TIER1_SWEEP.md sections 4 and 16.1; docs/DIALOGUE.md).
 
     ask(target=<person>, about=<subject>, aspect=<aspect>, detail=?, act=?, options=?, channel=?, language=?,
-        question=?<free text, logged only>, topic=?<legacy>)
+        question=?<free text, heard as speech>, topic=?<legacy>)
 
 The legacy `topic` form is core's unchanged code path (systems/core.py `legacy_answer`); everything here is the
 canonical form. One `ask` (answer(ctx, args)) runs, in order:

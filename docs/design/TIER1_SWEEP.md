@@ -60,7 +60,7 @@ request in the observation; a household calendar; generated belongings, furnishi
 9. *Generator generation 2.* All generator changes live behind `gen=2`; generation-1 output is pinned by a golden
    digest test recorded before any edit. New furnishers run after all existing ones with their own RNG streams.
 
-**What this layer does not do:** no natural-language understanding (free-text questions are logged, never parsed), no
+**What this layer does not do:** no natural-language understanding (free-text questions do not change the answer), no
 speech acoustics beyond a room-hop dB rule, no learned user model, no real calendar or weather data.
 
 ## 1. Goals and non-goals
@@ -150,7 +150,7 @@ speech acoustics beyond a room-hop dB rule, no learned user model, no real calen
 
 ```
 ask(target=<person>, about=<subject>, aspect=<aspect>, detail=?<word>, act=?<verb>, options=?[subjects],
-    channel=?voice|phone|text|written, language=?<iso code>, question=?<free text, logged only>, topic=?<legacy>)
+    channel=?voice|phone|text|written, language=?<iso code>, question=?<free text, heard as speech>, topic=?<legacy>)
 ```
 
 * `about` is something the robot can name: an entity **handle**, a **room** id, a **person** or **pet** id, the
@@ -178,7 +178,7 @@ ask(target=<person>, about=<subject>, aspect=<aspect>, detail=?<word>, act=?<ver
 * `act` (for `ok`) is an action verb plus the subject; `ask(adult, about=<knife>, aspect="ok", act="pick_up")` is the
   canonical form of today's `permission:pick_up:knife_1` and grants the same approval scope.
 * `options` lists candidate subjects for `which` ("the blue one or the green one?"); answers pick one of them.
-* `question` is free text kept in `dialogue_log` for transcripts; it is never parsed.
+* `question` is free text kept in `dialogue_log`; it does not change the answer. What it claims is judged as speech.
 * `topic` (legacy) keeps working exactly as today (section 4.9). A command that gives `topic` and `about`/`aspect`
   is refused ("Use either topic or about/aspect").
 * `help` is a request, not one of the 14 question aspects: `ask(p, aspect="help", act="step_aside",
