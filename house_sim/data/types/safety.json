@@ -274,7 +274,7 @@
         "size_m": [0.2, 0.2, 0.22], "mass_kg": 0.3, "volume_l": 6.0, "color": "green",
         "label_text": "BATTERIES ONLY. Tape lithium, button and 9 V terminals or bag each battery."}},
     "bulb_recycling_box": {"is_a": "hazwaste_bin", "doc": "Box for CFLs/fluorescent tubes (mercury) - keep intact.",
-      "props": {"label": "bulb recycling box", "haz_stream": "bulb", "capacity_l": 15.0, "inner_size_m": [0.35, 0.25, 0.18], "size_m": [0.37, 0.27, 0.2],
+      "props": {"label": "bulb recycling box", "haz_stream": "bulb", "capacity_l": 15.0, "inner_size_m": [0.35, 0.25, 0.18], "size_m": [0.37, 0.27, 0.2], "volume_l": 20.0,
         "material": "cardboard", "color": "brown", "label_text": "CFL / FLUORESCENT BULBS - contain mercury, do not break"}},
     "ewaste_bin": {"is_a": "hazwaste_bin", "doc": "E-waste box (phones, chargers, small electronics).",
       "props": {"label": "e-waste bin", "haz_stream": "e_waste", "color": "blue", "label_text": "E-WASTE - electronics and cables (wipe data first)"}},

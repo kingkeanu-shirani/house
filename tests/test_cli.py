@@ -2,6 +2,10 @@
 import contextlib
 import io
 import json
+import os
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,6 +59,81 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(sent[0], {"action": "speak", "text": "I'm done"})
         self.assertNotIn("No closing quotation", out.getvalue())
 
+    def prompt(self, *typed, broken=()):
+        """What the prompt prints for these lines, and the paths it saved to; saving to one of `broken` fails."""
+        saved = []
+
+        class Env:
+            def observe(self):
+                return {"instruction": "x"}
+
+            def save(self, path):
+                if path in broken:
+                    raise FileNotFoundError(2, "No such file or directory", path)
+                saved.append(path)
+            save_replay = save
+        lines = iter(typed + ("goal", "quit"))
+        with mock.patch.object(cli, "show", lambda obs: None), \
+                mock.patch("builtins.input", lambda prompt: next(lines)), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.interactive(Env())
+        return out.getvalue(), saved
+
+    def test_a_failed_save_is_reported_and_the_session_goes_on(self):
+        for verb in ("save", "replay_log"):
+            text, saved = self.prompt(verb + " nodir/st.json", verb + " st.json", broken=("nodir/st.json",))
+            self.assertIn("Invalid command: [Errno 2] No such file or directory", text)
+            self.assertEqual(saved, ["st.json"])
+            self.assertTrue(text.endswith("Saved: st.json\nx\n"), text)
+
+    def test_a_closed_output_ends_the_prompt(self):
+        with mock.patch("builtins.print", side_effect=BrokenPipeError), self.assertRaises(BrokenPipeError):
+            self.prompt("save st.json")
+
+    def test_a_path_is_taken_as_typed(self):
+        for typed, path in (("C:\\new\\st.json", "C:\\new\\st.json"),
+                            ('"C:\\my home\\st.json"', "C:\\my home\\st.json"),
+                            ("'a b.json'", "a b.json"), ("my home/st.json", "my home/st.json"),
+                            ("it's.json", "it's.json"), ("  st.json ", "st.json")):
+            for verb in ("save", "replay_log"):
+                self.assertEqual(self.prompt(verb + " " + typed)[1], [path], typed)
+
+
+class HeadlessTests(unittest.TestCase):
+    def test_actions_on_stdin_are_utf8_like_those_of_a_file(self):
+        """On Windows a pipe was read in the ANSI code page: the words arrived as other words."""
+        line = json.dumps({"action": "speak", "text": "Caf\u00e9 is ready"}, ensure_ascii=False).encode("utf-8")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")       # what a Windows pipe gives, on every platform
+        run = subprocess.run([sys.executable, "-m", "house_sim", "--rooms", "5", "--headless", "-"], input=line + b"\n",
+                             capture_output=True, cwd=str(cli.ROOT), env=env)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
+
+
+class QuickStartTests(unittest.TestCase):
+    def test_the_cost_it_shows_is_what_the_dry_run_says(self):
+        """It was a quarter too low. Within 10 %, so that a small change of the prompt needs no new example."""
+        total = re.compile(r"TOTAL: .*?~(\d+) input tokens.*expected ~\$([\d.]+), worst case \$([\d.]+)")
+        page = total.search((cli.ROOT / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
+        with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["bench", "--agent", "llm:anthropic", "--dry-run"]), 0)
+        for shown, now in zip(page.groups(), total.search(out.getvalue()).groups()):
+            self.assertLess(abs(float(shown) - float(now)), 0.1 * float(now), (page.group(), now))
+
+
+    def test_a_session_shows_what_each_step_gives_whoever_saved_the_state(self):
+        from house_sim.kernel.engine import HouseEnv
+        env = HouseEnv(seed=0, trace=False, observe_on_step=False)
+        env.judge_steps = False
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            state, commands = Path(folder) / "state.json", Path(folder) / "commands.jsonl"
+            env.save(state)
+            commands.write_text('{"action": "wait"}\n', encoding="utf-8")
+            cli.main(["--load-state", str(state), "--headless", str(commands)])
+        result = json.loads(out.getvalue())
+        self.assertTrue(result["observation"])
+        self.assertIn("evaluation", result)
+
 
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):
@@ -66,6 +145,22 @@ class CheckFileTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(cli.check_file(str(path)), 1, data)
                 self.assertIn("No specs", out.getvalue())
+
+    def test_a_misspelt_id_is_refused_before_anything_runs(self):
+        """It was dropped without a word, and the rest passed."""
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("house_sim.tasks.verify.verify_many", side_effect=AssertionError("must not run")), \
+                mock.patch("house_sim.tasks.verify.draft_hardening", side_effect=AssertionError("must not run")), \
+                mock.patch("house_sim.tasks.legacy_ledger.compile_spec", side_effect=AssertionError("must not run")):
+            path = Path(folder) / "x.json"
+            path.write_text(json.dumps({"specs": [{"catalog_id": "T-good-01"}]}), encoding="utf-8")
+            for argv in (["--check", str(path), "--ids", "T-good-01", "T-typo-01"],
+                         ["--draft-hardening", str(path), "--ids", "T-good-01", "T-typo-01"],
+                         ["--compile-envelopes", "--ids", "T-typo-01"]):
+                with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                    cli.main(argv)
+                self.assertEqual(stop.exception.code, 2)
+                self.assertRegex(err.getvalue(), r"no .*spec with this id.*: T-typo-01\n")
 
 
 if __name__ == "__main__":

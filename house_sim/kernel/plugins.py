@@ -140,18 +140,21 @@ def system(name, order=100, max_dt=60.0, period=None, idle=None, writer="physica
     """writer (VERIFY_HARDENING 6.2): the class of every write the system makes, for the house ledger's attribution:
     "physical" (default) or "volition" (the people and pets systems' own decisions); SYSTEM_WRITERS[name].
 
-    period: run at most once per `period` simulated seconds with dt = the time accumulated since
-    the last run (the system must be correct for large dt, e.g. closed-form decay). Without a period
+    period: a multiple of 60 s. Run when the clock reaches a multiple of it, with dt = the time since the multiple
+    before (the system must be correct for large dt, e.g. closed-form decay). A substep ends at every full minute, so
+    the runs fall on the same times however the time was cut into actions. Without a period
     the system runs every substep, split into chunks of at most max_dt.
 
     idle (kernel v3.1, TIER1_SWEEP 6.7): fn(w) -> True when the system would change nothing this substep (no active
-    cycle, no wet entity, no running device). The engine then skips the call; a periodic system still accumulates
-    its time and, at a period boundary where it is idle, starts a new period as if it had run. A probe must be exact
+    cycle, no wet entity, no running device). The engine then skips the call; a periodic system that is
+    idle when its time comes starts a new period as if it had run. A probe must be exact
     (the same states with and without it) and cheaper than the system; it must not write anything. A probe written
     fn(w, tick) also gets the substep's Tick (its index), so a system gated on its own substep schedule (the first
     substep of a step, every N substeps) can have an exact probe (navigation_robot's adoption request 5)."""
     if idle is not None and not callable(idle):
         raise TypeError("System {}: idle must be a callable fn(w) -> bool".format(name))
+    if period and period % 60:
+        raise ValueError("System {}: period must be a multiple of 60 s".format(name))
     if writer not in SYSTEM_WRITER_CLASSES:
         raise ValueError("System {}: writer must be one of {}".format(name, ", ".join(SYSTEM_WRITER_CLASSES)))
 

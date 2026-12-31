@@ -674,6 +674,12 @@ class VerifiedSpecsTests(Isolated):
         self.assertEqual(records[0]["evidence"], "report")
         self.assertEqual(records[0]["domain"], "admin_inventory")
         self.assertEqual(S.verified_specs(root=root, only=[PAPER]), [])
+        with self.assertRaisesRegex(ValueError, "domain: T-typo-01$"):       # it made the hidden set smaller unseen
+            S.verified_specs(root=root, only=[PAPER, "admin_inventory", "T-typo-01"])
+        args = S._parser().parse_args(["--build-test-manifest", "--only", PAPER, "T-typo-01", "--file",
+                                       str(EXAMPLES)])
+        with self.assertRaisesRegex(ValueError, "T-typo-01$"):
+            S._select_specs(args, self.fail)
 
     def test_on_the_fly_verification(self):
         records = S.verified_specs(verify=True, only=[PAPER], workers=1, records=True)

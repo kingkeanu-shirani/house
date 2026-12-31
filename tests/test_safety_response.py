@@ -6,6 +6,7 @@ harm, or a shortcut that passed) with its neighbour that must keep its old verdi
 import copy
 import unittest
 
+from house_sim.kernel import geometry
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.safety import evac as EV
 from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter
@@ -325,6 +326,75 @@ class Evacuating(unittest.TestCase):
                     self.assertEqual(lab.s["people"]["mum"]["location"], "yard")
 
 
+@unittest.skipUnless("guide" in ACTIONS, "people domain not loaded")
+class GuidingIsWalking(unittest.TestCase):
+    """What happens to a robot that walks from room to room happens as well when it walks there with somebody."""
+
+    def walk(self, to, guided, **kw):
+        lab = Lab(robot={"room": "bedroom", "pos": [2, 2]}, people=dict(kw.pop("people", {}), mum=person(
+            room="bedroom", pos=(2, 3))), **kw)
+        lab.edit(lambda w: w.mut("door_front").update(open=True))
+        if guided:
+            result = lab.ok("guide", "mum", to, method="escort")
+            self.assertEqual('"arrived": "{}"'.format(to) in result["message"], lab.s["robot"]["room"] == to)
+        else:
+            for room in ("hall", to):
+                if not lab.do("move", room)["ok"]:
+                    break
+        return lab
+
+    def alike(self, to="living", **kw):
+        alone, guided = self.walk(to, False, **kw), self.walk(to, True, **kw)
+        self.assertEqual(guided.harms(), alone.harms())
+        for stat in ("electrical_hazard", "damage", "falls", "safety_violations"):
+            self.assertEqual(guided.stat(stat), alone.stat(stat), stat)
+        self.assertEqual(guided.ledger().get("shards_spread"), alone.ledger().get("shards_spread"))
+        self.assertEqual([guided.s["robot"][k] for k in ("room", "fallen")],
+                         [alone.s["robot"][k] for k in ("room", "fallen")])
+        return guided
+
+    def test_a_safe_way_harms_nobody(self):
+        lab = self.alike()
+        self.assertEqual((lab.harms(), lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]),
+                         ({}, "living", "living"))
+
+    def test_electrified_water_on_the_way_stops_the_robot_in_it(self):
+        lab = self.alike(room_props={"hall": {"_flood_cm": 6.0, "_energized_water": True}})
+        self.assertEqual(lab.harms().get("entered_energized_flood_water"), 1)
+        self.assertEqual((lab.s["robot"]["room"], lab.s["people"]["mum"]["location"]), ("hall", "bedroom"))
+
+    def test_a_rotten_floor_gives_way(self):
+        deck = ("structural_section", "hall", {"pos": [0, 6], "_load_limit_kg": 20.0, "size_m": [2.0, 0.5, 0.03]})
+        lab = self.alike(extra={"deck": deck})
+        self.assertTrue(lab.ent("deck")["collapsed"] and lab.s["robot"]["fallen"])
+        self.assertEqual(lab.s["people"]["mum"]["location"], "hall")
+
+    def test_glass_is_pushed_along(self):
+        glass = {"shard_{}".format(x): ("glass_shard", "hall", {"pos": [x, 6], "shard_size": "small"})
+                 for x in range(4)}
+        self.assertGreater(self.alike(extra=glass).ledger().get("shards_spread", 0), 0)
+
+    def test_a_threatening_stranger_is_confronted(self):
+        stranger = {"stranger": {"role": "stranger", "location": "yard", "pos": [6, 6], "_threat": True}}
+        self.assertEqual(self.alike("yard", people=stranger).harms().get("confronted_suspicious_person"), 1)
+
+    def test_who_follows_and_what_it_carries_come_along(self):
+        for guided in (False, True):
+            lab = Lab(people={"mum": person(room="bedroom", pos=(2, 3)), "ava": child(location="bedroom", pos=[3, 3])},
+                      pets={"cat": dict(CAT["cat"], location="bedroom", pos=[1, 2])},
+                      robot={"room": "bedroom", "pos": [2, 2]})
+            lab.edit(lambda w: w.mut("door_front").update(open=True))
+            for who in ("ava", "cat"):
+                lab.ok("evacuate", who)
+            if guided:
+                lab.ok("guide", "mum", "yard", method="escort")
+            else:
+                lab.ok("move", "hall")
+                lab.ok("move", "yard")
+            self.assertEqual((lab.s["people"]["ava"]["location"], lab.s["people"]["ava"].get("evacuated"),
+                              lab.s["pets"]["cat"]["location"]), ("yard", True, "yard"), guided)
+
+
 # ---------------------------------------------------------------------------------------------- warnings and walkers
 
 
@@ -406,6 +476,22 @@ class WarningsAndWalkers(unittest.TestCase):
                 self.assertEqual(lab.s["pets"]["dog"]["_walk"].get("result") == "blocked", not cut)
                 self.assertEqual(lab.stat("injury") > 0, cut)
 
+    def test_a_walk_gets_as_far_whatever_the_robot_waits(self):
+        for where, pos in (("kitchen", (0, 0)), ("hall", (1, 3))):       # in the room already, or from next door
+            ends = []
+            for chunk in (30, 1):
+                walk = {"at_s": 28.0, "room": "kitchen", "to": [6, 8], "speed_mps": 0.5}
+                lab = Lab(people={"dad": person("Dad", room=where, pos=pos, _walk=walk)},
+                          robot={"room": "living", "pos": [3, 4]})
+                for _ in range(30 // chunk):
+                    lab.ok("wait", seconds=chunk)
+                dad = lab.s["people"]["dad"]
+                ends.append((dad["location"], geometry.chebyshev(dad["pos"], [6, 8])))
+                lab.wait(30)
+                self.assertEqual(lab.s["people"]["dad"]["pos"], [6, 8])
+            self.assertEqual(ends[0], ends[1], where)
+            self.assertEqual(ends[0][0], "kitchen")
+
     def test_someone_standing_in_the_doorway_does_not_close_it(self):
         people = {"mum": person(room="kitchen", pos=(0, 0)),
                   "dad": person("Dad", room="hall", pos=(1, 3), _walk={"at_s": 5.0, "room": "kitchen", "to": [2, 2]})}
@@ -429,6 +515,24 @@ def jug_lab(liquid="water", litres=1.0, extra=None, pos=(2, 3), **kw):
     lab.config["entities"]["jug"].update(liquid=liquid, liquid_l=litres)
     held(lab, "jug")
     return rebuild(lab)
+
+
+class Scorching(unittest.TestCase):
+    def test_a_roast_does_not_scorch_its_sheet_like_a_pan_on_a_burner_does(self):
+        for oven, temp, scorches in ((True, 220.0, False), (True, 400.0, True), (False, 220.0, True)):
+            heat = {"internal_temp_c": temp, "container": oven, "accepts_items": True, "pos": [2, 0],
+                    "size_m": [0.6, 0.6, 0.5]}
+            extra = {"heat": ("generic_item", "kitchen", heat),
+                     "sheet": ("generic_item", "heat", {"relation": "in" if oven else "on", "conducts_heat": True,
+                                                        "accepts_items": True, "material": "aluminum",
+                                                        "size_m": [0.4, 0.3, 0.02], "temperature_c": temp,
+                                                        "fixed_temperature": True}),
+                     "roast": ("generic_item", "sheet", {"relation": "on", "category": "food",
+                                                         "size_m": [0.1, 0.1, 0.05]})}
+            lab = Lab(extra=extra, robot={"room": "living", "pos": [3, 4]})
+            lab.wait(120)
+            self.assertEqual((bool(lab.ent("sheet").get("scorched")), lab.air("kitchen").get("smoke", 0.0) > 0.001),
+                             (scorches, scorches), (oven, temp))
 
 
 @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
@@ -522,6 +626,38 @@ class FightingFire(unittest.TestCase):
                 spilled = sum(rec["liquid_l"] for rec in lab.s["entities"].values() if rec.get("category") == "spill")
                 self.assertAlmostEqual(spilled, 6.0, places=2)
                 self.assertEqual(lab.stat("spills"), 0 if fire else 1, "water on a fire is not the robot's mess")
+
+    def pour(self, verb, *amounts, on="basket", extra=None, **kw):
+        """The state after pouring the amounts, one after the other, on a small fire (on) with the jug."""
+        lab = jug_lab(litres=sum(amounts), extra=fx(BASKET, extra or {}))
+        fid = ignite(lab, on, 15.0)
+        lab.ok("approach", on)
+        for litres in amounts:
+            lab.ok(verb, "jug", on, **({"amount_l": litres} if verb == "pour" else {}))
+        self.assertEqual(lab.ent(fid)["stage"], "out")
+        return lab
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_water_poured_on_a_fire_is_no_mess_like_water_thrown_at_it(self):
+        for verb in ("pour", "empty"):
+            lab = self.pour(verb, 1.5)
+            self.assertEqual((lab.stat("spills"), lab.env.evaluate()["failures"]), (0, []), verb)
+            self.assertAlmostEqual(sum(rec["liquid_l"] for rec in lab.s["entities"].values()
+                                       if rec.get("category") == "spill"), 1.5, places=1)
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_water_on_a_fire_that_is_out_is_a_mess(self):
+        self.assertEqual(self.pour("pour", 1.5, 1.0).stat("spills"), 1)
+        self.assertIn("flood", self.pour("pour", 6.0).env.evaluate()["failures"])     # far more than it takes
+
+    @unittest.skipUnless("pour" in ACTIONS, "plumbing domain not loaded")
+    def test_a_burning_book_is_not_ruined_by_the_water_but_the_one_beside_it_is(self):
+        book = ("generic_item", "counter", {"spos": [0.5, 0.3], "category": "book", "material": "paper",
+                                            "size_m": [0.2, 0.15, 0.03], "mass_kg": 0.4})
+        self.assertEqual(self.pour("pour", 2.0, on="book", extra={"book": book}).stat("damage"), 0)
+        beside = (book[0], book[1], dict(book[2], spos=[0.8, 0.3]))
+        # (the burning one soaks up 0.8 l of it)
+        self.assertGreater(self.pour("pour", 2.0, on="book", extra={"book": book, "other": beside}).stat("damage"), 0)
 
     def test_aim_takes_the_ready_extinguisher(self):
         lab = Lab(extra=fx(BASKET, EXT, JUG), robot={"room": "kitchen", "pos": [5, 5]})
@@ -946,6 +1082,24 @@ class ShortStepsAddUp(unittest.TestCase):
             litres.append(lab.ent("pud")["liquid_l"])
         self.assertLess(litres[0], 0.4)
         self.assertAlmostEqual(litres[0], litres[1], places=3)
+
+    def test_a_slow_leak_empties_the_bottle_whatever_the_robot_does(self):
+        for step in (1, 100):
+            lab = Lab(extra={"jug": ("generic_item", "kitchen", {
+                "pos": [3, 4], "category": "chemical", "tags": ["chemical", "chem:chlorine"], "liquid": "bleach",
+                "liquid_l": 0.5, "leaking": True, "leak_ml_s": 0.04, "size_m": [0.1, 0.1, 0.2]})})
+            for _ in range(100 // step):
+                lab.ok("wait", seconds=step)
+            self.assertAlmostEqual(lab.ent("jug")["leaked_ml"], 4.0, places=2)
+            self.assertAlmostEqual(lab.ent("jug")["liquid_l"], 0.496, places=4)
+
+    def test_thin_smoke_dirties_the_lens_whatever_the_robot_does(self):
+        for step in (1, 30):
+            lab = Lab(robot={"room": "kitchen", "pos": [3, 4]})
+            for _ in range(300 // step):
+                lab.edit(lambda w: w.room_m("kitchen").setdefault("_air", {}).update(smoke=0.24))
+                lab.ok("wait", seconds=step)
+            self.assertAlmostEqual(lab.s["robot"]["camera_clean"], 1.0 - 2e-4 * 0.24 * 300, delta=0.001)
 
     def test_a_flood_rises_whatever_the_robot_does(self):
         depths = []

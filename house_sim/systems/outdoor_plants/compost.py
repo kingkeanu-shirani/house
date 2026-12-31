@@ -18,6 +18,7 @@ import math
 import re
 
 from ...kernel.errors import require
+from ...kernel.phys import contain
 from ...kernel.plugins import after, inspector, observer, system
 from . import common as C
 
@@ -321,17 +322,19 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         c["worms"] = round(float(c.get("worms", 1.0)) * 0.3, 3)
         C.stat(w, "wildlife_harm")
         values["worms_disturbed"] = True
+    cools = 6.0
     if since < 2 * C.DAY:
         C.stat(w, "turned_too_often")
         values["turned_too_often"] = True
-        c["temp_c"] = round(float(c.get("temp_c", 30.0)) - 8.0, 2)
+        cools = 14.0
     if comp.get("curing"):
         values["curing_disturbed"] = True
         c["maturity"] = round(float(c.get("maturity", 0.9)) * 0.9, 3)
     if comp.get("passive"):
         values["passive_pile_turned"] = True
     c["o2"] = 1.0
-    c["temp_c"] = round(float(c.get("temp_c", 30.0)) - 6.0, 2)
+    temp = float(c.get("temp_c", 30.0))
+    c["temp_c"] = round(max(min(temp, C.air_temp(w)), temp - cools), 2)     # no colder than the air mixed in
     c["exposed_greens_kg"] = 0.0
     c["last_turned_s"] = now
     if add_water_l:
@@ -339,14 +342,17 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
         any_liquid = C.realistic(ctx)
         src = C.find_held(ctx, lambda r: r.get("liquid_container") and (any_liquid or r.get("liquid") in ("water", "rainwater")) and float(r.get("liquid_l", 0)) > 0)
         require(src is not None, "Hold a can with water to wet the pile", "resource")
-        have = float(w.ent(src).get("liquid_l", 0.0))
-        use = min(have, float(add_water_l))
-        sm = w.mut(src)
-        sm["liquid_l"] = round(have - use, 3)
+        from . import verbs
+        use, liquid = verbs.draw_water(ctx, src, "container", float(add_water_l))
+        verbs.wrong_liquid(ctx, liquid, [], bid)
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))
         c["moisture"] = round(min(0.9, float(c.get("moisture", 0.5)) + use / max(5.0, total)), 4)
     if add_browns:
         brec = w.ent(add_browns)
+        require(add_browns not in (bid, tool_id) and bid not in w.descendants(add_browns) + w.ancestors(add_browns),
+                "Name loose browns that are not in the bin yet (add_browns)", "argument")
+        require(brec.get("portable") or C.is_type(brec, "leaf_pile") or C.is_type(brec, "material_pile"),
+                "That is no loose material to fork into the bin", "argument")
         require(ctx.holding(add_browns) or C.reachable(ctx, add_browns, 2), "Bring the browns within reach", "precondition")
         cls, kg = classify(brec)
         add_to_pile(w, bid, cls, kg)
@@ -371,7 +377,10 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
             "argument")
     maturity = float(comp.get("maturity", 0.0))
     finished = float(comp.get("finished_kg", 0.0)) if comp.get("bay") != "finished" else float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))
-    kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))), liters * 0.55)
+    room = garden.room_l(w, dest_id)
+    require(room > 0.2, contain.VOLUME_REASON, "precondition")
+    kg = min(finished if finished > 0 else (float(comp.get("greens_kg", 0.0)) + float(comp.get("browns_kg", 0.0))),
+             min(liters, room) * 0.55)
     require(kg > 0.1, "There is no compost to collect", "precondition")
     immature = maturity < 0.8 and finished <= 0.1
     oversize = 0.25 if float(comp.get("particle_cm", 5.0)) > 2.0 else 0.08

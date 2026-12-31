@@ -373,6 +373,17 @@ class Alarms(unittest.TestCase):
         lab.wait(360)
         self.assertEqual(lab.ent("det_kitchen")["alarm_pattern"], "T4", "it sounds again after its 6 minutes")
 
+    def test_a_co_dose_adds_up_alike_in_short_and_long_waits(self):
+        for chunk in (30, 1):
+            lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
+            lab.edit(lambda w: w.mut("det_kitchen").update(detector_kind="co", category="co_detector", _co_acc=0.96))
+            sounded = []
+            for _ in range(420 // chunk):
+                self.fill(lab, kitchen={"co": 70.0})
+                lab.wait(chunk)
+                sounded.append(lab.ent("det_kitchen")["alarm_pattern"] == "T4")
+            self.assertAlmostEqual(sounded.index(True) * chunk, 290, delta=30)       # 4 % of 2 hours at 70 ppm
+
     def test_hushing_an_alarm_out_of_sight_tells_nothing(self):
         def ask(smoke, setting):
             lab = Lab(with_detectors=True, robot=dict(self.ROBOT))
@@ -701,6 +712,18 @@ class PlacedPeople(unittest.TestCase):
                          [("adult", 2), ("adult", 2), ("child", 0)])
         self.assertEqual((house["pets"]["rex"]["species"], house["pets"]["rex"]["label"]), ("dog", "Biscuit"))
         self.assertEqual((house["pets"]["tom"]["species"], house["pets"]["tom"]["label"]), ("cat", "Miso"))
+
+
+class DeviceHelper(unittest.TestCase):
+    def test_a_device_on_something_soft_builds_in_a_room_without_a_bed(self):
+        op = {"op": "helper", "name": "safety.device_heat", "args": {"room": "kitchen"}}
+        config, task, oracle = build(scene([op]), 3)
+        env, b = make_env(config, task, 3), oracle["bindings"]
+        entities = env.world.s["entities"]
+        duvet = entities[b["device"]]["location"]
+        self.assertEqual(entities[duvet]["label"], "folded duvet")
+        self.assertTrue(env.step("wait", seconds=600)["ok"])
+        self.assertEqual(entities[b["device"]]["_hazard"]["kind"], "overheating")
 
 
 class ShardField(unittest.TestCase):

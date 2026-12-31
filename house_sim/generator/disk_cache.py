@@ -15,12 +15,13 @@ Where: HOUSE_SIM_HOUSE_CACHE names the cache directory ("off": no disk cache, ev
 reports/cache/houses/ in the project (git-ignored), or root= per call. One subdirectory per fingerprint, one file per
 (seed, house arguments): <root>/<fingerprint[:16]>/<seed>_<sha256(key)[:16]>.json.gz holding {"format", "fingerprint",
 "key", "config"}. Files are written to a temporary name and renamed, so a concurrent reader never sees half a file;
-two processes building the same house write the same bytes.
+two processes building the same house write the same bytes. A folder that cannot be made or written keeps no houses
+(STATS["unwritable"] counts them) and stops no build.
 
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
-(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ (path and content): the
-generator, the kernel, every domain's furnishers and type data, and the task modules domains import. A change to any
-of them starts a new directory; the first house written to it prunes the old ones (prune()).
+(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ and resources/
+(path and content): the generator, the kernel, every domain's furnishers and type data, and the task modules domains
+import. A change to any of them starts a new directory; the first house written to it prunes the old ones (prune()).
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
 house (verify="once", the default; "always" compares every hit, "never" none); a difference raises CacheError, so a
@@ -37,22 +38,23 @@ import tempfile
 import zlib
 from pathlib import Path
 
+from ..catalog import WORK
+
 FORMAT = 1
 ENV_DIR = "HOUSE_SIM_HOUSE_CACHE"
 OFF = ("off", "none", "0")
 PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
-PROJECT = PACKAGE.parent
-DEFAULT_DIR = PROJECT / "reports" / "cache" / "houses"
+DEFAULT_DIR = WORK / "reports" / "cache" / "houses"
 PRIVATE_BASE = 900_000_000                                   # eval/splits.PRIVATE_BASE: hidden seeds start here
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
-SKIP_DIRS = ("__pycache__", "eval")                          # top-level house_sim/ folders generation never reads
+SKIP_DIRS = ("__pycache__", "eval", "resources")             # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
 GZIP_LEVEL = 1
 OUTPUTS = ("registry", "report", "trace")                    # generate_house arguments that are objects, not inputs
 
 _FINGERPRINT = {}
 _VERIFIED = set()
-STATS = {"hits": 0, "misses": 0, "writes": 0, "verified": 0, "uncacheable": 0, "corrupt": 0}
+STATS = {"hits": 0, "misses": 0, "writes": 0, "verified": 0, "uncacheable": 0, "corrupt": 0, "unwritable": 0}
 
 
 class CacheError(RuntimeError):
@@ -221,10 +223,13 @@ def house(seed, kwargs=None, root=None, verify="once"):
     if not _exact(back, config):
         STATS["uncacheable"] += 1
         return config
-    first = not path.parent.is_dir()
-    _write(path, key, fp, config)
-    if first:
-        prune(root=root)
+    try:
+        first = not path.parent.is_dir()
+        _write(path, key, fp, config)
+        if first:
+            prune(root=root)
+    except OSError:                   # the folder cannot be made or written: the house is built, only not kept
+        STATS["unwritable"] += 1
     return back
 
 

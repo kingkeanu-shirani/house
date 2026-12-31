@@ -24,7 +24,7 @@ import copy
 import math
 import random
 
-from ...kernel import geometry
+from ...kernel import geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook, system
@@ -103,11 +103,11 @@ def true_value(state, target, dimension, destination=None, at=None):
         require(destination in state["entities"] or destination in state["rooms"], "Unknown second end point", "argument")
         mm = authored_span(state, target, destination)
         if mm is None:
-            (room_a, a), (room_b, b) = geometry.anchor(state, target), geometry.anchor(state, destination)
-            require(destination in state["entities"] and room_a == room_b,
-                    "Both ends must be in this room", "precondition")
-            a, b = a or [(0, 0)], b or [(0, 0)]
-            mm = 1000.0 * C.CELL * math.hypot(a[0][0] - b[0][0], a[0][1] - b[0][1])
+            a, b = sight.entity_box(state, target), sight.entity_box(state, destination)
+            require(a and b and a.rid == b.rid, "Both ends must be things with a place in this room", "precondition")
+            # the free gap between their faces: 0 where they touch
+            mm = 1000.0 * math.sqrt(sum(max(0.0, lo_a - hi_b, lo_b - hi_a) ** 2 for lo_a, hi_a, lo_b, hi_b in (
+                (a.x0, a.x1, b.x0, b.x1), (a.y0, a.y1, b.y0, b.y1), (a.z0, a.z1, b.z0, b.z1))))
         return mm, True, mm, ["to:" + "|".join(sorted((target, destination)))]
     dim = dimension or "dims"
     if dim in meas:
@@ -271,7 +271,7 @@ def measure(ctx):
         # a distance is one quantity whichever end it is taped from
         rng = fixed_rng(ctx, "measure", "-" if quantity.startswith("to:") else target, quantity, method, tool_id or "-")
         mm, _, n = reading(ctx, float(t), inside, span if not isinstance(true, list) else float(t), method, trec or {}, rng=rng)
-        values.append(round(mm, 2))
+        values.append(round(max(0.0, mm), 2))
         notes.extend(n)
     shown = [to_units(v, units) for v in values]
     kind = "dims" if isinstance(true, list) else "width" if target in state["connections"] else "distance"

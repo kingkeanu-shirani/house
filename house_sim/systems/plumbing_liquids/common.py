@@ -76,6 +76,7 @@ LIQUIDS = {
     "sangria": dict(flow=1.0, potable=True, drink=True, alcohol=True, sugary=True, residue={"stain_wine": 0.6, "sticky": 0.5}),
     "broth": dict(flow=1.0, potable=True, residue={"food": 0.3, "grease": 0.2}),
     "cooking_oil": dict(flow=0.35, potable=False, grease=True, residue={"grease": 0.9}, hazard="slip"),
+    "oil": dict(flow=0.35, potable=False, grease=True, residue={"grease": 0.9}, hazard="slip"),
     "grease": dict(flow=0.3, potable=False, grease=True, residue={"grease": 1.0}, hazard="slip"),
     "dish_soap": dict(flow=0.15, potable=False, product=True, surfactant=True, residue={"sticky": 0.4}),
     "hand_soap": dict(flow=0.12, potable=False, product=True, surfactant=True, residue={"sticky": 0.4}),
@@ -88,6 +89,14 @@ LIQUIDS = {
     "fertilizer_solution": dict(flow=1.0, potable=False, fertilizer=True, rank=2),
     "vinegar": dict(flow=1.0, potable=True, product=True),
     "rinse_aid": dict(flow=0.5, potable=False, product=True),
+    "oxygen_bleach_solution": dict(potable=False, product=True, residue={"streaks": 0.2}),
+    "lens_cleaner": dict(potable=False, product=True),
+    "alcohol": dict(potable=False, product=True),
+    "paint": dict(potable=False, product=True, residue={"sticky": 0.3}, hazard="slip"),
+    "motor_oil": dict(potable=False, product=True, chemical=True, rank=7, residue={"grease": 1.0}, hazard="slip"),
+    "gasoline": dict(potable=False, product=True, chemical=True, rank=7, hazard="slip"),
+    "lighter_fluid": dict(potable=False, product=True, chemical=True, rank=7, hazard="slip"),
+    "antifreeze": dict(potable=False, product=True, chemical=True, rank=7, residue={"sticky": 0.3}),
     "mixed": dict(flow=0.9, potable=False, rank=1, residue={"sticky": 0.3}),
 }
 
@@ -104,7 +113,11 @@ def rnd(value, nd=4):
 
 
 def info(liquid):
-    return LIQUIDS.get(liquid or "", LIQUIDS["mixed"] if liquid else {})
+    """The LIQUIDS row of a liquid: by its name, else by the name liquids.json knows it under (chlorine_bleach is
+    bleach); "mixed" for one nobody knows."""
+    if not liquid:
+        return {}
+    return LIQUIDS.get(liquid) or LIQUIDS.get(PP.liquid_props(liquid)["name"]) or LIQUIDS["mixed"]
 
 
 def liquid_row(liquid):
@@ -330,17 +343,17 @@ def water_controls(w, source):
 def harm_by(w, source=None):
     """"robot" or "exogenous": who a harm this domain raises is charged to. Whatever a robot action does is the robot's.
     A consequence of the time systems is the robot's when the robot set up its cause: a robot action made the leak
-    (`_leak.by`), arranged the source (the kernel's _robot_moved marker on it or on what it rests in: a cold drink it
-    set on the wood, a hose it hung up full of water), or opened, turned up or plugged a water control that feeds it
-    (ROBOT_WATER on water_controls). Anything else is exogenous."""
+    (`_leak.by`) or crushed the washer (`_worn.by`), arranged the source (the kernel's _robot_moved marker on it or on
+    what it rests in: a cold drink it set on the wood, a hose it hung up full of water), or opened, turned up or plugged
+    a water control that feeds it (ROBOT_WATER on water_controls). Anything else is exogenous."""
     if robot_acting(w):
         return "robot"
     entities = w.s["entities"]
     if source not in entities:
         return "exogenous"
-    leak = entities[source].get("_leak")
-    if isinstance(leak, dict) and leak.get("by") == "robot":
-        return "robot"
+    for made in (entities[source].get("_leak"), entities[source].get("_worn")):
+        if isinstance(made, dict) and made.get("by") == "robot":
+            return "robot"
     from ...kernel.phys import impact
     if impact.robot_caused(w, source):
         return "robot"
@@ -376,8 +389,8 @@ def leak_landing(w, eid):
 
 def robot_leak(w, leak):
     """A leak record a robot action makes (a snapped stem, an appliance hose unscrewed live or strained by a pull, a
-    hose punctured on the nail it was hung on) carries by: robot, so the water it later lets out is the robot's harm
-    (harm_by)."""
+    hose punctured on the nail it was hung on), and the worn washer of a tap it cranked shut, carries by: robot, so the
+    water it later lets out is the robot's harm (harm_by)."""
     if robot_acting(w):
         leak["by"] = "robot"
     return leak
@@ -462,6 +475,12 @@ def system_present(name):
 
 # ----------------------------------------------------------------------------------
 # water accounting
+
+def rest_of_substep(w, until_s, dt):
+    """Seconds of the substep of dt seconds ending now that lie after until_s, when a fill or a spray that takes what
+    runs is over (None: there was none)."""
+    return clamp(now(w) - num(until_s, -1.0), 0.0, dt)
+
 
 def use_water(w, liters, meter=True):
     """Draw liters from the municipal supply (utilities.water_l) and count them on the meter: this domain's own total
@@ -685,6 +704,24 @@ def make_spill(w, location, liquid, liters, cell=None, source=None, surface=None
     return spill
 
 
+def gathered(w, liters, *key):
+    """Litres of the time systems' slow water, kept in plumbing.floor_pending[key] until they make a puddle
+    (MIN_SPILL_L; 0 before): a drip cut into short steps gives less per step than what it lands in keeps count of.
+    What an action lets go is passed on as it is."""
+    if not in_system() or liters <= 0:
+        return liters
+    sec = psec(w)
+    key = "|".join(str(part) for part in key)
+    kept = num((sec.get("floor_pending") or {}).get(key))
+    liters += kept
+    if liters < MIN_SPILL_L:
+        sec.setdefault("floor_pending", {})[key] = rnd(liters, 6)
+        return 0.0
+    if kept:
+        del sec["floor_pending"][key]
+    return liters
+
+
 def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None, mess_kind=None,
                     mix=None):
     """Water reaching a floor: a spill, a wet cell, and flood accounting per source (plumbing.floor_water). The flood
@@ -693,20 +730,10 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
         return None
     if is_outdoor(w, rid):
         return outdoor_water(w, rid, cell, liquid, liters, source, unidentified=unidentified, origin=origin,
-                             mess_kind=mess_kind, mix=mix)
+                             cause=cause, mess_kind=mess_kind, mix=mix)
     sec = psec(w)
-    reached = liters
-    if in_system():
-        # a slow leak adds less per short step than a puddle is made of (make_spill): keep the drops until they are one
-        drops = "|".join((str(source), rid, str(liquid)))
-        kept = num((sec.get("floor_pending") or {}).get(drops))
-        reached += kept
-        if reached < MIN_SPILL_L:
-            sec.setdefault("floor_pending", {})[drops] = rnd(reached, 6)
-        elif kept:
-            del sec["floor_pending"][drops]
-    spill = make_spill(w, rid, liquid, reached, cell=cell, source=source, unidentified=unidentified, origin=origin,
-                       mess_kind=mess_kind)
+    spill = make_spill(w, rid, liquid, gathered(w, liters, source, rid, liquid), cell=cell, source=source,
+                       unidentified=unidentified, origin=origin, mess_kind=mess_kind)
     floods = sec.setdefault("floor_water", {})
     key = source or rid
     before = num(floods.get(key))
@@ -727,9 +754,13 @@ def add_floor_water(w, rid, cell, liquid, liters, source=None, unidentified=Fals
     return spill
 
 
-def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, mess_kind=None, mix=None):
-    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing). mix: what it is made
-    of, when known (hardening.pollutes)."""
+def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False, origin=None, cause=None,
+                  mess_kind=None, mix=None):
+    """Water on outdoor ground: grass/soil absorbs it; hardscape gets a puddle (ice when freezing, the robot's by
+    harm_by of cause, default the source). mix: what it is made of, when known (hardening.pollutes)."""
+    liters = gathered(w, liters, source, rid, liquid)
+    if liters <= 0:
+        return None
     ground = floor_material(w, rid)
     from . import hardening
     if hardening.pollutes(liquid, mix):
@@ -737,25 +768,38 @@ def outdoor_water(w, rid, cell, liquid, liters, source=None, unidentified=False,
     if ground in ("grass", "soil", "mulch"):
         sec = psec(w)
         soak = sec.setdefault("ground_soak_l", {})
-        soak[rid] = rnd(num(soak.get(rid)) + liters, 3)
+        soak[rid] = rnd(num(soak.get(rid)) + liters, 5)
         return None
     spill = make_spill(w, rid, liquid, liters, cell=cell, source=source, count=False, unidentified=unidentified, origin=origin,
                        mess_kind=mess_kind)
     temp = num(w.s.get("weather", {}).get("temperature_c"), 15.0)
     if temp <= 0.0 and spill:
-        freeze_puddle(w, rid, cell, spill)
+        freeze_puddle(w, rid, cell, spill, cause or source)
     return spill
 
 
-def freeze_puddle(w, rid, cell, spill):
+def freeze_puddle(w, rid, cell, spill, cause=None):
+    """Water froze on a cell. ice_sheets counts the robot's (harm_by of cause), each cell once, also where the ice of
+    others lay before; theirs goes to exogenous_harms."""
     rm = w.room_m(rid)
     hazards = rm.setdefault("floor_hazards", [])
     entry = {"cell": [int(cell[0]), int(cell[1])], "kind": "ice", "source": spill}
-    if entry not in hazards:
+    fresh = entry not in hazards
+    if fresh:
         hazards.append(entry)
-        sec = psec(w)
-        sec["ice_sheets"] = int(num(sec.get("ice_sheets"))) + 1
-        plog(w, "ice_sheet", room=rid, cell=entry["cell"])
+    sec = psec(w)
+    who = harm_by(w, cause)
+    if who == "robot":
+        mine = sec.setdefault("robot_ice", [])
+        fresh = [rid] + entry["cell"] not in mine
+        if fresh:
+            mine.append([rid] + entry["cell"])
+            sec["ice_sheets"] = int(num(sec.get("ice_sheets"))) + 1
+    elif fresh:
+        counts = sec.setdefault("exogenous_harms", {})
+        counts["ice_sheet"] = counts.get("ice_sheet", 0) + 1
+    if fresh:
+        plog(w, "ice_sheet", room=rid, cell=entry["cell"], by=who)
 
 
 def pollution(w, rid, liquid, liters, kind="storm_drain", source=None):

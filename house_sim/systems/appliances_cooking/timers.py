@@ -57,7 +57,7 @@ def _set_timer_body(ctx):
     if rec.get("battery_powered"):
         require(C.num(rec.get("battery_level"), 1.0) > 0.02, "The timer's battery is flat", "resource")
     elif rec.get("plug_required") or rec.get("ac_kind") in ("oven",):
-        require(C.powered_state(w.s, target if rec.get("plug_required") else (rec.get("location") or target)), "No power", "resource")
+        require(C.powered(w, target), "No power", "resource")
     if rec.get("ac_kind") == "microwave":
         require((rec.get("appliance") or {}).get("state") not in ("running",), "The microwave is cooking; its timer key is busy", "precondition")
     total = C.num(ctx.args.get("hours")) * 3600.0 + C.num(ctx.args.get("minutes")) * 60.0 + C.num(ctx.args.get("seconds"))

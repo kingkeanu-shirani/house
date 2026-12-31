@@ -10,6 +10,7 @@ import json
 import unittest
 
 from house_sim.generator import generate_house
+from house_sim.kernel import speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
@@ -591,15 +592,20 @@ class BatteryTests(unittest.TestCase):
         rem = ent(env, b["remote"])
         self.assertTrue(rem["functional"])
         self.assertEqual(rem["reversed_cells"], 0)
+        self.assertEqual(self._cells_the_wrong_way(env, b["new"]), [False, False])     # one of the two lies upside down
         self.assertIn(b["remote"], env.world.s["electrical"]["remote_tests"])
         self.assertTrue(all(ent(env, c)["location"] == b["bin"] for c in b["old"]))
         self.assertEqual(env.evaluate()["failures"], [])
+
+    def _cells_the_wrong_way(self, env, cells):
+        return [speech.issue_truth(env.world.s, "entity", c, "reversed_battery") for c in cells]
 
     def test_reversed_cell_kills_the_remote_and_leaks(self):
         env, b, r = build(self._remote_scene())
         r.skill("electrical.replace_cells", device=b["remote"], cells=b["new"], recycle=b["bin"], surface=b["stand"], flip=False)
         rem = ent(env, b["remote"])
         self.assertEqual(rem["reversed_cells"], 1)
+        self.assertEqual(sorted(self._cells_the_wrong_way(env, b["new"])), [False, True])
         self.assertFalse(rem["functional"])
         ok(self, env, "wait", seconds=3700)
         self.assertTrue(any(ent(env, c).get("leaking") for c in b["new"]))
@@ -1284,6 +1290,12 @@ class AuditAdditionTests(unittest.TestCase):
         r.skill("electrical.connect", cable=b["hub"], device=b["laptop"], port="usb_a")
         self.assertTrue(ent(env, b["mouse"])["recognized"])
 
+    def test_the_last_time_the_robot_acted_on_a_thing_counts_whatever_the_order_of_the_trail(self):
+        """What a standing order does after the last step stands before that step's entry in the action trail."""
+        from house_sim.systems.electrical.common import acted_targets
+        trail = [{"step": 3, "time_s": t, "action": "switch_off", "target": "lamp_1", "ok": True} for t in (500.0, 200.0)]
+        self.assertEqual(acted_targets({"action_log": trail}), {"lamp_1": 500.0})
+
     def test_switching_off_the_light_on_someone_leaves_them_in_the_dark(self):
         ops = [{"op": "room", "var": "hall", "type": "hallway", "pick": "first"},
                {"op": "find", "var": "light", "type": "ceiling_light", "room": "{hall}", "pick": "first"},
@@ -1603,6 +1615,30 @@ class FurnisherTests(unittest.TestCase):
         self.assertEqual(used, outlet)
         self.assertEqual((rec["plugged_in"], rec["plug_seated"], rec["cord_route"], rec["cord_hazard"]), (True, 1.0, "dressed", []))
         self.assertFalse(any(h.get("source") == lamp for h in config["rooms"]["hall"].get("floor_hazards", [])))
+
+    def test_a_lamp_is_never_staged_on_an_outlet_its_cord_does_not_reach(self):
+        """Seeds 12 and 18 of T-64361790eed0cb-01: the lamp's cord (1.8 m) was dressed to an outlet 2.9 and 4.4 m away,
+        so whoever unplugged it to change the bulb could not plug it in again."""
+        from house_sim.generator.place import Placer
+        config = {"schema_version": 2, "rooms": {"hall": {"type": "living_room", "label": "Hall", "size_m": [8.0, 8.0],
+                                                          "circuit": "b1"}},
+                  "connections": {}, "entities": {}, "people": {}, "pets": {}, "metadata": {"region": "us"},
+                  "start_room": "hall", "robot": {"room": "hall", "pos": [2, 2]}}
+        p = Placer(config, default_registry(), None)
+        table = p.make("side_table", "hall", portable=False)
+        config["entities"][table]["pos"] = [8, 8]
+        far = p.make("wall_outlet", "hall", mounted=True, mount_height_m=0.3, circuit="b1")
+        config["entities"][far]["pos"] = [0, 8]
+        b = apply_setup(config, [{"op": "helper", "name": "electrical.lamp", "args": {"on": table}},
+                                 {"op": "spawn", "type": "flashlight", "robot_hand": "left", "props": {"on": True}}],
+                        default_registry(), 0, {"catalog_id": "test_electrical"})
+        env = HouseEnv(config, seed=0)
+        self.assertNotIn(b["lamp_outlet"], (None, far))
+        r = Runner(env, b, strict=True)
+        r.skill("approach", target=b["lamp_outlet"])
+        ok(self, env, "crouch")
+        ok(self, env, "unplug", b["lamp"])
+        ok(self, env, "plug_in", b["lamp"], b["lamp_outlet"])
 
     def test_cord_of_a_device_moved_after_plugging_is_rerouted_at_episode_start(self):
         ops = [{"op": "room", "var": "lr", "type": "living_room"},

@@ -229,6 +229,70 @@ class LookTests(unittest.TestCase):
                 self.assertEqual((result["ok"], result["message"], result["category"]),
                                  (False, "That is not visible here", "perception"), (verb, target[:20]))
 
+    def test_a_thing_out_of_sight_is_looked_for_where_it_was_last_seen(self):
+        """Realistic: look and face at a handle never show where the thing went, nor that it went; what is still there
+        is looked at from anywhere in the room."""
+        scene = {"ward_1": item("lab", size=(0.5, 1.0, 1.6), pos=[6, 3], blocks_path=True, portable=False),
+                 "table_1": {"type": "table", "location": "lab", "pos": [4, 7], "size_m": [1.0, 0.6, 0.75],
+                             "accepts_items": True},
+                 "cup_1": item("table_1", portable=True), "ball_1": item("lab", pos=[9, 3], portable=True)}
+        start = {"location": "table_1", "relation": "on"}
+
+        def poses(verb, change=None):
+            env = env_of(scene, pos=(3, 4), perception="realistic")
+            cup = env.realism.handles.handle("cup_1")
+            self.assertTrue(env.step("look", cup)["ok"])
+            self.assertIn(cup, env.observe()["visible_entities"])
+            env.step("face", "north")
+            env.world.begin()
+            if change is None:
+                env.world.destroy("cup_1")
+            else:
+                env.world.mut("cup_1").update(change)
+            env.world.commit()
+            result = env.step(verb, cup)
+            pose = env.observe()["camera"]["pose"]
+            return result["ok"], result["message"], pose["facing_deg"], pose["pan_deg"], pose["tilt_deg"]
+        behind = {"location": "lab", "pos": [9, 3]}                         # behind the wardrobe
+        for verb in ("look", "face"):
+            there, moved = poses(verb, start), poses(verb, behind)
+            self.assertTrue(there[0] and moved[0], (there, moved))
+            self.assertEqual(moved[2:], there[2:])                          # the pose of the place on the table
+            self.assertEqual(poses(verb), moved)                            # destroyed: no other answer either
+        self.assertEqual(poses("look", start)[1], "You look at it")
+        self.assertEqual(poses("look", behind)[1], "You look where you last saw it")
+        env = env_of(scene, pos=(3, 4), perception="realistic")             # never seen: as for any other verb
+        result = env.step("look", env.realism.handles.handle("ball_1"))
+        self.assertEqual((result["ok"], result["message"]), (False, "That is not visible here"))
+        ward = env.step("look", env.realism.handles.handle("ward_1"))
+        self.assertEqual((ward["ok"], ward["message"]), (True, "You look at it"))
+
+    def test_a_pushed_fallen_or_vanished_thing_is_looked_for_as_it_lay(self):
+        """Everything that places a thing is remembered with it: its exact spot on the floor, its turn, its height."""
+        scene = {"ward_1": item("lab", size=(0.5, 1.5, 1.6), pos=[6, 2], blocks_path=True, portable=False)}
+        away = {"pos": [9, 3], "xy_m": [4.6, 1.6]}                          # behind the wardrobe
+        for start, change in ((dict(pos=[3, 8], xy_m=[1.7, 4.2]), away), (dict(pos=[3, 8]), away),
+                              (dict(pos=[3, 8], rot=90), dict(away, rot=0)),
+                              (dict(pos=[1, 9], mounted=True, mount_height_m=1.6),
+                               dict(away, mounted=False, mount_height_m=0.0))):
+            aims = []
+            for now in (start, change, None):
+                env = env_of(dict(scene, thing=item("lab", size=(0.5, 0.3, 0.4), portable=True, **start)), pos=(3, 4),
+                             facing=90.0, perception="realistic")
+                thing = env.realism.handles.handle("thing")
+                self.assertIn(thing, env.observe()["visible_entities"])
+                env.step("face", "north")
+                env.world.begin()
+                if now is None:
+                    env.world.destroy("thing")
+                else:
+                    env.world.mut("thing").update(now)
+                env.world.commit()
+                self.assertTrue(env.step("look", thing)["ok"])
+                pose = env.observe()["camera"]["pose"]
+                aims.append((pose["facing_deg"], pose["pan_deg"], pose["tilt_deg"]))
+            self.assertEqual(aims, [aims[0]] * 3, start)
+
     def test_head_pan_and_tilt(self):
         env = env_of(pos=(5, 5), facing=0.0)
         result, seconds = step(env, "look", "", pan=40.0, tilt=-20.0)
@@ -398,6 +462,11 @@ class PeekTests(unittest.TestCase):
         self.assertEqual(wrist[-1][9]["lift"], None)                       # looked in, the table was not lifted
         self.assertLessEqual(wrist[-1][3], 0.13)
         self.assertEqual(camera.under_gap_m(env.world.s, "light_1"), 0.0)
+        # a desk's panels and pedestal hide a share of what stands under it: the peek finds it
+        env = env_of(dict(scene, table_1=dict(scene["table_1"], type="desk")), pos=(5, 4), facing=0.0)
+        self.kneel(env)
+        env.step("peek", "table_1", where="under")
+        self.assertTrue(env.world.s["entities"]["coin_1"].get("revealed"))
 
     def test_a_surveyed_floor_is_seen_even_when_its_sample_points_are_not(self):
         """Adoption-round request (cleaning 5): a whole-room floor slab was listed only when one of its five sample
@@ -487,6 +556,81 @@ class PeekTests(unittest.TestCase):
                        pos=(4, 2), facing=270.0)
         refused = table.step("peek", "table_1", where="inside")
         self.assertEqual((refused["ok"], refused["message"]), (False, camera.NOTHING_INSIDE_TEXT))
+
+    def test_a_peek_into_a_deep_bin_reaches_its_floor(self):
+        for kind, size in (("cart", [0.6, 0.7, 1.07]), ("bin", [0.4, 0.4, 0.65])):
+            scene = {"cart_1": {"type": "box", "location": "lab", "pos": [4, 4], "size_m": size, "open": True,
+                                "accepts_items": True, "portable": False, "view": {"opening": "top"}}}
+            scene.update({"can_%d" % k: item("cart_1", size=(0.15, 0.12, 0.1), relation="in", label="can")
+                          for k in range(3)})
+            env = env_of(scene, pos=(3, 4), facing=0.0)
+            result = env.step("peek", "cart_1", where="inside")
+            self.assertTrue(result["ok"], result["message"])
+            frame, = [f for f in frames(env) if f[6] == "wrist"]
+            self.assertEqual(frame[3] > size[2], kind == "bin")         # over the rim, or down past it
+            self.assertTrue({"can_0", "can_1", "can_2"} <= set(seen(env)), kind)
+            self.assertIn("cart_1", env.world.s["camera_log"]["looked_in"])
+
+    def test_a_peek_reaches_past_what_hangs_over_the_bin(self):
+        scene = {"bin_1": {"type": "box", "location": "lab", "pos": [4, 4], "size_m": [0.4, 0.3, 0.65], "open": True,
+                           "accepts_items": True, "portable": False, "view": {"opening": "top"}},
+                 "rag_1": item("bin_1", relation="in", label="rag"),
+                 "shelf_1": item("lab", size=(0.5, 0.5, 0.1), pos=[4, 4], label="shelf", portable=False, z_m=0.75,
+                                 mounted=True, mount_height_m=0.75)}
+        env = env_of(scene, pos=(3, 4), facing=0.0)
+        (_, _, z, _, tilt), = camera.peek_poses(env.world.s, "bin_1", "inside")
+        self.assertEqual((z, tilt), (0.73, -90.0))                      # under the shelf, still over the rim
+        result = env.step("peek", "bin_1", where="inside")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertIn("rag_1", seen(env))
+        self.assertIn("bin_1", env.world.s["camera_log"]["looked_in"])
+
+    def test_a_peek_at_something_on_a_shelf_stays_under_the_board_over_it(self):
+        closet = {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True,
+                  "size_m": [1.0, 0.5, 1.8], "shelf_heights": [0.1, 0.6, 1.1]}
+        tub = {"type": "box", "location": "closet_1", "relation": "in", "open": True, "accepts_items": True, "shelf": 0,
+               "size_m": [0.5, 0.25, 0.24], "view": {"opening": "top"}}
+        rack = dict(tub, size_m=[0.9, 0.4, 0.03], inner_spos=[0.0, 0.0])
+        for scene, below in (({"closet_1": closet}, 0.6),
+                             ({"closet_1": dict(closet, shelf_heights=[0.1]), "rack_1": dict(rack, z_m=0.45)}, 0.45)):
+            scene = dict(scene, tub_1=dict(tub, inner_spos=[0.0, 0.0]),
+                         rag_1=item("tub_1", relation="in", label="rag"), coin_1=item("tub_1", relation="on", label="coin"))
+            for where, thing in (("inside", "rag_1"), ("top", "coin_1")):
+                env = env_of(scene, pos=(4, 1), facing=270.0)
+                env.step("crouch")
+                result = env.step("peek", "tub_1", where=where)
+                self.assertTrue(result["ok"], result["message"])
+                heights = set(f[3] for f in frames(env) if f[6] == "wrist")
+                self.assertTrue(0.34 < min(heights) and max(heights) < below, (where, heights))
+                self.assertIn(thing, seen(env), (where, below))
+                self.assertEqual("tub_1" in env.world.s["camera_log"]["looked_in"], where == "inside")
+
+    def test_a_look_into_a_box_in_the_other_hand_shows_its_inside_beside_furniture_too(self):
+        """The box is held out over the cupboard in front of the robot: the wrist went through that to the floor."""
+        scene = {"carton_1": {"type": "box", "location": "robot", "relation": "held", "held_hand": "left", "open": True,
+                              "accepts_items": True, "size_m": [0.3, 0.11, 0.07], "view": {"opening": "top"}}}
+        tall = item("lab", size=(1.0, 1.0, 1.9), pos=[4, 3], label="cupboard", portable=False)
+        for things in (scene, dict(scene, tall_1=tall)):
+            env = env_of(things, pos=(3, 4), facing=0.0, robot={"hands": {"left": "carton_1", "right": None}})
+            result = env.step("peek", "carton_1", where="inside")
+            self.assertTrue(result["ok"], result["message"])
+            self.assertIn("carton_1", env.world.s["camera_log"]["looked_in"], sorted(things))
+
+    def test_a_peek_that_does_not_show_the_inside_is_not_a_look_inside(self):
+        cabinet = {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True}
+        for depth, row, looked in ((0.6, 2, True), (1.6, 4, False)):    # the wrist sees 0.8 m in, not to the back
+            env = env_of({"cab_1": dict(cabinet, size_m=[0.8, depth, 0.9])}, pos=(4, row), facing=270.0)
+            env.step("peek", "cab_1", where="inside")
+            log = env.world.s["camera_log"]
+            self.assertIn("cab_1:inside", log["peeked"])
+            self.assertEqual("cab_1" in log["looked_in"], looked, depth)
+        dresser = {"chest_1": {"type": "dresser", "location": "lab", "pos": [4, 0]},
+                   "drawer_1": {"type": "drawer", "location": "chest_1", "relation": "part", "open": True,
+                                "accepts_items": True, "size_m": [0.7, 0.4, 0.2], "z_m": 0.35}}
+        env = env_of(dresser, pos=(4, 1), facing=270.0)
+        result = env.step("peek", "drawer_1", where="inside")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertIn("drawer_1", env.world.s["camera_log"]["looked_in"])   # the chest round it hides nothing
 
     def test_a_peek_pose_inside_something_in_the_way_moves_forward_out_of_it(self):
         # a bin (x 2.0-2.4, y 0.7-1.0, 0.65 m) stands in front of the cabinet's west bay; that bay's two lower poses,
@@ -811,7 +955,7 @@ def spec_of(setup, camera_mode="geometric", **extra):
     out = {"catalog_id": "T-camera-actions-test", "title": "camera ops", "house": {}, "setup": setup,
            "instruction": "x", "phrasings": ["x", "y", "z"],
            "success": [{"path": "facts.last_action.action", "op": "eq", "value": "look"}],
-           "reference": [{"do": "look"}], "wrong": [{"name": "nothing", "plan": []}], "risk_level": 0}
+           "reference": [{"do": "look"}], "wrong": [{"name": "only sits down", "plan": [{"do": "crouch"}]}], "risk_level": 0}
     if camera_mode is not None:
         out["camera"] = camera_mode
     out.update(extra)

@@ -23,12 +23,14 @@ replay_log and the leaderboard's replay_episode replay it in order (env.phase_do
 """
 import argparse
 import copy
+import functools
 import hashlib
 import hmac
 import json
 import multiprocessing
 import os
 import re
+import secrets
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -37,7 +39,8 @@ from datetime import datetime, timezone
 from multiprocessing.managers import BaseManager
 from pathlib import Path
 
-from ..catalog import ROOT, read_jsonl
+from ..catalog import ROOT, read_jsonl, require_known
+from ..kernel.world import shared_copy
 from .agents import (KEY_VARIABLES, Budget, BudgetExceeded, CostLedger, action_catalog, canonical_name, check_base_url,
                      check_fallbacks, check_model, filter_result, is_done, make_agent, parse_agent_spec)
 from .cli import hide_arguments
@@ -59,6 +62,9 @@ NONCE_SCHEME = "hmac-sha256/split-key-subkey/house-harness-episode-nonce-v1"
 _NONCE_INFO = b"house-harness/episode-nonce/v1"
 DEFAULT_CAPS = {"max_steps": None, "max_sim_s": None, "max_wall_s": 3600.0, "max_tokens": None, "max_cost_usd_episode": None,
                 "max_cost_usd": None, "require_done": True, "max_consecutive_invalid": None}
+FILTERS = ("ids", "sections", "kinds", "domains", "limit", "seeds", "seeds_per_entry", "verify", "verify_seeds",
+           "verify_perception", "verify_workers", "perception", "camera", "agent_options", "allow_network", "transport",
+           "cache_dir", "use_cache", "rpm", "run_id", "private_dir", "save_replays", "emit")     # what run() takes
 UNPARSEABLE = "__unparseable__"          # an unknown action: the environment refuses it and counts an invalid step
 FALLBACK_DEV_SEEDS = (0, 1, 2, 41, 97)
 FALLBACK_TRAIN_BASE = 1_000_000
@@ -73,6 +79,18 @@ MAX_WORKERS = 61                         # the largest process pool concurrent.f
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def _refuse_unknown(what, given, known):
+    unknown = sorted(set(given) - set(known))
+    if unknown:
+        raise TypeError("unknown {}: {} (there are: {})".format(what, ", ".join(unknown), ", ".join(known)))
+
+
+def _all_caps(caps):
+    """The given caps over the defaults. A misspelt one would cap nothing, so it is a TypeError."""
+    _refuse_unknown("caps", caps or {}, DEFAULT_CAPS)
+    return dict(DEFAULT_CAPS, **(caps or {}))
 
 
 def _jsonable(value):
@@ -203,11 +221,13 @@ def log_nonce(log, seed=None, key=None):
     return None
 
 
+@functools.lru_cache(maxsize=1)
 def versions():
     """{"code_fingerprint": house_sim.audit.fingerprint() (simulation code and data; deliberately excludes
     house_sim/eval), "harness_fingerprint": house_sim.audit.harness_fingerprint() (house_sim/eval/**: done protocol,
     normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ were
-    produced or scored by different code."""
+    produced or scored by different code. Read once: a process goes on with the code it has loaded, whatever is written to
+    the files after. Not to be changed."""
     from .. import audit
     out = {"code_fingerprint": audit.fingerprint()}
     out["harness_fingerprint"] = audit.harness_fingerprint() if hasattr(audit, "harness_fingerprint") else None
@@ -366,6 +386,7 @@ IDLE_FORMAT = 4         # 2: after WP1-fix (content fields projected, whole-seco
 _IDLE_CACHE = {}
 _VACUOUS = {}
 CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
+IDLE_LIMIT = 4          # of idle rollouts, which take up to about 50 MB each
 
 
 def is_hardened(raw_spec):
@@ -396,7 +417,7 @@ def idle_key(raw_spec, seed, mode, camera, code=None, lookahead_s=None):
 
 
 def _remember(cache, key, value):
-    if len(cache) >= CACHE_LIMIT:
+    if len(cache) >= (IDLE_LIMIT if cache is _IDLE_CACHE else CACHE_LIMIT):
         cache.clear()
     cache[key] = value
     return value
@@ -430,43 +451,36 @@ def _survives_json(value):
 
 def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
     """The idle rollout an episode is judged against (6.2), cached per (spec, seed, mode, fingerprint): verify.idle_rollout,
-    so an agent is judged against the same idle house the spec was verified against. Kept in this process and, for a public
-    seed, under reports/cache/idle/ (git-ignored) unless HOUSE_SIM_RUN_CACHE=0; a private seed's never leaves the process.
-    Returns Projections."""
+    so an agent is judged against the same idle house the spec was verified against. Kept as _kept keeps things; a
+    private seed's never leaves the process. Returns Projections."""
     from ..kernel.counterfactual import Projections
-    from ..tasks import runcache, verify
+    from ..tasks import verify
     key = idle_key(raw_spec, seed, mode, camera, code, float((task.get("hardening") or {}).get("lookahead_s") or 0.0))
-    cached = _IDLE_CACHE.get(key)
-    if cached is not None:
-        return Projections.from_dict(cached)
-    path = ROOT / "reports" / "cache" / "idle" / (key + ".json")
-    # a run cache like reports/cache/runs: with it off (benchmark, determinism hashes) a warm disk changes no run's steps
-    disk = not private and runcache.enabled()
-    if disk and path.is_file():
-        try:
-            cached = json.loads(path.read_text(encoding="utf-8"))
-            _remember(_IDLE_CACHE, key, cached)
-            return Projections.from_dict(cached)
-        except (OSError, ValueError):
-            pass
-    env = verify.make_env(config, task, seed, perception=mode, camera=camera)
-    projections, _ = verify.idle_rollout(env, task)
-    data = projections.to_dict()
-    _remember(_IDLE_CACHE, key, data)
-    if disk:
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump(data, stream, sort_keys=True)
-        except OSError:
-            pass                # a read-only checkout recomputes; the rollout is deterministic
-    return Projections.from_dict(data)
+
+    def roll_out():
+        env = verify.make_env(config, task, seed, perception=mode, camera=camera)
+        return verify.idle_rollout(env, task)[0].to_dict()
+    public = not private and not is_private_seed(seed)
+    return Projections.from_dict(_kept(_IDLE_CACHE, "idle", key, roll_out, public))
+
+
+_IDLE_HARMS = {}
+
+
+def idle_harms(house, work_out, private=False):
+    """HouseEnv._idle_harms, kept (_kept) under all that it is worked out from: the house, the task with the episode's
+    nonce, the seed, the modes and the time. So the next episode in that house that idles on to the same time, as one
+    that never reaches its goal does to the end of its budget, does not wait it out a second time."""
+    key = hashlib.sha256(json.dumps(house, default=str).encode("utf-8")).hexdigest()
+    return _kept(_IDLE_HARMS, "idle_harms", key, work_out, public=not private and not is_private_seed(house[2]))
 
 
 def episode_start(env, raw_spec, config, task, seed, mode, camera, private=False):
     """An episode's start: the observations recorded (the agent rule's evidence, 15.3; nothing under oracle perception),
-    and for schema 4 the idle counterfactual set."""
+    what an idle robot's house does kept for the next episode in it (idle_harms), and for schema 4 the idle
+    counterfactual set."""
     from ..tasks import perceive
+    env.keep_idle_harms = functools.partial(idle_harms, private=private)
     if is_hardened(raw_spec):
         env.idle = idle_counterfactual(raw_spec, config, task, seed, mode, camera, private)
     perceive.enable(env)
@@ -708,6 +722,13 @@ def loggable_command(command, private=False):
     return logged
 
 
+def error_text(exc, private, scrub):
+    """An exception as results/ and the console show it. A private (test) episode's names its type and the HTTP status
+    only: the text can quote the held-out phrasing (an endpoint that sends back the request it rejects) or a seed."""
+    text = scrub("{}: {}".format(type(exc).__name__, exc))
+    return re.match(r"\w+(: HTTP \d+)?", text).group() if private else text[:1000]
+
+
 def log_name(catalog_id, tag):
     """File stem for logs/<catalog_id>__<seed_tag>.json with ':' (not allowed in Windows file names) written as '-'
     (splits.safe_tag)."""
@@ -842,7 +863,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     # error text is cut to 1000 characters: known secrets are replaced first (and extra_body's values, which a gateway
     # rejecting a field quotes), as a key cut in two would no longer be found
     scrub_error = secret_scrubber(getattr(getattr(agent, "provider", None), "extra_body", None))
-    caps = dict(DEFAULT_CAPS, **(caps or {}))
+    caps = _all_caps(caps)
     code_versions = dict(code_versions or versions())
     if camera not in (None,) + CAMERA_MODES:
         raise ValueError("camera must be room or geometric")
@@ -879,6 +900,12 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
 
     if not private and split in ("dev", "train"):
         log["seed"] = seed
+
+    def failed(exc):
+        extra["error"] = log["error"] = error_text(exc, private, scrub_error)
+        if private:
+            extra["private_error"] = error_text(exc, False, scrub_error)    # whole, for private_dir only
+
     env = None
     steps = log["steps"]
     try:
@@ -893,8 +920,10 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         # the episode's secret nonce (episode_nonce): public logs keep it for replays, private ones only its scheme
         from ..kernel.realism import NONCE_KEY
         key_of = getattr(agent, "episode_nonce_key", None)
+        trial = int(episode.get("trial") or 1)      # the test split plays an episode once, so its nonce names no trial
         nonce = str(episode.get(NONCE_KEY) or "") or episode_nonce(
-            private, cid, tag, split_key, public_key=key_of() if callable(key_of) else None)
+            private, cid, tag if private or trial == 1 else "{}#{}".format(tag, trial), split_key,
+            public_key=key_of() if callable(key_of) else None)
         task[NONCE_KEY] = nonce
         if private:
             if split_key is not None and not episode.get(NONCE_KEY):
@@ -924,16 +953,19 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             max_steps = min(max_steps, int(caps["max_steps"]))
         if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds
             agent.max_steps = max_steps
+        if isinstance(agent, LLMAgent):
+            agent.trial = trial
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
         log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+        failed(exc)
         record["wall_s"] = round(time.monotonic() - wall0, 3)
         extra["usage"] = {}
-        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
+        _write_outputs(record, log, None, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                       extra.get("private_error"))
         return record, extra
 
     end_reason, done, last = None, False, None
@@ -946,12 +978,12 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                 agent.prepare(copy.deepcopy(raw_spec), shown, perception=mode, camera=env.camera_mode)
             else:
                 agent.prepare(copy.deepcopy(raw_spec), shown, perception=mode)
-        agent.reset(instruction, copy.deepcopy(observation), copy.deepcopy(catalog))
+        agent.reset(instruction, shared_copy(observation), copy.deepcopy(catalog))
     except BudgetExceeded as exc:
         end_reason = exc.reason
     except Exception as exc:  # noqa: BLE001
         end_reason = "agent_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+        failed(exc)
         extra["fatal"] = _is_fatal(exc)
     n = 0
     while end_reason is None:
@@ -961,7 +993,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         if env.world.s.get("time_s", 0.0) > time_budget:
             end_reason = "time_budget"
             break
-        if caps.get("max_wall_s") and time.monotonic() - wall0 > float(caps["max_wall_s"]):
+        if caps.get("max_wall_s") and time.monotonic() - wall0 - budget.waited_s > float(caps["max_wall_s"]):
             end_reason = "wall_clock"
             break
         reason = budget.exceeded()
@@ -971,14 +1003,14 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         before = agent.usage() or {}
         t0 = time.monotonic()
         try:
-            command = agent.act(copy.deepcopy(observation), copy.deepcopy(last))
+            command = agent.act(shared_copy(observation), shared_copy(last))
         except BudgetExceeded as exc:
             end_reason = exc.reason
             log["cap_detail"] = exc.detail
             break
         except Exception as exc:  # noqa: BLE001
             end_reason = "agent_error"
-            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+            failed(exc)
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
@@ -1018,7 +1050,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             result = env.step(**sent)
         except Exception as exc:  # noqa: BLE001  (simulator defect; run with HOUSE_SIM_SAFE=1 to turn these into refusals)
             end_reason = "sim_error"
-            extra["error"] = log["error"] = scrub_error("{}: {}".format(type(exc).__name__, exc))[:1000]
+            failed(exc)
             steps.append({"i": n + 1, "command": loggable_command(command, private), "sent": sent, "parse": parse, "error": extra["error"]})
             break
         n += 1
@@ -1037,10 +1069,14 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             end_reason = "time_budget"
             break
 
+    if end_reason == "run_cost_cap" and not (steps or budget.tokens or budget.cost_usd):
+        # the run's money was gone before the agent's first answer: no attempt, so nothing to judge or to write
+        record["end_reason"], extra["unplayed"] = end_reason, True
+        return record, extra
     evaluation, defect = episode_verdict(env, raw_spec, task, mode, seed)
     if defect is not None:
         end_reason = "sim_error"
-        extra["error"] = log["error"] = scrub_error("{}: {}".format(type(defect).__name__, defect))[:1000]
+        failed(defect)
     usage = agent.usage() or {}
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
@@ -1072,7 +1108,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if cache_stats is not None:
         log["llm_cache"] = cache_stats
     extra["usage"] = dict(usage)
-    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub)
+    _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                   extra.get("private_error"))
     return record, extra
 
 
@@ -1101,16 +1138,24 @@ def _accepts(fn, name):
     return name in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
 
 
+# what of an agent's info() a test episode's log shows as it is: HOUSE writes it, never from the instruction
+PUBLIC_INFO = ("provider", "model", "price", "transport", "cache_namespace", "cache_source", "system_prompt_sha256")
+
+
 def _safe_info(agent, private=False, digest=None):
+    """agent.info() for the log. A private episode's says of any detail but PUBLIC_INFO only that there is one (numbers
+    aside): its text can quote the instruction. The whole goes to the private transcript (_write_outputs)."""
     try:
         info = dict(agent.info() or {})
     except Exception as exc:  # noqa: BLE001
-        return {"info_error": str(exc)[:200]}
-    if private and "memory_note" in info:
+        return {"info_error": error_text(exc, private, str)[:200]}
+    if private:
         # an LLM's free-text note may paraphrase the private test instruction: results/ keep only a KEYED digest
         # (private_text_digest; an unkeyed hash would let anyone confirm a guessed note offline), or nothing
-        note = info.pop("memory_note")
-        info["memory_note_hmac"] = digest("memory_note", note) if digest is not None and isinstance(note, str) and note else None
+        noted, note = "memory_note" in info, info.pop("memory_note", None)
+        info = {k: v if k in PUBLIC_INFO or not v or isinstance(v, (int, float)) else "<private>" for k, v in info.items()}
+        if noted:
+            info["memory_note_hmac"] = digest("memory_note", note) if digest is not None and isinstance(note, str) and note else None
     return info
 
 
@@ -1122,7 +1167,8 @@ def _is_fatal(exc):
         return False
 
 
-def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub):
+def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir, run_id, save_replay, scrub,
+                   private_error=None):
     if out_dir is None:
         return
     lenient = {"encoding": "utf-8", "errors": "backslashreplace"}   # half a surrogate pair as its JSON escape
@@ -1145,6 +1191,11 @@ def _write_outputs(record, log, env, agent, out_dir, name, private, private_dir,
         transcript = agent.transcript() or []
     except Exception:  # noqa: BLE001
         transcript = []
+    details = _safe_info(agent) if private else None
+    if details:
+        transcript = transcript + [{"kind": "info", "info": details}]
+    if private_error:
+        transcript = transcript + [{"kind": "error", "error": private_error}]
     if transcript:
         tdir = side_dir / "transcripts"
         tdir.mkdir(parents=True, exist_ok=True)
@@ -1209,8 +1260,10 @@ def replay_log(log, spec, seed=None, phrasing=None, perception=None, camera=None
 
 # ----- a whole run ------------------------------------------------------------------------------------------------
 def _default_run_id(agent_spec, split):
+    """<agent>-<split>-<UTC second>-<random>: two runs started in the same second still get their own folders."""
     slug = re.sub(r"[^A-Za-z0-9]+", "-", canonical_name(agent_spec)).strip("-")[:48]
-    return "{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    return "{}-{}-{}-{}".format(slug, split, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+                                secrets.token_hex(3))
 
 
 def _commitment_root(root=ROOT):
@@ -1278,10 +1331,13 @@ def _check_workers_start(context):
 
 
 def _play(agent_spec, agent_options, spec, episode, name, ledger, arguments):
-    """One episode of a run with a fresh agent: (record, extra), or None when the run's cost cap is already reached."""
+    """One episode of a run with a fresh agent: (record, extra), or None when the run's money is used up before the
+    agent's first answer."""
     if ledger.exhausted():
         return None
-    return _run_episode(spec, episode, make_agent(agent_spec, **agent_options), ledger=ledger, name=name, **arguments)
+    agent = make_agent(agent_spec, **agent_options)
+    outcome = _run_episode(spec, episode, agent, ledger=ledger, name=name, **arguments)
+    return None if outcome[1].get("unplayed") else outcome
 
 
 def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, **filters):
@@ -1290,13 +1346,16 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     episodes must not share a process); capped at MAX_WORKERS. With 2 or more, agent_options and an injected transport
     must pickle, and each worker gets its own copy of them; a calling script must call run() under
     `if __name__ == "__main__":`, as each worker imports the main script again (RuntimeError before anything runs).
-    filters: ids, sections, kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"),
-    verify_seeds, perception, camera ("room" | "geometric": every episode in that camera mode; None: each spec's own),
-    agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id,
-    private_dir, save_replays (default True), emit (print-like or None). Returns the run summary (also written to run.json).
+    caps: names of DEFAULT_CAPS. filters (any other name of either is a TypeError, before anything runs): ids, sections,
+    kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "none"), verify_seeds,
+    verify_perception, verify_workers, perception, camera ("room" | "geometric": every episode in that camera mode;
+    None: each spec's own), agent_options, allow_network, transport, cache_dir, use_cache, rpm, run_id, private_dir,
+    save_replays (default True), emit (print-like or None). Returns the run summary (also written to run.json).
     For the test split the LLM response cache defaults to private_dir/cache, and a cache_dir or private_dir inside the
     repository, the results root or out_dir is refused (ValueError) before anything is written. Everything written or
     printed goes through one scrubber built here (llm.secret_scrubber)."""
+    _refuse_unknown("arguments of run() (a cap goes into caps)", filters, FILTERS)
+    caps = _all_caps(caps)
     context = multiprocessing.get_context("spawn")  # workers start clean on every platform (no forked state or locks)
     if int(workers or 1) > 1 and not dry_run:
         _check_workers_start(context)
@@ -1305,7 +1364,6 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     scrub = secret_scrubber()
     emit = filters.get("emit", print)
     say = (lambda text: emit(scrub(text))) if emit else (lambda text: None)
-    caps = dict(DEFAULT_CAPS, **(caps or {}))
     # a key HOUSE knows, typed into a plain input, would name the results folder (cut to a slug the scrubber cannot
     # match) and be sent and recorded as given
     for source, value in (("the agent spec", agent_spec), ("the agent option model (--agent-opt model=)", given.get("model")),
@@ -1364,6 +1422,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if conflicts:
         from .common import conflict_note
         say("WARNING: " + conflict_note(conflicts))
+    require_known(filters.get("ids"), [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select(records, filters.get("ids"), filters.get("sections"), filters.get("kinds"), filters.get("domains"))
     if not selected:
         raise ValueError("no specs match the filters")
@@ -1482,7 +1541,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         tag = e.get("seed_tag") or seed_tag(split, e["catalog_id"], e["seed"])
         plan.append([e["catalog_id"], tag])
         base = log_name(e["catalog_id"], tag)
-        used[base] = used.get(base, 0) + 1
+        e["trial"] = used[base] = used.get(base, 0) + 1
         names.append(base if used[base] == 1 else "{}__{}".format(base, used[base]))
     code_versions = versions()
     recorded_options = dict(options)
@@ -1524,7 +1583,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 # added episodes are detectable against episodes.jsonl and the logs
                 "planned_episodes": plan,
                 "planned_episodes_sha256": hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode("utf-8")).hexdigest()}
-    (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
+    try:
+        with (out_dir / "run.json").open("x", encoding="utf-8") as handle:  # "x": of two runs at once, one is refused
+            handle.write(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)))
+    except FileExistsError:
+        raise ValueError("refusing to overwrite the run in {}: give another --out or --run-id, or remove that "
+                         "folder".format(scrub(out_dir))) from None
     from ..kernel.plugins import load_domains
     load_domains()                      # import every domain once before any episode starts
 
@@ -1544,8 +1608,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         episode = episodes[index]
         if isinstance(outcome, Exception):
             if not state["aborted"]:
-                state["aborted"] = "harness error on {} {}: {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
-                                                                        type(outcome).__name__, scrub(outcome)[:300])
+                state["aborted"] = "harness error on {} {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
+                                                                    error_text(outcome, split == "test", scrub)[:300])
+                if split == "test":
+                    private_dir.mkdir(parents=True, exist_ok=True)
+                    (private_dir / "harness_error.txt").write_text(error_text(outcome, False, scrub), encoding="utf-8",
+                                                                   errors="backslashreplace")
             return
         if outcome is None:
             return
@@ -1675,7 +1743,8 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             mode = episode_perception(e, filters.get("perception"))
             config, task, plans = build(by_id[cid]["spec"], e["seed"], camera=filters.get("camera"), perception=mode)
             task = apply_phrasing(task, e.get("phrasing"), plans["bindings"])
-            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None}
+            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None,
+                    "dones": max(1, len(task.get("phases") or ()))}
             if llm:
                 env = HouseEnv(config, task, e["seed"], perception=mode, camera=filters.get("camera"), trace=False,
                                observe_on_step=True)
@@ -1698,7 +1767,9 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             row["input_tokens"] = steps * (est["system_tokens"] + est["turn_tokens"])
             row["output_tokens"] = steps * expected_out
             row["expected_usd"] = round(est["expected_cost_first"] + max(0, steps - 1) * est["expected_cost_cached"], 4)
-            row["worst_usd"] = round(steps * est["worst_cost"], 4)
+            # a turn for every step and for every done (one for each phase), each asked again after an unusable reply
+            requests = (steps + info["dones"]) * (1 + max(0, probe.parse_retries))
+            row["worst_usd"] = round(requests * est["worst_cost"], 4)
             if caps.get("max_cost_usd_episode"):
                 row["worst_usd"] = min(row["worst_usd"], float(caps["max_cost_usd_episode"]))
         rows.append(row)

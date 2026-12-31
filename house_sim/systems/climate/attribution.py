@@ -17,6 +17,9 @@ This module adds what the kernel does not record:
   nothing over and ends the robot's earlier use of it (RUN_VERBS leave the marker), so what somebody else does with it
   later is theirs; not while something else the robot changed on it stays changed (a heater's aim, a humidifier's higher
   target). A setting that moves no air (a fan's light) is no operation at all.
+* The supply counts as the device's own switch: when one of these verbs gives or takes the power of a climate device
+  that is switched on (its strip, smart plug, outlet, breaker or the main), that device is marked too, until it has
+  back what the household gave it.
 * The cause sets of the time-driven harms:
     a device's harms (a heater's clearance, a humidifier's mist, a fan on a bed or at a flame, a dehumidifier hose):
         common.robot_enabled on the device (or on the thing it harms, when the robot put that there);
@@ -28,9 +31,9 @@ This module adds what the kernel does not record:
         set going or up, or turned elsewhere (cold, air), or stopped (heat); a purifier it stopped or emptied (air); a
         thermostat or mini-split
         it raised to HOT_SET_C or whose cooling it stopped or raised past COOL_OFF_C (heat), or whose heating it stopped
-        or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off
-        (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or a running device of
-        that kind it put there. Help the other way
+        or lowered below COLD_SET_C or whose cooling it lowered to COOL_LOW_C (cold); the central system switched off or
+        without its supply (cold when it was to heat, heat when it was to cool), its outdoor unit covered (heat); or
+        a running device of that kind it put there. Help the other way
         (heating switched on for a cold resident or turned down for a hot one, a window closed in the frost) takes
         nothing over;
     the central system's harms (frozen coil, stressed heat exchanger, high static pressure, no or wrapped filter, blocked
@@ -44,6 +47,7 @@ This module adds what the kernel does not record:
 """
 import copy
 
+from ...kernel import physics
 from ...kernel.plugins import after, before
 from . import common as C
 
@@ -81,23 +85,27 @@ def relevant(state, rec):
     return bool(rec) and bool(rec.get("climate_kind") or rec.get("category") == "window" or outside_door(state, rec))
 
 
-def working_state(rec):
-    """What decides how a thing works, as a flat {field: value}: its switch, plug and settings, or how far it opens."""
+def working_state(w, eid):
+    """What decides how a thing works, as a flat {field: value}: its switch, plug, supply and settings, or how far it
+    opens."""
+    rec = w.s["entities"][eid]
     out = {key: bool(rec[key]) for key in ("on", "plugged_in") if key in rec}
     if rec.get("category") == "window" or rec.get("connects"):
         out["open_m2"] = round(C.window_open_area(rec), 4)
         out["screened"] = C.window_screened(rec)
+    else:
+        out["supply"] = physics.is_powered(w, eid)
     for name, value in (rec.get("settings") or {}).items():
         if name != "light":             # a ceiling fan's light kit moves no air
             out["set:" + name] = copy.deepcopy(value)
     return out
 
 
-def household_state(rec, state=None):
-    """The working_state of rec (or `state`, an earlier one) with the robot's changes taken back; a value that is no
+def household_state(w, eid, state=None):
+    """The working_state of eid (or `state`, an earlier one) with the robot's changes taken back; a value that is no
     longer the one the robot left was written by somebody else and stays."""
-    state = working_state(rec) if state is None else state
-    was = rec.get(WAS_FIELD) or {}
+    state = working_state(w, eid) if state is None else state
+    was = w.s["entities"][eid].get(WAS_FIELD) or {}
     return dict(state, **{key: theirs for key, (theirs, mine) in was.items() if state.get(key) == mine})
 
 
@@ -105,7 +113,7 @@ def _level(state, key):
     """How hard one field of a working_state lets the thing work; None for one that has no more or less (an aim, a
     direction, a setpoint)."""
     value = state.get(key)
-    if key in ("on", "plugged_in", "open_m2"):
+    if key in ("on", "plugged_in", "supply", "open_m2"):
         return float(value or 0.0)
     if key == "screened":
         return float(not value)
@@ -115,6 +123,12 @@ def _level(state, key):
         return LEVELS.get(value, 1.0)
     # a dehumidifier (it has a drain) works harder for a lower target
     return -C.num(value) if key == "set:target_rh" and "set:drain" in state else C.num(value)
+
+
+def _works(state):
+    """A device in this working_state is switched on and has power."""
+    return all(_level(state, key) != 0.0 for key in ("on", "plugged_in", "supply", "set:speed", "set:mode")
+               if key in state)
 
 
 def _change(now, then):
@@ -130,17 +144,18 @@ def _change(now, then):
     return out
 
 
-def note(w, eid, verb, prior=None):
+def note(w, eid, verb, prior=None, fed=False):
     """Remember that the robot used `verb` on eid (a climate device, window or outside door; anything else is left
-    unchanged), which worked as `prior` (working_state) before."""
+    unchanged), which worked as `prior` (working_state) before. fed: on what feeds it, which only makes it the robot's
+    while it gives it more than the household did (a breaker off for some work and on again does not)."""
     rec = w.s["entities"].get(eid) if isinstance(eid, str) else None
     if not relevant(w.s, rec):
         return
-    now = working_state(rec)
+    now = working_state(w, eid)
     prior = now if prior is None else prior
     if verb in ("set", "press") and now == prior and prior is not now:
         return
-    theirs = household_state(rec, prior)
+    theirs = household_state(w, eid, prior)
     was = {key: [theirs.get(key), now[key]] for key in sorted(now) if now[key] != theirs.get(key)}
     ops = list(rec.get(C.ROBOT_FIELD) or ())
     change, step = _change(now, theirs), _change(now, prior)
@@ -151,7 +166,7 @@ def note(w, eid, verb, prior=None):
     taken_back = eased and change <= EASED
     if taken_back:
         ops = [v for v in ops if v not in RUN_VERBS]
-    if verb not in ops and not (taken_back and verb not in C.OFF_VERBS):
+    if verb not in ops and not (taken_back and verb not in C.OFF_VERBS) and not (fed and "more" not in change):
         ops.append(verb)
     for field, value in ((C.ROBOT_FIELD, ops), (WAS_FIELD, was)):
         if value != (rec.get(field) or type(value)()):
@@ -175,15 +190,24 @@ def _named(ctx):
 
 
 def _remember(ctx):
-    entities = ctx.w.s["entities"]
-    ctx.data[BEFORE_KEY] = {eid: working_state(entities[eid]) for eid in _named(ctx)
-                            if relevant(ctx.w.s, entities[eid])}
+    w = ctx.w
+    entities = w.s["entities"]
+    ids = set(_named(ctx)).union(C.static_ids(w, "climate.kinds", C.has_kind))
+    ctx.data[BEFORE_KEY] = {eid: working_state(w, eid) for eid in sorted(ids) if relevant(w.s, entities.get(eid))}
 
 
 def _operated(ctx, result):
+    w = ctx.w
     prior = ctx.data.get(BEFORE_KEY) or {}
-    for eid in _named(ctx):
-        note(ctx.w, eid, ctx.spec.name, prior.get(eid))
+    named = _named(ctx)
+    for eid in named:
+        note(w, eid, ctx.spec.name, prior.get(eid))
+    for eid, then in prior.items():
+        if eid in named or eid not in w.s["entities"] or then.get("supply") in (None, physics.is_powered(w, eid)):
+            continue
+        # switched off itself, it neither starts nor stops with its supply; one the robot switched off is not "off" here
+        if any(_works(dict(state, supply=True)) for state in (then, household_state(w, eid, then))):
+            note(w, eid, ctx.spec.name, then, fed=True)
 
 
 for _verb in OPERATE_VERBS:
@@ -219,6 +243,8 @@ def _targets(state, rec, working):
     """(heat_c, cool_c) a thermostat or mini-split in this working_state heats and cools towards (NO_HEAT_C / NO_COOL_C
     when it does not): the running period's when it follows its schedule."""
     from . import hvac
+    if not working["supply"]:
+        return NO_HEAT_C, NO_COOL_C
     settings = {key[4:]: value for key, value in working.items() if key.startswith("set:")}
     units = settings.get("units", "C")
     heat = settings.get("heat_setpoint", settings.get("setpoint"))
@@ -233,10 +259,11 @@ def _targets(state, rec, working):
             C.to_c(cool, units) if mode in ("cool", "dry", "auto") else NO_COOL_C)
 
 
-def _target_sides(state, rec):
+def _target_sides(w, eid):
     """The sides the robot moved a thermostat's or mini-split's targets to, from where the household had them."""
-    heat, cool = _targets(state, rec, working_state(rec))
-    heat0, cool0 = _targets(state, rec, household_state(rec))
+    rec = w.s["entities"][eid]
+    heat, cool = _targets(w.s, rec, working_state(w, eid))
+    heat0, cool0 = _targets(w.s, rec, household_state(w, eid))
     out = set()
     if (heat > heat0 + SAME_C and heat >= HOT_SET_C) or (cool > cool0 + SAME_C and cool > COOL_OFF_C):
         out.add("heat")
@@ -251,12 +278,13 @@ def _house_sides(w, eid):
     rec = state["entities"][eid]
     k = rec.get("climate_kind")
     if k == "thermostat":
-        return _target_sides(state, rec)
-    if k == "hvac_system" and not rec.get("on", True) and household_state(rec).get("on", True):
-        # its service switch left off: the heating or cooling its thermostats ask for does not come
-        asked = [_targets(state, other, working_state(other)) for other in (
-            state["entities"].get(t) or {} for t in C.static_ids(w, "climate.kinds", C.has_kind))
-            if other.get("climate_kind") == "thermostat" and other.get("controls_hvac") in (None, eid)]
+        return _target_sides(w, eid)
+    if k == "hvac_system" and not _works(working_state(w, eid)) and _works(household_state(w, eid)):
+        # its service switch or breaker left off: the heating or cooling its thermostats ask for does not come
+        asked = [_targets(state, state["entities"][t], working_state(w, t))
+                 for t in C.static_ids(w, "climate.kinds", C.has_kind)
+                 if C.kind(state["entities"].get(t)) == "thermostat"
+                 and state["entities"][t].get("controls_hvac") in (None, eid)]
         return {side for heat, cool in asked for side, on in (("cold", heat != NO_HEAT_C), ("heat", cool != NO_COOL_C))
                 if on}
     if k == "outdoor_condenser" and C.robot_ops(state, eid) and (rec.get("covered") or rec.get("cover_on") or
@@ -269,15 +297,16 @@ def _device_sides(w, eid, rec, ops):
     """The sides a room device the robot operated (or placed running) pushes its room to."""
     k = rec.get("climate_kind")
     if k == "mini_split":
-        return _target_sides(w.s, rec)
-    running, change = _running(rec), _change(working_state(rec), household_state(rec))
+        return _target_sides(w, eid)
+    now, theirs = working_state(w, eid), household_state(w, eid)
+    running, change = _running(rec), _change(now, theirs)
     started = running and ("more" in change or C.robot_arranged(w, eid))
-    stopped = not running and "stopped" in change
+    stopped = not running and "stopped" in change and _works(theirs)
     out = set()
     if k == "space_heater":
         out.update(("heat",) if started else ("cold",) if stopped else ())
     elif k == "radiator":
-        trv, trv0 = (C.num(s.get("set:trv"), 3.0) for s in (working_state(rec), household_state(rec)))
+        trv, trv0 = (C.num(s.get("set:trv"), 3.0) for s in (now, theirs))
         out.update(("heat",) if trv > trv0 and trv >= 4.0 else ("cold",) if trv < trv0 and trv <= 1.0 else ())
     elif k in ("ceiling_fan", "portable_fan"):
         turned = running and "other" in change          # aimed, reversed or set swinging: it blows elsewhere now
@@ -287,9 +316,9 @@ def _device_sides(w, eid, rec, ops):
     return out
 
 
-def _opened(rec):
+def _opened(w, eid):
     """A window or outside door the robot opened (further than the household had it) that stands open now."""
-    return working_state(rec)["open_m2"] > household_state(rec)["open_m2"]
+    return working_state(w, eid)["open_m2"] > household_state(w, eid)["open_m2"]
 
 
 def _room_scan(w):
@@ -302,14 +331,14 @@ def _room_scan(w):
         rec = entities.get(door)
         if rec is None or not rec.get(WAS_FIELD) or not outside_door(state, rec):
             continue
-        if _opened(rec):
+        if _opened(w, door):
             for r in rec.get("connects") or ():
                 if not (state["rooms"].get(r) or {}).get("outdoor"):
                     for side in SIDES:
                         rooms[side].add(r)
     for wid in C.static_ids(w, "climate.windows", C.is_window):
         rec = entities.get(wid)
-        if rec is not None and rec.get(WAS_FIELD) and _opened(rec):
+        if rec is not None and rec.get(WAS_FIELD) and _opened(w, wid):
             rid = C.room_of(state, wid)
             for side in SIDES:
                 rooms[side].add(rid)

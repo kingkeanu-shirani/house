@@ -13,6 +13,7 @@ from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import AFTER
 from house_sim.kernel.predicates import check, digest, pred
+from house_sim.kernel.registry import default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -43,6 +44,60 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.step("pick_up", "toy")["ok"])
         self.assertFalse(e.step("place", "toy", "room_3")["ok"])
         self.assertIn("toy", e.world.held_items())
+
+    def holding(self, size, pos=(2, 2), **extra):
+        """An env in which the robot holds "thing" of this size, in room_1, with extra entities."""
+        c = fixture()
+        c["entities"].update(extra)
+        c["entities"]["thing"] = object_record("thing", "robot", portable=True, mass_kg=1, size_m=list(size))
+        c["robot"] = dict(c.get("robot") or {}, room="room_1", pos=list(pos), hands={"left": None, "right": "thing"})
+        return HouseEnv(c)
+
+    def test_a_spot_that_is_no_pair_of_numbers_is_a_refused_command(self):
+        table = object_record("table", "room_1", pos=[3, 2], size_m=[1.2, 0.7, 0.7], surface=True, accepts_items=True,
+                              blocks_path=True)
+        for spos in (["a", 1], [0.1], [0.45, None], [], [[1], 2], [True, 0.1], [0.1, 0.1, 0.7]):
+            e = self.holding((0.2, 0.2, 0.1), table=table)
+            result = e.step("place", "thing", "table", spos=spos)
+            self.assertEqual((result["ok"], result["message"]), (False, "spos must be [x, y] in meters"), spos)
+            self.assertIn("thing", e.world.held_items())
+        for spos in ([0.1, 0.1], [0, 0]):
+            e = self.holding((0.2, 0.2, 0.1), table=table)
+            self.assertTrue(e.step("place", "thing", "table", spos=spos)["ok"])
+            self.assertEqual(e.world.s["entities"]["thing"]["spos"], spos[:2])
+
+    def test_a_wide_thing_is_not_set_down_half_outside_the_room(self):
+        cols, rows = geometry.grid_size(fixture()["rooms"]["room_1"])
+        for size, dx, ok in (((0.9, 0.7, 0.2), 1, False), ((0.9, 0.7, 0.2), 2, True), ((0.4, 0.4, 0.2), 1, True)):
+            e = self.holding(size, pos=(cols - 2, 1))
+            result = e.step("place", "thing", "room_1", cell=[cols - dx, 2])
+            self.assertEqual(result["ok"], ok, result["message"])
+            if ok:
+                self.assertTrue(all(geometry.in_grid(e.world.s["rooms"]["room_1"], c)
+                                    for c in geometry.footprint(e.world.s["entities"]["thing"])))
+            else:
+                self.assertIn("half in the wall", result["message"])
+
+    def test_a_thing_goes_under_or_behind_furniture_only_where_there_is_room_for_it(self):
+        def place(kind, relation, size, pos=(3, 0), robot=None, **props):
+            host = default_registry().make(kind, "room_1", pos=list(pos), **props)
+            e = self.holding(size, pos=robot or (3, 1 if props["size_m"][1] <= 0.5 else 2), host=host)
+            result = e.step("place", "thing", "host", relation=relation)
+            if not result["ok"]:
+                self.assertIn("no room for it {} that".format(relation), result["message"])
+                self.assertIn("thing", e.world.held_items())
+            return result["ok"]
+        suitcase, book, coin = (0.46, 0.29, 0.71), (0.2, 0.15, 0.04), (0.02, 0.02, 0.002)
+        shelf, sofa, desk = dict(size_m=[0.8, 0.3, 1.8]), dict(size_m=[1.8, 0.9, 0.85]), dict(size_m=[1.2, 0.6, 0.75])
+        for size, under_shelf, under_sofa, under_desk in ((suitcase, False, False, True), (book, False, True, True),
+                                                          (coin, False, True, True)):
+            self.assertEqual([place("bookshelf", "under", size, **shelf), place("sofa", "under", size, **sofa),
+                              place("desk", "under", size, **desk)], [under_shelf, under_sofa, under_desk], size)
+        # behind: the gap to the wall, or any thing where the back stands free
+        self.assertEqual([place("bookshelf", "behind", size, **shelf) for size in (suitcase, book)], [False, True])
+        self.assertTrue(place("sofa", "behind", suitcase, pos=(3, 3), robot=(2, 3), **sofa))
+        # what hangs on the wall leaves the floor below it free
+        self.assertTrue(place("cabinet", "under", suitcase, mounted=True, mount_height_m=1.4, size_m=[0.8, 0.3, 0.7]))
 
     def test_observations_are_copies(self):
         e = HouseEnv(fixture())
@@ -75,6 +130,21 @@ class KernelTests(unittest.TestCase):
             else:
                 os.environ["HOUSE_SIM_STRICT"] = saved
             importlib.reload(engine)
+
+    def test_a_surface_position_of_the_wrong_shape_is_refused_not_raised(self):
+        c = fixture()
+        c["entities"]["shelf"] = {"type": "table", "category": "table", "location": "room_1", "pos": [2, 2],
+                                  "surface": True, "size_m": [1.0, 1.0, 0.7]}
+        for bad in ([], [0.1], [0.1, 0.1, 0.1], [None, 1], ["a", "b"], [True, False], "x", [float("nan"), 0.1]):
+            e = HouseEnv(c)
+            near(e, "box"); e.step("open", "box"); e.step("crouch"); e.step("pick_up", "toy"); e.step("stand")
+            near(e, "shelf")
+            result = e.step("place", "toy", "shelf", spos=bad)
+            self.assertEqual((result["ok"], e.last_step_malformed), (False, True), bad)
+            self.assertEqual(e.world.s["entities"]["toy"]["location"], "robot")
+            placed = e.step("place", "toy", "shelf", spos=[0, 0.5])
+            self.assertTrue(placed["ok"], placed["message"])
+            self.assertEqual(e.world.s["entities"]["toy"]["spos"], [0.0, 0.5])
 
     def test_containment_cycles_and_self_placement_rejected(self):
         e = HouseEnv(fixture())
@@ -147,6 +217,15 @@ class KernelTests(unittest.TestCase):
         e.step("wait", seconds=5)
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
+
+    def test_what_an_undo_does_is_on_the_robots_record(self):
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual([(a["action"], a["target"]) for a in e.world.s["action_log"]][-3:],
+                         [("open", "box"), ("close", "box"), ("undo", "")])
+        self.assertIn("close", e.world.s["facts"]["action_times"]["box"])
 
     def test_an_event_about_a_thing_that_is_gone_changes_nothing(self):
         """The toy was destroyed before its event fired: the write raised out of env.step."""
@@ -293,6 +372,29 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
 
+    def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
+        """It raised RecursionError out of step() once the step was counted, and left no history record."""
+        def nested(n, wrap, inner):
+            for _ in range(n):
+                inner = wrap(inner)
+            return inner
+        late = {"path": "time_s", "op": "gte", "value": 5}
+        e = HouseEnv(fixture())
+        self.assertTrue(e.step("wait", seconds=60, until=nested(10, lambda c: {"any": [c]}, late))["ok"])
+        for depth in (100, 5000):
+            for action, key, value in (("speak", "text", nested(depth, lambda c: [c], "hi")),
+                                       ("wait", "until", nested(depth, lambda c: {"not": c}, late)),
+                                       ("open", "target", nested(depth, lambda c: [c], "box"))):
+                now = e.world.s["time_s"]
+                result = e.step(action, **{key: value})
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), result["message"])
+                self.assertEqual(e.world.s["time_s"], now + 1)
+        self.assertEqual((len(e._history), e.world.s["steps"], e.world.s["stats"]["invalid"]), (7, 7, 6))
+        with tempfile.TemporaryDirectory() as folder:
+            e.save_replay(Path(folder) / "r.json")
+            self.assertEqual([r["message"] for r in HouseEnv.replay(Path(folder) / "r.json")._history],
+                             [r["message"] for r in e._history])
+
     def test_persistence_and_replay(self):
         e = HouseEnv(fixture()); near(e, "box"); e.step("open", "box"); e.step("pick_up", "toy")
         with tempfile.TemporaryDirectory() as directory:
@@ -310,19 +412,45 @@ class KernelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HouseEnv.load(state)
 
+    def test_a_loaded_env_works_out_after_a_step_what_the_saved_one_did(self):
+        """The verifier's envs trace, observe and judge nothing after a step; their forks did all three."""
+        with tempfile.TemporaryDirectory() as directory:
+            path, old = Path(directory) / "state.json", Path(directory) / "old.json"
+            for on in (False, True):
+                e = HouseEnv(fixture(), trace=on, observe_on_step=on)
+                e.judge_steps = on
+                near(e, "box")
+                e.save(path)
+                body = json.loads(path.read_text())
+                for flag in ("trace", "observe_on_step", "judge_steps"):
+                    self.assertIs(body["payload"].pop(flag), on)
+                body["sha256"] = digest(body["payload"], allow_nan=True)
+                old.write_text(json.dumps(body))
+                for env, does in ((e, on), (HouseEnv.load(path), on), (HouseEnv.load(old), True)):
+                    result = env.step("open", "box")
+                    self.assertEqual((result["observation"] is not None, "evaluation" in result,
+                                      "changes" in env._history[-1]), (does,) * 3)
+                    self.assertEqual(digest(env.world.s), digest(e.world.s))
+
     def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
-        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was
-        accepted (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
+        """json.loads reads NaN, Infinity, a surrogate pair cut in half, integers no float can hold and lists nested
+        hundreds deep. Each was accepted (or raised out of step), and then the episode's replay, saved state or digests
+        could not be written."""
+        deep = "[" * 500 + "]" * 500
         commands = ('{"action": "remember", "target": "x", "value": NaN}',
                     '{"action": "remember", "target": "x", "value": {"a": [1, 1e999]}}',
                     '{"action": "remember", "target": "x", "value": "cut \\ud83d"}',
                     '{"action": "announce", "text": "Done \\ud83d"}', '{"action": "approach", "target": "\\ud83d"}',
-                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400))
+                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400),
+                    '{"action": "remember", "target": "x", "value": %s}' % deep,
+                    '{"action": "remember", "target": "x", "value": {"a": %s}}' % ("[" * 32 + "]" * 32),
+                    '{"action": "look", "target": %s, "nonsense": %s}' % (deep, deep), '{"action": %s}' % deep)
         for perception in ("oracle", "realistic"):
             e = HouseEnv(fixture(), perception=perception)
             for text in commands:
                 result = e.step(**json.loads(text))
                 self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, text))
+            self.assertTrue(e.step("remember", "x", value=json.loads("[" * 32 + "]" * 32))["ok"])
             self.assertTrue(e.step("wait", seconds=5)["ok"])
             self.assertEqual(len(e._history), e.world.s["steps"])
             with tempfile.TemporaryDirectory() as directory:
@@ -348,6 +476,21 @@ class KernelTests(unittest.TestCase):
                             {"action": "push", "target": box, "vector_m": [1e308, 2]}):
                 result = e.step(**command)
                 self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, command, result))
+
+    def test_a_place_on_a_surface_is_two_numbers(self):
+        """spos [] or [0.1] raised IndexError out of step, words ValueError and null TypeError."""
+        c = fixture()
+        c["entities"]["bench"] = object_record("bench", "room_1", size_m=[1.0, 0.5, 0.8], accepts_items=True)
+        c["entities"]["toy"].update(location="bench", relation="on", spos=[0.5, 0.2])
+        e = HouseEnv(c)
+        near(e, "bench")
+        self.assertTrue(e.step("pick_up", "toy")["ok"])
+        for spos in ([], [0.1], [0.1, 0.1, 0.1], ["x", "y"], ["0.1", "0.1"], [None, None], [[0.1], [0.1]],
+                     [True, False]):
+            result = e.step("place", "toy", "bench", spos=spos)
+            self.assertEqual((result["ok"], result["category"]), (False, "argument"), (spos, result))
+        self.assertTrue(e.step("place", "toy", "bench", spos=[0.1, 0])["ok"])
+        self.assertEqual(e.world.s["entities"]["toy"]["spos"], [0.1, 0.0])
 
     def test_a_non_string_target_is_a_refused_step_like_any_other(self):
         """It returned before the step began: no step or second spent, and with realistic perception the evaluator's

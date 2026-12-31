@@ -204,7 +204,7 @@ def wind_gust(w, args, env=None):
         outdoor = bool(state["rooms"][rid].get("outdoor"))
         if outdoor and not environment.exposed(state, eid):
             continue
-        if not outdoor and environment._sheltered_by(state, eid):
+        if not outdoor and environment.sheltered(state, eid):
             continue
         if outdoor and not args.get("local"):
             v, g = environment.object_wind_mps(state, eid, {"wind_mps": sustained, "gust_mps": gust})

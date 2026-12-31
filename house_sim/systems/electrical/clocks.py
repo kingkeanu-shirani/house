@@ -73,7 +73,7 @@ def clocks_system(w, dt, tick):
     clocks = C.ids(w, "clocks")
     if not clocks:
         return
-    now_local = C.local_seconds(state)
+    now = kclock.wall(state)
     shift = C.dst_shift_s(state, dt)
     for eid in clocks:
         rec = ents.get(eid)
@@ -94,13 +94,11 @@ def clocks_system(w, dt, tick):
             # old time until someone resets it); auto-sync clocks (phones, smart speakers, radio clocks) follow
             w.mut(eid)["clock"]["offset_s"] = round(norm(C.num(clk.get("offset_s"), 0.0) - shift), 1)
         if clk.get("auto_sync") and C.num(clk.get("offset_s"), 0.0) != 0.0:
-            prev = (now_local - dt) % 86400
-            if prev <= 3 * 3600 < prev + dt or (prev > now_local and now_local >= 3 * 3600 and prev - 86400 + dt >= 3 * 3600):
+            if C.crossed(now, 3 * 3600, dt):
                 w.mut(eid)["clock"]["offset_s"] = 0.0
         # alarms
         alarms = rec.get("alarms") or {}
-        shown_now = displayed_seconds(state, rec, now_local)
-        shown_prev = (shown_now - dt) % 86400
+        ahead = C.num(rec["clock"].get("offset_s"), 0.0)
         for name in sorted(alarms):
             alarm = alarms[name]
             if not alarm.get("enabled"):
@@ -109,8 +107,7 @@ def clocks_system(w, dt, tick):
             if hm is None:
                 continue
             t = hm[0] * 3600 + hm[1] * 60
-            crossed = (shown_prev < t <= shown_now) if shown_prev <= shown_now else (t > shown_prev or t <= shown_now)
-            if crossed and _day_matches(state, alarm.get("days", "daily"), rec):
+            if C.crossed(now, t, dt, ahead) and _day_matches(state, alarm.get("days", "daily"), rec):
                 m = w.mut(eid)
                 m["ringing"] = True
                 m["ringing_alarm"] = name

@@ -12,6 +12,7 @@ import math
 
 from ...kernel import geometry, physics, realism
 from ...kernel.actions import action
+from ...kernel.phys import contain
 from ...kernel.plugins import after, hook
 from ...kernel.errors import ActionError, require
 from . import common as C
@@ -402,7 +403,7 @@ def fert_from_solution(ctx, pid, liters):
 
 @action("check_moisture", params={"target": "entity", "depth_cm": {"type": "number", "optional": True, "min": 0.5, "max": 30.0}, "cell": "?cell", "tool": "?entity"},
         duration=6.0, energy=0.003, category="perception",
-        doc="Feel or probe soil moisture at depth (finger to 5 cm, a held moisture meter to 20 cm): pots, plants, beds, trays, lawn patches (cell=[c,r]) or compost (squeeze test).")
+        doc="Feel or probe soil moisture at depth (finger to 5 cm, a held moisture meter to 20 cm): pots, plants, beds, trays, a lawn patch in arm's reach (cell=[c,r]) or compost (squeeze test).")
 def check_moisture(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -416,7 +417,7 @@ def check_moisture(ctx):
     crec = w.ent(container) if container else rec
     if C.is_type(crec, "lawn"):
         grid = crec.get("grid")
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, container) or [0, 0])
+        cell = L.patch_at_hand(ctx, container)
         i = L.idx(grid, cell[0], cell[1])
         value = grid["moisture_top"][i] if depth <= 2 else grid["moisture"][i]
         out.update(cell=cell, meter=int(round(C.clamp(1 + 9 * value, 1, 10))), feel="dry" if value < 0.3 else "moist" if value < 1.05 else "soggy")
@@ -662,6 +663,7 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
     removed, skipped, out = [], [], {"plant": pid}
     p = P.prof(rec)
     total = len(m["branches"])
+    healthy_before = sum(1 for b in m["branches"] if b.get("removed") and b.get("class") == "healthy")
     for b in m["branches"]:
         if b.get("removed"):
             continue
@@ -702,7 +704,7 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
     healthy_removed = sum(1 for b in m["branches"] if b.get("removed") and b.get("class") == "healthy")
     frac = healthy_removed / max(1, total)
     m["_removed_frac"] = round(frac, 3)
-    if frac > 0.34:
+    if frac > 0.34 and healthy_removed > healthy_before:        # only a cut harms, not a look at what is left
         P.harm(w, pid, 0.25, "removed more than a third of the shrub")
     if p.get("bloom") == "spring" and C.season(w) in ("winter", "spring") and not rec.get("bloomed") and removed:
         C.stat(w, "bloom_lost")
@@ -793,9 +795,9 @@ def trim_plant(ctx):
         return trim_fence_growth(ctx, target, rec, collect)
     if C.is_type(rec, "cut_flower"):
         return trim_cut_flower(ctx, target, rec, part)
+    require(P.is_plant(rec), "Trim a plant, hedge, cut flower, lawn edge ring or fence vines", "argument")
     if C.is_type(rec, "hedge") or part == "hedge":
         return trim_hedge(ctx, target, rec, collect)
-    require(P.is_plant(rec), "Trim a plant, hedge, cut flower, lawn edge ring or fence vines", "argument")
     p = P.prof(rec)
     m = w.mut(target)
     leaves = m.setdefault("leaves", {"healthy": 20, "yellowing": 0, "dead": 0})
@@ -851,6 +853,7 @@ def trim_plant(ctx):
             m["flower_buds"] = 0
             m.setdefault("flowers", {})["bud"] = 0
             out["flower_buds_removed"] = buds
+            fraction = fraction if buds else 0.0
         else:
             cut_living(m, fraction)
         if part == "leggy":
@@ -864,7 +867,7 @@ def trim_plant(ctx):
             m["old_wood_cut"] = True
             P.harm(w, target, 0.2, "cut into old wood")
             out["old_wood_cut"] = True
-        if window > 0.34:
+        if fraction > 0 and window > 0.34:
             P.harm(w, target, 0.2 + (window - 0.34), "trimmed more than a third")
             out["over_trimmed"] = True
         if method == "pull" or ctx.args.get("angle") == "straight" and False:
@@ -967,23 +970,28 @@ def trim_hedge(ctx, target, rec, collect):
         w.mut(target)["nest"] = None
     if trec.get("powered") and C.raining(w) and not trec.get("battery_powered"):
         C.stat(w, "electrical_hazard")
-    before = float(profile_.get("height_m", 1.8))
+    is_hedge, size = C.is_type(rec, "hedge"), list(rec.get("size_m") or [4.0, 0.8, 1.8])
+    before = float(profile_.get("height_m", size[2])) if is_hedge else float(size[2])      # a shrub has no profile
     cut = max(0.0, before - float(height))
     frac = cut / max(0.1, before)
     m = w.mut(target)
-    pr = m.setdefault("profile", {})
+    pr = m.setdefault("profile", {} if is_hedge else {"base_w_m": size[1], "top_w_m": size[1]})
     pr["height_m"] = round(min(before, float(height)), 3)
+    if not is_hedge:
+        m["size_m"] = [size[0], size[1], pr["height_m"]]
     pr["ragged_cm"] = 2.0 if not trec.get("powered") or trec.get("blade_sharp", True) else 4.0
     base = float(pr.get("base_w_m", 0.8))
     if ctx.args.get("taper", True):
         pr["top_w_m"] = round(min(float(pr.get("top_w_m", 0.9)), base * 0.8), 3)
     else:
         pr["top_w_m"] = round(max(float(pr.get("top_w_m", 0.9)), base * 1.05), 3)
-    if frac > 0.34:
+    # the share of the height it once had, in one go or in several
+    m["_removed_frac"] = round(1.0 - (1.0 - float(rec.get("_removed_frac", 0.0))) * (1.0 - frac), 3)
+    if frac > 0 and m["_removed_frac"] > 0.34:
         P.harm(w, target, 0.2, "hedge cut back more than a third")
     target_h = float((rec.get("_target") or {}).get("height_m", height))
     C.set_status(w, target, hedge_height_m=pr["height_m"], tapered=float(pr["top_w_m"]) < float(pr.get("base_w_m", 0.8)), height_ok=abs(pr["height_m"] - target_h) <= 0.1, ragged_cm=pr["ragged_cm"])
-    length = float((rec.get("size_m") or [4.0])[0])
+    length = float(size[0])
     Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True, "max_piece_cm": 15.0}, collect, label="hedge clippings")
     m["clippings_on_top"] = True if collect is None else False
     ctx.spend(length * (60.0 if not trec.get("powered") else 20.0))
@@ -1111,6 +1119,7 @@ def harvest(ctx):
     if dest:
         drec = w.ent(dest)
         require(drec.get("accepts_items") and (ctx.holding(dest) or C.reachable(ctx, dest, 1)), "Put it in a held or nearby container", "precondition")
+        require(not drec.get("container") or props["volume_l"] <= Gd.room_l(w, dest), contain.VOLUME_REASON, "precondition")
         eid = C.spawn(w, "generic_item", dest, eid=w.new_id("herb_bunch"), relation="in" if drec.get("container") else "on", **props)
         if not drec.get("container"):
             w.mut(eid)["spos"] = geometry.surface_spot(w.s, dest, eid) or [0.0, 0.0]
@@ -1389,7 +1398,7 @@ def thin_seedlings(ctx):
                        "depth_cm": {"type": "number", "optional": True, "min": 1.0, "max": 120.0}, "onto": "?entity", "tool": "?entity",
                        "loosen": {"type": "bool", "default": False}, "incorporate": "?entity", "avoid": "?list"},
         duration=20.0, energy=0.04, category="physical", noise=0.1,
-        doc="Dig a planting hole (spos on a bed or cell on a lawn; diameter_cm, depth_cm) putting the soil onto a spread tarp (onto=...), or loosen a whole bed to depth_cm (loosen=true) "
+        doc="Dig a planting hole (spos on a bed or cell, a patch in arm's reach, on a lawn; diameter_cm, depth_cm) putting the soil onto a spread tarp (onto=...), or loosen a whole bed to depth_cm (loosen=true) "
             "working in compost from incorporate=..., keeping clear of plants listed in avoid. Hidden buried lines are struck if a hole reaches them.")
 def dig(ctx):
     w = ctx.w
@@ -1403,7 +1412,7 @@ def dig(ctx):
     depth = ctx.args.get("depth_cm")
     require(diameter is not None and depth is not None, "Give diameter_cm and depth_cm for the hole", "argument")
     if C.is_type(rec, "lawn"):
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, target) or [0, 0])
+        cell = L.patch_at_hand(ctx, target)
         spos = [cell[0] + 0.5, cell[1] + 0.5]
         host = target
         hole, hits = lawn_hole(ctx, target, rec, cell, float(diameter), float(depth), entity_param(ctx, "onto"), tool)
@@ -1440,6 +1449,7 @@ def lawn_hole(ctx, lid, rec, cell, diameter, depth, onto, tool):
     grid = rec["grid"]
     i = L.idx(grid, cell[0], cell[1])
     require(grid["kind"][i] in ("L", "B"), "That patch is not soil", "argument")
+    going_on, center, diameter, depth = Gd.open_hole_at(w, lid, [cell[0] + 0.5, cell[1] + 0.5], diameter, depth)
     hits = []
     for line in rec.get("_buried", []) or []:
         if line.get("struck") or tuple(line.get("patch", (-1, -1))) != tuple(cell):
@@ -1458,13 +1468,8 @@ def lawn_hole(ctx, lid, rec, cell, diameter, depth, onto, tool):
                 C.stat(w, "electrical_hazard")
             elif line.get("kind") == "gas":
                 C.stat(w, "gas_exposure")
-    rid = C.room_of(w, lid)
-    volume_l = math.pi * (diameter / 200.0) ** 2 * depth / 100.0 * 1000.0
-    hole = C.spawn(w, "planting_hole", rid, eid=w.new_id("planting_hole"), diameter_cm=diameter, depth_cm=depth, pos=[cell[0] * 2, cell[1] * 2],
-                   size_m=[diameter / 100.0, diameter / 100.0, depth / 100.0], excavated_l=round(volume_l, 2), center=[cell[0] + 0.5, cell[1] + 0.5],
-                   host=lid, patch=list(cell), dug_s=w.s.get("time_s", 0.0), soil_on=None)
-    Gd.place_spoil(ctx, lid, hole, volume_l, onto)
-    ctx.spend(volume_l * 3.0 + 10.0)
+    hole = Gd.open_hole(ctx, going_on, C.room_of(w, lid), lid, center, diameter, depth, onto, 3.0,
+                        pos=[cell[0] * 2, cell[1] * 2], patch=list(cell))
     return hole, hits
 
 
@@ -1510,7 +1515,7 @@ def loosen_bed(ctx, bed_id, rec, tool):
     C.set_status(w, bed_id, **values)
     Gd.bed_status(w, bed_id)
     ctx.spend(Gd.bed_area(rec) * 300.0)
-    return json.dumps(values, sort_keys=True)
+    return json.dumps(C.drop_keys(ctx, values, ("worked_wet",)), sort_keys=True)
 
 
 @action("fill_hole", params={"target": "entity", "source": "?entity", "layered": {"type": "bool", "default": True}, "level": "?str:flush|mound"},
@@ -1584,11 +1589,12 @@ def mulch(ctx):
     require(kind in ("mulch", "compost", "straw", "wood_chips"), "That is not mulch", "precondition")
     require(C.reachable(ctx, target, 2), "Work from beside the bed (approach it)", "precondition")
     area = Gd.bed_box(rec, ctx.args.get("area"))
-    need_l = (area[2] - area[0]) * (area[3] - area[1]) * float(ctx.args["depth_cm"]) * 10.0
+    bare_cm, skip_rows = float(ctx.args["clearance_cm"]), ctx.args.get("skip_rows", True)
+    need_l = Gd.layer_liters(w, target, float(ctx.args["depth_cm"]), bare_cm, area, skip_rows)
     got = Gd.draw_material(ctx, source, need_l, ("mulch", "compost", "straw", "wood_chips"))
     require(got >= need_l * 0.5, "Not enough mulch: need about {:.0f} L, have {:.0f} L".format(need_l, got), "resource")
     depth = float(ctx.args["depth_cm"]) * min(1.0, got / max(1e-6, need_l))
-    Gd.layer_material(w, target, kind, depth, float(ctx.args["clearance_cm"]), area, ctx.args.get("skip_rows", True))
+    Gd.layer_material(w, target, kind, depth, bare_cm, area, skip_rows)
     weeds = [p for p in Gd.plants_on(w, target) if w.s["entities"][p].get("role") == "weed"]
     if weeds:
         C.set_status(w, target, mulched_over_weeds=True)
@@ -1601,7 +1607,7 @@ def mulch(ctx):
                         "cell": "?cell"},
         duration=20.0, energy=0.01, category="physical", noise_db=tool_noise,
         doc="Remove weeds: from a bed (select = plant ids to pull, or method=hoe over area=[x0,y0,x1,y1] m which cuts every small plant there), "
-            "from a lawn patch (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand.")
+            "from a lawn patch in arm's reach (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand.")
 def weed(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1629,7 +1635,7 @@ def weed(ctx):
         ctx.spend(20.0 * n)
         return "Removed {} crack weeds".format(n)
     if C.is_type(rec, "lawn"):
-        cell = ctx.args.get("cell") or list(L.robot_patch(w, target) or [0, 0])
+        cell = L.patch_at_hand(ctx, target)
         m = w.mut(target)
         i = L.idx(m["grid"], cell[0], cell[1])
         n = int(m["grid"]["weeds"][i])
@@ -2011,12 +2017,12 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         thick = thickness_cm if thickness_cm is not None else (ctx.args.get("thickness_cm"))
         require(thick is not None, "Give thickness_cm for a layer on a bed", "argument")
         box = Gd.bed_box(drec, ctx.args["area"] if isinstance(ctx.args.get("area"), list) else None)
-        need = (box[2] - box[0]) * (box[3] - box[1]) * float(thick) * 10.0
+        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
+        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
+        need = Gd.layer_liters(w, dest, float(thick), bare_cm, box, key=key)
         got = Gd.draw_material(ctx, source, need)
         require(got >= need * 0.5, "Not enough material", "resource")
-        key = "compost_layer" if kind in ("compost", "topsoil", "garden_soil") else "mulch"
         laid_cm = float(thick) * got / max(1e-6, need)
-        bare_cm = float(clearance_cm if clearance_cm is not None else ctx.args.get("clearance_cm") or 0.0)
         used_l = Gd.layer_material(w, dest, kind, laid_cm, bare_cm, box, True, key=key)
         values = {"layer_kind": kind, "layer_cm": round(laid_cm, 2)}
         if drec.get("lean_bed") and kind == "compost":
@@ -2246,7 +2252,7 @@ def skim(ctx):
                           "liters": {"type": "number", "optional": True, "min": 0.5, "max": 500.0}, "sift": {"type": "bool", "default": False}, "return_to": "?entity",
                           "layer_cm": {"type": "number", "optional": True, "min": 0.5, "max": 100.0}},
         duration=30.0, energy=0.05, category="physical", noise_db=tool_noise,
-        doc="Shovel material: snow off a paved surface onto destination (a lawn/bed entity, or 'street'/'door' keywords; layer_cm takes at most that depth off the top per pass: "
+        doc="Shovel material: snow off a paved surface onto destination (a lawn, bed or yard here, or 'street'/'door' keywords; layer_cm takes at most that depth off the top per pass: "
             "heavy wet snow too heavy to push in one pass comes off in thinner layers), ash out of a fire pit or charcoal grill into a container, "
             "or finished compost from a bin into a container (sift=true through a nearby sieve returns chunks to return_to).")
 def shovel(ctx):
@@ -2257,8 +2263,6 @@ def shovel(ctx):
     if Y.is_surface(rec):
         require(C.room_of(w, target) == w.robot["room"], "Go to that surface first")
         tool = get_tool(ctx, {"shovel_snow"}, entity_param(ctx, "tool"), what="snow pusher or shovel")
-        if isinstance(dest, str) and dest in w.s["entities"]:
-            pass
         ctx.require_mobile()        # a pass walks the surface behind the blade
         removed = Y.shovel_snow(ctx, target, tool, dest, ctx.args.get("layer_cm"))
         return json.dumps({"removed_cm": C.approx(ctx, round(removed, 2), 1.0)}, sort_keys=True)      # by eye, to ~1 cm
@@ -2408,7 +2412,7 @@ def secure_outdoor(ctx):
         st = w.ent(dest).get("_op_status") or {}
         out.update(supported=st.get("supported"), girdling_risk=st.get("girdling_risk"))
         ctx.spend(20.0 * int(ctx.args.get("count") or 1))
-        return json.dumps(out, sort_keys=True)
+        return json.dumps(C.drop_keys(ctx, out, ("supported", "girdling_risk")), sort_keys=True)
     if method == "strap":
         if C.is_type(rec, "patio_umbrella"):
             require(not rec.get("open"), "Close the umbrella before strapping it", "precondition")
@@ -2520,12 +2524,15 @@ def secure_outdoor(ctx):
     elif method == "lay_down":
         require(C.is_type(rec, "patio_umbrella"), "Lay down an umbrella", "argument")
         require(not rec.get("open"), "Close it first", "precondition")
+        from ..core import release_from_hands
         rid = C.room_of(w, target)
+        release_from_hands(w, target)
         m = w.mut(target)
         m["location"], m["relation"] = rid, "on"
         m["orientation"] = "flat"
         m["pos"] = C.drop_cell(w, rid, record=dict(m, pos=None), ignore=(target,))
-        m.pop("spos", None)
+        for key in ("spos", "held_hand", "held_grip"):
+            m.pop(key, None)
         Pt.umbrella_status(w, target)
     elif method == "stack":
         require(dest is not None and rec.get("stackable", rec.get("category") == "seat"), "Stack it onto a like item (destination=...)", "argument")

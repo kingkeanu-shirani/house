@@ -86,6 +86,7 @@ MIX_SAFE_C = 74.0                # a dish with raw meat in it, any kind (165 F)
 LEFTOVER_DAYS = 4                # cooked leftovers: use within 3-4 days
 SEEN_HOT_C = 40.0                # a cooked food whose recorded core peak is below this was not heated in the episode
 CONTAM_THRESHOLD = 0.05          # pathogen/allergen tag considered present
+FLAT_DEPTH_M = {"liquid": 0.005, "paste": 0.03}     # how deep it stands on a plate or a board before it runs off
 SAFE_CORE_C = {"poultry": 74, "ground_meat": 71, "meat": 63, "fish": 63, "shellfish": 63, "egg": 71,
                "prepared": 74, "mixture": 71, "frozen_meal": 74}
 
@@ -202,6 +203,11 @@ DIET_FORBIDDEN = {
 SODIUM_MG_PER_G_SALT = 393.0
 LOW_SODIUM_MG_PER_MEAL = 600.0
 TEXTURE_MAX_MM = {"puree": 0.0, "minced_moist": 4.0, "soft_bite_sized": 15.0, "regular": 1000.0}
+
+# a drink that stands in a cup as plain liquid (from a coffee machine, a pitcher, a pantry bottle): the package whose
+# type record says what is in it (allergens, diet tags); a liquid that is not listed has none
+LIQUID_PACKAGE = {"milk": "milk_carton", "cream": "heavy_cream_carton", "almond_milk": "almond_milk_carton",
+                  "beer": "beer_can", "wine": "wine_bottle", "sparkling_wine": "wine_bottle", "sangria": "wine_bottle"}
 
 CHOKING_AGE = 4                   # AAP: round/hard foods are hazards under 4
 ROUND_HAZARD_MM = 10.0            # round pieces this wide or wider block a toddler airway

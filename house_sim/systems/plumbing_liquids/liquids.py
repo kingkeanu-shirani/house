@@ -26,6 +26,7 @@ a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a pa
 """
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import thermal as PT
+from ...kernel.phys.props import props_of
 from . import common as C
 
 MATERIAL_DENSITY = {"ceramic": 2.4, "porcelain": 2.4, "stoneware": 2.3, "glass": 2.5, "crystal": 2.9,
@@ -37,41 +38,10 @@ LIQUID_CATEGORIES = ("dish", "cookware", "food_container", "bucket", "liquid_con
                      "watering_can")
 # a dispenser holds liquid when it dispenses one (soap, lotion, a drink): a napkin holder is a dispenser too
 LIQUID_DISPENSER_KEYS = ("product", "product_tag", "liquid", "foaming", "dispenser_spigot")
-SIDE_OPENINGS = ("front", "side", "back", "bottom")
 
 
-def _opening(rec):
-    """Where a container opens: the record's own view block, else its type's (registry metadata, never copied into
-    records): "front" for a roll-top bread box; None when neither declares one."""
-    own = rec.get("view")
-    if isinstance(own, dict) and own.get("opening"):
-        return own["opening"]
-    name = rec.get("type")
-    if not name:
-        return None
-    from ...kernel.registry import default_registry
-    reg = default_registry()
-    if not reg.known(name):
-        return None
-    return reg.view_props(name).get("opening")
-
-
-def liquid_tight(rec):
-    """Whether a container's walls and floor keep liquid in (independent review L3: a bread box, a colander and a napkin
-    holder held poured mop water): not perforated (a colander's holes, `perforated`), not porous or soft-sided, and
-    opening at the top (what is poured into a roll-top bread box, which opens at the front, runs straight out). An
-    explicit `watertight` decides."""
-    if "watertight" in rec:
-        return bool(rec.get("watertight"))
-    if rec.get("perforated") or C.num(rec.get("holes_mm")) > 0:
-        return False
-    if rec.get("porous") or rec.get("soft_sided"):
-        return False
-    return _opening(rec) not in SIDE_OPENINGS
-
-
-def holds_liquid(rec):
-    """Whether liquid poured into rec stays in it: a liquid container or basin, or a solid portable vessel of a
+def made_for_liquid(rec):
+    """Whether rec is a thing liquid is kept in: a liquid container or basin, or a solid portable vessel of a
     liquid-holding category (a cup, pot, bowl, bucket, pitcher, bottle, food tub) whose walls are liquid-tight."""
     if not rec:
         return False
@@ -85,9 +55,20 @@ def holds_liquid(rec):
         if rec.get("material", "plastic") not in SOLID_CONTAINER_MATS:
             return False
         liquid_dispenser = rec.get("category") == "dispenser" and any(rec.get(k) for k in LIQUID_DISPENSER_KEYS)
-        if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and liquid_tight(rec):
+        if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and PL.liquid_tight(rec):
             return True
     return False
+
+
+def holds_liquid(rec):
+    """Whether liquid poured into rec stays in it: a thing made for liquid, or any other portable container that the
+    kernel's rule (phys.liquids.holds_liquid: waterproof and liquid-tight) takes for a holder: a cake pan, a storage
+    tote. Not what water gets into and harms (a rice cooker), nor a holder of dry goods (a napkin dispenser)."""
+    if made_for_liquid(rec):
+        return True
+    return bool(rec and rec.get("container") and rec.get("portable") and C.num(rec.get("capacity_l")) > 0
+                and rec.get("pool_l") is None and rec.get("category") != "dispenser" and PL.liquid_tight(rec)
+                and props_of(rec).waterproof and not C.water_sensitive(rec))
 
 
 def catches(rec):
@@ -116,7 +97,7 @@ def holder_candidate(rec):
     if holder_excluded(rec):
         return False
     return ("liquid_l" in rec or "ice_g" in rec or "reservoir_l" in rec or bool(rec.get("liquid_container"))
-            or rec.get("category") in HOLDER_CATEGORIES or holds_liquid(rec))
+            or rec.get("category") in HOLDER_CATEGORIES or made_for_liquid(rec))
 
 
 def holding(rec):
@@ -281,13 +262,16 @@ def derive_name(mix, chem, total):
         surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if not C.info(k).get("potable"))
         if surf > 0.0002:
             return "soapy_water"
-        if frac.get("soapy_water", 0.0) > 0.2:
+        soapy = sum(v for k, v in frac.items() if C.info(k) is C.LIQUIDS["soapy_water"])
+        if soapy > 0.2:
             return "soapy_water"
         drinks = {k: v for k, v in frac.items() if C.info(k).get("drink") and k not in C.WATERLIKE}
         if drinks and sum(drinks.values()) >= 0.15:
             return max(sorted(drinks), key=lambda k: drinks[k])
         if all(k in ("filtered_water", "distilled_water") for k in frac if frac[k] > 0.001):
             return "filtered_water" if frac.get("filtered_water", 0) >= frac.get("distilled_water", 0) else "distilled_water"
+        if sum(v for k, v in frac.items() if not C.info(k).get("potable")) - soapy >= 0.05:
+            return "mixed"                  # oil, urine, something unknown: a twentieth of it, as of dirty water
         if frac.get("ice_water", 0.0) > 0.5:
             return "ice_water"
         return "water"
@@ -423,11 +407,12 @@ def write_state(w, eid, mix, chem=None, temp=None, extra=None):
     return m
 
 
-def take(w, eid, amount, carry_chem=True):
+def take(w, eid, amount, carry_chem=True, ice=True):
     """Remove `amount` liters (proportional composition; at most the unfrozen part, free_l: the ice stays, so the
     holder's ice_frac grows). Returns a parcel dict. carry_chem=False: the dissolved-solution model (cl_chem and the
     dirt in it, cl_soil_g) stays put for its owner's pour hook to move (transfer.solution_carried_by_hook), so the
-    parcel carries neither and the source keeps both until that hook rescales them."""
+    parcel carries neither and the source keeps both until that hook rescales them. ice=False: the ice that floats in it
+    stays (it is what pushes the liquid over the rim)."""
     rec = w.ent(eid)
     have = liters(rec)
     frozen = frozen_frac(rec)
@@ -441,12 +426,15 @@ def take(w, eid, amount, carry_chem=True):
               "flags": {k: rec.get(k) for k in ("carbon_fines", C.UNIDENTIFIED) if rec.get(k)},
               "filled_s": rec.get("filled_s"), "source": eid, "origin": origin_of(w, eid),
               "soil_g": soil_g * frac if carry_chem else 0.0,
-              "ice_g": C.num(rec.get("ice_g")) * frac}
+              "ice_g": C.num(rec.get("ice_g")) * frac if ice else 0.0}
     if nonpotable(rec):
         parcel["flags"]["_nonpotable"] = True
-    if not carry_chem and chem:
+    if not carry_chem:
         # what the hook will move with it: the parcel is still bleach mop water (its name and the harm it does)
-        parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
+        if chem:
+            parcel["named_chem"] = {k: C.num(v) * frac for k, v in chem.items()}
+        if soil_g:
+            parcel["named_soil_g"] = soil_g * frac
     rest = {k: v - parcel["mix"].get(k, 0.0) for k, v in mix.items()}
     new_chem = {k: C.num(v) - parcel["chem"].get(k, 0.0) for k, v in chem.items()} if carry_chem else None
     extra = {}
@@ -491,6 +479,8 @@ def split_parcel(parcel, frac):
                      soil_g=C.num(parcel.get("soil_g")) * share, ice_g=C.num(parcel.get("ice_g")) * share)
         if parcel.get("named_chem"):
             piece["named_chem"] = {k: C.num(v) * share for k, v in parcel["named_chem"].items()}
+        if parcel.get("named_soil_g"):
+            piece["named_soil_g"] = parcel["named_soil_g"] * share
         out.append(piece)
     out[0]["solids"] = {}
     return out[0], out[1]

@@ -42,10 +42,10 @@ import json
 import re
 from pathlib import Path
 
+from ..catalog import ROOT
 from ..kernel.errors import SpecError
 from . import spec as spec_mod
 
-ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent.parent / "data" / "verify"
 PROTECT_RULES_FILE = DATA / "protect_rules.json"
 ESCAPES_FILE = DATA / "escapes.json"

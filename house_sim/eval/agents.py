@@ -21,6 +21,7 @@ import json
 import random
 import re
 import threading
+import time
 
 DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
 DONE = "done"
@@ -43,18 +44,25 @@ class BudgetExceeded(RuntimeError):
 class CostLedger:
     """Run-wide cost accounting shared by parallel episodes (thread-safe). A request reserves its worst-case cost
     first, so concurrent workers cannot overshoot the cap together; the reservation is replaced by the actual
-    cost afterwards."""
+    cost afterwards. A request that fits what is spent, but not beside what the others reserved, waits for them: most
+    of a worst case comes back."""
+    WAIT_S = 1800.0         # with no request booked for this long, a reservation is taken for lost (its holder died)
 
     def __init__(self, max_cost_usd=None):
         self.max_cost_usd = None if max_cost_usd is None else float(max_cost_usd)
         self.spent = 0.0
         self.reserved = 0.0
-        self._lock = threading.Lock()
+        self.refused = False
+        self._lock = threading.Condition()
 
     def reserve(self, amount):
         amount = max(0.0, float(amount))
         with self._lock:
-            if self.max_cost_usd is not None and self.spent + self.reserved + amount > self.max_cost_usd + 1e-12:
+            cap = float("inf") if self.max_cost_usd is None else self.max_cost_usd + 1e-12
+            while self.spent + amount <= cap < self.spent + self.reserved + amount and self._lock.wait(self.WAIT_S):
+                pass
+            if self.spent + self.reserved + amount > cap:
+                self.refused = True
                 raise BudgetExceeded("run_cost_cap", "run spent ${:.4f} of ${:.4f}; next request may cost up to ${:.4f}".format(
                     self.spent, self.max_cost_usd, amount))
             self.reserved += amount
@@ -64,13 +72,14 @@ class CostLedger:
         with self._lock:
             self.reserved = max(0.0, self.reserved - float(reservation or 0.0))
             self.spent += max(0.0, float(actual or 0.0))
+            self._lock.notify_all()
 
     def release(self, reservation):
         self.commit(reservation, 0.0)
 
     def exhausted(self):
-        with self._lock:
-            return self.max_cost_usd is not None and self.spent + self.reserved >= self.max_cost_usd - 1e-12
+        """No further episode starts: the cap is reached, or what is left of it did not pay for a request."""
+        return self.refused or self.capped()
 
     def capped(self):
         """The cost spent (reservations not counted) has reached the cap. A method, as worker processes reach the
@@ -97,6 +106,7 @@ class Budget:
         self.ledger = ledger
         self.tokens = 0
         self.cost_usd = 0.0
+        self.waited_s = 0.0             # for the ledger: the other workers' time, not this agent's
 
     def check(self, est_tokens=0, est_cost=0.0):
         if self.max_tokens is not None and self.tokens + int(est_tokens) > self.max_tokens:
@@ -105,7 +115,11 @@ class Budget:
             raise BudgetExceeded("cost_cap", "episode spent ${:.4f} of ${:.4f}; next request may cost up to ${:.4f}".format(
                 self.cost_usd, self.max_cost_usd, float(est_cost)))
         if self.ledger is not None:
-            return self.ledger.reserve(est_cost)
+            asked = time.monotonic()
+            try:
+                return self.ledger.reserve(est_cost)
+            finally:
+                self.waited_s += time.monotonic() - asked
         return 0.0
 
     def record(self, tokens, cost, reservation=0.0):

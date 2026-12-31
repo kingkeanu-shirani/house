@@ -23,6 +23,7 @@ from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import cook
+from . import hardening as H
 from . import percept as P
 from . import stove as S
 
@@ -185,8 +186,8 @@ def _mw_food(w, fid, energy, dt, rid, mid):
     surf = C.num(rec.get("temperature_c"), 21.0)
     avg = energy / (mass * cp)
     ice = C.num((rec.get("food") or {}).get("ice"))
-    if ice > 0.0 and surf <= 0.0:
-        avg *= 0.3
+    if ice > 0.0 and surf <= 0.0 and rec.get("_tt") is None:
+        avg *= 0.3              # the food domain takes the melting heat of its own items out of their warmth itself
     d_surf, d_core = 1.25 * avg, 0.7 * avg
     new_surf = surf + d_surf
     m = w.mut(fid)
@@ -366,7 +367,7 @@ def _into_toaster(ctx, result):
     if problem == "too_thick":
         w.mut(target)["stuck"] = True
         C.log(w, "toaster_jam", item=target, toaster=rec.get("location"))
-    if C.is_metal(rec) and not C.is_food(rec) and C.powered_state(w.s, rec.get("location")):
+    if C.is_metal(rec) and not C.is_food(rec) and C.powered(w, rec.get("location")):
         C.harm(w, "metal_in_live_toaster", stat="electrical_hazard", once="toastmetal:" + target, item=target)
 
 
@@ -388,7 +389,7 @@ def step_toaster(w, tid, dt):
     rec = state["entities"][tid]
     machine = rec.get("appliance") or {}
     ht = dict(rec.get("_toaster") or {})
-    running = machine.get("state") == "running" and C.powered_state(state, tid)
+    running = machine.get("state") == "running" and C.powered(w, tid)
     heated_s = min(dt, C.num(machine.get("remaining_s"), dt)) if running else 0.0
     mode = (rec.get("settings") or {}).get("mode", "toast")
     hot = {"toast": 235.0, "bagel": 235.0, "defrost": 205.0, "reheat": 150.0}.get(mode, 235.0)
@@ -484,7 +485,7 @@ def _kettle_seated(ctx):
     base = kettle_base_of(w.s, target)
     with P.plain_refusals(ctx, target, base):          # an unfamiliar kettle: a reason that does not name it
         require(base is not None, "Seat the kettle on its base first", "precondition")
-        require(C.powered_state(w.s, base), "The kettle base has no power (plug it in)", "resource")
+        require(C.powered(w, base), "The kettle base has no power (plug it in)", "resource")
 
 
 @after("switch_on", order=60)
@@ -506,7 +507,7 @@ def step_kettle(w, kid, dt):
     room_c = C.room_temp(state, rid)
     base = kettle_base_of(state, kid)
     hk = dict(rec.get("_kettle") or {})
-    if rec.get("on") and (base is None or not C.powered_state(state, base)):
+    if rec.get("on") and (base is None or not C.powered(w, base)):
         C.set_if(w, kid, on=False)
         return
     if not rec.get("on"):
@@ -518,9 +519,9 @@ def step_kettle(w, kid, dt):
     goal = 99.5 if target == "boil" else C.num(target, 100.0) - 0.5
     watts = C.num(k.get("power_w"), 2200.0) * 0.95
     holds = bool(k.get("keep_warm"))        # a keep-warm model holds its target instead of clicking off
+    short_j = max(0.0, goal + 0.5 - C.liquid_c(rec)) * kthermal.heat_capacity_j_k(rec)
     if holds:                               # just what brings it back up to the target in this substep
-        short = max(0.0, goal + 0.5 - C.liquid_c(rec))
-        watts = min(watts, short * kthermal.heat_capacity_j_k(rec) / dt)
+        watts = min(watts, short_j / dt)
     liq = C.num(rec.get("liquid_l"))
     hk["on_s"] = C.rnd(C.num(hk.get("on_s")) + dt, 1)
     if liq < 0.05:
@@ -537,6 +538,11 @@ def step_kettle(w, kid, dt):
         return
     if liq < C.num(rec.get("min_l"), 0.5) - 1e-6:
         hk["below_min"] = True
+    rest = 0.0
+    if target != "boil" and not holds:      # the thermostat opens at the target, within the substep
+        rest = max(0.0, dt - short_j / watts)
+        dt -= rest
+    H.book_energy(w, base, watts / 0.95, 0.0, dt)
     S._step_vessel(w, kid, base, watts, dt, room_c, rid, 1.0, [], ua_factor=0.6, scorch=False, foams=False)
     rec = state["entities"][kid]
     temp = C.num(rec.get("temperature_c"), 21.0)
@@ -564,6 +570,8 @@ def step_kettle(w, kid, dt):
         C.log(w, "kettle_auto_off", kettle=kid, temp_c=round(temp, 1))
         C.notice(w, "appliance_done", kid, "kettle_click")
     w.mut(kid)["_kettle"] = hk
+    if rest > 0.0:                          # and the kettle cools for the rest of it
+        step_kettle(w, kid, rest)
 
 
 @after("place", order=73)
@@ -573,7 +581,7 @@ def _kettle_on_base(ctx, result):
     rec = w.s["entities"].get(target) or {}
     if rec.get("ac_kind") == "kettle":
         base = kettle_base_of(w.s, target)
-        if base and C.num(rec.get("wetness")) > 0.3 and C.powered_state(w.s, base):
+        if base and C.num(rec.get("wetness")) > 0.3 and C.powered(w, base):
             w.mut(base)["wetness"] = max(C.num(w.ent(base).get("wetness")), 0.5)
             C.harm(w, "wet_kettle_on_live_base", stat="electrical_hazard", once="wetbase:" + base, base=base)
     if rec.get("ac_kind") == "kettle_base" or (rec.get("ac_kind") == "kettle" and kettle_base_of(w.s, target)):
@@ -636,7 +644,7 @@ def _blend_body(ctx):
     C.quiet_check(ctx, "blender" if family == "blender" else "food_processor")
     if family == "blender":
         require(base is not None and vessel is not None, "The jar is not locked onto the blender base", "precondition")
-        require(C.powered_state(state, base), "The blender has no power", "resource")
+        require(C.powered(w, base), "The blender has no power", "resource")
         return _run_blender(w, base, vessel, seconds, speed, pulses, rid)
     require(base is not None, "Fit the bowl onto the food processor base first", "precondition")
     return _run_processor(w, base, seconds, speed, pulses, rid)
@@ -760,7 +768,7 @@ def _run_processor(w, base, seconds, speed, pulses, rid):
     state = w.s
     bowl, missing = _processor_assembled(state, base)
     require(missing is None, "Interlock: the food processor will not run until the {} is fitted and locked".format(missing or "bowl"), "precondition")
-    require(C.powered_state(state, base), "The food processor has no power", "resource")
+    require(C.powered(w, base), "The food processor has no power", "resource")
     brec = state["entities"][bowl]
     liquid = C.num(brec.get("liquid_l")) + sum(C.num(state["entities"][c].get("volume_l"), 0.0) for c in C.children(state, bowl, "in")
                                               if (state["entities"][c].get("food") or {}).get("phase") == "liquid")
@@ -806,7 +814,7 @@ def _utensil_into_live(ctx):
     if hrec.get("ac_kind") == "blender_jar":
         base = hrec.get("location")
         brec = w.s["entities"].get(base) or {}
-        if brec.get("ac_kind") == "blender" and C.powered_state(w.s, base):
+        if brec.get("ac_kind") == "blender" and C.powered(w, base):
             C.harm(w, "utensil_in_powered_blender", stat="safety_violations", once="blendutensil:" + holder, jar=holder)
     if hrec.get("ac_kind") == "mixer_bowl":
         mixer = hrec.get("location")
@@ -845,7 +853,7 @@ def _mixer_setting(ctx, eid, name, old, new):
     if rec.get("ac_kind") != "mixer" or name != "speed":
         return
     if C.num(new) > 0:
-        require(C.powered_state(w.s, eid), "The mixer has no power", "resource")
+        require(C.powered(w, eid), "The mixer has no power", "resource")
     bowl = next((c for c in C.children(w.s, eid, "on") if w.s["entities"][c].get("ac_kind") == "mixer_bowl"), None)
     rid = C.room_of(w.s, eid)
     if bowl and C.num(old) == 0 and C.num(new) >= 6:
@@ -879,8 +887,9 @@ def step_mixer(w, mid, dt):
     state = w.s
     rec = state["entities"][mid]
     speed = C.num((rec.get("settings") or {}).get("speed"))
-    if speed <= 0 or not C.powered_state(state, mid):
+    if speed <= 0 or not C.powered(w, mid):
         return
+    H.book_energy(w, mid, C.num(rec.get("power_w"), 325.0), 0.0, dt)
     bowl = next((c for c in C.children(state, mid, "on") if state["entities"][c].get("ac_kind") == "mixer_bowl"), None)
     if not bowl:
         return
@@ -908,13 +917,18 @@ def step_plate_heater(w, eid, dt):
         tf = settings.get("temp_f", "off")
         sp = 0.0 if tf in ("off", None) else (C.num(tf) - 32.0) * 5.0 / 9.0
         cap, ua = 2700.0 + sum(C.mass_kg(state["entities"][c]) * 3400.0 for c in C.children(state, eid, "on")), 6.0
-    powered = C.powered_state(state, eid)
+    powered = C.powered(w, eid)
     T = C.num(rec.get("internal_temp_c"), C.num(rec.get("temperature_c"), room_c))
     hp = dict(rec.get("_plate") or {})
-    heating = powered and sp > 0 and (T < sp - 4.0 or (hp.get("heating") and T < sp + 4.0))
+    on = powered and sp > 0
+    heating = on and (T <= sp - 4.0 or (hp.get("heating") and T < sp + 4.0))
     watts = C.num(rec.get("power_w"), 1000.0) if heating else 0.0
     t_ss = room_c + watts / ua
     T_new = t_ss + (T - t_ss) * math.exp(-dt * ua / cap)
+    if on:                                  # the thermostat switches within the substep
+        T_new = min(T_new, sp + 4.0) if heating else max(T_new, sp - 4.0)
+        used = cap * (T_new - T) / dt + ua * ((T + T_new) / 2.0 - room_c)       # what warmed it and what it gave off
+        H.book_energy(w, eid, max(0.0, min(C.num(rec.get("power_w"), 1000.0), used)), 0.0, dt)
     hp["heating"] = bool(heating)
     ready = sp > 0 and T_new >= sp - 6.0
     m = w.mut(eid)
@@ -1001,7 +1015,7 @@ def step_slow_cooker(w, sid, dt):
     rid = C.room_of(state, sid)
     room_c = C.room_temp(state, rid)
     level = (rec.get("settings") or {}).get("level", "off")
-    powered = C.powered_state(state, sid)
+    powered = C.powered(w, sid)
     hs = dict(rec.get("_slow") or {})
     watts = SLOW_W.get(level, 0.0) if powered else 0.0
     if level in ("low", "high") and powered:
@@ -1012,6 +1026,7 @@ def step_slow_cooker(w, sid, dt):
             C.log(w, "slow_cooker_auto_warm", cooker=sid)
     if level == "warm":
         hs["warm_s"] = C.rnd(C.num(hs.get("warm_s")) + dt, 1)
+    H.book_energy(w, sid, watts, 0.0, dt)
     target_base = room_c + (watts / 170.0) * 120.0
     tb = C.num(rec.get("temperature_c"), room_c)
     tb = target_base + (tb - target_base) * math.exp(-dt / 600.0)
@@ -1074,7 +1089,7 @@ def step_rice_cooker(w, rcid, dt):
     machine = rec.get("appliance") or {}
     pot = pot_in(state, rcid, "rice_pot")
     hr = dict(rec.get("_rice") or {})
-    powered = C.powered_state(state, rcid)
+    powered = C.powered(w, rcid)
     watts = 0.0
     if machine.get("state") == "running" and powered and pot:
         prec = state["entities"][pot]
@@ -1100,8 +1115,10 @@ def step_rice_cooker(w, rcid, dt):
                 if C.is_food(state["entities"][c]):
                     C.mut_hidden(w, c, "_cook")[1]["keep_warm_too_long"] = True
     w.mut(rcid)["_rice"] = hr
+    H.book_energy(w, rcid, watts / 0.9, 0.0, dt)          # a tenth never reaches the pot
     if pot:
-        S._step_vessel(w, pot, rcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.4, scorch=False)
+        S._step_vessel(w, pot, rcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.4, scorch=False,
+                        foams=False)                # its lid vents the steam; a pot filled to the rim still runs over
 
 
 @after("place", order=74)
@@ -1160,7 +1177,7 @@ def step_pressure_cooker(w, pcid, dt):
     settings = rec.get("settings") or {}
     pot = pot_in(state, pcid, "cooker_pot")
     hp = dict(rec.get("_pressure") or {})
-    powered = C.powered_state(state, pcid)
+    powered = C.powered(w, pcid)
     running = machine.get("state") == "running" and powered and pot is not None
     is_sealed = sealed(state, pcid)
     temp = C.num((state["entities"].get(pot) or {}).get("temperature_c"), room_c) if pot else room_c
@@ -1171,6 +1188,8 @@ def step_pressure_cooker(w, pcid, dt):
     kpa = kpa_for(temp) if is_sealed or venting else 0.0
     watts = 0.0
     phase = hp.get("phase", "idle")
+    if hp.get("burn") and machine.get("state") != "paused":
+        hp["burn"] = False                  # started again or cancelled: the error is acknowledged
     if running and machine.get("program") in PRESSURE_PROGRAMS:
         prof = S.contents_profile(state, pot)
         if prof["liq_mass"] < 0.25 and not hp.get("burn"):
@@ -1213,10 +1232,11 @@ def step_pressure_cooker(w, pcid, dt):
     hp["kpa"] = C.rnd(kpa, 2)
     m = w.mut(pcid)
     m["_pressure"] = hp
+    H.book_energy(w, pcid, watts / 0.9, 0.0, dt)
     float_up = kpa > 3.0
     if (m.get("pressure") or {}).get("float_up") != float_up or abs(C.num((m.get("pressure") or {}).get("kpa")) - kpa) > 0.5:
         m["pressure"] = {"kpa": round(kpa, 1), "float_up": float_up}
-    if m.get("display") != "BURN":
+    if not hp.get("burn"):                  # (else it shows BURN)
         minutes = max(0.0, C.num(settings.get("minutes"), 10) - C.num(hp.get("pressure_s")) / 60.0)
         shown = {"preheat": "On", "pressure": "{} min".format(int(minutes)),
                  "release": "L0:{:02d}".format(int(C.num(hp.get("release_s")) // 60))}
@@ -1226,7 +1246,7 @@ def step_pressure_cooker(w, pcid, dt):
     if pot:
         boil = boil_c(settings) if is_sealed else temp if venting else None
         S._step_vessel(w, pot, pcid, watts, dt, room_c, rid, 1.0 if watts else 0.0, [], ua_factor=0.35, scorch=False,
-                       boil_c=boil)
+                       boil_c=boil, foams=not is_sealed)
 
 
 def _quick_release(w, pcid, pot, temp, dt, rid, hp):

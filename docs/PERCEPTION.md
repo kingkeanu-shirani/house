@@ -46,7 +46,9 @@ that the cat is not hiding in this room. Pets read like an id no pet has; a resi
 a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Three refusals keep
 their reason: `go_to` a thing whose place the robot knows (a locked door on the way), one about a device the verb works
 on over the network from any room (`set` through its app, `print`; a handler names such a thing in
-`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `raw_message` (the task runner's
+`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `look` and `face` at a thing out of
+sight aim where the robot last saw it (its memory, `camera.last_seen_point`), whether it is still there or not; at one it
+never saw they are refused, unless it is a fixture of the room's map. `raw_message` (the task runner's
 privileged results) keeps the guard's own words.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
@@ -78,7 +80,11 @@ The kernel's defaults are by field name (`kernel/realism.py` `DEFAULT_TIERS`). T
                  "looks_like": "pill_bottle"}}
 ```
 
-Unknown fields default to the inspect tier (never glance).
+Unknown fields default to the inspect tier (never glance). A field that says what no look at the thing tells (which door
+a key opens, which lamp a switch feeds, whose or what for a place is) has to be listed as hidden: core.json's
+`field_tiers` holds those of the core types. Whatever the tier, a closed cover, lid or zip keeps to itself what is behind
+it: its fill and contents (`realism.sealed`), what was packed in it (`fill_l`, `order`) and whether a slot behind it holds
+a part (`perception.slot_closed`: the slot is shown, without its `item`).
 
 Parts of dict/list fields take dotted names: `"hidden": ["mech.slams", "buttons.*.holds_n", "deep.outer.inner.x"]`
 (`*` matches any key or list position; any depth), `"inspect": ["buttons.*.position_error_mm"]` (that part needs a
@@ -101,9 +107,13 @@ The robot's knowledge is tracked per entity and field (glance < inspect < touch 
 state, derived from the actions that succeeded, so replays and saved states reproduce it. Handlers record what an
 action revealed with `ctx.grant(eid, "inspect" | "touch" | "read" | "measure", fields=None)` (core `inspect`, `read`
 and `pick_up` do this; measuring actions grant their fields). If the object moves, or a field's value changes, that
-knowledge lapses back to glance: it may have changed since. A continuous value may drift by about tool precision first
-(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). Knowledge of things the robot
-carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
+knowledge lapses back to glance: it may have changed since. An auto standing order's command is a step in this: what it
+revealed counts for the order's next command. A continuous value may drift by about tool precision first
+(`realism.drift_slack`: 0.5 degrees for a temperature, 0.02 for anything else, or 2 %). An `inspect` or `read` grant
+without fields teaches only what the thing shows as the step ends: a closed opaque jug teaches neither how full it is nor
+of what, and a device with its cover shut nothing about what its slots hold, so opening it later tells no more than if
+it had never been inspected. Where a hook lets only a part of a value show, the part is what is remembered once the value
+has changed. Knowledge of things the robot carried, set down, or displaced itself during the step (a `"displaced": true` marker the step set, e.g. navigation_robot
 kicking a toy aside) survives the move.
 
 **The grant gate** (review H7 / I3, check R4). An inspect or touch grant is applied only when the robot could have
@@ -171,7 +181,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,
   darkness and tiny size, and is stable per viewpoint. Stepping within a cell, or inspecting the surface or
-  container, finds them.
+  container, finds them. Only what the robot could see there counts as clutter: a thing hidden behind, under or shut in
+  the furniture changes nothing.
 * Look-alike groups (salt/sugar/baking soda jars, similar pill bottles, keys, remotes, unlabeled spray bottles,
   water/vinegar, socks...) show a shared descriptor and a candidate list until resolved by inspect or read as the
   group requires; unlabeled members of read-resolved groups stay unidentified ("unidentified chemical"). Domains add
@@ -221,6 +232,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
   list the merged groups and the types each covers.
 * What a container holds (`liquid`, `contents`, `product`, `chemical`... -- core `CONTENT_FIELDS`) never counts as a
   label: an unlabelled member stays unidentified after reading.
+  So does one whose only label the robot wrote itself while it could not tell what the thing (or what was poured into
+  it) was: read back, its own words are shown as print and identify nothing.
 * Portions (`"derived_from": <source id>`) are identified when the source is (at the source's knowledge level), or
   by the portion's own label / an inspect-resolved look at it -- reading a label-less portion identifies nothing.
   Unresolved, a portion shows the group's `portion_descriptor` (default "contents of <descriptor>"); identified, its
@@ -254,7 +267,8 @@ other ids "something" -- including ids of things the step destroyed (merged, con
 handle if the robot had one. A thing the robot's own motion struck keeps its handle out of view as well when it lay where
 the robot had last seen it (`Realism.felt`). In the names the robot makes up for its memory (`remember`, `recall`, `forget`,
 `snapshot`, `diff`) such a word keeps apart from the others instead: its underscores become hyphens, so `todo_1` is
-stored and shown as `todo-1`. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
+stored and shown as `todo-1`; the keys of a dict it remembers likewise. Of the keys of any other dict that all became
+"something", the later ones are numbered ("something (2)"), so no entry is lost. In the household's lists, records and logs (`add_to_list`, `write_list`, `cross_off`,
 `remove_from_list`, `record_inventory`, `count`, `log_fault`, `place_order`) a handle stays as typed: their verbs join
 words into keys, where no translation would find a true id again.
 Other non-entity string arguments neutralise to "something", whether or not such a thing
@@ -388,7 +402,9 @@ records (outside world state; never in an observation):
   the world's action trail: `{"step", "t", "action", "ok", "args" (true ids), "ids", "targets": {eid: {"unresolved",
   "group", "novel", "level", "ident", "seen", "fields": {field: perceived above glance}, "values": {field: true}}}}`.
 * **Grant log** (`Realism.grants_log`): `{"step", "t", "id", "level", "values"}` per knowledge grant a step applied
-  (prior knowledge at setup is step 0); never-tier fields are not logged.
+  (prior knowledge at setup is step 0). Not logged: never-tier fields, and what the robot was not shown because it cannot
+  tell the thing apart (an unread look-alike's label, category and contents, what was poured from it); the act log's
+  `fields` and an observation's `levels` leave the same out.
 * **Timed observations**: `Realism.observed` is an `ObservationLog` (still a list) with `stamps[i] = (time_s, step)`
   and, per observation, `evidence[i] = {eid: {"levels", "truth"}}`. Recording needs `record_observations`
   (`perceive.enable(env)`).
@@ -408,7 +424,14 @@ and the `*_m()` calls add to it when they hand a record out, not when the caller
 between the hand-out and the write, later lookups miss the write until the next World write call. A write past the
 World (forbidden anyway) is missed the same way. Code running inside those calls must do neither. The rule is
 checked: either call raises `RuntimeError` when it returns if it made a World write call. Strict mode
-(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls nothing is memoized.
+(`HOUSE_SIM_STRICT=1`) recomputes every hit and raises on a difference. Outside those two calls no signature is memoized.
+
+**One look.** Those two calls, `Perception.observe()` and `Perception.perceived_ids()` are looks (`Perception.looking()`):
+the light of a room (`light`, `lit`) and what is in or on a thing (`held_by`) are worked out once per look, for the World's
+own state and only while `World.mutation_count` stands still, and forgotten when the look ends. Strict mode checks every
+hit. The tables per object type and look-alike group (tiers, groups, shared words) belong to the registry
+(`TypeRegistry.realism_tables()`): every environment uses the same ones until a file is loaded or a type, a perception
+block, a group or a tier list is replaced.
 
 **Unfamiliar things are named alike.** An unfamiliar (novel) thing's names in outbound text are those of every type
 it could be (`Realism.unfamiliar_names()`), so a domain's generic wording ("Hold the padlock") reads the same for every
@@ -463,7 +486,10 @@ reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it
 * A look decides a commit when its answer could have been another one and the commit would then not have been made:
   another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another
   house or variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a
-  care label, a feeding log); or the answer changed while the reference waited (milk that steams, rain that began).
+  care label, a feeding log), which includes another place when the author wrote the place (a `bind` op of the variant:
+  the can that expires first in front); or the answer changed while the reference waited (milk that steams, rain that
+  began). A look at something the act does not touch decides nothing by words that also differ between two houses where
+  the reference does the same, except when only the order of their clauses does (the note names the cat first).
   The looks at the subject of a report always decide it, by the field it reports and what differs wherever that
   field does. A routine inspection that showed nothing different is asked of nobody.
 * The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by
@@ -553,9 +579,9 @@ through a doorway; with the cameras off nothing is seen through one.
 | identify | 64 px and light 0.2, not backlit or in the sun's cone | the full glance rendering of room mode |
 
 Below identify the field set depends only on the level and the conditions, never on the type (an unresolved
-look-alike keeps only `LOOKALIKE_FIELDS`), and what an inspection, reading or measurement taught the robot (and still
-holds) stays. Inspect, read and measure tiers are unchanged: they need the grants of `inspect` / `read` / tools, which
-the camera's `inspect_check` / `read_check` gate (docs/ACTION_API.md).
+look-alike keeps only `LOOKALIKE_FIELDS`), and what an inspection, reading or measurement taught the robot stays, as it
+remembers it: a view that does not show a field tells neither its new value nor, by leaving it out, that it changed.
+Inspect, read and measure tiers are unchanged: they need the grants of `inspect` / `read` / tools, which the camera's `inspect_check` / `read_check` gate (docs/ACTION_API.md).
 
 **Detection band.** A thing 10-24 px across is detected with p = (px - 10) / 14 - 0.05 x max(0, siblings on its
 support - 3), drawn once per viewpoint: a fixed draw keyed by (seed, thing, the robot's cell, the frame's 45-degree
@@ -575,7 +601,7 @@ wrist (a grant of the field keeps it).
 
 **Face gating.** A field gated to a declared face (`view.faces`, `label_facing`, or a type's `"perception":
 {"faces": {field: face}}`; `label_text`, `recipient`, `address`, `barcode`, `order_id` follow the label face) shows
-only when a current frame saw that face, unless a grant of it still holds. Things without declared faces are never
+only when a current frame saw that face; else what the robot remembers of it shows, if it ever read or examined it. Things without declared faces are never
 gated. The geometric `read` follows the same rule: a type-mapped face the thing does not declare gates nothing (the
 head reads such a field like wrap-around text), and neither camera reads an `"up"` face half covered by things
 standing on it (a box stacked on a parcel's top label) until they are taken off. The geometric read grants the fields
@@ -625,6 +651,10 @@ kind (hot, wet, lying: a depth image does not show it); other grid hazards are
 listed only on cells a frame of this step surveyed or with a detected source (realistic: after the band). An
 un-inspected mirror looks like a doorway only while it is in frame. `camera_log` (coverage maps, looked-in containers,
 peeks, sightings, captures, events) is world state for evaluators and never appears in observations.
+
+**Connections.** The exits of the room are map: `id`, `to`, `kind`, `width_m`, `cell` and `door` are always listed. A
+door's `open` is what its record in `visible_entities` shows in this observation; while the door is out of view (or too far
+or dark to tell) the key is absent, which means unknown, not closed. The room camera always gives it.
 
 **Tools.** `tools/perception_audit.py --camera geometric` adds the camera leak checks (no `_view` / `camera_log`
 key; only detected things listed, each with a contract `view`; camera and lidar blocks within their contracts; no

@@ -29,7 +29,7 @@ import math
 
 from ...kernel import camera, geometry
 from ...kernel.perception import flashlight_on, light_level
-from ...kernel.plugins import after, inspector, observer, scenario_helper, system
+from ...kernel.plugins import after, hook, inspector, observer, scenario_helper, system
 from . import common as C
 
 SOFT_FLOORS = ("carpet", "rug", "grass", "dirt", "gravel", "mulch", "soil")
@@ -366,6 +366,7 @@ def slip_check(w, group, aid, rid, cell):
     return False
 
 
+@hook("guide_leg", order=168)
 def robot_wades(ctx, result):
     """Driving into flood water deeper than ~5 cm (a wet cell of a flooded room; the threshold/stairs edge stays dry)."""
     w = ctx.w

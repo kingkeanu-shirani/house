@@ -31,6 +31,11 @@ def mobility(p):
 
 
 def person_speed(p):
+    """m/s on their own legs or wheels; 0 for who does not get there: an infant, somebody down on the floor, somebody
+    lying who needs a transfer into the wheelchair."""
+    if p.get("role") == "infant" or p.get("posture") == "fallen" or \
+            (p.get("posture") in ("lying", "sleeping") and mobility(p) == "wheelchair"):
+        return 0.0
     v = WALK_SPEED.get(mobility(p), 1.2)
     if (p.get("abilities") or {}).get("vision") in ("low", "blind"):
         v *= 0.8
@@ -65,13 +70,29 @@ def _route(state, start, goal, no_stairs=False):
     return None
 
 
+def _gets_up(m):
+    """Who walks has left the chair or the bed and is on their feet (a wheelchair user stays seated)."""
+    if mobility(m) != "wheelchair":
+        m.pop("seat", None)
+        m.pop("in_bed", None)
+        if m.get("posture") in ("sitting", "lying", "sleeping"):
+            m["posture"] = "standing"
+
+
 def _place_person(w, pid, rid, near, by="volition"):
     """The person walks on into rid: their own choice (VERIFY_HARDENING 6.4), unless by says it is the robot's."""
     cell = geometry.free_floor_cell(w.s, rid, near=tuple(near), ignore=(pid,))
     with w.writing(by):
         m = w.person_m(pid)
+        _gets_up(m)
         m["location"] = rid
         m["pos"] = list(cell or near)
+
+
+def _their_door(w, door, **fields):
+    """The person whom the robot follows unlocks, opens or shuts a door: their doing, as their walk is."""
+    with w.writing("volition"):
+        w.mut(door).update(fields)
 
 
 def _hop_m(state, rid, start, goal):
@@ -116,9 +137,9 @@ def follow(ctx):
     robot = state["robot"]
     require(not robot.get("fallen") and not robot.get("standing_on") and not robot.get("stuck"), "The robot cannot move now", "capability")
     legs = p.get("_route") or []
-    require(legs, "They are not going anywhere right now", "precondition")
+    v = person_speed(p)
+    require(legs and v > 0, "They are not going anywhere right now", "precondition")
     distance = ctx.args["distance_m"]
-    v = person_speed(p) or 0.5
     speed = "careful" if v < 0.6 else "normal"
     seconds = 0.0
     status = "arrived"
@@ -136,16 +157,14 @@ def follow(ctx):
             door = conn.get("door")
             seconds += _hop_m(w.s, here, w.s["people"][pid].get("pos") or [0, 0], conn["cells"][here]) / max(0.2, v)
             if door and not w.s["entities"][door].get("open"):
-                dm = w.mut(door)
-                dm["locked"] = False
-                dm["open"] = True
+                _their_door(w, door, locked=False, open=True)
             _place_person(w, pid, nxt, conn["cells"][nxt])
             private_leg = leg.get("private") and nxt == dest
             if private_leg:
                 pm = w.person_m(pid)
                 pm["activity"] = leg.get("activity", "toilet")
                 if door:
-                    w.mut(door)["open"] = False
+                    _their_door(w, door, open=False)
                 status = "waiting_outside"
                 spot = _behind_cell(w.s, w.robot["room"], conn["cells"].get(w.robot["room"], w.robot.get("pos")), 1.0,
                                     w.robot.get("pos") or [0, 0])
@@ -155,7 +174,7 @@ def follow(ctx):
                 break
             if distance > 2.5 and ((leg.get("close_door") and door) or conn.get("kind") == "stairs"):
                 if door and leg.get("close_door"):
-                    w.mut(door)["open"] = False
+                    _their_door(w, door, open=False)
                 status = "lost"
                 C.log(w, "lost_track", person=pid, at=here)
                 break
@@ -167,13 +186,14 @@ def follow(ctx):
                 break
             hops_done += 1
             if leg.get("close_door") and door:
-                w.mut(door)["open"] = False
+                _their_door(w, door, open=False)
         if status != "arrived":
             break
         pm = w.person_m(pid)
         if leg.get("cell") and w.s["people"][pid]["location"] == dest:
             cell = C.cell(leg["cell"])
             if cell not in geometry.blocked_cells(w.s, dest, ignore=(pid,)):
+                _gets_up(pm)
                 pm["pos"] = [cell[0], cell[1]]
         seconds += C.num(leg.get("dwell_s"))
         if leg.get("activity"):

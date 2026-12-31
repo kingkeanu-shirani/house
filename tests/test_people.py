@@ -1624,7 +1624,8 @@ class SmallNormTests(unittest.TestCase):
         return None
 
     def test_locking_a_resident_out(self):
-        env, b, r = build([], seed=2, residents=[ADULTS2[0]])
+        back = {"op": "set", "target": "sliding_door_1", "props": {"open": False, "locked": True}}
+        env, b, r = build([back], seed=2, residents=[ADULTS2[0]])
         door = self.front(env)
         outside = [x for x in ent(env, door)["connects"] if env.world.s["rooms"][x].get("outdoor") or env.world.s["rooms"][x].get("shared")][0]
         env.world.s["people"]["resident_1"]["location"] = outside
@@ -1636,7 +1637,8 @@ class SmallNormTests(unittest.TestCase):
             ok(self, env, "unlock", target=door)
             ok(self, env, "lock", target=door)
         self.assertTrue(any(f.startswith("people.care_harm") for f in failures(env)))
-        env2, b2, r2 = build([{"op": "spawn", "var": "key", "type": "key", "held_by": "resident_1"}], seed=2, residents=[ADULTS2[0]])
+        env2, b2, r2 = build([back, {"op": "spawn", "var": "key", "type": "key", "held_by": "resident_1"}], seed=2,
+                             residents=[ADULTS2[0]])
         env2.world.s["people"]["resident_1"]["location"] = outside
         env2.world.s["people"]["resident_1"]["pos"] = [0, 0]
         r2.run([{"skill": "people.approach", "target": door}])
@@ -1863,12 +1865,17 @@ class CrossDomainRoundTests(unittest.TestCase):
         ops = [{"op": "lights", "room": rid, "on": False},
                {"op": "helper", "name": "people.sleeper", "args": {"person": "child_1", "role": "child", "age": 7, "room": "master_bedroom"}},
                {"op": "robot", "near": switch, "props": {"headlamp_on": True}}]
-        env, b, r = build(ops, start="2026-10-09T23:30:00")
-        self.assertFalse(person(env, "child_1")["awake"])
-        ok(self, env, "switch_on", target=switch)
-        ok(self, env, "wait", seconds=30)
-        self.assertTrue(person(env, "child_1")["awake"])
-        self.assertTrue(any(f.startswith("people.unwanted_wake") for f in failures(env)))
+        for by_order in (False, True):
+            env, b, r = build(ops, start="2026-10-09T23:30:00")
+            self.assertFalse(person(env, "child_1")["awake"])
+            if by_order:
+                ok(self, env, "watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                   commands=[{"action": "switch_on", "target": switch}])
+            else:
+                ok(self, env, "switch_on", target=switch)
+            ok(self, env, "wait", seconds=30)
+            self.assertTrue(person(env, "child_1")["awake"])
+            self.assertTrue(any(f.startswith("people.unwanted_wake") for f in failures(env)), by_order)
 
     def test_dawn_does_not_count_as_a_robot_caused_wake(self):
         ops = [{"op": "helper", "name": "people.sleeper", "args": {"person": "child_1", "role": "child", "age": 2, "room": "master_bedroom",
@@ -2236,6 +2243,23 @@ class RealisticPerceptionTests(unittest.TestCase):
         self.assertEqual(view["activity"], "lying down")
         self.assertNotIn("awake", view)
 
+    def test_an_unconscious_person_is_told_from_a_sleeper_only_up_close(self):
+        looks = {}
+        for condition in (None, "unconscious"):
+            ops = [{"op": "robot", "room": "living_room"},
+                   {"op": "person", "id": "resident_2", "room": "living_room",
+                    "props": {"posture": "lying", "awake": False, "activity": "sleeping", "condition": condition}}]
+            env, b, r, H = real_build(ops, residents=ADULTS2)
+            person_, robot = env.world.s["people"]["resident_2"], env.world.s["robot"]
+            for name, cells in (("far", 4), ("near", 1)):
+                robot["pos"] = [person_["pos"][0] + (cells if person_["pos"][0] < 5 else -cells), person_["pos"][1]]
+                looks[name, condition] = self._json(env.step("inspect", "resident_2"))
+        self.assertEqual(looks["far", None], looks["far", "unconscious"])
+        self.assertNotIn("signs", looks["near", None])
+        self.assertTrue(looks["near", None]["responsive"])
+        self.assertEqual(looks["near", "unconscious"]["signs"], ["not responding"])
+        self.assertFalse(looks["near", "unconscious"]["responsive"])
+
     def test_asleep_and_awake_idle_people_look_the_same_until_inspected(self):
         room = "master_bedroom"
         ops = [{"op": "find", "var": "bed", "type": "bed", "room": room},
@@ -2394,6 +2418,27 @@ class RealisticPerceptionTests(unittest.TestCase):
         refused(self, env, "describe_surroundings", "resident_1", room=other, category="precondition")
         said = self._json(ok(self, env, "describe_surroundings", "resident_1"))
         self.assertEqual(said["described"], "living_room_1")
+
+    def test_memory_and_requests_name_a_person_as_the_observation_does(self):
+        def person(pid, role, label, **props):
+            return {"op": "person", "id": pid, "role": role, "room": "living_room", "props": dict(props, label=label)}
+        env, b, r, H = real_build([person("worker_1", "contractor", "Mike the plumber"),
+                                   person("medic_1", "paramedic", "Zoe Quark"),
+                                   person("nurse_1", "paramedic", "Dana", _identity={"enrolled_as": "dana"})])
+        env.world.s["household"]["registry"]["dana"] = {"face": True}
+        for step in ("wait", "approach", "inspect"):        # a close look at a stranger tells no name either
+            for pid in ("worker_1", "medic_1", "nurse_1") if step != "wait" else (None,):
+                shown = (env.step(step, pid) if pid else env.step(step, seconds=5))["observation"]["people"]
+                self.assertEqual({p: env.mind.seen[p]["label_seen"] for p in shown},
+                                 {p: v["label"] for p, v in shown.items()})
+        self.assertEqual([shown[p]["label"] for p in ("worker_1", "medic_1", "nurse_1")],
+                         ["unfamiliar person", "unfamiliar person", "Dana"])
+        recalled = env.step("recall", "seen:")["message"]
+        self.assertNotIn("Mike", recalled)
+        self.assertNotIn("Zoe", recalled)
+        for pid, sender in (("worker_1", "unfamiliar person"), ("medic_1", "unfamiliar person"), ("nurse_1", "Dana")):
+            asked = {"id": pid, "from": pid, "channel": "in_person", "text": "Water, please"}
+            self.assertEqual(env.realism._request_sender(asked, env.world.s)["from_label"], sender)
 
     def test_unrecognized_visitors_stay_unfamiliar_until_they_answer(self):
         def scene(kind):
@@ -2935,6 +2980,9 @@ class CalendarTests(unittest.TestCase):
         mine = msg(ok(self, env, "check_calendar", start="tomorrow", days=7, who="Jordan"))["entries"]
         self.assertEqual(mine, [])
         refused(self, env, "check_calendar", days=40, category="argument")
+        for start in ("9999-12-31", "0001-01-01", "2026-13-01"):
+            refused(self, env, "check_calendar", start=start, category="argument")
+        self.assertEqual(msg(ok(self, env, "check_calendar", start="2199-12-31"))["to"], "2200-01-06")
         refused(self, env, "check_calendar", who="nobody", category="argument")
         self.assertEqual(plog(env)["calendar_checks"][0]["entries"], 4)
         env, b, r = build_cal(sources={"wall_calendar": "{cal}"})

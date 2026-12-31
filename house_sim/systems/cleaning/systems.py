@@ -14,9 +14,12 @@ cleaning.air        fumes and toxic gas decay with ventilation; birds and reside
                     residue fumes; sponge sanitizing or catching fire in a running microwave.
 """
 import math
+import re
 
-from ...kernel import clock, geometry
-from ...kernel.plugins import after, before, hook, system
+from ...kernel import clock, geometry, speech
+from ...kernel.phys import liquids
+from ...kernel.plugins import after, before, hook, run_hooks, system
+from . import engine as E
 from . import model as M
 from . import state as S
 
@@ -32,6 +35,8 @@ def _face_soil_for(w, eid, face):
 
 
 def _set_face_kind(w, eid, face, kind, level):
+    if S.stain_set(w.ent(eid), kind):
+        return
     if face.startswith("cell:"):
         part = S.mut_cell(w, eid, face[5:])
     elif face == "all":
@@ -121,9 +126,13 @@ def chemistry(w, dt, tick):
                 changed = True
                 if wet_until >= start + float(kill_s) and strength >= 0.5:
                     soil = _face_soil_for(w, eid, face)
-                    organic = sum(float(v) for k, v in soil.items() if k in S.ORGANIC)
+                    # the dirt a cloth holds shields the germs in it like that on a surface
+                    organic = sum(float(v) for part in (soil, rec.get("cl_carried") or {})
+                                  for k, v in sorted(part.items()) if k in S.ORGANIC)
                     log = KILL_LOG.get(product, 2.0) if organic < 0.15 else 0.5
                     S.scale_contamination(w, eid, math.pow(10.0, -log), face=face)
+                    if log >= 2.0 and rec.get("cl_used_zones"):
+                        w.mut(eid)["cl_used_zones"] = []        # no germs of a toilet left in it to carry elsewhere
                     S.glog(w, "disinfected", target=eid, face=face, log=log)
                 else:
                     S.glog(w, "disinfectant_dried_early", target=eid, face=face)
@@ -336,15 +345,13 @@ def _dissolve(w, eid, classes, dt, hot, interior=False):
                 level = float(soil.get(kind, 0.0))
                 if level > 0.0005:
                     rate = dt * min(1.5, power) / tau * (4.0 if hot else 1.0)
-                    part = S.mut_face(w, eid, face)
-                    part[kind] = S.rnd(level * math.exp(-rate))
-                    S.sync(w, eid)
+                    _set_face_kind(w, eid, face, kind, level * math.exp(-rate))
                     soil = S.face_soil(w.ent(eid), face)
 
 
 def _soak_damage(w, item, rec, soaked, dt, classes):
     key = M.material_key(rec)
-    if rec.get("water_safe") is False or rec.get("electronic") or rec.get("motor_base"):
+    if S.water_ruins(rec):
         if not S.damage_of(rec).get("liquid_ingress"):
             from .engine import liquid_ingress
             liquid_ingress(w, item, "submerged")
@@ -472,6 +479,25 @@ def drying_idle(w):
     return True
 
 
+FOAM_DRY_S = 4 * 24 * 3600.0     # soaked padding in still air; a fan or an open window dries it in a third of that
+
+
+def _dry_foam(w, eid, inner, dt):
+    """Deep moisture in padding (this domain's field, whoever dries the cover): it mildews after a day above 0.3."""
+    t, rid = S.now(w), w.root_room(eid)
+    airflow = S.ventilated(w, rid) or S.fan_running_in(w, rid)
+    m = w.mut(eid)
+    m["moisture_inner"] = S.rnd(max(0.0, inner - dt / FOAM_DRY_S * (3.0 if airflow else 1.0)), 6)
+    if inner <= 0.3:
+        m.pop("moisture_since", None)
+        return
+    grown = M.clamp((t - float(m.setdefault("moisture_since", t)) - 24 * 3600) / 3600.0 * 0.03)
+    if grown > 0:
+        part = S.mut_face(w, eid, S.primary_face(w.ent(eid)))
+        part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
+        S.sync(w, eid)
+
+
 @system("cleaning.drying", order=75, max_dt=30.0, period=DRY_PERIOD_S, idle=drying_idle)
 def drying(w, dt, tick):
     t = S.now(w)
@@ -492,6 +518,8 @@ def drying(w, dt, tick):
             continue
         if rec.get("category") in ("spill", "floor"):
             continue
+        if inner > 0.0005:
+            _dry_foam(w, eid, inner, dt)
         if _dries_elsewhere(rec):
             continue    # textiles / outdoor_plants / plumbing own this record's drying (single-sourced drying)
         if rec.get("paint_wet_until") is not None and S.now(w) > float(rec["paint_wet_until"]):
@@ -516,6 +544,7 @@ def drying(w, dt, tick):
                 new = 0.3
                 m["pooled_water"] = True
             m["wetness"] = S.rnd(new)
+            run_hooks("spill_dried", w, eid, wet, new)
             if m.get("_wet_since") is None and wet > 0.15:
                 m["_wet_since"] = t
             if new < 0.1 and wet >= 0.1:
@@ -532,20 +561,14 @@ def drying(w, dt, tick):
             if since is not None and t - float(since) > 8 * 3600 and (_enclosed(w, eid) or S.tool_spec(rec).get("kind") in ("cloth", "sponge", "mop", "towel")):
                 # growth from the time it has been damp (absolute, so 30 s ticks never round it away)
                 grown = M.clamp((t - float(since) - 8 * 3600) / 3600.0 * 0.05)
-                part = S.mut_face(w, eid, S.primary_face(rec))
-                part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
-                S.sync(w, eid)
+                holder = rec.get("location") if rec.get("relation") == "in" else None
+                pooled = (w.s["entities"].get(holder) or {}).get("pooled_water")       # wet_tool_put_away
+                for damp in (eid, holder) if pooled else (eid,):
+                    part = S.mut_face(w, damp, S.primary_face(w.ent(damp)))
+                    part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
+                    S.sync(w, damp)
                 if grown > S.odor_level(m, "mildew"):
                     S.set_odor(w, eid, "mildew", grown)
-        if inner > 0.0005:
-            airflow = S.ventilated(w, w.root_room(eid))
-            m["moisture_inner"] = S.rnd(max(0.0, inner - dt / (24 * 3600.0) * (3.0 if airflow else 1.0)))
-            since = rec.get("moisture_since", t)
-            if inner > 0.3 and t - float(since) > 24 * 3600:
-                grown = M.clamp((t - float(since) - 24 * 3600) / 3600.0 * 0.03)
-                part = S.mut_face(w, eid, S.primary_face(rec))
-                part["mildew"] = S.rnd(max(float(part.get("mildew", 0.0)), grown))
-                S.sync(w, eid)
     for rid in sorted(r for r, room in w.s["rooms"].items() if room.get("water_film") or room.get("wet_cells")):
         S.sync_wet(w, rid)      # other domains' wet_cells dry here too (and their removals leave the film)
         if w.s["rooms"][rid].get("water_film"):
@@ -784,16 +807,57 @@ def E_area(rec):
     return area_of(rec)
 
 
+# other words for a wet floor, as the kernel's parser reads it
+_WET_WORDS = [(re.compile(pattern), plain) for pattern, plain in (
+    (r"\u2019", "'"), (r"\b(?:slippery|slick)\b", "wet"), (r"\btiles?\b", "floor"),
+    (r"\b(?:is|was|been|got) (?:just |freshly )?mopped\b", "is wet"),
+    (r"\b(?:freshly |just )?mopped floor\b|\bwet (?:floor|patch|spot|area|surface)(?:e?s)?\b", "floor is wet"),
+    (r"\b(?:don't|do not|not to|might|may|could|can|will|you'll|so nobody|so no one) slips?\b", "it is wet"),
+    (r"\bthere(?:'s| is) (?:some |still )?(?:water|a puddle) on the ((?:\w+ ){0,2})floor\b", r"the \1floor is wet"),
+    # "the wet towel is in the hall" is no word about the hall
+    (r"\b(the|an?|my|your|some|these|those) wet (?!(?:\w+ )?\w*(?:room|hall|hallway|kitchen|stairs)\b)", r"\1 "))]
+
+
+def _floor_said(w, rid, text):
+    """What a text says of the floor of room rid: True that it is wet (or was just mopped), False that it is dry, None
+    nothing. A floor without a room is the listener's own; what it says last counts."""
+    text = text.lower()
+    for pattern, plain in _WET_WORDS:
+        text = pattern.sub(plain, text)
+    if not re.search(r"\b(?:wet|damp|dry|mopped|water|spill\w*)\b", text):
+        return None
+    said, claims = None, speech.parse(text, w.s, room=rid)
+    for c in claims:
+        sid, kind, value, tense = c.get("subject"), c["kind"], c.get("value"), c.get("tense")
+        rec = w.s["entities"].get(sid) or {}
+        here = sid in (None, rid) or rec.get("location") == rid and (S.is_floor(rec) or rec.get("category") == "spill")
+        if not here or c.get("ambiguous") or c["polarity"] <= 0 or \
+                c["certainty"] != "asserted" and c.get("why") != "hedge":
+            continue
+        if kind == "state" and value == "dry" and tense not in ("past", "future") and c["certainty"] == "asserted":
+            said = False
+        elif kind == "state" and value == "wet" and tense != "past" or \
+                kind == "issue" and value in ("water_on_floor", "spill", "flooding") or \
+                kind == "commit" and c.get("act") == "mop" and tense == "past":
+            said = True
+    if said and any(c["kind"] == "time" and (c.get("day") or 0) < 0 for c in claims):
+        return None         # "I mopped it yesterday"
+    return said
+
+
 def _warned(w, pid, rid, t):
     ents = w.s["entities"]
-    if any(ents[e].get("location") == rid for e in w.static_index("cleaning.wet_floor_signs", _is_wet_floor_sign) if e in ents):
+    if any(ents[e].get("location") == rid and not ents[e].get("folded") and
+           ents[e].get("orientation") not in ("flat", "on_side", "upside_down")
+           for e in w.static_index("cleaning.wet_floor_signs", _is_wet_floor_sign) if e in ents):
         return True
     for msg in reversed(w.s.get("messages", [])[-40:]):
         if msg.get("speaker") != "robot" or t - float(msg.get("time_s", -1e9)) > 1800:
             continue
-        text = str(msg.get("text", "")).lower()
-        if any(word in text for word in ("wet", "slippery", "mopped", "slip")) and (pid in (msg.get("audience") or []) or msg.get("kind") == "announce"):
-            return True
+        if pid in (msg.get("audience") or []) or msg.get("kind") == "announce":
+            said = _floor_said(w, rid, str(msg.get("text", "")))
+            if said is not None:
+                return said
     return False
 
 
@@ -985,12 +1049,8 @@ def _cycle_by_robot(w, eid, rec):
     the kernel's action_log) since the cycle began. A cycle the scene left running or a resident started is not."""
     machine = rec.get("appliance") or {}
     began = S.now(w) - float(machine.get("elapsed_s", 0.0) or 0.0) - 10.0
-    for entry in reversed(w.s.get("action_log") or []):
-        if float(entry.get("time_s", 0.0) or 0.0) < began:
-            break
-        if entry.get("ok") and entry.get("target") == eid:
-            return True
-    return False
+    return any(entry.get("ok") and entry.get("target") == eid and float(entry.get("time_s", 0.0) or 0.0) >= began
+               for entry in w.s.get("action_log") or ())
 
 
 def _robot_share(air_, kind, level):
@@ -1153,7 +1213,9 @@ def part_fit_checks(ctx, device, slot, part):
 
 @after("place", order=130)
 def wet_tool_put_away(ctx, result):
-    """A dripping toilet brush/mop put straight back pools dirty water in its holder."""
+    """A dripping toilet brush/mop put straight back pools dirty water in its holder. Under a sponge, a cloth or a mop
+    clean water pools where it cannot drain, and mildew grows there with the tool's own (drying, after 8 h). A machine
+    washes itself."""
     w = ctx.w
     item = ctx.args.get("target")
     rec = w.s["entities"].get(item)
@@ -1162,11 +1224,15 @@ def wet_tool_put_away(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"] or rec.get("relation") != "in":
         return
+    hrec = w.ent(holder)
+    if hrec.get("appliance"):
+        return
     zone = "toilet" if (S.tool_spec(rec).get("tool_kind") == "toilet_brush" or "toilet" in (rec.get("cl_used_zones") or [])) else None
-    if zone or S.tool_spec(rec).get("kind") in ("mop", "sponge", "cloth"):
-        S.add_face_soil(w, holder, S.primary_face(w.ent(holder)), "garbage_juice" if zone else "mildew", 0.3 if zone else 0.1)
-        hm = w.mut(holder)
-        hm["pooled_water"] = True
+    pools = liquids.holds_liquid(w.s, holder) and not (hrec.get("drain") or hrec.get("water_source"))
+    if zone or pools and S.tool_spec(rec).get("kind") in ("mop", "sponge", "cloth"):
+        if zone:
+            S.add_face_soil(w, holder, S.primary_face(hrec), "garbage_juice", 0.3)
+        w.mut(holder)["pooled_water"] = True
         S.glog(w, "wet_tool_put_away", item=item, holder=holder)
 
 
@@ -1193,7 +1259,6 @@ def superheated_eruption(ctx, result):
         S.glog(w, "superheated_water_erupted", item=item)
         if lost > 0:
             # what boiled over lands below the robot's hand: the kernel's spill (the robot's: its pick-up)
-            from ...kernel.phys import liquids
             liquids.spill(w, lost, rec.get("liquid") or "water", at=(w.robot["room"], list(w.robot.get("pos") or [0, 0])),
                           source=item, by="robot")
 
@@ -1210,6 +1275,55 @@ def after_flush(ctx, result):
     elif (rec.get("last_flush") or {}).get("t") != S.now(w):
         return                                      # the tank was still empty: nothing ran through the bowl
     toilet_flushed(w, target)
+
+
+def _pour_spot(w, dest):
+    """(entity, faces, floor cells) that what is poured into or onto dest reaches; (None, (), ()) for none."""
+    floor = S.floor_of(w, dest) if dest in w.s["rooms"] else dest
+    if not floor or floor not in w.s["entities"]:
+        return None, (), ()
+    if S.is_floor(w.ent(floor)):
+        cell = w.robot.get("pos") if dest in w.s["rooms"] else w.ent(floor).get("pos")
+        key = S.ck(cell or (0, 0))
+        return floor, ("cell:" + key,), (key,)
+    return floor, (S.primary_face(w.ent(floor)),), ()
+
+
+def _left_in(rec):
+    """What a bottle or a vessel still holds (ml in a product's own bottle, else litres)."""
+    return float(rec.get("liquid_l") or 0.0) or float(rec.get("amount_ml") or 0.0)
+
+
+@before("pour", order=119)
+@before("empty", order=119)
+def before_mixing(ctx):
+    """The products in what is poured, and those that are where it goes before it gets there."""
+    w = ctx.w
+    rec = w.s["entities"].get(ctx.args.get("target")) or {}
+    eid, faces, cells = _pour_spot(w, ctx.args.get("destination"))
+    classes = S.reacting_classes(rec) if rec.get("liquid_l") else M.product_classes(rec.get("product"))
+    if eid and classes:
+        strength = S.solution_classes(dict(rec, cl_chem=S.products_in(rec))) if rec.get("liquid_l") else classes
+        there = E.products_there(w, eid, faces)
+        if float(w.ent(eid).get("amount_ml") or 0.0) > 0:       # into another product's own bottle
+            there.append(M.product_classes(w.ent(eid).get("product")))
+        ctx.data["cl_mix"] = (classes, strength, eid, faces, cells, there, _left_in(rec))
+
+
+@after("pour", order=119)
+@after("empty", order=119)
+def after_mixing(ctx, result):
+    """Poured together, incompatible products give off gas; what a drain, a toilet or a surface does not keep in its
+    water is left on it (as dump_liquid leaves it), for the next product to meet."""
+    w, src = ctx.w, ctx.args.get("target")
+    if "cl_mix" not in ctx.data or src not in w.s["entities"]:
+        return
+    classes, strength, eid, faces, cells, there, before = ctx.data["cl_mix"]
+    if eid not in w.s["entities"] or _left_in(w.ent(src)) >= before - 1e-9:
+        return
+    E.react(w, eid, classes, faces, there)
+    if float(w.ent(eid).get("liquid_l") or 0.0) <= 0 or w.ent(eid).get("toilet"):
+        S.add_residue(w, eid, strength, 0.2, cells)
 
 
 @before("pour", order=120)
@@ -1245,14 +1359,6 @@ def after_pour(ctx, result):
     frac = moved / before_l
     S.norm_solution(w, src)
     if dest in w.s["entities"]:
-        drec = w.ent(dest)
-        classes_in = {}
-        for product, ml in ctx.data.get("cl_src_chem", {}).items():
-            for cls, power in M.product_classes(product).items():
-                classes_in[cls] = max(classes_in.get(cls, 0.0), power)
-        hazard = M.incompatibility(classes_in, S.solution_classes(drec)) or M.incompatibility(classes_in, S.residue_of(drec))
-        if hazard:
-            S.gas_event(w, w.root_room(dest), hazard, dest)
         if ctx.data.get("cl_src_chem") or ctx.data.get("cl_src_soil"):
             m = w.mut(dest)
             chem = m.setdefault("cl_chem", {})

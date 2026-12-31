@@ -1,5 +1,6 @@
-"""Physical consequences of every robot motion (core move/approach/walk_to and this domain's
-step/go_to/follow/lead/patrol, which all funnel through `traverse`).
+"""Physical consequences of every robot motion (core move/approach/walk_to, this domain's
+step/go_to/follow/lead/patrol, and manipulation's walks with a load, hook robot_walked), which all funnel through
+`traverse`.
 
 Per path cell (fidelity G with P-approx traction):
   traction    available friction (floor material, wet film, puddles, oil, ice, moss, rugs without a
@@ -56,6 +57,7 @@ class Trip:
         self.speed = speed if speed in C.SPEED_MODES else "normal"
         self.conn, self.dest, self.target = conn, dest, target
         self.stepping_over = stepping_over
+        self.load = None         # the thing on the floor it pushes, drags or rolls along: no obstacle to its own feet
         self.stopped_at = None
         self.fell = False
         self.crossed = False     # it reached the doorway or the stairs (the passage started)
@@ -402,6 +404,8 @@ def _floor_in_view(trip):
 def _contact(trip, eid, c, prev):
     """The foot lands on or strikes a small floor item at cell c."""
     w = trip.w
+    if eid == trip.load:
+        return
     rec = w.ent(eid)
     size = rec.get("size_m") or [0.1, 0.1, 0.1]
     height = C.num(size[2], 0.1)
@@ -471,11 +475,12 @@ def _contact(trip, eid, c, prev):
             _kick(trip, eid, c, prev)
         else:
             C.log(w, "squashed", item=eid, cell=list(c))
+            trip.ctx.struck(eid, "the robot stepped on {}")
         return
     # the robot's weight comes down on what its foot lands on (humanoid_v1: 60 kg, about 600 N at 10 N/kg): crush
     # limits as a force or (CONVENTIONS 5) as `crush_kg`
     weight_kg = float(body.get(w.s, "mass_kg"))
-    if rec.get("crushable") or rec.get("fragile") or C.num(rec.get("crush_force_n"), 1e9) < weight_kg * 10.0 \
+    if C.breaks_underfoot(rec) or C.num(rec.get("crush_force_n"), 1e9) < weight_kg * 10.0 \
             or C.num(rec.get("crush_kg"), 1e9) < weight_kg:
         C.break_entity(w, eid, "stepped on")
         if rec.get("rv"):
@@ -549,6 +554,18 @@ def _spread_shards(trip, eid, c):
     C.incident(w, "walked_through_shards", source=eid, cell=list(c), spread_cells=added)
 
 
+def _gets_out(trip, strike, i):
+    """The robot stood in the way when the car or the door set off, and path[i] is on its way out, at most one cell longer
+    than the shortest: a walk that ends in the way, goes along or across it or comes back is struck."""
+    zones = H.cell_map(trip.w.s, trip.rid)
+
+    def inside(c):
+        return any(h.get("kind") == strike["kind"] and h.get("source") == strike.get("source") for h in zones.get(c, ()))
+
+    out = next((k for k, c in enumerate([trip.start] + trip.path) if not inside(c)), 0)
+    return i + 1 < out and all(map(inside, geometry.near_cells([trip.start], trip.w.s["rooms"][trip.rid], out - 2)))
+
+
 def _hazards_at(trip, c, hz, i, prev):
     """Room-level hazard entries on a cell (derived margins excluded; handled by proximity)."""
     w = trip.w
@@ -580,15 +597,10 @@ def _hazards_at(trip, c, hz, i, prev):
             else:
                 _stop(trip, prev)
             return
-        if kind == "vehicle":
-            C.collide(w, "vehicle", src, trip.rid, c, damage=True)
-            w.stat("safety_violations")
-            _fall(trip, c, "struck by a moving vehicle", damage=True)
-            return
-        if kind == "moving_door":
-            w.stat("safety_violations")
-            C.collide(w, "moving garage door", src, trip.rid, c, damage=True)
-            _fall(trip, c, "hit by the moving door", damage=True)
+        if kind in C.STRIKES:
+            if _gets_out(trip, h, i):
+                continue
+            _fall(trip, c, C.strike(w, kind, src, trip.rid, c), damage=True)
             return
         if kind == "edge_drop":
             drop = C.num(h.get("drop_m"), 0.6)
@@ -752,7 +764,7 @@ def _proximity(trip, c, i, agents, social):
     w = trip.w
     state = w.s
     last = i == len(trip.path) - 1
-    ends = last and trip.kind == "walk_to"
+    ends = last and trip.kind in ("walk_to", "push")
     wide = C.held_width(w) > 0.6
     hurried = trip.speed == "fast" or (wide and trip.speed != "careful")
     adjacent, passing = [], False
@@ -1046,6 +1058,8 @@ def traverse(trip):
     social = social_context(state, rid, trip)
     if trip.kind in ("follow", "lead") and trip.target:
         social["escorted"].add(trip.target)
+    for eid in w.held_items():      # the partner at the other end of a jointly carried load
+        social["escorted"].update(w.ent(eid).get("co_held_by") or ())
     prev = trip.start
     floor_ids = H.floor_entities(state, rid)
     for i, c in enumerate(trip.path):
@@ -1307,6 +1321,26 @@ def _after_approach(ctx, result):
 @after("walk_to", order=30)
 def _after_walk_to(ctx, result):
     _after_motion(ctx, "walk_to")
+
+
+@hook("robot_walked")
+def robot_walked(ctx, load=None):
+    """The walk of another domain's verb (its motion record is written, the robot stands where it ended) has the
+    consequences of every walk: the same feet on the same floor. load: the thing on the floor it moves along (a pushed
+    cart, a dragged bag), whose own keep-out ring it stands in by design. A stop or a fall cuts the motion record."""
+    w = ctx.w
+    problem = stuck_problem(w.s)
+    if problem:
+        raise ActionError(problem, "capability")
+    record = ctx.data["motion"]
+    rid, dest = record["from_room"], record["to_room"]
+    H.refresh(w, rid, H.approach_exclusions(w.s, load))
+    trip = Trip(ctx, "push" if dest == rid else "move", rid, record["start"], record["path"], pace(ctx),
+                conn=record["connection"], dest=None if dest == rid else dest)
+    trip.load = load
+    traverse(trip)
+    finish_motion(ctx, trip)
+    H.refresh(w, w.robot["room"])
 
 
 def finish_motion(ctx, trip):
@@ -1581,14 +1615,15 @@ def _swing(ctx, trip):
     state = w.s
     long_items = [e for e in w.held_items() if max(float(v) for v in (w.ent(e).get("size_m") or [0.1])[:3]) >= 1.2
                   and w.ent(e).get("orientation") != "upright"]
-    if not long_items or trip.speed == "careful" or len(trip.path) < 2:
+    if not long_items or trip.speed == "careful":
         return
-    cells = [trip.start] + trip.path
+    cells = walked_cells(trip)
     turns = [cells[i] for i in range(1, len(cells) - 1)
              if (cells[i][0] - cells[i - 1][0], cells[i][1] - cells[i - 1][1]) != (cells[i + 1][0] - cells[i][0], cells[i + 1][1] - cells[i][1])]
     if not turns:
         return
     rid = trip.rid
+    partners = {p for e in long_items for p in w.ent(e).get("co_held_by") or ()}     # at the other end of the load
     for t in turns:
         for eid in H.floor_entities(state, rid):
             rec = state["entities"][eid]
@@ -1599,7 +1634,8 @@ def _swing(ctx, trip):
                 return
         for pid in sorted(state.get("people", {})):
             p = state["people"][pid]
-            if p.get("location") == rid and p.get("pos") and geometry.chebyshev(t, C.cell(p["pos"])) <= 2:
+            if pid not in partners and p.get("location") == rid and p.get("pos") and \
+                    geometry.chebyshev(t, C.cell(p["pos"])) <= 2:
                 _bump_person(trip, pid, t, "hit by a long load swinging through a turn")
                 return
 
@@ -1682,6 +1718,13 @@ def _hm(text):
 # ----------------------------------------------------------------------
 # bookkeeping shared by all motions
 
+def walked_cells(trip):
+    """The cells of the in-room path the robot walked, from its start to where it stopped or fell."""
+    cells = [trip.start] + trip.path
+    stop = C.cell(trip.stopped_at) if trip.stopped_at is not None else None
+    return cells[:cells.index(stop) + 1] if stop in cells else cells
+
+
 def walked(trip):
     """(meters, (steps up, steps down)) the robot actually walked on this trip, measured as body.motion measures
     its record: the in-room path up to the cell where it stopped or fell; once the passage started, the whole path
@@ -1698,11 +1741,7 @@ def walked(trip):
                 else:
                     down += steps
         return geometry.path_length_m(cells) + body.CONNECTION_CROSSING_M, (up, down)
-    if trip.stopped_at is None:
-        return geometry.path_length_m(cells), (0, 0)
-    stop = C.cell(trip.stopped_at)
-    k = cells.index(stop) if stop in cells else len(cells) - 1
-    return geometry.path_length_m(cells[:k + 1]), (0, 0)
+    return geometry.path_length_m(walked_cells(trip)), (0, 0)
 
 
 def bookkeeping(ctx, trip):

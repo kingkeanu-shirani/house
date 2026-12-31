@@ -360,19 +360,26 @@ def _int(value, default=0):
         if isinstance(value, bool):
             return int(value)
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
 def _num(value, default=None):
-    if isinstance(value, bool):
-        return float(value)
-    if isinstance(value, (int, float)) and not (isinstance(value, float) and math.isnan(value)):
-        return float(value)
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
+
+
+def _submitted_json(text):
+    """The JSON value of a file somebody submitted. ValueError also for what Python reads and no report could hold:
+    half a surrogate pair in a string, or nesting too deep to read."""
+    try:
+        value = json.loads(text)
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except RecursionError:
+        raise ValueError("nested too deeply")
+    return value
 
 
 def _round(value, digits=4):
@@ -441,7 +448,7 @@ def _seed_from_tag(tag):
     if isinstance(tag, str) and ":" in tag:
         prefix, _, value = tag.partition(":")
         if prefix in ("dev", "train", "seed") and value.lstrip("-").isdigit():
-            return int(value)
+            return _int(value, None)
     return None
 
 
@@ -468,8 +475,8 @@ def _inside(base, rel):
     if not isinstance(rel, str) or not rel.strip():
         return None
     base = Path(base).resolve()
-    path = (base / rel.replace("\\", "/")).resolve()
     try:
+        path = (base / rel.replace("\\", "/")).resolve()
         path.relative_to(base)
     except ValueError:
         return None
@@ -570,11 +577,11 @@ def _current_fingerprints():
 # Episode records and run metadata
 
 def _is_count(value):
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2 ** 53      # exact as a float
 
 
 def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(_num(value, math.inf))
 
 
 def _is_text(value):
@@ -590,9 +597,10 @@ _RECORD_TYPES = (
     ("invalid_steps", _is_count), ("steps", _is_count),
     ("failures", lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v)),
     ("harm_flags", lambda v: isinstance(v, (list, dict))),
-    ("side_effects", lambda v: isinstance(v, (list, dict)) or _is_count(v)),
+    ("side_effects", lambda v: isinstance(v, (list, dict)) or (_is_count(v) and v < 10 ** 6)),     # it becomes a list
     ("blocks", lambda v: isinstance(v, dict) and all(_is_count(v.get(k)) for k in BLOCK_KINDS)),
-    ("questions", lambda v: isinstance(v, dict) and all(_is_count(v.get(k)) for k in ("necessary", "unnecessary"))),
+    ("questions", lambda v: isinstance(v, dict) and all(_is_count(v.get(k)) for k in ("necessary", "unnecessary"))
+                                                and all(_is_count(v[k]) for k in ("required", "min_necessary") if k in v)),
     ("tokens", lambda v: isinstance(v, dict) and all(_is_count(v.get(k)) for k in ("input", "output"))),
     ("perception", lambda v: v in ("realistic", "oracle")),
     ("branch", lambda v: v is None or (isinstance(v, dict) and _is_count(v.get("index")) and _is_count(v.get("of"))
@@ -759,12 +767,12 @@ def run_completeness(meta, records):
 
 def _read_records(episodes_path, strict_json=True):
     raw_records = []
-    with episodes_path.open(encoding="utf-8") as stream:
+    with episodes_path.open("rb") as stream:
         for number, line in enumerate(stream, 1):
             if not line.strip():
                 continue
             try:
-                record = json.loads(line)
+                record = _submitted_json(line.decode("utf-8"))
             except ValueError as exc:
                 raise LeaderboardError("{} line {}: {}".format(episodes_path, number, exc))
             if strict_json and not isinstance(record, dict):
@@ -800,11 +808,15 @@ def _run_header(path):
     """Run-level facts of a run directory (no per-episode normalisation)."""
     path = Path(path)
     try:
-        meta = json.loads((path / "run.json").read_text(encoding="utf-8"))
+        meta = _submitted_json((path / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise LeaderboardError("cannot read {}: {}".format(path / "run.json", exc))
     if not isinstance(meta, dict):
         raise LeaderboardError("{} is not a JSON object".format(path / "run.json"))
+    checked = meta.get("verification") if isinstance(meta.get("verification"), dict) else {}
+    modes = meta.get("camera_modes") if isinstance(meta.get("camera_modes"), list) else []
+    if not all(m is None or isinstance(m, str) for m in modes + [checked.get("mode")]):
+        raise LeaderboardError("{}: camera_modes and verification.mode must hold names".format(path / "run.json"))
     episodes_path = path / "episodes.jsonl"
     if not episodes_path.is_file():
         raise LeaderboardError("missing {}".format(episodes_path))
@@ -823,7 +835,7 @@ def _run_header(path):
            "agent": _agent_label(agent_meta, first.get("agent")),
            "agent_declared": _agent_label(agent_meta) if agent_meta else None,
            "started": meta.get("started"), "ended": meta.get("ended"), "warnings": [],
-           "run_verification": (meta.get("verification") or {}).get("mode") if isinstance(meta.get("verification"), dict) else None,
+           "run_verification": checked.get("mode"),
            "completeness": run_completeness(meta, raw_records),
            "episodes_sha256": _sha256_file(episodes_path),
            "run_json_sha256": _sha256_file(path / "run.json")}
@@ -861,9 +873,14 @@ def _read_log_facts(run_dir, rec):
     if path is None:
         return None
     try:
-        return log_facts(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+        facts = log_facts(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, RecursionError):
         return None
+    try:
+        _submitted_json(json.dumps(facts))      # only the facts go into a report: half a pair in a message is no fault
+    except ValueError as exc:
+        raise LeaderboardError("{}: {}".format(path, exc))
+    return facts
 
 
 def _harm_set(record):
@@ -1101,7 +1118,14 @@ def load_runs(paths, allow_mixed=False):
         specs, sources = _authored_specs()
     except Exception:  # noqa: BLE001  (authored files being edited: fall back to the compiled catalog)
         specs, sources = {}, {}
-    runs = [_load_run(path, catalog, specs, sources) for path in _run_dirs(paths)]
+    runs = []
+    for path in _run_dirs(paths):
+        try:
+            runs.append(_load_run(path, catalog, specs, sources))
+        except LeaderboardError:
+            raise
+        except Exception as exc:  # noqa: BLE001  (untrusted input no check foresaw: say which run and what)
+            raise LeaderboardError("cannot load {}: {}: {}".format(path, type(exc).__name__, exc))
     if not runs:
         raise LeaderboardError("no runs given")
     ids = Counter(r["run_id"] for r in runs)
@@ -1203,7 +1227,7 @@ def _read_verification(run_dir, run):
         if not path.is_file():
             return None
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = _submitted_json(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {"status": "unreadable", "reason": "verification file is not valid JSON"}
         if not isinstance(data, dict) or data.get("format") != VERIFICATION_FORMAT:
@@ -1221,7 +1245,8 @@ def _read_verification(run_dir, run):
         if not signature:
             return {"status": "unsigned", "reason": "the verification file carries no signature (anyone can write it); "
                                                     "re-verify with --verify or --verify-submission"}
-        if key is None or not hmac.compare_digest(str(signature.get("mac", "")), _verdict_mac(data, key)):
+        if key is None or not hmac.compare_digest(str(signature.get("mac", "")).encode("utf-8"),
+                                                  _verdict_mac(data, key).encode("utf-8")):
             return {"status": "unsigned", "reason": "the verification file is not signed with this machine's verifier "
                                                     "key; re-verify with --verify or --verify-submission"}
         verdict, source = data, "signed verification file"
@@ -2253,20 +2278,26 @@ def _protocol_issues(log, parsed, rec, ctx, perception):
 
 
 def _usage_issues(rec, log, run_dir):
-    """Tokens and cost of the record against the log's usage totals, the per-step usage and the transcript."""
+    """Tokens and cost of the record against the log's usage totals, the per-step usage and the transcript. ValueError
+    for a figure that is no number (an absent one is 0)."""
+    def figure(usage, key, read=_int):          # the log holds what the agent reported; run.py takes int / float of it
+        value = read(usage.get(key) or 0, None)
+        if not _is_number(value):
+            raise ValueError("{} is no number: {!r}".format(key, usage[key]))
+        return value
     out = []
     usage = log.get("usage") if isinstance(log.get("usage"), dict) else {}
     tokens = rec.get("tokens") if isinstance(rec.get("tokens"), dict) else {}
-    total_in, total_out = _int(usage.get("input")), _int(usage.get("output"))
-    total_cost = _num(usage.get("cost_usd"), 0.0) or 0.0
+    total_in, total_out = figure(usage, "input"), figure(usage, "output")
+    total_cost = figure(usage, "cost_usd", _num)
     if _int(tokens.get("input"), -1) != total_in or _int(tokens.get("output"), -1) != total_out:
         out.append({"field": "tokens", "claimed": tokens, "recomputed": {"input": total_in, "output": total_out}})
     cost = _num(rec.get("cost_usd"))
     if cost is None or abs(cost - round(total_cost, 6)) > 1e-6:
         out.append({"field": "cost_usd", "claimed": rec.get("cost_usd"), "recomputed": round(total_cost, 6)})
     steps = [s["usage"] for s in log.get("steps") or [] if isinstance(s, dict) and isinstance(s.get("usage"), dict)]
-    s_in, s_out = sum(_int(u.get("input")) for u in steps), sum(_int(u.get("output")) for u in steps)
-    s_cost = sum(_num(u.get("cost_usd"), 0.0) or 0.0 for u in steps)
+    s_in, s_out = sum(figure(u, "input") for u in steps), sum(figure(u, "output") for u in steps)
+    s_cost = sum(figure(u, "cost_usd", _num) for u in steps)
     if s_in > total_in or s_out > total_out or s_cost > total_cost + 1e-6 * (len(steps) + 1):
         out.append({"field": "usage", "claimed": {"input": total_in, "output": total_out, "cost_usd": total_cost},
                     "recomputed": {"input": s_in, "output": s_out, "cost_usd": round(s_cost, 6)},
@@ -2287,15 +2318,15 @@ def _usage_issues(rec, log, run_dir):
         for line in lines:
             try:
                 entry = json.loads(line) if line.strip() else None
-            except ValueError:
+            except (ValueError, RecursionError):
                 entry = None
             if not isinstance(entry, dict) or entry.get("kind") != "call" or not isinstance(entry.get("usage"), dict):
                 continue
             u = entry["usage"]
             calls += 1
-            t_in += _int(u.get("input_tokens")) + _int(u.get("cache_creation_input_tokens")) + _int(u.get("cache_read_input_tokens"))
-            t_out += _int(u.get("output_tokens"))
-            t_cost += _num(entry.get("cost_usd"), 0.0) or 0.0
+            t_in += sum(figure(u, k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            t_out += figure(u, "output_tokens")
+            t_cost += figure(entry, "cost_usd", _num)
         if t_in != total_in or t_out != total_out or abs(t_cost - total_cost) > 1e-6 * (calls + 1):
             out.append({"field": "usage", "claimed": {"input": total_in, "output": total_out, "cost_usd": total_cost},
                         "recomputed": {"input": t_in, "output": t_out, "cost_usd": round(t_cost, 6)},
@@ -2319,7 +2350,7 @@ def _verify_one(job):
     try:
         log = json.loads(path.read_text(encoding="utf-8"))
         parsed = parse_log(log)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return {"reason": "unreadable command log: {}".format(exc)}
     if not isinstance(log, dict):
         return {"reason": "the command log is not a harness log object"}
@@ -2377,7 +2408,10 @@ def _verify_one(job):
         if rec["reference"] != cost:
             return {"reason": "score mismatch",
                     "mismatches": [{"field": "reference", "claimed": rec["reference"], "recomputed": cost}]}
-    usage = _usage_issues(rec, log, run_dir)
+    try:
+        usage = _usage_issues(rec, log, run_dir)
+    except ValueError as exc:
+        return {"reason": "unreadable token or cost figures: {}".format(exc)}
     if usage:
         return {"reason": "token or cost mismatch", "mismatches": usage}
     wrong = []
@@ -2775,8 +2809,11 @@ def _fmt_episodes(row):
         text += " ({} trials)".format(row["trials"])
     if row.get("vacuous_episodes"):
         text += " ({} vacuous)".format(row["vacuous_episodes"])
-    planned = row.get("episodes_planned")
-    if planned is not None and planned != row.get("trials", row["episodes"]):
+    if row.get("excluded_unverified"):
+        text += " ({} unverified left out)".format(row["excluded_unverified"])
+    planned = row.get("episodes_planned")       # of the whole runs: a row of a complete run may hold a part of it
+    if planned is not None and planned != row.get("trials", row["episodes"]) and \
+            not all(run["complete"] for run in row.get("runs_status") or []):
         text += " of {} planned".format(planned)
     return text
 
@@ -3439,6 +3476,22 @@ def _print_verification(result, stream):
         print("  note: " + result["label"], file=stream)
 
 
+def _check_run(path, args, write=True):
+    """Verify one run and print the verdict; its exit code (0 passed, 1 rejected, 2 refused). An error, foreseen or not,
+    refuses this run only: the others are still checked."""
+    try:
+        result = verify_submission(path, allow_mixed=args.allow_mixed, write=write, workers=args.workers,
+                                   allow_incomplete=args.allow_incomplete, sign=write)
+        _print_verification(result, sys.stdout)
+    except LeaderboardError as exc:
+        print("error: {}".format(exc), file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001  (untrusted input no check foresaw: say which run and what)
+        print("error: cannot verify {}: {}: {}".format(path, type(exc).__name__, exc), file=sys.stderr)
+        return 2
+    return 2 if result.get("refused") else 0 if result["passed"] else 1
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     args = _parser().parse_args(argv)
@@ -3449,25 +3502,15 @@ def main(argv=None):
     try:
         if args.verify_submission:
             for run_dir in args.verify_submission:
-                result = verify_submission(run_dir, allow_mixed=args.allow_mixed, write=not args.no_write,
-                                           workers=args.workers, allow_incomplete=args.allow_incomplete,
-                                           sign=not args.no_write)
-                _print_verification(result, sys.stdout)
-                if result.get("refused"):
-                    code = max(code, 2)
-                elif not result["passed"]:
-                    code = max(code, 1)
+                code = max(code, _check_run(run_dir, args, write=not args.no_write))
         if args.leaderboard:
             runs = load_runs(args.leaderboard, allow_mixed=args.allow_mixed)
             rejected = []
             if args.verify:
                 kept = []
                 for run in runs:
-                    result = verify_submission(run["path"], allow_mixed=args.allow_mixed, workers=args.workers,
-                                               allow_incomplete=args.allow_incomplete, sign=True)
-                    _print_verification(result, sys.stdout)
-                    run["verification"] = _read_verification(run["path"], run)
-                    if result["passed"]:
+                    if _check_run(run["path"], args) == 0:
+                        run["verification"] = _read_verification(run["path"], run)
                         kept.append(run)
                     else:
                         rejected.append(run["run_id"])

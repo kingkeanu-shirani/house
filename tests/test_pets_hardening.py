@@ -242,6 +242,7 @@ class PetDoorReach(unittest.TestCase):
                         admits = C.pet_door_admits(state, conn, rex, outward)
                         self.assertEqual(target in ledger.reachable(state, "pets", "rex"), admits,
                                          (species, size, mode, panel, secured, chip, source))
+                        self.assertEqual(target in C.pet_rooms(state, "rex"), admits, (species, size, mode, source))
                         seen.add(admits)
         self.assertEqual(seen, {True, False})
 

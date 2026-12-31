@@ -7,6 +7,7 @@ entities with blocks_path=True are obstacles; small floor items are not obstacle
 but may be floor hazards (floor_hazard: "trip", "slip", "sharp", "fragile", ...).
 People and pets occupy their pos cell and are dynamic obstacles.
 """
+import functools
 import heapq
 import math
 
@@ -38,6 +39,17 @@ def footprint(entity):
     cols, rows = footprint_size(entity)
     x0, y0 = int(pos[0]), int(pos[1])
     return [(x, y) for x in range(x0, x0 + cols) for y in range(y0, y0 + rows)]
+
+
+def floor_xy(entity):
+    """(x, y) in metres of a floor item's footprint corner, or None: its xy_m, the exact spot within its cell pos. An
+    xy_m in another cell is out of date (whatever moved the thing wrote only pos) and does not count."""
+    pos, xy = entity.get("pos"), entity.get("xy_m")
+    if isinstance(xy, list) and len(xy) == 2:
+        x, y = _num_or(xy[0], 0.0), _num_or(xy[1], 0.0)
+        if not pos or (math.floor(x / CELL + 1e-6), math.floor(y / CELL + 1e-6)) == (int(pos[0]), int(pos[1])):
+            return x, y
+    return (_num_or(pos[0], 0.0) * CELL, _num_or(pos[1], 0.0) * CELL) if pos else None
 
 
 def in_grid(room, cell):
@@ -98,7 +110,16 @@ def access_fixture(entity):
 
 
 def room_entities(state, rid):
-    return [eid for eid, e in state["entities"].items() if e.get("location") == rid]
+    lists = state.get("_room_lists", {})
+    if rid not in lists:
+        lists[rid] = [eid for eid, e in state["entities"].items() if e.get("location") == rid]
+    return list(lists[rid])
+
+
+def listed(state):
+    """The state for a function that moves nothing: room_entities lists the things of a room once for all it asks.
+    Never keep it: the list does not follow a thing that moves."""
+    return state if "_room_lists" in state else dict(state, _room_lists={})
 
 
 def blocked_cells(state, rid, ignore=(), include_agents=True):
@@ -168,6 +189,20 @@ def near_cells(cells, room, radius=REACH_CELLS):
     cols, rows = grid_size(room)
     return {(cx, cy) for (x, y) in cells for cx in range(max(0, x - radius), min(cols, x + radius + 1))
             for cy in range(max(0, y - radius), min(rows, y + radius + 1))}
+
+
+PANEL_CLEAR_M = 0.5         # the cells right in front of a wall panel: about 1 m of working space (NEC 110.26: 3 ft)
+
+
+def keep_clear_cells(state, eid):
+    """The floor that has to stay free at a thing: within the keep_clear_m it states (a shutoff, a sump), right in
+    front of a breaker panel that states none; no cell for anything else."""
+    rec = state["entities"][eid]
+    metres = rec.get("keep_clear_m") or (PANEL_CLEAR_M if rec.get("category") == "breaker_panel" else 0)
+    room = state["rooms"].get(rec.get("location"))
+    if not metres or room is None:
+        return set()
+    return near_cells(footprint(rec), room, radius=max(1, int(round(float(metres) / CELL))))
 
 
 _SOURCES_ARITY = {}
@@ -251,25 +286,38 @@ def find_path(state, rid, start, goals, avoid_kinds=(), ignore=(), extra_blocked
         avoid_kinds = hook_kinds = expand_avoid(hook_kinds)
     else:
         avoid_kinds = hook_kinds = expand_avoid(avoid_kinds)
-    blocked = set(blocked_cells(state, rid, ignore=ignore)) | {tuple(c) for c in extra_blocked}
-    from .plugins import HOOKS
-    for _, _, fn in HOOKS.get("path_blocked", []):
-        cells = fn(state, rid, hook_kinds, ignore_sources) if _hook_takes_sources(fn) else fn(state, rid, hook_kinds)
-        blocked |= {tuple(c) for c in (cells or ())}
+    blocked = path_walls(state, rid, ignore, hook_kinds, ignore_sources) | {tuple(c) for c in extra_blocked}
     if avoid_cells is not None:
         blocked |= {tuple(c) for c in avoid_cells}
     elif avoid_kinds:
         for cell, items in hazard_cells(state, rid).items():
             if any(kind in avoid_kinds and src not in ignore_sources for kind, src in items):
                 blocked.add(cell)
-    blocked.discard(start)
-    goals = {g for g in goals if g not in blocked or g == start}
+    return shortest_path(room, blocked, start, goals)
+
+
+def path_walls(state, rid, ignore=(), hook_kinds=(), ignore_sources=()):
+    """The cells no path in a room enters: obstacles, people and pets, and what the path_blocked hooks add."""
+    walls = set(blocked_cells(state, rid, ignore=ignore))
+    from .plugins import HOOKS
+    for _, _, fn in HOOKS.get("path_blocked", []):
+        cells = fn(state, rid, hook_kinds, ignore_sources) if _hook_takes_sources(fn) else fn(state, rid, hook_kinds)
+        walls |= {tuple(c) for c in (cells or ())}
+    return walls
+
+
+def shortest_path(room, walls, start, goals):
+    """find_path's A* from start to one of the goals (cells of the room) around walls."""
+    blocked = walls - {start}
+    goals = {g for g in goals if g not in blocked}
     if not goals:
         return None
     if start in goals:
         return []
+    cols, rows = grid_size(room)
+
     def h(cell):
-        return min(chebyshev(cell, g) for g in goals)
+        return min([chebyshev(cell, g) for g in goals])
     frontier = [(h(start), 0.0, start)]
     came, cost = {start: None}, {start: 0.0}
     while frontier:
@@ -284,7 +332,7 @@ def find_path(state, rid, start, goals, avoid_kinds=(), ignore=(), extra_blocked
             continue
         for dx, dy, step in NEIGHBORS:
             nxt = (current[0] + dx, current[1] + dy)
-            if not in_grid(room, nxt) or nxt in blocked:
+            if not (0 <= nxt[0] < cols and 0 <= nxt[1] < rows) or nxt in blocked:
                 continue
             if dx and dy and ((current[0] + dx, current[1]) in blocked or (current[0], current[1] + dy) in blocked):
                 continue
@@ -679,7 +727,7 @@ def door_clearance(state, rid):
 
 def reachable_cells(state, rid, blocked=None):
     """Cells reachable (4-connected) from the room's doorways, avoiding blocking footprints."""
-    room = state["rooms"][rid]
+    cols, rows = grid_size(state["rooms"][rid])
     if blocked is None:
         blocked = set(blocked_cells(state, rid, include_agents=False))
     starts = [tuple(c["cells"][rid]) for _, c in sorted(state.get("connections", {}).items()) if rid in c.get("cells", {})]
@@ -691,7 +739,7 @@ def reachable_cells(state, rid, blocked=None):
     while frontier:
         x, y = frontier.pop()
         for nxt in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if nxt not in reach and nxt not in blocked and in_grid(room, nxt):
+            if nxt not in reach and nxt not in blocked and 0 <= nxt[0] < cols and 0 <= nxt[1] < rows:
                 reach.add(nxt)
                 frontier.append(nxt)
     return reach
@@ -841,34 +889,104 @@ def overhead_light(entity, room=None):
     return not (outdoor and height <= SERVICE_LIGHT_MAX_M + 1e-9)
 
 
+class CellBits:
+    """Sets of a room's cells as the bits of one int: cell (x, y) is bit y * w + x. A row is a bit wider than the room and
+    that bit stays 0, so a shift never carries a cell over into the next row."""
+
+    def __init__(self, cols, rows):
+        self.cols, self.rows, self.w = cols, rows, cols + 1
+        self.full = sum(((1 << cols) - 1) << (y * self.w) for y in range(rows))
+
+    def of(self, cells):
+        """The cells that are in the room."""
+        cols, rows, w, bits = self.cols, self.rows, self.w, 0
+        for x, y in cells:
+            if 0 <= x < cols and 0 <= y < rows:
+                bits |= 1 << (y * w + x)
+        return bits
+
+    def near(self, bits, radius=REACH_CELLS):
+        """near_cells: every cell at most radius away, diagonals included."""
+        for _ in range(radius):
+            bits = (bits | bits << 1 | bits >> 1) & self.full
+            bits = (bits | bits << self.w | bits >> self.w) & self.full
+        return bits
+
+    def joined(self, bits, walk):
+        """The cells of walk that 4-connected steps join to bits."""
+        bits &= walk
+        while True:
+            more = (bits | bits << 1 | bits >> 1 | bits << self.w | bits >> self.w) & walk
+            if more == bits:
+                return bits
+            bits = more
+
+
+_bits = functools.lru_cache(maxsize=256)(CellBits)         # by columns and rows, which are all it knows
+
+
+class RoomAccess:
+    """access_report for one room and set of targets, asked of any number of walkable areas (CellBits)."""
+
+    def __init__(self, room, targets):
+        self.room, self.bits = room, _bits(*grid_size(room))
+        self.targets = [self.target(key, *target) for key, target in targets.items()]
+
+    def target(self, key, cells, radius, standable):
+        """(key, its first cell, the cells it is worked from)"""
+        bits = self.bits
+        own = bits.of(cells)
+        if standable:
+            at = own
+        elif all(0 <= x < bits.cols and 0 <= y < bits.rows for x, y in cells):
+            at = bits.near(own, radius) & ~own
+        else:
+            at = bits.of(near_cells(cells, self.room, radius)) & ~own
+        return key, bits.of(cells[:1]), at
+
+    def walk(self, blocked):
+        return self.bits.full & ~self.bits.of(blocked)
+
+    def parts(self, walk):
+        """[(a part of walk that is joined to a doorway, the keys of its doorways)]"""
+        parts = []
+        for key, first, _ in self.targets:
+            if first & walk and key[0:1] == ("door",):
+                part = next((p for p in parts if p[0] & first), None)
+                if part is None:
+                    part = self.bits.joined(first, walk), []
+                    parts.append(part)
+                part[1].append(key)
+        return parts
+
+    def report(self, walk, more=()):
+        """more: further targets (as target() gives them)"""
+        parts = self.parts(walk)
+        main = 0
+        for area, _ in parts:
+            main |= area
+        if not main and walk:
+            main = self._largest(walk)
+        return {"groups": frozenset(frozenset(doors) for _, doors in parts),
+                "ok": {key for key, _, at in self.targets + list(more) if at & main}}
+
+    def _largest(self, walk):
+        """The largest part of walk; of equals the one with the first cell by column, then row."""
+        best, size = 0, 0
+        for x in range(self.bits.cols):
+            for y in range(self.bits.rows):
+                area = self.bits.joined(1 << (y * self.bits.w + x), walk)
+                walk &= ~area
+                if bin(area).count("1") > size:
+                    best, size = area, bin(area).count("1")
+        return best
+
+
 def access_report(state, rid, blocked, targets):
     """Which doorways share a walkable component and which targets are accessible, given impassable cells.
     Returns {"groups": frozenset of frozensets of door keys, "ok": set of accessible target keys}."""
-    room = state["rooms"][rid]
-    cols, rows = grid_size(room)
-    walk = {(x, y) for y in range(rows) for x in range(cols) if (x, y) not in blocked}
-    comp = components(walk)
-    doors = {k: comp.get(cells[0]) for k, (cells, _, _) in targets.items() if k[0:1] == ("door",)}
-    main = {c for c in doors.values() if c is not None}
-    if not main and comp:
-        sizes = {}
-        for c in comp.values():
-            sizes[c] = sizes.get(c, 0) + 1
-        main = {max(sorted(sizes), key=lambda c: sizes[c])}
-    groups = {}
-    for key, c in doors.items():
-        if c is not None:
-            groups.setdefault(c, set()).add(key)
-    ok = set()
-    for key, (cells, radius, standable) in targets.items():
-        if standable:
-            if any(comp.get(c) in main for c in cells):
-                ok.add(key)
-            continue
-        own = set(cells)
-        if any(comp.get(n) in main for n in near_cells(cells, room, radius) if n not in own):
-            ok.add(key)
-    return {"groups": frozenset(frozenset(g) for g in groups.values()), "ok": ok}
+    access = RoomAccess(state["rooms"][rid], targets)
+    return access.report(access.walk(blocked))
 
 
 def not_worse(before, after, new_keys=()):
@@ -901,8 +1019,8 @@ def free_floor_cell(state, rid, near=None, ignore=(), record=None, clearance=Tru
     obstacles in the access checks, as they do for core routing, so the new item or agent never walls part of the room
     off together with them; an agent placement (record None) must land on floor joined to the doorways by 4-connected
     moves. Path-blocking records prefer cells that wall off no free floor."""
-    room = state["rooms"][rid]
-    cols, rows = grid_size(room)
+    state = listed(state)
+    cols, rows = grid_size(state["rooms"][rid])
     if strict is None:
         strict = record is not None and (blocks(record) or _tall(record))
     blocked = set(blocked_cells(state, rid, ignore=ignore))
@@ -935,17 +1053,18 @@ def free_floor_cell(state, rid, near=None, ignore=(), record=None, clearance=Tru
 
     hard = {tuple(c) for c in avoid}
     soft = {tuple(c) for c in prefer_not}
+    bits = _bits(cols, rows)
+    wide, deep = footprint_size(record) if record is not None else (1, 1)
+    shape = bits.of([(i, j) for i in range(wide) for j in range(deep)])
+    beside = bits.near(bits.of(reach)) if reach else bits.full
 
     def options_for(no_go):
-        found = []
-        for y in range(rows):
-            for x in range(cols):
-                cells = footprint(dict(record, pos=[x, y])) if record is not None else [(x, y)]
-                if any(not in_grid(room, c) or c in blocked or c in used or c in no_go or c in hard for c in cells):
-                    continue
-                if reach is not None and reach and not any(n in reach for n in near_cells(cells, room)):
-                    continue
-                found.append(((x, y), cells))
+        found, taken = [], bits.of(blocked | used | no_go | hard)
+        for y in range(rows - deep + 1):
+            for x in range(cols - wide + 1):
+                at = shape << (y * bits.w + x)
+                if not at & taken and at & beside:
+                    found.append(((x, y), [(x + i, y + j) for i in range(wide) for j in range(deep)]))
         found.sort(key=lambda o: (any(c in soft for c in o[1]),) + ((chebyshev(o[0], near), o[0][1], o[0][0]) if near is not None else (o[0][1], o[0][0])))
         return found
 
@@ -995,51 +1114,44 @@ class _AccessChecker:
     FULL_CHECKS = 30
 
     def __init__(self, state, rid, impassable, ignore, ring=0, standable=False):
-        self.state, self.rid, self.impassable = state, rid, set(impassable)
         self.ring, self.standable = ring, standable
-        self.targets = access_targets(state, rid, level="all", ignore=ignore)
-        self.before = access_report(state, rid, self.impassable, self.targets)
-        room = state["rooms"][rid]
-        cols, rows = grid_size(room)
-        walk = {(x, y) for y in range(rows) for x in range(cols) if (x, y) not in self.impassable}
-        self.cut = articulation_cells(walk)
-        comp = components(walk)
-        door_comps = {comp.get(cells[0]) for k, (cells, _, _) in self.targets.items() if k[0:1] == ("door",)} - {None}
-        self.comp, self.main, self.room = comp, door_comps, room
-        self.sole = set()
-        for key in self.before["ok"]:
-            cells, radius, standable = self.targets[key]
-            if standable:
-                continue
-            own = set(cells)
-            access = [n for n in near_cells(cells, room, radius) if n not in own and comp.get(n) in door_comps]
-            if len(access) == 1:
-                self.sole.add(access[0])
+        targets = access_targets(state, rid, level="all", ignore=ignore)
+        self.essential = {key for key, target in targets.items() if key[0:1] == ("door",) or target[2]}
+        self.access = access = RoomAccess(state["rooms"][rid], targets)
+        self.bits, self.walk = access.bits, access.walk(impassable)
+        self.before = access.report(self.walk)
+        self.main = 0                       # the floor joined to a doorway
+        for area, _ in access.parts(self.walk):
+            self.main |= area
+        cols, rows = self.bits.cols, self.bits.rows
+        self.keep = self.bits.of(articulation_cells(
+            {(x, y) for y in range(rows) for x in range(cols) if (x, y) not in impassable}))
+        for key, target in targets.items():
+            at = access.target(key, *target)[2] & self.main
+            if not target[2] and at & (at - 1) == 0:        # one cell to work it from, if any
+                self.keep |= at
         self.full_left = self.FULL_CHECKS
 
     def allows(self, cells, full=False):
         """True if occupying `cells` keeps every route and access, and the new thing itself can be reached from
         the walkable area joined to the doorways without stepping on anything."""
-        cells = set(cells)
-        if self.standable and self.main and not all(self.comp.get(c) in self.main for c in cells):
+        own = self.bits.of(cells)
+        if self.standable and self.main and own & ~self.main:
             return False      # an agent must be able to walk out (no diagonal-only pockets)
-        if self.main and not any(self.comp.get(n) in self.main for n in near_cells(cells, self.room) if n not in cells):
+        if self.main and not self.bits.near(own) & ~own & self.main:
             return False
-        if not full and not self.ring and len(cells) == 1 and not (cells & self.cut) and not (cells & self.sole):
+        if not full and not self.ring and len(set(cells)) == 1 and not own & self.keep:
             return True
         if self.full_left <= 0:
             return False
         self.full_left -= 1
-        after = access_report(self.state, self.rid, self.impassable | set(cells), self.targets)
-        if not not_worse(self.before, after):
+        if not not_worse(self.before, self.access.report(self.walk & ~own)):
             return False
         if self.ring:
             # the keep-out ring the new thing creates must not split doorways or seal the robot dock; standing
             # next to it to reach furniture is fine (routes may pass beside a fragile item, not over it)
-            ringed = access_report(self.state, self.rid, self.impassable | set(cells) | near_cells(cells, self.room, self.ring), self.targets)
-            essential = {k for k in self.before["ok"] if k[0:1] == ("door",) or self.targets[k][2]}
-            reduced_before = {"groups": self.before["groups"], "ok": essential}
-            if not not_worse(reduced_before, ringed):
+            ringed = self.access.report(self.walk & ~self.bits.near(own, self.ring))
+            if not not_worse(dict(self.before, ok=self.before["ok"] & self.essential), ringed):
                 return False
         return True
 

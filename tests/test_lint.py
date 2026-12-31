@@ -158,10 +158,30 @@ class SchemaTests(unittest.TestCase):
         report = {"report": {"kind": "measurement", "as_of": "observed", "frob": 1}}
         problems = spec_mod.check_structure(book_spec(success=book_spec()["success"] + [report]))
         self.assertTrue(any("unknown report keys: frob" in p for p in problems), problems)
-        # legacy specs keep their (unvalidated) predicates: no legacy outcome moves
         legacy = book_spec(success=[report])
         legacy.pop("schema")
-        self.assertFalse(any("report keys" in p for p in spec_mod.check_structure(legacy)))
+        self.assertTrue(any("unknown report keys: frob" in p for p in spec_mod.check_structure(legacy)))
+
+    def test_a_key_nothing_reads_is_a_problem_in_every_schema(self):
+        """A misspelt key was taken silently and its rule was gone: {"report": {"kind": "finding", "isue": "leak"}} was
+        met by any finding, {"no_moves_exept": [...]} guarded nothing, {"op": "find", "typ": ...} bound anything."""
+        good = book_spec(side_effects={"no_moves_except": ["{book}"], "no_damage": True, "damage_allowed": [],
+                                       "no_new_soil_except": [], "unchanged_fields": {"fields": ["on"], "except": []}},
+                         questions={"max_unnecessary": 0, "min_necessary": 0, "required": [], "forbidden": [],
+                                    "ask_whom": {}, "max_total": 2})
+        good.pop("schema")
+        self.assertEqual(spec_mod.check_structure(good), [])
+        for change, text in (
+                ({"side_effects": {"no_moves_exept": []}}, "side_effects: unknown keys no_moves_exept"),
+                ({"side_effects": {"unchanged_fields": {"field": []}}}, "side_effects.unchanged_fields: unknown keys field"),
+                ({"questions": {"max_unnecesary": 0}}, "questions: unknown keys max_unnecesary"),
+                ({"budget": {"step": 5}}, "budget: unknown keys step"),
+                ({"setup": [{"op": "find", "typ": "refrigerator", "var": "f"}]}, "setup[0] (find): unknown keys typ"),
+                ({"variants": [{"+setup": [{"op": "event", "efect": "x"}]}]}, "(event): unknown keys efect"),
+                ({"phases": [{"id": "p1", "budget": {"step": 5}}]}, "phase p1 budget: unknown keys step")):
+            with self.subTest(change=change):
+                problems = spec_mod.check_structure(dict(good, **change))
+                self.assertTrue(any(text in p for p in problems), problems)
 
     def test_answers_roles_exemptions_and_reasons(self):
         bad = {"x": {"bind": "x", "kind": "colour"}, "y": {"bind": "y", "kind": "entity",

@@ -2,7 +2,7 @@
 (docs/design/TIER1_SWEEP.md sections 4 and 16.1; docs/DIALOGUE.md).
 
     ask(target=<person>, about=<subject>, aspect=<aspect>, detail=?, act=?, options=?, channel=?, language=?,
-        question=?<free text, logged only>, topic=?<legacy>)
+        question=?<free text, heard as speech>, topic=?<legacy>)
 
 The legacy `topic` form is core's unchanged code path (systems/core.py `legacy_answer`); everything here is the
 canonical form. One `ask` (answer(ctx, args)) runs, in order:
@@ -45,6 +45,7 @@ The vocabulary (vocabulary()) is loaded once per process from data/vocab/*.json 
 two files fails at load. Deterministic: every draw is a hash of (seed, fact, asker, turn).
 """
 import copy
+import functools
 import hashlib
 import json
 import re
@@ -98,7 +99,8 @@ IRREGULAR = {"children": "child", "people": "person", "men": "man", "women": "wo
              "wolves": "wolf", "calves": "calf", "thieves": "thief", "dice": "die", "glasses": "glasses",
              "pants": "pants", "trousers": "trousers", "jeans": "jeans", "shorts": "shorts", "scissors": "scissors",
              "tongs": "tongs", "pliers": "pliers", "clothes": "clothes", "news": "news", "series": "series",
-             "species": "species", "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
+             "species": "species", "perhaps": "perhaps", "besides": "besides", "does": "does",
+             "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
              "tomatoes": "tomato", "heroes": "hero", "echoes": "echo", "volcanoes": "volcano",
              "cookies": "cookie", "movies": "movie", "brownies": "brownie", "smoothies": "smoothie",
              "hoodies": "hoodie", "onesies": "onesie", "veggies": "veggie", "calories": "calorie",
@@ -269,7 +271,15 @@ def words_of(text, stop=True, vocab=None):
 def phrase(text, stop=True, vocab=None):
     """The normalized phrase of a text: its normalized words joined by "_" ("Washing machines" -> "washing_machine",
     "the couch" -> "sofa")."""
-    return "_".join(words_of(text, stop=stop, vocab=vocab))
+    if vocab is not None or text is None:
+        return "_".join(words_of(text, stop=stop, vocab=vocab))
+    return _phrase(str(text), stop)
+
+
+@functools.lru_cache(maxsize=16384)
+def _phrase(text, stop):
+    """A text's phrase in the loaded vocabulary, which is read once per process and never changed."""
+    return "_".join(words_of(text, stop=stop))
 
 
 def ngrams(words):
@@ -620,7 +630,7 @@ def _group_words(env, record):
     reg = _registry(env)
     if reg is None or not hasattr(reg, "lookalike_types"):
         return ()
-    memo = _NAMES_MEMO.setdefault(("groups", id(reg)), {})
+    memo = _NAMES_MEMO.setdefault(("groups", reg), {})
     if not memo:
         groups = reg.lookalike_groups()
         for name, types in reg.lookalike_types().items():
@@ -636,7 +646,7 @@ def entity_names(env, record):
     colour and material words and its look-alike group's descriptor (memoized per name signature)."""
     is_a = record.get("is_a") or ()
     key = (record.get("type"), tuple(is_a) if isinstance(is_a, (list, tuple)) else (), record.get("label"),
-           record.get("color"), record.get("material"), record.get("category"), id(_registry(env)))
+           record.get("color"), record.get("material"), record.get("category"), _registry(env))
     found = _NAMES_MEMO.get(key)
     if found is not None:
         return found

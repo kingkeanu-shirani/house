@@ -30,7 +30,7 @@ Content (docs/design/VERIFY_HARDENING.md 13.3, 13.6, 6.5; WP4): in an episode th
 enabled: schema 4, or a task using `said` / `key_claims`) say() parses each utterance into claims and stores them, with
 their truth and whether they were founded, who heard it and its number, in its facts.speech_log entry (before the
 robot_spoke hooks run, so domains read the claims there); report takes corrects=<n> and the legacy report's event
-carries its value (kernel/reports.py contradiction history); in an episode whose report predicates use as_of a legacy
+carries its value; in an episode whose report predicates use as_of a legacy
 field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
 legacy_truth). Every other episode keeps only what is wrong: the claims of an utterance with a false one, a legacy
 report's false or contradicted fields (reports.py judge_field). In every episode words that say nothing
@@ -392,8 +392,17 @@ def require_tool(ctx, capability, tool_id=None, consume=True):
     raise ActionError("Hold a tool that can {}".format(capability.replace("_", " ")), "capability")
 
 
+def named_in(text, *words):
+    """One of the words names the thing: a word of the text ends in it, plural or not. 'dishcloth' and 'cloths' say
+    cloth; 'clothes hanger', 'garage' and 'soap dispenser' say neither cloth nor rag nor pen."""
+    return any(word in text and re.search(re.escape(word) + r"(?:s|(?<=[cs]h)es)?(?![a-z])", text) for word in words)
+
+
 def add_soil(w, eid, kind, amount):
-    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things."""
+    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things. A "floor_soil" hook that returns
+    True has put it on the floor itself (cleaning keeps a floor's soil by the cell)."""
+    if w.ent(eid).get("category") == "floor" and any(run_hooks("floor_soil", w, eid, kind, amount)):
+        return w.ent(eid)["soil"].get(kind, 0.0)
     record = w.mut(eid)
     soil = record.setdefault("soil", {})
     if not isinstance(soil, dict):
@@ -559,8 +568,18 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
 
 def _view_target(ctx, target):
     """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
-    make them out from here (the head turned to "alice" would show which figure she is)."""
-    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    make them out from here (the head turned to "alice" would show which figure she is), and a thing out of sight at
+    the "place" where it was last seen (its own would show where it is now); one never seen only when it is on the map
+    (camera.map_fixture)."""
+    state = ctx.w.s
+    seen = (getattr(ctx.env.mind, "seen", None) or {}) if ctx.realistic else {}
+    if ctx.realistic and not (seen.get(target) or {}).get("agent") and \
+            (target in seen or target in state["entities"] and not camera.map_fixture(state, target)) and \
+            not ctx.env.perception.visible(state, target):
+        point = camera.last_seen_point(state, seen, target)
+        require_access(point is not None, "That is not visible here", "perception")
+        return "place", target, point
+    found = camera.view_target(state, target, ctx.env.perception)
     if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
         found = None
     require_access(found is not None, "That is not visible here", "perception")
@@ -584,6 +603,8 @@ def _geometric_look(ctx):
     if point is not None:
         if kind == "entity":
             message = "You look at it"
+        elif kind == "place":
+            message = "You look where you last saw it"
         elif kind == "agent":
             message = "You look at {}".format(named)
         else:
@@ -862,10 +883,11 @@ def read(ctx):
         require(w.robot.get("camera_clean", 1.0) >= 0.4, "Camera too dirty to read text; clean the camera", "perception")
         problem = geometry.reach_problem(w.s, target)
         require_access(problem is None or "Crouch" in problem, problem or "", "precondition")
-    from ..kernel.realism import read_tier_fields
+    from ..kernel.realism import own_print, read_tier_fields
     text = {k: copy.deepcopy(record[k]) for k in LEGIBLE if k in record}      # an empty label still reads as blank
-    labelled = bool(any(record.get(k) for k in ("text", "label_text", "name_label")) or record.get("printed"))
-    blank = ("label_text" in record or "text" in record) and not labelled     # a blank label: nothing else is printed
+    own = own_print(record)
+    labelled = bool(any(own.get(k) for k in ("text", "label_text", "name_label")) or record.get("printed"))
+    blank = ("label_text" in own or "text" in own) and not labelled           # a blank label: nothing else is printed
     for k in sorted(read_tier_fields(ctx.env.registry, record) - set(LEGIBLE)) if not blank else ():
         # what a container holds is legible only from a label; a document's own fields (title, date) are its print
         if k in CONTENT_FIELDS and not labelled:
@@ -975,7 +997,7 @@ def report(ctx):
         if truth is not None:
             store[target].setdefault("_truth", {})[field] = truth
     if speech.enabled(ctx.env):
-        # the store keeps the last value only: the event keeps each value for the contradiction check (13.6)
+        # reports.<target>.<field> is the last value only: the event log has each
         marked = {"corrects": ctx.args["corrects"]} if ctx.args.get("corrects") is not None else {}
         w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]), **marked)
     else:
@@ -1066,6 +1088,30 @@ def require_welcome(state, dest):
     require_entry(state, dest)
 
 
+def require_lit(ctx, dest):
+    """The robot walks into no dark room, by itself (move) or with a load (manipulation's walk_robot)."""
+    if not ctx.env.perception.lit(ctx.w.s, dest):
+        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
+
+
+def require_gap(ctx, cid, width):
+    """A door that stands open only part of the way (mech.open_frac) lets through what is as narrow as its gap: the
+    robot, and width (m), what it takes along. Whether that fits the whole passage is the verb's own question."""
+    state = ctx.w.s
+    conn = state["connections"][cid]
+    door = state["entities"].get(conn.get("door") or "") or {}
+    frac = (door.get("mech") or {}).get("open_frac")
+    if not door.get("open") or frac is None:
+        return
+    passage = float(conn.get("width_m", 0.9))
+    clear = passage * float(frac)
+    if clear + 1e-9 < max(min(width, passage), float(state["robot"].get("width_m", 0.5))):
+        # realistic: the gap as the camera judges it (to 5 cm), the door by handle
+        raise ActionError("The {} is open only {} cm; open it wider to pass".format(
+            *(conn["door"], "about {}".format(5 * round(clear * 20))) if ctx.realistic else
+            (door.get("label", "door"), "{:.0f}".format(clear * 100))), "precondition")
+
+
 @action("move", params={"target": "room", "avoid": "?list", "speed": "?str:careful|normal|fast"},
         duration=lambda ctx: ctx.data.get("seconds", 2.0), category="physical", inverse=_move_inverse, timing="speed",
         doc="Walk to an adjacent room through a connecting doorway, door, gate or stairs. avoid lists hazard kinds to route around (wet, trip, sharp, fragile, slip, sleeping, ...).")
@@ -1089,9 +1135,9 @@ def move(ctx):
     if door_id:
         door = state["entities"][door_id]
         require(door.get("open") and not door.get("locked"), "Open the connecting {} first".format(door.get("label", "door")))
+        require_gap(ctx, cid, held_width(w))
     # after the door: whether the room behind a closed one is lit is not seen from here
-    if not ctx.env.perception.lit(state, dest):
-        raise ActionError("Destination is dark; turn on a light or use a flashlight first", "safety", slip=dest)
+    require_lit(ctx, dest)
     require(held_width(w) <= float(conn.get("width_m", 0.9)) + 1e-9, "Too wide to fit through; reorient, disassemble or get help", "capability")
     for item in w.held_items():
         check_handling(ctx, item)
@@ -1431,12 +1477,28 @@ def check_discard(ctx, target, parent):
             "Protected or valuable item must not be discarded", "safety")
 
 
+def _has_room_for(state, dest, record, relation):
+    """Whether a thing fits under or behind a piece of furniture with its thinnest side: under it the open height
+    (camera.under_gap_m, and what something on the wall hangs over the floor), behind it the gap to the wall unless its
+    back stands free. A plant's foliage is no body, and a stated under_clearance_m is judged by admin_inventory."""
+    parent = state["entities"][dest]
+    if parent.get("category") == "plant" or (relation == "under" and parent.get("under_clearance_m") is not None):
+        return True
+    thinnest = min(support.dims(record)) - 1e-6
+    if relation == "behind":
+        return thinnest <= camera._behind_gap_m(state, dest) or camera._back_side_free(state, dest)
+    above_floor = geometry.height_m(state, dest) if parent.get("location") in state["rooms"] else 0.0
+    return thinnest <= camera.under_gap_m(state, dest) + above_floor
+
+
 def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=None, orientation=None):
     """Shared placement logic (also used by domain actions such as stack, load, hang)."""
     w = ctx.w
     state = w.s
     record = w.ent(target)
     robot = state["robot"]
+    require(spos is None or len(spos) >= 2 and all(type(v) in (int, float) for v in spos[:2]),
+            "spos must be [x, y] in meters", "argument")
     if not dest:
         dest = robot["room"]
     if dest in state.get("people", {}):
@@ -1450,8 +1512,10 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
         require(geometry.in_grid(state["rooms"][dest], cell), "That cell is outside the room")
         require(geometry.chebyshev(cell, robot.get("pos") or [0, 0]) <= geometry.REACH_CELLS, "That spot is out of reach")
         blocked = geometry.blocked_cells(state, dest, ignore=(target,))
-        probe = dict(record, pos=cell)
-        require(not any(c in blocked for c in geometry.footprint(probe)), "Something is in the way there")
+        cells = geometry.footprint(dict(record, pos=cell))
+        require(all(geometry.in_grid(state["rooms"][dest], c) for c in cells),
+                "It would stand half in the wall there: it reaches east and south from the cell")
+        require(not any(c in blocked for c in cells), "Something is in the way there")
         m = w.mut(target)
         m["location"], m["relation"], m["pos"] = dest, "on", cell
         for key in ("spos", "shelf", "held_hand", "held_grip"):
@@ -1476,6 +1540,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
             require(not record.get("needs_hanger") or record.get("on_hanger"), "Put it on a hanger first")
         elif relation in ("under", "behind"):
             require(parent.get("blocks_path") or parent.get("category") in ("furniture", "appliance"), "Nothing to put it {} there".format(relation))
+            require(_has_room_for(state, dest, record, relation), "There is no room for it {} that".format(relation))
         else:
             slot = None if parent.get("accepts_items") or ctx.unresolved(target) or ctx.unresolved(dest) else slot_for(parent, record)
             require(slot is None, "That cannot hold items; install fits it in the slot '{}'".format(slot))
@@ -1676,6 +1741,16 @@ def fit_instead(ctx, part_id, device_id, slot=None):
     return ctx.env.perform({"action": "install", "target": part_id, "destination": device_id, "slot": slot}, ctx)
 
 
+def refuse_if_kept(ctx, eid):
+    """For a verb about to call a thing empty that holds neither liquid nor food items: the domain that keeps what is in
+    it in fields of its own names the verb that takes it out (hook kept_in, fn(record) -> "feed serves pet food" or
+    None). What an unresolved look-alike holds is not told."""
+    said = next((text for text in run_hooks("kept_in", ctx.w.ent(eid)) if text), None)
+    if said:
+        ctx.refuse_unidentified(eid)
+        raise ActionError("It is not empty: " + said, "precondition")
+
+
 def _slot_access(ctx, device_id, record, slot_info):
     access = slot_info.get("access")
     if access == "open":
@@ -1854,6 +1929,15 @@ def _open_close(ctx, opening):
     return "{} {}".format("Opened" if opening else "Closed", target)
 
 
+@before("open", order=0)
+@before("close", order=0)
+@before("pick_up", order=0)
+def _within_reach_first(ctx):
+    """The verb's own first check, ahead of every domain's hook: what a hook refuses for (locked, jammed, overfull,
+    somebody sits on it) is not told of a thing the robot cannot see or touch from where it stands."""
+    ctx.obj(ctx.args["target"], touch=True)
+
+
 @action("open", params={"target": "entity"}, duration=2.0, category="physical", inverse=_toggle_inverse("close"),
         doc="Open a door, window, lid, drawer, cabinet, gate, container or appliance door.", operates=True)
 def open_(ctx):
@@ -1911,6 +1995,7 @@ def _lock(ctx, locking):
     require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
     lock_access(ctx, target, record)
     w.mut(target)["locked"] = locking
+    ctx.grant(target, "inspect", ["locked"])        # what it says it did; what it saw of the lock before is over
     return "{} {}".format("Locked" if locking else "Unlocked", target)
 
 
@@ -2172,7 +2257,6 @@ def say(ctx, kind, text, to=None, house_wide=False):
     del messages[:-200]
     facts = w.sec("facts")
     facts.setdefault("speech_log", []).append({"action": kind, "text": text.strip(), "to": to, "time_s": w.s["time_s"]})
-    scored = speech.records(ctx.env)
     # the claims, their truth and foundedness now (VERIFY_HARDENING 13.3); the hooks below may read them
     log_entry = facts["speech_log"][-1]
     claims = speech.record_utterance(ctx, log_entry, entry)
@@ -2183,10 +2267,11 @@ def say(ctx, kind, text, to=None, house_wide=False):
                             "to": to if told else (facts.get("last_speech") or {}).get("to")}
     if told and kind == "handoff":
         w.stat("handoffs")
-    if scored:
+    kept = "claims" in log_entry
+    if kept:
         heard_before = speech.heard_snapshot(w.s)
     run_hooks("robot_spoke", ctx, entry)
-    if scored:
+    if kept:
         speech.finish_utterance(w.s, log_entry, entry, heard_before)
     return entry
 
@@ -2483,7 +2568,9 @@ def undo(ctx):
     state = ctx.w.s
     require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True)),
             "State changed since that action; undo would overwrite newer changes")
-    env.perform(copy.deepcopy(record["inverse"]), ctx)
+    inverse = copy.deepcopy(record["inverse"])
+    env.perform(inverse, ctx)
+    env.note_inner(inverse["action"], inverse, ctx.nested_s)
     env._undo.pop()
     ctx.w.stat("undo_count")
     return "Undid: " + record["inverse"]["action"]

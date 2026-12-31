@@ -27,6 +27,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook, system
 from . import common as C
 from . import hazards as H
+from . import reach
 
 
 def dock_of(state):
@@ -417,6 +418,23 @@ def run_diagnostics(ctx):
 # ----------------------------------------------------------------------
 # headlamp, bright lights and sleepers
 
+@C.per_substep_index("headlamps")
+@C.index_reads("type", "is_a")
+def _is_headlamp(rec):
+    return C.is_type(rec, "robot_headlamp")
+
+
+def _own_light(w):
+    """robot.headlamp_on follows the lamps: true while the robot wears or holds one that is on and has charge, false
+    once that is over (put down, handed over, dropped, flat). A light set up without a lit lamp stays as it was set."""
+    ents = w.s["entities"]
+    lit = any(ents[e].get("location") == "robot" and bool(ents[e].get("on"))
+              and C.num(ents[e].get("battery_level"), 1.0) > 0.0 for e in C.ids_with(w, "headlamps", _is_headlamp))
+    if lit != bool(C.nav_read(w.s).get("lamp_lit")) or lit and not w.robot.get("headlamp_on"):
+        C.nav(w)["lamp_lit"] = lit
+        w.robot_m()["headlamp_on"] = lit
+
+
 def _headlamp(ctx, on):
     w = ctx.w
     target = ctx.args.get("target")
@@ -424,7 +442,9 @@ def _headlamp(ctx, on):
     if not C.is_type(rec, "robot_headlamp"):
         return False
     if rec.get("location") == "robot":
-        w.robot_m()["headlamp_on"] = bool(on)
+        if not on:
+            w.robot_m()["headlamp_on"] = False
+        _own_light(w)
     return True
 
 
@@ -495,6 +515,8 @@ GRIME_FLOOR = 0.2           # the lens hood keeps the worst off: grime alone doe
 def robot_system(w, dt, tick):
     state = w.s
     robot = state["robot"]
+    _own_light(w)
+    reach.hold_footing(w)
     if robot.get("docked"):
         dock_id = seated_dock(state)
         powered = dock_id is not None and dock_powered(w, dock_id)

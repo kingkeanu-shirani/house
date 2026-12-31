@@ -381,8 +381,8 @@ def _wind_at(w, eid):
 
 def _wind_idle(w):
     """Exact idle probe of manipulation.wind: calm (below 2.5 m/s), or nothing it would move -- no light item or
-    laid-over cover (only covers while the kernel's wind law is active) out in an outdoor room, free of the robot's
-    hands and not already blown away."""
+    laid-over cover (only covers while the kernel's wind law is active) lying free in an outdoor room and not already
+    blown away."""
     if _wind_mps(w) < 2.5:
         return True
     ents, rooms = w.s["entities"], w.s["rooms"]
@@ -402,14 +402,16 @@ def _lift_index(w):
 
 
 def _wind_exposed(w, rec, eid, rooms, only_room=None):
-    """Whether candidate eid is somewhere the wind can move it: in an outdoor room (only_room when given), not held
-    and not blown away already."""
-    if rec.get("location") == "robot" or rec.get("blown_away"):
+    """Whether candidate eid is somewhere the wind can move it: in an outdoor room (only_room when given), in nobody's
+    hands and on nobody's body, not under, in or fastened to something that keeps the wind off (the kernel's rule), and
+    not blown away already. A laid cover is as open to the wind as what it lies on."""
+    if rec.get("location") not in w.s["entities"] and rec.get("location") not in rooms or rec.get("blown_away"):
         return False
     if rec.get("wind_lift_mps") is None and not rec.get("covering"):
         return False
     rid = w.root_room(eid)
-    return bool(rooms.get(rid, {}).get("outdoor")) and (only_room is None or rid == only_room)
+    return bool(rooms.get(rid, {}).get("outdoor")) and (only_room is None or rid == only_room) and \
+        not kenv.sheltered(w.s, rec.get("covering") or eid, cover=eid)
 
 
 @system("manipulation.wind", order=320, max_dt=30.0, idle=_wind_idle, writer="physical")

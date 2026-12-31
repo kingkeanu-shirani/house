@@ -51,7 +51,7 @@ def config(row):
         room["exits"] = []
         size = room["size_m"]
         things["floor_" + rid] = registry.make("floor_surface", rid, material=room["floor_material"], pos=[0, 0],
-                                               size_m=[size[0], size[1], 0.01])
+                                               size_m=[size[0], size[1], 0.01], outdoor=bool(room.get("outdoor")))
         if not room.get("outdoor"):
             things["light_" + rid] = registry.make("ceiling_light", rid, on=True, pos=[1, 1], mounted=True)
     for eid, (type_name, place, props) in laid_over(house["entities"], row.get("things") or {}).items():

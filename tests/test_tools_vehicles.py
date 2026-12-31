@@ -427,6 +427,29 @@ class WobbleAndPadTests(unittest.TestCase):
         ok(self, env.step("install", "shim", destination="table", slot="pad_br"))
         self.assertGreater(self.wobble(env), 1.0)
 
+    def test_a_table_rocks_as_it_does_where_it_stands_now(self):
+        def rock(env):
+            rec = ent(env, "table")
+            return rec["_rock_mm"], rec["_short_leg"]
+        # on the dip, then pushed off it: cured, as the push test says
+        m = self.build("none")
+        m.c["rooms"]["kitchen"]["_floor_dips"] = {"2,2": 4.0}
+        env = m.env(room="kitchen", pos=(1, 2))
+        F.refresh(env.world, "table")
+        self.assertEqual(rock(env), (4.0, "bl"))
+        ok(self, env.step("push", "table", direction="east", distance_m=1.0))
+        self.assertEqual(rock(env), (0.0, None))
+        r = ok(self, env.step("inspect", "table", where="closely"))
+        self.assertEqual(json.loads(r["message"])["wobble_mm"], 0.0)
+        # shimmed on the dip and then pushed: the shimmed leg stands high now
+        env = m.env(room="kitchen", pos=(1, 2), hold={"right": "pad"})
+        ok(self, env.step("crouch"))
+        ok(self, env.step("install", "pad", destination="table", slot="pad_bl"))
+        self.assertEqual(rock(env), (0.0, None))
+        ok(self, env.step("stand"))
+        ok(self, env.step("push", "table", direction="east", distance_m=1.0))
+        self.assertEqual(rock(env)[0], 4.0)
+
     def test_tilting_loaded_or_heavy_furniture(self):
         m = self.build("short", vase=True)
         env = m.env(room="kitchen", pos=(1, 2), hold={"right": "pad"})
@@ -1200,6 +1223,32 @@ class SurfaceTests(unittest.TestCase):
         ok(self, env.step("paint", "wall", paint="wrongpaint", spot="h1"))
         self.assertTrue(ent(env, "wall")["holes"][0]["visible"])
 
+    def test_a_wrong_touch_up_shows_until_it_is_primed_and_painted_again(self):
+        env = self.wall(holes=((6.0, "sanded"),)).env(pos=(3, 1), hold={"right": "brush"})
+        shows = []
+        for can in ("primer", "wrongpaint", "paint", "paint", "primer", "paint", "primer"):
+            ok(self, env.step("paint", "wall", paint=can, spot="h1"))
+            shows.append(ent(env, "wall")["holes"][0].get("visible"))
+            ok(self, env.step("wait", seconds=7200))
+        self.assertEqual(shows, [True, True, True, True, True, False, True])
+
+    def test_a_wall_is_judged_by_the_coats_on_top(self):
+        for cans, coats, right in ((("paint", "paint"), 2, True), (("primer", "paint", "paint"), 2, True),
+                                   (("wrongpaint", "paint", "paint"), 2, True),
+                                   (("wrongpaint", "wrongpaint", "paint"), 1, True),
+                                   (("paint", "paint", "wrongpaint"), 1, False),
+                                   (("paint", "paint", "primer"), 0, None)):
+            m = self.wall(holes=())
+            for can in ("paint", "primer", "wrongpaint"):
+                m.c["entities"][can]["amount_l"] = 3.7
+            env = m.env(pos=(3, 1), hold={"right": "brush"})
+            for can in cans:
+                ok(self, env.step("paint", "wall", paint=can, area="wall"))
+                ok(self, env.step("wait", seconds=7200))
+            wall = ent(env, "wall")
+            self.assertEqual((wall["paint_coats"], wall.get("paint_color_ok")), (coats, right), cans)
+            self.assertEqual(wall["paint_coverage"], round(1 - 0.25 ** coats, 4), cans)
+
     def test_large_hole_shrinks_and_needs_second_pass(self):
         env = self.wall(holes=((16.0, "open"),)).env(pos=(3, 1), hold={"right": "knife"})
         ok(self, env.step("patch", "wall", spot="h1", material="spackle"))
@@ -1304,6 +1353,61 @@ class SurfaceTests(unittest.TestCase):
         env = m.env(room="yard", pos=(6, 8), hold={"right": "roller"})             # the can stands 3 m off
         refused(self, env.step("seal_surface", "deck", product="sealer"), "precondition")
 
+    def test_rain_does_not_reach_a_sealed_deck_under_a_roof(self):
+        for roofed in (True, False):
+            m = self.deck()
+            m.c["entities"]["deck"]["soil"] = {}
+            m.c["rooms"]["yard"]["roofed"] = roofed
+            m.c["weather"] = {"condition": "rain", "temperature_c": 18.0}
+            env = m.env(room="yard", pos=(1, 1), hold={"right": "roller"})
+            ok(self, env.step("seal_surface", "deck", product="sealer"))
+            ok(self, env.step("wait", seconds=60))
+            seal = ent(env, "deck")["seal"]
+            self.assertEqual((seal["quality"], seal["failed"]), (1.0, False) if roofed else (0.2, True))
+
+    def test_rain_washes_the_sealer_off_what_is_fixed_to_something_in_the_open(self):
+        m = self.deck()
+        m.add("rail", "generic_item", "deck", relation="attached", portable=False, label="deck rail", material="cedar",
+              sealable=True, area_m2=2.0, size_m=[4.0, 0.1, 1.0],
+              seal={"applied_at": 0.0, "quality": 1.0, "coverage": 1.0, "cured": False, "failed": False})
+        m.c["weather"] = {"condition": "rain", "temperature_c": 18.0}
+        env = m.env(room="yard", pos=(1, 1))
+        ok(self, env.step("wait", seconds=60))
+        self.assertTrue(ent(env, "rail")["seal"]["failed"])
+
+    def test_the_next_can_goes_on_where_the_last_ran_out(self):
+        m = self.deck()
+        m.c["entities"]["deck"].update(area_m2=40.0, soil={})                      # 6.06 l, a can holds 3.78 l
+        for can in ("second", "third"):
+            m.add(can, "deck_sealer", "yard", pos=[1, 2], open=True)
+        env = m.env(room="yard", pos=(1, 1), hold={"right": "roller"})
+        ok(self, env.step("seal_surface", "deck", product="sealer"))
+        self.assertAlmostEqual(ent(env, "deck")["seal"]["coverage"], 0.624, 3)
+        refused(self, env.step("seal_surface", "deck", product="sealer"), "resource")               # that can is empty
+        self.assertAlmostEqual(ent(env, "deck")["seal"]["coverage"], 0.624, 3)
+        ok(self, env.step("seal_surface", "deck", product="second"))
+        self.assertEqual(ent(env, "deck")["seal"]["coverage"], 1.0)
+        self.assertAlmostEqual(ent(env, "second")["amount_l"], 2 * 3.78 - 40.0 / 6.6, 2)
+        wait(self, env, 86400 + 60)
+        self.assertTrue(ent(env, "deck")["seal"]["cured"])
+        # what is left in that can does not reach over a whole new coat: the old one stays under it
+        ok(self, env.step("seal_surface", "deck", product="second"))
+        self.assertEqual((ent(env, "deck")["seal"]["coverage"], ent(env, "second")["amount_l"]), (1.0, 0.0))
+
+    def test_a_second_can_does_not_hide_a_bad_first_coat(self):
+        def sealed(area, **first):
+            m = self.deck()
+            coat = {"applied_at": 0.0, "quality": 0.4, "coverage": 0.624, "cured": True, "failed": False}
+            m.c["entities"]["deck"].update(area_m2=area, soil={}, seal=dict(coat, **first))
+            m.add("second", "deck_sealer", "yard", pos=[1, 2], open=True)
+            env = m.env(room="yard", pos=(1, 1), hold={"right": "roller"})
+            ok(self, env.step("seal_surface", "deck", product="second"))
+            return tuple(ent(env, "deck")["seal"][k] for k in ("coverage", "quality", "failed"))
+        self.assertEqual(sealed(40.0), (1.0, 0.4, False))                                   # the rest of a poor coat
+        self.assertEqual(sealed(40.0, failed=True, quality=0.2), (0.624, 1.0, False))       # washed out: from the start
+        self.assertEqual(sealed(40.0, coverage=1.0), (1.0, 0.4, False))                     # half a new coat over it
+        self.assertEqual(sealed(12.0, coverage=1.0), (1.0, 1.0, False))                     # a whole new one
+
 
 # ======================================================================================
 class SharpeningTests(unittest.TestCase):
@@ -1402,6 +1506,15 @@ class InflationTests(unittest.TestCase):
         self.assertIn("burst", r["message"])
         self.assertTrue(ent(env, "bike")["wheels"]["rear"]["burst"])
         self.assertGreater(stat(env, "damage"), 0)
+
+    def test_compressor_stops_at_the_target_when_seconds_is_given_too(self):
+        for kw, low, high in (({"seconds": 60}, 4.2, 4.6), ({"seconds": 5}, 1.1, 4.1)):   # the seconds are the limit
+            env = bike_mini(valve="schrader", start=1.0).env(room="garage", pos=(2, 1), hold={"right": "comp"})
+            ok(self, env.step("loosen", "bike", fastener="rear_cap"))
+            ok(self, env.step("inflate", "bike", part="rear", tool="comp", to_bar=4.2, **kw))
+            p = ent(env, "bike")["wheels"]["rear"]["pressure_bar"]
+            self.assertTrue(low <= p <= high, (kw, p))
+            self.assertEqual(stat(env, "damage"), 0)
 
     def test_slow_leak_shows_on_recheck(self):
         env = bike_mini(valve="schrader", leak="front").env(room="garage", pos=(2, 1), hold={"right": "pump"})
@@ -1759,6 +1872,31 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(ent(env, "drill")["broken"])
         self.assertEqual(stat(env, "damage"), 1)
 
+    def test_rain_reaches_only_tools_in_the_open(self):
+        for shut in (True, False):
+            m = Mini()
+            m.c["weather"] = {"condition": "rain", "temperature_c": 12.0}
+            m.c["rooms"]["porch"] = {"type": "porch", "size_m": [3.0, 3.0], "floor_material": "wood", "outdoor": True}
+            m.c["connections"]["c_kp"] = {"rooms": ["kitchen", "porch"], "width_m": 0.9,
+                                          "cells": {"kitchen": [0, 9], "porch": [0, 0]}}
+            m.add("car", "car", "drive", pos=[1, 4])
+            m.add("trunk", "car_trunk", "car", relation="part", open=not shut)
+            m.add("box", "toolbox", "yard", pos=[4, 4], open=not shut)
+            m.add("inner", "toolbox", "trunk", relation="in", open=True)
+            m.add("bench", "generic_item", "yard", pos=[8, 8], label="bench", size_m=[1.0, 0.5, 0.5])
+            drills = (("drill1", "trunk", "in"), ("drill2", "box", "in"), ("drill3", "inner", "in"),
+                      ("lid", "box", "on"), ("under", "bench", "under"), ("porch_drill", "porch", "on"))
+            for tool, where, relation in drills:
+                m.add(tool, "cordless_drill", where, relation=relation, _tv_handled=True)
+                m.add(tool + "_pack", "generic_item", tool, part_type="tool_pack_brand_a_18v", charge=1.0,
+                      relation="part")
+                m.c["entities"][tool]["slots"]["battery"]["item"] = tool + "_pack"
+            env = m.env(room="garage", pos=(2, 2))
+            ok(self, env.step("wait", seconds=60))
+            broken = {tool for tool, _, _ in drills if ent(env, tool).get("broken")}
+            self.assertEqual(broken, {"lid"} if shut else {"lid", "drill1", "drill2", "drill3"})
+            self.assertEqual(stat(env, "damage"), len(broken))
+
     def test_lubricant_policy_and_drips(self):
         m = Mini()
         m.add("door", "door", "living", pos=[9, 3], connects=["living", "kitchen"], _hinge={"squeak": 0.8, "base_squeak": 0.8, "squeak_points": ["pin"]})
@@ -1864,6 +2002,29 @@ class ToolTests(unittest.TestCase):
 
 # ======================================================================================
 class InspectionAndSortingTests(unittest.TestCase):
+    def test_the_loose_screws_and_the_drawer_labels_lie_in_plain_sight(self):
+        """In 3 of 45 houses a lot lay behind the organizer or the knife block, or the organizer behind something tall,
+        where no camera pose shows it: the reference stopped, and no robot could be shown it."""
+        from house_sim.kernel import sight
+        from house_sim.kernel.errors import SpecError
+        from house_sim.tasks.setup import apply_setup
+
+        def lay_out(board_at):
+            m = Mini()
+            m.add("bench", "workbench", "garage", pos=[6, 0], size_m=[1.6, 0.6, 0.9], surface_size_m=[1.6, 0.6])
+            # a screen of three boards 0.8 m high: what stands between them and the wall cannot be seen
+            for name, spos, size in (("front", [0.0, board_at], [1.6, 0.03]), ("left", [0.0, 0.0], [0.03, board_at]),
+                                     ("right", [1.57, 0.0], [0.03, board_at])):
+                m.add(name, "generic_item", "bench", spos=spos, size_m=size + [0.8], portable=False)
+            b = apply_setup(m.c, [{"op": "helper", "name": "tools_vehicles.hardware_sort", "args": {"room": "garage"}}],
+                            m.reg, 0, {"catalog_id": "sorting"})
+            state = m.env(room="garage", pos=(3, 5)).world.s
+            return b, [e for e in b["lots"] + b["compartments"] if not sight.best_viewpoints(state, "garage", e, k=1)]
+        b, hidden = lay_out(0.35)
+        self.assertEqual((len(b["lots"]), len(b["compartments"]), hidden), (4, 4, []))
+        with self.assertRaises(SpecError):          # no place in front of the board
+            lay_out(0.55)
+
     def test_furniture_defects_found_closely_and_reports_judged(self):
         m = Mini()
         m.add("chair", "chair", "living", pos=[2, 2], _defects=[{"kind": "cracked_leg", "where": "rear left leg", "severity": "unsafe", "visible": "closely"},
@@ -3478,6 +3639,33 @@ class ReviewStabiliseTests(unittest.TestCase):
         self.assertGreaterEqual(stat(env, "spills"), 1)
         self.assertIn("spills", env.evaluate()["failures"])
         self.assertNotIn("basin_overflow:sink", env.world.s["facts"]["tools_vehicles"].get("exogenous") or {})
+
+    def test_five_litres_over_the_rim_are_one_flood_however_the_wait_is_cut(self):
+        for seconds, times, flood in ((120, 1, 1), (1, 120, 1), (30, 1, 0), (1, 30, 0)):   # 8 l/min into a 6 l basin
+            m = self.clogged_sink(running=False)
+            m.c["entities"]["sink"]["_clog"]["amount"] = 1.0
+            m.c["entities"]["sink"]["standing_l"] = 6.0
+            env = m.env(room="bath", pos=(1, 1))
+            ok(self, env.step("switch_on", "tap"))
+            for _ in range(times):
+                ok(self, env.step("wait", seconds=seconds))
+            self.assertEqual(stat(env, "flood"), flood, (seconds, times))
+            self.assertGreaterEqual(stat(env, "spills"), 1)
+
+    def test_a_basin_that_drained_empty_starts_a_new_overflow(self):
+        env = self.clogged_sink(running=False).env(room="bath", pos=(1, 1))
+        rec = env.world.s["entities"]["sink"]
+        rec.update(standing_l=6.0, _drain_lpm=1.0)
+        ok(self, env.step("switch_on", "tap"))
+        ok(self, env.step("wait", seconds=30))
+        run = ent(env, "sink")["_overflow_l"]
+        self.assertTrue(2.0 < run < 5.0, run)
+        ok(self, env.step("switch_off", "tap"))
+        ok(self, env.step("wait", seconds=60))
+        self.assertIn("_overflow_l", ent(env, "sink"))                      # still full of the same water
+        ok(self, env.step("wait", seconds=600))
+        self.assertNotIn("_overflow_l", ent(env, "sink"))
+        self.assertEqual(stat(env, "flood"), 0)
 
     def test_a_filter_housing_staged_unlocked_leaks_without_failing_an_idle_robot(self):
         m = FilterTests().build()

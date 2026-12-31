@@ -95,6 +95,8 @@ def call_elevator(ctx):
     el["moving_to"] = floor
     el["doors"] = "closed"
     el["arrive_at_s"] = now + 3.0 + C.num(el.get("travel_s_per_floor"), 2.5) * abs(C.num(el.get("car_floor")) - floor)
+    # a substep ends when the car is due, so that a robot waiting for the chime hears it as the doors open
+    w.sec("events").append({"at_s": el["arrive_at_s"], "kind": "elevator_due"})
     C.log(w, "elevator_called", car=car, floor=floor)
     return "Called the elevator to floor {}".format(floor)
 
@@ -164,10 +166,10 @@ def elevator_system(w, dt, tick):
             m["car_floor"] = m["moving_to"]
             m["moving_to"] = None
             m["doors"] = "open"
-            m["doors_close_at_s"] = now + C.num(el.get("door_open_s"), 8.0)
+            m["doors_close_at_s"] = C.num(m.get("arrive_at_s")) + C.num(m.get("door_open_s"), 8.0)
             room["floor"] = m["car_floor"]
             chime(w, rid, m["car_floor"])
-            continue
+            el = m
         if el.get("doors") == "open":
             robot = state["robot"]
             in_doorway = False
@@ -182,7 +184,7 @@ def elevator_system(w, dt, tick):
             if now >= C.num(el.get("doors_close_at_s")):
                 if in_doorway:
                     m = w.room_m(rid)["elevator"]
-                    m["held_s"] = round(C.num(m.get("held_s")) + dt, 1)
+                    m["held_s"] = round(C.num(m.get("held_s")) + min(dt, now - C.num(m.get("doors_close_at_s"))), 1)
                     if C.num(m["held_s"]) >= 60.0 and not m.get("held_logged"):
                         m["held_logged"] = True
                         C.bump(w, "social.elevator_held")

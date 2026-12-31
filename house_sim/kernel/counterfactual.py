@@ -8,7 +8,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
     project(state) -> projection
         Pi of one state: every entity's existence and placement (location, relation, shelf; pos quantised to 0.25 m
         for fixed things), its setting, condition and content fields (6.3; content loads the mess balance judges,
-        "guard": "mess", aside), its soil by kind; each room's floor soil and wet cells; the registered
+        "guard": "mess", aside), its origin (what a piece broke off; a thing that went to pieces names itself), its
+        soil by kind; each room's floor soil and wet cells; the registered
         mess kinds' parcels by (kind, origin group, location key) and the physical systems' mess flows; the resource
         meters; each person's and pet's room and reachable rooms. JSON-safe (plain dicts and lists).
     Projections(checkpoints=(), meta=None)
@@ -18,7 +19,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
     diverges(value, idle, t, tol=None) -> bool
         value = (key, actual): whether actual differs beyond tol from the idle value at both checkpoints that bracket
         t (a meter: from the interpolated value; a number or a list of numbers: whether it lies outside the range the
-        two checkpoints span, widened by tol, since a process passes every value between them). Keys: ("exists",
+        two checkpoints span, widened by tol, since a process passes every value between them; PHASE_S before or
+        after t is as good, for the run cuts time into other substeps than the idle waits). Keys: ("exists",
         eid), ("place", eid), ("field", eid, path), ("soil", eid), ("soil", eid, kind), ("room_soil", rid),
         ("room_wet", rid), ("mess", kind, group, class, id), ("flow",) + ledger.flow_key(flow), ("meter", name),
         ("room", pid), ("reach", pid).
@@ -44,6 +46,7 @@ _KEPT = {}
 MIN_INTERVAL_S = 300.0
 INTERVALS_PER_BUDGET = 96
 WAIT_CHUNK_S = 3600.0
+PHASE_S = 60.0                  # two substeps: how much earlier a process may set in than it did in the idle house
 
 
 def interval_for(budget_s):
@@ -75,7 +78,7 @@ def project(state):
             keep = kept.get(key)
             if keep is None:
                 spec = ledger.field_spec(type_name, path)
-                keep = kept[key] = path.split(".", 1)[0] not in ledger.PLACEMENT_FIELDS and \
+                keep = kept[key] = path == "origin" or path.split(".", 1)[0] not in ledger.PLACEMENT_FIELDS and \
                     spec["class"] in PROJECTED_CLASSES and not (spec["class"] == "content" and spec.get("guard"))
             if keep:
                 fields[path] = _plain(value)
@@ -235,6 +238,8 @@ def diverges(value, idle, t, tol=None):
         return _differs(key, expected, actual, 1e-3 if tol is None else tol)
     lo, hi = idle.values(key, t)
     between = _between(lo, hi, actual, tol)
+    if between is False:
+        between = _between(idle.values(key, t - PHASE_S)[0], idle.values(key, t + PHASE_S)[1], actual, tol)
     if between is not None:
         return not between
     return _differs(key, lo, actual, tol) and _differs(key, hi, actual, tol)

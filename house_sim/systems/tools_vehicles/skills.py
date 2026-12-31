@@ -327,6 +327,18 @@ def approach(r, target):
     r.do("approach", **args)
 
 
+def approach_spot(r, wall, offset_m, height_m):
+    """approach the wall, then stand by the spot offset_m along it when that is farther off than an arm."""
+    from .hanging import far_spot, spot_point
+    approach(r, wall)
+    point = spot_point(C.StateView(r.state), wall, offset_m, height_m)[1]
+    cell = far_spot(C.StateView(r.state), point)
+    if cell is not None:
+        _safe_walk(r, geometry.near_cells([tuple(cell)], r.state["rooms"][r.state["robot"]["room"]]))
+        if far_spot(C.StateView(r.state), point) is not None:
+            r.do("walk_to", cell=cell, adjacent=True)
+
+
 def _open_path_to(r, eid):
     """Open the closed containers holding eid (approaching each around trip hazards). Kernel v2.1: a closed container
     hides and blocks only what is `in` it, so things standing `on` it or `hung` from it are reached without opening."""
@@ -729,13 +741,13 @@ def hang(r, item, hook, wall, height_m, offset_m, level=None, cure_s=3600, settl
         free_hands(r, 2)
         get_tool(r, hammer)
         ensure_holding(r, hook, keep=(hammer,))
-        approach(r, wall)
+        approach_spot(r, wall, offset_m, height_m)
         r.do("hammer", target=wall, tool=hammer, mode="drive", hardware=hook, height_m=height_m, offset_m=offset_m)
         set_down(r, hammer)
     else:
         free_hands(r, 1)
         ensure_holding(r, hook)
-        approach(r, wall)
+        approach_spot(r, wall, offset_m, height_m)
         r.do("hang_decoration", target=hook, destination=wall, height_m=height_m, offset_m=offset_m)
     if cure_s:
         base.wait_skill(r, cure_s)

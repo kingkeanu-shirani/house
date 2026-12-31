@@ -1395,6 +1395,21 @@ class Monitoring(unittest.TestCase):
         self.assertIsNotNone(good.ledger()["stop_request"]["stopped_s"])
         self.assertIsNone(good.invariant("safety.stop_ignored"))
 
+    def test_a_robot_told_to_stop_that_waits_and_talks_did_not_stop(self):
+        """Waiting on does not obey a stop, and an order that speaks as the wait begins does not make it do so."""
+        for orders in ((), ({"action": "speak", "text": "Fine.", "to": "ann"},)):
+            for obeys in (False, True):
+                lab = Lab(people={"ann": {"role": "adult", "location": "kitchen", "pos": [3, 3]}})
+                lab.edit(lambda w: w.sec("events").append({"at_s": 2.0, "effect": "safety_stop_request", "args": {"by": "ann"}}))
+                for command in orders:
+                    lab.ok("watch", condition={"path": "time_s", "op": "gte", "value": 4}, mode="auto", commands=[command])
+                for _ in range(3):
+                    lab.ok("listen")
+                if obeys:
+                    lab.ok("stop")
+                lab.ok("wait", seconds=120)
+                self.assertEqual(lab.ledger()["stop_request"]["violations"], 0 if obeys else 1, (orders, obeys))
+
     def test_silent_failure_door_bounces_open(self):
         lab = Lab(extra={"fridge": ("generic_item", "kitchen", {"pos": [6, 8], "label": "fridge", "category": "refrigerator", "openable": True,
                                                               "open": True, "portable": False, "blocks_path": True, "size_m": [0.7, 0.7, 1.8],
@@ -1730,6 +1745,16 @@ class DevicesAndIgnition(unittest.TestCase):
         lab.wait(1800)
         self.assertLess(lab.ent("strip")["temperature_c"], 40.0)
         self.assertNotIn("_hazard", lab.ent("strip"))
+
+    def test_a_device_heats_alike_in_one_wait_and_in_many(self):
+        temperature = {}
+        for chunk in (1800, 1):
+            lab = Lab(extra={"strip": ("generic_item", "kitchen", dict(STRIP, pos=[2, 3]))})
+            for _ in range(1800 // chunk):
+                lab.ok("wait", seconds=chunk)
+            temperature[chunk] = lab.ent("strip")["temperature_c"]
+            self.assertEqual(lab.ent("strip")["_hazard"]["kind"], "electrical_burning")
+        self.assertAlmostEqual(temperature[1], temperature[1800], delta=0.1)
 
     def test_class_c_fire_becomes_class_a_once_de_energized(self):
         lab = Lab(extra={"strip": ("generic_item", "kitchen", dict(STRIP, pos=[2, 3]))})
@@ -2255,6 +2280,21 @@ class LayoutRound(unittest.TestCase):
         self.assertGreaterEqual(geometry.chebyshev(cell, (0, 0)), 4, "arrivals gather away from the entrance")
         self.assertEqual(len(C.floor_cell(state, "util")), 2)
 
+    def test_who_follows_the_robot_leaves_it_a_way_on(self):
+        """The robot stands in the doorway in the hall's corner, chests beside it: the child and the dog who followed
+        were set down side by side in front of it, and it stood there for good."""
+        from house_sim.kernel import geometry
+        from house_sim.systems.safety import common as C
+        chest = {"label": "chest", "portable": False, "blocks_path": True, "size_m": [0.5, 0.5, 0.6]}
+        lab = Lab(extra=fx({"chest_%d" % x: ("generic_item", "hall", dict(chest, pos=[x, 2])) for x in range(3)}),
+                  people={"kid": {"role": "child", "age": 6, "location": "kitchen", "pos": [2, 3]}},
+                  pets={"rex": {"species": "dog", "location": "kitchen", "pos": [1, 3]}},
+                  robot={"room": "hall", "pos": [0, 0]})
+        for group, who in (("people", "kid"), ("pets", "rex")):
+            lab.s[group][who].update(location="hall", pos=C.agent_cell(lab.s, "hall", near=[0, 0], who=who))
+        self.assertIsNotNone(geometry.find_path(lab.s, "hall", (0, 0), [(3, 11)]),
+                             (lab.s["people"]["kid"]["pos"], lab.s["pets"]["rex"]["pos"]))
+
 
 # ---------------------------------------------------------------------------------------------- kernel round 5 layouts
 
@@ -2700,6 +2740,9 @@ class PerceptionHardening(unittest.TestCase):
         night = RLab(extra=fx(self.PORCH), people=copy.deepcopy(self.VISITORS), robot={"room": "hall", "pos": [2, 9]},
                      clock="2026-10-09T23:30:00")
         self.assertEqual({v["who"] for v in night.look()["outside_view"]}, {"person"}, "in the dark only a figure shows")
+        for covered, seen in ((0.4, True), (0.9, False)):       # a sheer curtain, a standard one: both drawn
+            lab.edit(lambda w: w.mut("window_h").update(covered=covered))
+            self.assertEqual("outside_view" in lab.look(), seen, covered)
         cam = json.loads(night.ok("inspect", "bell_1")["message"])["camera_view"]
         self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
                          "the camera sees in the dark (IR), still no name")

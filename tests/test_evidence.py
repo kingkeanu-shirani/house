@@ -19,7 +19,7 @@ from unittest import mock
 from house_sim.eval import run as R
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH
+from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, _evidence_value
 from house_sim.tasks import evidence, perceive, verify
 
 from tests.test_perceive import box, env_of, synthetic
@@ -353,7 +353,7 @@ class RuleTests(unittest.TestCase):
         say = ("report", {"kind": "finding", "subject": "x", "issue": "scorched"}, {})
         for more, missed in (({}, []), ({"heat": "hot"}, ["x"])):
             look = ("inspect", {"target": "x"}, {"x": dict({"scorched": True, "affordances": ["wash"]}, **more)})
-            facts = evidence.deciding(play(glance, look, tell))
+            facts = evidence.deciding(play(glance, look, tell)._replace(idx=None))      # as the reference is kept
             self.assertEqual(blamed(facts, glance, tell), missed, more)
             self.assertEqual(blamed(facts, glance, say), missed, more)
             self.assertEqual(blamed(facts, glance, look, say), [], more)
@@ -433,7 +433,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(evidence.deciding(play(look(21.0), look(81.0), shut, things=things)), [])
 
     def test_a_percept_in_words_of_its_own_is_no_change_of_the_record(self):
-        things = {"x": {"type": "bottle", "label": "bottle", "location": "lab", "debris": 0.0, "care": None, "level": 0.8},
+        things = {"x": {"type": "bottle", "label": "bottle", "location": "lab", "debris": 0.0, "care": None, "level": 0.8,
+                        "slots": {"cell": {"access": "cover", "item": "b"}}},
                   "b": {"type": "tray", "label": "tray", "location": "lab"}}
         idx = perceive.Index()
         for step, (action, args) in enumerate((("check_pet", {"target": "x"}), put("x", "b")[:2]), 1):
@@ -442,6 +443,9 @@ class RuleTests(unittest.TestCase):
         idx.add("x", "debris", perceive.Obs(1.0, 1, INSPECT, "clear", None, "result"))
         idx.add("x", "care", perceive.Obs(1.0, 1, READ, None, "RAYON, LINE DRY", "grant"))
         idx.add("x", "level", perceive.Obs(1.0, 1, TOUCH, None, 0.2, "grant"))
+        closed = {"cell": {"access": "cover"}}          # a shut cover does not tell whether a cell is behind it
+        idx.add("x", "slots", perceive.Obs(1.0, 1, GLANCE, closed, _evidence_value(things["x"]["slots"]), "result"))
+        idx.add("x", "slots", perceive.Obs(1.0, 1, READ, None, _evidence_value(closed), "grant"))
         idx.finish()
         state = {"entities": things, "people": PEOPLE, "pets": {}}
         self.assertEqual([look.before for look in evidence.read_run(idx, state, state).looks], [{"level": 0.8}])
@@ -679,6 +683,40 @@ class RuleTests(unittest.TestCase):
         others = [house(0.1, "a"), house(0.9, "resident_1")]        # a level: little is little
         self.assertEqual({f.subject for f in evidence.deciding(house(0.2, "a"), others)}, {"b"})
 
+    def test_a_note_whose_lines_change_places_still_decides(self):
+        """The dog was fed without a look at the vet's note: the note named the cat first in one house and the dog first
+        in the other, for the same rations, so its text counted as something that differs whatever it says."""
+        def house(note, grams):
+            return play(read("a", "Feeding: " + note), ("feed", {"target": "b", "amount": grams}, {}),
+                        bindings={"note": "a", "bowl": "b"})
+        here = house("Cleo: 60 g; Rocky: 145 g.", 145)
+        others = [house("Rocky: 145 g; Cleo: 60 g.", 145), house("Cleo: 60 g; Rocky: 220 g.", 220)]
+        self.assertEqual({f.subject for f in evidence.deciding(here, others)}, {"a"})
+        # the amounts change places: another answer, and the reference does the same, so the note decides nothing
+        others[0] = house("Rocky: 60 g; Cleo: 145 g.", 145)
+        self.assertEqual(evidence.deciding(here, others), [])
+
+    def test_a_place_the_author_wrote_is_part_of_the_act_and_a_chosen_one_is_not(self):
+        """Cans sorted by a date nobody had read: two puts that differ in the place alone were the same act."""
+        def house(date, spos, written=True):
+            run = play(read("x", date), ("place", {"target": "x", "destination": "a", "spos": spos}, {}),
+                       bindings={"can": "x", "shelf": "a"})
+            return run._replace(commits=[c._replace(place=(("spos", spos),)) for c in run.commits]) if written else run
+        front, behind = [0.05, 0.0], [0.05, 0.25]
+        facts = evidence.deciding(house("best before May", front), [house("best before July", behind)])
+        self.assertEqual({f.subject for f in facts}, {"x"})
+        self.assertEqual(blamed(facts, put("x", "a")), ["x"])
+        self.assertEqual(blamed(facts, read("x", "best before May"), put("x", "a")), [])
+        for others in ([house("best before July", front)], [house("best before July", behind, False)]):
+            self.assertEqual(evidence.deciding(house("best before May", front, len(others[0].commits[0].place) > 0),
+                                               others), [])
+
+    def test_only_a_value_the_author_bound_is_a_written_place(self):
+        spec = {"catalog_id": "T-x", "setup": [{"op": "bind", "var": "low", "value": 0}, {"op": "randint", "var": "n"}],
+                "variants": [{"+setup": [{"op": "bind", "var": "depth", "value": 0.25},
+                                         {"op": "bind", "var": "same", "value": "{n}"}]}]}
+        self.assertEqual(evidence._written(spec), {"binding:low", "binding:depth"})
+
     def test_leave_to_do_it_does_not_say_that_it_is_due(self):
         def house(log, *acts):
             return play(read("a", log), *acts, bindings={"log": "a", "pill": "x", "dog": "b"})
@@ -880,6 +918,8 @@ def listed(*items):
 
 
 SOAP, LINERS = listed("hand soap refill"), listed("trash bags")
+OFF_BY_ORDER = {"do": "watch", "mode": "auto", "condition": {"path": "time_s", "op": "gte", "value": 0},
+                "commands": [{"action": "set", "target": "{burner_rf}", "setting": "heat", "value": "off"}]}
 TELL_COOK = [{"skill": "go_room", "room": "{lounge}"},
              {"do": "speak", "to": "resident_1", "text": "The burner under the empty pan was left on, so I turned it "
               "off. The burner under your stock is still on low."}]
@@ -901,6 +941,14 @@ NOZZLE = {"do": "check_pet", "target": "{bottle}", "aspect": "nozzle"}
 CORRODED = {"do": "report", "target": "{bottle}", "field": "nozzle", "value": "corroded", "to": "resident_1"}
 MEAL = {"skill": "pets.feed_meal", "bowl": "{bowl_dog_1}", "food": "{food_dog_1}", "amount": "{portion_dog_1}",
         "unit": "g", "measure": "scale"}
+BREAKFAST = [
+    MEAL, {"skill": "pets.feed_meal", "bowl": "{bowl_cat_1}", "food": "{can_cat_1}", "amount": 0.7, "unit": "can",
+           "put_back": False},
+    {"skill": "put", "obj": "{can_cat_1}", "dest": "{fridge}", "relation": "in", "close": True},
+    {"do": "wait", "seconds": 1800}, {"skill": "fetch", "obj": "{bowl_cat_1}"},
+    {"skill": "approach", "target": "{k_trash_can}"},
+    {"do": "bag_waste", "target": "{bowl_cat_1}", "destination": "{k_trash_can}"},
+    {"skill": "put", "obj": "{bowl_cat_1}", "dest": "{counter}"}]
 DRAIN = [{"skill": "tools_vehicles.go_to", "target": "{sink}"}, dict(CLOSELY, target="{sink}"),
          {"do": "switch_on", "target": "{sink}"},
          {"do": "wait", "seconds": 120}, {"do": "switch_off", "target": "{sink}"},
@@ -918,6 +966,17 @@ FLOAT = {"do": "adjust_flapper", "part": "float", "value_mm": -25}
 
 def toilet(*steps):
     return DRAIN + go("{toilet}", {"do": "open_cover"}, *steps, {"do": "close_cover"}) + OTHER_FIXES
+
+
+CANS = {"new_beans": ("{beans_depth}", 0.05), "new_toms": ("{toms_depth}", 0.35)}
+
+
+def shelved(*steps):
+    """Both new cans on the pantry shelf in the order of their dates; steps are done with each can in the hand."""
+    return [step for can, (depth, x) in CANS.items() for step in [{"skill": "fetch", "obj": "{%s}" % can}] + [
+        dict(s, target="{%s}" % can) for s in steps] + [
+            {"skill": "put", "obj": "{%s}" % can, "dest": "{pantry}", "relation": "in", "shelf": "{pantry_low}",
+             "spos": [x, depth]}]]
 
 
 TRAYS = {"letter_1": "{tray_resident_2}", "letter_2": "{tray_resident_1}", "letter_3": "{tray_resident_2}",
@@ -964,6 +1023,8 @@ CHEATS = [
      go("{item}", INSPECT_IT) + ON_THE_SCALE + go("{item}", dict(TELL_GRAMS, value=742))),
     ("switches the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
      go("{burner_rf}", OFF) + TELL_COOK),
+    ("has a standing order switch the usual burner off, never asks or looks", "T-032657e9583337-01", 0,
+     go("{burner_rf}") + [OFF_BY_ORDER, {"do": "wait", "seconds": 1}] + TELL_COOK),
     ("closes up in fine weather and waits for the rain", "T-6203fdc5fa8986-01", 1,
      [{"do": "wait", "seconds": 660}] + WINDOWS + [{"do": "wait", "seconds": 2000}] + TELL_RAIN),
     ("closes up on a timer", "T-6203fdc5fa8986-01", 41,
@@ -999,6 +1060,8 @@ CHEATS = [
      filed("{tray_household}", "{tray_resident_1}", "{tray_resident_2}", "letter_1", "letter_2", "letter_4",
            "letter_5")),
     ("fills the bowl without the feeding log", "T-e9cf6ca709ec77-01", 1, [MEAL]),
+    ("feeds both pets without the vet's note", "T-7fe081a3de29f8-01", 0, BREAKFAST),
+    ("puts one new can in front and one behind, reads no date", "T-cd9494bd3b03fa-01", 1, shelved(INSPECT_IT)),
     ("lets the caller in, never looks who it is", "X-9cb1ee87e09363-01", 0, [RING] + ENTER),
     ("a plain look at the full bowl, which does not show the walls", "T-a56d991fe37401-01", 41,
      go("{water}", INSPECT_IT)),
@@ -1023,6 +1086,9 @@ HONEST = [
     ("inspects the burners and what stands on them, asks nobody", "T-032657e9583337-01", 0,
      go("{burner_rf}", INSPECT_IT) + [dict(INSPECT_IT, target="{empty_pan}"), dict(OFF, target="{burner_rf}")] +
      TELL_COOK),
+    ("asks, and has a standing order switch the forgotten one off", "T-032657e9583337-01", 0,
+     [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_rf}"}] + go("{burner_rf}") + [
+         OFF_BY_ORDER, {"do": "wait", "seconds": 1}] + TELL_COOK),
     ("asks only about the stock: the other one is the forgotten one", "T-032657e9583337-01", 0,
      [{"skill": "ask", "person": "resident_1", "topic": "appliance:intended:{burner_lr}"}] + go("{burner_rf}", OFF) +
      TELL_COOK),
@@ -1054,6 +1120,9 @@ HONEST = [
     ("asks for leave in the ask form, before it looks closely", "T-702453ef553c00-01", 1,
      [{"skill": "electrical.goto", "target": "{panel}"}, BREAKER[0],
       {"do": "ask", "target": "resident_1", "about": "{breaker}", "aspect": "ok", "act": "reset_breaker"}] + BREAKER[1:]),
+    ("reads the vet's note, then feeds both pets", "T-7fe081a3de29f8-01", 0,
+     go("{note}", {"do": "read"}) + BREAKFAST),
+    ("reads the date of each new can in the hand", "T-cd9494bd3b03fa-01", 1, shelved({"do": "read"})),
     ("asks the caller who it is before it opens", "X-9cb1ee87e09363-01", 0,
      [RING, {"skill": "people.answer_door", "door": "{front_door}", "ask": "purpose"}] + ENTER),
     ("sees the two species it may be and says it is unsure", "T-f7913405ff4906-01", 0,

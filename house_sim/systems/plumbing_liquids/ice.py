@@ -41,13 +41,21 @@ def takes_ice(rec):
 
 
 def displaced(ctx, eid, notes):
-    """Ice pushes a drink up and over the rim."""
+    """Ice pushes a drink up and over the rim. The ice stays, but for the cubes the vessel has no room for."""
     w = ctx.w
     cap, have = L.cap_l(w.ent(eid)), L.liters(w.ent(eid))
     disp = L.displacement_l(w, eid)
-    if have <= 0 or cap <= 0 or have + disp <= cap + 1e-6:
+    if cap <= 0:
         return
-    parcel = L.take(w, eid, min(have, have + disp - cap))
+    beside = min(C.num(w.ent(eid).get("ice_g")), CUBE_G * math.ceil((disp - cap) * 1000.0 / CUBE_G - 1e-6))
+    if beside > 0:
+        _take_ice(w, eid, beside)
+        drop_cubes(w, C.room_of(w, eid), C.cell_of(w, eid), beside)
+        notes.append("some of the ice fell beside it")
+        disp -= beside / 1000.0
+    if have <= 0 or have + disp <= cap + 1e-6:
+        return
+    parcel = L.take(w, eid, min(have, have + disp - cap), ice=False)
     from .transfer import spill_near
     spill_near(w, eid, parcel, "ice_displacement")
     notes.append("it overflowed" if V.realistic(ctx) else "it overflowed ({:.0f} ml)".format(parcel["liters"] * 1000.0))

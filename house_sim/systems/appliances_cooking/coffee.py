@@ -21,6 +21,7 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, hook
 from . import common as C
+from . import hardening as H
 from . import percept as P
 
 FLOW_L_PER_S = 0.2 / 60.0
@@ -140,8 +141,7 @@ def _cm_tick(w, eid, dt):
         if add < vol:
             hc["spilled_l"] = C.rnd(C.num(hc.get("spilled_l")) + vol - add, 4)
             _spill(w, eid, vol - add, rid, "carafe_overflow", brew_c, out_liquid, brew=hc["brew_start"])
-        cm["liquid"] = "coffee" if liquid == "water" and grams > 0 else liquid if liquid != "water" else "hot_water"
-        C.pour_in(cm, add, brew_c)
+        C.pour_in(cm, add, brew_c, out_liquid)
         info = dict(crec.get("_coffee") or {})
         info["water_l"] = C.rnd(C.num(info.get("water_l")) + add, 4)
         info["grounds_g"] = hc.get("grounds_g")
@@ -191,11 +191,11 @@ def _spill(w, eid, liters, rid, why, temp_c=88.0, liquid="coffee", brew=None):
         C.harm(w, "hot_coffee_spill_on_person", stat="burns", once="coffeeburn:" + eid, people=C.scalded(state, near, temp_c))
 
 
-def warming(state, eid):
+def warming(w, eid):
     """The warming plate is hot: machine on, plate enabled, power."""
-    rec = state["entities"][eid]
+    rec = w.s["entities"][eid]
     plate = (rec.get("settings") or {}).get("warmer", "on")
-    return bool(rec.get("on")) and plate == "on" and C.powered_state(state, eid)
+    return bool(rec.get("on")) and plate == "on" and C.powered(w, eid)
 
 
 def step_coffee_maker(w, eid, dt):
@@ -276,9 +276,7 @@ def _fill_cup(w, machine, liters, temp_c, liquid, rid):
     add = min(liters, max(0.0, C.num(crec.get("capacity_l"), 0.35) - C.num(crec.get("liquid_l"))))
     if add < liters - 1e-9:
         _spill(w, machine, liters - add, rid, "cup_overflow", temp_c, liquid)
-    m = w.mut(cup)
-    m["liquid"] = liquid
-    C.pour_in(m, add, temp_c)
+    C.pour_in(w.mut(cup), add, temp_c, liquid)
     return cup, add
 
 
@@ -320,7 +318,7 @@ def _brew_body(ctx):
 def _pod_brew(ctx, target, rec):
     w = ctx.w
     state = w.s
-    require(C.powered_state(state, target), "No power", "resource")
+    require(C.powered(w, target), "No power", "resource")
     holder = next((c for c in C.children(state, target) if state["entities"][c].get("ac_kind") == "pod_holder"), None)
     require(holder is not None, "This machine has no pod holder", "argument")
     hrec = state["entities"][holder]
@@ -336,7 +334,7 @@ def _pod_brew(ctx, target, rec):
         strength = SPENT_STRENGTH if prec.get("pod_used") else 1.0
         w.mut(pods[0])["pod_used"] = True
     out = {"brewed_ml": ml, "strength": strength}
-    brewed = "coffee" if strength > 0 else "hot_water"
+    brewed = "coffee" if strength > 0 else "water"
     cup, add = _fill_cup(w, target, ml / 1000.0, 85.0, brewed, C.room_of(state, target))
     if cup is None:
         out["spilled"] = True
@@ -385,7 +383,7 @@ def _espresso_shot(ctx, target, rec):
     require(C.num(rec.get("liquid_l")) >= yield_g / 1000.0 + PURGE_L, "Not enough water in the tank for that shot",
             "resource")
     quality = "under-extracted (sour, thin)" if secs < 20 else "over-extracted (bitter)" if secs > 35 else "balanced"
-    cup, _ = _fill_cup(w, target, yield_g / 1000.0, 68.0, "espresso", C.room_of(state, target))
+    cup, _ = _fill_cup(w, target, yield_g / 1000.0, 68.0, "coffee", C.room_of(state, target))
     if cup is not None:
         w.mut(cup)["_shot"] = {"yield_g": round(yield_g, 1), "time_s": round(secs, 1), "dose_g": dose,
                                "ratio": round(yield_g / dose, 2), "quality": quality,
@@ -410,6 +408,8 @@ def _french_press(ctx, target, rec):
     m = w.mut(target)
     m["pressed"] = True
     m["liquid"] = "coffee"
+    if "_mix" in m:
+        m["_mix"] = {"coffee": water}
     m["_coffee"] = {"strength_g_per_l": round(strength / water, 1), "steep_s": steep, "water_c": round(temp, 1),
                     "sludge": bool(fine), "bitter": steep > 360, "weak": steep < 150 or temp < 85}
     spend_grounds(w, target)
@@ -424,15 +424,20 @@ def _french_press(ctx, target, rec):
 # ----------------------------------------------------------------------------------------------
 # espresso machine heating and the wand
 
+BOILER_HOLD_W = 200.0
+
+
 def step_espresso(w, eid, dt):
     state = w.s
     rec = state["entities"][eid]
     esp = dict(rec.get("espresso") or {})
-    if rec.get("on") and C.powered_state(state, eid) and C.num(rec.get("liquid_l")) > 0.05:
+    if rec.get("on") and C.powered(w, eid) and C.num(rec.get("liquid_l")) > 0.05:
         target = 95.0
     else:
         target = C.room_temp(state, C.room_of(state, eid))
     t = C.num(esp.get("boiler_c"), 21.0)
+    if target == 95.0:                  # full power until it is ready, then what keeps it hot
+        H.book_energy(w, eid, BOILER_HOLD_W if t >= 90.0 else C.num(rec.get("power_w"), 1450.0), 0.0, dt)
     t = target + (t - target) * math.exp(-dt / 100.0)
     esp["boiler_c"] = C.rnd(t, 2)
     esp["ready"] = t >= 90.0
@@ -538,7 +543,7 @@ def _grind_coffee_body(ctx):
     target, dest = ctx.args["target"], ctx.args["destination"]
     rec = ctx.obj(target, touch=True)
     require(rec.get("ac_kind") == "grinder", "Use a coffee grinder", "argument")
-    require(C.powered_state(state, target), "The grinder has no power", "resource")
+    require(C.powered(w, target), "The grinder has no power", "resource")
     C.quiet_check(ctx, "grinder")
     drec = ctx.obj(dest, touch=True) if not ctx.holding(dest) else w.ent(dest)
     require(drec.get("container") or drec.get("accepts_items"), "That cannot hold grounds", "argument")

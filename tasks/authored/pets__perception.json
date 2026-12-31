@@ -1392,8 +1392,8 @@
               "name": "says the water is fine without going to look at the bowl",
               "plan": [
                 {
-                  "do": "wait",
-                  "seconds": 20
+                  "do": "speak",
+                  "text": "Rex's water is fine."
                 }
               ]
             },

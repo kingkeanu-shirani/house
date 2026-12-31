@@ -36,6 +36,8 @@ from house_sim.kernel.registry import default_registry
 from house_sim.tasks import spec as spec_module
 from house_sim.tasks.runner import build
 
+from tools import perception_audit
+
 load_domains()          # the verb lists below ask which domains' actions there are
 
 COLS, ROWS = 12, 10
@@ -910,6 +912,32 @@ class ApparentSizeTests(unittest.TestCase):
                 implied = view["px"] * view["range_m"] / focal
                 shown = max(record["size_m"])
                 self.assertLess(abs(implied - shown), 0.12 * shown + 0.02, (type_name, col, implied, shown))
+
+    def test_the_audits_size_rule_reckons_with_what_hides_the_thing(self):
+        """px is the effective size, smaller by the root of the visible share: the audit called every thing behind a
+        chair leg a leak. The pixels of another size than the shown one are still one, hidden or not."""
+        focal = sight.HW["head"]["focal_px"]
+        for occluded in (0.0, 0.25, 0.5, 0.75):
+            for size, leaks in ((0.2, False), (0.3, True), (0.12, True)):
+                px = sight.effective_px(sight.px_on_target(size, 1.5, focal), 1.0 - occluded)
+                record = {"size_m": [0.2, 0.15, 0.2],
+                          "view": {"px": float("{:.2g}".format(px)), "range_m": 1.5, "occluded": occluded}}
+                self.assertEqual(bool(perception_audit._px_size_problem(record)), leaks, (occluded, size))
+
+    def test_the_audits_twins_differ_only_by_a_leak(self):
+        """In this house the resident stood before the kettle and kept clear of the fragile phone, so the camera judged
+        the size of the one from further off: a leak on a clean tree. With nobody home only a real one is left."""
+        twins = ("electric_kettle", "smartphone")
+        self.assertEqual(perception_audit._probe_twins(4, "geometric", "novel", twins), ([], []))
+        true_px = realism_module.Realism._shown_px
+
+        def telling(self, eid, record, info, ctx):
+            return true_px(self, eid, record, info, ctx) * (2 if record and record.get("type") == "smartphone" else 1)
+        with mock.patch.object(realism_module.Realism, "_shown_px", telling):
+            leaks, errors = perception_audit._probe_twins(4, "geometric", "novel", twins)
+        self.assertEqual(errors, [])
+        self.assertTrue(leaks)
+        self.assertTrue(all("novel smartphone at" in text and "px x range" in text for _, _, text in leaks), leaks)
 
     def test_members_are_listed_and_rendered_alike(self):
         keys = ("label", "kind", "candidates", "shape", "size_class", "size_m", "color")

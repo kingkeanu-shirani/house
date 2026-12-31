@@ -26,6 +26,7 @@ from . import common as C
 from . import model as M
 
 FRAGILE_CATEGORIES = ("tv", "television", "lamp", "vase", "window", "decor", "picture_frame", "glass", "mirror", "monitor", "light")
+THROW_M = 30.0      # as far as a toy is thrown
 
 
 def line_cells(a, b):
@@ -126,6 +127,7 @@ def play_fetch(ctx):
     cols, rows = geometry.grid_size(room)
     distance = math.hypot(land[0] - start[0], land[1] - start[1]) * geometry.CELL
     require(distance >= 1.5, "Throw it at least a few meters away", "argument")
+    require(distance <= THROW_M, "That is farther than a throw reaches ({:.0f} m)".format(THROW_M), "argument")
     peak = min(2.2, 1.0 + 0.25 * distance)
     if not room.get("outdoor"):
         peak = min(peak, C.num(room.get("ceiling_m"), 2.4) - 0.2)

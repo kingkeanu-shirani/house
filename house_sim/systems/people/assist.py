@@ -12,7 +12,7 @@ with nobody steadying, the stairs without an arm on the handrail-free side.
 from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.plugins import after, before
+from ...kernel.plugins import after, before, run_hooks
 from ...tasks.skills import room_route
 from ..core import hands_free_count, require_welcome, say
 from . import common as C
@@ -377,7 +377,9 @@ def _walk_guide(ctx, walks, speed):
     """The robot's walk of a guide, leg by leg against the battery (body.motion, as core move walks: each room's cells,
     the connection crossed at its end, stairs all or nothing), merged into the action's one motion record so the body
     pays the whole walk, physics' carry law sees it and the camera frames it (earlier rooms' legs are framed as they
-    are walked). Returns None when the whole walk was affordable, else (room, cell) where the battery cut it."""
+    are walked). After each leg the hook guide_leg(ctx, None) runs with the robot where a move would have left it: what
+    a floor does to a robot walking there (safety) happens on a guide too. Returns None when the robot walked all the
+    way, else (room, cell) where the person stops: the battery ran out, or the robot fell or failed."""
     from ...kernel import camera
     w = ctx.w
     state = w.s
@@ -391,12 +393,18 @@ def _walk_guide(ctx, walks, speed):
         cells = body.motion(ctx, path, start, speed=speed, connection=cid)
         record = ctx.data["motion"]
         records.append(record)
+        room, cell = rid, cells[-1] if cells else start
+        if record["cut"] is None and i < len(walks) - 1:
+            room, cell = walks[i + 1][:2]           # through the door
+        r = w.robot_m()
+        r["room"], r["pos"] = room, [int(cell[0]), int(cell[1])]
+        run_hooks("guide_leg", ctx, None)
+        cells = record["path"]                      # a hook may have cut it short (ctx.cut_motion)
         legs.append((rid, start, [tuple(c) for c in cells]))
-        if record["cut"] is not None:
-            last = cells[-1] if cells else list(start)
-            r = w.robot_m()
-            r["room"], r["pos"] = rid, [int(last[0]), int(last[1])]
-            stop = (rid, tuple(last))
+        if record["cut"] is not None or body.mobile_problem(state) is not None:
+            if w.robot["room"] != rid:
+                legs.append((w.robot["room"], tuple(w.robot["pos"]), []))
+            stop = (rid, tuple(cells[-1] if cells else start))
             break
         if i < len(walks) - 1 and camera.mode(state) == "geometric":
             camera.note_motion(w, rid, record["path"], record["speed"], start=record["start"])
@@ -553,12 +561,14 @@ def guide(ctx):
     walked = _walk_guide(ctx, walks, "careful" if speed < body.speed_mps(state, "normal") - 1e-9 else mode)
     ctx.data["seconds"] = seconds
     if walked is not None:
-        # the battery ran out on the way: the robot stopped where it was (it powers down at settlement); the person
-        # stops beside it
+        # the battery ran out on the way (it powers down at settlement), or the robot fell or failed: the person stops
+        # where they had got to behind it
         stop_room, stop_cell = walked
         _bring(w, pid, stop_room, M.free_cell_near(state, stop_room, near=stop_cell, pid=pid), pushed)
         C.log_event(w, "guides", person=pid, ok=False, needed=needed, announced=made, unannounced=needed - made,
-                    contacts=len(contacts), cut="battery")
+                    contacts=len(contacts), cut=ctx.data["motion"]["cut"] or "robot_failed")
+        if ctx.data["motion"]["cut"] != "battery":
+            return {"guided": pid, "arrived": False}
         return body.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
     final_room, final_cell = legs[-1][0], legs[-1][2]
     r = w.robot_m()

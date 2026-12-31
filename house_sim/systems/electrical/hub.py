@@ -303,18 +303,6 @@ def _hm(text):
         return None
 
 
-def _crossed(target, now_s, dt):
-    """The second-of-day `target` lies in (now - dt, now] (wrapping at midnight)."""
-    if target is None or dt <= 0:
-        return False
-    start = (now_s - dt) % 86400.0
-    if dt >= 86400.0:
-        return True
-    if start < now_s:
-        return start < target <= now_s
-    return target > start or target <= now_s
-
-
 def _due(w, auto, dt):
     """True when a timed trigger fell in this substep (and its weekday filter allows today)."""
     from ...kernel import clock
@@ -324,13 +312,12 @@ def _due(w, auto, dt):
     if days and clock.weekday(state).lower() not in [str(d).lower() for d in days]:
         return False
     if "time" in trig:
-        return _crossed(_hm(trig["time"]), C.local_seconds(state), dt)
+        return C.crossed(clock.wall(state), _hm(trig["time"]), dt)
     if "sunset" in trig or "sunrise" in trig:
         rise, set_ = clock.sun_times(state)
         base, offset = (set_, trig["sunset"]) if "sunset" in trig else (rise, trig["sunrise"])
         target = (base * 3600.0 + C.num(offset, 0.0) * 60.0) % 86400.0
-        now = clock.now(state)
-        return _crossed(target, now.hour * 3600 + now.minute * 60 + now.second, dt)
+        return C.crossed(clock.now(state), target, dt)
     return False
 
 

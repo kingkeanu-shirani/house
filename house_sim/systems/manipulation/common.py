@@ -19,7 +19,8 @@ Coordinate conventions
 * Room frame: x = column direction (east), y = row direction (south, down the grid),
   meters from the room's top-left corner. Angles: 0 deg = +x, 90 deg = +y.
 * Floor items: ``pos`` [col, row] (kernel cell) and optional continuous ``xy_m``
-  [x, y] (top-left corner of the footprint). Missing ``xy_m`` means pos * CELL.
+  [x, y] (top-left corner of the footprint). An ``xy_m`` that is missing or not in the
+  cell ``pos`` (something moved it by its cell) means pos * CELL (geometry.floor_xy).
 * Surface items: ``spos`` [x, y] meters from the surface's corner (kernel).
 * ``yaw_deg`` is an object's heading relative to its parent frame; ``features``
   maps functional features (handle, front, blade_edge, label, zipper ...) to an
@@ -31,7 +32,7 @@ from ...kernel import body as kbody, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import forces as kforces, impact as kimpact, lawbook, liquids as kliquids, props as kprops
 from ...kernel.phys import statics as kstatics, support as ksupport
-from ...kernel.plugins import BEFORE
+from ...kernel.plugins import BEFORE, run_hooks
 from ...kernel.util import finite_num as num
 
 G = 9.81
@@ -198,6 +199,12 @@ def ang_diff(a, b):
 
 def rot_for_yaw(yaw):
     return int(round(num(yaw) / 90.0)) % 4 * 90
+
+
+def set_yaw(w, eid, yaw):
+    """eid faces yaw from now on, and its footprint lies that way (`rot`, which the geometry reads)."""
+    m = w.mut(eid)
+    m["yaw_deg"], m["rot"] = round(num(yaw) % 360.0, 2), rot_for_yaw(yaw)
 
 
 def material(rec):
@@ -373,10 +380,7 @@ def sound_db(w, eid, db, source_kind, room=None, stat=0.0):
 # poses
 
 def floor_xy(rec):
-    if isinstance(rec.get("xy_m"), list) and len(rec["xy_m"]) == 2:
-        return num(rec["xy_m"][0]), num(rec["xy_m"][1])
-    pos = rec.get("pos") or [0, 0]
-    return num(pos[0]) * CELL, num(pos[1]) * CELL
+    return geometry.floor_xy(rec) or (0.0, 0.0)
 
 
 def floor_rect(rec):
@@ -388,8 +392,9 @@ def floor_rect(rec):
 def set_floor_xy(w, eid, x, y, yaw=None):
     """Move a room-located entity to continuous coordinates and keep pos consistent."""
     m = w.mut(eid)
-    m["xy_m"] = [round(float(x), 3), round(float(y), 3)]
-    m["pos"] = [int(math.floor(float(x) / CELL + 1e-6)), int(math.floor(float(y) / CELL + 1e-6))]
+    x, y = round(float(x), 3), round(float(y), 3)
+    m["xy_m"] = [x, y]
+    m["pos"] = [int(math.floor(x / CELL + 1e-6)), int(math.floor(y / CELL + 1e-6))]
     if yaw is not None:
         m["yaw_deg"] = round(float(yaw) % 360.0, 2)
         m["rot"] = rot_for_yaw(yaw)
@@ -482,7 +487,7 @@ def world_pose(w, eid, _depth=0):
         base = world_pose(w, loc, _depth + 1)
         if base is None:
             return None
-        return base[0], base[1], base[2], (base[3] + num(rec.get("yaw_deg", 0))) % 360.0
+        return base[0], base[1], base[2], (base[3] + yaw_of(rec)) % 360.0
     parent = s["entities"].get(loc)
     if parent is None:
         return None
@@ -496,8 +501,8 @@ def world_pose(w, eid, _depth=0):
         u = num(rec["spos"][0]) + iw / 2.0 - sw / 2.0
         v = num(rec["spos"][1]) + idp / 2.0 - sd / 2.0
         du, dv = rotate_vec(u, v, pyaw)
-        return room, px + du, py + dv, (pyaw + num(rec.get("yaw_deg", 0))) % 360.0
-    return room, px, py, (pyaw + num(rec.get("yaw_deg", 0))) % 360.0
+        return room, px + du, py + dv, (pyaw + yaw_of(rec)) % 360.0
+    return room, px, py, (pyaw + yaw_of(rec)) % 360.0
 
 
 def surface_local(w, surface_id, x, y):
@@ -1034,6 +1039,13 @@ def held_or_fail(ctx, eid, message="Hold it first"):
     return ctx.w.ent(eid)
 
 
+def require_apart(w, eid, dest):
+    """core.place_item's rule, for the verbs that write a location themselves: a thing that ended up on, in or round
+    itself or something it carries would be in no room any more, and w.descendants would never end."""
+    require(dest != eid and dest not in w.descendants(eid),
+            "Cannot put an object on, in or round itself or something it carries", "argument")
+
+
 def xy_arg(ctx, key):
     """An optional [x, y] list argument (spos, offset...), validated: None or two finite numbers."""
     value = ctx.args.get(key)
@@ -1056,14 +1068,32 @@ def free_hands(w):
     return [h for h in ("right", "left") if held.get(h) is None and kbody.arm_health(w.s, h) > 0]
 
 
+def liftable_furniture(w, rec, eid):
+    """A loose chair or small table, not marked portable, that the robot can carry all the same."""
+    if rec.get("portable") or not is_kind(rec, "furniture", "seat", "table"):
+        return False
+    if not rec.get("movable", True) or rec.get("anchored") or rec.get("mounted") or rec.get("fixed_in_place"):
+        return False
+    if max(dims(rec)[:2]) > 2.2:
+        return False
+    return subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) + 1e-9
+
+
 def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     """Move eid into the robot's free hand(s) (used by unstack/unpack/extract/untwist...), through the body like core
     pick_up (TIER1_INTEGRATION 1.5): the grasp its size allows (ctx.require_grasp: a pinch for a small item unless a
     grip was given; too small or a power grip on a small item refused) and the derated capacity of the hands used and
     the total carried load (ctx.check_lift: an overload is refused at lift-off, counted and felt; nothing drops).
-    A person's thing is taken only when they offer it (core.require_offered). Returns the hands used."""
+    A person's thing is taken only when they offer it (core.require_offered); what is built in, or a chair somebody
+    sits on, is refused as pick_up refuses it, and so is what is too hot or too sharp for the bare hand (safe_handling).
+    The lift has pick_up's consequences too (handling.lifted): a caller that goes on with eid in the hand asks
+    ctx.holding(eid) first. Returns the hands used."""
     from ..core import end_offer, require_offered
+    from .handling import lift_origin, lifted, require_unoccupied
     w = ctx.w
+    rec = w.ent(eid)
+    require(rec.get("portable") or liftable_furniture(w, rec, eid), "It is fixed in place or too large to lift")
+    require_unoccupied(ctx, eid)
     owner = require_offered(ctx, eid)
     hands = free_hands(w)
     if both:
@@ -1078,7 +1108,8 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
             use = [hands[0]]
     grip = ctx.require_grasp(eid, use[0] if len(use) == 1 else "both", grip)
     ctx.check_lift(eid, use, subtree_mass(w, eid))
-    before = w.ent(eid).get("location")
+    safe_handling(ctx, eid)
+    before, origin = w.ent(eid).get("location"), lift_origin(ctx, eid)
     m = w.mut(eid)
     for key in ("spos", "pos", "shelf", "revealed", "xy_m", "pack_seq", "pack_z_m", "pack_on"):
         m.pop(key, None)
@@ -1092,6 +1123,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     end_offer(w, eid, owner)
     w.log_move(eid, before, "robot")
     grant_heft(ctx, eid)      # realistic: taking it into a hand tells how heavy it feels, as core pick_up does
+    lifted(ctx, eid, origin)
     return use
 
 
@@ -1147,6 +1179,19 @@ def set_label_face(w, eid, face):
         w.mut(eid)["label_facing"] = face
 
 
+def require_way(ctx, connection, room):
+    """What core move asks of the next room and its door: welcome, not blocked, open, lit. A verb that looks at the
+    floor over there asks this first: its refusal would tell what stands behind a closed door."""
+    from ..core import require_lit, require_welcome
+    state = ctx.w.s
+    require_welcome(state, room)
+    did = state["connections"][connection].get("door")
+    door = state["entities"].get(did or "")
+    require(door is None or door.get("open") and not door.get("locked"),
+            "Open the {} first".format(name_of(ctx, did, (door or {}).get("label", "door"))))
+    require_lit(ctx, room)
+
+
 def turn_label(w, eid, mapping):
     """An orientation change carries the label's face with it (FLIP_FACE: turned over; SIDE_FACE: laid on its side)."""
     face = label_face(w, eid)
@@ -1154,19 +1199,23 @@ def turn_label(w, eid, mapping):
         set_label_face(w, eid, mapping[face])
 
 
-def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
+def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0, load=None):
     """The robot walks as part of a verb (pushing a chair, wheeling a bin into the next room, following a co-carry
     partner): the body's mobility guard (ctx.require_mobile; a stairs crossing needs a body that climbs stairs), a
-    route in the current room to `cell` -- or, crossing `connection` into `room`, to that connection's doorway cell --
+    route in the current room to `cell` -- or, crossing `connection` into `room` (require_way), to that connection's
+    doorway cell --
     and ctx.motion (the walk paid against the battery, the camera's motion frames, TIER1_INTEGRATION 1.4). The robot
-    ends on `cell` (in `room` after a crossing). Returns True, or False when the battery cut the walk: the robot then
-    stopped at the last cell it reached in its own room and powers down at settlement."""
+    ends on `cell` (in `room` after a crossing), unless the floor stops it on the way (hook robot_walked: ice, a hole,
+    mud; `load` is what it moves along). Returns True, or False when the walk was cut (cut_text says it): the robot then
+    stands or lies at the last cell it reached, and powers down at settlement when it was the battery."""
     w = ctx.w
     state = w.s
     here = state["robot"]["room"]
     start = list(state["robot"].get("pos") or [0, 0])
     stairs = connection is not None and (state["connections"].get(connection) or {}).get("kind") == "stairs"
     ctx.require_mobile(stairs=stairs)
+    if connection is not None:
+        require_way(ctx, connection, room)
     goal = list((state["connections"][connection].get("cells") or {}).get(here, cell)) if connection else list(cell)
     if goal == start and connection is None:
         return True
@@ -1177,11 +1226,19 @@ def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     robot = w.robot_m()
     if ctx.data["motion"]["cut"] is not None:
         robot["pos"] = list(walked[-1]) if walked else start
-        return False
-    if connection is not None:
-        robot["room"] = room
-    robot["pos"] = list(cell)
-    return True
+    else:
+        if connection is not None:
+            robot["room"] = room
+        robot["pos"] = list(cell)
+    run_hooks("robot_walked", ctx, load)
+    return ctx.data["motion"]["cut"] is None
+
+
+def cut_text(ctx):
+    """What a verb answers when walk_robot returned False: the battery ran out, or the walk ended before that (the
+    notes say why)."""
+    record = ctx.data["motion"]
+    return (kbody.BATTERY_CUT_TEXT if record["cut"] == "battery" else kbody.STOPPED_FIRST_TEXT).format(record["meters"])
 
 
 def err(message, category="precondition"):

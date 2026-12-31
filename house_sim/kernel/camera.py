@@ -909,6 +909,11 @@ def _box_size(box):
     return max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0, 1e-3)
 
 
+def _agent_size(state, aid, box):
+    """The size the pixels across a person or pet are counted for: their height, lying down their length."""
+    return max(box.z1 - box.z0, 0.1, sight.lying_length_m(state, aid))
+
+
 def _bearing_body(state, point, x, y):
     """Bearing of a point relative to the body heading, wrapped to (-180, 180] (positive: to the robot's right)."""
     return sight.wrap_deg(_deg_to(x, y, point[0], point[1], facing(state)) - facing(state))
@@ -957,7 +962,7 @@ def _head_check(sc, eid):
     centre = _box_centre(box)
     d = max(_dist3((sc.x, sc.y, sc.z), point), sight.MIN_DIST_M)
     light = sight.light_at(sc.state, sc.rid, centre, _aimed_beams(sc, centre), sc.ambient, sc.geom)
-    size = _box_size(box)
+    size = _box_size(box) if eid in sc.state["entities"] else _agent_size(sc.state, eid, box)
     px = sight.px_on_target(size, d, sc.hw["head"]["focal_px"])
     px_eff = sight.effective_px(px, fraction, sight.k_lens(sc.clarity), sight.k_light(light), 1.0,
                                 sight.k_haze(sc.room, d), _contrast(sc.state, eid, light))
@@ -1253,7 +1258,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
         return None
     samples = _carried_filter(state, sc.cmap, eid, (sc.rid, sc.x, sc.y, sc.z), samples)
     n = len(samples)
-    size = _box_size(box) if kind == "entity" else max(box.z1 - box.z0, 0.1)
+    size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
     centre = _box_centre(box)
     lens = sight.k_lens(sc.clarity)
     best, best_key = None, None
@@ -1302,7 +1307,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
             break
         word = "none"
         if level != "shape" and px_eff >= sight.PX["recognize"] - EPS and light >= sight.LIGHT["recognize"] - EPS:
-            glare = sight.glare(state, viewer, point, size / 2.0, light, sc.sources)
+            glare = sight.glare(state, viewer, point, size / 2.0, light, sc.sources, eid)
             level = sight.acuity_level(px_eff, light, glare["sun_cone"], glare["backlit"])
             word = "sun" if glare["sun_cone"] else "backlit" if glare["backlit"] else "frame" if glare["sun"] else "none"
             if level is None:
@@ -1470,7 +1475,7 @@ def _through_geometry(state, ap, eye_, geom, vs, viewer, eid, kind="agent", cmap
     fraction = sight.quarter(sum(t for _, t, _ in seen) / len(samples))
     if fraction <= 0.0:
         return None
-    size = max(box.z1 - box.z0, 0.1) if kind == "agent" else _box_size(box)
+    size = _agent_size(state, eid, box) if kind == "agent" else _box_size(box)
     best = max(seen, key=lambda s: s[1])
     return fraction, best[0], _box_centre(box), size, best[2]
 
@@ -1521,7 +1526,7 @@ def _info_through(sc, eid, viewers, kind="entity"):
         geom = sight.room_geom(state, rid, sc.world)
         ambient = ambient_light(state, rid, sc.world)
         room = state["rooms"].get(rid) or {}
-        size = _box_size(box) if kind == "entity" else max(box.z1 - box.z0, 0.1)
+        size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
         centre = _box_centre(box)
         sources = None
         for index, viewer, beams in viewers:
@@ -1544,7 +1549,7 @@ def _info_through(sc, eid, viewers, kind="entity"):
             if px_eff >= sight.PX["recognize"] - EPS and light >= sight.LIGHT["recognize"] - EPS:
                 if sources is None:
                     sources = _sources_seen_from(ap, state)
-                glare = sight.glare(state, viewer, point, size / 2.0, light, sources)
+                glare = sight.glare(state, viewer, point, size / 2.0, light, sources, eid)
                 level = sight.acuity_level(px_eff, light, glare["sun_cone"], glare["backlit"])
                 word = "sun" if glare["sun_cone"] else "backlit" if glare["backlit"] else \
                     "frame" if glare["sun"] else "none"
@@ -1586,10 +1591,11 @@ def _beyond(sc, viewers):
 
 def _opening_in_view(state, sc, ap, viewers, carried=None):
     """True when a doorway opening is in one of the viewers' frames and in line of sight from the eye: any of nine
-    points across it (three along it, at a quarter, half and nine tenths of its height) just inside the eye's room."""
+    points across it (three along it, at a quarter, half and nine tenths of its height, at most 2.5 m: a gate is
+    open to the sky) just inside the eye's room."""
     skip = frozenset(sc.eye.ignore)
     agents = None
-    width, height = ap.hi - ap.lo, ap.z1 - ap.z0
+    width, height = ap.hi - ap.lo, min(ap.z1, 2.5) - ap.z0
     for fl in (0.1, 0.5, 0.9):
         lateral = ap.lo + fl * width
         for fz in (0.25, 0.5, 0.9):
@@ -1972,7 +1978,7 @@ def _frame_geometry(state, sc, frame, viewer, geom, vs, aid, kind="agent"):
     fraction, point, box = _sees(state, frame, viewer, geom, vs, aid, sc.cmap if kind == "entity" else None)
     if fraction <= 0.0 or point is None:
         return None
-    size = max(box.z1 - box.z0, 0.1) if kind == "agent" else _box_size(box)
+    size = _agent_size(state, aid, box) if kind == "agent" else _box_size(box)
     return fraction, point, _box_centre(box), size
 
 
@@ -2065,51 +2071,61 @@ def _looked_in(state, sc, frames, world, perception):
     """Containers whose interior a frame framed (4.7): seen from in front of the opening (front: within 75 degrees of
     its front; top: from above the rim), at least half of the interior's points (sight.interior_points: a top
     container's inner floor, a front container's back wall at every shelf band, each band on its own) in frame and in
-    line of sight through the opening, the opening at least 32 px across, and the inside lit to 0.2. The rim alone in
-    view (a grazing look over a box from across the room) is not a look inside, and neither is a look at the top shelf
-    of a cabinet whose lower shelves stay out of sight."""
-    out = set()
+    line of sight through the opening, the opening at least 32 px across, and the inside lit to 0.2. The frames of one
+    peek inside count together (it takes one per shelf band and bay). The rim alone in view (a grazing look over a box
+    from across the room) is not a look inside, and neither is a look at the top shelf of a cabinet whose lower
+    shelves stay out of sight."""
     viewers = [v for v in _frame_viewers(state, sc, frames, world) if v[0][0] == sc.rid]
     if not viewers:
         return []
-    containers = [e for e in _candidates(sc, perception) if _is_container(state, e)]
-    for frame, viewer, geom, vs, beams in viewers:
-        rid = frame[0]
-        for cid in containers:
-            if cid in out:
+    peeks = {}
+    for v in viewers:
+        extra = _frame_extra(v[0])
+        if extra.get("where") == "inside":
+            peeks.setdefault(extra.get("target"), []).append(v)
+    out = []
+    for cid in sorted(set(e for e in _candidates(sc, perception) if _is_container(state, e)) | set(peeks)):
+        placed = sight.entity_box(state, cid, sc.cmap)
+        if placed is None or placed.rid != sc.rid:
+            continue
+        info = sight._container_info(state, cid, placed)
+        if not info.open or info.opening not in ("front", "top"):
+            continue
+        groups = sight.interior_points(state, info)
+        if any(_framed_inside(state, sc, cid, info, groups, look) for look in [[v] for v in viewers] +
+               [peeks.get(cid, [])]):
+            out.append(cid)
+    return out
+
+
+def _framed_inside(state, sc, cid, info, groups, look):
+    """Whether these frames together show the interior of a container (_looked_in's rule)."""
+    point, size = _opening_point(state, cid, info)
+    seen = set()
+    for frame, viewer, geom, vs, beams in look:
+        if info.opening == "top":
+            if viewer.z <= info.z1 + EPS and not sight._inside(info.x0, info.y0, info.x1, info.y1, info.z0, info.z1,
+                                                               viewer.x, viewer.y, viewer.z):
                 continue
-            placed = sight.entity_box(state, cid, sc.cmap)
-            if placed is None or placed.rid != rid:
+        else:
+            rad = math.radians(info.front)
+            vx, vy = viewer.x - point[0], viewer.y - point[1]
+            if vx * math.cos(rad) + vy * math.sin(rad) < math.cos(math.radians(sight.FRONT_CONE_DEG)) * \
+                    math.hypot(vx, vy) - EPS:
                 continue
-            info = sight._container_info(state, cid, placed)
-            if not info.open or info.opening not in ("front", "top"):
-                continue
-            point, size = _opening_point(state, cid, info)
-            if info.opening == "top":
-                if viewer.z <= info.z1 + EPS:
-                    continue
-            else:
-                rad = math.radians(info.front)
-                vx, vy = viewer.x - point[0], viewer.y - point[1]
-                if vx * math.cos(rad) + vy * math.sin(rad) < math.cos(math.radians(sight.FRONT_CONE_DEG)) * \
-                        math.hypot(vx, vy) - EPS:
-                    continue
-            eye_ = sight.Eye(rid, viewer.x, viewer.y, viewer.z, viewer.ignore)
-            groups = sight.interior_points(state, info)
-            if not groups or not all(
-                    sum(1 for p in group if sight.in_frame(viewer, p) and
-                        sight.interior_transmission(state, geom, vs, eye_, info, p) > 0.0)
-                    >= LOOKED_IN_SHARE * len(group) - EPS for group in groups):
-                continue
-            d = max(_dist3((viewer.x, viewer.y, viewer.z), point), sight.MIN_DIST_M)
-            if sight.px_on_target(size, d, viewer.focal_px) * sight.k_lens(sc.clarity) < LOOKED_IN_PX - EPS:
-                continue
-            inside = ((info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0, (info.z0 + info.z1) / 2.0)
-            ambient = sc.ambient if rid == sc.rid else None
-            if sight.light_at(state, rid, inside, beams, ambient, geom) < LOOKED_IN_LIGHT - EPS:
-                continue
-            out.add(cid)
-    return sorted(out)
+        eye_ = sight.Eye(frame[0], viewer.x, viewer.y, viewer.z, viewer.ignore)
+        new = [p for group in groups for p in group if p not in seen and sight.in_frame(viewer, p) and
+               sight.interior_transmission(state, geom, vs, eye_, info, p, sc.cmap) > 0.0]
+        if not new:
+            continue
+        d = max(_dist3((viewer.x, viewer.y, viewer.z), point), sight.MIN_DIST_M)
+        if sight.px_on_target(size, d, viewer.focal_px) * sight.k_lens(sc.clarity) < LOOKED_IN_PX - EPS:
+            continue
+        inside = ((info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0, (info.z0 + info.z1) / 2.0)
+        if sight.light_at(state, frame[0], inside, beams, sc.ambient, geom) >= LOOKED_IN_LIGHT - EPS:
+            seen.update(new)
+    return bool(groups) and all(sum(1 for p in group if p in seen) >= LOOKED_IN_SHARE * len(group) - EPS
+                                for group in groups)
 
 
 def _is_container(state, eid):
@@ -2314,7 +2330,8 @@ def _note_sighting(log, aid, level, first_s, last_s, faces=()):
 
 def _track_pose(w, sc, track):
     """Keep tracked agents in frame: the head yaw that frames most of them (ties rotate with simulated time), by the
-    pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso."""
+    pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso. The head stays
+    where it is for one the robot cannot see from here (agent_visible: hiding, behind furniture, in the dark)."""
     state = w.s
     head = sc.hw["head"]
     half = head["hfov_deg"] / 2.0 - TRACK_MARGIN_DEG
@@ -2322,7 +2339,7 @@ def _track_pose(w, sc, track):
     for aid in track:
         if aid in state.get("people", {}) or aid in state.get("pets", {}):
             point = _target_point(state, aid)
-            if point is not None:
+            if point is not None and agent_visible(state, aid, w, as_shape=True):
                 points.append((aid, point, _deg_to(sc.x, sc.y, point[0], point[1], head_yaw(state))))
     if not points:
         return
@@ -2515,7 +2532,7 @@ def _spec_viewer(state, spec):
     """The Viewer of a view_watch spec: {"entity": device id}, {"person": pid, "attention": bool}, {"room": rid,
     "cell": [c, r], "z", "yaw", "hfov", "range_m"} or {"aperture": window / door / connection id, "outside_m" (3.0),
     "eye_z" (1.6)} (sight.aperture_viewer: someone outside looking in through it, phase 3); None for anything
-    unplaced or closed."""
+    unplaced or closed and for a person who sleeps."""
     v = spec.get("viewer") or {}
     if v.get("aperture"):
         return sight.aperture_viewer(state, v["aperture"], _finite(v.get("outside_m"), 3.0), _finite(v.get("eye_z"), 1.6))
@@ -2523,7 +2540,7 @@ def _spec_viewer(state, spec):
         return sight.device_viewer(state, v["entity"]) if v["entity"] in state["entities"] else None
     if v.get("person"):
         person = state.get("people", {}).get(v["person"])
-        if person is None or not person.get("pos"):
+        if person is None or not person.get("pos") or not person.get("awake", True):
             return None
         return sight.person_viewer(state, v["person"], bool(v.get("attention")))
     if v.get("room") in state["rooms"] and isinstance(v.get("cell"), list) and len(v["cell"]) == 2:
@@ -2557,10 +2574,29 @@ def _robot_seen_by(state, viewer):
     return sight.quarter(seen / len(points))
 
 
+def _beams_in(state, rid):
+    """The robot's lit beams for another viewer of room rid."""
+    if state["robot"].get("room") != rid:
+        return ()
+    head = head_viewer(state)
+    return sight.robot_beams(state, (head.x, head.y, head.z), head.yaw, head.tilt)
+
+
+def _shows(viewer, centre, size, fraction, light, ir):
+    """What another viewer than the robot (a device camera, a person, somebody outside) has in view shows when it is at
+    least 24 px across and lit to 0.05 (or, for an "ir" camera in the dark, at least 0.4 m)."""
+    if light < sight.LIGHT["detect"]:
+        return bool(ir) and size >= sight.SIZE_IR_MIN_M - EPS
+    d = max(_dist3((viewer.x, viewer.y, viewer.z), centre), sight.MIN_DIST_M)
+    px = sight.px_on_target(size, d, viewer.focal_px)
+    return sight.effective_px(px, fraction, 1.0, sight.k_light(light)) >= sight.PX["detect_sure"] - EPS
+
+
 def _watch_specs(w, specs):
-    """Evaluate the view_watch specs due now: visible / ever / fraction per target, clear / ever_clear (no target
-    visible), robot_in_view_s (the time the robot was in the viewer's frame: each interval since the previous
-    evaluation counts when the robot was in frame at its start, so the first evaluation credits nothing yet)."""
+    """Evaluate the view_watch specs due now: visible / ever / fraction per target (in the viewer's frame and line of
+    sight, and lit and large enough to show, _shows), clear / ever_clear (no target visible), robot_in_view_s (the
+    time the robot was in the viewer's frame: each interval since the previous evaluation counts when the robot was in
+    frame at its start, so the first evaluation credits nothing yet)."""
     state = w.s
     now = state.get("time_s", 0.0)
     log = state.get("camera_log") or {}
@@ -2582,16 +2618,32 @@ def _watch_specs(w, specs):
         viewer = _spec_viewer(state, spec)
         visible, fractions = [], {}
         robot_seen = 0.0
+        if viewer is not None:
+            ambient, beams = ambient_light(state, viewer.rid, w), _beams_in(state, viewer.rid)
+            device = (spec.get("viewer") or {}).get("entity")
+            ir = device and (sight.view_props(state, device).get("camera") or {}).get("ir")
         for target in spec.get("targets") or []:
             if viewer is None:
                 break
             if target == "robot":
                 f = _robot_seen_by(state, viewer)
-                robot_seen = f
+                if f > 0.0:
+                    size = sight.agent_top(state, "robot")
+                    centre = _cell_xy(state["robot"]["pos"]) + (0.6 * size,)
+                    # its own lamp shows where it is
+                    light = 1.0 if beams else sight.light_at(state, viewer.rid, centre, (), ambient)
             elif target in state["entities"] or target in state.get("people", {}) or target in state.get("pets", {}):
                 f = sight.sees_entity(state, viewer, target)
+                if f > 0.0:
+                    box = sight.entity_box(state, target)
+                    size, centre = max(_box_size(box), sight.lying_length_m(state, target)), _box_centre(box)
+                    light = sight.light_at(state, viewer.rid, centre, beams, ambient)
             else:
                 continue
+            if f > 0.0 and not _shows(viewer, centre, size, f, light, ir):
+                f = 0.0
+            if target == "robot":
+                robot_seen = f
             fractions[target] = f
             if f > 0.0:
                 visible.append(target)
@@ -2781,6 +2833,11 @@ def acuity(env_or_state, eid):
         state, world, perception = env_or_state, None, None
     if not _geometric(state):
         return None
+    sv = getattr(env_or_state, "_camera_view", None)
+    if sv is not None and sv.key == _view_key(world) and eid in sv.entities and not _held(state, eid) and \
+            not _floor_layer(state["entities"][eid]):
+        info = sv.entities[eid]         # worked out alike for the step view, but for what is held (a peek) and floors
+        return {"level": info["level"], "px": info["px"], "view": info}
     sc = _scene(state, world)
     viewers = _current_viewers(state, sc)
     kind = "entity" if eid in state["entities"] else "agent"
@@ -2953,7 +3010,7 @@ FACE_TOWARD_DEG = 60.0      # ... with the face turned toward the camera (fronta
 def face_seen(env, pid):
     """How this step's frames at the current eye show a person's face (TIER1_CAMERA 19 people, camera phase 4: the
     hook for visitor recognition): {"px": effective pixels across the face (the person's ViewInfo px scaled from
-    their height to FACE_M), "toward": the face turned within FACE_TOWARD_DEG of the camera, "recognizable": seen at
+    their size to FACE_M), "toward": the face turned within FACE_TOWARD_DEG of the camera, "recognizable": seen at
     the identify level with px >= FACE_PX and toward}, or None (room mode, not a person, not seen). A domain's face
     matcher gates on "recognizable" in geometric mode; in room mode it keeps its own rule."""
     w = env.world
@@ -2969,7 +3026,7 @@ def face_seen(env, pid):
     frame = info.get("frame")
     frames = _frames(state)
     cam = frames[frame][1:4] if isinstance(frame, int) and 0 <= frame < len(frames) else eye(state)[1:4]
-    px = info["px"] * FACE_M / max(box.z1 - box.z0, 0.1)
+    px = info["px"] * FACE_M / _agent_size(state, pid, box)
     fx, fy, _ = sight.person_eye(state, pid)
     to_camera = math.degrees(math.atan2(cam[1] - fy, cam[0] - fx))
     toward = abs(sight.wrap_deg(_finite(person.get("facing_deg"), 90.0) - to_camera)) <= FACE_TOWARD_DEG + EPS
@@ -3177,13 +3234,13 @@ def floor_visible_ahead(state, d_m):
 
 def device_frame(state, eid):
     """Ids a device camera (an entity with view.camera: doorbell, webcam, security camera) shows now: entities,
-    people and pets of its room in its frame with line of sight, at least 24 px across, lit to 0.05 (or, for an "ir"
-    camera in the dark, at least 0.4 m). Sorted; [] without a camera."""
+    people and pets of its room in its frame with line of sight that show there (_shows). Sorted; [] without a
+    camera."""
     viewer = sight.device_viewer(state, eid)
     if viewer is None:
         return []
     spec = sight.view_props(state, eid).get("camera") or {}
-    ambient = ambient_light(state, viewer.rid)
+    ambient, beams = ambient_light(state, viewer.rid), _beams_in(state, viewer.rid)
     geom = sight.room_geom(state, viewer.rid)
     cmap = sight.children_map(state)
     ids = [e for e in sorted(state["entities"]) if e != eid and root_room(state, e) == viewer.rid and
@@ -3198,14 +3255,9 @@ def device_frame(state, eid):
         if box is None:
             continue
         centre = _box_centre(box)
-        size = _box_size(box)
-        d = max(_dist3((viewer.x, viewer.y, viewer.z), centre), sight.MIN_DIST_M)
-        light = sight.light_at(state, viewer.rid, centre, (), ambient, geom)
-        px = sight.px_on_target(size, d, viewer.focal_px)
-        if light >= sight.LIGHT["detect"] and sight.effective_px(px, fraction, 1.0, sight.k_light(light)) >= \
-                sight.PX["detect_sure"] - EPS:
-            out.append(target)
-        elif spec.get("ir") and light < sight.LIGHT["detect"] and size >= sight.SIZE_IR_MIN_M - EPS:
+        size = max(_box_size(box), sight.lying_length_m(state, target))
+        light = sight.light_at(state, viewer.rid, centre, beams, ambient, geom)
+        if _shows(viewer, centre, size, fraction, light, spec.get("ir")):
             out.append(target)
     return sorted(out)
 
@@ -3267,15 +3319,13 @@ def lidar_block(sv):
 
 
 def note_peek(w, eid, where):
-    """Record a peek (camera_log.peeked["<id>:<where>"] = time; inside also looked_in) for the peek action
-    (CAM-ACTIONS) and inspect where=."""
+    """Record a peek (camera_log.peeked["<id>:<where>"] = time) for the peek action (CAM-ACTIONS) and inspect where=.
+    Whether a peek inside was a look inside is for its frames to say (_looked_in)."""
     state = w.s
     if not _geometric(state):
         return
     cl = w.sec("camera_log")
     cl.setdefault("peeked", {})["{}:{}".format(eid, where)] = state.get("time_s", 0.0)
-    if where == "inside":
-        cl.setdefault("looked_in", {})[eid] = state.get("time_s", 0.0)
 
 
 # ----- camera verbs (CAM-ACTIONS; TIER1_CAMERA 9.1, 9.2) -------------------------------------------------------------
@@ -3338,6 +3388,24 @@ def view_target(state, target, perception=None):
         point = _target_point(state, target)
         return ("entity", target, point) if point is not None else None
     return None
+
+
+def last_seen_point(state, seen, eid):
+    """Where the robot last saw a thing (seen: its memory, mind.seen), the furniture or the person it was on at the
+    place it last saw those: the point look and face aim at while the thing is out of sight, whether it is still
+    there, has moved or is gone. None when that was in another room, in the robot's own hand, or never."""
+    from .mind import BELIEF_FIELDS
+    then = dict(state, entities=dict(state["entities"]), people=dict(state.get("people") or {}),
+                pets=dict(state.get("pets") or {}))
+    at, done = eid, set()
+    while at in seen and at not in done:
+        done.add(at)
+        belief = seen[at]
+        group = then[belief.get("agent") or "entities"]
+        group[at] = {k: v for k, v in (group.get(at) or {}).items() if k not in BELIEF_FIELDS}
+        group[at].update((k, belief[k]) for k in BELIEF_FIELDS + ("posture",) if belief.get(k) is not None)
+        at = belief.get("location")
+    return _target_point(then, eid) if done and at != "robot" else None
 
 
 def agent_visible(state, aid, world=None, as_shape=False):
@@ -3532,9 +3600,11 @@ def peek_poses(state, eid, where, lift=False):
               top opening's rim looking down;
       top: 0.25 m above the top, looking at its middle; closely: at mid-height, looking at it;
       lift (under / behind a light support): above the lifted support, looking down where it rests.
-    A pose inside the box of something else standing in the way (a trash can in front of a sink base) moves forward
-    along its line of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture (the
-    target's own box and those of what holds it do not count: the wrist reaches into an open cabinet).
+    A pose inside the box of something else standing in the way (a trash can in front of a sink base), or with
+    something solid between it and the opening it looks into (a drawer over a trash can), moves forward along its line
+    of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture and reaches round it (the
+    target's own box and those of what holds it do not count: the wrist reaches into an open cabinet). A thing that the
+    robot holds has nothing in the way, wherever the robot stands.
     [] when the target is not placed in the robot's room."""
     poses = _peek_poses(state, eid, where, lift)
     if not poses:
@@ -3544,24 +3614,35 @@ def peek_poses(state, eid, where, lift=False):
     while location in entities and location not in skip:
         skip.add(location)
         location = entities[location].get("location")
+    if location == "robot":     # in its other hand: it holds both where there is room
+        return poses
     boxes = [b for b in sight.room_geom(state, state["robot"]["room"]).boxes if b[7] not in skip]
-    return [_out_of_the_way(boxes, pose) for pose in poses]
+    ahead = 0.0
+    if where == "inside":
+        box = sight.entity_box(state, eid)
+        top = sight._container_info(state, eid, box).opening == "top"
+        ahead = max(0.0, poses[0][2] - box.z1) if top else PEEK_INSIDE_STANDOFF_M
+    return [_out_of_the_way(boxes, pose, ahead) for pose in poses]
 
 
-def _out_of_the_way(boxes, pose):
-    """A pose (x, y, z, yaw, tilt) moved forward along its line of sight out of every occluder box it lies inside."""
+def _out_of_the_way(boxes, pose, ahead=0.0):
+    """A pose (x, y, z, yaw, tilt) moved forward along its line of sight out of every occluder box it lies inside, and
+    past every solid one within `ahead` metres."""
     x, y, z, yaw, tilt = pose
     d = (math.cos(math.radians(tilt)) * math.cos(math.radians(yaw)),
          math.cos(math.radians(tilt)) * math.sin(math.radians(yaw)), math.sin(math.radians(tilt)))
     for _ in range(len(boxes)):
         t = 0.0
+        end = (x + ahead * d[0], y + ahead * d[1], z + ahead * d[2])
         for b in boxes:
-            if sight._inside(b[0], b[1], b[2], b[3], b[4], b[5], x, y, z):
+            if sight._inside(b[0], b[1], b[2], b[3], b[4], b[5], x, y, z) or \
+                    b[6] < 0.5 and sight._segment_box((x, y, z), end, *b[:6]):
                 t = max(t, min(((hi if u > 0 else lo) - p) / u for p, u, lo, hi in
                                ((x, d[0], b[0], b[2]), (y, d[1], b[1], b[3]), (z, d[2], b[4], b[5])) if abs(u) > 1e-9))
         if t <= 0.0:
             break
         x, y, z = x + (t + PEEK_CLEAR_M) * d[0], y + (t + PEEK_CLEAR_M) * d[1], z + (t + PEEK_CLEAR_M) * d[2]
+        ahead = max(0.0, ahead - t - PEEK_CLEAR_M)
     return round(x, 3), round(y, 3), round(z, 3), yaw, tilt
 
 
@@ -3594,8 +3675,22 @@ def _peek_poses(state, eid, where, lift):
     if where == "inside":
         return _inside_poses(state, eid, box, face_yaw)
     if where == "top":
-        return [_pose(sx, sy, box.z1 + PEEK_TOP_ABOVE_M, cx, cy, box.z1, face_yaw)]
+        z = min(box.z1 + PEEK_TOP_ABOVE_M, _headroom_z(state, eid, box))
+        return [_pose(sx, sy, z, cx, cy, box.z1, face_yaw)]
     return [_pose(sx, sy, max(0.05, cz), cx, cy, cz, face_yaw)]
+
+
+def _headroom_z(state, eid, box):
+    """How high the wrist can be over something that stands in a cabinet or a fridge: just under the next board, or
+    what is over it there (the upper rack of a dishwasher)."""
+    rel = sight._place(state, eid)[1]
+    over = [float("inf")]
+    for _, info, siblings in ((None, rel.container, rel.siblings),) + rel.outer:
+        if info is not None and info.opening != "top":
+            over += [z for z in info.shelves + (info.z1,) if z > box.z0 + EPS]
+        over += [b[2] for b in siblings if b[0] < box.x1 and box.x0 < b[3] and b[1] < box.y1 and box.y0 < b[4] and
+                 b[2] > box.z1 - EPS]
+    return min(over) - PEEK_CLEAR_M
 
 
 def _behind_gap_m(state, eid):
@@ -3632,9 +3727,10 @@ def _behind_pose(state, eid, box, ex, ey, face_yaw):
 
 
 def _inside_poses(state, eid, box, face_yaw):
-    """Wrist poses of a peek inside a container. A top opening: above the middle of the rim, high enough for the whole
-    rim to fit the wrist's field of view (at least 0.15 m, at most 0.5 m), looking down. A front opening: in front of
-    it at PEEK_INSIDE_STANDOFF_M, one pose per shelf band (its middle height) and per bay (the opening split into the
+    """Wrist poses of a peek inside a container. A top opening: above the rim, high enough for the whole rim to fit
+    the wrist's field of view (at least 0.15 m, at most 0.5 m) but no more than its reach (HW.wrist.deep_m) over the
+    inner floor -- into a wheeled cart it goes down past the rim -- and under the board over it in a cabinet
+    (_headroom_z), looking down, side by side where one frame does not cover the floor. A front opening: in front of it at PEEK_INSIDE_STANDOFF_M, one pose per shelf band (its middle height) and per bay (the opening split into the
     widths the wrist frames there), looking straight in at the back; at most PEEK_MAX_FRAMES, spread evenly."""
     info = sight._container_info(state, eid, box)
     half = math.radians(max(5.0, _finite(hw(state)["wrist"].get("hfov_deg"), 87.0) / 2.0 - PEEK_FOV_MARGIN_DEG))
@@ -3642,7 +3738,15 @@ def _inside_poses(state, eid, box, face_yaw):
     if info.opening == "top":
         rim = 0.5 * math.hypot(box.x1 - box.x0, box.y1 - box.y0)
         above = _clamp(rim / math.tan(half), PEEK_RIM_ABOVE_M, PEEK_RIM_MAX_M)
-        return [_pose(cx, cy, box.z1 + above, cx, cy, box.z0, face_yaw)]
+        floor = box.z0 + max(0.0, _finite(state["entities"][eid].get("inner_floor_m"), 0.0))
+        z = min(box.z1 + above, floor + _finite(hw(state)["wrist"].get("deep_m"), WRIST_RANGE_M),
+                _headroom_z(state, eid, box))
+        covers = 2.0 * max(z - floor, PEEK_CLEAR_M) * math.tan(math.radians(
+            _finite(hw(state)["wrist"].get("vfov_deg"), 58.0) / 2.0 - PEEK_FOV_MARGIN_DEG))
+        spots = [[a + (k + 0.5) * (b - a) / n for k in range(n)] for a, b, n in
+                 ((a, b, max(1, int(math.ceil((b - a) / covers - 1e-9)))) for a, b in
+                  ((box.x0, box.x1), (box.y0, box.y1)))]
+        return _spread([_pose(x, y, z, x, y, box.z0, face_yaw) for y in spots[1] for x in spots[0]])
     rad = math.radians(info.front)
     nx, ny = int(round(math.cos(rad))), int(round(math.sin(rad)))
     lx, ly = ny, -nx                    # along the opening
@@ -3657,6 +3761,10 @@ def _inside_poses(state, eid, box, face_yaw):
         for off in offsets:
             poses.append(_pose(px + nx * stand + lx * off, py + ny * stand + ly * off, z,
                                px - nx * info.dep_d + lx * off, py - ny * info.dep_d + ly * off, z, face_yaw))
+    return _spread(poses)
+
+
+def _spread(poses):
     if len(poses) > PEEK_MAX_FRAMES:
         poses = [poses[int(round(i * (len(poses) - 1) / float(PEEK_MAX_FRAMES - 1)))] for i in range(PEEK_MAX_FRAMES)]
     return poses
@@ -3666,7 +3774,7 @@ def peek(ctx, eid, where, lift=False):
     """A wrist-camera peek at eid (9.1; geometric mode; the caller checked peek_access): wrist frames of kind "peek"
     (peek_poses) carrying {"target", "where", "lift"}, whose detections the step's observation lists (via "wrist");
     `revealed` set on the things under / behind eid those frames see (within HW.wrist.deep_m of the reachable
-    edge: deeper ones stay hidden); camera_log.peeked (and, inside, looked_in). Returns the ids of eid's things
+    edge: deeper ones stay hidden); camera_log.peeked. Returns the ids of eid's things
     (by where's relation; closely: eid itself) the frames see, sorted."""
     w = ctx.w
     state = w.s

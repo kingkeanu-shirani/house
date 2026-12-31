@@ -6,13 +6,14 @@ Each update plays a group of episodes of one spec on one train seed (the same ho
 reward, normalises the returns within the group and takes one policy-gradient step on every command the policy
 generated, weighted by its episode's advantage. One on-policy step per group, so GRPO's ratio clip never binds; there
 is no KL penalty to a reference model (add one for long runs). Needs a GPU and training/requirements.txt (not installed
-by this project). Untested here: the development machine has no GPU.
+by this project). It ran here only on the CPU, with a tiny random model.
 """
 import argparse
 import random
 
 import house_training as ht
 from house_sim.eval.gym_env import HouseTaskEnv
+from house_sim.kernel.errors import SpecError
 
 
 def main(argv=None):
@@ -35,17 +36,21 @@ def main(argv=None):
     torch.manual_seed(args.seed)
     rng = random.Random(args.seed)
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.bfloat16, device_map="auto")
+    # float32 weights, bfloat16 only inside the passes: bfloat16 weights would round an Adam step of 1e-6 away
+    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32, device_map="auto")
     model.gradient_checkpointing_enable()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     options = ht.parse_opts(args.agent_opt)
 
     def sampler(steps):
         def generate(messages):
-            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt").to(model.device)
-            with torch.no_grad():
-                out = model.generate(prompt, do_sample=True, temperature=args.temperature,
-                                     max_new_tokens=args.max_new_tokens, pad_token_id=tok.eos_token_id)
+            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt",
+                                             return_dict=False).to(model.device)
+            with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.bfloat16):
+                # the plain softmax the update differentiates, whatever the model's config says
+                out = model.generate(prompt, do_sample=True, temperature=args.temperature, top_k=0, top_p=1.0,
+                                     min_p=None, repetition_penalty=1.0, max_new_tokens=args.max_new_tokens,
+                                     pad_token_id=tok.eos_token_id)
             completion = out[:, prompt.shape[1]:]
             steps.append((prompt, completion))
             return tok.decode(completion[0], skip_special_tokens=True)
@@ -55,6 +60,11 @@ def main(argv=None):
         env = HouseTaskEnv(rng.choice(args.specs), max_steps=args.max_steps,
                            reward_weights={"progress": args.progress_weight})
         index = rng.randrange(10 ** 6)          # a train seed index: every member of the group plays this house
+        try:
+            env.reset(seed=index)
+        except SpecError as exc:                # a rare house has no place for the task's scene: no reason to end a run
+            print("update {} {} seed index {}: skipped, {}".format(update, env.catalog_id, index, exc))
+            continue
         model.eval()
         group = []
         for _ in range(args.group):
@@ -72,8 +82,9 @@ def main(argv=None):
         count = sum(len(steps) for steps, _, _ in group)
         for (steps, _, _), advantage in zip(group, advantages):
             for prompt, completion in steps:
-                logits = model(torch.cat([prompt, completion], 1)).logits[:, prompt.shape[1] - 1:-1].float()
-                logp = torch.log_softmax(logits, -1).gather(-1, completion.unsqueeze(-1)).sum()
+                with torch.autocast(model.device.type, dtype=torch.bfloat16):
+                    logits = model(torch.cat([prompt, completion], 1)).logits[:, prompt.shape[1] - 1:-1].float()
+                logp = torch.log_softmax(logits / args.temperature, -1).gather(-1, completion.unsqueeze(-1)).sum()
                 (-advantage * logp / count).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()

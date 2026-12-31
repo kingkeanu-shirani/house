@@ -453,7 +453,7 @@ def tool_exposure(w, dt, tick):
         if wet <= 0.05 and not raining:
             continue
         outdoors = rec.get("location") != "robot" and _outdoors(w, eid)
-        if raining and outdoors and wet < 0.9:
+        if raining and outdoors and wet < 0.9 and C.in_the_open(w, eid):
             m = w.mut(eid, cause=eid)     # the rain on what lies out in it: the robot's only if it left it there (6.2)
             m["wetness"] = 0.95
             wet = 0.95
@@ -789,7 +789,7 @@ def drill(ctx):
         ctx.spend(10.0)
         return "The bit spins backwards and only burnishes the surface (drill set to reverse)"
     C.drain_battery(w, tool, 0.01)
-    from .hanging import check_offset
+    from .hanging import reach_spot
     purpose = ctx.args.get("purpose") or "hole"
     wall = eid
     if purpose == "anti_tip":
@@ -818,6 +818,14 @@ def drill(ctx):
             # the bit in the chuck may never have been looked at: its size is not named (it is a look-alike)
             return "Drilled a hole in {}{}".format(eid, ": " + "; ".join(notes) if notes else "")
         return "Drilled a {} hole in {}{}".format(tip.get("size"), eid, ": " + "; ".join(notes) if notes else "")
+    offset = ctx.args.get("offset_m")
+    if purpose == "anti_tip":
+        require(offset is not None, "Say where along the wall the anchor goes (offset_m)", "argument")
+        _strap_reaches(w, eid, wall, float(offset))
+    offset = 0.5 if offset is None else float(offset)
+    height = ctx.args.get("height_m")
+    height = float(rec.get("anchor_height_m", 1.0) if height is None else height)
+    reach_spot(w, wall, offset, height)
     material = wall_material(wrec)
     bit_mat = tip.get("material", "wood")
     if material in ("tile", "brick", "concrete", "masonry", "stone") and bit_mat != "masonry":
@@ -833,13 +841,6 @@ def drill(ctx):
         if ctx.realistic:
             return "The bit skates and will not cut this surface{}".format(": " + "; ".join(notes) if notes else "")
         return "The bit will not cut {}{}".format(material, ": " + "; ".join(notes) if notes else "")
-    check_offset(w, wall, ctx.args.get("offset_m"))
-    offset = ctx.args.get("offset_m")
-    if purpose == "anti_tip":
-        require(offset is not None, "Say where along the wall the anchor goes (offset_m)", "argument")
-        _strap_reaches(w, eid, wall, float(offset))
-    offset = 0.5 if offset is None else float(offset)
-    height = float(ctx.args.get("height_m") if ctx.args.get("height_m") is not None else rec.get("anchor_height_m", 1.0))
     approved = drill_permission(w, wall) or (purpose == "anti_tip" and drill_permission(w, eid))
     require(wrec.get("holes") is None or isinstance(wrec.get("holes"), list), "That is not something to drill into", "argument")
     wm = w.mut(wall)

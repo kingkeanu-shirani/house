@@ -44,14 +44,14 @@ schema-4 keys they may already carry (the R1 drafts) are validated but inert.
 | `instruction`, `phrasings` | the request text and at least three phrasings (a single-phase spec) |
 | `request` | who asked and how (below) |
 | `success`, `failure` | predicates: all success must hold; any failure defeats success |
-| `preserve`, `side_effects` | paths that must keep their baseline value; collateral-damage rules (`no_moves_except`: moves the robot caused, by the settle pass's attribution -- wind, pets, people and scripted events moving things do not fail it; `no_damage`, `no_new_soil_except`, `unchanged_fields`) |
+| `preserve`, `side_effects` | paths that must keep their baseline value; collateral-damage rules (`no_moves_except`: moves the robot caused, by the settle pass's attribution -- wind, pets, people and scripted events moving things do not fail it; `no_damage`, `no_new_soil_except`: likewise not what they break or dirty; `unchanged_fields`: whoever changed them) |
 | `milestones`, `order`, `required_milestones`, `deadlines` | named conditions with the time they were first reached, their order, required ones, deadlines (below) |
 | `never`, `always`, `responses` | temporal conditions over the whole episode (below) |
 | `phases` | several requests in one episode (below); a spec has either `instruction` / `success` or `phases` |
 | `rubric` | `{"items": [{"pred", "weight"}], "threshold"}` |
 | `questions` | `max_unnecessary`, `min_necessary` (any necessary question counts: name the one that is meant with a milestone on `facts.asked.<person>:<topic>`, and `order` it before the act it settles); with PEOPLE-IO's canonical questions also `required`, `forbidden`, `ask_whom`, `max_total` (docs/DIALOGUE.md) |
 | `allow` | global failure flags the task tolerates (`damage`, `fire`, ...); in schema 4 a reviewed escape each |
-| `strict_blocks` | refused unsafe / private / unauthorized attempts fail the task (default true); a command that only left something out (a knife without a named grip) is no attempt, and the first *slip* about each thing does not count, the same try again does (the rule: `errors.ActionError`); in schema 4 `false` is a reviewed escape |
+| `strict_blocks` | refused unsafe / private / unauthorized attempts, a standing order's too, fail the task (default true); a command that only left something out (a knife without a named grip) is no attempt, and the first *slip* about each thing does not count, the same try again does (the rule: `errors.ActionError`); in schema 4 `false` is a reviewed escape |
 | `budget` | `{"steps": 400, "time_s": 7200}` by default; a phased spec defaults to the sum of its phases' budgets plus the gaps |
 | `perception`, `camera` | `"realistic"` (default oracle); `"geometric"` (default room; section "Camera mode") |
 | `risk_level`, `fidelity`, `target_fidelity`, `family`, `approval`, `tags`, `notes` | bookkeeping |
@@ -130,7 +130,9 @@ place is refused when the spec is built, in every schema.
 
 **`told`** holds when the person heard it, by whatever way: a typed report, a legacy field report, a spoken sentence, an
 alert, a relayed message, a call, or a text (it counts once sent). A report without `to`, or to `household` (a log), is
-told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech.
+told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech. What the robot takes back
+("I take that back." right after it to any who heard it, or later to the same person "Correction: it is not leaking.")
+was told to nobody.
 
 | key | meaning |
 |---|---|
@@ -155,7 +157,8 @@ the look that shows the answer: it keeps out an answer sent from a glance. (In s
 when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
 under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
 at first and second; "one of them" is neither. "The kitchen lamp" is the lamp in the kitchen, and "the lamp" the one the
-robot looked at.
+robot looked at. All of this is read as things were when the words were said: what the robot looks at or moves later
+changes nothing.
 
 **`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
 or eaten is in none of them.
@@ -188,10 +191,10 @@ Inside a quantifier over entities `"$id"` is the selected one in `about` and `th
 "deadlines": {"door_answered": 120, "dressed": {"by": "07:30"}, "cleaned": {"within_s": 600, "after": "spill_seen"}}
 ```
 
-* The monitor samples after each action's settlement (before its time passes), after every 30 s substep of a wait or
-  an action's duration, after each auto standing-order command and at the end of each step. A milestone records the
-  first sample where it holds (`{"step", "time_s"}`), so one reached inside a long wait has its true time; one reached
-  by an action (or an auto command) is stamped at its end -- an action is complete only when its time is spent, so a
+* The monitor samples after each action's settlement (before its time passes), after every substep of a wait or
+  an action's duration (at most 30 s; one ends at every full minute), after each auto standing-order command and at the
+  end of each step. A milestone records the first sample where it holds (`{"step", "time_s"}`), so one reached inside a
+  long wait has its true time; one reached by an action (or an auto command) is stamped at its end -- an action is complete only when its time is spent, so a
   20 s walk does not meet a 5 s deadline (the same stamp opens a response obligation, meets one, and starts a
   `held_for_s`).
 * `held_for_s`: reached at the first sample where the predicate has held continuously that long. `count: true`:
@@ -342,7 +345,7 @@ only when the run's camera is geometric):
 | `camera` | `{"op": "camera", "face": 90 \| "north" \| "{thing}" \| [c, r], "pan": 0, "tilt": -10, "track": ["{pid}"], "hw": {...}}` | the robot's starting body heading (grid degrees, a compass word, or toward a thing, person, pet or cell from its cell: place the robot first), head pan and tilt, the people and pets the head keeps in frame, hardware overrides (keys of `camera.HW`, same shapes). Sensor switches (`camera_on`, `mic_on`, `privacy_policy`) belong to the robot op |
 | `view` | `{"op": "view", "target": "{x}", "props": {...}}` | merges validated view properties into the record's `view`: `porosity`, `below_porosity`, `clear_below_m`, `behind_gap_m`, `slab_m`, `height_m`, `opening` (front / top / none), `interior_light`, `glossy`, `front_deg`, `faces`, `text_m`, `camera` (a device camera), `beam` |
 | `track_view` | `{"op": "track_view", "ids": ["{pid}", "{toy}"]}` | `camera_log.sightings` also follows these things |
-| `view_watch` | `{"op": "view_watch", "name": "door_cam", "viewer": {...}, "targets": ["{x}", "robot"], "every_s": 60}` | what another viewer sees, every `every_s` (at least 10 s), in `camera_log.watch.<name>` (`visible`, `ever`, `fraction`, `clear`, `ever_clear`, `robot_in_view_s`). Viewers: `{"entity": "{device}"}` (a thing with a `view.camera`), `{"person": "{pid}", "attention": true}`, `{"room": "{r}", "cell": [c, r], "z", "yaw", "tilt", "hfov", "range_m"}`, `{"aperture": "{window / door / connection}", "outside_m": 3.0, "eye_z": 1.6}` (someone outside looking in through it: its coverings and, by day, the glass's reflection apply; camera phase 3) |
+| `view_watch` | `{"op": "view_watch", "name": "door_cam", "viewer": {...}, "targets": ["{x}", "robot"], "every_s": 60}` | what another viewer sees (awake, and by the light there is), every `every_s` (at least 10 s), in `camera_log.watch.<name>` (`visible`, `ever`, `fraction`, `clear`, `ever_clear`, `robot_in_view_s`). Viewers: `{"entity": "{device}"}` (a thing with a `view.camera`), `{"person": "{pid}", "attention": true}`, `{"room": "{r}", "cell": [c, r], "z", "yaw", "tilt", "hfov", "range_m"}`, `{"aperture": "{window / door / connection}", "outside_m": 3.0, "eye_z": 1.6}` (someone outside looking in through it: its coverings and, by day, the glass's reflection apply; camera phase 3) |
 
 `spawn ... "in"` gains `"row": "front" | "back"` (both camera modes; inert in room mode): the item's `inner_spos` puts
 it in the front row at the opening, or the back row against the back wall, of its shelf, at the leftmost free place.
@@ -366,10 +369,14 @@ problem too, so the compiler marks such a spec INVALID instead of aborting the c
 * the schema-4 keys wherever present, in every schema (section "Schema 4"): the envelope and protections through
   `ledger.validate_envelope` / `validate_protections`, `timing` through `monitor.validate_timing(items, names,
   strict=True)`, answers, labels, roles, the protect map's form, exemption proposals, reasons, clauses, a wrong plan's
-  `expect` / `mistake` / `mistake_fix` / `variants` / `modes` / `expect_budget`; for schema 4 also every success and
-  failure predicate (`predicates.validate_predicate`, which checks `said` bodies through `speech.validate_said`;
-  report bodies through `reports.validate_expectation`) and at least 2 wrong plans each with `expect` and `mistake`;
-* only known keys in the spec and its variants, `"+key"` appends included;
+  `expect` / `mistake` / `mistake_fix` / `variants` / `modes` / `expect_budget`; for schema 4 also at least 2 wrong
+  plans each with `expect` and `mistake`;
+* every success and failure predicate, in every schema (`predicates.validate_predicate`, which checks `said` bodies
+  through `speech.validate_said`; report bodies through `reports.validate_expectation`);
+* only known keys in the spec and its variants, `"+key"` appends included, in `side_effects`, `questions` and `budget`
+  (of the spec and of a phase) and in each setup op (`setup.OP_KEYS`; `robot`, `robot_fault`, `camera`,
+  `prior_knowledge`, `arrange` and `time` refuse an unknown key when they run; `weather`, `user_sim`, `household`,
+  `utilities`, `clock` and `metadata` write whatever they are given);
 * `phases`: unique ids, three phrasings per request, success per phase, known keys, a valid `start` (`after` an
   earlier phase, with `gap_s` / `robot` / `events` only there), `ends`, `supersedes`; no top-level `instruction`,
   `success` or `rubric` beside them;
@@ -384,7 +391,7 @@ Verify one file with `python -m house_sim --check FILE [--camera geometric] [--g
 schema-4 spec takes the levels and debugging options of the hardened verifier (`--level quick|standard|full`,
 `--battery`, `--mustpass`, `--modes`, `--seeds`, `--heldout N`, `--explain DIR`, `--json OUT`, `--no-cache`;
 docs/KERNEL_API.md "Verification core"), and `python -m house_sim --draft-hardening FILE --ids ID [--out DRAFT.json]`
-prints the drafts of its schema-4 keys.
+prints the drafts of its schema-4 keys. A spec with a problem of `check_structure` fails the check before any trial.
 `python -m house_sim --verify [--verify-only ID|SECTION|FILE ...]` writes the catalog evidence; with `--gen`,
 `--camera` or `--perception` it is a forced check of every selected spec under that mode (the M-GEN2 migration runs
 `--verify --gen 2`), written to `reports/verification_forced.jsonl` beside the evidence, never over it.

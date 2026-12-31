@@ -71,7 +71,8 @@ import re
 
 from . import body, geometry, sight
 from .errors import NOT_VISIBLE, ActionError
-from .world import STRICT_INDEX
+from .perception import doors_in_view
+from .world import STRICT_INDEX, shared_copy
 
 GLANCE, INSPECT, TOUCH, READ, MEASURE = 0, 1, 2, 3, 4
 LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": TOUCH, "touched": TOUCH,
@@ -298,6 +299,7 @@ RECOGNIZE_FIELDS = frozenset(("open", "lit", "on_fire", "smoking", "steaming", "
 # what "detect" shows besides the generic identity ("object", "unknown") and the view (11.1): never type-dependent
 DETECT_FIELDS = ("size_class", "shape", "location", "relation", "pos", "spos")
 FILL_FIELDS = ("fill_level", "level", "liquid_l")
+PACKED_FIELDS = ("fill_l", "order")         # what a bag or box keeps of the things put in it (admin_inventory)
 COLOR_LIGHT = 0.15          # colour is seen at detect from this light at the target (not backlit)
 FILL_PX = 48.0              # a container's fill shows at recognize from this many pixels across
 RANGE_DEPTH_M = tuple(sight.HW["depth"]["range_m"])  # the depth camera ranges (0.2-6 m, 10.6) ...
@@ -512,7 +514,9 @@ class Knowledge:
         memo[1][id(record)] = (record, count, sig)
         return sig
 
-    def grant(self, eid, record, level, fields=None):
+    def grant(self, eid, record, level, fields=None, seen=None):
+        """seen: {field: the part of its value that showed}, where that is not all of it. The knowledge holds while the
+        true value does; what is remembered once that has changed is the part."""
         entry = self.data.get(eid)
         sig = self._sig(record)
         if entry is None or entry["sig"] != sig:
@@ -525,9 +529,10 @@ class Knowledge:
             old = entry["fields"].get(name)
             raw = _field_value(record, name)       # dotted names ("hopper.kg") are sub-fields of dict fields
             value = _digest(raw)
-            if old is None or old[1] != value or old[0] < level:
+            shown = seen[name] if seen and name in seen else raw
+            if old is None or old[1] != value or old[0] < level or old[3:] != [shown]:
                 entry["fields"][name] = [max(level, old[0]) if old and old[1] == value else level, value,
-                                         raw if isinstance(raw, float) else None, copy.deepcopy(raw)]
+                                         raw if isinstance(raw, float) else None, copy.deepcopy(shown)]
         if fields is None:
             entry["level"] = max(entry.get("level", GLANCE), level)
 
@@ -541,6 +546,10 @@ class Knowledge:
         if known is None or len(known) < 4:
             return None
         return known[0], known[3]
+
+    def learned(self, eid, field):
+        """The level a field was learned at, whether or not that still holds (GLANCE: never)."""
+        return (self.stale(eid, field) or (GLANCE,))[0]
 
     @staticmethod
     def _holding(field, known, current):
@@ -627,15 +636,6 @@ class Knowledge:
         ident = entry.get("ident")
         return int(ident[0]) if ident and ident[1] == sig else 0
 
-    def holds(self, eid, record, field):
-        """True when a grant of `field` (at any level) still matches its current value."""
-        entry = self.data.get(eid)
-        if entry is None or entry["sig"] != self._sig(record) or field not in entry["fields"]:
-            return False
-        known = entry["fields"][field]
-        current = record[field] if field in record else _field_value(record, field)
-        return known[1] == _digest(current)
-
     def dump(self):
         return copy.deepcopy(self.data)
 
@@ -644,16 +644,17 @@ class Knowledge:
 
 
 def _signature_memo(method):
-    """Run a Realism method with a fresh Knowledge signature memo (Knowledge._sig) and put the caller's back after.
-    For observe() and note_step(), which never write the world (module docstring): a call that wrote it raises
-    RuntimeError."""
+    """Run a Realism method as one look (Perception.looking) with a fresh Knowledge signature memo (Knowledge._sig) and
+    put the caller's back after. For observe() and note_step(), which never write the world (module docstring): a call
+    that wrote it raises RuntimeError."""
     @functools.wraps(method)
     def run(self, *args):
         knowledge, world = self.knowledge, self.env.world
         count = world.mutation_count
         outer, knowledge._memo = knowledge._memo, (world, {})
         try:
-            result = method(self, *args)
+            with self.env.perception.looking():
+                result = method(self, *args)
         finally:
             knowledge._memo = outer
         if world.mutation_count != count:
@@ -718,8 +719,11 @@ class Realism:
         self.handles = Handles(env.seed, salt=salt)
         self.handles.entities = lambda: self.env.world.s["entities"].keys()
         self.knowledge = Knowledge()
-        self._tiers = {}
-        self._looks_like = {}      # type -> its tier table's "_looks_like" (group_of needs no table)
+        # tables per type and look-alike group, which the registry keeps for every environment (realism_tables):
+        # type -> its tier table; type -> that table's "_looks_like" (group_of needs no table); (type, is_a, category)
+        # -> group name (or None); group -> glance values every unresolved member shows (color, size); group ->
+        # words every member's type/category/label shares
+        self._tiers, self._looks_like, self._group_cache, self._common, self._shared = env.registry.realism_tables()
         self._groups = None
         self.pending = []          # grants of the step in progress (applied only if it succeeds)
         self._room_ctx = None
@@ -730,8 +734,9 @@ class Realism:
         # the act log (VERIFY_HARDENING 15.3, WP7; hidden, kept outside world state): one record per action, taken
         # before it ran -- {"step", "t", "action", "ok", "args" (true ids), "ids", "targets": {eid: {"unresolved",
         # "novel", "level", "ident", "seen", "fields": {field: level}, "values": {field: true value}}}, "placed": {id:
-        # location} where a successful step put things (only when it moved any)} -- and the grant log: {"step", "t",
-        # "id", "level", "values": {field: true value}} per grant a successful step applied
+        # location} where a successful step put things (only when it moved any), "order": True for a command an auto
+        # standing order ran} -- and the grant log: {"step", "t", "id", "level", "values": {field: true value}} per
+        # grant a successful step applied
         self.acts = []
         self.grants_log = []
         # readings (hidden, outside world state): {eid: {field: [the true value then, sorted numbers shown]}} -- every
@@ -744,9 +749,6 @@ class Realism:
         self.track_moves = True
         self._moves = {}
         self._before = None
-        self._group_cache = {}     # (looks_like, type, is_a, category) -> group name (or None)
-        self._common = {}          # group -> glance values every unresolved member shows (color, size)
-        self._shared = {}          # group -> words every member's type/category/label shares
         self._unit_cache = {}      # (type, field) -> the type default lies in [0, 1]
         self._hook_cache = None
         # every entity id that existed in this episode (ids of things destroyed by a step must not leak either) and
@@ -1059,14 +1061,14 @@ class Realism:
     # ----- observation context ---------------------------------------------------------------------------
     def room_context(self, state):
         """Viewpoint-wide part of the observation context (cached per world version)."""
-        from .perception import DARK, flashlight_on, light_level
+        from .perception import DARK, flashlight_on
         if getattr(self, "_room_ctx", None) is not None:
             return self._room_ctx          # inside one observe()/filter call
         robot = state["robot"]
         if isinstance(robot.get("view"), dict):
             return self._geo_room_context(state)
         rid = robot["room"]
-        light = light_level(state, rid)
+        light = self.env.perception.light(state, rid)
         if flashlight_on(state):
             light = max(light, 0.5)
         room = state["rooms"].get(rid, {})
@@ -1184,12 +1186,11 @@ class Realism:
             parent = record.get("location")
             prec = state["entities"].get(parent)
             if prec is not None:
-                children = self._children(state, parent)
                 if self.knowledge.entity_level(parent, prec) >= INSPECT:
                     entry = self.knowledge.data.get(parent, {})
-                    if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(sorted(children))]:
+                    if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(self._in_view(state, parent))]:
                         return True
-                clutter = max(0, len(children) - 1)
+                clutter = max(0, len(self._in_view(state, parent, record.get("relation", "on"))) - 1)
         p = sight.detect_probability(px, clutter)
         if p <= 0.0:
             return False
@@ -1407,6 +1408,8 @@ class Realism:
             return self._noisy(_num(value), 0.3, eid, field, MEASURE, ctx, 1)
         if field in ("fill_level", "level", "liquid_l", "contents", "liquid") and self.sealed(record) and known < TOUCH                 and record.get(field) == value:
             return MISSING      # a closed opaque container does not show how full it is or what is inside
+        if field in PACKED_FIELDS and self.sealed(record):
+            return MISSING      # nor, by any touch, the things in it and the order they were packed in
         if field in PROVENANCE_FIELDS and record.get("contents_from") and value not in (None, "", [], {}) and \
                 value == record.get(field):
             shown = self._provenance(eid, record, field)
@@ -1493,6 +1496,8 @@ class Realism:
             return MISSING
         if known < need:
             return MISSING
+        if field == "slots" and isinstance(value, dict):
+            value = _open_slots(record, value)
         if field in WORD_BUCKETS and isinstance(value, dict):
             return self._word_buckets(eid, record, field, value, known, ctx)
         if value and tier == "glance" and known < MEASURE and field in GLANCE_LENGTHS:
@@ -1622,7 +1627,7 @@ class Realism:
         source = record.get("contents_from")
         if not isinstance(source, str) or source == eid:
             return None
-        if any(record.get(k) for k in ("label_text", "text", "name_label")) and \
+        if any(own_print(record).get(k) for k in ("label_text", "text", "name_label")) and \
                 self.knowledge.entity_level(eid, record) >= READ:
             return None          # its own label, read, says what it holds
         if not self.unresolved(source):
@@ -1641,8 +1646,8 @@ class Realism:
     def perceive_record(self, state, eid, record, ctx=None, level_floor=GLANCE, dark=False, geo=None):
         """The perceived record of a visible entity. geo (geometric camera, identify level): {"faces": faces seen
         this step, "inspect": the view resolves it for a close look, "decl": its declared faces} -- glance fields that
-        need inspect acuity (a type's perception "acuity") and face-gated fields whose face was not seen are dropped
-        unless a grant of them still holds."""
+        need inspect acuity (a type's perception "acuity") and face-gated fields whose face was not seen show what the
+        robot remembers of them, or nothing."""
         ctx = ctx or self.context(state, eid, record)
         out = {}
         if dark:
@@ -1669,6 +1674,9 @@ class Realism:
             if tier == "never" or (field == "view" and isinstance(value, dict)):
                 continue
             if geo is not None and self._geo_drops(state, eid, record, field, tier, geo):
+                remembered = self._recall(eid, record, field, ctx, thermal)
+                if remembered is not MISSING:
+                    out[field] = remembered
                 continue
             if hooks is not None:
                 alt = self._hooked(hooks, state, eid, record, field)
@@ -1709,7 +1717,7 @@ class Realism:
         if _unidentified(ident, record):
             # an unresolved look-alike (or unfamiliar thing) shows only what every member of its group shows, so
             # the set of fields cannot give its identity away -- plus what the robot itself felt or measured
-            felt = {k for k in out if has_knowledge and self.knowledge.level(eid, record, k) >= TOUCH and self.tier(record, k) == "measure"}
+            felt = {k for k in out if self.knowledge.learned(eid, k) >= TOUCH and self.tier(record, k) == "measure"}
             novel = group is None and _novel_identity(ident)
             shown = NOVEL_FIELDS if novel else LOOKALIKE_FIELDS
             out = {k: v for k, v in out.items() if (k in shown or k in felt) and not (novel and _blank_print(k, v))}
@@ -1731,18 +1739,15 @@ class Realism:
         return "recognize" if field in RECOGNIZE_FIELDS else "identify"
 
     def _geo_drops(self, state, eid, record, field, tier, geo):
-        """Identify-level rendering in geometric mode: True to leave `field` out -- a glance field that needs inspect
-        acuity when the view does not resolve the thing that well, or a field gated by a declared face (4.6) that no
-        current frame saw -- unless a grant of it still holds (the robot read or examined it before)."""
-        if tier == "glance" and not geo["inspect"] and self.acuity_need(record, field) == "inspect" \
-                and not self.knowledge.holds(eid, record, field):
+        """Identify-level rendering in geometric mode: True when the view does not show `field` -- a glance field that
+        needs inspect acuity when the view does not resolve the thing that well, or a field gated by a declared face
+        (4.6) that no current frame saw."""
+        if tier == "glance" and not geo["inspect"] and self.acuity_need(record, field) == "inspect":
             return True
         decl = geo["decl"]
         if decl:
             face = sight.gated_face(state, eid, field)
-            if face is not None and face in decl and face not in geo["faces"] and \
-                    not self.knowledge.holds(eid, record, field):
-                return True
+            return face is not None and face in decl and face not in geo["faces"]
         return False
 
     def perceive_view(self, state, eid, record, info, ctx=None):
@@ -1752,8 +1757,8 @@ class Realism:
         group descriptor, a novel thing "unfamiliar object") and the large-scale states of RECOGNIZE_FIELDS (and
         fields whose acuity is "recognize"), and a container's fill bucket from 48 px; "identify" the full glance
         rendering. Below identify, identity fields follow the tracked identity (the best level the thing was seen at
-        since it last moved) and fields whose grant still holds stay; the field set never depends on the type
-        beyond the record's own large-scale states (unresolved look-alikes: LOOKALIKE_FIELDS only). Adds "view"."""
+        since it last moved) and what the robot learned of it stays, as remembered; the field set never depends on the
+        type beyond the record's own large-scale states (unresolved look-alikes: LOOKALIKE_FIELDS only). Adds "view"."""
         ctx = ctx or self.view_context(state, info)
         level = VIEW_LEVELS.get(info.get("level"), 0)
         sv_depth = self._geo_view.depth if self._geo_view is not None else True
@@ -1773,15 +1778,9 @@ class Realism:
     def _perceive_below(self, state, eid, record, info, ctx, level):
         full = self.perceive_record(state, eid, record, ctx)
         has_knowledge = eid in self.knowledge.data
-        ident_level = max(level, self.knowledge.ident_level(eid, record)) if has_knowledge else level
         ident, gname, group, portion = self._identify(eid, record, self.knowledge.entity_level(eid, record))
         unresolved = _unidentified(ident, record)
-        if ident_level >= VIEW_LEVELS["identify"]:
-            out = {k: copy.deepcopy(v) for k, v in ident.items()}        # tracked: who it is, not how it is
-        elif ident_level == VIEW_LEVELS["recognize"]:
-            out = self._recognized_identity(record, ident, unresolved)
-        else:
-            out = {"label": "object", "kind": "unknown"}
+        out = self.identity_below(eid, record, level, ident, unresolved)
         keep = set(DETECT_FIELDS)
         light = _num(info.get("light"), 0.0)
         if light >= COLOR_LIGHT - 1e-9 and info.get("glare") != "backlit":
@@ -1791,20 +1790,42 @@ class Realism:
             if _num(info.get("px"), 0.0) >= FILL_PX - 1e-9:
                 keep.update(FILL_FIELDS)
         if has_knowledge:
-            # what an action let the robot learn about it (an inspection, a reading, a measurement) and still holds
-            keep |= {k for k in full if k not in IDENTITY_KEYS and self.knowledge.level(eid, record, k) >= INSPECT}
+            # what an action let the robot learn about it (an inspection, a reading, a measurement): once it no longer
+            # holds, as remembered, for this view shows neither the change nor, by leaving it out, that there was one
+            for k in record:
+                if k in keep or k in IDENTITY_KEYS or k in SKIP_FIELDS:
+                    continue
+                if self.knowledge.level(eid, record, k) < INSPECT:
+                    remembered = self._recall(eid, record, k, ctx)
+                    if remembered is MISSING:
+                        continue
+                    full[k] = remembered
+                keep.add(k)
         if unresolved:
             novel = group is None and _novel_identity(ident)
             shown = NOVEL_FIELDS if novel else LOOKALIKE_FIELDS
-            keep &= shown | {k for k in full if self.knowledge.level(eid, record, k) >= TOUCH}
+            felt = {k for k in full if self.knowledge.learned(eid, k) >= TOUCH and self.tier(record, k) == "measure"}
+            keep &= shown | felt                                # perceive_record's rule, for what was recalled as well
             if novel:
                 keep = {k for k in keep if not _blank_print(k, full.get(k))}
+            elif group is not None and not portion:
+                self._group_values(eid, record, full, gname, group, ctx, felt)
         for key in sorted(keep):
             if key in full and key not in out:
                 out[key] = full[key]
         out["size_class"] = full.get("size_class") or size_class(record)
         out["shape"] = self._shape_shown(record, gname, group, unresolved and not portion)
         return out
+
+    def identity_below(self, eid, record, level, ident, unresolved):
+        """The identity a thing shows at a view level under "identify" (the observation and the Mind alike): that of
+        the best level it was seen at since it last moved."""
+        level = max(level, self.knowledge.ident_level(eid, record))
+        if level >= VIEW_LEVELS["identify"]:
+            return {k: copy.deepcopy(v) for k, v in ident.items()}        # tracked: who it is, not how it is
+        if level == VIEW_LEVELS["recognize"]:
+            return self._recognized_identity(record, ident, unresolved)
+        return {"label": "object", "kind": "unknown"}
 
     @staticmethod
     def _recognized_identity(record, ident, unresolved):
@@ -1888,10 +1909,16 @@ class Realism:
         old = self.knowledge.stale(eid, field)
         if old is None or old[0] < INSPECT:
             return MISSING
-        level, remembered = old
+        remembered = old[1]
         now_glance = self.render(eid, record, field, value, GLANCE, ctx, thermal=thermal)
         then_glance = self.render(eid, dict(record, **{field: remembered}), field, remembered, GLANCE, ctx, thermal=thermal)
-        if now_glance != then_glance:
+        return MISSING if now_glance != then_glance else self._recall(eid, record, field, ctx, thermal)
+
+    def _recall(self, eid, record, field, ctx, thermal=False):
+        """What the robot remembers of a field it learned by more than a glance, whatever it is now: what shows of a
+        field the present view does not show. MISSING when it never learned it."""
+        level, remembered = self.knowledge.stale(eid, field) or (GLANCE, None)
+        if level < INSPECT:
             return MISSING
         return self.render(eid, dict(record, **{field: remembered}), field, remembered, level, ctx, thermal=thermal)
 
@@ -1948,6 +1975,7 @@ class Realism:
     def _label_fields(self, group, record):
         """The fields whose print identifies a look-alike by reading: the group's label_fields, else any read-tier
         field that is not a content field, plus label_text/text/name_label (none for a blank label)."""
+        record = own_print(record)
         blank = ("label_text" in record or "text" in record) and not any(record.get(k) for k in ("label_text", "text", "name_label"))
         if group.get("label_fields"):
             return list(group["label_fields"])
@@ -1959,6 +1987,7 @@ class Realism:
 
     def _labeled(self, group, record):
         """Whether reading the record can identify it: a non-empty label field (_label_fields)."""
+        record = own_print(record)
         return any(record.get(k) for k in self._label_fields(group, record))
 
     def _read_identifies(self, record, fields):
@@ -1969,7 +1998,7 @@ class Realism:
         _name, group = self.group_of(record)
         if group is None or group.get("resolve") != "read":
             return False
-        wanted = set(fields)
+        wanted, record = set(fields), own_print(record)
         return any(record.get(k) for k in self._label_fields(group, record) if k in wanted)
 
     def _resolved(self, group, record, level):
@@ -2004,6 +2033,12 @@ class Realism:
             return True
         return _unidentified(self._identify(eid, record, self.knowledge.entity_level(eid, record))[0], record)
 
+    def writes_blind(self, eid):
+        """True when a label the robot writes on eid now cannot tell it anything later: it does not know what the thing
+        is, or what was poured into it. Who writes one says so on the record (own_print)."""
+        record = self.env.world.s["entities"][eid]
+        return self.unresolved(eid, record) or self._provenance(eid, record, "contents") is not None
+
     def novel_unidentified(self, eid, record=None):
         """True when the robot takes eid for an unfamiliar thing (a novel object, or a portion of one), whatever it is."""
         if record is None:
@@ -2037,9 +2072,9 @@ class Realism:
         prec = state["entities"].get(parent)
         if prec is not None and self.knowledge.entity_level(parent, prec) >= INSPECT:
             entry = self.knowledge.data.get(parent, {})
-            if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(sorted(self._children(state, parent)))]:
+            if entry.get("fields", {}).get("_contents") == [INSPECT, _digest(self._in_view(state, parent))]:
                 return False
-        clutter = len(self._children(state, parent)) if prec is not None else 0
+        clutter = len(self._in_view(state, parent, record.get("relation", "on"))) if prec is not None else 0
         p = 0.04 + 0.05 * max(0, ctx["dist"] - 1) + 0.06 * max(0, clutter - 3)
         if ctx["light"] < 0.35:
             p += 0.25
@@ -2057,19 +2092,27 @@ class Realism:
         return out
 
     def _children(self, state, eid):
-        world = self.env.world
-        try:
-            return world.children(eid)
-        except Exception:  # noqa: BLE001
-            return [k for k, e in state["entities"].items() if e.get("location") == eid]
+        return self.env.perception.held_by(state, eid)
+
+    def _in_view(self, state, eid, relation=None):
+        """The things of eid (of one relation: in the same place) that nothing hides, sorted. What lies unseen behind,
+        under or shut in it must not decide which small things on it are found."""
+        out = []
+        for child in self._children(state, eid):
+            record = state["entities"][child]
+            where = record.get("relation", "on")
+            if relation in (None, where) and (where not in ("under", "behind") or record.get("revealed")) and \
+                    self.env.perception.contained(state, child):
+                out.append(child)
+        return out
 
     # ----- what a condition sees (wait until, watch, guards: kernel/timeline.py; review L1) ----------------------
     def shown_entity(self, state, eid, info=None, remote=False):
         """The record of entity eid as the robot perceives it now, for judging a condition: the geometric camera's
         rendering of ViewInfo `info` (perceive_view), else the room camera's (perceive_record from the robot's
-        viewpoint, the context of the observation); remote=True: what a status app or an audible status reports --
-        the glance rendering in a near, lit, clear view. None for an unknown id. Never the true values: a condition
-        compares these, so a wait answers no more than the observation shows."""
+        viewpoint, the context of the observation; in the dark a shape); remote=True: what a status app or an audible
+        status reports -- the glance rendering in a near, lit, clear view. None for an unknown id. Never the true
+        values: a condition compares these, so a wait answers no more than the observation shows."""
         record = state["entities"].get(eid)
         if record is None:
             return None
@@ -2077,7 +2120,11 @@ class Realism:
             return self.perceive_record(state, eid, record, {"dist": 0, "light": 1.0, "m": 1.0, "key": "remote"})
         if isinstance(info, dict):
             return self.perceive_view(state, eid, record, info)
-        return self.perceive_record(state, eid, record)
+        held = record.get("location") == "robot" or self.env.world.is_held(eid)
+        from .perception import SHAPE_M, _max_dim
+        from .timeline import _room_dark                # perception's seen_dark, kept while nothing is written
+        dark = not held and _max_dim(record) >= SHAPE_M and _room_dark(self.env.world, state["robot"]["room"])
+        return self.perceive_record(state, eid, record, dark=dark)
 
     @staticmethod
     def agent_shown(group, field, value):
@@ -2150,10 +2197,10 @@ class Realism:
         self._act, self._act_open = None, True
 
     # ----- the act log and tracked moves (VERIFY_HARDENING 15.2-15.3, WP7) -------------------------------------
-    def _open_act(self, args):
-        """The act log record of the step in progress, from the command's converted arguments (true ids), taken
-        before the action runs: what it named and what the robot knew of each named thing at that moment. Completed
-        with the action's name and outcome by commit_grants."""
+    def open_act(self, args):
+        """The act log record of a command (the step's, or an auto standing order's), from its converted arguments (true
+        ids), taken before the action runs: what it named and what the robot knew of each named thing at that moment.
+        Completed with the action's name and outcome by commit_grants (an order's by close_act)."""
         state = self.env.world.s
         entities = state["entities"]
         ids = []
@@ -2179,11 +2226,11 @@ class Realism:
                             "novel": gname is None and _novel_identity(ident),
                             "level": self.knowledge.entity_level(eid, record),
                             "ident": self.knowledge.ident_level(eid, record), "seen": eid in seen,
-                            "fields": self.knowledge.levels(eid, record),
+                            "fields": self._told(eid, record),
                             "values": {k: _evidence_value(v) for k, v in sorted(record.items())
                                        if not k.startswith("_") and self.tier(record, k) != "never"}}
-        self._act = {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
-                     "args": copy.deepcopy(args), "ids": ids, "targets": targets}
+        return {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
+                "args": copy.deepcopy(args), "ids": ids, "targets": targets}
 
     def _close_act(self, ok):
         """Completes the step's act record from the world's action trail (its last entry is this step's: the action as
@@ -2201,30 +2248,39 @@ class Realism:
             target = last.get("target")
             act = {"step": int(state.get("steps", 0)), "t": float(last.get("time_s") or 0.0), "args": {},
                    "ids": [target] if isinstance(target, str) and target in state["entities"] else [], "targets": {}}
-        act["action"], act["ok"] = str(last.get("action") or ""), bool(ok)
-        placed = self._placements() if ok else {}
+        self._log_act(act, str(last.get("action") or ""), ok)
+
+    def open_order(self, args):
+        """open_act of an auto standing order's command; "placed" holds where everything is until close_act."""
+        return dict(self.open_act(args), order=True, placed={
+            eid: record.get("location") for eid, record in self.env.world.s["entities"].items()})
+
+    def close_act(self, act, action, ok):
+        """An auto standing order's command, completed: it stands before the act of the step it ran in, marked "order".
+        One that ran after the last step (a phase gap, the end of the episode) acted on all that step had shown."""
+        trail = self.env.world.s.get("action_log") or [None]
+        act["step"] += trail[-1] is self._trail_last
+        self._log_act(act, action, ok)
+
+    def _log_act(self, act, action, ok):
+        act["action"], act["ok"] = action, bool(ok)
+        was = act.pop("placed", None)
+        placed = self._placements(was) if ok else {}
         if placed:
             act["placed"] = placed
         self.acts.append(act)
 
-    def _placements(self):
+    def _placements(self, was=None):
         """{id: location} of every thing whose location the step in progress changed (from the world journal, before
-        it is committed): where the step put things, whatever the verb -- perceive's agent rule matches a command that
-        puts a branch's thing at the branch's destination by this, not by its name (review A-gaming-4)."""
+        it is committed; was: from these locations instead, an order's command): where it put things, whatever the verb
+        -- perceive's agent rule matches a command that puts a branch's thing at the branch's destination by this, not
+        by its name (review A-gaming-4)."""
         world = self.env.world
-        journal = getattr(world, "_journal", None)
-        if not isinstance(journal, dict) or not journal:
-            return {}
-        entities = world.s["entities"]
-        out = {}
-        for key, before in journal.items():
-            if not (isinstance(key, tuple) and len(key) == 2 and key[0] == "entities") or not isinstance(before, dict):
-                continue
-            after = entities.get(key[1])
-            if isinstance(after, dict) and after.get("location") != before.get("location") and \
-                    isinstance(after.get("location"), str):
-                out[key[1]] = after["location"]
-        return dict(sorted(out.items()))
+        if was is None:
+            was = {key[1]: before.get("location") for key, before in (getattr(world, "_journal", None) or {}).items()
+                   if key[0] == "entities" and isinstance(before, dict)}
+        now = {eid: (world.s["entities"].get(eid) or {}).get("location") for eid in sorted(was)}
+        return {eid: at for eid, at in now.items() if isinstance(at, str) and at != was[eid]}
 
     def _note_move(self, eid, before, after):
         """A thing the robot had knowledge of changed placement during the step in progress (and not in the robot's
@@ -2341,59 +2397,99 @@ class Realism:
     def commit_grants(self, ok):
         grants, self.pending = self.pending, []
         self.version += 1
-        state = self.env.world.s
         if ok:
-            held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
-            for eid in sorted(getattr(self, "_held_before", set()) | held_now):
-                record = state["entities"].get(eid)
-                entry = self.knowledge.data.get(eid)
-                if record is not None and entry is not None:
-                    ident = entry.get("ident")
-                    if ident and ident[1] == entry["sig"]:
-                        entry["ident"] = [ident[0], self.knowledge.signature(record)]
-                    entry["sig"] = self.knowledge.signature(record)     # it moved with the robot, not unseen
+            self._keep_carried()
         self._held_before = set()
         self._step_changes(ok)
         self._close_act(ok)
-        if not ok:
-            return
+        if ok:
+            self._grant_all(grants)
+
+    def commit_order(self, mark, ok):
+        """An auto standing order's command is over: what it taught (the pending grants from `mark` on) counts for the
+        next one, and what it carried is known where it is; a refused one taught nothing."""
+        grants = self.pending[mark:]
+        del self.pending[mark:]
+        if ok:
+            self.version += 1
+            self._held_before = self._keep_carried()
+            self._grant_all(grants)
+
+    def _keep_carried(self):
+        """What the robot held or holds moved with it, not unseen: its knowledge stands. Returns what it holds."""
+        state = self.env.world.s
+        held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
+        for eid in sorted(getattr(self, "_held_before", set()) | held_now):
+            record = state["entities"].get(eid)
+            entry = self.knowledge.data.get(eid)
+            if record is not None and entry is not None:
+                ident = entry.get("ident")
+                if ident and ident[1] == entry["sig"]:
+                    entry["ident"] = [ident[0], self.knowledge.signature(record)]
+                entry["sig"] = self.knowledge.signature(record)
+        return held_now
+
+    def _grant_all(self, grants):
+        state = self.env.world.s
         for eid, level, fields in grants:
             record = state["entities"].get(eid)
             if record is None:
                 continue
-            if fields is None and level in (INSPECT, READ):
-                # a close look or a read raises what it can reveal: read-tier text (read) and visible detail
-                # (inspect); never touch- or measure-gated values
-                names = [f for f in record if not f.startswith("_") and self.tier(record, f) != "measure"]
-                inspect_names = [f for f in names if self.tier(record, f) != "read"]
-                self.knowledge.grant(eid, record, INSPECT, inspect_names)
-                self._log_grant(state, eid, record, INSPECT, inspect_names)
-                if level == READ:
-                    read_names = [f for f in names if self.tier(record, f) == "read"]
-                    self.knowledge.grant(eid, record, READ, read_names)
-                    self._log_grant(state, eid, record, READ, read_names)
-                entry = self.knowledge.data.get(eid)
-                if entry is not None:
-                    entry["level"] = max(entry.get("level", GLANCE), level)
-            else:
-                self.knowledge.grant(eid, record, level, list(fields) if fields is not None else None)
-                self._log_grant(state, eid, record, level, list(fields) if fields is not None else
-                                [k for k in record if not k.startswith("_")])
-                if level == READ and fields is not None and self._read_identifies(record, fields):
-                    entry = self.knowledge.data.get(eid)
-                    if entry is not None:
-                        entry["level"] = max(entry.get("level", GLANCE), READ)
+            self._learn(state, eid, record, level, fields)
             if level >= INSPECT and fields is None:
                 # inspecting a surface/container finds the small things on/in it
                 entry = self.knowledge.data.get(eid)
                 if entry is not None:
-                    entry["fields"]["_contents"] = [INSPECT, _digest(sorted(self._children(state, eid)))]
+                    entry["fields"]["_contents"] = [INSPECT, _digest(self._in_view(state, eid))]
+
+    def _learn(self, state, eid, record, level, fields=None):
+        """The robot learns `fields` of eid at `level`. None: all that a close look (inspect) or a read shows of it:
+        visible detail and, read, its text; never a touch- or measure-gated value, nor what it keeps to itself now
+        (render: how full a closed jug is and of what, what a closed cover hides of a slot)."""
+        learned = [(level, fields)]
+        if fields is None and level in (INSPECT, READ):
+            slots = record.get("slots")
+            if isinstance(slots, dict):
+                record = dict(record, slots=_open_slots(record, slots))
+            ctx = {"dist": 0, "light": 1.0, "m": 1.0, "key": "look"}    # sets how finely a value shows, not whether
+            tiers = {f: self.tier(record, f) for f in record if not f.startswith("_")}
+            learned = [(at, [f for f, tier in tiers.items()
+                             if tier != "measure" and (tier == "read") == (at == READ) and
+                             (tier == "never" or self.render(eid, record, f, record[f], at, ctx) is not MISSING)])
+                       for at in (INSPECT, READ) if at <= level]
+        hooks = self._value_hooks()
+        for at, names in learned:
+            seen = {} if hooks is None else {f: self._hooked(hooks, state, eid, record, f)
+                                             for f in (record if names is None else names) if f in record}
+            self.knowledge.grant(eid, record, at, names, {f: v for f, v in seen.items() if v is not None})
+        entry = self.knowledge.data[eid]
+        if fields is None or level == READ and self._read_identifies(record, fields):
+            entry["level"] = max(entry.get("level", GLANCE), level)
+        for at, names in learned:
+            self._log_grant(state, eid, record, at, [f for f in record if f[0] != "_"] if names is None else names)
+
+    def _told(self, eid, record, levels=None):
+        """The part of `levels` ({field: the level it was looked at}; None: all the robot knows of eid) of which the look
+        showed the true value: of a thing the robot cannot tell apart, or one filled from it, not what its rendering
+        leaves out or replaces. What was read on it was told (core read: the date on the lid of one tub of many), but
+        what it holds only by a label that names it."""
+        levels = self.knowledge.levels(eid, record) if levels is None else levels
+        levels = {f: at for f, at in levels.items()
+                  if not (f in PROVENANCE_FIELDS and self._provenance(eid, record, f) is not None)}
+        if not levels or not self.unresolved(eid, record):
+            return levels
+        novel, own = self.novel_unidentified(eid, record), own_print(record)
+        plain = (NOVEL_FIELDS if novel else LOOKALIKE_FIELDS) - {"label", "kind", "candidates", "color", "size_m"}
+        printed = not novel and any(own.get(k) for k in ("label_text", "text", "name_label"))
+        content = _content_fields()
+        return {f: at for f, at in levels.items() if f in plain or f not in SKIP_FIELDS and
+                (f not in content and (at in (TOUCH, MEASURE) or at == READ and not novel) or at == READ and printed)}
 
     def _log_grant(self, state, eid, record, level, names):
         """The grant log (WP7): what a successful step let the robot learn of eid, at which level, with the true values
         of those fields then -- the evidence of what it perceived, by time (tasks/perceive.py)."""
         values = {}
-        for name in names:
+        for name in self._told(eid, record, dict.fromkeys(names, level)):
             if name.startswith("_") or self.tier(record, name) == "never":
                 continue
             values[name] = _evidence_value(_field_value(record, name))
@@ -2408,20 +2504,8 @@ class Realism:
         lvl = LEVELS.get(level, level) if isinstance(level, str) else int(level)
         if not isinstance(lvl, int) or lvl <= GLANCE:
             return
-        names = [f for f in record if not f.startswith("_") and self.tier(record, f) not in ("measure", "never")]
         state = self.env.world.s
-        if lvl in (INSPECT, READ):
-            self.knowledge.grant(eid, record, INSPECT, [f for f in names if self.tier(record, f) != "read"])
-            self._log_grant(state, eid, record, INSPECT, [f for f in names if self.tier(record, f) != "read"])
-            if lvl == READ:
-                self.knowledge.grant(eid, record, READ, [f for f in names if self.tier(record, f) == "read"])
-                self._log_grant(state, eid, record, READ, [f for f in names if self.tier(record, f) == "read"])
-            entry = self.knowledge.data.get(eid)
-            if entry is not None:
-                entry["level"] = max(entry.get("level", GLANCE), lvl)
-        else:
-            self.knowledge.grant(eid, record, lvl, None)
-            self._log_grant(state, eid, record, lvl, [k for k in record if not k.startswith("_")])
+        self._learn(dict(state, entities=dict(state["entities"], **{eid: record})), eid, record, lvl)
         self.version += 1
 
     def memory_output(self):
@@ -2703,8 +2787,11 @@ class Realism:
             if isinstance(value, list):
                 return [conv(v, entity_param, text_param) for v in value]
             if isinstance(value, dict):
-                return {conv(k, False, text_param) if isinstance(k, str) else k: conv(v, entity_param, text_param)
-                        for k, v in value.items()}
+                found = {}
+                for k, v in value.items():
+                    _put(found, conv(k, False, text_param, memory) if isinstance(k, str) else k,
+                         conv(v, entity_param, text_param))
+                return found
             return value
         out = {key: conv(value, True) for key, value in raw.items() if key in entity_keys}
         for value in out.values():
@@ -2724,7 +2811,7 @@ class Realism:
         self._agent_text = tuple(sorted({v for k, v in out.items() if k not in entity_keys and isinstance(v, str)
                                          and len(v.strip()) >= 3 and v not in state["entities"]}, key=lambda s: (-len(s), s)))
         if self._act_open and self._act is None:
-            self._open_act(out)         # the step's command, before its action runs (an availability probe is none)
+            self._act = self.open_act(out)      # the step's command, before its action runs (an availability probe is none)
         return out
 
     def out_text(self, text, visible=None, issue=True):
@@ -2793,7 +2880,7 @@ class Realism:
 
     def from_handles(self, value):
         if isinstance(value, str):
-            return TOKEN_RE.sub(lambda m: self.handles.resolve(m.group(0)) or m.group(0) if HANDLE_RE.match(m.group(0)) else m.group(0), value)
+            return value if "obj_" not in value else TOKEN_RE.sub(lambda m: self.handles.resolve(m.group(0)) or m.group(0) if HANDLE_RE.match(m.group(0)) else m.group(0), value)
         if isinstance(value, list):
             return [self.from_handles(v) for v in value]
         if isinstance(value, dict):
@@ -3205,11 +3292,7 @@ class Realism:
             out = {}
             for k, v in value.items():
                 nk = conv(k, None, True) if isinstance(k, str) else k      # keys: ids only, never label rewrites
-                base, n = nk, 2
-                while nk in out:
-                    nk = "{} ({})".format(base, n)       # two unseen things both became "something"
-                    n += 1
-                out[nk] = self._out_json(v, conv, k, entities, plain)
+                _put(out, nk, self._out_json(v, conv, k, entities, plain))
             return out
         return value
 
@@ -3346,11 +3429,16 @@ class Realism:
         for conn in obs.get("connections", []):
             door = conn.get("door")
             drec = state["entities"].get(door) if door else None
-            if drec is not None and self.knowledge.level(door, drec, "locked") < INSPECT:
+            if drec is not None:
                 conn.pop("locked", None)
+                locked = self._recall(door, drec, "locked", self.context(state))
+                if locked is not MISSING:
+                    conn["locked"] = locked
         obs["connections"] = list(obs.get("connections", [])) + phantoms
         # listing order must not follow true ids: order by handle
         obs["visible_entities"] = {k: visible[k] for k in sorted(visible, key=lambda e: self.handles.handle(e))}
+        if geo:
+            doors_in_view(obs)
         hazards = []
         from .plugins import HOOKS
         hidden_kinds = HIDDEN_HAZARD_KINDS
@@ -3444,7 +3532,7 @@ class Realism:
             abilities = person.pop("abilities", None)
             if isinstance(abilities, dict) and abilities.get("mobility") not in (None, "full"):
                 person["mobility_aid"] = abilities.get("mobility")      # a cane or walker is visible; diagnoses are not
-            if str(true.get("role") or "") in VISITOR_ROLES and not self.knowledge.data.get(pid, {}).get("level"):
+            if self._stranger(pid, true):
                 person["label"] = "unfamiliar person"
                 person.pop("role", None)
         for pid, pet in list(obs.get("pets", {}).items()) if not dark else []:
@@ -3496,7 +3584,7 @@ class Realism:
             # env.mind.map, which observing does not write: kernel v3.1)
             self.out_obj(km, visible=perceived_ids, issue=True)
         if self.record_observations:
-            self.observed.append(copy.deepcopy(obs))
+            self.observed.append(shared_copy(obs))
             if isinstance(self.observed, ObservationLog):
                 self.observed.note(self._evidence_snapshot(state, visible))
         return obs
@@ -3513,7 +3601,7 @@ class Realism:
             truth = {k: _evidence_value(_field_value(record, k)) for k in sorted(shown)
                      if k in record and not k.startswith("_")}
             truth["label"] = _evidence_value(record.get("label"))
-            out[eid] = {"levels": self.knowledge.levels(eid, record) if eid in self.knowledge.data else {},
+            out[eid] = {"levels": self._told(eid, record) if eid in self.knowledge.data else {},
                         "truth": truth}
         return out
 
@@ -3670,13 +3758,14 @@ class Realism:
         for key, value in room.items():
             if key in hidden or str(key).startswith("_"):
                 continue
+            if key == "temperature_c" and _num(value) is not None:      # first: outdoors it is the weather's, not raw's
+                out[key] = self.render_room(rid, key, value)
+                continue
             if key not in ROOM_GLANCE and (key not in raw or raw.get(key) != value) and key not in ("floor_hazards", "wet_cells"):
                 out[key] = _strip_private(value)      # an observer already rendered (or added) this percept
                 continue
             if key in ROOM_GLANCE or key in extra:
                 out[key] = _strip_private(value)
-            elif key == "temperature_c" and _num(value) is not None:
-                out[key] = self.render_room(rid, key, value)
             elif key == "humidity" and _num(value) is not None:
                 out[key] = _bucket(_num(value), (0.3, 0.6), ("dry", "comfortable", "humid"))
         if _num(out.get("light_level")) is not None:
@@ -3800,6 +3889,17 @@ class Realism:
             self._request_from[str(request_id)] = decided
         return decided
 
+    def _stranger(self, pid, person):
+        return str(person.get("role") or "") in VISITOR_ROLES and not self.knowledge.data.get(pid, {}).get("level")
+
+    def person_label(self, pid, person):
+        """The name a person in view goes by, as the observation shows it: "unfamiliar person" for a visitor the robot
+        does not know, or whose face a domain's matcher does not know (hook person_known)."""
+        from .plugins import run_hooks
+        if self._stranger(pid, person) or not all(run_hooks("person_known", self.env, pid, person)):
+            return "unfamiliar person"
+        return person.get("label") or pid
+
     def _request_sender(self, request, state):
         pid = request.get("from")
         channel = request.get("channel")
@@ -3807,8 +3907,7 @@ class Realism:
         person = people.get(pid) if isinstance(pid, str) else None
         if pid is None or person is None:
             return {"from": pid, "from_label": request.get("from_label")}
-        known = str(person.get("role") or "adult") not in VISITOR_ROLES or \
-            bool(self.knowledge.data.get(pid, {}).get("level"))
+        known = not self._stranger(pid, person)
         label = person.get("label") or pid
         if channel == "note":
             note = request.get("note")
@@ -3824,7 +3923,7 @@ class Realism:
         robot_room = (state.get("robot") or {}).get("room")
         if person.get("location") == robot_room and self.env.perception.seen_dark(state, robot_room):
             return {"from": "person", "from_label": "person"}
-        if not known:
+        if self.person_label(pid, person) == "unfamiliar person":
             return {"from": "unfamiliar person", "from_label": "unfamiliar person"}
         return {"from": pid, "from_label": label}
 
@@ -3995,6 +4094,34 @@ def _lens(state):
     """Lens clarity as the body reports it (body.sensors_view(state)["clarity"]: camera_clean capped by lens
     scratches)."""
     return body.clarity(state)
+
+
+def _put(out, key, value):
+    """out[key] = value, under "key (2)", "key (3)" ... when the key is taken: two ids both became "something"."""
+    name, n = key, 2
+    while name in out:
+        name, n = "{} ({})".format(key, n), n + 1
+    out[name] = value
+
+
+def _open_slots(record, slots):
+    """A device's slots without what those behind a closed cover or door hold."""
+    from .perception import slot_closed
+    return {name: {k: v for k, v in slot.items() if k != "item"}
+            if isinstance(slot, dict) and slot_closed(record, slot) else slot for name, slot in slots.items()}
+
+
+def own_print(record):
+    """The record without the words the robot wrote on it while it could not tell what the thing was: read back, they
+    say nothing about it. _blind_label (admin_inventory/labels.py) holds them, and whether the thing has a label_text of
+    its own at all (a blank label prints nothing; without one, its other print still counts)."""
+    blind = record.get("_blind_label")
+    if not blind or record.get("label_text") != blind["text"]:
+        return record
+    out = {k: v for k, v in record.items() if k != "label_text"}
+    if blind["over_blank"]:
+        out["label_text"] = None
+    return out
 
 
 def read_tier_fields(registry, record):

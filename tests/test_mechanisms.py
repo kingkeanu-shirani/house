@@ -919,6 +919,19 @@ class DrawerTests(unittest.TestCase):
             ok(self, e2.step("open", d))
         self.assertFalse(tipped(ent(e2, "dresser")))
 
+    def test_the_drawers_that_are_shut_hold_a_dresser_down(self):
+        """A generated dresser of 50 kg, with drawers of 25 kg and a sock in them, tipped over the first one opened: its
+        own mass was taken to include the drawers."""
+        h = self.dresser_house(False)
+        ents = h.c["entities"]
+        ents["dresser"]["mass_kg"] = 50.0
+        for i in range(3):
+            ents["dd{}".format(i)]["mass_kg"], ents["load{}".format(i)]["mass_kg"] = 25.0, 0.1
+        e = h.env(room="bedroom", pos=(4, 5))
+        for i, tips in enumerate((False, False, True)):         # all three out: nothing but the empty body holds them
+            ok(self, e.step("open", "dd{}".format(i)))
+            self.assertEqual(bool(ent(e, "dresser").get("tipped")), tips, i)
+
     def test_child_climbing_open_drawer(self):
         # this domain's rule while furniture_tip is deferred: closed drawers' contents do not right it (the kernel counts
         # them, and an 18 kg child no longer tips this loaded dresser: Tier1PhysicsAdoptionTests)
@@ -1926,6 +1939,30 @@ class AuditMechanicsTests(unittest.TestCase):
         self.assertFalse(mech(e, "win_living").get("evidence_disturbed"))
         ok(self, e.step("close", "win_living"))
         self.assertTrue(mech(e, "win_living")["evidence_disturbed"])
+
+    def test_detach_takes_an_open_padlock_off_its_hasp_and_leaves_a_shut_one(self):
+        def shed(**pad):
+            h = House()
+            hasp = {"closed": True, "padlock": "lock_1", "through_staple": True}
+            h.mech("shed_door", {"kind": "hinged_door", "hasp": hasp}, locked=True)
+            h.add("lock_1", "padlock", "back", pos=[15, 0], relation="attached", hanging_on="shed_door", mounted=True,
+                  key="shed_key", **pad)
+            h.add("shed_key", "key", "back", pos=[14, 1])
+            return h
+
+        def state(e):
+            door = ent(e, "shed_door")
+            return (ent(e, "lock_1")["location"], door["locked"], door["mech"]["hasp"]["padlock"])
+        e = shed().env(room="back", pos=(14, 1), hold={"right": "shed_key"})
+        no(self, e.step("detach", "lock_1"), "unlatch it first")
+        self.assertEqual(state(e), ("back", True, "lock_1"))
+        ok(self, e.step("unlatch", "lock_1"))
+        self.assertEqual(state(e), ("robot", False, None))
+        e = shed(shackle_closed=False).env(room="back", pos=(14, 1))
+        ok(self, e.step("detach", "lock_1"))
+        self.assertEqual(state(e), ("robot", False, None))
+        ok(self, e.step("latch", "lock_1", destination="shed_door"))
+        self.assertEqual(state(e), ("back", True, "lock_1"))
 
     def test_seized_padlock_and_wrenching_it(self):
         h = House()

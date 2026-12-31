@@ -213,6 +213,7 @@ def turn_lock_part(ctx, eid, part, value, force):
         pts[part] = want
         mech["lock_points"] = pts
         rm["locked"] = all(pts.values())
+        ctx.grant(eid, "inspect", ["locked"])
         return "{} sash lock {} ({} of {} locked)".format(part, "engaged" if want else "released", sum(1 for v in pts.values() if v), len(pts))
     if kind in C.WINDOW_KINDS or part == "sash_lock":
         require(rec.get("lockable") and kind in C.WINDOW_KINDS, "It has no sash lock", "precondition")
@@ -225,6 +226,7 @@ def turn_lock_part(ctx, eid, part, value, force):
                 raise ActionError("The cam lock will not rotate into its keeper; the sashes are not aligned", "precondition")
         rm, mech = C.mut_mech(w, eid)
         rm["locked"] = want
+        ctx.grant(eid, "inspect", ["locked"])
         if isinstance(wpoints, dict):
             mech["lock_points"] = {k: want for k in sorted(wpoints)}
         return "Sash lock {}".format("engaged" if want else "released")
@@ -240,6 +242,7 @@ def turn_lock_part(ctx, eid, part, value, force):
         if want:
             bolt_check(ctx, eid, rec)
         w.mut(eid)["locked"] = want
+        ctx.grant(eid, "inspect", ["locked"])
         note_bolt(w, eid, want)
         K.domain_hooks(ctx, eid, verb, AFTER, "Turned " + eid)
         return "Turned the thumb-turn: {}".format("locked" if want else "unlocked")
@@ -253,6 +256,7 @@ def turn_lock_part(ctx, eid, part, value, force):
     points = dict(points)
     points[part] = want
     rm["locked"] = any(points.values())
+    ctx.grant(eid, "inspect", ["locked"])
     note_bolt(w, eid, bool(points.get("deadbolt")))
     mech["lock_points"] = points                # one point turned: the others stay as they are
     if want == rm["locked"]:

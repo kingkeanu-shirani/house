@@ -10,6 +10,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.phys import liquids
+from ...kernel.plugins import run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -57,7 +58,6 @@ def surface_floor_cell(w, eid, count=1):
 def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
     """Route loose debris removed from a surface: tool, a container, or the floor below."""
     w = ctx.w
-    fine = ("dust", "hair", "pet_hair", "lint", "pollen", "cobweb", "ash", "drywall_dust")
     to_floor = {}
     for kind, level in sorted(loose.items()):
         grams = M.grams(kind, level, area)
@@ -67,7 +67,7 @@ def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
             deposit_waste(w, into, {kind: grams}, source=eid)
             S.flow(w, "debris", grams, ("entity", eid), S.deposit_loc(w, into))
             continue
-        taken = capture if kind in fine else (0.5 if kind == "glitter" else 0.25 * capture)
+        taken = capture if kind in M.FINE else (0.5 if kind == "glitter" else 0.25 * capture)
         if tool:
             S.load_tool(w, tool, grams * taken / 200.0)
         rest = grams * (1.0 - taken)
@@ -130,14 +130,14 @@ def deposit_waste(w, container, composition, source=None):
     return None
 
 
-def apply_floor_or_spill(ctx, target, verb):
+def apply_floor_or_spill(ctx, target, verb, tool):
     rec = ctx.w.ent(target)
     if rec.get("category") == "spill":
         from . import floors
         return floors.wipe_spill(ctx, target, verb)
     if S.is_floor(rec) or S.is_stairs(rec):
         from . import floors
-        return floors.clean_floor_cells(ctx, target, verb)
+        return floors.clean_floor_cells(ctx, target, verb, tool)
     return None
 
 
@@ -234,7 +234,7 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
     tool = S.held_tool(ctx, kinds=kinds_allowed, message="Hold a {}-capable cloth, sponge, pad or brush".format(verb))
     if robot_hand_target(target):
         return clean_robot_hand(ctx, verb, target, tool)
-    special = apply_floor_or_spill(ctx, target, verb)
+    special = apply_floor_or_spill(ctx, target, verb, tool)
     if special is not None:
         return special
     rec = E.reach_target(ctx, target, tool)
@@ -280,6 +280,12 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
 # apply products
 
 POUR_ML = 250.0         # a pour this small stays where it was put, however small the thing
+MIST_ML_M2 = 40.0       # a spray this light stays on a mirror's glass; more runs down and behind its edge
+
+
+def _pourable(rec):
+    """A dispenser the product itself comes out of: a tub of wipes gives its sheets (wipe, disinfect), no liquid."""
+    return S.dispenser(rec) and S.tool_spec(rec).get("kind") != "wipe"
 
 
 @action("apply_cleaner", params={"target": "entity", "tool": "?entity", "amount_ml": {"type": "number", "min": 0.5, "max": 5000, "optional": True},
@@ -291,8 +297,8 @@ POUR_ML = 250.0         # a pour this small stays where it was put, however smal
 def apply_cleaner(ctx):
     w = ctx.w
     target = ctx.args["target"]
-    bottle = S.held_tool(ctx, predicate=S.dispenser,
-                         message="Hold the cleaner bottle or spray bottle")
+    bottle = S.held_tool(ctx, predicate=_pourable,
+                         message="Hold the cleaner bottle or spray bottle (wipes: use wipe or disinfect)")
     brec = w.ent(bottle)
     require(target != bottle, "Choose what to apply it to", "argument")
     method = ctx.args.get("method")
@@ -311,7 +317,7 @@ def apply_cleaner(ctx):
     liquid_target = (S.is_liquid_container(trec) and (trec.get("liquid_l") is not None) and not face_named) or method == "fill"
     if liquid_target and not tool_like:
         require(trec.get("open") or not trec.get("openable"), "Open it first", "precondition")
-        require(S.is_liquid_container(trec) or trec.get("product") or liquids.holds_liquid(w.s, target),
+        require(S.is_liquid_container(trec) or S.product_of(trec) or liquids.holds_liquid(w.s, target),
                 "It holds no liquid: put the product on its surface", "argument")
         S.norm_solution(w, target)
         liters = float(trec.get("liquid_l", 0.0) or 0.0)
@@ -343,7 +349,7 @@ def apply_cleaner(ctx):
         chem = m.setdefault("cl_chem", {})
         for name, ml in sorted(poured.items()):
             chem[name] = S.rnd(float(chem.get(name, 0.0)) + ml)
-        absorb = max(0.02, float(S.tool_spec(trec).get("absorb_l", 0.1)))
+        absorb = S.absorbs_l(w, target)
         m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + amount / 1000.0 / absorb))
         ctx.data["seconds"] = 3.0
         if dirt > 0:
@@ -351,7 +357,7 @@ def apply_cleaner(ctx):
         run_off(w, target, bottle, liquid, amount, 1000.0 * absorb)
         return "Applied {} ml of {} to {}".format(round(amount), S.product_text(ctx, product, bottle), target)
     if liquid_target:
-        return dose_container(ctx, target, product, amount, poured, classes, bottle, dirt)
+        return dose_container(ctx, target, product, amount, poured, bottle, dirt)
     if S.is_floor(trec) or S.is_stairs(trec):
         from . import floors
         message = floors.apply_to_floor(ctx, target, product, amount, strength, classes, bottle=bottle)
@@ -385,7 +391,7 @@ def run_off(w, target, bottle, liquid, amount_ml, holds_ml):
 def bottle_product(w, bottle):
     rec = w.ent(bottle)
     if rec.get("product"):
-        if float(rec.get("amount_ml", 1.0)) <= 0:
+        if S.product_ml(w, rec) <= 0:
             return None, 0.0
         return rec["product"], 1.0
     S.norm_solution(w, bottle)
@@ -397,7 +403,10 @@ def bottle_product(w, bottle):
     if not chem:
         return "water", 1.0
     product = max(sorted(chem), key=lambda p: S.strength_of(rec, p))
-    return product, max(0.05, S.strength_of(rec, product))
+    strength = S.strength_of(rec, product)
+    if strength < S.WEAKEST and not S.reacting_classes(rec):
+        return "water", 1.0         # what a rinse left in it
+    return product, max(S.WEAKEST, strength)
 
 
 def take_from_bottle(w, bottle, amount_ml):
@@ -405,7 +414,7 @@ def take_from_bottle(w, bottle, amount_ml):
     rec = w.ent(bottle)
     m = w.mut(bottle)
     if rec.get("product"):
-        left = float(rec.get("amount_ml", 500.0))
+        left = S.product_ml(w, rec)
         require(left > 0, "The bottle is empty", "resource")
         S.set_product_ml(w, bottle, left - amount_ml, before=left)
         amount_ml = min(amount_ml, left)
@@ -424,13 +433,14 @@ def take_from_bottle(w, bottle, amount_ml):
     return amount_ml, poured
 
 
-def dose_container(ctx, target, product, amount, poured, classes, bottle, dirt):
+def dose_container(ctx, target, product, amount, poured, bottle, dirt):
     """amount ml out of a bottle, holding `poured` {product: ml} and `dirt` grams, into the liquid of target."""
     w = ctx.w
     rec = w.ent(target)
     rid = w.root_room(target) or w.robot["room"]
-    present = S.solution_classes(rec)
-    if rec.get("product") and float(rec.get("amount_ml", 1.0)) > 0:       # a product's own bottle still holds it
+    classes = S.reacting_classes({"liquid_l": amount / 1000.0, "cl_chem": poured})
+    present = S.reacting_classes(rec)
+    if rec.get("product") and S.product_ml(w, rec) > 0:       # a product's own bottle still holds it
         present = dict(M.product_classes(rec["product"]), **present)
     hazard = M.incompatibility(classes, present) or M.incompatibility(classes, S.residue_of(rec))
     if hazard:
@@ -505,15 +515,18 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
                         "s": S.rnd(strength, 3), "ml": S.rnd(amount, 1), "method": method})
         S.add_residue(w, target, classes, 0.3)
         E.check_chemicals(w, target, classes, product, face)
-        if method in ("spray", "pour", "squeeze") and (rec.get("liquid_sensitive") or rec.get("electronic") or M.material(rec).get("screen")
-                                                       or rec.get("water_safe") is False):
+        if method in ("spray", "pour", "squeeze") and (rec.get("liquid_sensitive") or M.material(rec).get("screen")
+                                                       or S.water_ruins(rec)):
             E.liquid_ingress(w, target, "{} sprayed directly".format(product))
-        if method == "spray" and M.material(rec).get("edge_sensitive"):
+        still_wet = sum(float(a.get("ml", 0.0)) for a in E.applied_on(m, face) if t <= float(a.get("wet_until", t)))
+        if method in ("spray", "pour", "squeeze") and M.material(rec).get("edge_sensitive") and \
+                still_wet > max(10.0, MIST_ML_M2 * E.area_of(rec)):
             S.damage(w, target, "desilvering", 0.2, "liquid ran behind the mirror edge")
         if method == "spray" and rec.get("framed_art"):
             S.damage(w, target, "artwork_wicked", 0.4, "liquid wicked under the frame glass")
         if method == "spray" and M.material(rec).get("textile") and pinfo.get("classes", {}).get("chlorine"):
             S.damage(w, target, "bleached", 0.6, "bleach on fabric")
+    stands_on(w, target, product, classes)
     if method == "spray":
         overspray(ctx, target, product, amount, classes)
     if pinfo.get("oily") and method == "spray":
@@ -521,6 +534,20 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
     timing = timing or method
     ctx.data["seconds"] = 2.0 + 1.5 * len(faces) + (20.0 if timing == "paste" else 0.0) + (30.0 if timing == "wrap" else 0.0)
     return "Applied {} to {} ({}); dwell until wiped".format(S.product_text(ctx, product, bottle), target, ", ".join(faces))
+
+
+def stands_on(w, target, product, classes):
+    """A cleaner put straight on bare food taints it, as overspray does; the robot's on anything else stands there until
+    a pass takes it off (S.scale_residue). A disinfectant works by drying on: any on a toy, elsewhere one that needs no
+    rinse."""
+    rec, info = w.ent(target), M.PRODUCTS.get(product, {})
+    if not classes or product in M.EDIBLE:
+        return
+    if rec.get("food") and not rec.get("package"):
+        S.add_contamination(w, target, "chemical", 0.3)
+    if S.robot_acting(w) and not info.get("pet_safe") and not (
+            product in M.DISINFECTANTS and (rec.get("category") in ("toy", "pet_toy") or not info["rinse"])):
+        w.mut(target)["_cl_left"] = product
 
 
 def overspray(ctx, target, product, amount, classes):
@@ -1050,12 +1077,13 @@ def rinse(ctx):
             S.glog(w, "toilet_gear_rinsed_in_basin", item=target, basin=dest)
         if trec.get("washable") is False or trec.get("filter_kind") in ("hepa_paper", "charcoal", "paper", "cartridge"):
             S.break_item(w, target, "non-washable filter wetted")
-        if trec.get("water_safe") is False or trec.get("electronic") or trec.get("motor_base"):
+        if S.water_ruins(trec):
             E.liquid_ingress(w, target, "rinsed under the tap")
         dip = ctx.args.get("method") == "dip"
         basin_soapy = dip and S.solution_classes(drec).get("surfactant", 0.0) > 0.15
         faces = E.parse_faces(ctx, trec, ctx.args.get("face"), "rinse_item", held=True)
         seconds, share = _rinse_time(ctx, 8.0 + 4.0 * len(faces))
+        run_hooks("textile_at_tap", w, target, WATER_C[temp])
         for face in faces:
             if not basin_soapy:
                 E.clean_face(ctx, target, face, "rinse", wetness=1.0, mech=0.25, temp=temp, contact_s=10.0 * share,
@@ -1081,10 +1109,11 @@ def rinse(ctx):
             if trec.get("cl_hair"):
                 deposit_waste(w, dest, {"hair": float(trec["cl_hair"])}, source=target)
                 m["cl_hair"] = 0.0
-        if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0:
+        opened = S.is_liquid_container(trec) and not liquids.container_closed(trec)     # a shut one keeps what is in it
+        if opened and float(trec.get("liquid_l", 0.0) or 0.0) > 0:
             from . import floors
             floors.dump_liquid(ctx, target, dest)
-        if trec.get("cl_chem") and S.is_liquid_container(trec):
+        if trec.get("cl_chem") and opened:
             w.mut(target)["cl_chem"] = {}
         drain_debris(w, dest, trec)
         water_shock(w, target, WATER_C[temp], "rinsed in {} water".format(temp))
@@ -1112,7 +1141,7 @@ def rinse(ctx):
     tool = S.held_tool(ctx, kinds=("cloth", "towel", "sponge", "hose"), predicate=lambda r: bool(r.get("spray_water")),
                        message="Rinse at a sink (destination), or hold a cloth dampened with clean water or a hose nozzle")
     rec = E.reach_target(ctx, target, tool)
-    special = apply_floor_or_spill(ctx, target, "rinse")
+    special = apply_floor_or_spill(ctx, target, "rinse", tool)
     if special is not None:
         return special
     trec_tool = w.ent(tool)
@@ -1124,7 +1153,7 @@ def rinse(ctx):
                 cm = w.mut(child)
                 cm["wetness"] = 1.0
                 cm["moisture_inner"] = S.rnd(M.clamp(float(cm.get("moisture_inner", 0.0) or 0.0) + 0.7))
-                cm["moisture_since"] = S.now(w)
+                cm.setdefault("moisture_since", S.now(w))
                 S.glog(w, "hosed_cushions_left_on", target=child)
     soapy = False
     if not hose:
@@ -1231,6 +1260,7 @@ def toilet_flushed(w, toilet):
 
 
 DRYING_HEAT_C = 50.0
+HEAT_DRY_L = 0.02           # litres two minutes by a heat source drive off (some 400 W into the water)
 
 
 def heat_within_reach(w, target):
@@ -1253,7 +1283,7 @@ def heat_within_reach(w, target):
         duration=lambda ctx: ctx.data.get("seconds", 8.0), energy=0.005, category="physical",
         doc="Towel-dry (or buff dry) an item, surface face, floor cells or the robot's own grippers (robot_hand) with a clean, "
             "dry towel/cloth; prevents water spots and rust and lets things be stored. A saturated or dirty towel just moves water and dirt around. method=heat "
-            "dries by a heat source (fine for cast iron/ceramic; cracks leather, warps plastic).")
+            "dries by a heat source (fine for cast iron/ceramic; cracks leather, warps plastic; laundry stays wet).")
 def dry(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1270,20 +1300,26 @@ def dry(ctx):
         key = M.material_key(trec)
         if key in ("leather", "suede", "faux_leather", "plastic", "eps_foam", "rubber", "vinyl") or trec.get("heat_sensitive"):
             S.damage(w, target, "heat_damaged", 0.5, "dried on heat")
-        m = w.mut(target)
-        m["wetness"] = 0.0
+        wet = float(trec.get("wetness", 0.0) or 0.0)
+        holds = liquids.absorb_capacity_l(physics.props(w.s, target))         # 0 for a pan or a dish: only a film
+        left = S.rnd(max(0.0, wet - HEAT_DRY_L / holds)) if holds else 0.0
+        w.mut(target)["wetness"] = left
+        run_hooks("spill_dried", w, target, wet, left)
         ctx.data["seconds"] = 120.0
-        return "Heat-dried {}".format(target)
+        if left <= 0.0:
+            return "Heat-dried {}".format(target)
+        if S.realistic(ctx):
+            ctx.grant(target, "touch", ["wetness"])
+        return "Held {} by the heat; it is still wet ({})".format(target, S.wet_text(ctx, target, left))
     tool = S.held_tool(ctx, kinds=("cloth", "towel", "paper", "squeegee"), message="Hold a clean, dry towel or cloth")
-    special = apply_floor_or_spill(ctx, target, "dry")
+    special = apply_floor_or_spill(ctx, target, "dry", tool)
     if special is not None:
         return special
     rec = E.reach_target(ctx, target, tool)
-    spec = S.tool_spec(w.ent(tool))
     twet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "dry", held=target in w.held_items())
     water = float(rec.get("wetness", 0.0) or 0.0)
-    capacity = max(0.02, float(spec.get("absorb_l", 0.2)))
+    capacity = S.absorbs_l(w, tool)
     for face in faces:
         E.check_face_access(ctx, target, face, tool)
         if twet > 0.8:
@@ -1361,7 +1397,7 @@ def disinfect(ctx):
         E.check_face_access(ctx, target, face, tool)
         if method == "spray" or product not in E.tool_products(trec):      # else the wiping pass below meets it
             E.react(w, target, classes, (face,))
-        if method == "spray" and (rec.get("liquid_sensitive") or rec.get("electronic") or M.material(rec).get("screen") or rec.get("water_safe") is False):
+        if method == "spray" and (rec.get("liquid_sensitive") or M.material(rec).get("screen") or S.water_ruins(rec)):
             E.liquid_ingress(w, target, product + " sprayed directly")
         if method == "wipe":
             result = E.clean_face(ctx, target, face, "wipe", tool=tool, wetness=0.5, mech=0.2)
@@ -1379,13 +1415,14 @@ def disinfect(ctx):
                                                "ml": 10.0, "method": method, "kill_s": pinfo["kill_s"]})
         E.check_face_liquid(w, target, face, 0.6 if method == "spray" else 0.3, classes, product)
         S.add_residue(w, target, classes, 0.4)
+    stands_on(w, target, product, classes)
     if method == "spray":
         overspray(ctx, target, product, 10.0, classes)
     S.add_fumes(w, rid, float(pinfo.get("fumes", 0.0)) * 0.1 * len(faces))
     ctx.data["seconds"] = disinfect_seconds(len(faces))
     if S.realistic(ctx):
         # the contact time is on the label: known only from a label the robot has read
-        contact = "; contact time {} s".format(pinfo["kill_s"]) if trec.get("label_text") and S.knows(ctx, tool, "read") else ""
+        contact = "; contact time {} s".format(pinfo["kill_s"]) if S.label_known(ctx, tool) else ""
         return "Applied {} to {} ({}){}".format(S.product_text(ctx, product, tool), target, ", ".join(faces), contact)
     return "Applied {} to {} ({}); contact time {} s".format(product.replace("_", " "), target, ", ".join(faces), pinfo["kill_s"])
 
@@ -1449,7 +1486,7 @@ def _disinfect_with_other(ctx, target, tool, trec, product, strength):
 def descale(ctx):
     w = ctx.w
     target = ctx.args["target"]
-    tool = S.held_tool(ctx, predicate=S.dispenser, message="Hold the descaler")
+    tool = S.held_tool(ctx, predicate=_pourable, message="Hold the descaler")
     product, strength = bottle_product(w, tool)
     require(product is not None, "The bottle is empty", "resource")
     classes = M.product_classes(product)
@@ -1519,7 +1556,7 @@ def treat_upholstery(ctx):
         if amount == "heavy" or (method == "rub" and float(trec.get("wetness", 0.0) or 0.0) > 0.7):
             m = w.mut(target)
             m["moisture_inner"] = S.rnd(M.clamp(float(m.get("moisture_inner", 0.0)) + 0.6))
-            m["moisture_since"] = S.now(w)
+            m.setdefault("moisture_since", S.now(w))
         else:
             m = w.mut(target)
             m["wetness"] = S.rnd(M.clamp(float(m.get("wetness", 0.0) or 0.0) + 0.25))

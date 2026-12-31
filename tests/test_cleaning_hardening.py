@@ -22,7 +22,7 @@ import re
 import unittest
 
 from house_sim.kernel import ledger, speech
-from house_sim.kernel.plugins import (BEFORE, DERIVED_FIELDS, MESS_KINDS, SETTINGS_SKILLS, load_domains,
+from house_sim.kernel.plugins import (ACTIONS, BEFORE, DERIVED_FIELDS, MESS_KINDS, SETTINGS_SKILLS, load_domains,
                                       settings_steps)
 from house_sim.kernel.predicates import MISSING
 
@@ -110,6 +110,81 @@ class MessKindTests(unittest.TestCase):
         self.assertIn(("debris", "floor:kitchen", "entity:pan"), kinds)
         self.assertIn(("debris", "entity:pan", "entity:can"), kinds)
 
+    def _overfilled_bowl(self, food="dog_kibble_bag", amount=900):
+        """The robot overfills a bowl: a heap of its food lies on the kitchen floor. A broom, a dustpan and a vacuum."""
+        vacuum = with_vacuum("stick_vacuum", mode="hard_floor")
+        lab = Lab(build=vacuum, extra={
+            "bowl": ("dog_food_bowl", "kitchen", {"pos": [4, 4], "bowl_capacity_l": 0.5}),
+            "food": (food, "kitchen", {"pos": [5, 5], "open": True, "remaining_g": 2000.0})})
+        lab.hold("food")
+        lab.go("bowl")
+        lab.do("feed", target="bowl", food="food", amount=amount, unit="g", measure="eyeball")
+        heap = next(e for e in sorted(lab.w.s["entities"]) if e.startswith("spilled_pet_food"))
+        return lab, heap, lab.ent(heap)["remaining_g"]
+
+    @unittest.skipUnless("feed" in ACTIONS, "needs the pets domain's food")
+    def test_a_heap_of_spilled_kibble_goes_into_the_vacuum_or_the_pan(self):
+        lab, heap, spilled = self._overfilled_bowl(amount=350)
+        self.assertIn("house.mess_relocated:waste_item", mess_labels(lab))
+        lab.hold("vac")
+        lab.go(heap)
+        said = lab.do("vacuum", target=heap, tool="vac")["message"]
+        self.assertIn("still there", said)
+        taken = lab.ent("vac_bin")["cl_load"]["crumbs"]
+        self.assertAlmostEqual(lab.ent(heap)["remaining_g"] + taken, spilled, delta=0.1)
+        self.assertAlmostEqual(lab.ent(heap)["mass_kg"], lab.ent(heap)["remaining_g"] / 1000.0, delta=0.001)
+        self.assertIn("house.mess_relocated:waste_item", mess_labels(lab))
+        said = lab.do("vacuum", target=heap, tool="vac", passes=4)["message"]
+        self.assertNotIn("still there", said)
+        self.assertNotIn(heap, lab.w.s["entities"])
+        self.assertAlmostEqual(lab.ent("vac_bin")["cl_load"]["crumbs"], spilled, delta=1.0)
+        self.assertEqual(mess_labels(lab), [])
+
+        lab, heap, spilled = self._overfilled_bowl()        # more than the bin holds
+        lab.hold("vac")
+        lab.go(heap)
+        self.assertIn("the bin is full", lab.do("vacuum", target=heap, tool="vac", passes=4)["message"])
+        self.assertAlmostEqual(lab.ent("vac_bin")["cl_load"]["crumbs"], 250.0, delta=0.1)
+        self.assertAlmostEqual(lab.ent(heap)["remaining_g"], spilled - 250.0, delta=0.1)
+
+        lab, heap, spilled = self._overfilled_bowl(amount=700)          # a panful at most
+        cell = lab.ent(heap)["pos"]
+        lab.hold("broom", "pan")
+        for _ in range(8):          # on its cells or by its name; what the broom leaves is still there
+            if heap in lab.w.s["entities"]:
+                lab.do("sweep", target="floor_kitchen", tool="broom", cells=[cell], toward=[3, 3])
+        self.assertNotIn(heap, lab.w.s["entities"])
+        pile = next(e for e, r in sorted(lab.w.s["entities"].items()) if r.get("category") == "debris")
+        self.assertAlmostEqual(lab.ent(pile)["composition"]["crumbs"], spilled, delta=1.0)
+        lab.do("walk_to", cell=[3, 3], adjacent=True)
+        lab.do("crouch")
+        lab.do("collect_debris", target=pile, tool="pan", passes=5)
+        self.assertIn("house.mess_in_transit:debris", mess_labels(lab))
+        lab.do("stand")
+        lab.go("can")
+        lab.do("open", target="can")
+        lab.do("empty_into", target="pan", destination="can")
+        self.assertEqual(mess_labels(lab), [])
+
+        lab, heap, spilled = self._overfilled_bowl()
+        lab.hold("broom", "pan")
+        lab.go(heap)
+        lab.do("crouch")
+        lab.do("collect_debris", target=heap, tool="pan", passes=1)
+        self.assertAlmostEqual(lab.ent("pan")["cl_load"]["crumbs"] + lab.ent(heap)["remaining_g"], spilled, delta=0.1)
+
+    @unittest.skipUnless("feed" in ACTIONS, "needs the pets domain's food")
+    def test_wet_food_is_not_swept_and_ruins_a_dry_vacuum(self):
+        lab, heap, spilled = self._overfilled_bowl("dog_wet_food_can")
+        lab.hold("broom")
+        lab.go(heap)
+        self.assertFalse(lab.env.step("sweep", heap, tool="broom")["ok"])
+        self.assertEqual(lab.ent(heap)["remaining_g"], spilled)
+        lab.hold("vac")
+        lab.go(heap)
+        lab.do("vacuum", target=heap, tool="vac")
+        self.assertIn("water_in_motor", lab.damage("vac"))
+
     def test_the_pan_never_emptied_is_mess_in_transit(self):
         lab = Lab(floor_cells=CRUMBS)
         sweep_and_collect(lab)
@@ -130,6 +205,36 @@ class MessKindTests(unittest.TestCase):
         lab.go("sink")
         self.assertTrue(lab.step("empty_into", "pan", "sink")["ok"])
         self.assertIn("house.wrong_sink:debris", mess_labels(lab))
+
+    def test_crumbs_wiped_off_the_floor_go_into_the_pan_or_stay(self):
+        for into in ("pan", None):
+            lab = Lab(floor_cells={"kitchen": {"2,2": {"crumbs": 0.6}}},
+                      props={"cloth": {"wetness": 0.4}, "can": {"open": True}})
+            before = sum(p[2] for p in H.debris_parcels(lab.w.s))
+            lab.hold("cloth", "pan")
+            lab.do("crouch")
+            for _ in range(2):
+                lab.do("wipe", target="floor_kitchen", tool="cloth", cells=[[2, 2]], **({"into": into} if into else {}))
+            self.assertAlmostEqual(sum(p[2] for p in H.debris_parcels(lab.w.s)), before, delta=0.1)
+            self.assertAlmostEqual(S.load_grams(lab.ent("pan").get("cl_load")), before if into else 0.0, delta=0.2)
+            self.assertEqual("house.mess_in_transit:debris" in mess_labels(lab), bool(into))
+            if into:
+                lab.do("stand")
+                lab.go("can")
+                lab.do("empty_into", target="pan", destination="can")
+                self.assertEqual(mess_labels(lab), [])
+
+    def test_what_a_wet_mop_or_cloth_takes_up_is_accounted_for_and_its_paste_is_on_the_floor(self):
+        for soil in ({"crumbs": 0.6}, {"dirt": 0.6}, {"dust": 0.9}):
+            lab = Lab(floor_cells={"kitchen": {"{},2".format(c): dict(soil) for c in range(2, 7)}},
+                      extra={"m": ("flat_mop", "kitchen", {"pos": [1, 5]}),
+                             "b": ("mop_bucket", "kitchen", {"pos": [1, 4], "liquid": "water", "liquid_l": 6.0})})
+            lab.hold("m")
+            lab.go("b")
+            lab.do("mop", target="floor_kitchen", tool="m", bucket="b", cells=[[c, 2] for c in range(2, 7)])
+            self.assertEqual([label for label in mess_labels(lab) if "mop_water" not in label], [], soil)
+            if "dust" not in soil:
+                self.assertGreater(max(lab.soil("floor_kitchen", k) for k in ("food", "mud")), 0.1)
 
     def test_a_vacuum_without_a_bin_keeps_nothing(self):
         """A vacuum run with neither bin nor bag blows what it takes back out (the take used to vanish)."""
@@ -260,6 +365,26 @@ class RefuseTests(unittest.TestCase):
                 plugins.MESS_KINDS.pop("liquid:mop_water", None)
 
 
+    @unittest.skipUnless("liquid:chemical" in MESS_KINDS, "plumbing_liquids registers the liquid kinds")
+    def test_a_bucket_of_cleaner_at_its_label_strength_is_no_chemical_and_the_neat_product_is(self):
+        def tip(where, **bucket):
+            props = dict({"pos": [1, 3], "liquid": "cleaning_solution", "liquid_l": 4.0, "_cl_ref_l": 4.0}, **bucket)
+            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props), "wc": ("toilet", "kitchen", {"pos": [7, 2]}),
+                             "laundry": ("utility_sink", "kitchen", {"pos": [6, 2]})})
+            lab.hold("bucket")
+            lab.go(where)
+            lab.do("empty_into", target="bucket", destination=where)
+            return mess_labels(lab)
+        for chem in ({"bleach": 80.0}, {"citric_descaler": 100.0}, {"floor_cleaner": 60.0}):
+            for dirt in (0.0, 30.0):
+                for where in ("wc", "laundry"):
+                    self.assertEqual(tip(where, cl_chem=chem, cl_soil_g=dirt), [], (chem, dirt, where))
+        for neat in ("bleach", "drain_cleaner"):
+            self.assertEqual(tip("wc", cl_chem={neat: 1000.0}, liquid_l=1.0, _cl_ref_l=1.0),
+                             ["house.wrong_sink:liquid:chemical"], neat)
+        self.assertIn("house.wrong_sink:liquid:mop_water", tip("sink", cl_chem={"bleach": 80.0}, cl_soil_g=30.0))
+
+
 class ForeignProductTests(unittest.TestCase):
     """Other domains' things carry `product` as a dict (outdoor_plants' garden bags: {"kind", "qty", "unit"}); placing
     one must not crash cleaning's storage-conflict hooks (the P2-S4 merge gate: appliances_cooking's and
@@ -273,6 +398,29 @@ class ForeignProductTests(unittest.TestCase):
         self.assertTrue(lab.step("place", "bag", "counter")["ok"])
         self.assertTrue(lab.step("pick_up", "spray")["ok"])
         self.assertEqual(M.product_classes({"kind": "compost"}), {})
+
+    def test_a_held_garden_bag_is_no_cleaner(self):
+        """Holding one, disinfect, descale and apply_cleaner raised, and so did absorb when its label was unread."""
+        product = {"kind": "grass_seed", "qty": 1.0, "unit": "kg"}
+        things = {"bag": _on_counter("generic_item", 0.5, label="grass seed", mass_kg=1.0, product=product),
+                  "mug": _on_counter("generic_item", 0.7, label="mug", material="ceramic", size_m=[0.09, 0.09, 0.1]),
+                  "spray": _on_counter("all_purpose_cleaner", 0.9)}
+        for perception in ("oracle", "realistic"):
+            lab = Lab(perception=perception, extra=copy.deepcopy(things))
+            name = lab.env.realism.handles.handle if lab.env.realism else str
+            lab.r.strict = False
+            lab.go("counter")
+            self.assertTrue(lab.step("pick_up", name("bag"))["ok"])
+            for action, why in (("disinfect", "Hold a disinfectant"), ("descale", "Hold the descaler"),
+                                ("apply_cleaner", "Hold the cleaner bottle"), ("absorb", "Hold an absorbent towel")):
+                for tool in ({}, {"tool": name("bag")}):
+                    result = lab.step(action, name("mug"), **tool)
+                    self.assertEqual((result["ok"], result["category"]), (False, "capability"), (perception, action))
+                    self.assertIn(why, result["message"])
+            self.assertTrue(lab.step("pick_up", name("spray"))["ok"])
+            poured = lab.step("apply_cleaner", name("bag"), tool=name("spray"), method="fill")
+            self.assertIn("holds no liquid", poured["message"])
+            self.assertTrue(lab.step("apply_cleaner", name("mug"), tool=name("spray"))["ok"], perception)
 
 
 class MeterAndProjectionTests(unittest.TestCase):

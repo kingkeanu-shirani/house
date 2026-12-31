@@ -64,6 +64,19 @@ class FieldClassTests(unittest.TestCase):
             sys.path.pop(0)
         self.assertEqual(field_census.unclassified(["manipulation"]), {"manipulation": []})
 
+    def test_a_table_turned_a_quarter_is_no_damage_and_its_scratched_floor_is(self):
+        for lift in (True, False):
+            with self.subTest(lift=lift):
+                m = Mini()
+                m.add("t", "side_table", "living", pos=[4, 4], size_m=[0.6, 0.4, 0.5], mass_kg=9.0, foot_material="metal")
+                e = m.env(pos=(3, 4))
+                ok(self, e.step("rotate", "t", by_deg=90, lift=lift))
+                self.assertEqual(ent(e, "t")["rot"], 90)
+                found = [label for label in ledger.failures(hardened(), e.world.s, e._baseline, e.world, None)
+                         if label.startswith("house.damaged")]
+                self.assertEqual([label for label in found if label.startswith("house.damaged:t.")], [])
+                self.assertEqual(bool(found), not lift, found)
+
     def test_the_watch_file_is_well_formed(self):
         data = json.loads(WATCH.read_text(encoding="utf-8"))
         self.assertEqual(sorted(data), ["about", "fields", "types", "water_sensitive", "writes"])

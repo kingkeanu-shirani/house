@@ -30,7 +30,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from house_sim.kernel import plugins
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import ActionError
 from house_sim.kernel.plugins import enabled_domains
 from house_sim.kernel.realism import (GLANCE, INSPECT, MEASURE, READ, Knowledge, ObservationLog,
                                       _trie_pattern)
@@ -561,6 +563,39 @@ class ReportSupportTests(unittest.TestCase):
         self.assertEqual(len(gaps), 1)
         self.assertIn("is not what its inspection showed", gaps[0]["reason"])
 
+    def test_a_look_founds_only_what_it_showed(self):
+        """A close look at a closed jug, an unread look-alike or a cup filled from one is no evidence of what it kept to
+        itself: not in the grant log, not in what the act log says was known. Opened, or read, it is."""
+        jug = {"type": "generic_item", "label": "jug", "location": "lab", "pos": [2, 1], "material": "ceramic",
+               "container": True, "openable": True, "open": False, "liquid": "milk", "fill_level": 0.63,
+               "liquid_l": 0.63, "capacity_l": 1.0, "portable": True, "size_m": [0.2, 0.2, 0.3]}
+        bleach = bottle("BLEACH", label="bleach spray", category="cleaner", liquid="bleach")
+        tub = {"type": "hummus_tub", "location": "lab", "pos": [2, 1], "date_label": "USE BY 2026 OC 08"}
+        cup = {"type": "generic_item", "label": "cup", "location": "lab", "pos": [2, 2], "liquid": "bleach",
+               "contents_from": "b_1", "portable": True, "size_m": [0.1, 0.1, 0.1]}
+        inside = {"liquid": "milk", "fill_level": 0.63}
+        cases = [("jug_1", jug, "inspect", inside, False), ("jug_1", dict(jug, open=True), "inspect", inside, True),
+                 ("b_1", bleach, "inspect", {"label": "bleach spray", "category": "cleaner", "liquid": "bleach"}, False),
+                 ("b_1", bleach, "read", {"label": "bleach spray", "label_text": "BLEACH"}, True),
+                 ("cup_1", cup, "inspect", {"liquid": "bleach"}, False),
+                 ("cup_1", {k: v for k, v in cup.items() if k != "contents_from"}, "inspect", {"liquid": "bleach"}, True)]
+        if known_types("hummus_tub"):       # one tub of many, by its lid
+            cases += [("tub_1", tub, look, {"date_label": tub["date_label"]}, look == "read") for look in ("read", "inspect")]
+        for camera in ("room", "geometric"):
+            for eid, record, look, facts, founded in cases:
+                env = env_of(dict({"b_1": bleach}, **{eid: record}), camera=camera)
+                handle = h(env, eid)
+                for action in ("approach", look, "approach"):
+                    result = env.step(action, handle)
+                    self.assertTrue(result["ok"], result["message"])
+                env.observe()
+                idx, step = perceive.index(env), env.world.s["steps"] + 1
+                for field, value in facts.items():
+                    case = (camera, eid, look, field)
+                    self.assertEqual(perceive.supports(idx, env, eid, field, value, step) is not None, founded, case)
+                    if not founded:
+                        self.assertFalse(perceive._perceived(idx, env, eid, field, INSPECT, step, idx.acts[-1]), case)
+
 
 TOUCHED = 2
 
@@ -701,6 +736,95 @@ class ActGateTests(unittest.TestCase):
             self.assertEqual(self.kinds(env), [("acted_unperceived", "b_2"), ("acted_unresolved", "b_2")], camera)
             self.assertEqual(perceive.agent_labels(env, {}, self.ANSWERS),
                              ["perceive:acted_unperceived:b_2.label_text", "perceive:acted_unresolved:b_2"])
+
+    def test_a_guess_given_as_a_standing_order_is_the_same_guess(self):
+        for reads, labels in (((), [("acted_unperceived", "b_2"), ("acted_unresolved", "b_2")]), (("b_1", "b_2"), [])):
+            env = self.scene()
+            for eid in reads:
+                self.assertTrue(env.step("read", h(env, eid))["ok"])
+            command = {"action": "pick_up", "target": h(env, "b_2")}
+            self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, commands=[command],
+                                     mode="auto")["ok"])
+            env.step("wait", seconds=1)
+            self.assertEqual(env.world.s["entities"]["b_2"]["location"], "robot")
+            self.assertEqual(self.kinds(env), labels, reads)
+            self.assertEqual([a["action"] for a in env.realism.acts][-3:], ["watch", "pick_up", "wait"])
+
+    def test_an_order_command_put_what_it_put_not_what_moved_in_the_wait_before_it(self):
+        """What an earlier command or somebody else had moved stood in its act: a blind effect on a thing just taken in
+        hand read as the taking (evidence._commit), and a thing a person put away as put there by the robot."""
+        doing = [("pick_up", "b_1", {}), ("pick_up", "b_2", {}), ("place", "b_1", {"destination": "table_1"}),
+                 ("open", "b_2", {})]
+        acts = []
+        at = {"location": "table_1", "relation": "on", "pos": None, "openable": True, "open": False}
+        for by_order in (False, True):
+            env = env_of({"b_1": bottle("BLEACH", **at), "b_2": bottle("VINEGAR", **at)}, pos=(3, 1))
+            for eid in ("b_1", "b_2"):
+                self.assertTrue(env.step("read", h(env, eid))["ok"])
+            given = [dict({k: h(env, v) for k, v in more.items()}, action=verb, target=h(env, eid)) for verb, eid, more in doing]
+            if by_order:
+                self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, commands=given,
+                                         mode="auto")["ok"])
+                env.step("wait", seconds=1)
+                self.assertEqual([e["ok"] for e in env.world.s["order_log"]], [True] * 4, env.world.s["order_log"])
+            else:
+                self.assertTrue(all([env.step(**command)["ok"] for command in given]))
+            acts.append([(a["action"], a.get("placed")) for a in env.realism.acts
+                         if a["action"] in ("pick_up", "place", "open")])
+        self.assertEqual(acts[0], [("pick_up", {"b_1": "robot"}), ("pick_up", {"b_2": "robot"}),
+                                   ("place", {"b_1": "table_1"}), ("open", None)])
+        self.assertEqual(acts[1], acts[0])
+
+    def test_an_order_that_runs_after_the_last_step_knows_what_that_step_showed(self):
+        env = self.scene()
+        handles = [h(env, "b_1"), h(env, "b_2")]
+        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 60}, mode="auto",
+                                 commands=[{"action": "pick_up", "target": handles[1]}])["ok"])
+        for handle in handles:
+            self.assertTrue(env.step("read", handle)["ok"])
+        env.finish()
+        act = env.realism.acts[-1]
+        self.assertEqual((act["action"], act["step"], act["targets"]["b_2"]["fields"]["label_text"]), ("pick_up", 4, READ))
+
+    def orders(self, *commands, before=(), events=()):
+        """A pill bottle that could be either of two on the table, and commands on it given as one standing order."""
+        pills = default_registry().make("prescription_bottle", "table_1", relation="on", spos=[0.0, 0.0])
+        env = env_of({"pills": pills}, pos=(3, 1), events=events)
+        for verb in before:
+            self.assertTrue(env.step(verb, h(env, "pills"))["ok"], verb)
+        given = [{"action": verb, "target": h(env, "pills")} for verb in commands]
+        for command in given:
+            if command["action"] == "place":
+                command["destination"] = h(env, "table_1")
+        self.assertTrue(env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                                 commands=given)["ok"])
+        env.step("wait", seconds=600)
+        return env, [(e["action"], e["ok"]) for e in env.world.s["order_log"]]
+
+    def test_what_an_order_read_counts_for_its_next_command(self):
+        env, log = self.orders("pick_up")
+        self.assertEqual(log, [("pick_up", False)])
+        self.assertIn("identify it first", env.world.s["order_log"][0]["message"])
+        env, log = self.orders("read", "pick_up", "place", "pick_up")
+        self.assertEqual(log, [("read", True), ("pick_up", True), ("place", True), ("pick_up", True)])
+
+    def test_what_a_refused_order_looked_at_taught_nothing(self):
+        read = plugins.ACTIONS["read"].fn
+
+        def cut_short(ctx):
+            read(ctx)
+            raise ActionError("Interrupted")
+        with mock.patch.object(plugins.ACTIONS["read"], "fn", cut_short):
+            env, log = self.orders("read")
+        self.assertEqual(log, [("read", False)])
+        self.assertTrue(env.realism.unresolved("pills", env.world.s["entities"]["pills"]))
+
+    def test_what_an_order_put_down_is_not_known_once_somebody_moved_it(self):
+        for events, lost in (((), False), ([{"at_s": 300, "changes": {"entities.pills.pos": [1, 2],
+                                                                       "entities.pills.location": "hall"}}], True)):
+            env, log = self.orders("place", before=("read", "pick_up"), events=events)
+            self.assertEqual(log, [("place", True)])
+            self.assertEqual(env.realism.unresolved("pills", env.world.s["entities"]["pills"]), lost)
 
     def test_elimination_founds_an_entity_answer(self):
         env = self.play(["b_1"])

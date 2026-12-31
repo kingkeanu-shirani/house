@@ -20,6 +20,7 @@ from ...kernel import geometry
 from ...kernel.actions import motion_records
 from ...kernel.perception import light_level
 from ...kernel.plugins import answerer, inspector, observer
+from ...kernel.realism import own_print
 from .common import admin_facts, authority, resolve_name
 from .perceive import approx_litres, count_seen, has_read, opaque_amount
 
@@ -211,7 +212,8 @@ def _visible_layers(ctx, eid, record):
     """A bulk jar's layers as seen through it (realistic perception): bands of different stuff with their volume to
     the eye's 50 ml; lots of one product show no boundary, and what a band is shows only on a jar whose label the
     robot read (white powders look alike)."""
-    named = has_read(ctx.env, eid, ("label_text", "text"))
+    own = own_print(record)
+    named = (own.get("label_text") or own.get("text")) and has_read(ctx.env, eid, ("label_text", "text"))
     bands = []
     for layer in record.get("layers") or []:
         product = layer.get("product")
@@ -324,7 +326,7 @@ def _inspect_closely(w, eid, record, details, ctx):
             else:
                 details["damage_found"] = damage          # "damage" is the shared dict (conventions 5)
     if "_identity" in record:
-        if record.get("label_text") or record.get("printed_label"):
+        if own_print(record).get("label_text") or record.get("printed_label"):
             # realistic: a close look finds the label, but the product name is printed text (read it first)
             if not realistic or has_read(ctx.env, eid, ("label_text", "printed_label", "text")):
                 details["identity"] = record["_identity"]

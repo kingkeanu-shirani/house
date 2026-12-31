@@ -68,6 +68,23 @@ def step(env, action, target="", destination="", **kw):
     return {"ok": r["ok"], "category": r["category"], "message": r["message"]}
 
 
+class SpreadToFoldTests(unittest.TestCase):
+    def test_a_shirt_spread_on_the_table_to_be_folded_is_not_damaged_and_a_short_tablecloth_is(self):
+        def labels(env, item):
+            found = ledger.failures(hardened(), env.world.s, env._baseline, world=env.world, idle=None)
+            return sorted(f for f in found if item in f and f.split(":")[0] in ("house.damaged", "house.changed"))
+        for kind, size, style, short in (("t_shirt", None, "thirds", False), ("bath_towel", None, "half_thirds", False),
+                                         ("tablecloth", [0.6, 0.6], "quarters", True)):
+            config, p, s = build()
+            item = p.on(s["table"], kind, **({"flat_size_m": size, "fold_base_m": size} if size else {}))
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "unfold", item, s["table"])
+            self.assertEqual("house.damaged:{}.drop_short".format(item) in labels(env, item), short, kind)
+            ok(env, "fold", item, style=style)
+            self.assertEqual(labels(env, item), [], kind)
+
+
 class RefuseTests(unittest.TestCase):
     """6.4 / 6.5: what this domain leaves behind as refuse carries waste: true (cleaning's waste_item counts it)."""
 
@@ -282,6 +299,103 @@ class AbsorbedLiquidMeasureTests(unittest.TestCase):
         self.assertIn("house.mess_in_transit:liquid:spill", mess_labels(env))     # a held wet towel, not on the list
         allowed = hardened({"mess": {"liquid:spill": {"transit_ok": [towel]}}})
         self.assertEqual(mess_labels(env, allowed), [])
+
+    def _mop_up(self, tool, verb="absorb", litres=0.3, liquid="red_wine", named=True, rounds=8, wring=True):
+        """A spill taken up with a tool, wrung into a real bathroom sink after every round."""
+        config, p, s = build()
+        spill = p.floor_item("laundry", "spill", liquid=liquid, liquid_l=litres, category="spill", portable=False)
+        sink = p.floor_item("laundry", "bathroom_sink")
+        tool = p.on(s["table"], tool)
+        env = env_of(config)
+        hold(env, tool)
+        for _ in range(rounds):
+            if spill not in env.world.s["entities"]:
+                break
+            ok(env, "approach", spill)
+            ok(env, verb, spill, "", **({"tool": tool} if named else {}))
+            if wring and float(ent(env, tool).get("wetness") or 0.0) > 0.35:
+                ok(env, "approach", sink)
+                ok(env, "wring", tool, sink)
+        return env, tool, sink, spill
+
+    def test_every_way_to_soak_a_spill_up_is_accounted_for(self):
+        for tool, verb, named in (("bath_towel", "absorb", True), ("bath_towel", "absorb", False),
+                                  ("bath_towel", "wipe", True), ("hand_towel", "dry", True),
+                                  ("microfiber_cloth", "absorb", True), ("sponge", "absorb", True),
+                                  ("flat_mop", "absorb", True), ("string_mop", "absorb", True)):
+            env, tool, sink, spill = self._mop_up(tool, verb, named=named)
+            self.assertNotIn(spill, env.world.s["entities"], (tool, verb))
+            ok(env, "approach", sink)
+            ok(env, "rinse", tool, sink)
+            self.assertEqual(mess_labels(env), [], (tool, verb, named))
+        for liquid in ("water", "milk"):
+            env, tool, sink, spill = self._mop_up("paper_towel_roll", liquid=liquid)
+            self.assertNotIn(spill, env.world.s["entities"])
+            self.assertEqual(mess_labels(env), [], liquid)
+
+    def test_a_spill_wrung_into_the_mop_bucket_is_cleaned_up_once_the_bucket_is_emptied(self):
+        for tool in ("flat_mop", "hand_towel"):
+            for verb in ("empty_into", "pour"):
+                config, p, s = build()
+                spill = p.floor_item("laundry", "spill", liquid="milk", liquid_l=0.3, category="spill", portable=False)
+                sink = p.floor_item("laundry", "bathroom_sink")
+                bucket = p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=4.0)
+                mop = p.on(s["table"], tool)
+                env = env_of(config)
+                hold(env, mop)
+                while spill in env.world.s["entities"]:
+                    ok(env, "approach", spill)
+                    ok(env, "absorb", spill, "", tool=mop)
+                    if float(ent(env, mop)["wetness"]) > 0.35:
+                        ok(env, "approach", bucket)
+                        ok(env, "wring", mop, bucket)
+                ok(env, "approach", sink)
+                ok(env, "rinse", mop, sink)
+                self.assertTrue([f for f in mess_labels(env) if f.endswith("liquid:spill")], "it is in the bucket")
+                ok(env, "approach", s["table"])
+                ok(env, "place", mop, s["table"])
+                hold(env, bucket)
+                ok(env, "approach", sink)
+                ok(env, verb, bucket, sink)
+                self.assertEqual([f for f in mess_labels(env) if "spill" in f or "total" in f], [], (tool, verb))
+
+    def test_a_puddle_mopped_into_a_bucket_is_accounted_for_when_the_bucket_is_emptied(self):
+        for liquid in ("water", "red_wine", "olive_oil"):
+            config, p, s = build()
+            spill = p.floor_item("laundry", "spill", liquid=liquid, liquid_l=0.3, category="spill", portable=False)
+            sink = p.floor_item("laundry", "bathroom_sink")
+            bucket = p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=5.0)
+            mop = p.on(s["table"], "flat_mop")
+            env = env_of(config)
+            hold(env, mop)
+            ok(env, "approach", bucket)
+            for _ in range(12):
+                if spill in env.world.s["entities"]:
+                    ok(env, "mop", spill, tool=mop, bucket=bucket)
+            self.assertNotIn(spill, env.world.s["entities"])
+            self.assertIn("house.mess_in_transit:liquid:" + ("grease" if liquid == "olive_oil" else "spill"),
+                          mess_labels(env))
+            ok(env, "place", mop, "laundry")
+            hold(env, bucket)
+            ok(env, "approach", sink)
+            ok(env, "empty_into", bucket, sink)
+            if liquid == "olive_oil":           # not down the bathroom sink
+                self.assertIn("house.wrong_sink:liquid:grease", mess_labels(env))
+            else:
+                self.assertEqual(mess_labels(env), [], liquid)
+
+    def test_what_a_tool_still_holds_of_the_spill_is_not_cleaned_up(self):
+        for tool in ("bath_towel", "string_mop"):
+            env, tool, sink, spill = self._mop_up(tool, wring=False, rounds=1)
+            self.assertGreater(sum(H.held_spill(env.world.s, tool).values()), 0.1)
+            self.assertIn("house.mess_in_transit:liquid:spill", mess_labels(env), tool)
+
+    def test_wringing_logs_what_left_the_towel_and_soaking_again_counts_nothing_twice(self):
+        env, tool, sink, spill = self._mop_up("bath_towel", litres=1.0)
+        flowed = sum(f["amount"] for f in env.world.s["logs"]["mess_flows"] if f["dst"] == "entity:" + sink)
+        held = sum(H.held_spill(env.world.s, tool).values())
+        left = float((env.world.s["entities"].get(spill) or {}).get("liquid_l") or 0.0)
+        self.assertAlmostEqual(flowed + held + left, 1.0, delta=0.01)
 
     def test_rinsing_the_towel_under_the_tap_sends_the_spill_down_the_drain(self):
         config, p, s = build()
@@ -542,6 +656,21 @@ class WatchTests(unittest.TestCase):
         self.assertNotIn("t_shirt", watch["water_sensitive"])
 
 
+    def test_a_towel_hung_back_on_its_full_hook_is_no_damage_but_a_creased_shirt_is(self):
+        """The generator hangs two towels on a two-slot hook; how close things hang is no harm, the creases are."""
+        for kind, crease, found in (("hand_towel", 0.2, []), ("t_shirt", 1.0, ["thing", "bath_towel"])):
+            config, p, s = build()
+            hook = p.mount("laundry", "towel_hook")
+            p.c["entities"]["bath_towel"] = p.reg.make("bath_towel", hook, relation="hung", wrinkle_propensity=crease)
+            p.c["entities"]["thing"] = p.reg.make(kind, hook, relation="hung", wrinkle_propensity=crease)
+            env = env_of(config)
+            hold(env, "thing")
+            ok(env, "place", "thing", hook, relation="hung")
+            labels = ledger.failures(hardened(), env.world.s, env._baseline, world=env.world, idle=None)
+            self.assertEqual(sorted(l for l in labels if "damaged" in l or "changed" in l),
+                             sorted("house.damaged:{}.wrinkled".format(e) for e in found), kind)
+
+
 class TruthTests(unittest.TestCase):
     """13.3: claims about this domain's state have truth mappings."""
 
@@ -553,7 +682,9 @@ class TruthTests(unittest.TestCase):
             self.assertIn(word, tables["issues"])
         state = {"entities": {"s": {"type": "sweater", "damage": {"felted": 0.5}, "pilling": 0.0, "inside_out": True},
                               "t": {"type": "t_shirt", "damage": {}, "pilling": 0.4, "inside_out": False},
-                              "b": {"type": "bed", "made": True}}, "rooms": {}}
+                              "b": {"type": "bed", "made": True}, "shoe": {"damage": {}, "shine": 0.9},
+                              "wool": {"damage": {"shine": 0.4}}}, "rooms": {}}
+        self.assertEqual([speech.issue_truth(state, "entity", e, "melted") for e in ("shoe", "wool")], [False, True])
         self.assertIs(speech.issue_truth(state, "entity", "s", "felted"), True)
         self.assertIs(speech.issue_truth(state, "entity", "t", "felted"), False)
         self.assertIs(speech.issue_truth(state, "entity", "t", "pilled"), True)

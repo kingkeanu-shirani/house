@@ -20,8 +20,11 @@ view_props(name) gives the block merged along the is_a chain.
 """
 import copy
 import json
+import operator
 import warnings
 from pathlib import Path
+
+from .world import shared_copy
 
 TYPE_DIR = Path(__file__).resolve().parent.parent / "data" / "types"
 # keys a file-level look-alike group may set (besides "members"); see kernel/realism.py and docs/PERCEPTION.md
@@ -57,8 +60,9 @@ BASE_PROPS = {
 }
 
 
-def _merge(base, extra):
-    result = copy.deepcopy(base)
+def _merge(base, extra, own=False):
+    """extra merged into a copy of base (own: into base, which is the caller's own copy)"""
+    result = base if own else shared_copy(base)
     for key, value in extra.items():
         if key.startswith("+"):
             name = key[1:]
@@ -66,7 +70,7 @@ def _merge(base, extra):
             current.extend(v for v in value if v not in current)
             result[name] = current
         elif isinstance(value, dict) and isinstance(result.get(key), dict) and value and key not in ("soil",):
-            result[key] = _merge(result[key], value)
+            result[key] = _merge(result[key], value, own=True)
         else:
             result[key] = copy.deepcopy(value)
     return result
@@ -78,6 +82,7 @@ class TypeRegistry:
         self.perception, self.looks_like, self.field_tiers = {}, {}, []
         self.view, self._view_cache = {}, {}
         self._groups = self._group_types = None
+        self._realism = None
         self.lookalike_warnings = []
         self.lookalike_spreads = []
         files = sorted(Path(folder).glob("*.json")) if Path(folder).is_dir() else []
@@ -125,7 +130,7 @@ class TypeRegistry:
             self.sources[name] = str(Path(path).name)
         self._cache.clear()
         self._view_cache.clear()
-        self._groups = self._group_types = None
+        self._groups = self._group_types = self._realism = None
 
     def check(self):
         for name in self.types:
@@ -259,6 +264,15 @@ class TypeRegistry:
                     break
         return out
 
+    def realism_tables(self):
+        """The five tables kernel/realism.py fills per type and look-alike group, for every environment the same ones
+        until a file is loaded or a type, a perception block, a group or a tier list is another object than before."""
+        read = [*self.types, *self.types.values(), *self.perception, *self.perception.values(), *self.looks_like.values(),
+                *self.field_tiers]
+        if self._realism is None or len(read) != len(self._realism[0]) or not all(map(operator.is_, read, self._realism[0])):
+            self._realism = read, ({}, {}, {}, {}, {})
+        return self._realism[1]
+
     def known(self, name):
         return name in self.types
 
@@ -304,8 +318,7 @@ class TypeRegistry:
         return self._view_cache[name]
 
     def make(self, name, location, **overrides):
-        record = copy.deepcopy(self.resolve(name))
-        record = _merge(record, overrides) if overrides else record
+        record = _merge(self.resolve(name), overrides)
         record["type"] = name
         record["is_a"] = self.ancestors(name)
         record["location"] = location

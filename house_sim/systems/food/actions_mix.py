@@ -1,11 +1,10 @@
 """Eggs, mixing, dough, straining, sifting, marinating, seasoning and coating."""
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import thermal
-from ..core import add_soil, clear_contents_from, mark_contents_from
+from ..core import add_soil, clear_contents_from
 from .actions_measure import _by_eye, _source_food
 from . import common as C
 from . import data as D
@@ -352,6 +351,16 @@ def stir(ctx):
     return out
 
 
+def _take_flour(ctx, grams):
+    """(portion, grams) of the flour in the open bag or bowl named in flour."""
+    source, srec, _ = _source_food(ctx, ctx.args["flour"])
+    ctx.refuse_unidentified(source)         # the same refusal for sugar and flour nobody has told apart yet
+    require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
+    portion, grams = M.take(ctx.w, source, grams)
+    require(grams > 0, "There is no flour left in it", "precondition")
+    return portion, grams
+
+
 @action("knead", params={"target": "entity", "minutes": {"type": "number", "default": 8, "min": 0.5, "max": 30},
                          "added_flour_g": {"type": "number", "default": 0, "min": 0, "max": 500}, "flour": "?entity"},
         duration=C.duration(480.0), irreversible=True, operates=True, noise=0.1, timing="commanded",
@@ -370,11 +379,7 @@ def knead(ctx):
     added = float(ctx.args["added_flour_g"])
     if added > 0:
         require(ctx.args.get("flour"), "Name the flour to work in (flour: an open bag or a bowl of it)", "argument")
-        source, srec, _ = _source_food(ctx, ctx.args["flour"])
-        ctx.refuse_unidentified(source)         # the same refusal for sugar and flour nobody has told apart yet
-        require(M.kind(srec) in X.FLOURS, "That is not flour", "argument")
-        portion, added = M.take(w, source, added)
-        require(added > 0, "There is no flour left in it", "precondition")
+        portion, added = _take_flour(ctx, added)
         M.merge_into(w, eid, portion)
         X.reclassify(w, eid)
         surface = rec.get("location")
@@ -387,6 +392,7 @@ def knead(ctx):
         C.soil_hands(ctx, "flour", 0.1, hands="both")
     m = w.mut(eid)
     mf = m["food"]
+    M.gather(m)
     g = float(mf["mix"].get("gluten", 0.0))
     target = float(mf.get("target_hydration", 0.65))
     hyd = float(mf.get("hydration", target))
@@ -399,11 +405,13 @@ def knead(ctx):
 
 
 @action("roll_dough", params={"target": "entity", "tool": "?entity", "thickness_mm": {"type": "number", "default": 4.0, "min": 1.0, "max": 30.0},
-                              "rotate": {"type": "bool", "default": True}, "flour_g": {"type": "number", "default": 8, "min": 0, "max": 200},
+                              "rotate": {"type": "bool", "default": True}, "flour": "?entity",
+                              "flour_g": {"type": "number", "default": 8, "min": 0, "max": 200},
                               "passes": {"type": "int", "default": 10, "min": 1, "max": 60}},
         duration=C.duration(120.0), irreversible=True, operates=True, noise=0.05,
         doc="Roll dough on a floured surface with a held rolling pin to an even thickness, rotating a quarter turn between "
-            "passes (else an oval with thin edges). Butter-rich pastry above ~15 C sticks and tears; heavy flouring toughens.")
+            "passes (else an oval with thin edges). flour names the open bag or bowl flour_g is dusted from (none: a lean "
+            "dough sticks). Butter-rich pastry above ~15 C sticks and tears; heavy flouring toughens.")
 @P.perceived_result
 def roll_dough(ctx):
     w = ctx.w
@@ -417,33 +425,41 @@ def roll_dough(ctx):
     C.free_hand_for_steadying(ctx, "guide the pin")
     thickness = float(ctx.args["thickness_mm"])
     passes = int(ctx.args["passes"])
-    flour = float(ctx.args["flour_g"])
+    before = f.get("sheet") or {}               # rolling goes on from the sheet it is, and never makes it thicker
+    flour = float(ctx.args["flour_g"]) if ctx.args.get("flour") else 0.0
+    if flour > 0:
+        dusting, flour = _take_flour(ctx, flour)
+        M.resize(dusting, flour * 0.5)          # half of it stays on the surface
+        M.merge_into(w, eid, dusting)
+        rec = w.ent(eid)
+        f = rec["food"]
     vol_ml = M.volume_ml(rec)
     needed = max(4, int(round(math.log(max(1.5, 40.0 / thickness), 1.25))))
-    achieved = thickness * (1.0 + max(0, needed - passes) * 0.15)
+    done = max(before.get("passes", 0), min(needed, before.get("passes", 0) + passes))
+    achieved = min(before.get("thickness_mm", math.inf), thickness * (1.0 + max(0, needed - done) * 0.15))
     diameter = 2.0 * math.sqrt(vol_ml * 1000.0 / (math.pi * achieved))
     comp = f.get("composition") or {}
     fat_frac = sum(v for k, v in comp.items() if k in X.FATS) / max(1.0, sum(comp.values()))
     temp = float(rec.get("temperature_c", 21.0))
     sheet = {"thickness_mm": round(achieved, 2), "diameter_mm": round(diameter, 1),
              "thickness_cv": 0.05 if ctx.args["rotate"] else 0.25, "shape": "round" if ctx.args["rotate"] else "oval",
-             "holes": False, "stuck": False, "tough": flour > 30.0}
+             "holes": False, "stuck": False, "tough": flour > 30.0 or before.get("tough", False), "passes": done}
     if fat_frac > 0.2 and temp > 15.0:
         sheet.update(holes=True, stuck=True)
-    if flour < 2.0 and fat_frac <= 0.2:
+    if flour < 2.0 and fat_frac <= 0.2 and before.get("stuck", True):       # (a floured sheet stays floured)
         sheet["stuck"] = True
     m = w.mut(eid)
     m["food"]["sheet"] = sheet
     m["food"]["cut"] = "rolled"
     m["size_m"] = [round(min(0.6, diameter / 1000.0), 3), round(min(0.6, diameter / 1000.0 * (1.0 if ctx.args["rotate"] else 0.75)), 3), round(achieved / 1000.0, 4)]
-    if flour:
-        comp = m["food"].setdefault("composition", {})
-        comp["all_purpose_flour"] = round(comp.get("all_purpose_flour", 0.0) + flour * 0.5, 2)
-        if surface in w.s["entities"]:
-            add_soil(w, surface, "dust", min(0.3, 0.02 + flour / 300.0))
+    if flour and surface in w.s["entities"]:
+        add_soil(w, surface, "dust", min(0.3, 0.02 + flour / 300.0))
     C.tool_touch(ctx, pin, eid, 0.4)
     C.seconds(ctx, 10.0 + passes * 6.0)
-    return {"target": eid, "sheet": sheet}
+    out = {"target": eid, "sheet": sheet}
+    if not flour and ctx.args["flour_g"]:
+        out["note"] = "rolled without flour (flour names the open bag or bowl it comes from)"
+    return out
 
 
 @action("shape", params={"target": "entity", "form": "str:rolls|loaf|round|balls|baguette|wrap|burrito|taco",
@@ -505,6 +521,7 @@ def shape(ctx):
             raise ActionError("Not enough room on the tray at that spacing", "precondition")
         portion = M.portion_record(w.s, rec, g)
         portion["food"].update({"cut": form, "seam": seam, "shaped": True, "torn": tear})
+        portion["food"].pop("sheet", None)
         portion["size_m"] = [side, side, round(side * 0.6, 3)]
         portion["label"] = "{} ({})".format(rec.get("label", "dough"), form)
         pid = M.create_from_record(w, portion, dest, "on")
@@ -614,19 +631,14 @@ def strain(ctx):
         rto = ctx.args.get("reserve_to")
         require(rto, "Name a container for the reserved liquid", "argument")
         C.vessel_reach(ctx, rto)
-        take = min(reserve / 1000.0, water_l)
-        if take > 0:
-            thermal.mix_in(w, rto, take, srec.get("temperature_c", 21.0), srec.get("liquid") or "water")
-            r = w.mut(rto)
-            r["liquid"] = srec.get("liquid") or "water"
-            r["liquid_l"] = round(float(r.get("liquid_l", 0.0) or 0.0) + take, 4)
-            mark_contents_from(w, rto, src)        # provenance: where the reserved liquid came from (kernel v2.9)
+        kept, over = physics.transfer(w, src, rto, min(reserve / 1000.0, water_l), by="robot")
+        if kept > 0:
             if srec.get("dissolved_starch"):
-                r["dissolved_starch"] = True
-            water_l -= take
-            out["reserved_ml"] = round(take * 1000.0, 1)
+                w.mut(rto)["dissolved_starch"] = True
+            out["reserved_ml"] = round(kept * 1000.0, 1)
+        water_l -= kept + over
     passed_liquid_g = water_l * 1000.0
-    solids_kept = []
+    solids_kept, passed = [], set()
     fat_g = 0.0
     for fid in foods:
         rec = w.ent(fid)
@@ -643,7 +655,7 @@ def strain(ctx):
                 M.destroy_food(w, fid)
             else:
                 portion, grams = M.take(w, fid, grams)
-                X.add(w, portion, dest, "in")
+                passed.add(X.add(w, portion, dest, "in"))
                 M.destroy_food(w, fid) if M.qty(w.ent(fid)) <= 0 else None
             passed_liquid_g += grams
         else:
@@ -655,31 +667,31 @@ def strain(ctx):
             m["food"]["wet"] = 0.2
             solids_kept.append(fid)
             M.contact(w, tool_id, fid, 0.4)
-    if not to_drain and water_l > 0:
-        mark_contents_from(w, dest, src)       # before src is emptied: its own provenance carries over
-    s = w.mut(src)
-    s["liquid_l"] = 0.0
-    s["liquid"] = None
-    clear_contents_from(w, src)
-    if not to_drain and water_l > 0:
-        d = w.mut(dest)
-        d["liquid"] = srec.get("liquid") or "water"
-        d["liquid_l"] = round(float(d.get("liquid_l", 0.0) or 0.0) + water_l, 4)
+    over = 0.0
+    if to_drain:
+        w.mut(src)["liquid_l"] = 0.0
+    else:
+        over = physics.transfer(w, src, dest, water_l, by="robot")[1] * 1000.0
+    if not w.ent(src).get("liquid_l"):
+        w.mut(src)["liquid"] = None
+        clear_contents_from(w, src)
     if to_drain and fat_g > 0:
         d = w.mut(dest)
         d["_fat_g"] = round(float(d.get("_fat_g", 0.0)) + fat_g, 1)
         w.emit("fat_down_drain", target=dest, grams=round(fat_g, 1))
     if not to_drain:
         cap = M.capacity_ml(drec)
-        held = M.vessel_food_ml(w.s, dest)
-        if cap > 0 and held > cap:
-            over = held - cap
+        extra = M.vessel_food_ml(w.s, dest) - cap if cap > 0 else 0.0      # (food in it takes the liquid's room)
+        d = w.ent(dest)
+        run_ml = min(extra, float(d.get("liquid_l") or 0.0) * 1000.0)
+        if run_ml > 0:
+            w.mut(dest)["liquid_l"] = round(float(d["liquid_l"]) - run_ml / 1000.0, 4)
+            M.spill(w, dest, d.get("liquid") or "water", run_ml, "liquid")
+            over += run_ml
+        for fid in sorted(passed):
+            over += C.overflow(w, dest, fid) / M.density(w.ent(fid))
+        if over > 0:
             out["overflow_ml"] = round(over, 1)
-            for fid in M.vessel_foods(w.s, dest, "in"):
-                if M.is_liquid(w.ent(fid)):
-                    M.set_qty(w, fid, max(0.0, M.qty(w.ent(fid)) - over))
-                    break
-            M.spill(w, dest, "liquid", over, "liquid")
         M.update_fill(w, dest)
     if (ctx.args.get("pour_direction") or "away") == "toward" and float(srec.get("temperature_c", 21.0)) > 80:
         w.emit("steam_toward_robot", target=src)
@@ -754,6 +766,7 @@ def marinate(ctx):
         mrec = w.ent(mid)
     C.require_open(mrec, ctx=ctx, eid=mid)
     require(M.is_liquid(mrec) or M.food(mrec).get("phase") == "paste", "Use a liquid or paste marinade", "argument")
+    require(mid != fid, "Marinate it in something else than itself", "argument")
     dest = ctx.args["destination"]
     drec = C.vessel_reach(ctx, dest)
     require(drec.get("container"), "Marinate in a container or bag", "argument")
@@ -781,6 +794,7 @@ def marinate(ctx):
     m = w.mut(fid)
     m["food"]["marinade"] = {"kind": portion["food"].get("kind"), "acid": acid, "start_s": w.s["time_s"],
                              "elapsed_s": 0.0, "coverage": round(coverage, 3), "container": dest}
+    M.join_flaws(w.s, m, portion)
     if acid and drec.get("material") in ("aluminum", "aluminium", "copper", "cast_iron"):
         m["food"]["taint"] = "metallic"
     mm = w.mut(marinade_id)
@@ -818,6 +832,7 @@ def season(ctx):
     sid = ctx.args["seasoning"]
     srec = ctx.obj(sid, touch=True)
     require(M.food(srec) and M.food(srec).get("phase") in ("powder", "granular", "liquid", "paste"), "That is not a seasoning", "argument")
+    require(sid not in targets, "Season it with something else than itself", "argument")
     require(ctx.holding(sid) or ctx.args.get("tool"), "Hold the shaker/mill, or scoop with a held measuring spoon", "precondition")
     C.require_open(srec, ctx=ctx, eid=sid)              # (shakers and mills are always open)
     k = M.kind(srec)
@@ -862,6 +877,7 @@ def season(ctx):
         m["mass_kg"] = round(M.tare_kg(m) + m["food"]["qty_g"] / 1000.0, 4)
         m["allergens"] = sorted(set(m.get("allergens", [])) | set(srec.get("allergens", [])))
         m["diet_tags"] = sorted(set(m.get("diet_tags", [])) | set(srec.get("diet_tags", [])))
+        M.join_flaws(w.s, m, portion)
         seasoned = dict(m["food"].get("seasoned") or {})
         seasoned[pk] = round(seasoned.get(pk, 0.0) + each, 3)
         m["food"]["seasoned"] = seasoned
@@ -899,6 +915,7 @@ def coat(ctx):
         crec = w.ent(cid)
     C.require_open(crec, ctx=ctx, eid=cid)
     C.require_open(trec, ctx=ctx, eid=tid)
+    require(cid != tid, "Coat it with something else than itself", "argument")
     require(M.qty(crec) > 0.01, "There is none left to coat it with", "precondition")
     method = ctx.args.get("method") or "dredge"
     ck = M.kind(crec)
@@ -910,6 +927,8 @@ def coat(ctx):
         portion, grams = M.take(w, cid, grams)
         if not ctx.args.get("tool") and method in ("grease", "rub"):
             C.soil_hands(ctx, C.coating_soil(crec) or "oil", 0.3)     # butter or oil rubbed on with the fingers
+            C.touch_food(ctx, cid, 0.3)
+        M.contact(w, tid, cid, 0.6)
         m = w.mut(tid)
         m["greased"] = True
         m["grease_g"] = round(float(m.get("grease_g", 0.0)) + grams, 2)
@@ -976,6 +995,7 @@ def coat(ctx):
     coverage *= min(1.0, used / (ENOUGH * min(needed, 0.1 * M.qty(trec))))
     m = w.mut(tid)
     M.join_doneness(m, portion)
+    M.join_flaws(w.s, m, portion)
     mf = m["food"]
     layers = list(mf.get("layers", []))
     layers.append({"kind": ck, "_src": cid, "coverage": round(coverage, 3), "g": round(used, 2), "method": method,

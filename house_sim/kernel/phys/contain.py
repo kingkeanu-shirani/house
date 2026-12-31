@@ -6,14 +6,16 @@ fits(state, item, container, count_existing=True) -> (ok, reason) checks, in ord
 1. Box: the item fits the container's inner_size_m in any axis-aligned rotation (geometry.fits_inside, today's rule),
    or, being long and thin, along the inner space diagonal: L <= sqrt(W^2 + D^2 + H^2) - t, where L is the item's
    longest side and t its second longest, with t <= 0.3 x the container's smallest inner side. No inner size: no
-   limit. Refusal "It does not fit inside".
+   limit. An open-topped holder (supports.json open_top: an umbrella stand) counts twice its depth (inner_size).
+   Refusal "It does not fit inside".
 2. Opening (opening_ok): the item's two smallest sides must pass the container's opening: a declared opening_m
    (a number is a round mouth of that diameter, [w, d] a rectangle), else inner_size_m[:2] x mouth_frac; no limit
    when neither narrows it. Items with softness >= 0.6 squeeze through an opening 1.5x their size. Refusal "It does
    not fit through the opening".
-3. Volume (only when capacity_l > 0, today's rule): the volume_l of the items in the container plus the new one is
-   at most capacity_l. Items of one nest group stack inside each other (the largest counts in full, every other
-   one nest_frac of its volume: bowls 0.3, cups 0.4) and compressible textiles count volume x (1 - 0.5 softness).
+3. Volume (only when capacity_l > 0, today's rule): the volumes (volume_l: never more than the item's own box) of the
+   items in the container plus the new one are at most capacity_l. Items of one nest group stack inside each other
+   (the largest counts in full, every other one nest_frac of its volume: bowls 0.3, cups 0.4) and compressible
+   textiles count volume x (1 - 0.5 softness).
    Refusal "Not enough room inside".
 
 choking_hazard(record) is True when an item fits the CPSC small-parts cylinder (16 CFR 1501: 31.7 mm diameter,
@@ -75,6 +77,15 @@ def box_fits(item_size, inner_size):
             and length <= math.sqrt(sum(v * v for v in inner)) - thick + EPS)
 
 
+def inner_size(container):
+    """The container record's inner size for the box fit. What stands on end in an open-topped holder may rise above the
+    rim by half its length (its centre of mass stays inside), so there the inner height counts twice."""
+    inner = container.get("inner_size_m")
+    if inner and len(inner) >= 3 and props_of(container).open_top:
+        return [inner[0], inner[1], 2 * inner[2]]
+    return inner
+
+
 def opening_ok(item, container):
     """True when the item record passes the container record's opening (step 2 above)."""
     cphys = props_of(container)
@@ -94,12 +105,22 @@ def opening_ok(item, container):
     return section <= opening * squeeze + EPS
 
 
-def _effective_volume(entries):
+def volume_l(record):
+    """Room (l) a thing takes up: its volume_l, but no more than its size_m box (many types only inherit the volume_l of
+    a plain container, 30 l). What is loose (food, refuse, crumpled filling) has a volume and no box of its own."""
+    volume = max(0.0, float(record.get("volume_l", 0) or 0))
+    if record.get("food") or record.get("void_fill") or record.get("category") == "waste" or not record.get("size_m"):
+        return volume
+    w, d, h = _sides(record)
+    return min(volume, 1000.0 * w * d * h)
+
+
+def effective_volume(entries):
     """Volume (l) a set of (id, record) occupies once nest groups stack and textiles compress (step 3)."""
     total, groups = 0.0, {}
     for eid, record in entries:
         phys = props_of(record)
-        volume = max(0.0, float(record.get("volume_l", 0) or 0))
+        volume = volume_l(record)
         if phys.compressible:
             volume *= 1.0 - 0.5 * phys.softness
         if phys.nest_group:
@@ -118,15 +139,16 @@ def _contents(state, container, skip=None):
 
 
 def nested_volume_l(state, container):
-    """Volume (l) the items now `in` a container occupy, nest groups stacked and textiles compressed."""
-    return _effective_volume(_contents(state, container))
+    """Volume (l) the items now `in` a container occupy, nest groups stacked and textiles compressed. What is rooted in
+    it takes none: its roots are in the soil, and the rest grows out of it."""
+    return effective_volume([entry for entry in _contents(state, container) if not entry[1].get("rooted")])
 
 
 def fits(state, item, container, count_existing=True):
     """(True, None) when item fits into container, else (False, reason) with the fixed refusal text of the first
     failing check (box, opening, volume). count_existing=False ignores what is already inside."""
     irec, crec = _record(state, item), _record(state, container)
-    if not box_fits(irec.get("size_m") or [0.1, 0.1, 0.1], crec.get("inner_size_m")):
+    if not box_fits(irec.get("size_m") or [0.1, 0.1, 0.1], inner_size(crec)):
         return False, BOX_REASON
     if not opening_ok(irec, crec):
         return False, OPENING_REASON
@@ -134,7 +156,7 @@ def fits(state, item, container, count_existing=True):
     if capacity > 0:
         item_id = item if isinstance(item, str) else ""
         entries = _contents(state, container, item_id) if count_existing and isinstance(container, str) else []
-        if _effective_volume(entries + [(item_id, irec)]) > capacity + EPS:
+        if effective_volume(entries + [(item_id, irec)]) > capacity + EPS:
             return False, VOLUME_REASON
     return True, None
 

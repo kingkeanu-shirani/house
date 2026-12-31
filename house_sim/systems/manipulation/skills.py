@@ -193,6 +193,7 @@ def retrieve_from_stack(r, target, staging_cells, deliver=None):
 def hold_for(r, item, job, max_rounds=12, seconds=20):
     """Hold an item for a person's job, applying their spoken corrections in their frame."""
     words = {"up": "up", "down": "down", "left": "left", "right": "right", "toward me": "back", "away from me": "forward"}
+    _core().approach(r, r.state["manipulation"]["jobs"][job]["person"])
     for _ in range(max_rounds):
         state = r.state
         info = (state.get("manipulation") or {}).get("jobs", {}).get(job, {})

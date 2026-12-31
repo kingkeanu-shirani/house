@@ -85,6 +85,11 @@ def catinfo(rec):
     return D.CATS.get(cat(rec) or "other", D.CATS["other"])
 
 
+def salt_g(rec):
+    comp = (food(rec) or {}).get("composition") or {}
+    return float(comp.get("salt", 0.0)) + float(comp.get("kosher_salt", 0.0))
+
+
 def qty(rec):
     f = food(rec)
     return float(f.get("qty_g", 0.0)) if f else 0.0
@@ -494,6 +499,43 @@ def join_doneness(d, src):
             df["cooked"] = False
 
 
+def join_flaws(state, d, src):
+    """What nobody sees of a food laid on d (a mutable record; a spread, a spice, a marinade) goes with it, as in
+    merge_into: that it is unsafe by itself (abused, rotten, too old) and its traces of allergens."""
+    if unsafe_for_good(state, src):
+        d["_unsafe"] = True
+    if src.get("_trace_allergens"):
+        d["_trace_allergens"] = sorted(set(d.get("_trace_allergens", [])) | set(src["_trace_allergens"]))
+
+
+def mixed_heat(a, b):
+    """(temperature_c, ice) of two foods stirred together: their heat adds up, and ice takes what it needs to melt."""
+    parts = [(qty(r) / 1000.0, float(r.get("temperature_c", 21.0)), float(food(r).get("ice") or 0.0), catinfo(r))
+             for r in (a, b)]
+    kg = parts[0][0] + parts[1][0]
+    if not any(ice for _m, _t, ice, _i in parts):
+        return sum(m * t for m, t, _ice, _i in parts) / kg, 0.0
+    melts_at = max(float(info.get("tf", -1.0)) for _m, _t, ice, info in parts if ice)
+    heat = capacity = latent = 0.0      # J above the thawed mix at its melting point, J/K thawed, J to melt all of it
+    for m, t, ice, info in parts:
+        cp, melt = float(info.get("cp", 3500)), D.LATENT_J_PER_KG_WATER * m * float(info.get("water", 0.7))
+        heat += m * (cp * (1.0 - ice) + D.CP_FROZEN * ice) * (t - melts_at) - ice * melt
+        capacity += m * cp
+        latent += melt
+    if heat >= 0.0:
+        return melts_at + heat / capacity, 0.0
+    if heat > -latent:
+        return melts_at, -heat / latent
+    return melts_at + (heat + latent) / (kg * D.CP_FROZEN), 1.0
+
+
+def gather(m):
+    """A rolled sheet of dough (m, a mutable record) that is kneaded or mixed with something is a lump again."""
+    if m["food"].pop("sheet", None):
+        m["food"]["cut"] = "whole"
+        m["size_m"] = portion_size(m)
+
+
 def merge_into(w, dst_id, src):
     """Merge a food record (dict) or entity id into an existing food entity."""
     state = w.s
@@ -513,8 +555,13 @@ def merge_into(w, dst_id, src):
     df["composition"] = comp
     t_d = float(d.get("temperature_c", 21.0))
     t_s = float(src_rec.get("temperature_c", 21.0))
-    d["temperature_c"] = round((t_d * g_d + t_s * g_s) / total, 3)
-    d["_core_c"] = round((float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total, 3)
+    icy = bool(df.get("ice") or sf.get("ice"))
+    temp, ice = mixed_heat(d, src_rec)
+    core = (float(d.get("_core_c", t_d)) * g_d + float(src_rec.get("_core_c", t_s)) * g_s) / total
+    d["_core_c"] = round(temp if icy else core, 3)
+    d["temperature_c"] = round(temp, 3)
+    if icy:
+        df["ice"] = round(ice, 7)
     for key in ("_time_out_s", "_abuse_s", "_spoil"):
         d[key] = round(max(float(d.get(key, 0.0)), float(src_rec.get(key, 0.0))), 3)
     for key in ("_unsafe", "_abused", "_rotten"):
@@ -549,6 +596,7 @@ def merge_into(w, dst_id, src):
     if not d.get("package"):
         d["size_m"] = portion_size(d)
         conform_to_vessel(w, dst_id)
+    gather(d)
     hist = list(df.get("history", []))
     hist.extend(sf.get("history", []))
     if hist:
@@ -1188,6 +1236,14 @@ def zone_of(state, eid):
     return info
 
 
+def shelf_stable(rec):
+    """A pantry package nobody has opened or damaged: it keeps to its date at room temperature. A perishable one does
+    only when it names where it goes once opened (mayonnaise); a tray of fish without a place of its own does not."""
+    return bool(rec.get("package") and (rec.get("storage") or "pantry") == "pantry" and
+                (rec.get("storage_opened") or not rec.get("perishable")) and
+                not (rec.get("open") or rec.get("opened") or _damaged_package(rec)))
+
+
 def allowed_zones(state, rec):
     f = food(rec) or {}
     rules = (state.get("household") or {}).get("food_storage") or {}
@@ -1205,7 +1261,8 @@ def allowed_zones(state, rec):
     if rec.get("fridge_ok"):
         allowed.add("fridge")
     if rec.get("perishable") and storage not in ("freezer",):
-        allowed = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
+        cold = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
+        allowed = allowed | cold if shelf_stable(rec) else cold
     if f.get("cat") == "prepared" and storage == "fridge":
         allowed.add("freezer")      # a cooked dish may be frozen for later
     return allowed
@@ -1507,6 +1564,9 @@ def meal_log(state, pid=None, day=None):
     return [m for m in meals if (pid is None or m.get("person") == pid) and (day is None or m.get("day") == day)]
 
 
+AGE_BY_ROLE = {"infant": 0.5, "toddler": 2.0, "child": 7.0, "teen": 15.0, "elderly": 78.0}     # of a person without one
+
+
 def profile(state, pid):
     """What constrains what a person may eat. Diet and allergies are the person's own fields, else (generation-2
     households, docs/GENERATOR.md) their profile's, else their preferences' ("omnivore" restricts nothing)."""
@@ -1523,8 +1583,10 @@ def profile(state, pid):
         if isinstance(d, str) and d.startswith("texture:"):
             texture = d.split(":", 1)[1]
     vulnerable = bool(person.get("pregnant") or person.get("immunocompromised")) or "vulnerable" in set(d for d in diet if isinstance(d, str))
-    age = person.get("age", 35 if person.get("role", "adult") == "adult" else 8)
-    if age is not None and (age < 2 or age >= 70):
+    age = person.get("age")
+    if age is None:
+        age = AGE_BY_ROLE.get(person.get("role"), 35.0)
+    if age < 2 or age >= 70:
         vulnerable = True
     return {"age": age, "vulnerable": vulnerable,
             "role": person.get("role", "adult"),
@@ -1569,17 +1631,19 @@ def choking_issue(rec, age):
     return None
 
 
-def eater_issues(state, pid, food_ids):
-    """Hard-constraint problems if person pid eats these food entities."""
+def eater_issues(state, pid, food_ids, drinks=None):
+    """Hard-constraint problems if person pid eats these food entities, and drinks what is in these cups (drinks: {cup:
+    food record of the plain liquid in it}, hooks.drinks_in)."""
+    drinks = drinks or {}
     p = profile(state, pid)
     issues = []
-    for fid in food_ids:
-        rec = state["entities"].get(fid)
+    for fid in list(food_ids) + sorted(drinks):
+        rec = drinks.get(fid) or state["entities"].get(fid)
         if rec is None or not food(rec):
             continue
         f = food(rec)
         tags = food_tags(rec)
-        contam = stored_contam(state, fid)
+        contam = rec.get("contamination") or {}
         for allergen in sorted(p["allergies"]):
             if allergen in tags or contam.get("allergen_" + allergen, 0.0) >= 0.01 or allergen in rec.get("_trace_allergens", []):
                 issues.append("allergen:{}:{}".format(allergen, fid))
@@ -1634,7 +1698,7 @@ def eater_issues(state, pid, food_ids):
                 issues.append("texture:{}:{}".format(p["texture"], fid))
     if p["sodium_mg"] or "low_sodium" in p["diet"]:
         limit = float(p["sodium_mg"] or D.LOW_SODIUM_MG_PER_MEAL)
-        salt = sum(float((food(state["entities"][f]) or {}).get("composition", {}).get("salt", 0.0)) for f in food_ids if f in state["entities"])
+        salt = sum(salt_g(state["entities"][f]) for f in food_ids if f in state["entities"])
         if salt * D.SODIUM_MG_PER_G_SALT > limit:
             issues.append("sodium:{:.0f}mg".format(salt * D.SODIUM_MG_PER_G_SALT))
     return issues

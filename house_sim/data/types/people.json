@@ -333,7 +333,7 @@
     },
     "toiletry_bag": {
       "is_a": "bag",
-      "props": {"label": "toiletry bag", "category": "bag", "material": "nylon", "mass_kg": 0.6, "size_m": [0.25, 0.12, 0.13],
+      "props": {"label": "toiletry bag", "category": "bag", "material": "nylon", "mass_kg": 0.6, "size_m": [0.25, 0.12, 0.13], "volume_l": 3.9,
                 "inner_size_m": [0.24, 0.11, 0.12], "capacity_l": 3.5, "soft_sided": true, "personal": true, "value": 25.0},
       "doc": "A packed wash bag (toothbrush, toothpaste, travel bottles; about 0.6 kg): what a traveller needs for a trip (calendar event needs)."
     },

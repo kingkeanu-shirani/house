@@ -11,6 +11,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.perception import light_level
 from ...kernel.plugins import hook
 from . import common as C
+from . import model as M
 from . import senses as S
 
 EYE_STANDING_M = sight.PERSON_EYE["standing"]       # 1.55 m (the camera's person model: the same constants)
@@ -466,6 +467,8 @@ def ev_video_call(w, args, env):
     log = C.plog(w)
     log.setdefault("video_calls", []).append(record)
     m = w.person_m(pid)
+    if m.get("using"):
+        M.stop_using(w, pid, keep=(device,))
     m["activity"] = "video_call"
     m["activity_until"] = C.now_s(state) + float(args.get("duration_s", 1800.0))
     m["activity_after"] = "idle"

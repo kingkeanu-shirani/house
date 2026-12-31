@@ -603,6 +603,7 @@ def _slide_aside(w, item, room, avoid):
     best = min(options)
     rm = w.mut(item)
     rm["pos"] = [int(best[3]), int(best[2])]
+    rm.pop("xy_m", None)
     rm["_pushed_aside"] = True      # a record of the push, not damage (the thing itself is fine; its placement is judged)
     return True
 
@@ -936,9 +937,11 @@ def check_tip(ctx, eid, extra_kg=0.0, extra_x_m=0.0, robot=None):
         return False
     depth = C.num((drec.get("size_m") or [1.0, 0.45, 0.9])[1], 0.45)
     drawers = [d for d in sorted(state["entities"]) if dresser_of(state, d) == dresser]
-    body = C.num(drec.get("mass_kg"), 30.0) - sum(C.num(state["entities"][d].get("mass_kg"), 2.0) for d in drawers)
-    body = max(5.0, body) + sum(C.num(state["entities"][c].get("mass_kg"), 0.5) for c in w.children(dresser)
-                                if state["entities"][c].get("relation", "on") == "on")
+    # its own mass (the drawers are things of their own), the drawers that are shut, and what stands on it
+    shut = [state["entities"][d] for d in drawers if not state["entities"][d].get("open")]
+    body = C.num(drec.get("mass_kg"), 30.0) + sum(C.num(d.get("mass_kg"), 2.0) for d in shut)
+    body += sum(C.num(state["entities"][c].get("mass_kg"), 0.5) for c in w.children(dresser)
+                if state["entities"][c].get("relation", "on") == "on")
     righting = body * depth / 2.0
     tipping = extra_kg * extra_x_m
     for d in drawers:
@@ -1253,31 +1256,6 @@ def _after_close(ctx, result):
     if not rec or (C.kind_of(rec) not in C.TRACKED_KINDS and not rec.get("mech")):
         return
     apply_close(ctx, eid, "normal", "close", obstacles=ctx.data.get("mech_obstacles") or ())
-
-
-@before("move", order=30)
-def _before_move(ctx):
-    """A door opened only a crack (or a half-open bypass panel) narrows the passage."""
-    w = ctx.w
-    state = w.s
-    dest = ctx.args.get("target")
-    here = state["robot"]["room"]
-    from ..core import connection_between, held_width
-    cid = connection_between(w, here, dest) if dest in state["rooms"] else None
-    if cid is None:
-        return
-    conn = state["connections"][cid]
-    door = state["entities"].get(conn.get("door") or "")
-    if not door or not door.get("open") or "mech" not in door:
-        return
-    frac = C.num(C.mget(door, "open_frac", 1.0), 1.0)
-    clear = C.num(conn.get("width_m"), 0.9) * frac
-    need = max(held_width(w), C.num(state["robot"].get("width_m"), 0.5))
-    if C.realistic(ctx):
-        # the gap as the camera judges it (to 5 cm), the door by handle
-        require(clear + 1e-9 >= need, "The {} is open only about {:.0f} cm; open it wider to pass".format(
-            conn.get("door"), C.approx(clear * 100, 5.0)), "precondition")
-    require(clear + 1e-9 >= need, "The {} is open only {:.0f} cm; open it wider to pass".format(door.get("label", "door"), clear * 100), "precondition")
 
 
 @after("move", order=30)

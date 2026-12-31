@@ -544,6 +544,8 @@ def _from_log(data, items, name, path, record, private=None):
     if record is None:
         record = _sibling_record(path)
     meta = _merge_meta(record, data.get("episode"), data.get("meta"), data)
+    if record is not None and record.get("success") is not None:
+        meta["success"] = record["success"]     # the claim the leaderboard counts; what happened is the log's to say
     records, done, skipped = [], False, 0
     for item in items:
         if not isinstance(item, dict):
@@ -1353,7 +1355,7 @@ def perceived_frame(obs, rooms, prev=None, mask=None):
         item = {"id": conn.get("id"), "to": conn.get("to"), "k": conn.get("kind", "doorway"),
                 "x": int(_float(cell[0])), "y": int(_float(cell[1]))}
         if conn.get("door"):
-            item.update(dr=conn["door"], op=bool(conn.get("open")), lk=bool(conn.get("locked")))
+            item.update(dr=conn["door"], op=conn.get("open"), lk=bool(conn.get("locked")))
         conns.append(item)
     room_state = {"e": entities, "p": people, "a": pets, "z": hazards,
                   "b": [[int(c[0]), int(c[1])] for c in grid.get("blocked", [])], "c": conns,

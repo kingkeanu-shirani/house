@@ -159,6 +159,12 @@ class SeedGuardTests(unittest.TestCase):
             dataset.export(self.tmp / "out", split="test", catalog_ids=[CANDIDATES[0]])
         self.assertFalse((self.tmp / "out").exists())
 
+    def test_a_misspelt_id_is_refused_before_anything_runs(self):
+        with mock.patch.object(dataset, "verify_records_now", side_effect=AssertionError("must not verify")):
+            with self.assertRaisesRegex(ValueError, "T-typo-01"):
+                dataset.export(self.tmp / "out", catalog_ids=[CANDIDATES[0], "T-typo-01"], verify_now=True)
+        self.assertFalse((self.tmp / "out").exists())
+
     def test_private_seed_refused_before_anything_runs(self):
         private = splits.PRIVATE_BASE + 12345
         with mock.patch.object(dataset, "verify_records_now", side_effect=AssertionError("must not verify")):
@@ -573,6 +579,23 @@ class ExportRoundTripTests(unittest.TestCase):
         self.assertEqual(sorted(manifest["formats"]), ["sft"])
         report = dataset.validate(target)
         self.assertTrue(report["ok"], report["errors"][:5])
+
+    def test_an_export_of_nothing_leaves_the_directory_as_it_was(self):
+        target, fresh = self.copy("nothing"), self.tmp / "nothing_new"
+        before = {p.name: p.read_bytes() for p in target.iterdir()}
+        # stale evidence, a mistyped id (refused by its name), a kind nobody has; and a first export
+        nothing = (1, "nothing written")
+        for out, extra, (code, words) in (
+                (target, ["--catalog-ids", self.cid, "--overwrite"], nothing),
+                (target, ["--catalog-ids", "T-nope", "--verify-now", "--overwrite"], (2, "no authored spec with this id")),
+                (target, ["--kinds", "nope", "--overwrite"], nothing), (fresh, ["--catalog-ids", self.cid], nothing)):
+            text = io.StringIO()
+            with self.subTest(extra), mock.patch.object(dataset, "load_evidence", return_value={}), \
+                    contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
+                self.assertEqual(dataset.main(["--export-dataset", str(out), "--workers", "1"] + extra), code)
+                self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()}, before)
+                self.assertIn(words, text.getvalue())
+        self.assertFalse(fresh.exists())
 
     def test_validator_rejects_unlisted_jsonl_files(self):
         crit = read_jsonl(self.out / "critique.jsonl")[0]

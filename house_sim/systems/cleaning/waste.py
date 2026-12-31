@@ -9,11 +9,13 @@ asking a resident). Hidden truth such as "this box is being kept for a return" i
 containers record `stream_errors`. Liners are installable parts whose fit (size, opened, rim
 folded) is judged on install; pulling a full liner bags the contents (tears when overloaded).
 """
+import itertools
+
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import lawbook
-from ...kernel.plugins import ACTIONS, after, before, hook
+from ...kernel.phys import contain, lawbook, liquids
+from ...kernel.plugins import ACTIONS, after, before, hook, run_hooks
 from . import model as M
 from . import state as S
 
@@ -27,6 +29,7 @@ DEFAULT_RULES = {
 WASTE_STREAMS = ("trash", "recycling", "compost", "yard_waste", "hazardous", "dropoff")
 HAZARDOUS_KINDS = ("battery", "e_waste", "bulb_cfl", "paint", "medication", "chemical", "propane", "motor_oil", "sharps")
 PLANT_FOOD = ("plant", "fruit", "vegetable", "peel", "coffee", "eggshell", "tea_paper", "bread", "grain")
+UNNAMED_FOOD = ("tea_paper", "bread", "grain")      # plant food the guide's backyard line does not name
 ANIMAL_FOOD = ("meat", "fish", "bone", "dairy", "oily", "cooked_mixed")
 
 
@@ -103,14 +106,19 @@ def acceptable(w, eid, rules_=None):
         ok = ["yard_waste", "compost"]
     elif primary == "hazardous":
         ok = ["hazardous"]
-    if primary == "compost" and not issues:
-        ok = ["compost"]
+    if primary == "compost" and not issues and (rec.get("waste_kind") == "shredded_paper" or
+                                                r.get("compost") == "backyard" and subkind(rec) in UNNAMED_FOOD):
+        ok = ["compost", "trash"]                   # the posted guide allows the trash (helpers.guide_text)
     return primary, ok, issues
+
+
+def subkind(rec):
+    return rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
 
 
 def derive_stream(rec, r):
     kind = rec.get("waste_kind") or "general"
-    sub = rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
+    sub = subkind(rec)
     compost = r.get("compost", "none")
     if kind in HAZARDOUS_KINDS or rec.get("hazardous_waste"):
         return "hazardous"
@@ -298,7 +306,7 @@ def contents_volume(w, container):
         if rec.get("liner") or S.is_a(rec, "trash_liner"):
             total += max(contents_volume(w, child), 0.5)
         else:
-            total += float(rec.get("volume_l", 0.5) or 0.5)
+            total += contain.volume_l(rec) or 0.5
     return total
 
 
@@ -332,23 +340,34 @@ def judge_deposit(ctx, result):
 INCOMPATIBLE_STORAGE = (("chlorine", "acid"), ("chlorine", "ammonia"), ("oxidizer", "solvent"), ("chlorine", "solvent_light"))
 
 
-def storage_conflict(w, holder):
-    """The first pair of classes that must not be stored together found on one shelf of a holder, else None."""
+def storage_conflicts(w, holder):
+    """The classes that must not be stored together, once for each two bottles on one shelf of a holder that react."""
     shelves = {}
-    for bottle in w.children(holder):
+    for bottle in sorted(w.children(holder)):
         rec = w.ent(bottle)
         if rec.get("product"):
-            shelves.setdefault(str(rec.get("shelf")), set()).update(M.product_classes(rec["product"]))
-    for _, classes in sorted(shelves.items()):
-        for a, b in INCOMPATIBLE_STORAGE:
-            if a in classes and b in classes:
-                return a, b
-    return None
+            shelves.setdefault(str(rec.get("shelf")), []).append(M.product_classes(rec["product"]))
+    out = []
+    for _, bottles in sorted(shelves.items()):
+        for one, two in itertools.combinations(bottles, 2):
+            out.extend([pair for pair in INCOMPATIBLE_STORAGE
+                        if pair[0] in one and pair[1] in two or pair[0] in two and pair[1] in one][:1])
+    return out
+
+
+@hook("episode_start")
+def seed_storage_conflicts(w, env):
+    """Bottles that the house or the scene stored together are part of the baseline: not the robot's doing."""
+    ents = w.s["entities"]
+    for holder in sorted({rec.get("location") for rec in ents.values() if rec.get("product")} & set(ents)):
+        conflicts = storage_conflicts(w, holder)
+        if conflicts:
+            w.mut(holder)["chem_conflict"] = len(conflicts)
 
 
 @after("place", order=125)
-def storage_conflicts(ctx, result):
-    """Bottles whose contents react if they leak must not share a bin/shelf."""
+def count_storage_conflicts(ctx, result):
+    """Bottles whose contents react if they leak must not share a bin/shelf: chem_conflict counts the pairs that do."""
     w = ctx.w
     item = ctx.args.get("target")
     rec = w.s["entities"].get(item)
@@ -357,11 +376,10 @@ def storage_conflicts(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"]:
         return
-    conflict = storage_conflict(w, holder)
-    m = w.mut(holder)
-    m["chem_conflict"] = bool(conflict)
-    if conflict:
-        S.glog(w, "incompatible_storage", holder=holder, classes=list(conflict))
+    conflicts = storage_conflicts(w, holder)
+    w.mut(holder)["chem_conflict"] = len(conflicts)
+    if conflicts:
+        S.glog(w, "incompatible_storage", holder=holder, classes=list(conflicts[0]))
 
 
 @after("pick_up", order=126)
@@ -371,8 +389,7 @@ def storage_conflicts_cleared(ctx, result):
     if not picked.get("product"):
         return      # only taking a product bottle away can resolve a storage conflict
     for eid in sorted(e for e, r in w.s["entities"].items() if r.get("chem_conflict")):
-        if not storage_conflict(w, eid):
-            w.mut(eid)["chem_conflict"] = False
+        w.mut(eid)["chem_conflict"] = len(storage_conflicts(w, eid))
 
 
 @after("pick_up", order=120)
@@ -478,7 +495,8 @@ def liner_removed(ctx, device, slot, part):
     pm["accepts_items"] = True
     pm["container"] = True
     pm["portable"] = True
-    leaky = any(w.ent(c).get("leaks") or w.ent(c).get("liquid_l", 0) for c in w.descendants(part))
+    leaky = any(rec.get("leaks") or rec.get("liquid_l", 0) and not liquids.container_closed(rec)
+                for rec in map(w.ent, w.descendants(part)))
     if leaky and not prec.get("double_bagged"):
         pm["leaking"] = True
     # CONVENTIONS 5: max_load_kg = what the bag can bear (load_rating_kg is the pre-v2.1 name)
@@ -624,11 +642,15 @@ def empty_into(ctx):
         # soup, batter or rice tipped from one vessel into another: the food domain's transfer, as pour has it
         return ctx.env.perform({"action": "transfer", "target": target, "destination": dest, "method": "pour"}, ctx)
     moved = []
-    outcome = []
-    from ...kernel.phys import liquids
+    # what a domain keeps in fields of its own (the leftovers in a pet's bowl, the litter in a box) goes with its verb
+    outcome = [said for said in run_hooks("tip_out", ctx, target, dest) if said]
     if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0 and not liquids.container_closed(trec):
         # a closed container (a trigger head, a cap screwed on) keeps its liquid when tipped, like a product bottle
-        outcome.append(floors.dump_liquid(ctx, target, dest))
+        if drec.get("category") == "aquarium" and "change_aquarium_water" in ACTIONS:       # pets keeps a tank's water
+            outcome.append(ctx.env.perform({"action": "change_aquarium_water", "target": dest, "step": "refill",
+                                            "bucket": target}, ctx))
+        else:
+            outcome.append(floors.dump_liquid(ctx, target, dest))
     load = dict(trec.get("cl_load") or {})
     destination = dest
     if load:
@@ -685,6 +707,8 @@ def empty_into(ctx):
                 S.glog(w, "item_in_basin", item=item, basin=dest)
     for item in moved:
         S.flow_item(w, item, before[item])
+    require(moved or load or outcome, "Nothing comes out of it: it is empty, or what it holds is taken out another way "
+                                      "(take_unit, refill, uninstall)", "precondition")
     if S.is_waste_container(trec):
         update_fill(w, target)
     ctx.data["seconds"] = 6.0 + 1.0 * len(moved)

@@ -54,15 +54,41 @@ def _rug_under(state, rid, c):
     return None
 
 
+def unsteady(rec):
+    """What about the thing itself does not bear a robot on it: folded, spreaders not locked, not on its feet."""
+    problems = []
+    if rec.get("climbable"):
+        if not rec.get("open"):
+            problems.append("it was folded")
+        if rec.get("aid_kind") == "ladder" and (rec.get("settings") or {}).get("spreader_lock") != "locked":
+            problems.append("the spreaders were not locked")
+    if rec.get("orientation") not in (None, "upright") or C.num(rec.get("tilt_deg")) > 3.0 or \
+            rec.get("climbable") and rec.get("face_up") == "B":
+        problems.append("it did not stand on its feet")
+    return problems
+
+
+def hold_footing(w):
+    """The robot stands on an aid only as long as that stays open, on its feet and under it: whoever folds it, turns it,
+    tips it or takes it away, the robot falls."""
+    robot = w.robot
+    rec = w.s["entities"].get(robot.get("standing_on") or "") or {}
+    if rec.get("occupied_by") != "robot":           # climb_on marks what it climbed
+        return
+    if rec.get("location") != robot["room"] or not rec.get("pos") or C.cell(rec["pos"]) != C.cell(robot["pos"]):
+        problems = ["it was moved away under the robot"]
+    else:
+        problems = unsteady(rec)
+    if problems:
+        C.robot_falls(w, "fell off what it stood on: " + "; ".join(problems), damage=None,
+                      height_m=body.aid_height_m(w.s))
+
+
 def stability_problems(w, aid, rid, c, step_height, step_index, realistic=False):
     """Why standing on a climbing aid fails (empty = stable). realistic: the cause does not quote the hidden rating."""
     state = w.s
     rec = state["entities"][aid]
-    problems = []
-    if not rec.get("open"):
-        problems.append("it was still folded")
-    if rec.get("aid_kind") == "ladder" and (rec.get("settings") or {}).get("spreader_lock") != "locked":
-        problems.append("the spreaders were not locked")
+    problems = unsteady(rec)
     hz = H.cell_map(state, rid).get(c, [])
     bad = sorted({h.get("kind") for h in hz if h.get("kind") in UNSAFE_FLOOR_KINDS})
     if realistic:
@@ -135,7 +161,7 @@ def climb_on(ctx):
                 "That cannot be stood on", "argument")
         require(surface <= 1.0, "Too high to climb onto", "capability")
         height, index = surface, 1
-        problems = []
+        problems = unsteady(rec)
         if rec.get("casters") or rec.get("swivel") or "office chair" in str(rec.get("label", "")) or rec.get("rolling"):
             problems.append("the chair rolled away on its casters")
         elif rec.get("material") == "cardboard" or C.is_type(rec, "box") or rec.get("category") in ("bucket", "box") or rec.get("portable"):

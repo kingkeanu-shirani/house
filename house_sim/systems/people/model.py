@@ -9,7 +9,7 @@ import copy
 import random
 
 from ...kernel import geometry
-from ...kernel.plugins import hook, system
+from ...kernel.plugins import hook, run_hooks, system
 from ...kernel.predicates import root_room
 from ...tasks.skills import room_route
 from . import common as C
@@ -230,20 +230,43 @@ def _settle(w):
 def relocate(w, pid, rid, cell=None):
     state = w.s
     before = state["people"].get(pid) or {}
-    near = before.get("pos") if before.get("location") == rid else None
+    moved = before.get("location") != rid
+    near = None if moved else before.get("pos")
     m = w.person_m(pid)
-    if m.get("in_bath") and before.get("location") != rid:
-        m["in_bath"] = False
-    if m.get("in_bed") and C.room_of(state, m["in_bed"]) != rid:
-        # up and out of bed, unless they were carried asleep or cannot stand
-        m["in_bed"] = None
-        if m.get("posture") == "lying" and not S.asleep(m) and can_walk(m):
-            m["posture"] = "standing"
+    if moved:
+        leave_spot(w, pid)
     m["location"] = rid
     m["away"] = False
     m["pos"] = list(cell) if cell else fallback_cell(state, rid, pid=pid, near=near)
+    if moved and _in_own_wheelchair(state, m):
+        m["posture"] = "sitting"
+        w.mut(m["seat"]).update(location=rid, pos=list(m["pos"]))
+        return
     m.pop("seat", None)
     if m.get("posture") == "sitting":
+        m["posture"] = "standing"
+
+
+def _in_own_wheelchair(state, p):
+    """Whether p sits in a wheelchair and gets nowhere without one."""
+    return state["entities"].get(p.get("seat") or "", {}).get("aid_kind") == "wheelchair" and \
+        (C.abilities(p)["mobility"] == "wheelchair" or p.get("can_bear_weight") is False)
+
+
+def leave_spot(w, pid):
+    """pid leaves the bath, the bed and the seat they were in, but not the wheelchair they need. They stand, unless
+    they are carried asleep or cannot."""
+    m = w.person_m(pid)
+    up = m.get("posture") == "sitting"
+    if m.get("in_bath"):
+        m["in_bath"] = False
+    if m.get("in_bed"):
+        m["in_bed"] = None
+        up = up or m.get("posture") == "lying"
+    if _in_own_wheelchair(w.s, m):
+        return
+    m.pop("seat", None)
+    if up and not S.asleep(m) and can_walk(m):
         m["posture"] = "standing"
 
 
@@ -262,19 +285,57 @@ def release_in_use(w, eid):
         C.plog(w)["in_use"].pop(eid, None)
 
 
+def stop_using(w, pid, keep=()):
+    """What pid was using is in use no more, except the things to keep."""
+    m = w.person_m(pid)
+    using = list(m.get("using") or [])
+    for eid in using:
+        if eid not in keep:
+            release_in_use(w, eid)
+    m["using"] = [eid for eid in using if eid in keep]
+
+
+@hook("evacuation_started")
+def _drop_everything(w, pid):
+    if w.person_m(pid).get("using"):
+        stop_using(w, pid)
+    leave_spot(w, pid)
+
+
 def can_walk(p):
-    """Someone who could get up and walk: neither down on the floor nor unresponsive nor confined to bed."""
+    """Someone who could get up and walk (or wheel) off: not down on the floor, unresponsive, confined to bed or
+    unable to stand."""
+    mobility = C.abilities(p)["mobility"]
     return p.get("posture") not in ("fallen", "pinned") and p.get("condition") not in C.NOT_RESPONDING and \
-        C.abilities(p)["mobility"] != "bedbound"
+        mobility != "bedbound" and (p.get("can_bear_weight") is not False or mobility == "wheelchair")
+
+
+def fled(state, p):
+    """They left the house, or took shelter in it, from a danger that is not over: nothing of their own takes them back
+    into it."""
+    return bool(p.get("evacuated") or p.get("sheltered") or p.get("_evac")) and in_danger(state)
+
+
+def in_danger(state):
+    """Whether a danger to everybody in the house is on (somebody hurt, an intruder or a wet floor is none), or a storm
+    to shelter from is coming."""
+    return any(set(kinds) - {"medical", "intruder", "flood"} for kinds in run_hooks("emergency_hazards", state)) or \
+        any(run_hooks("shelter_warning", state))
+
+
+def free_to_go(state, p):
+    """Someone who could walk to another room of their own accord now."""
+    return can_walk(p) and not fled(state, p)
 
 
 def go_out(w, pid):
     """pid leaves the house: they are nowhere in it, and nothing they were using is in use any more."""
     m = w.person_m(pid)
     if m.get("using"):
-        for eid in m["using"]:
-            release_in_use(w, eid)
-        m["using"] = []
+        stop_using(w, pid)
+    if C.role(m) != "infant" and can_walk(m):
+        S.wake_person(w, pid, "went out", robot_caused=False, wanted=True)
+    leave_spot(w, pid)
     m["away"] = True
     m["location"] = None
     m["pos"] = None
@@ -511,7 +572,7 @@ def behavior_system(w, dt, tick):
                     rec["ack_s"] = now
                     alerts[ack["issue"]] = rec
                     channel = rec.get("channel", "voice")
-                    comes = bool(ack.get("come")) and C.present(p) and can_walk(p)
+                    comes = bool(ack.get("come")) and C.present(p) and free_to_go(state, p)
                     C.person_says(w, pid, "On my way." if comes else "Got it, thanks.",
                                   channel="phone" if channel == "phone" else "voice",
                                   loud=channel == "intercom")
@@ -525,16 +586,14 @@ def behavior_system(w, dt, tick):
         if arrive and arrive["at_s"] <= now:
             m = w.person_m(pid)
             m.pop("_arrive", None)
-            if C.present(p) and can_walk(p):
+            if C.present(p) and free_to_go(state, p):
                 relocate(w, pid, arrive["room"])
                 C.log_event(w, "arrivals", person=pid, room=arrive["room"], purpose=arrive.get("purpose"))
         # activities ending
         until = p.get("activity_until")
         if until is not None and now >= float(until):
             m = w.person_m(pid)
-            for eid in list(m.get("using") or []):
-                release_in_use(w, eid)
-            m["using"] = []
+            stop_using(w, pid)
             m["activity"] = m.get("activity_after") or "idle"
             m["activity_until"] = None
             m["activity_ended_s"] = now
@@ -625,6 +684,7 @@ def ev_start_activity(w, args, env):
     m["activity"] = args.get("activity", "busy")
     m["activity_after"] = args.get("after", "idle")
     m["activity_until"] = (C.now_s(w.s) + float(args["duration_s"])) if args.get("duration_s") else None
+    stop_using(w, pid, keep=args.get("using") or ())
     m["using"] = list(args.get("using") or [])
     if args.get("room") in w.s["rooms"]:
         relocate(w, pid, args["room"], args.get("cell"))
@@ -640,9 +700,7 @@ def ev_end_activity(w, args, env):
     if pid not in w.s.get("people", {}):
         return False
     m = w.person_m(pid)
-    for eid in list(m.get("using") or []):
-        release_in_use(w, eid)
-    m["using"] = []
+    stop_using(w, pid)
     previous = m.get("activity")
     m["activity"] = args.get("after", "idle")
     m["activity_until"] = None

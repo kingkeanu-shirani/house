@@ -11,6 +11,7 @@ filled basin) is simulated by the soak system; suds must be rinsed off afterward
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.plugins import run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -94,7 +95,7 @@ def wash(ctx):
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "wash", held=True)
     consequences = []
     # what the water does to the item
-    if rec.get("water_safe") is False or rec.get("electronic") or rec.get("motor_base"):
+    if S.water_ruins(rec):
         E.liquid_ingress(w, target, "washed under the tap")
         consequences.append("water got into it")
     if "sharp" in rec.get("hazards", []):
@@ -109,6 +110,8 @@ def wash(ctx):
     item_c = float(rec.get("temperature_c", 21.0))
     if water_shock(w, target, water_c, "{} C item in {} water".format(round(item_c), temp)):
         consequences.append("thermal shock")
+    run_hooks("textile_at_tap", w, target, water_c, ctx.args.get("force") or "normal",
+              len(faces) / max(1, len(S.faces_of(rec))))
     if basin and (rec.get("fragile") or M.material_key(rec) in ("glass", "crystal", "china")):
         heavy = [c for c in w.children(basin) if c != target and float(w.ent(c).get("mass_kg", 0.0)) > 1.2]
         if heavy and in_basin:
@@ -159,6 +162,7 @@ def wash(ctx):
         m["cl_suds"] = 0.6
         S.add_residue(w, target, {"surfactant": 1.0}, 0.5)
     m["washed_t"] = S.now(w)
+    S.tool_washed(w, target, 1.0, 1.0, 0.9 if soapy else S.WELL_WASHED)        # a cloth washed by hand
     if hidden and S.realistic(ctx):
         # whether the fitted parts are dirty underneath is not seen: only that they were left on
         consequences.append("fitted parts were left on and not washed")

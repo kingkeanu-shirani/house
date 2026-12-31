@@ -2,8 +2,8 @@
 (docs/design/TIER1_SWEEP.md sections 7 and 16.1; TIER1_INTEGRATION.md 1.9 rule 5 and 1.14).
 
     Mind = {"map":   {rid: {"label", "type", "exits", "connections", "seen_s"}},
-            "seen":  {id: {"room", "location", "relation", "pos", "spos", "shelf", "seen_s", "ident", "label_seen",
-                           "kind_seen"}},
+            "seen":  {id: {"room", the BELIEF_FIELDS (location, relation, pos, spos, ...), "seen_s", "ident",
+                           "label_seen", "kind_seen"}},
             "snapshots": {name: {"room", "time_s", "entities": {eid: {location, relation, spos, pos, shelf,
                                                                       orientation, open, on}}}},
             "prior": {"from_s", "source"}}
@@ -35,7 +35,9 @@ import datetime
 from . import clock
 from .predicates import root_room
 
-BELIEF_FIELDS = ("location", "relation", "pos", "spos", "shelf")
+# everything that places a thing, its size included: where the robot looks for one it lost sight of (camera.last_seen_point)
+BELIEF_FIELDS = ("location", "relation", "pos", "spos", "shelf", "xy_m", "rot", "size_m", "z_m", "mounted",
+                 "mount_height_m")
 SNAPSHOT_FIELDS = ("location", "relation", "spos", "pos", "shelf", "orientation", "open", "on")
 GROUPS = ("people", "pets")
 FORMAT = "house-mind-v1"
@@ -242,6 +244,8 @@ class Mind:
                     self.seen[aid] = {"agent": group, "room": agent.get("location"), "location": agent.get("location"),
                                       "pos": copy.deepcopy(agent.get("pos")), "posture": agent.get("posture"),
                                       "seen_s": t, "ident": "identified", "label_seen": agent.get("label") or aid}
+                    if group == "people" and realism is not None:
+                        self.seen[aid]["label_seen"] = realism.person_label(aid, agent)
                     break
         self.time_s = t
         self.now = frozenset(perceived_ids)
@@ -250,26 +254,29 @@ class Mind:
     def _identity(env, eid, record, dark):
         """(ident, label_seen) of a perceived thing: what the robot could tell it was then."""
         realism = getattr(env, "realism", None)
+        from .perception import SHAPE_M, _max_dim
         held = record.get("location") == "robot"
-        if dark and not held:
+        if dark and not held and _max_dim(record) >= SHAPE_M:       # observe's rule: a small thing it lists it names
             return "shape", "dark shape"
         if realism is None:
             return "identified", record.get("label") or record.get("type")
+        view = None
         if isinstance(env.world.s["robot"].get("view"), dict):
-            info = realism._view_info(eid)
-            level = (info or {}).get("level")
-            if level == "shape":
+            view = (realism._view_info(eid) or {}).get("level")
+            if view == "shape":
                 return "shape", "dark shape"
-            if level == "detect":
-                return "detected", "object"
         level = realism.knowledge.entity_level(eid, record)
         try:
             ident = realism._identify(eid, record, level)[0]
         except Exception:  # noqa: BLE001
             ident = {}
-        from .realism import _unidentified
-        label = ident.get("label") or "object"
-        return ("unresolved" if _unidentified(ident, record) else "identified"), label
+        from .realism import VIEW_LEVELS, _unidentified
+        unresolved = _unidentified(ident, record)
+        if view in ("detect", "recognize"):
+            ident = realism.identity_below(eid, record, VIEW_LEVELS[view], ident, unresolved)
+            if ident == {"label": "object", "kind": "unknown"}:
+                return "detected", "object"
+        return ("unresolved" if unresolved else "identified"), ident.get("label") or "object"
 
     # ----- reads -----------------------------------------------------------------------------------------------
     def view(self):

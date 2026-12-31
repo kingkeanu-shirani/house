@@ -587,33 +587,31 @@ def _glass_zones(state):
     return sorted(name for name in (C.ledger_r(state).get("zones") or {}) if name.startswith("glass:"))
 
 
-def _spread_hook(name):
+@hook("guide_leg", order=1)
+def _remember_fields(ctx, result=None):
+    ctx.data["_glass_fields"] = _glass_zones(ctx.w.s)
+
+
+@hook("guide_leg", order=80)
+def _spread_glass(ctx, result):
     """Driving over glass (adoption breakage: the planned path was used even when the walk was cut short). The before
     hook remembers which shard fields existed; the after hook (after navigation's and safety's own motion cuts, orders
     30 and 75) follows the motion record -- the cells actually walked, in the room the walk started in -- and leaves
     alone the fields of items that broke during this motion (a glass dropped in a slip lands where the robot already
     is; the wheels never rolled over those pieces)."""
-    def remember(ctx):
-        ctx.data["_glass_fields"] = _glass_zones(ctx.w.s)
-    remember.__name__ = "glass_fields_" + name
-    before(name, order=70)(remember)
-
-    def spread(ctx, result):
-        record = motion_record(ctx)
-        path = (record or {}).get("path")
-        if not path:
-            return
-        w = ctx.w
-        known = set(ctx.data.get("_glass_fields") or ())
-        new = {zone[6:] for zone in _glass_zones(w.s) if zone not in known}
-        _spread_along(w, path, record.get("from_room") or w.robot["room"], skip_origins=new)
-    spread.__name__ = "spread_" + name
-    after(name, order=80)(spread)
-    return spread
+    record = motion_record(ctx)
+    path = (record or {}).get("path")
+    if not path:
+        return
+    w = ctx.w
+    known = set(ctx.data.get("_glass_fields") or ())
+    new = {zone[6:] for zone in _glass_zones(w.s) if zone not in known}
+    _spread_along(w, path, record.get("from_room") or w.robot["room"], skip_origins=new)
 
 
 for _n in ("approach", "walk_to", "move"):
-    _spread_hook(_n)
+    before(_n, order=70)(_remember_fields)
+    after(_n, order=80)(_spread_glass)
 
 
 @hook("event:safety_glass_break")

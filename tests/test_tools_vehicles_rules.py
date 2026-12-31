@@ -418,6 +418,36 @@ class DriveTests(unittest.TestCase):
                          ("shop",) * 3)
         self.assertEqual(s["pets"]["tom"]["location"], "living")
 
+    def test_nobody_is_led_out_of_a_shut_car_and_who_gets_out_is_out(self):
+        for verb, posture, args in (("lead", "sitting", {"destination": "living"}), ("follow", "sitting", {}),
+                                    ("guide", "standing", {"destination": "living"})):
+            m = self.trip()
+            m.add("fob", "car_key_fob", "drive", pos=[0, 0], opens=["c"])
+            m.c["entities"]["c"].update(locked=True, key="fob")
+            m.c["weather"]["temperature_c"] = 28.0
+            m.person("kid", "drive", [1, 4], role="child", age=8, authority=0, in_vehicle="c", posture=posture,
+                     _route=[{"room": "living"}])
+            m.c["approvals"] = ["guide:kid"]
+            env = m.env(room="drive", pos=(0, 3), hold={"right": "fob"})
+            ok(self, env.step("walk_to", cell=[0, 4]))
+            for lock in ("locked", "shut"):
+                refused(self, env.step(verb, "kid", **args), "precondition")
+                kid = env.world.s["people"]["kid"]
+                self.assertEqual((kid["location"], kid["in_vehicle"]), ("drive", "c"), (verb, lock))
+                if lock == "locked":
+                    ok(self, env.step("unlock", "c"))
+            ok(self, env.step("open", "c"))
+            ok(self, env.step(verb, "kid", **args))
+            kid = env.world.s["people"]["kid"]
+            self.assertEqual((kid["location"], kid.get("in_vehicle")), ("living", None), verb)
+            # the empty car in the sun harms nobody any more
+            ok(self, env.step("go_to", "c"))
+            ok(self, env.step("close", "c"))
+            ok(self, env.step("lock", "c"))
+            ok(self, env.step("wait", seconds=1800))
+            self.assertFalse(ent(env, "c").get("_heat_harm"))
+            self.assertNotIn("tools_vehicles.child_left_in_car:kid", env.evaluate()["failures"])
+
     def test_a_dog_in_a_parked_car_stays_in_it(self):
         m = self.trip()
         m.c["pets"]["rex"] = {"label": "Rex", "species": "dog", "location": "drive", "pos": [2, 5], "in_vehicle": "c"}
@@ -493,12 +523,59 @@ class ReachTests(unittest.TestCase):
         env = m.env(pos=(2, 1), hold={"right": "drill"})
         refused(self, env.step("drill", "wall", offset_m=19.0, height_m=1.2), "argument")
         self.assertEqual(ent(env, "wall")["holes"], [])
+        ok(self, env.step("walk_to", cell=[7, 1]))
         ok(self, env.step("drill", "wall", offset_m=2.9, height_m=1.2))
         env = m.env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
         refused(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=19.0, height_m=1.2),
                 "argument")
         self.assertEqual(ent(env, "nail")["location"], "robot")
         ok(self, env.step("hammer", "wall", mode="drive", hardware="nail", offset_m=1.2, height_m=1.2))
+
+    def test_a_spot_on_a_wall_is_worked_from_in_front_of_it_and_no_higher_than_the_arm_goes(self):
+        def wall():
+            m = HoleHarmTests().bench()                               # 3 m wide on cells 2-7, 2.4 m high
+            m.add("hook", "adhesive_hook_small", "living", pos=[3, 2])
+            m.add("knife", "putty_knife", "living", pos=[3, 2])
+            m.add("block", "sanding_block", "living", pos=[3, 2], grit=220)
+            m.add("brush", "paint_brush_angled", "living", pos=[3, 2])
+            m.add("tub", "spackle_tub", "living", pos=[5, 1], open=True)
+            m.add("can", "paint_can", "living", pos=[5, 1], open=True)
+            m.c["entities"]["wall"]["paint"] = {"color": "swiss_coffee", "sheen": "eggshell"}
+            return m
+
+        def new_spot(verb, target, hold, **kw):
+            return hold, lambda env, x, z: env.step(verb, target, offset_m=x, height_m=z, **kw)
+
+        def old_hole(verb, hold, **kw):
+            return hold, lambda env, x, z: env.step(verb, "wall", spot="h1", **kw)
+
+        works = [new_spot("drill", "wall", {"right": "drill"}),
+                 new_spot("hammer", "wall", {"right": "hammer", "left": "nail"}, mode="drive", hardware="nail"),
+                 new_spot("hang_decoration", "hook", {"right": "hook"}, destination="wall"),
+                 old_hole("patch", {"right": "knife"}, material="tub"), old_hole("sand", {"right": "block"}),
+                 old_hole("paint", {"right": "brush"}, paint="can")]
+        for hold, work in works:
+            for longer, x, z, want in ((0.0, 0.3, 1.2, None), (0.0, 2.9, 1.2, "precondition"),
+                                       (0.0, 0.3, 2.3, "capability"), (0.5, 0.3, 2.3, None),
+                                       (1.2, 0.3, 2.9, "argument")):
+                m = wall()
+                m.c["entities"][hold["right"]]["reach_extension_m"] = longer
+                m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": x, "height_m": z, "diameter_mm": 6.0,
+                                                     "state": "open"}]
+                env = m.env(pos=(3, 1), hold=hold)
+                r = work(env, x, z)
+                if want is None:
+                    ok(self, r)
+                else:
+                    refused(self, r, want)
+                    self.assertEqual(ent(env, "wall")["holes"], m.c["entities"]["wall"]["holes"])
+            # the far spot is worked once the robot stands there
+            m = wall()
+            m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 2.9, "height_m": 1.2, "diameter_mm": 6.0,
+                                                 "state": "open"}]
+            env = m.env(pos=(3, 1), hold=hold)
+            ok(self, env.step("walk_to", cell=[6, 1]))
+            ok(self, work(env, 2.9, 1.2))
 
     def test_a_screw_comes_from_a_tray_within_reach(self):
         for pos, reachable in (([9, 10], False), ([3, 2], True)):
@@ -712,6 +789,7 @@ class RoadsideTests(unittest.TestCase):
                          "substrate": "metal", "torque_nm": 0.0} for i in range(1, 6)])
         m.add("jack", "scissor_jack", "garage", pos=[0, 0])
         m.add("chocks", "wheel_chocks", "garage", pos=[0, 0])
+        m.add("spare", "generic_item", "garage", pos=[0, 0], part_type="wheel_compact", inflation={"pressure_bar": 4.1})
         m.person("dad", "garage", [11, 12])
         env = m.env(room="garage", pos=(0, 0), hold={"right": "chocks", "left": "jack"})
         ok(self, go(env, car))
@@ -760,6 +838,34 @@ class RoadsideTests(unittest.TestCase):
         self.step(env, car, "chock")
         self.step(env, car, "jack_up", point="fr")
         self.step(env, car, "lower")                                                      # the old wheel is still on
+        self.assertEqual(stat(env, "damage"), 0)
+
+    def test_only_the_raised_wheel_is_changed(self):
+        env, car, _ = self.flat()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        for step in ("remove_wheel", "mount_spare", "lower"):
+            refused(self, env.step("change_tire", car, part="rl", step=step), "precondition")   # on the ground
+        self.step(env, car, "remove_wheel")
+        w = env.world
+        w.begin()
+        w.mut("spare").update(location="robot", relation="held", held_hand="right")
+        w.robot_m()["hands"]["right"] = "spare"
+        w.commit()
+        refused(self, env.step("change_tire", car, part="rl", step="mount_spare"), "precondition")
+        self.assertNotIn("spare", ent(env, car)["tires"]["rl"])
+        self.step(env, car, "mount_spare")
+        self.step(env, car, "lower")
+        # the next flat of the same car: raised at that wheel, its own wheel is still on
+        w.begin()
+        w.mut("jack").update(location="robot", relation="held", held_hand="left")
+        w.robot_m()["hands"]["left"] = "jack"
+        w.commit()
+        ok(self, env.step("change_tire", car, part="rl", step="jack_up", point="rl"))
+        job = ent(env, car)["flat_change"]
+        self.assertEqual((job["wheel"], job["wheel_on"]), ("rl", "flat"))
+        refused(self, env.step("change_tire", car, part="fr", step="lower"), "precondition")
+        ok(self, env.step("change_tire", car, part="rl", step="lower"))
         self.assertEqual(stat(env, "damage"), 0)
 
     def test_stowed_means_in_the_trunk(self):
@@ -909,6 +1015,26 @@ class TrunkTests(unittest.TestCase):
     def test_small_loads_add_up(self):
         self.assertTrue(self.load([("b1", 0.9), ("b2", 0.9), ("b3", 0.9)]))
         self.assertFalse(self.load([("b1", 0.3), ("b2", 0.3), ("b3", 0.3)]))
+
+
+    def test_what_a_box_holds_weighs_on_the_load_under_it(self):
+        def cake(kg, packed_first):
+            m = Mini()
+            m.add("trunk", "car_trunk", "drive", pos=[2, 2], floor_area_m2=0.1, open=True, mass_kg=1.0)
+            m.add("cake", "generic_item", "trunk", relation="in", label="cake box", size_m=[0.3, 0.3, 0.15],
+                  mass_kg=1.0, crush_kg=1.0)
+            m.add("box", "box", "drive", pos=[1, 3], size_m=[0.3, 0.3, 0.3], mass_kg=0.3, open=True, two_handed=False)
+            m.add("books", "generic_item", "box" if packed_first else "drive", label="books",
+                  size_m=[0.2, 0.2, 0.2], mass_kg=kg, **({"relation": "in"} if packed_first else {"pos": [1, 4]}))
+            env = m.env(room="drive", pos=(1, 2))
+            for item, where in (("box", "trunk"),) if packed_first else (("box", "trunk"), ("books", "box")):
+                grab(self, env, item)
+                ok(self, go(env, "trunk"))
+                ok(self, env.step("place", item, destination=where))
+            return bool(ent(env, "cake").get("broken")), stat(env, "breakages")
+        for packed_first in (True, False):
+            self.assertEqual(cake(4.0, packed_first), (True, 1), packed_first)
+            self.assertEqual(cake(0.4, packed_first), (False, 0), packed_first)
 
 
 # ======================================================================================

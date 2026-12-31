@@ -33,6 +33,9 @@ NH3_PER_FOOD_G = 70.0        # mg released per gram of decaying flake food
 K_NITRIFY = 0.3 / 3600.0     # per second per unit colony
 RINSE_TAP_L = 5.0         # litres a rinse of filter media under the tap draws
 TAP_CHLORINE_PPM = 1.0
+FISH_NEED = 0.1           # of the tank's capacity: less water (about 4 cm) no longer covers the fish
+OUT_OF_WATER = 12.0       # stress an hour with none left: the first dies within 5 minutes, one more every 2 minutes
+CLEANER_MG_ML = 50.0      # a cleaning product in the new water (about 5 % active) burns gills as chlorine does
 
 
 def _device_kind(rec):
@@ -223,9 +226,10 @@ def _aquarium(w, tank, dt):
         light_s += dt
     algae = C.num(rec.get("algae")) + (dt / 86400.0) * (0.15 if light_s > 12 * 3600 else 0.0) - (dt / 86400.0) * 0.01
     deaths = 0
+    covered = C.num(rec.get("water_l"), 60.0) / max(1.0, C.num(rec.get("capacity_l"), 75.0)) / FISH_NEED
     for group in stock:
         health = C.num(group.get("health"), 1.0)
-        stress = 0.0
+        stress = max(0.0, 1.0 - covered) * OUT_OF_WATER
         stress += max(0.0, water["ammonia_ppm"] - 0.5) * 0.08
         stress += max(0.0, water["nitrite_ppm"] - 0.5) * 0.06
         stress += max(0.0, water["chlorine_ppm"] - 0.05) * 1.5
@@ -261,6 +265,14 @@ def _kill_colony(w, tank, chlorine, dt):
         for part in media_parts(state, filt):
             pm = w.mut(part, cause=(part, tank))
             pm["bacteria"] = round(C.num(state["entities"][part].get("bacteria")) * factor, 8)
+
+
+def too_cold(state, pet):
+    """A reptile whose basking spot is far below its range: it lies about, does not bask (behavior._health)."""
+    rec = state["entities"].get(pet.get("enclosure")) or {}
+    basking = ((rec.get("zones") or {}).get("basking") or {}).get("surface_c")
+    need = ((rec.get("species_ranges") or {}).get("basking_surface") or [38])[0]
+    return basking is not None and basking < C.num(need) - 4
 
 
 def _enclosure(w, enc, dt):
@@ -331,10 +343,6 @@ def _enclosure(w, enc, dt):
                 C.seen_event(w, "pets.harm_escape", source=enc, size_m=0.3)      # out through the open door
         elif C.num(pet.get("_lid_open_s")) > 0:
             w.pet_m(occupant)["_lid_open_s"] = 0.0
-        cold = zones["basking"]["surface_c"] < C.num((ranges.get("basking_surface") or [38])[0]) - 4
-        if cold and "lethargy" not in (pet.get("signs") or []):
-            pm = w.pet_m(occupant)
-            pm["signs"] = sorted(set(list(pet.get("signs") or []) + ["lethargy", "not_basking"]))
 
 
 # ----------------------------------------------------------------------
@@ -402,12 +410,13 @@ def feed_fish(ctx):
     m = w.mut(tank)
     m["stock"] = stock
     m["uneaten_g"] = round(C.num(rec.get("uneaten_g")) + uneaten, 4)
-    same_session = C.now(state) - C.num(rec.get("last_fed_s"), -1e9) < 900 and rec.get("_fed_by_robot_key") == slot_key
     m["last_fed_s"] = C.now(state)
-    m["_fed_by_robot_key"] = slot_key
     fed = dict(m.get("fed_slots") or {})
-    if slot_key and not same_session:
-        fed[slot_key] = int(fed.get(slot_key, 0)) + 1
+    if not _same_feeding(state, rec, slot_key):
+        m["_feeding_since_s"] = C.now(state)
+        if slot_key:
+            fed[slot_key] = int(fed.get(slot_key, 0)) + 1
+    m["_fed_by_robot_key"] = slot_key
     m["fed_slots"] = fed
     m["fed_g_total"] = round(C.num(m.get("fed_g_total")) + grams, 4)
     notes = []
@@ -430,6 +439,11 @@ def feed_fish(ctx):
     return "Fed {} of {}{}".format(amount, kind, "; " + "; ".join(notes) if notes else "")
 
 
+def _same_feeding(state, rec, key):
+    """One feeding of the tank is what the robot gives within a quarter of an hour of its first pinch."""
+    return rec.get("_fed_by_robot_key") == key and C.now(state) - C.num(rec.get("_feeding_since_s"), -1e9) < 900
+
+
 def _fish_slot(state, rec):
     """('date:slot', already_fed) for the tank's feeding schedule (default once at 08:00)."""
     from . import model as M
@@ -437,7 +451,7 @@ def _fish_slot(state, rec):
     key, slot, start = M.current_slot(state, fake)
     if key is None:
         return None, False
-    if C.now(state) - C.num(rec.get("last_fed_s"), -1e9) < 900 and (rec.get("fed_slots") or {}).get(key, 0) <= 1 and rec.get("_fed_by_robot_key") == key:
+    if _same_feeding(state, rec, key) and (rec.get("fed_slots") or {}).get(key, 0) <= 1:
         return key, False
     given = (rec.get("fed_slots") or {}).get(key)
     if given is None:
@@ -456,13 +470,15 @@ def _fish_slot(state, rec):
 @action("change_aquarium_water", params={"target": "entity", "step": "str:siphon|refill|condition|rinse_media|prime|remove_debris",
                                          "fraction": {"type": "number", "default": 0.2, "min": 0.01, "max": 0.9}, "bucket": "?entity",
                                          "source": "?entity", "temp_c": "?number", "conditioner": "?entity", "dose_ml": "?number",
+                                         "amount_l": {"type": "number", "optional": True, "min": 0.01},
                                          "media": "?entity", "filter": "?entity", "cleaner": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 120.0), energy=0.03, noise=0.1, category="physical",
-        doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a bucket within reach), "
-            "condition (dose a held conditioner: into the tank, or into bucket=), refill (from bucket= or straight from a faucet "
-            "source= at temp_c; untreated tap water carries chlorine), rinse_media (a held filter part in a bucket of old tank water "
-            "- or under the tap/hot water/soap, which kill the bacteria), prime (fill a hang-on-back filter= before restarting), "
-            "remove_debris (held net: uneaten food).")
+        doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a "
+            "bucket within reach), condition (dose a held conditioner: into the tank, or into bucket=), refill "
+            "(from bucket=, all or amount_l of it, or straight from a faucet source= at temp_c; untreated tap "
+            "water carries chlorine), rinse_media (a held filter part in a bucket of old tank water - or under "
+            "the tap/hot water/soap, which kill the bacteria), prime (fill a hang-on-back filter= before "
+            "restarting), remove_debris (held net: uneaten food).")
 def change_aquarium_water(ctx):
     w = ctx.w
     state = w.s
@@ -553,16 +569,26 @@ def change_aquarium_water(ctx):
             brec = ctx.obj(bucket, touch=True)
             require(C.num(brec.get("liquid_l")) > 0.1 and brec.get("liquid") in ("water", None),
                     "The bucket holds no clean water", "precondition")
-            add = C.num(brec.get("liquid_l"))
+            have = C.num(brec.get("liquid_l"))
+            add = min(have, C.num(ctx.args.get("amount_l"), have))
+            left = 1.0 - add / have
             new_t = C.num(brec.get("liquid_temp_c"), C.num(brec.get("temperature_c"), 18.0))
-            conditioned = min(add, C.num(brec.get("conditioned_l")))
+            conditioned = min(add, C.num(brec.get("conditioned_l")) * (1.0 - left))
+            from .litter import classify_cleaner
+            chem = dict(brec.get("cl_chem") or {})
+            mixed_ml = {k: C.num(v) * 1000.0 for k, v in (brec.get("_mix") or {}).items()
+                        if classify_cleaner({"product": k})[0] in ("bleach", "ammonia")}        # poured in as a liquid
+            cleaner_ml = sum(max(C.num(chem.get(k)), mixed_ml.get(k, 0.0)) for k in sorted({**chem, **mixed_ml}))
+            cleaner_ml *= 1.0 - left
             bm = w.mut(bucket)
-            bm["liquid_l"] = 0.0
-            bm["conditioned_l"] = 0.0
+            bm["liquid_l"] = round(have - add, 4)
+            bm["conditioned_l"] = round(C.num(brec.get("conditioned_l")) * left, 3)
             if "_mix" in brec:
-                bm["_mix"] = {}
+                bm["_mix"] = {k: round(C.num(v) * left, 4) for k, v in sorted(brec["_mix"].items())} if left else {}
             if "_last_l" in brec:
-                bm["_last_l"] = 0.0
+                bm["_last_l"] = bm["liquid_l"]
+            if chem:
+                bm["cl_chem"] = {k: round(C.num(v) * left, 2) for k, v in sorted(chem.items())} if left else {}
         else:
             require(source, "Refill from a bucket= or a faucet source=", "argument")
             srec = ctx.obj(source, touch=True)
@@ -571,7 +597,7 @@ def change_aquarium_water(ctx):
             if ctx.args.get("fraction") is not None and C.num(ctx.args.get("fraction")) < 0.9:
                 add = min(add, C.num(ctx.args.get("fraction")) * cap)
             new_t = C.num(ctx.args.get("temp_c"), 15.0)
-            conditioned = 0.0
+            conditioned = cleaner_ml = 0.0
             util = w.sec("utilities")
             util["water_l"] = round(C.num(util.get("water_l"), 1e5) - add, 2)
             H.count_water(w, add)           # the house water meter (VERIFY_HARDENING 6.8)
@@ -587,7 +613,8 @@ def change_aquarium_water(ctx):
         water["temp_c"] = round(mix_t, 2)
         for key in ("ammonia_ppm", "nitrite_ppm"):
             water[key] = round(C.num(water.get(key)) * vol / max(1.0, vol + add), 4)
-        water["chlorine_ppm"] = round((C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM) / max(1.0, vol + add), 4)
+        chlorine_mg = C.num(water.get("chlorine_ppm")) * vol + untreated * TAP_CHLORINE_PPM + cleaner_ml * CLEANER_MG_ML
+        water["chlorine_ppm"] = round(chlorine_mg / max(1.0, vol + add), 4)
         m = w.mut(tank)
         m["water"] = water
         m["water_l"] = round(total, 3)

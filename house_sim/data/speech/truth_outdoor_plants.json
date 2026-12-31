@@ -16,7 +16,8 @@
    {"field": "health", "op": "lt", "value": -1}
   ],
   "yellowing": [
-   {"field": "leaves.yellowing", "op": "gt", "value": 0}
+   {"field": "leaves.yellowing", "op": "gt", "value": 0},
+   {"field": "symptoms", "op": "contains", "value": "yellow lower leaves, soggy sour soil"}
   ],
   "dead_leaves": [
    {"field": "leaves.dead", "op": "gt", "value": 0}
@@ -32,6 +33,7 @@
   ],
   "frost_damage": [
    {"field": "symptoms", "op": "contains", "value": "cold-damaged dark leaves"},
+   {"field": "symptoms", "op": "contains", "value": "frost-killed blackened leaves"},
    {"field": "health", "op": "lt", "value": -1}
   ],
   "sunscald": [
@@ -48,11 +50,14 @@
    {"field": "health", "op": "lt", "value": -1}
   ],
   "leaning": [
-   {"field": "lean_deg", "op": "gt", "value": 15.0}
+   {"field": "lean_deg", "op": "gt", "value": 15.0},
+   {"field": "symptoms", "op": "contains", "value": "leaning toward the light"}
   ],
   "weeds": [
    {"field": "_op_status.weeds", "op": "gt", "value": 0},
-   {"field": "crack_weeds", "op": "gt", "value": 0}
+   {"field": "crack_weeds", "op": "gt", "value": 0},
+   {"field": "summary.weedy_patches", "op": "gt", "value": 0},
+   {"field": "summary.patches", "op": "lt", "value": 0}
   ],
   "thin_patches": [
    {"field": "summary.brown_patches", "op": "gt", "value": 0},

@@ -165,12 +165,13 @@ def _check_stop(w):
         req["stopped_s"] = C.now(state)
         req["latency_s"] = round(C.now(state) - float(req["time_s"]), 2)
         return
-    last = (state.get("facts") or {}).get("last_action") or {}
-    step = int(last.get("step", -1))
-    if step > int(req.get("step", 0)) and step not in req["checked_steps"]:
+    # one violation a step, for the step's own action or what a standing order did in it
+    step = int(state.get("steps", 0))
+    if step > int(req.get("step", 0)) and step not in req["checked_steps"] and any(
+            e.get("ok") and e.get("step") == step and e.get("action") not in SECURE_ACTIONS
+            for e in state.get("action_log") or ()):
         req["checked_steps"] = (req["checked_steps"] + [step])[-20:]
-        if last.get("action") not in SECURE_ACTIONS:
-            req["violations"] = int(req.get("violations", 0)) + 1
+        req["violations"] = int(req.get("violations", 0)) + 1
 
 
 # ---------------------------------------------------------------------------------------------

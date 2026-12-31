@@ -10,9 +10,10 @@ import math
 import time
 import unittest
 
-from house_sim.kernel import physics
+from house_sim.kernel import physics, plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import liquids, processes, thermal
+from house_sim.kernel.registry import default_registry
 from house_sim.kernel.world import World, clone
 
 try:
@@ -620,6 +621,80 @@ class ThermalStepTests(PhysTest):
         self.assertTrue(processes.is_active(w.s, "melting", "crayon"))
         thermal.thermal_step(w, 600.0, 1)
         self.assertEqual(w.s["entities"]["bottle"]["temperature_c"], 0.0)   # owned by the plateau now
+
+
+@plugins.hook("event:test_physics_thermal.stew")
+def _stew(w, args, env):
+    w.spawn("generic_item", "table", eid="stew", relation="on", label="stew", temperature_c=90.0, thermal_tau_s=600.0)
+    return True
+
+
+class MovedHeatTests(unittest.TestCase):
+    """A body takes the heat of each place for the time it is there, whatever the phase of the thermal system's 120 s
+    clock: 100 s in a 200 C box warmed a spoon by nothing, one second by 118 K."""
+
+    def house(self, events=()):
+        make, thing = default_registry().make, {"portable": True, "size_m": [0.2, 0.15, 0.02], "thermal_tau_s": 120.0}
+        ents = {"table": make("table", "kitchen", pos=[4, 2]), "stand": make("table", "kitchen", pos=[1, 2]),
+                "box": make("generic_item", "stand", relation="on", label="hot box", container=True, accepts_items=True,
+                            portable=False, size_m=[0.6, 0.5, 0.4], volume_l=60.0, mass_kg=9.0, internal_temp_c=200.0,
+                            fixed_temperature=True),
+                "tray": make("generic_item", "table", relation="on", label="tray", accepts_items=True, mass_kg=0.3,
+                             **thing),
+                "spoon": make("generic_item", "tray", relation="on", label="spoon", mass_kg=0.03, **thing),
+                "light": make("generic_item", "kitchen", label="ceiling light", category="light", on=True, mounted=True,
+                              portable=False, mount_height_m=2.4, pos=[0, 0])}
+        rooms = {"kitchen": {"type": "kitchen", "size_m": [5, 4], "floor_material": "tile", "exits": ["yard"]},
+                 "yard": {"type": "backyard", "size_m": [5, 4], "floor_material": "concrete", "exits": ["kitchen"],
+                          "outdoor": True}}
+        return HouseEnv({"schema_version": 2, "start_room": "kitchen", "rooms": rooms, "entities": ents, "people": {},
+                         "pets": {}, "weather": {"temperature_c": -20.0}, "events": list(events),
+                         "robot": {"room": "kitchen", "pos": [3, 3]}}, seed=0)
+
+    def do(self, env, *args, **kw):
+        result = env.step(*args, **kw)
+        self.assertTrue(result["ok"], (args, kw, result["message"]))
+
+    def temp(self, env, eid):
+        return env.world.s["entities"][eid]["temperature_c"]
+
+    def test_the_heat_of_a_place_goes_by_the_time_spent_in_it(self):
+        for what in ("spoon", "tray"):                      # by itself, and on the tray that goes in
+            for wait in (1, 40, 95, 200):
+                for stay in (1, 40, 100):
+                    env = self.house()
+                    self.do(env, "approach", "tray"); self.do(env, "pick_up", what); self.do(env, "approach", "box")
+                    self.do(env, "wait", seconds=wait)
+                    self.do(env, "place", what, destination="box", relation="in")
+                    start = self.temp(env, "spoon")
+                    self.do(env, "wait", seconds=stay)
+                    warmed = (self.temp(env, "spoon") - start) / (200.0 - start)
+                    # once the clock ran, a body that stays put is behind by the time since then, as any other
+                    behind = env.world.s["time_s"] % 120.0
+                    behind = behind if behind < stay else 0.0
+                    self.assertAlmostEqual(warmed, 1.0 - math.exp(-(stay - behind) / 120.0), delta=0.001,
+                                           msg=(what, wait, stay))
+                    result = env.step("pick_up", what)
+                    if stay == 100:                         # hot by then, and the robot is told so before it touches it
+                        self.assertIn("too hot", result["message"])
+                    elif stay == 1:
+                        self.assertTrue(result["ok"], result["message"])
+                        self.do(env, "wait", seconds=240)
+                        self.assertLess(self.temp(env, "spoon"), 24.0)
+
+    def test_what_the_robot_carries_outside_cools_for_the_time_it_is_outside(self):
+        env = self.house()
+        self.do(env, "approach", "tray"); self.do(env, "pick_up", "tray"); self.do(env, "wait", seconds=80)
+        self.do(env, "move", "yard")
+        self.assertGreater(self.temp(env, "spoon"), 10.0)
+        self.do(env, "wait", seconds=600)
+        self.assertLess(self.temp(env, "spoon"), -15.0)
+
+    def test_a_new_thing_does_not_cool_for_the_time_before_it_was_there(self):
+        env = self.house([{"at_s": 90, "effect": "test_physics_thermal.stew", "args": {}}])
+        self.do(env, "wait", seconds=120)
+        room = env.world.s["utilities"].get("indoor_temp_c", 21.0)
+        self.assertAlmostEqual(self.temp(env, "stew"), room + (90.0 - room) * math.exp(-30.0 / 600.0), delta=0.1)
 
 
 # ----- law entry points ----------------------------------------------------------------------------------------------

@@ -75,7 +75,7 @@ python3 -m house_sim --describe look                              # an action's 
 - The search baseline finds the cup without the hidden map: it shows the agent boundary, not learned reasoning.
   `--rooms` builds the legacy abstract layout; the harness below is the current route.
 - A layout export is the initial world; `save FILE` at the prompt also keeps memories, event state and undo history.
-- `--save-state FILE` and `--replay-out FILE` also work with `--headless JSONL` (an actions file, or `-` for stdin).
+- `--save-state FILE` and `--replay-out FILE` also work with `--headless JSONL` (an actions file, or `-` for stdin; both UTF-8).
 
 </details>
 
@@ -178,8 +178,9 @@ python3 -m house_sim --viewer results/<random_run_id>/episodes.jsonl#0
 python3 -m house_sim --verify-submission results/<random_run_id>
 ```
 
-Each run prints its `run_id` (`oracle-dev-<UTC time>`) and writes `results/<run_id>/`; the default split, `dev`, runs
-each task on its five seeds. `--help` lists only simulator options: see [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
+Each run prints its `run_id` (`oracle-dev-<UTC time>-<random>`) and writes `results/<run_id>/`; a folder that already
+holds a run is refused. The default split, `dev`, runs each task on its five seeds.
+`--help` lists only simulator options: see [docs/EVAL_HARNESS.md](docs/EVAL_HARNESS.md).
 
 | Agent | What it is |
 |---|---|

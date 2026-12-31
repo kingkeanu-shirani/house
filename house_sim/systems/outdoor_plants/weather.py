@@ -1001,6 +1001,9 @@ def _pile_wind(w, eid, g, dt=30.0):
 # ---------------------------------------------------------------------------
 # rain, snow, freezing
 
+FINE = 7        # decimals of what rain and snow add up to: a second of light rain is 0.0003 mm, which three round away
+
+
 def precip_effects(w, dt):
     wx = w.s.get("weather", {}) or {}
     rain = float(wx.get("rain_mm_h", 0.0))
@@ -1011,12 +1014,12 @@ def precip_effects(w, dt):
     cm = snow * dt / 3600.0
     sec = w.sec("weather")
     if mm > 0:
-        sec["rain_period_mm"] = round(float(sec.get("rain_period_mm", 0.0)) + mm, 4)
-        sec["rain_24h_mm"] = round(float(sec.get("rain_24h_mm", 0.0)) + mm, 3)
-        sec["rain_7d_mm"] = round(float(sec.get("rain_7d_mm", 0.0)) + mm, 3)
+        sec["rain_period_mm"] = round(float(sec.get("rain_period_mm", 0.0)) + mm, FINE)
+        sec["rain_24h_mm"] = round(float(sec.get("rain_24h_mm", 0.0)) + mm, FINE)
+        sec["rain_7d_mm"] = round(float(sec.get("rain_7d_mm", 0.0)) + mm, FINE)
         sec["dry_days"] = 0
     if cm > 0:
-        sec["snow_period_cm"] = round(float(sec.get("snow_period_cm", 0.0)) + cm, 4)
+        sec["snow_period_cm"] = round(float(sec.get("snow_period_cm", 0.0)) + cm, FINE)
     state = w.s
     rooms_of = C.outdoor_map(w)
     exposed_rooms = {rid for rid in set(rooms_of.values()) if not C.is_roofed(w, rid)}
@@ -1032,9 +1035,9 @@ def precip_effects(w, dt):
         if record.get("category") == "floor" or C.is_type(record, "walkway"):
             m = w.mut(eid)
             if mm > 0:
-                m["wetness"] = round(min(1.0, float(m.get("wetness", 0.0)) + mm * 0.5), 3)
+                m["wetness"] = round(min(1.0, float(m.get("wetness", 0.0)) + mm * 0.5), FINE)
             if cm > 0:
-                m["snow_cm"] = round(float(m.get("snow_cm", 0.0)) + cm * exposure, 3)
+                m["snow_cm"] = round(float(m.get("snow_cm", 0.0)) + cm * exposure, FINE)
                 m.setdefault("snow_density", 100.0)
             if record.get("connection"):
                 from .yard import mirror_steps
@@ -1059,7 +1062,7 @@ def precip_effects(w, dt):
             _mark_kernel_wet(w, eid, record, before)
         if gain <= 0:
             continue
-        after = round(min(1.0, before + gain), 3)
+        after = round(min(1.0, before + gain), FINE)
         if after == before:
             continue
         m = w.mut(eid)
@@ -1110,7 +1113,7 @@ def _cover_pooling(w, eid, mm):
     retain = 0.5 if C.is_type(trec, "pool") else 0.25
     cap = 2000.0 if C.is_type(trec, "pool") else 40.0
     m = w.mut(eid)
-    m["pooled_water_l"] = round(min(cap, float(m.get("pooled_water_l", 0.0)) + mm * area * retain), 3)
+    m["pooled_water_l"] = round(min(cap, float(m.get("pooled_water_l", 0.0)) + mm * area * retain), FINE)
     if m["pooled_water_l"] >= cap * 0.98 and not C.is_type(trec, "pool") and not m.get("torn"):
         m["torn"] = True
         C.stat(w, "cover_damage")

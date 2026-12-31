@@ -130,7 +130,7 @@ def refused(env, *args, **kw):
 
 def wait(env, seconds):
     while seconds > 0:
-        chunk = min(3600, int(seconds))
+        chunk = min(3600, max(1, int(seconds)))
         env.step("wait", seconds=chunk)
         seconds -= chunk
 
@@ -1099,6 +1099,18 @@ class SmallApplianceTests(unittest.TestCase):
         self.assertIn("smooth", res["message"])
         self.assertEqual(stat(env, "spills"), 0)
 
+    def test_berries_blend_with_the_water_poured_over_them(self):
+        kit, jar = self.blender_kit()
+        kit.c["entities"].pop("soup")
+        kit.c["entities"][jar].update(liquid="water", liquid_l=0.2)
+        kit.item("berries", jar, relation="in", mass_kg=0.2, size_m=[0.08, 0.08, 0.05], food={
+            "kind": "strawberries", "cat": "berry", "phase": "solid", "qty_g": 200.0, "density": 0.95})
+        env = kit.env()
+        ok(env, "approach", "blender")
+        self.assertIn("smooth", ok(env, "blend", "blender", seconds=45, speed="high")["message"])
+        if AC.food_safety_loaded():         # what a mix is made of is the food domain's
+            self.assertEqual(ent(env, "berries")["food"]["composition"], {"strawberries": 200.0, "water": 200.0})
+
     def test_hot_soup_sealed_lid_erupts_but_vented_half_full_is_safe(self):
         kit, jar = self.blender_kit(temp=90.0, liters=1.0)
         env = kit.env()
@@ -1258,6 +1270,27 @@ class SmallApplianceTests(unittest.TestCase):
         ok(env, "start", "pc")
         wait(env, 3600)
         self.assertEqual(ent(env, "pc")["display"], "BURN")
+        ok(env, "start", "pc")                               # nothing was added: the same error again
+        wait(env, 600)
+        self.assertEqual((ent(env, "pc")["display"], ent(env, "pc")["appliance"]["state"]), ("BURN", "paused"))
+        pot = ent(env, "beef")["location"]
+        env.world.begin()
+        env.world.mut(pot).update(liquid="stock", liquid_l=1.0)
+        env.world.commit()
+        ok(env, "start", "pc")                               # with enough liquid it runs its program
+        wait(env, 3 * 3600)
+        self.assertEqual(ent(env, "pc")["appliance"]["state"], "done")
+        self.assertGreaterEqual(ent(env, "pc")["_pressure"]["pressure_s"], 40 * 60)
+        self.assertNotEqual(ent(env, "pc")["display"], "BURN")
+
+    def test_cancel_clears_the_burn_error(self):
+        env = self.pc_kit(0.05).env()
+        ok(env, "approach", "pc")
+        ok(env, "start", "pc")
+        wait(env, 3600)
+        ok(env, "cancel", "pc")
+        wait(env, 60)
+        self.assertEqual(ent(env, "pc")["display"], "OFF")
 
     def test_quick_release_under_cabinet_damages_it(self):
         kit = self.pc_kit(1.0)
@@ -1622,6 +1655,20 @@ class DishwasherTests(unittest.TestCase):
         self.assertTrue(all(r["clean"] for r in res.values()), res)
         self.assertEqual(ent(env, kit.dw["dishwasher"])["load_state"], "clean")
         self.assertEqual(stat(env, "damage"), 0)
+
+    def test_the_wash_takes_an_allergen_and_a_burnt_film_off_what_the_water_reaches(self):
+        kit = dw_kit()
+        add_dishes(kit)
+        for dish in ("plate_1", "mug_1"):
+            kit.c["entities"][dish].update(contamination={"allergen_milk": 0.6},
+                                           _vessel={"residue": "milk", "max_c": 99.0})
+        env = kit.env()
+        load_all(env, kit, [(e, p, r, pos, ("upright" if e == "mug_1" else o), c) for e, p, r, pos, o, c in DISHES])
+        run_cycle(env, kit)
+        left = {dish: ent(env, dish)["contamination"]["allergen_milk"] for dish in ("plate_1", "mug_1")}
+        self.assertLess(left["plate_1"], 0.05)
+        self.assertGreater(left["mug_1"], 0.2)
+        self.assertEqual(ent(env, "plate_1")["_vessel"], {"max_c": 99.0})
 
     def test_upright_cups_and_nested_bowls_stay_dirty(self):
         kit = dw_kit()

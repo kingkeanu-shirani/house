@@ -40,6 +40,10 @@ REGIONS = {
     "ca": {"units": "metric", "voltage": 120, "washer": "front_load", "stove": "gas", "shoes_off": True},
 }
 
+# generation 1 is pinned (tests/data/gen1_digests.json): there these types keep the volume of the 20 l carrier they come from
+GEN1_CARRIER_L = 30.0
+GEN1_CARRIERS = ("battery_organizer", "compost_caddy", "egg_carton", "fruit_bowl", "jewelry_box", "knife_block", "liner_box",
+                 "utensil_crock")
 
 ADDRESS_SALT = "house_ai/address/v1"
 
@@ -76,6 +80,16 @@ def _from_disk(seed, opts):
     return disk_cache.house(seed, opts)
 
 
+def _gen1_types(registry):
+    """The registry as generation 1 sees it (GEN1_CARRIERS); the given one stays as it is."""
+    old = copy.copy(registry)
+    old._cache = dict(registry._cache)
+    for name in GEN1_CARRIERS:
+        if registry.known(name):
+            old._cache[name] = dict(registry.resolve(name), volume_l=GEN1_CARRIER_L)
+    return old
+
+
 def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", region=None, report=None, trace=None, gen=1, **opts):
     """report: optional list that receives layout-audit warnings (strings; generation 2 adds "note gen2 ..." lines for
     belongings and furnishings it skipped); trace: optional dict that receives {entity id: furnisher name} for
@@ -92,6 +106,8 @@ def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", re
         raise ValueError("Unknown region {!r} (known: {})".format(region, ", ".join(sorted(REGIONS))))
     load_domains()
     registry = registry or default_registry()
+    if gen == 1:
+        registry = _gen1_types(registry)
     rng = random.Random("house:{}".format(seed))
     structure = opts
     if gen >= 2:

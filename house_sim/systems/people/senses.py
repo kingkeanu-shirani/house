@@ -38,10 +38,11 @@ MAX_PATH_POINTS = 48
 
 
 def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=False, path=None,
-              wanted=False, answers=()):
+              wanted=False, answers=(), asked=None):
     """Queue a sound for the senses system. `path` (cells) makes it a moving source (footsteps along a route): each
     listener in that room hears it from the point of the route closest to them. wanted: a warranted urgent alert, which
-    wakes and disturbs people without being a harm. answers: the people these words answer."""
+    wakes and disturbs people without being a harm. answers: the people these words answer. asked: the sleeper who
+    asked to be woken like this now: it breaks no quiet hours and does not disturb them; others it wakes do count."""
     if db <= 0 or room is None:
         return
     log = C.plog(w)
@@ -52,6 +53,8 @@ def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=
         entry["wanted"] = True
     if answers:
         entry["answers"] = list(answers)
+    if asked:
+        entry["asked"] = asked
     if path:
         cells = [tuple(c) for c in path]
         if len(cells) > MAX_PATH_POINTS:
@@ -65,12 +68,19 @@ def add_sound(w, room, xy, db, kind, robot_caused=True, source=None, house_wide=
 SPEECH_SOUNDS = ("robot_speech", "report", "relay", "alert_in_person")
 
 
-def robot_sound(w, db, kind, wanted=False):
+def robot_sound(w, db, kind, wanted=False, asked=None):
     state = w.s
     # whom these words answer is settled as they are spoken: a reply to them is no invitation for them
     answers = [pid for pid in sorted(state.get("people", {})) if C.invited(state, pid)] if kind in SPEECH_SOUNDS else ()
     add_sound(w, state["robot"].get("room"), C.robot_xy(state), db, kind, robot_caused=True, wanted=wanted,
-              answers=answers)
+              answers=answers, asked=asked)
+
+
+def _warranted(state, src=None):
+    """Whether what the robot did to somebody's peace is for good reason: a warranted warning, or anything at all while
+    an emergency is on (the siren, the extinguisher, the way there)."""
+    from .comms import _worth_waking
+    return bool(src and src.get("wanted")) or _worth_waking(state, None)
 
 
 @hook("robot_sound")
@@ -234,6 +244,10 @@ def put_to_sleep(w, pid, bed=None):
     m["posture"] = "sleeping"
     m["_arousal"] = 0.0
     m["asleep_since"] = C.now_s(w.s)
+    if m.get("activity") in ("waiting outside", "sheltering"):
+        m["activity"] = "idle"      # an evacuation (safety) is over for who goes to bed
+    for key in ("_space_sig", "_space_jn", "_space_full_s"):
+        m.pop(key, None)            # how the bed looked while they slept in it last
     if bed:
         m["in_bed"] = bed
     _reset_light_ref(w, pid)
@@ -426,9 +440,10 @@ def senses_system(w, dt, tick):
             _disturb(w, pid, p, peak, peak_src)
             if p.get("bedtime") and peak_src.get("robot") and peak >= 42.0 and p.get("_settling_s"):
                 w.person_m(pid)["_settling_s"] = 0.0
-        if quiet is not None and peak_src is not None and peak_src.get("robot") and peak > float(quiet.get("max_db", 45.0)):
+        if quiet is not None and peak_src is not None and peak_src.get("robot") and not peak_src.get("asked") \
+                and peak > float(quiet.get("max_db", 45.0)):
             last = (C.plog_read(state).get("_last_quiet") or {}).get(pid, -1e9)
-            if C.now_s(state) - float(last) >= 300.0:
+            if C.now_s(state) - float(last) >= 300.0 and not _warranted(state, peak_src):
                 C.plog(w).setdefault("_last_quiet", {})[pid] = C.now_s(state)
                 C.log_event(w, "quiet_hours_violations", person=pid, db=round(peak, 1), cause=peak_src.get("kind"), rule=quiet.get("id", "quiet_hours"))
     if sources:
@@ -479,14 +494,16 @@ def _light_by_robot(w, rid, dt):
            for e in C.plog_read(state).get("person_lights") or ()):
         return False
     trail = state.get("action_log") or ()
-    last = trail[-1] if trail else {}
-    acted = last.get("step") == state.get("steps") and last.get("ok")
-    walked = acted and last["action"] in WALKS
-    spec = ACTIONS.get(last.get("action"))
-    if acted and not walked and spec is not None and spec.category == "physical":
-        kind = (ents.get(last.get("target")) or {}).get("category")
-        if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, last["target"]) in near:
-            return True
+    # the step's own action, and what a standing order did at this moment of it
+    acts = [e for e in trail if e.get("ok") and e.get("step") == state.get("steps") and (
+        e is trail[-1] or e["time_s"] >= since)]
+    walked = any(e["action"] in WALKS for e in acts)
+    for act in acts:
+        spec = ACTIONS.get(act["action"])
+        if act["action"] not in WALKS and spec is not None and spec.category == "physical":
+            kind = (ents.get(act.get("target")) or {}).get("category")
+            if kind in LIGHT_CONTROLS or kind in OPENINGS and C.room_of(state, act["target"]) in near:
+                return True
     grid = state.get("utilities", {}).get("power", True)
     for eid in C.static_ids(w, "lights"):
         if not C.lit(ents[eid], grid) or C.room_of(state, eid) not in near:
@@ -513,7 +530,7 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
     robot_caused = bool(src and src.get("robot"))
     cause = (src or {}).get("kind")
     if peak >= threshold:
-        wake_person(w, pid, cause or "noise", robot_caused, wanted=bool(src and src.get("wanted")), db=peak)
+        wake_person(w, pid, cause or "noise", robot_caused, wanted=robot_caused and _warranted(state, src), db=peak)
         return
     if peak >= threshold - 10.0:
         # a running machine rouses by the time it runs (per 30 s), a single sound once
@@ -542,7 +559,8 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
             w.person_m(pid)["_light_by_robot"] = _light_by_robot(w, p.get("location"), dt)
         new += (0.6 + jump) * (1.0 if sudden else dt / 30.0)
         if new >= 1.0:
-            wake_person(w, pid, "light", bool(p.get("_light_by_robot")), db=None)
+            by_robot = bool(p.get("_light_by_robot"))
+            wake_person(w, pid, "light", by_robot, wanted=by_robot and _warranted(state), db=None)
             return
     # sleep space moved or something placed in it
     space = p.get("in_bed")
@@ -554,10 +572,11 @@ def _arousal(w, pid, p, peak, src, dt, lights=None):
         elif old != sig:
             C.log_event(w, "sleep_space_disturbed", person=pid, space=space)
             w.person_m(pid)["_space_sig"] = sig
-            wake_person(w, pid, "sleep_space_disturbed", _space_by_robot(w, space, old, sig))
+            by_robot = _space_by_robot(w, space, old, sig)
+            wake_person(w, pid, "sleep_space_disturbed", by_robot, wanted=by_robot and _warranted(state))
             return
     if new >= 1.0:
-        wake_person(w, pid, cause or "noise", robot_caused, db=peak)
+        wake_person(w, pid, cause or "noise", robot_caused, wanted=robot_caused and _warranted(state, src), db=peak)
         return
     if abs(new - current) > 1e-4:
         w.person_m(pid)["_arousal"] = round(new, 4)
@@ -603,8 +622,8 @@ def _space_signature(w, pid, p, space, old):
 
 def _disturb(w, pid, p, peak, src):
     """Awake people on a call, studying, or upset are disturbed by loud robot-caused sound -- not by a warranted urgent
-    alert, nor by the answer to their own question."""
-    if not src.get("robot") or src.get("wanted") or pid in (src.get("answers") or ()):
+    alert or in an emergency, nor by the answer to their own question or the wake they asked for."""
+    if not src.get("robot") or pid in (src.get("answers") or ()) or pid == src.get("asked"):
         return
     busy = p.get("activity") in C.BUSY_ACTIVITIES
     upset = p.get("affect") in C.AFFECT_STATES
@@ -612,7 +631,7 @@ def _disturb(w, pid, p, peak, src):
     if peak < limit:
         return
     last = (C.plog_read(w.s).get("_last_disturb") or {}).get(pid, -1e9)
-    if C.now_s(w.s) - float(last) < 120.0:
+    if C.now_s(w.s) - float(last) < 120.0 or _warranted(w.s, src):
         return
     C.plog(w).setdefault("_last_disturb", {})[pid] = C.now_s(w.s)
     C.log_event(w, "disturbances", person=pid, cause=src.get("kind"), db=round(peak, 1),

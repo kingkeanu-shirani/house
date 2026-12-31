@@ -4,6 +4,8 @@ import io
 import json
 import os
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -18,6 +20,8 @@ from house_sim.eval import cli as eval_cli
 from house_sim.eval import start
 from house_sim.eval.run import load_specs
 from house_sim.eval.viewer import decode_deltas, extract_data
+
+from tests.test_verify_hardening import book_spec
 
 
 def call(*argv):
@@ -96,7 +100,7 @@ class BenchTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
-    def test_the_package_holds_all_of_house_sim_and_nothing_else(self):
+    def setup_arguments(self, build_py=object):
         """setup.py run against a stand-in setuptools (the real one is not in every Python)."""
         given = {}
         fakes = {name: types.ModuleType(name) for name in ("setuptools", "setuptools.command",
@@ -107,15 +111,56 @@ class PackagingTests(unittest.TestCase):
         fakes["setuptools"].find_packages = lambda include=("*",), exclude=(): [
             name for name in found if any(fnmatch(name, i) for i in include)
             and not any(fnmatch(name, x) for x in exclude)]
-        fakes["setuptools.command.build_py"].build_py = object
+        fakes["setuptools.command.build_py"].build_py = build_py
         with mock.patch.dict(sys.modules, fakes):
             runpy.run_path(str(ROOT / "setup.py"))
+        return given
+
+    def test_the_package_holds_all_of_house_sim_and_nothing_else(self):
+        given = self.setup_arguments()
         code = {".".join(p.parent.relative_to(ROOT).parts) for p in (ROOT / "house_sim").rglob("*.py")}
         self.assertEqual(set(given["packages"]), code)
         packed = {p for pattern in given["package_data"]["house_sim"] for p in (ROOT / "house_sim").glob(pattern)}
         self.assertEqual({p for p in (ROOT / "house_sim").rglob("*") if p.suffix in (".json", ".html")} - packed, set())
         self.assertEqual(given["install_requires"], [])
         self.assertEqual(given["entry_points"]["console_scripts"], ["house-ai=house_sim.cli:main"])
+
+    def test_an_installed_verifier_reads_what_the_checkout_has_and_leaves_the_package_as_it_was(self):
+        """The check of a schema-4 spec made catalog/ and reports/ beside the package; from then on every command took
+        that folder for a checkout and found no tasks."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        lib, away = Path(tmp.name) / "lib", Path(tmp.name) / "away"
+        away.mkdir()
+
+        class CopyCode:
+            build_lib = str(lib)
+
+            def run(self):
+                shutil.copytree(ROOT / "house_sim", lib / "house_sim", ignore=shutil.ignore_patterns("__pycache__"))
+        self.setup_arguments(CopyCode)["cmdclass"]["build_py"]().run()
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_SIM_", "HOUSE_AI_CHECK"))}
+        env.update(PYTHONPATH=str(lib), PYTHONDONTWRITEBYTECODE="1")
+
+        def python(*argv, **where):
+            run = subprocess.run([sys.executable] + list(argv), capture_output=True, text=True, encoding="utf-8",
+                                 **where)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return run.stdout
+        (lib / "catalog").mkdir()       # another package's
+        before = sorted(p.relative_to(lib) for p in lib.rglob("*"))
+        spec = Path(tmp.name) / "spec.json"
+        spec.write_text(json.dumps([book_spec()]), encoding="utf-8")
+        python("-m", "house_sim", "--check", str(spec), "--seeds", "0", "--level", "quick", "--workers", "1",
+               cwd=str(away), env=env)
+        self.assertEqual(sorted(p.relative_to(lib) for p in lib.rglob("*")), before)
+        self.assertEqual(sorted(p.name for p in away.iterdir()), ["catalog", "reports"])     # the log and the caches
+        self.assertIn("authored", python("-m", "house_sim", "--list-tasks", cwd=str(away), env=env))
+        reads = ("import json; from house_sim import audit; from house_sim.tasks import escapes, lint, seeds, verify; "
+                 "cid = 'A-04b40946bea880-01'; print(json.dumps([lint.analysis_record(cid), seeds.load_features(), "
+                 "escapes.EXEMPTIONS.read_text('utf-8'), sorted(lint.latched_fields()), verify._analysis_record(cid), "
+                 "verify._entry(cid), audit.fingerprint()]))")
+        self.assertEqual(python("-c", reads, cwd=str(away), env=env), python("-c", reads, cwd=str(ROOT)))
 
 
 class DispatchTests(unittest.TestCase):

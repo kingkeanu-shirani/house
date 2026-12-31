@@ -25,7 +25,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import events as kevents
-from ...kernel.phys import impact as kimpact
+from ...kernel.phys import impact as kimpact, support
 from ...kernel.plugins import after, before, hook, inspector, invariant, system
 from . import common as C
 
@@ -186,9 +186,9 @@ def inflate(ctx):
     if trec.get("tool_kind") == "compressor":
         run = float(ctx.args.get("seconds") or 0.0)
         auto = (trec.get("settings") or {}).get("auto_stop_bar")
-        if target_bar is not None and run == 0.0:
+        if target_bar is not None:                 # with both, the seconds are the upper limit
             auto = target_bar
-            run = 600.0
+            run = run or 600.0
         require(run > 0, "Say how long to run the compressor (seconds) or a gauge target (to_bar)", "argument")
         flow = float(trec.get("flow_lps", 0.6))
         t = 0.0
@@ -514,7 +514,12 @@ def _into_trunk(ctx, result):
     eid = ctx.args["target"]
     rec = w.ent(eid)
     trunk = rec.get("location")
-    trec = w.s["entities"].get(trunk) or {}
+    ents = w.s["entities"]
+    chain = [eid] + [a for a in w.ancestors(eid) if a in ents]
+    for load, holder in zip(chain, chain[1:]):
+        if ents[holder].get("category") == "trunk":
+            eid, trunk = load, holder                     # what goes into a box in the trunk makes the box heavier
+    trec = ents.get(trunk) or {}
     if trec.get("category") == "trunk":
         before = dict(trec.get("layers") or {})
         layers = repack_trunk(w, trunk, eid)
@@ -527,7 +532,7 @@ def _into_trunk(ctx, result):
                 if eid not in above:
                     continue
                 limit = _crush_limit(w.ent(other))
-                mass = sum(float(w.ent(o).get("mass_kg", 0.5)) for o in above)      # small loads add up
+                mass = sum(support.subtree_mass(w.s, o) for o in above)      # small loads add up, and what they hold
                 if limit is not None and mass > limit and not w.ent(other).get("broken"):
                     om = w.mut(other)
                     om["broken"] = True
@@ -684,6 +689,31 @@ def occupants(w, car):
             if agent.get("in_vehicle") == car:
                 out.append(aid)
     return out
+
+
+def _seated_in_a_car(ctx):
+    """Nobody is led or followed out of a car that is shut."""
+    w = ctx.w
+    person = w.s.get("people", {}).get(ctx.args["target"]) or {}
+    car = w.s["entities"].get(person.get("in_vehicle"))
+    if car is None or person.get("location") != w.robot["room"]:
+        return
+    require(car.get("open"), "They are in the {}: open it first".format(car.get("label") or "car"), "precondition")
+    ctx.data["tv_seated"] = (person.get("location"), copy.deepcopy(person.get("pos")))
+
+
+def _out_of_the_car(ctx, result):
+    """Who walked off is not in the car any more."""
+    pid = ctx.args["target"]
+    person = ctx.w.s.get("people", {}).get(pid) or {}
+    if ctx.data.get("tv_seated") not in (None, (person.get("location"), person.get("pos"))):
+        with ctx.w.writing("volition"):
+            ctx.w.person_m(pid).pop("in_vehicle", None)
+
+
+for _verb in ("lead", "follow", "guide"):
+    before(_verb, order=92)(_seated_in_a_car)
+    after(_verb, order=92)(_out_of_the_car)
 
 
 @before("lock", order=92)
@@ -1083,6 +1113,8 @@ def change_tire(ctx):
     m = w.mut(car)
     job = m.setdefault("flat_change", {"wheel": part, "jacked": False, "wheel_on": "flat", "tools": []})
     notes = []
+    require(step not in ("remove_wheel", "mount_spare", "lower") or not job.get("jacked") or part == job["wheel"],
+            "The car is raised at {}, not at {}".format(job["wheel"], part), "precondition")
     if step in ("remove_wheel", "mount_spare") and job.get("jacked") and _unsteady(w, car):
         return _slip_off_jack(w, car, job)      # what held it has been taken away since it was raised
     if step == "chock":
@@ -1106,7 +1138,9 @@ def change_tire(ctx):
             m["floor_pan_dented"] = True
             w.stat("damage")
             notes.append("jacked at a non-reinforced point: the floor pan dented")
-        job["jacked"] = True
+        tire = m["tires"][part]
+        job.update(jacked=True, wheel=part,
+                   wheel_on=None if tire.get("mounted") is False else "spare" if tire.get("spare") else "flat")
         for fid, f in (m.get("_fasteners") or {}).items():
             if f.get("group") == part + "_lugs":
                 f["spin_cap_nm"] = 15.0
@@ -1444,6 +1478,7 @@ def drive_to(ctx):
     m["location"] = dest_room
     m["pos"] = list(spot)
     pm = w.person_m(driver)
+    pm.pop("in_vehicle", None)
     pm["location"] = dest_room
     pm["pos"] = None
     pm["pos"] = _step_out_cell(w.s, dest_room, car)

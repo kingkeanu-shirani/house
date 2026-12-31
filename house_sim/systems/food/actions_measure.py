@@ -12,7 +12,7 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import props as phys_props
-from ..core import release_from_hands
+from ..core import refuse_if_kept, release_from_hands
 from . import common as C
 from . import data as D
 from . import hardening as H
@@ -36,6 +36,8 @@ def _source_food(ctx, sid, item=None, whole=False):
         return sid, rec, rec.get("location")
     require(not (rec.get("openable") and not rec.get("open")), "Open it first", "precondition")
     foods = M.vessel_foods(w.s, sid)
+    if not foods:
+        refuse_if_kept(ctx, sid)
     if item:
         require(item in foods, "That food is not in it", "argument")
         foods = [item]
@@ -304,6 +306,7 @@ def transfer(ctx):
     drec = ctx.obj(dest, touch=True)
     require(drec.get("container") or drec.get("surface") or drec.get("accepts_items") or drec.get("drain") or drec.get("waste_stream"),
             "That cannot hold food", "argument")
+    C.not_onto_itself(w, fid, dest)
     if drec.get("openable") and not drec.get("open") and drec.get("container"):
         raise ActionError("Open the {} first".format(P.name(ctx, dest, "container")), "precondition")
     f = frec["food"]
@@ -496,6 +499,7 @@ def portion(ctx):
     require(len(set(into)) == len(into), "List each container once", "argument")
     for dest in into:
         C.vessel_reach(ctx, dest)
+        C.not_onto_itself(w, fid, dest)
     method = ctx.args.get("method") or "eyeball"
     scale = None
     if method == "scale":
@@ -546,7 +550,7 @@ def portion(ctx):
             M.contact(w, scale, new, 0.3 if not drec.get("container") else 0.0)
         if ctx.args["press_air"] and drec.get("category") in ("bag", "food_bag"):
             w.mut(dest)["air_removed"] = True
-        lost = C.overflow(w, dest, new) if drec.get("container") else 0.0
+        lost = C.overflow(w, dest, new)
         placed.append({"container": dest, "g": round(moved - lost, 1)})
         if lost:
             placed[-1]["overflow_g"] = round(lost, 1)
@@ -591,6 +595,7 @@ def plate(ctx):
                                          whole=not (ctx.args.get("amount_g") or ctx.args.get("pieces")))
     dest = ctx.args["destination"]
     drec = C.vessel_reach(ctx, dest)
+    C.not_onto_itself(w, fid, dest)
     tool_id = ctx.args.get("tool")
     if tool_id:
         require(ctx.holding(tool_id), "Hold the serving utensil", "capability")
@@ -598,19 +603,25 @@ def plate(ctx):
         tool_id = next((h for h in C.held_known(ctx) if set(w.ent(h).get("capabilities", [])) & {"serve", "ladle", "grip_food", "scoop"}), None)
         require(tool_id or M.food(frec).get("phase") in ("solid",), "Hold a serving utensil", "capability")
     f = frec["food"]
-    pieces = int(ctx.args.get("pieces") or 0)
+    pieces, units = int(ctx.args.get("pieces") or 0), None
     if pieces and f.get("pieces"):
         grams = M.qty(frec) * min(1.0, pieces / max(1, int(f["pieces"])))
+    elif pieces and f.get("unit_g"):
+        grams, units = None, pieces
     else:
+        require(not pieces or pieces == 1 and f.get("phase") == "solid",        # (one whole thing is one piece)
+                "It is neither cut nor counted in pieces: give amount_g, or leave both out to serve all of it",
+                "argument")
         grams = float(ctx.args.get("amount_g") or 0) or M.qty(frec)
         if grams < M.qty(frec) - 0.01:
             grams *= _by_eye(ctx, (src_vessel, dest))
-    part, moved = M.take(w, fid, grams)
+    part, moved = M.take(w, fid, grams, units)
     whole = M.moved_whole(w, fid)
     top = ctx.args.get("on_top_of")
     if top:
         trec = ctx.obj(top, touch=True)
         require(M.food(trec) and w.within(top, dest) or trec.get("location") == dest, "That food is not on this plate", "argument")
+        C.not_onto_itself(w, fid, top)
         part["relation"] = "on"
         new = M.create_from_record(w, part, top, "on", eid=whole) if M.food(trec).get("phase") not in ("liquid",) else \
             X.add(w, part, dest, "in", eid=whole)
@@ -742,9 +753,10 @@ def thaw(ctx):
     if method in ("fridge", "cold_water"):
         require(dest, "Name where it goes (tray in the fridge or the cold-water bowl)", "argument")
         drec = C.vessel_reach(ctx, dest)
+        holder = w.s["entities"].get(rec.get("location"), {})
+        bagged = holder.get("category") in ("bag", "food_bag")
         if method == "cold_water":
-            sealed = (rec.get("package") and not rec.get("open")) or \
-                (w.s["entities"].get(rec.get("location"), {}).get("category") in ("bag", "food_bag") and not w.s["entities"][rec["location"]].get("open"))
+            sealed = rec.get("package") and not rec.get("open") or bagged and not holder.get("open")
             require(float(drec.get("liquid_l", 0.0) or 0.0) >= 1.0 or drec.get("water_bath"), "Fill the bowl with cold water first", "precondition")
             m = w.mut(dest)
             if ctx.args["refresh_water"] and m.get("water_bath"):
@@ -760,7 +772,6 @@ def thaw(ctx):
                 m["air_heat_capacity_j_k"] = float(m.get("liquid_l", 2.0) or 2.0) * 4180.0
                 m["setpoint_c"] = None
                 M.register(w, "air", dest)
-            item = fid if rec.get("package") else rec.get("location") if not M.food(w.s["entities"].get(rec.get("location"), {})) and rec.get("location") in w.s["entities"] else fid
             if not sealed:
                 mm = w.mut(fid)
                 mm["food"]["waterlogged"] = True
@@ -769,7 +780,10 @@ def thaw(ctx):
         else:
             if rec.get("location") == dest:
                 pass
-        moving = fid if method == "fridge" or rec.get("package") or rec.get("location") == "robot" else rec.get("location")
+        # food in a bag goes into the water with it; whatever else it lies on or in stays where it is
+        with_bag = method == "cold_water" and bagged and not rec.get("package") and rec["location"] != dest
+        moving = rec["location"] if with_bag else fid
+        C.not_onto_itself(w, moving, dest)
         if w.ent(moving).get("location") != dest:
             require(ctx.holding(moving) or ctx.free_hand() is not None, "You need a free hand", "capability")
             release_from_hands(w, moving)

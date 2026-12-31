@@ -18,6 +18,7 @@ import copy
 import math
 
 from ...kernel.errors import require
+from ...kernel.phys import contain
 from ...kernel.plugins import after, inspector, system
 from . import common as C
 from . import plants as P
@@ -46,6 +47,12 @@ def bed_box(bed, area=None):
     box = [max(0.0, min(x0, x1)), max(0.0, min(y0, y1)), min(sw, max(x0, x1)), min(sd, max(y0, y1))]
     require(box[0] < box[2] and box[1] < box[3], "That area is off the bed", "argument")
     return box
+
+
+def on_bed(bed, x, y):
+    """Refuse a spot (m) off the bed or lawn; its edge is still on it."""
+    sw, sd = (float(v) for v in (bed.get("surface_size_m") or bed.get("size_m") or [3.0, 1.0])[:2])
+    require(-1e-9 <= x <= sw + 1e-9 and -1e-9 <= y <= sd + 1e-9, "That spot is off the bed", "argument")
 
 
 def plants_on(w, bed_id, include_weeds=True):
@@ -219,19 +226,15 @@ def plant_xy_on_bed(w, pid):
     return float(spos[0]) + fw / 2.0, float(spos[1]) + fd / 2.0
 
 
-def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area=None, skip_rows=True, key="mulch"):
-    """Spread a layer (mulch/compost/topsoil) over bed cells in area [x0,y0,x1,y1] (m). Returns liters used."""
-    grid = ensure_grid(w, bed_id, key)
-    bed = w.s["entities"][bed_id]
-    sw, sd = (bed.get("surface_size_m") or (bed.get("size_m") or [3.0, 1.0])[:2])[:2]
-    x0, y0, x1, y1 = (area or [0.0, 0.0, float(sw), float(sd)])[:4]
-    stems = [(pid, plant_xy_on_bed(w, pid)) for pid in plants_on(w, bed_id)]
-    rows_sown = [s for s in bed.get("sowings", []) if not s.get("established")]
-    m = w.mut(bed_id)
-    g = m[key]
-    g["kind"] = kind
+def layer_cells(w, bed_id, clearance_cm, area, skip_rows=True, key="mulch"):
+    """The cells of a bed's layer that spreading over area [x0,y0,x1,y1] (m) covers: those with their center in it,
+    without the sown rows (skip_rows) and the bare ring round each stem."""
+    g = ensure_grid(w, bed_id, key)
+    x0, y0, x1, y1 = area
+    stems = [plant_xy_on_bed(w, pid) for pid in plants_on(w, bed_id)]
+    rows_sown = [s for s in w.s["entities"][bed_id].get("sowings", []) if not s.get("established")]
     cell = float(g["cell_m"])
-    used_l = 0.0
+    cells = []
     for r in range(int(g["rows"])):
         for c in range(int(g["cols"])):
             cx, cy = (c + 0.5) * cell, (r + 0.5) * cell
@@ -239,13 +242,31 @@ def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area=None, skip_rows
                 continue
             if skip_rows and any(abs(cy - float(s.get("row_y_m", -9))) < cell * 0.6 for s in rows_sown):
                 continue
-            near = min([C.dist((cx, cy), xy) for _, xy in stems] or [9.0])
-            depth = float(depth_cm)
-            if near * 100.0 < clearance_cm:
-                depth = 0.0
-            i = r * int(g["cols"]) + c
-            g["depth_cm"][i] = round(float(g["depth_cm"][i]) + depth, 2)
-            used_l += depth / 100.0 * cell * cell * 1000.0
+            if min([C.dist((cx, cy), xy) for xy in stems] or [9.0]) * 100.0 >= clearance_cm:
+                cells.append(r * int(g["cols"]) + c)
+    return cells
+
+
+def layer_liters(w, bed_id, depth_cm, clearance_cm, area, skip_rows=True, key="mulch"):
+    """The liters layer_material lays for the same arguments, which is what the source must give."""
+    cells = layer_cells(w, bed_id, clearance_cm, area, skip_rows, key)
+    require(cells, "That covers no part of the bed: it is laid in 25 x 25 cm patches, and sown rows and the ring round "
+                   "a stem stay bare", "argument")
+    return len(cells) * float(w.s["entities"][bed_id][key]["cell_m"]) ** 2 * depth_cm * 10.0
+
+
+def layer_material(w, bed_id, kind, depth_cm, clearance_cm, area, skip_rows=True, key="mulch"):
+    """Spread a layer (mulch/compost/topsoil) over bed cells in area [x0,y0,x1,y1] (m). Returns liters used."""
+    used_l = layer_liters(w, bed_id, depth_cm, clearance_cm, area, skip_rows, key)
+    cells = layer_cells(w, bed_id, clearance_cm, area, skip_rows, key)
+    x0, y0, x1, y1 = area
+    stems = [(pid, plant_xy_on_bed(w, pid)) for pid in plants_on(w, bed_id)]
+    m = w.mut(bed_id)
+    g = m[key]
+    g["kind"] = kind
+    cell = float(g["cell_m"])
+    for i in cells:
+        g["depth_cm"][i] = round(float(g["depth_cm"][i]) + float(depth_cm), 2)
     # consequences per plant: clearance and smothering
     for pid, (px, py) in stems:
         if not (x0 - 0.3 <= px <= x1 + 0.3 and y0 - 0.3 <= py <= y1 + 0.3):
@@ -318,59 +339,104 @@ def spread_ok_target(w, eid):
     return C.is_type(rec, "tarp") and rec.get("spread")
 
 
+def open_hole_at(w, host_id, center, diameter_cm, depth_cm):
+    """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already
+    (nothing planted in it yet) it goes on in that one, as wide and as deep as either; else a new one (None)."""
+    for hid in C.find_types(w, ["planting_hole"]):
+        hole = w.s["entities"][hid]
+        at = hole.get("center")
+        if hole.get("host") != host_id or hole.get("occupied_by") or not at:
+            continue
+        if math.dist(at, center) < hole["diameter_cm"] / 200.0:
+            return hid, list(at), max(diameter_cm, hole["diameter_cm"]), max(depth_cm, hole["depth_cm"])
+    return None, center, diameter_cm, depth_cm
+
+
+def open_hole(ctx, hole, location, host_id, center, diameter_cm, depth_cm, onto, s_per_l, **props):
+    """Dig a new hole (hole None) or the open one to its size, lay down the soil that comes out, take the time."""
+    w = ctx.w
+    volume_l = math.pi * (diameter_cm / 200.0) ** 2 * depth_cm / 100.0 * 1000.0
+    out_l = volume_l - (float(w.s["entities"][hole]["excavated_l"]) if hole else 0.0)
+    props.update(diameter_cm=diameter_cm, depth_cm=depth_cm,
+                 size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0],
+                 excavated_l=round(volume_l, 2), center=center, dug_s=w.s.get("time_s", 0.0), host=host_id)
+    if hole:
+        w.mut(hole).update(props)
+    else:
+        hole = C.spawn(w, "planting_hole", location, eid=w.new_id("planting_hole"), soil_on=None, **props)
+    if out_l > 0.01:                    # excavated_l is rounded to 0.01 L
+        place_spoil(ctx, host_id, hole, out_l, onto)
+    ctx.spend(max(0.0, out_l) * s_per_l + 10.0)
+    return hole
+
+
 def dig_hole(ctx, host_id, spos, diameter_cm, depth_cm, onto, tool):
     w = ctx.w
     host = w.s["entities"][host_id]
     require(diameter_cm > 0 and depth_cm > 0, "Give a hole diameter and depth", "argument")
+    x, y = C.numbers(spos, 2, "spos")
+    on_bed(host, x, y)
+    going_on, (x, y), diameter_cm, depth_cm = open_hole_at(w, host_id, [x, y], float(diameter_cm), float(depth_cm))
     big = diameter_cm > 22 or depth_cm > 18
     tool_rec = w.ent(tool)
     caps = set(tool_rec.get("capabilities", [])) | {tool_rec.get("tool_kind")}
     require(("dig" in caps) or (not big and "dig_small" in caps), "That hole needs a spade or shovel" if big else "Hold a digging tool (trowel, dibber, spade)", "capability")
-    sw, sd = (host.get("surface_size_m") or (host.get("size_m") or [3.0, 1.0])[:2])[:2]
-    x, y = C.numbers(spos, 2, "spos")
-    require(0 <= x <= float(sw) and 0 <= y <= float(sd), "That spot is off the bed", "argument")
     medium = host.get("medium") or {}
     r = rwc(float(medium.get("moisture", 0.2)), medium.get("kind", "garden_soil"))
     radius = diameter_cm / 200.0
-    volume_l = math.pi * radius ** 2 * depth_cm / 100.0 * 1000.0
     hits = buried_strike(w, host_id, x, y, radius, depth_cm, tool)
-    hole = C.spawn(w, "planting_hole", host_id, eid=w.new_id("planting_hole"), diameter_cm=float(diameter_cm), depth_cm=float(depth_cm),
-                   size_m=[diameter_cm / 100.0, diameter_cm / 100.0, depth_cm / 100.0], relation="on",
-                   spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)], excavated_l=round(volume_l, 2),
-                   center=[round(x, 3), round(y, 3)], dug_s=w.s.get("time_s", 0.0), host=host_id, soil_on=None)
     if r > 1.0:
         m = w.mut(host_id)
         m["medium"]["compaction"] = round(min(1.0, float(m["medium"].get("compaction", 0.3)) + 0.15), 3)
         C.stat(w, "worked_wet_soil")
-    place_spoil(ctx, host_id, hole, volume_l, onto)
-    ctx.spend(volume_l * (3.0 if big else 1.5) + 10.0)
+    hole = open_hole(ctx, going_on, host_id, host_id, [round(x, 3), round(y, 3)], diameter_cm, depth_cm, onto,
+                     3.0 if big else 1.5, relation="on",
+                     spos=[round(max(0.0, x - radius), 3), round(max(0.0, y - radius), 3)])
     return hole, hits
+
+
+def spoil_places(hole):
+    """Where the soil of a hole lies (soil_on: a tarp, its bed or "lawn"; a list when it was dug on onto another one)."""
+    places = hole.get("soil_on") or []
+    return list(places) if isinstance(places, list) else [places]
 
 
 def place_spoil(ctx, host_id, hole, volume_l, onto):
     w = ctx.w
+    places = spoil_places(w.s["entities"][hole])
+
+    def lies_on(place):
+        if place not in places:
+            w.mut(hole)["soil_on"] = places + [place] if places else place
     if onto and spread_ok_target(w, onto):
         m = w.mut(onto)
         load = m.setdefault("load", {})
         load["soil_l"] = round(float(load.get("soil_l", 0.0)) + volume_l, 2)
-        w.mut(hole)["soil_on"] = onto
+        lies_on(onto)
         return
     host = w.s["entities"][host_id]
     if C.is_type(host, "lawn"):
         from . import lawn
         lawn.smother_patch_at(w, host_id, w.s["entities"][hole].get("center"), volume_l)
-        w.mut(hole)["soil_on"] = "lawn"
+        lies_on("lawn")
         C.set_status(w, hole, spoil_on_lawn=True)
     else:
         m = w.mut(host_id)
         m["spoil_l"] = round(float(m.get("spoil_l", 0.0)) + volume_l, 2)
-        w.mut(hole)["soil_on"] = host_id
+        lies_on(host_id)
 
 
 def take_spoil(w, hole_id, liters):
+    """Up to `liters` of the soil dug out of a hole, from every place it lies on (what is on the lawn last: all of it)."""
+    got = 0.0
+    for src in sorted(spoil_places(w.s["entities"][hole_id]), key=lambda place: place == "lawn"):
+        got += take_spoil_from(w, hole_id, src, liters - got)
+    return got
+
+
+def take_spoil_from(w, hole_id, src, liters):
     hole = w.s["entities"][hole_id]
-    src = hole.get("soil_on")
-    if src and src in w.s["entities"]:
+    if src in w.s["entities"]:
         rec = w.s["entities"][src]
         if C.is_type(rec, "tarp"):
             m = w.mut(src)
@@ -635,12 +701,14 @@ def sow(ctx, packet_id, dest_id, depth_cm, spacing_cm, per_station, row_y_m, cel
         if is_tray and record["row"] is None:
             used_rows = {s.get("row") for s in dest.get("sowings", [])}
             record["row"] = next((r for r in range(int(dest.get("rows", 6))) if r not in used_rows), 0)
+        require(not is_tray or record["row"] < int(dest.get("rows", 6)), "The tray has no such row", "argument")
     else:
         require(C.is_type(dest, "garden_bed") or C.is_type(dest, "lawn"), "Sow into a bed, tray or pot", "argument")
         length = float((dest.get("surface_size_m") or dest.get("size_m") or [3.0, 1.0])[0])
         stations = max(1, int(length * 100.0 // max(1.0, spacing)))
         sd = float((dest.get("surface_size_m") or dest.get("size_m") or [3.0, 1.0])[1])
         record.update(row_y_m=round(float(row_y_m if row_y_m is not None else sd / 2.0), 3), stations=stations)
+        on_bed(dest, 0.0, record["row_y_m"])
         seeds = stations * per
         if spacing < float(seed.get("spacing_cm", 10.0)) * 0.15 or per > 6:
             record["clumped"] = True
@@ -775,6 +843,7 @@ def thin(ctx, dest_id, method, keep):
 
 
 def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm):
+    from ..core import release_from_hands
     w = ctx.w
     source = w.ent(source_id)
     dest = w.ent(dest_id)
@@ -805,21 +874,22 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             sid = C.spawn(w, "seedling", "robot", eid=w.new_id("seedling"), species=crop, relation="held", role="crop",
                           label="{} seedling".format(str(crop).replace("_", " ")), _yaw_start=0.0)
             w.mut(sid).pop("held_hand", None)
+        release_from_hands(w, sid)
         m = w.mut(sid)
+        for key in ("spos", "pos", "held_hand", "held_grip"):
+            m.pop(key, None)
         if C.is_type(dest, "plant_pot"):
             require(P.plant_in(w, dest_id) is None, "That pot already has a plant", "precondition")
             m["location"], m["relation"] = dest_id, "in"
-            for key in ("spos", "pos", "held_hand"):
-                m.pop(key, None)
             carry_hardening(w, grew_in, dest_id)
             m["hardened_days"] = days_out
         else:
             require(C.is_type(dest, "garden_bed"), "Transplant into a pot or a bed", "argument")
             x = base[0] + i * float(spacing_cm or p.get("spacing_cm", 30)) / 100.0
+            on_bed(dest, x, base[1])
             m["location"], m["relation"] = dest_id, "on"
             fw, fd = C.footprint_m(m)
             m["spos"] = [round(x - fw / 2.0, 3), round(base[1] - fd / 2.0, 3)]
-            m.pop("pos", None)
         m["rooted"], m["portable"] = True, False
         m["planted_s"] = w.s.get("time_s", 0.0)
         m["crown_offset_cm"] = 0.0 if depth_cm is None else -float(depth_cm)
@@ -910,14 +980,28 @@ def destroy_with_children(w, eid):
         w.destroy(eid)
 
 
-def require_collector(ctx, collect):
-    """The container (or tarp) something is gathered into: beside the robot or in its hands, and open.
-    Returns "in" or "on"."""
+WET_DEBRIS = ("gutter_sludge", "leaves_and_sediment", "sediment")        # 1.5 L per kg; cuttings and leaves 8 L
+
+
+def room_l(w, holder):
+    """The liters a container has room for, counted as core's place counts them plus the loose fill of a leaf bag."""
+    rec = w.ent(holder)
+    cap = float(rec.get("capacity_l") or 0.0)
+    if cap <= 0:
+        return math.inf
+    return cap - contain.nested_volume_l(w.s, holder) - float((rec.get("fill") or {}).get("volume_l", 0.0))
+
+
+def require_collector(ctx, collect, volume_l=0.0):
+    """The container (or tarp) something of volume_l is gathered into: beside the robot or in its hands, open, and with
+    room for it. Returns "in" or "on"."""
     crec = ctx.w.ent(collect)
     require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
             "Collect debris into a bag, bucket, tarp or bin", "argument")
     require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
     require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
+            "precondition")
+    require(not crec.get("container") or volume_l <= room_l(ctx.w, collect) + contain.EPS, contain.VOLUME_REASON,
             "precondition")
     return "in" if crec.get("container") else "on"
 
@@ -929,8 +1013,9 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     kg = max(0.01, float(flags.get("kg", 0.1)))
     src = src or "created:{}".format(getattr(ctx.spec, "name", "outdoor_plants"))
     stream = "trash" if (flags.get("diseased") or flags.get("seeding") and flags.get("invasive") or flags.get("toxic")) else "yard_waste"
-    props = {"label": label, "mass_kg": round(kg, 3), "volume_l": round(max(0.2, kg * 8.0), 2), "debris": dict(flags), "waste_stream": stream,
+    props = {"label": label, "mass_kg": round(kg, 3), "debris": dict(flags), "waste_stream": stream,
              "size_m": [0.25, 0.2, 0.1]}
+    props["volume_l"] = round(max(0.2, kg * (1.5 if flags.get("kind") in WET_DEBRIS else 8.0)), 2)
     props["mess_kind"] = C.YARD_DEBRIS
     props["mess_amount"] = round(kg * 1000.0, 3)
     if flags.get("thorny"):
@@ -940,7 +1025,7 @@ def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
     if flags.get("toxic"):
         props["tags"] = sorted(set(props.get("tags") or ()) | {"chemical_soaked"})    # cut poison ivy: its oil ends in a waste container
     if collect:
-        rel = require_collector(ctx, collect)
+        rel = require_collector(ctx, collect, props["volume_l"])
         props["relation"] = rel
         eid = C.spawn(w, "plant_debris", collect, eid=w.new_id("plant_debris"), **props)
         if rel == "on":
@@ -1167,6 +1252,8 @@ def harvest_produce(ctx, produce_id, method, tool, destination, stem_cm):
         drec = w.ent(destination)
         require(drec.get("accepts_items") and drec.get("container"), "Put produce into a basket or container", "argument")
         require(ctx.holding(destination) or C.reachable(ctx, destination, 1), "Bring the basket within reach", "precondition")
+        fits, reason = contain.fits(w.s, produce_id, destination)
+        require(fits, reason, "precondition")
         m["location"], m["relation"] = destination, "in"
         bruise_check(w, destination, produce_id)
     else:

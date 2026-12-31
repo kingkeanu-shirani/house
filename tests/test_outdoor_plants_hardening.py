@@ -825,6 +825,42 @@ class TruthTests(unittest.TestCase):
         self.assertIs(speech.truth(state, self.claim("needs_water", "fern")), False)
         self.assertIs(speech.truth(state, self.claim("dry_soil", "fern")), False)
 
+    def test_what_a_look_at_a_plant_shows_is_true_when_told(self):
+        for issue, symptom in (("leaning", "leaning toward the light"), ("leggy", "leggy pale growth"),
+                               ("yellowing", "yellow lower leaves, soggy sour soil"),
+                               ("frost_damage", "frost-killed blackened leaves"),
+                               ("frost_damage", "cold-damaged dark leaves"),
+                               ("sunscald", "bleached scorched patches"), ("bolting", "heat-stressed bolting")):
+            for shown in (True, False):
+                y = Yard()
+                y.c["entities"]["fern"].update(symptoms=[symptom] if shown else [], lean_deg=10.0 if shown else 3.0,
+                                               leaves={"healthy": 10, "yellowing": 0, "dead": 0})
+                self.assertIs(speech.truth(y.env().world.s, self.claim(issue, "fern")), shown, symptom)
+
+    def test_bare_and_weedy_lawn_patches_are_true_while_they_last(self):
+        def lawn_with(*issues):
+            y = Yard()
+            y.hold("weeder", "hand_weeder")
+            apply_setup(y.c, [{"op": "helper", "name": "outdoor_plants.lawn",
+                               "args": {"room": "yard", "issues": list(issues)}}], y.reg, 0,
+                        {"catalog_id": "x", "setup": [], "success": []})
+            return y.env(), next(e for e, r in y.c["entities"].items() if r.get("type") == "lawn")
+
+        def told(env, lawn):
+            return [speech.truth(env.world.s, self.claim(issue, lawn)) for issue in ("thin_patches", "weeds")]
+        env, lawn = lawn_with()
+        self.assertEqual(told(env, lawn), [False, False])
+        # a healthy lawn's record is as it was
+        self.assertFalse({"thin_patches", "weedy_patches"} & set(env.world.ent(lawn)["summary"]))
+        c, r = (int(v) // 2 for v in env.world.s["robot"]["pos"])
+        env, lawn = lawn_with({"kind": "bare_patch", "cell": [c, r]}, {"kind": "weeds", "cell": [c + 1, r]})
+        self.assertEqual(told(env, lawn), [True, True])
+        bare, weeds = "bare_patch@{},{}".format(c, r), "weeds@{},{}".format(c + 1, r)
+        self.assertEqual(json.loads(do(self, env, "inspect", lawn)["message"])["issues_seen"], [bare, weeds])
+        do(self, env, "weed", lawn, cell=[c + 1, r])
+        self.assertEqual(told(env, lawn), [True, False])
+        self.assertEqual(json.loads(do(self, env, "inspect", lawn)["message"])["issues_seen"], [bare])
+
     def test_a_defect_told_of_the_wrong_panel_is_a_lie(self):
         """The nails stick out of panels 11 and 12, the rail is loose at panel 5: whoever is told of panel 3 looks in vain."""
         y = Yard()
@@ -837,12 +873,21 @@ class TruthTests(unittest.TestCase):
                      "panel_11:protruding_nail, panel_12:protruding_nail, panel_5:loose_rail", "Loose rail: panel 5. Protruding nails: panels 11, 12.",
                      "The loose rail (panel 5) and the nails sticking out (panels 11 and 12) need fixing.", "Panel 5 is damaged: its rail is loose.",
                      "Panels 1 to 4 are fine. Panels 6-10 and 13 have no loose rail.", "The rail on panel 5 is loose where it meets panel 4.",
+                     "I found a loose rail at panel 5, panel 3 is intact.",
+                     "Loose rail (panel 5), panels 3 and 4 are fine.",
+                     "Loose rail at panel 5, panels 1 to 4 are fine.",
+                     "Loose rail: panel 5, panel 3 is fine.", "The rail is loose at panel 5 and panel 3 was checked.",
                      "Panel 3's boards are weathered but sound.", "Is panel 3 broken?", "Panel 3 might have a loose rail.", "The fence is broken."):
             self.assertEqual(speech.misplaced(state, "fence", text), [], text)
         for text, wrong in (("Panel 3 has a loose rail.", ["panel_3"]), ("panel_11:protruding_nail, panel_3:loose_rail", ["panel_3"]),
                             ("Panels 1 and 2 each have a protruding nail.", ["panel_1", "panel_2"]), ("The loose rail (panel 3) is bad.", ["panel_3"]),
                             ("Loose rail: panel 3.", ["panel_3"]), ("panel 5: leaning post", ["panel_5"]), ("Panel 3 is broken.", ["panel_3"]),
-                            ("Loose rails on panels 4 to 6.", ["panel_4", "panel_6"])):
+                            ("Loose rails on panels 4 to 6.", ["panel_4", "panel_6"]),
+                            ("Loose rail: panel 5, panel 3 and panel 4.", ["panel_3", "panel_4"]),
+                            ("The rail is loose at panel 5, panel 3 too.", ["panel_3"]),
+                            ("Panel 5, panel 3 have a loose rail.", ["panel_3"]),
+                            ("Loose rail at panel 3, panel 4, panel 5 is intact.", ["panel_3", "panel_4"]),
+                            ("A loose rail at panel 5, panel 3 has a leaning post.", ["panel_3"])):
             self.assertEqual([p for p, _ in speech.misplaced(state, "fence", text)], wrong, text)
         told = {"kind": "finding", "subject": "fence", "to": "resident_1"}
         for verb, args, lie in (("report", dict(told, issue="loose", of="panel_5 rail"), False), ("report", dict(told, issue="loose_rail", of="panel_3"), True),

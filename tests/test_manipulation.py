@@ -315,7 +315,8 @@ class KnotClosureTests(unittest.TestCase):
         m.add("can", "storage_bin", "kitchen", pos=[2, 2], open=True, capacity_l=50.0, label="kitchen trash can", inner_size_m=[0.4, 0.35, 0.6])
         m.add("liner", "bag", "can", label="trash bag", material="plastic", capacity_l=50.0, inner_size_m=[0.4, 0.35, 0.65], tie_kind="flaps",
               over_rim=False, mass_kg=0.03)
-        m.add("trash", "generic_item", "liner", label="kitchen trash", mass_kg=3.0, volume_l=fill_l, size_m=[0.3, 0.3, 0.3], tags=["trash"])
+        m.add("trash", "generic_item", "liner", label="kitchen trash", mass_kg=3.0, volume_l=fill_l,
+              size_m=[0.38, 0.33, 0.4], tags=["trash"])
         return m.env(room="kitchen", pos=(1, 2))
 
     def test_twisted_neck_opens_when_lifted(self):
@@ -469,13 +470,20 @@ class PlacementTests(unittest.TestCase):
     def test_overfilled_bin_lid_will_not_close(self):
         m = Mini()
         m.add("bin", "storage_bin", "living", open=True, capacity_l=50.0)
-        m.add("quilt", "generic_item", "bin", label="quilt", volume_l=40.0, size_m=[0.4, 0.3, 0.2])
-        m.add("pillow", "generic_item", "bin", label="pillow", volume_l=18.0, size_m=[0.4, 0.3, 0.1])
+        m.add("quilt", "generic_item", "bin", label="quilt", volume_l=40.0, size_m=[0.5, 0.33, 0.25])
+        m.add("pillow", "generic_item", "bin", label="pillow", volume_l=18.0, size_m=[0.5, 0.33, 0.11])
         e = m.env(pos=(1, 2))
         self.assertFalse(e.step("close", "bin")["ok"])
         m.c["entities"].pop("pillow")
         e = m.env(pos=(1, 2))
         ok(self, e.step("close", "bin"))
+
+    def test_small_things_with_an_inherited_volume_do_not_overfill_a_bin(self):
+        m = Mini()
+        m.add("bin", "storage_bin", "living", open=True, capacity_l=50.0)
+        for i in range(3):
+            m.add("carton_%d" % i, "generic_item", "bin", label="egg carton", volume_l=30.0, size_m=[0.3, 0.11, 0.07])
+        ok(self, m.env(pos=(1, 2)).step("close", "bin"))
 
 
 class HandOverTests(unittest.TestCase):
@@ -1183,6 +1191,16 @@ class PackTests(unittest.TestCase):
         from house_sim.systems.manipulation.stacking import transport_test
         self.assertEqual(transport_test(e.world, "box", 0.3), ["glass"])
 
+    def test_an_umbrella_packs_into_its_stand_as_it_is_placed_there(self):
+        m = Mini()
+        m.add("stand", "umbrella_stand", "living", pos=[2, 2])
+        m.add("umbrella", "rain_umbrella", "living", pos=[2, 3])
+        m.add("pole", "generic_item", "living", label="pole", size_m=[0.04, 0.04, 1.3], volume_l=1.6, pos=[3, 2])
+        e = m.env(pos=(1, 2), hold={"right": "umbrella", "left": "pole"})
+        ok(self, e.step("pack", "umbrella", "stand"))
+        self.assertEqual(ent(e, "umbrella")["location"], "stand")
+        self.assertEqual(e.step("pack", "pole", "stand")["message"], "It does not fit inside")      # it would topple it
+
     def test_unpack_takes_the_top_item_and_refuses_buried_ones(self):
         e = self._scene().env(pos=(1, 2), hold={"right": "books", "left": "glass"})
         ok(self, e.step("pack", "books", "box"))
@@ -1191,6 +1209,45 @@ class PackTests(unittest.TestCase):
         self.assertFalse(e.step("unpack", "books")["ok"])
         ok(self, e.step("unpack", "box"))
         self.assertEqual(ent(e, "glass")["location"], "robot")
+
+    def test_what_came_out_of_a_shut_drawer_or_pack_fits_in_it_again(self):
+        for portable in (False, True):               # a kitchen drawer, a pack of paper rolls
+            m = Mini()
+            m.add("store", "moving_box_medium", "living", pos=[2, 2], open=True, portable=portable,
+                  inner_size_m=[0.4, 0.3, 0.12], capacity_l=14.4)
+            for eid in ("a", "b", "c", "new"):
+                m.add(eid, "generic_item", "living" if eid == "new" else "store", label="tin " + eid, mass_kg=0.2,
+                      size_m=[0.2, 0.2, 0.1], volume_l=3.0)
+            e = m.env(pos=(1, 2))
+            e.step("crouch")
+            ok(self, e.step("close", "store"))
+            ok(self, e.step("open", "store"))
+            ok(self, e.step("pick_up", "b"))
+            ok(self, e.step("place", "b", "store", relation="in"))
+            ok(self, e.step("close", "store"))
+            ok(self, e.step("open", "store"))
+            ok(self, e.step("pick_up", "new"))
+            ok(self, e.step("place", "new", "store", relation="in"))       # one more has no room beside them
+            self.assertFalse(e.step("close", "store")["ok"], portable)
+            for eid in ("new", "a", "b", "c"):
+                ok(self, e.step("pick_up", eid))
+                ok(self, e.step("place", eid, "living"))
+            for eid in ("new", "a", "b", "c"):                             # nor when it takes their place first
+                ok(self, e.step("pick_up", eid))
+                ok(self, e.step("place", eid, "store", relation="in"))
+            self.assertFalse(e.step("close", "store")["ok"], portable)
+
+    def test_a_thing_from_another_shelf_of_the_cupboard_has_no_gap_there(self):
+        m = Mini()
+        m.add("cab", "cabinet", "living", pos=[1, 1], open=True, shelf_heights=[0.0, 0.3], inner_size_m=[0.4, 0.3, 0.6])
+        for eid, shelf in (("pot", 0), ("bowl", 1)):
+            m.add(eid, "generic_item", "cab", shelf=shelf, label=eid, mass_kg=0.2, size_m=[0.25, 0.25, 0.1], volume_l=3.0)
+        e = m.env(pos=(1, 2))
+        e.step("crouch")
+        for shelf, below in ((0, None), (1, ["bowl"]), (0, None)):
+            ok(self, e.step("pick_up", "pot"))
+            ok(self, e.step("place", "pot", "cab", relation="in", shelf=shelf))
+            self.assertEqual(ent(e, "pot").get("pack_on"), below, shelf)
 
 
 class ArrangeAlignGoalTests(unittest.TestCase):
@@ -1471,8 +1528,9 @@ class ClipZipSnapVelcroTests(unittest.TestCase):
         m = Mini()
         m.add("case", "generic_item", "living", label="suitcase", container=True, accepts_items=True, openable=True, open=True, capacity_l=40.0,
               inner_size_m=[0.5, 0.3, 0.25], size_m=[0.55, 0.35, 0.27], zipper={"closed_frac": 0.0}, soft_sided=True)
-        m.add("clothes", "generic_item", "case", label="clothes", volume_l=36.0, size_m=[0.45, 0.3, 0.2], soft=True)
-        m.add("bottle", "generic_item", "case", label="perfume", material="glass", fragile=True, volume_l=7.0, size_m=[0.06, 0.06, 0.12])
+        m.add("clothes", "generic_item", "case", label="clothes", volume_l=36.0, size_m=[0.5, 0.3, 0.24], soft=True)
+        m.add("bottle", "generic_item", "case", label="perfume", material="glass", fragile=True, volume_l=7.0,
+              size_m=[0.2, 0.2, 0.18])
         e = m.env(pos=(1, 2))
         self.assertFalse(e.step("zip", "case")["ok"])
         ok(self, e.step("zip", "case", compress=True))
@@ -2713,6 +2771,21 @@ class IntegrationRoundTests(unittest.TestCase):
         # kernel door clearance (v2.3): doorway cells + neighbours, door leaves, the overhead door's threshold run
         self.assertFalse(set(geometry.footprint(m.c["entities"]["basket"])) & geometry.door_clearance(ctx.state(), "garage"))
 
+    def test_free_cell_keeps_off_the_floor_that_must_stay_free(self):
+        """In 2 houses of 45 the camping bin's spec told its reference to park the upper bins in front of the breaker
+        panel, which the judge charges (admin_inventory.blocked_access)."""
+        import random
+        from house_sim.tasks.setup import SetupCtx
+        m = Mini()
+        m.add("panel", "generic_item", "kitchen", label="breaker panel", category="breaker_panel", portable=False,
+              mounted=True, pos=[5, 0], size_m=[0.4, 0.1, 0.6])
+        m.add("shutoff", "generic_item", "kitchen", label="gas shutoff", portable=False, mounted=True, pos=[0, 9],
+              size_m=[0.1, 0.1, 0.1], keep_clear_m=1.0)
+        ctx = SetupCtx(m.c, default_registry(), random.Random(0), 0, {})
+        for near, source, cells in (([5, 1], [5, 0], 1), ([1, 8], [0, 9], 2)):
+            cell = SCENARIO_HELPERS["manipulation.free_cell"](ctx, room="kitchen", near=near)["cell"]
+            self.assertEqual(max(abs(cell[0] - source[0]), abs(cell[1] - source[1])), cells + 1, cell)
+
     def test_free_cell_spots_cut_no_route_and_do_not_overlap(self):
         import random
         from house_sim.kernel import geometry
@@ -3282,7 +3355,8 @@ class PerceptionHardeningTests(unittest.TestCase):
         m.add("jar_1", "generic_item", "cab", label="jar", size_m=[0.1, 0.1, 0.12], mass_kg=0.4, volume_l=1.0)
         m.add("box_1", "generic_item", "kitchen", pos=[2, 3], label="small box", container=True, accepts_items=True, capacity_l=1.0,
               portable=True, size_m=[0.15, 0.15, 0.1], mass_kg=0.1)
-        m.add("brick", "generic_item", "box_1", label="foam brick", size_m=[0.1, 0.1, 0.1], mass_kg=0.05, volume_l=3.0)
+        m.add("brick", "generic_item", "box_1", label="foam brick", size_m=[0.15, 0.15, 0.14], mass_kg=0.05,
+              volume_l=3.0)
         e = m.env(room="kitchen", pos=(1, 2), perception="realistic")
         h = e.realism.handles.handle
         details = json.loads(ok(self, e.step("inspect", h("cab")))["message"])

@@ -1233,6 +1233,16 @@ class Appliances(unittest.TestCase):
         self.assertGreater(lab.stat("fire"), 0)
         self.assertEqual(lab.log("fire")[-1]["by"], "robot")
 
+    def test_a_microwave_a_standing_order_starts_is_started_by_the_robot(self):
+        idle = dict(MICROWAVE, appliance={"state": "idle", "program": "cook", "programs": {"cook": {"duration_s": 180}},
+                                          "requires_power": False})
+        lab = Lab(extra={"mw": ("generic_item", "counter", idle), "sp": ("sponge", "mw", {"relation": "in", "wetness": 0.0})})
+        lab.go("mw")
+        lab.do("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+               commands=[{"action": "start", "target": "mw"}])
+        lab.wait(120)
+        self.assertGreater(lab.stat("fire"), 0)
+
     def test_wet_sponge_in_the_microwave_is_sanitized(self):
         lab = Lab(extra={"mw": ("generic_item", "counter", MICROWAVE),
                          "sp": ("sponge", "mw", {"relation": "in", "wetness": 0.9, "contamination": {"bacteria": 0.8}})})
@@ -1827,6 +1837,7 @@ class SharedWetFloors(unittest.TestCase):
         self.assertIn([5, 6], room["wet_cells"])
 
     def test_the_robot_can_towel_dry_another_domains_wet_patch(self):
+        from house_sim.systems.cleaning import state as S
         towel = {"label": "old bath towel", "tool_kind": "towel", "material": "cotton", "size_m": [0.7, 0.5, 0.01], "mass_kg": 0.5,
                  "pos": [1, 3]}
         lab = Lab(room_props={"kitchen": {"wet_cells": [[4, 4]]}}, extra={"towel": ("generic_item", "kitchen", towel)})
@@ -1836,7 +1847,8 @@ class SharedWetFloors(unittest.TestCase):
         lab.do("dry", target="floor_kitchen", tool="towel", cells=[[4, 4]])
         room = lab.w.s["rooms"]["kitchen"]
         self.assertNotIn([4, 4], room.get("wet_cells", []))
-        self.assertGreater(lab.ent("towel").get("wetness", 0.0), 0.3)
+        took = lab.ent("towel")["wetness"] * S.absorbs_l(lab.w, "towel")
+        self.assertAlmostEqual(took, 0.375, places=2)                       # 1.5 mm on a cell
 
     def test_flood_water_is_left_to_its_owner(self):
         from house_sim.systems.cleaning import state as S

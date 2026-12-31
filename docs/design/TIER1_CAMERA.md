@@ -65,8 +65,8 @@ Engine facts the design missed (they change the plan):
 - **C7 Person heights.** Person eye heights come from the people model (1.55 / 1.15 / 0.8 m; child 0.6 + 0.07 x age,
   max 1.55). Body top = eye + 0.12 m. The design's table (1.7 m; child 0.6 + 0.06 x age) put a child's eye above
   their head.
-- **C8 Target size.** The target size `s` in the pixel formula is the largest dimension. The design's 0.8 factor
-  contradicted its own range table.
+- **C8 Target size.** The target size `s` in the pixel formula is the largest dimension (a lying person: as long as they
+  stand tall). The design's 0.8 factor contradicted its own range table.
 - **C9 Under/behind concealment.** In geometric mode, concealment under or behind a support is decided by geometry,
   not by the `revealed` flag. Otherwise the under/behind formulas would never apply. Light portable supports
   (cushions, pillows, rugs, mats, laundry, mass <= 5 kg) are lifted by `inspect`/`peek where=under`, with no gap
@@ -236,7 +236,7 @@ The result is memoized per (type, record view digest).
 |---|---|---|
 | `porosity` | fraction of light passing through the body (0 = opaque) | 0. `transparent` or material glass/clear_plastic/acrylic: 0.9 |
 | `clear_below_m` | open height under the piece (legs) | 0 |
-| `below_porosity` | transmission of the band under it | 1.0 |
+| `below_porosity` | transmission of the band under it; under 0.5 it is solid for what lies beyond, while what stands in the band is still seen at that share (a desk, 0.4) | 1.0 |
 | `slab_m` | top slab thickness when the sides are open (tables, desks) | null |
 | `behind_gap_m` | gap to the wall behind a wall-adjacent piece | 0.05 |
 | `opening` | `"front"` (cabinets, wardrobes, fridges, shelving), `"top"` (boxes, bins, drawers, baskets, pots, tubs) or `"none"` | `"front"` for storage furniture; `"top"` for portable containers and drawers |
@@ -264,6 +264,7 @@ Overrides are needed where `is_a` misleads: sofa is_a chair, nightstand is_a tab
 | sofa, armchair, recliner | size h | 0.10 (skirted types: 0) | 0 | |
 | chair (dining/office), stool, bench | size h | 0.42 | 0.6 | open back and legs |
 | table, desk, coffee table, side table | size h | h - slab | slab 0.04; below 0.85 (desk 0.4) | items under tables stay visible |
+| radiator (by category; the type hangs at its mount height) | size h | 0.10 | 0 | open floor for its air |
 | nightstand, dresser, cabinet, wardrobe, counter, vanity | size h | 0 | 0 | front opening |
 | bookshelf, open shelving | size h | 0 | 0 (back panel) | front opening, always open |
 | fridge, freezer | size h | 0 | 0 | front opening, `interior_light` true, `behind_gap_m` 0.08 |
@@ -386,7 +387,7 @@ hi = (z_hi - ez) / (d_out if z_hi <= ez else d_in)        # highest slope the to
 lo = -inf if z_lo <= 0 else (z_lo - ez) / (d_in if z_lo <= ez else d_out)
 ```
 
-- Spans with p < 0.5 are solid; their intervals are merged into a sorted list `B(c)`.
+- Spans with p < 0.5 are solid (not for a point inside one with p > 0: that point is seen at p); their intervals are merged into a sorted list `B(c)`.
 - Porous spans (p >= 0.5) go to `P(c)` as `(lo, hi, p)`.
 
 A point p = (x, y, z) in cell c, at horizontal distance d and slope `s = (z - ez) / d`, has:
@@ -496,6 +497,9 @@ under-bed search needs kneeling plus a light, or a peek.
     tall.
   - A part that sticks out above the rim is seen from an eye below the rim only where its ray clears the near wall
     (does not pass through the box below the rim); from an eye above the rim it is always clear of the walls.
+- **further out:** what holds the thing may itself be in a container or a part of a larger body (a plate in a cabinet,
+  a rack in the oven of a range). The point then also passes the opening and the neighbours of every container further
+  out; a body its holder is a part of hides nothing, unless its closed door shuts that part in.
 
 **f. Held:** always visible. **Hung:** treated as "on" at the hang height. **Part/attached:** treated as the parent
 at its own size, with L0 slot rules.
@@ -551,8 +555,8 @@ uses this.
 ### 5.7 Lidar ring (`sight.lidar_ring`)
 
 24 sectors of 15 degrees relative to the body heading, at 0.25 m. Each value is the free distance to the first span
-covering 0.25 m, or to an agent, up to 8 m, rounded to 0.25 m; `null` means nothing within range. It does not depend
-on light or privacy mode. Cost: 24 DDA rays, about 0.3 ms.
+covering 0.25 m, or to an agent (not one that hides: concealed and not revealed), up to 8 m, rounded to 0.25 m;
+`null` means nothing within range. It does not depend on light or privacy mode. Cost: 24 DDA rays, about 0.3 ms.
 
 ### 5.8 Doorway and window apertures (phase 3)
 
@@ -759,12 +763,14 @@ for an earring needs a lower eye.
 
 - **revealed.** Sets `revealed` on the under/behind children whose samples the wrist frame sees, within
   `HW.wrist.deep_m` = 1.0 m of the reachable edge. Deeper items stay hidden.
-- **Logs.** Writes `peeked`. `inside` also writes `looked_in`.
+- **Logs.** Writes `peeked`. `looked_in` is written when the frames of an `inside` peek together show the interior
+  (the rule of every frame, 4.7), not because the peek took place.
 - **Observation.** The wrist detections appear in the step's observation (`via: "wrist"`).
 - **Poses** (`camera.peek_poses`). A pose inside the box of something else standing in the way (a trash can in front
   of a sink base, a toilet beside a vanity) moves forward along its line of sight to 2 cm past that box: the wrist
-  cannot be inside furniture. The boxes of the target and of what holds it do not count (the wrist reaches into an
-  open cabinet).
+  cannot be inside furniture. An `inside` pose likewise moves past something solid between it and the opening (a
+  drawer over a trash can). Over something that stands on a shelf, `inside` and `top` stay under the next board.
+  The boxes of the target and of what holds it do not count (the wrist reaches into an open cabinet).
 
 Refusals use generic wording: "No gap to look under it", "Cannot see behind it from here", "Too high to look on top",
 "Cameras are off".
@@ -909,7 +915,9 @@ Setup ops (geometric specs only; SpecError otherwise):
 | `view_watch` | `{"op": "view_watch", "name": n, "viewer": {...}, "targets": [ids or "robot"], "every_s": 60}` | `config["camera_log"]["watch_specs"][name]` |
 
 - **`view_watch` viewer forms:** `{"aperture": id, "outside_m", "eye_z"}` (phase 3), `{"entity": device_id}`,
-  `{"person": pid, "attention": bool}`, or `{"room": rid, "cell": [c, r], "z", "yaw", "hfov", "range_m"}`.
+  `{"person": pid, "attention": bool}`, or `{"room": rid, "cell": [c, r], "z", "yaw", "hfov", "range_m"}`. A target
+  counts when it is in frame and line of sight, lit to 0.05 (an `ir` device camera in the dark: at least 0.4 m) and at
+  least 24 px across; a person who sleeps sees nothing.
 - **`spawn ... inside`** gains `"row": "front" | "back"`, which computes `inner_spos`.
 
 Spec field `"camera": "room" | "geometric"` is added to `spec.ALLOWED`. Spec sensors are unchanged; geometric mode

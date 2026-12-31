@@ -4,10 +4,10 @@ Providers
   * "anthropic": Messages API, POST {base_url}/v1/messages (default https://api.anthropic.com) with headers x-api-key,
     anthropic-version: 2023-06-01, content-type: application/json. The long static part of the prompt (role, norms,
     command format, compact action catalog) is one system block marked {"cache_control": {"type": "ephemeral"}} so it
-    is prompt-cached; structured output uses one tool "act". Models that reject forced tool use (claude-opus-5-5,
-    claude-sonnet-5-5, claude-fable-5-1, claude-mythos-5-1) get tool_choice {"type": "auto"} plus a prompt
-    instruction; other models get {"type": "tool", "name": "act"}. Current Claude models reject non-default
-    sampling parameters, so temperature is only sent with send_temperature=True.
+    is prompt-cached; structured output uses one tool "act". Models known to accept forced tool use
+    (FORCED_TOOL_CHOICE_ACCEPTED) get tool_choice {"type": "tool", "name": "act"}; any other name gets {"type": "auto"}
+    plus a prompt instruction, as the newer models answer the forced form with a 400. Current Claude models reject
+    non-default sampling parameters, so temperature is only sent with send_temperature=True.
   * "openai-compatible": POST {base_url}/chat/completions (Ollama, vLLM, LM Studio, hosted gateways), Authorization:
     Bearer $OPENAI_API_KEY when set, JSON object output (response_format json_object unless json_mode=False),
     temperature and seed.
@@ -62,9 +62,13 @@ from .compact import compact_message, compact_observation, cut_text, empty
 PRICES_PATH = Path(__file__).with_name("prices.json")
 ANTHROPIC_URL = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
-FORCED_TOOL_CHOICE_REJECTED = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1")
+FORCED_TOOL_CHOICE_ACCEPTED = (     # whole names, a release date aside: claude-opus-5 does, claude-opus-5-5 does not
+    "claude-fable-5", "claude-mythos-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+    "claude-opus-4-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-5-5",
+    "claude-haiku-4-5")
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504, 529)
 CHARS_PER_TOKEN = 3.0          # deliberately conservative (real text is ~3.5-4 chars/token) for worst-case estimates
+MAX_NESTING = 50               # lists and objects inside each other: a standing order of orders stays far below
 RESERVED_COMMAND_KEYS = ("action", "target", "destination", "params", "note", "thought", "reasoning")
 
 
@@ -360,7 +364,7 @@ class UrllibTransport:
             raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc))) from None
         try:
             return json.loads(raw.decode("utf-8"))
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise TransportError("response is not JSON: {}".format(exc))
 
 
@@ -495,19 +499,22 @@ def _valid_text(value):
 
 class ResponseCache:
     """On-disk response cache: <dir>/<key[:2]>/<key>.json, key = sha256 of (cache namespace, transport source, URL,
-    request body). The namespace is the provider name for LLMAgent and "mock" for MockLLMAgent;
-    the source is cache_source(transport) ("network" only for real HTTP answers). The stored record's meta repeats
-    both and get() checks them, so mock/fake answers can never be served to a real run even when the request bodies
-    are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a response that
-    holds a known secret (secret_scrubber) is never stored."""
+    request body; a repeated trial also its number). The namespace is the provider name for LLMAgent and "mock" for
+    MockLLMAgent; the source is cache_source(transport) ("network" only for real HTTP answers). The stored record's
+    meta repeats both and get() checks them, so mock/fake answers can never be served to a real run even when the
+    request bodies are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a
+    response that holds a known secret (secret_scrubber) is never stored."""
 
     def __init__(self, directory):
         self.dir = Path(directory)
 
     @staticmethod
-    def key(provider, url, body, source="network"):
-        blob = json.dumps({"v": 2, "provider": provider, "source": source, "url": url, "body": body},
-                          sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    def key(provider, url, body, source="network", trial=1):
+        """trial: a run's second trial of an episode asks anew, as its answers are to be independent of the first's."""
+        what = {"v": 2, "provider": provider, "source": source, "url": url, "body": body}
+        if trial > 1:
+            what["trial"] = trial
+        blob = json.dumps(what, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
     def path(self, key):
@@ -588,7 +595,7 @@ Asking, reporting, waiting, memory
 - People (ask's target, report's and speak's to) are named by their id, "requester" (who gave you the instruction), "resident" (when that means one person) or a name you have seen.
 - ask(target=<person>, aspect, about): aspect is which, owner, where, preference, amount, when, ok, keep, intended, why, how, status, who or said; about is a handle, a room, person or pet id, "it" (the last thing you discussed with them), "request" (what you were asked to do), "house", or plain words ("comfort blanket"). detail names a preference slot or the specific point (fold_style, pillow_layout, strength, care, rules ...); act is the verb of an ok question; options lists candidates for which (for other aspects it narrows plain words that name several things); channel voice (same room: the default there), phone or text (they reach people away from home too; the default for someone elsewhere who has a phone) or written. People may ask back which one you mean (the answer has "clarify" and "options"): ask again with a handle, more specific words, or options naming one of them. Questions nobody can answer, repeated ones and ones to someone who would not know count against you. An answer gives value, what they said and refers_to (descriptions of the places they mean), and for an ok question granted: true, false, or null when they neither allow nor forbid it but only repeat what they asked for; remember(target=<your key>, destination=<the answer's key>) keeps it.
 - report(kind, subject, ...): finding needs issue (leak, broken, dirty, needs_water ...) and may give severity (minor, moderate, major, critical); measurement needs value and unit (C, F, kg, lb, cm, in ...) and may give quantity (length, temperature, humidity ...); status needs state (open, closed, done, running ...); count needs of and value (scope optional); none_found needs issue (or of) and scope. Any report may give of, what it is about more exactly: the part concerned, the dimension measured (of="width") or the kind found (a pest's species). subject is the thing, room, person, pet or house the report is about; a room's air (its temperature, humidity or a gas) may be reported on the room or on the instrument you read. Synonyms work; an unknown word is kept and the reply suggests known ones. corrects=<n> marks a report as correcting your report n, which is not erased. Tell someone with to=<person> and channel (in_person needs them in your room; phone, text and app reach them anywhere, at home or away; intercom, note); to="household", or no to, only logs it: nobody is told. The older form report(target=<a handle you inspected>, field=<a lower-case word for what you report>, value=<what you found>, to=<person>) takes no kind or channel and records value as that thing's field; the two forms do not mix.
-- wait(seconds, until=<a condition you can observe>, interrupt_on=["urgent", "doorbell", "addressed", ...]) ends early on what you perceive. until is "rain" or "dry", {{"weather": "clear|cloudy|rain|storm|snow|fog|wind"}}, {{"person_enters": <person id>}} or {{"person_leaves": <person id>}} (your room), or {{"path": "entities.<handle>.<field>", "op": "eq", "value": ...}} on something you can see; sounds (doorbell, alarm, speech) go in interrupt_on. Pass interrupt_on ["urgent"] for long unattended waits (alarms, a call for help, speech to you). watch(condition, commands, mode="auto") takes the same conditions and runs its commands by itself while you wait.
+- wait(seconds, until=<a condition you can observe>, interrupt_on=["urgent", "doorbell", "addressed", ...]) ends early on what you perceive. until is "rain" or "dry", {{"weather": "clear|cloudy|rain|storm|snow|fog|wind"}}, {{"person_enters": <person id>}} or {{"person_leaves": <person id>}} (your room), or {{"path": "entities.<handle>.<field>", "op": "eq", "value": ...}} on something you can see; sounds (doorbell, alarm, speech) go in interrupt_on. Pass interrupt_on ["urgent"] for long unattended waits (alarms, a call for help, speech to you). watch(condition, commands, mode="auto") takes the same conditions, but only as an object ({{"rain": true}} or {{"rain": false}}, not the bare word), and runs its commands by itself while you wait.
 - Memory: recall("map") lists the rooms you know, recall("seen:<handle>") where and when you last saw a thing (stale unless it is in view now), recall("snap:") your snapshots; snapshot and diff compare scenes.
 - The observation's request says who asked and how (in_person, phone, app, note); notices lists what you heard or noticed since your previous step.
 
@@ -683,30 +690,67 @@ def _short(text, limit):
     return cut_text(re.sub(r"\s+", " ", str(text if text is not None else "")).strip(), limit)
 
 
+def _too_deep(value):
+    """Whether lists and objects are nested deeper than MAX_NESTING: copying or writing such an answer can fail."""
+    level = [value]
+    for _ in range(MAX_NESTING + 1):
+        level = [v for item in level if isinstance(item, (dict, list))
+                 for v in (item.values() if isinstance(item, dict) else item)]
+    return bool(level)
+
+
+_BRACES = re.compile(r"\{(?:\s*\{)*")          # {{"action": ...}}: a template's doubled braces open one object
+_THINK, _THOUGHT = re.compile(r"<think(?:ing)?>"), re.compile(r"</think(?:ing)?>")
+_QUOTED_OR_BRACE = re.compile(r'"(?:[^"\\]|\\.)*"|[{}]', re.S)
+
+
+def _object_end(text, start):
+    """Where the brace that opens at start closes; the end of the text when it was cut."""
+    depth = 0
+    for mark in _QUOTED_OR_BRACE.finditer(text, start):
+        depth += {"{": 1, "}": -1}.get(mark.group(), 0)
+        if not depth:
+            return mark.end()
+    return len(text)
+
+
+def _own_command(value):
+    """The object that has an "action" key: this one, or one it wraps ({"command": {...}}). One in a list is an order
+    the command gives (a watch's "commands"), never the reply itself."""
+    level = [value]
+    while level:
+        for item in level:
+            if "action" in item:
+                return item
+        level = [v for item in level for v in item.values() if isinstance(v, dict)]
+    return None
+
+
 def extract_json(text):
-    """The first JSON object in a text (fenced or bare) that has an "action" key, else the first object, else None."""
+    """The first command (_own_command) among the JSON objects of a text, fenced or bare, else None. What a model wrote
+    as its thinking (<think>...</think>) is no reply, and an object that does not decode is passed over whole: a
+    command inside it was not given."""
     if not isinstance(text, str):
         return None
-    decoder = json.JSONDecoder()
-    first = None
-    for match in re.finditer(r"\{", text):
+    text = _THOUGHT.split(text)[-1]         # some servers leave out the opening tag
+    decoder, end, at = json.JSONDecoder(), 0, text.find("{")
+    while at >= 0 and not _THINK.search(text, end, at):
         try:
-            value, _ = decoder.raw_decode(text, match.start())
-        except ValueError:
-            continue
-        if isinstance(value, dict):
-            if "action" in value:
-                return value
-            if first is None:
-                first = value
-    return first
+            command = _own_command(decoder.raw_decode(text, _BRACES.match(text, at).end() - 1)[0])
+        except (ValueError, RecursionError):
+            command = None
+        if command is not None:
+            return command
+        end = _object_end(text, at)
+        at = text.find("{", end)
+    return None
 
 
 def to_command(data):
     """(command dict, note) from a model's structured answer, or (None, None) if it is not a usable command."""
     if isinstance(data, str):
         data = extract_json(data)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or _too_deep(data):
         return None, None
     action = data.get("action")
     if not isinstance(action, str) or not action.strip():
@@ -724,6 +768,10 @@ def to_command(data):
             params = json.loads(params)
         except ValueError:
             params = None
+        except RecursionError:
+            return None, None
+        if _too_deep(params):
+            return None, None
     extras = {k: v for k, v in data.items() if k not in RESERVED_COMMAND_KEYS}
     command.update(extras)
     if isinstance(params, dict):
@@ -741,6 +789,11 @@ def _takes_note(action):
 
 
 # ----- providers ------------------------------------------------------------------------------------------------
+def _joined_text(parts):
+    """The text of an answer's content parts (a part without one, or with null, adds nothing)."""
+    return "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+
+
 class AnthropicProvider:
     name = "anthropic"
     tool_mode = True
@@ -754,7 +807,7 @@ class AnthropicProvider:
         self.fallbacks = check_fallbacks(fallbacks, "the fallbacks option") if fallbacks else None
         self.extra_body = dict(extra_body or {})
         if tool_choice is None:
-            tool_choice = "auto" if any(self.model.startswith(m) for m in FORCED_TOOL_CHOICE_REJECTED) else "tool"
+            tool_choice = "tool" if re.sub(r"-\d{8}$", "", self.model) in FORCED_TOOL_CHOICE_ACCEPTED else "auto"
         if tool_choice not in ("auto", "tool"):
             raise ValueError("tool_choice must be 'auto' or 'tool'")
         self.tool_choice = tool_choice
@@ -796,16 +849,17 @@ class AnthropicProvider:
         """-> (command, note, raw text, problem)."""
         if not isinstance(response, dict):
             return None, None, "", "bad_response"
-        blocks = response.get("content") or []
+        blocks = response.get("content")
+        blocks = [b for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
         bad = None
         for block in blocks:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "act":
+            if block.get("type") == "tool_use" and block.get("name") == "act":
                 command, note = to_command(block.get("input"))
                 raw = json.dumps(block.get("input"), ensure_ascii=False, sort_keys=True)
                 if command is not None:
                     return command, note, raw, None
                 bad = raw
-        text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+        text = _joined_text(b for b in blocks if b.get("type") == "text")
         if response.get("stop_reason") == "refusal":
             return None, None, text, "refusal"
         command, note = to_command(text)
@@ -814,6 +868,11 @@ class AnthropicProvider:
         if bad is not None:
             return None, None, bad, "invalid_tool_input"
         return None, None, text, "max_tokens" if response.get("stop_reason") == "max_tokens" else "no_command"
+
+    @staticmethod
+    def answered(response):
+        """Whether the model replied, if only with nothing: a gateway can send an upstream's error with status 200."""
+        return isinstance(response.get("content"), list)
 
     @staticmethod
     def usage(response):
@@ -871,11 +930,15 @@ class OpenAICompatibleProvider:
         except (AttributeError, IndexError, TypeError):
             return None, None, "", "bad_response"
         if isinstance(text, list):   # some servers return content parts
-            text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
+            text = _joined_text(text)
         command, note = to_command(text)
         if command is not None:
             return command, note, text, None
         return None, None, text, "max_tokens" if finish == "length" else "invalid_json"
+
+    @staticmethod
+    def answered(response):
+        return isinstance(response.get("choices"), list) and bool(response["choices"])
 
     @staticmethod
     def usage(response):
@@ -891,6 +954,7 @@ class LLMAgent(Agent):
     """LLM policy. See the module docstring and docs/EVAL_HARNESS.md for options."""
     name = "llm"
     cache_namespace = None              # the response-cache namespace; None = the provider name ("mock" for MockLLMAgent)
+    trial = 1                           # which of the run's trials of this episode it plays (set by the harness)
 
     def __init__(self, provider="anthropic", model=None, base_url=None, transport=None, allow_network=False,
                  max_output_tokens=None, temperature=None, seed=None, effort=None, tool_choice=None, send_temperature=False,
@@ -1004,7 +1068,7 @@ class LLMAgent(Agent):
         bills), the most the request can have used, or no cost or token cap could ever trip."""
         try:
             usage = self.provider.usage(response)
-        except (AttributeError, TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError, OverflowError):
             usage = {}
         if any(usage.values()):
             return usage, False
@@ -1091,31 +1155,20 @@ class LLMAgent(Agent):
         prompt_est = estimate_tokens(body)
         max_out = int(body.get("max_tokens") or 0)
         reservation = 0.0
+        scrub = secret_scrubber()
+        scrub_error = secret_scrubber(self.provider.extra_body)     # an error can quote the request field it rejects
         if self.budget is not None:
             reservation = self.budget.check(prompt_est + max_out, self.worst_case(prompt_est, max_out))
         started = time.monotonic()
         hit, response, error, retries = False, None, None, 0
-        scrub = secret_scrubber()
-        scrub_error = secret_scrubber(self.provider.extra_body)     # an error can quote the request field it rejects
         try:
             namespace, source = self._cache_ids()
-            key = self.cache.key(namespace, url, body, source) if self.cache is not None else None
+            key = self.cache.key(namespace, url, body, source, self.trial) if self.cache is not None else None
             if key is not None:
                 response = self.cache.get(key, source=source, provider=namespace)
                 hit = response is not None
             if response is None:
                 response, retries = self._send(url, body, scrub_error)
-                response = _valid_text(response)
-                text = json.dumps(response, ensure_ascii=False)
-                clean = scrub(text) == text
-                if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
-                    response = json.loads(scrub(text))
-                parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
-                if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
-                    clean, response = False, {k: response.get(k) for k in ("model", "usage")}
-                if clean and key is not None:
-                    self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
-                                                   "transport": transport_kind(self.transport)})
         except BaseException as exc:
             error = scrub_error("{}: {}".format(type(exc).__name__, exc))      # before it is cut
             if self.budget is not None:
@@ -1123,6 +1176,7 @@ class LLMAgent(Agent):
             self._transcript.append({"kind": "call", "step": self.step, "request": self._redact(body), "error": error[:1000],
                                      "latency_s": round(time.monotonic() - started, 3)})
             raise
+        # booked before it is read: whatever is wrong with the answer, it was paid for
         usage, estimated = self._usage_of(response, prompt_est, max_out)
         cost = self.worst_case(prompt_est, max_out) if estimated else cost_of(usage, self._served_price(response))
         prompt_tokens = usage["input_tokens"] + usage["cache_creation_input_tokens"] + usage["cache_read_input_tokens"]
@@ -1139,6 +1193,20 @@ class LLMAgent(Agent):
         u["spent_usd"] += 0.0 if hit else cost
         if self.budget is not None:
             self.budget.record(prompt_tokens + usage["output_tokens"], cost, reservation)
+        if _too_deep(response):
+            response = {k: response.get(k) for k in ("model", "usage")}
+        if not hit:
+            response = _valid_text(response)
+            text = json.dumps(response, ensure_ascii=False)
+            clean = scrub(text) == text
+            if not clean:                   # an answer echoing a key: never cached, nor parsed, kept or sent again
+                response = json.loads(scrub(text))
+            parsed = json.dumps(self.provider.parse(response)[:3], ensure_ascii=False, default=str)
+            if scrub(parsed) != parsed:     # a key spelled with escapes in the answer's own JSON: the answer is dropped
+                clean, response = False, {k: response.get(k) for k in ("model", "usage")}
+            if clean and key is not None:
+                self.cache.put(key, response, {"provider": namespace, "source": source, "model": scrub(self.model),
+                                               "transport": transport_kind(self.transport)})
         call = {"kind": "call", "step": self.step, "request": self._redact(body), "response": response,
                 "usage": usage, "cost_usd": round(cost, 6), "cache_hit": hit, "retries": retries,
                 "latency_s": round(time.monotonic() - started, 3), "served_model": response.get("model")}
@@ -1173,6 +1241,9 @@ class LLMAgent(Agent):
                 response = self.transport.post(url, headers, body, self.timeout_s)
                 if not isinstance(response, dict):
                     raise TransportError("the answer is not a JSON object")
+                if not self.provider.answered(response):
+                    raise TransportError("a 200 answer without the model's reply: " + (
+                        "nested too deep" if _too_deep(response) else json.dumps(response, ensure_ascii=False)))
                 return response, retries
             except LLMFatalError:
                 raise
@@ -1186,7 +1257,7 @@ class LLMAgent(Agent):
                 delay = self._backoff(retries, exc.retry_after)
             except TransportError as exc:
                 if retries >= self.max_retries:
-                    raise LLMError("transport error after {} retries: {}".format(retries, scrub(exc))) from None
+                    raise LLMError("transport error after {} retries: {}".format(retries, scrub(exc)[:500])) from None
                 delay = self._backoff(retries, None)
             retries += 1
             self.sleep(delay)

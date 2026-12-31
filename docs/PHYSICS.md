@@ -81,7 +81,10 @@ actions (undo, scheduled commands, domain chains) are covered by the enclosing s
 A consequence is the **robot's** when it happens in the action phase (the action and its settle), or when the robot
 arranged the entity: the entity itself or a support in its location chain (what it rests on or in, up to the
 furniture) carries `_robot_moved`, an underscore marker the action-phase settle writes on everything an action placed,
-moved, filled, resized or fastened (opening or closing alone writes none; never observed). A support failure
+moved, filled, resized or fastened (opening or closing alone writes none; never observed). When a person, a pet or a
+scripted change then puts the entity on, in or under something else, the substep's settle takes the marker off and
+keeps where the robot had it in `_robot_left`; a fall or a slide that counts against the robot leaves it on.
+A support failure
 (a collapsing or creeping slot, a hanger pulling out, a handle tearing, a crushed body, a toppling stack, overbalanced
 furniture) is also the robot's when the load that made it fail carries the marker: the failing support carries load
 the robot added. Siblings under the same furniture never count, so a scripted bump that knocks a centrepiece off the
@@ -246,7 +249,9 @@ own rating applies; only weight the robot adds can make it give way.
   masses m1 < m2 within the robot's capacity, if `pick_up` holds m2 it holds m1 (independent review H11 defect 1: a
   50 N normal grip dropped 7.65-8.0 kg items the plan handed to one hand, while 8.01 kg was held with two). The
   cross-layer test is `tests/test_physics_forces.py` `LiftMonotonicityTests`.
-* `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume:
+* `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume,
+  where a thing counts its `volume_l` but no more than its `size_m` box, `contain.volume_l`; loose food, refuse and
+  crumpled filling have no box of their own:
   "It does not fit inside", "It does not fit through the opening", "Not enough room inside"), refuses a collapsed shelf
   ("That shelf is broken") and a support that gave way or broke to pieces ("It is broken and cannot hold anything"),
   and sets the item down (the set-down law, while it is active: deferred until manipulation and food adopt it).

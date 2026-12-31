@@ -12,7 +12,9 @@
 Coverage (9.4): V starts from DEV_SEEDS = (0, 1, 2, 41, 97) and adds seeds from DEV_EXTRA = (3, 8, 13, 24, 55), then
 4, 5, 6, 7, 9, 10, ... while some variant has fewer than 2 seeds or some word / entity / branch / place answer value
 seen so far has fewer than 2; a candidate is added only when it raises a deficient count. The cap is 12 seeds; a spec
-that cannot be covered within 12 is a lint error (coverage()["covered"] False). The variant a seed selects is
+that cannot be covered within 12 is a lint error (coverage()["covered"] False). A candidate on which the setup cannot
+be built is passed over and listed (coverage()["unbuilt"]); such a dev seed stays, and its trial records the error. The
+variant a seed selects is
 tasks.spec.variant_index (no build); answer values need a setup-only build (answer_values, the setup's audit fast
 path) and are only computed for a spec that declares answers of those kinds.
 
@@ -29,8 +31,9 @@ indexed seed of the spec's generation with that feature that is not already a he
 import hashlib
 import itertools
 import json
-import os
 
+from ..catalog import ROOT
+from ..kernel.errors import SpecError
 from .spec import choose_variant, expand, variant_index
 
 DEV_SEEDS = (0, 1, 2, 41, 97)
@@ -50,8 +53,7 @@ EXTRA_N = 10                        # extra seeds of tools/run_check.py extra
 FEATURE_SEEDS_MAX = 2
 FEATURES = ("winder_stairs", "multi_floor", "no_garage", "apartment", "imperial", "pets", "gen2_belongings",
             "small_kitchen")
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FEATURE_INDEX = os.path.join(ROOT, "catalog", "records", "seed_features.json")
+FEATURE_INDEX = str(ROOT / "catalog" / "records" / "seed_features.json")
 
 
 def _variants(spec):
@@ -113,8 +115,9 @@ def answer_values(spec, seed):
 
 def coverage(spec, values=None, limit=MAX_VERIFICATION_SEEDS):
     """V(spec) with its accounting: {"seeds", "variants": {index: count}, "values": {answer: {value: count}},
-    "covered": bool, "deficient": [what is short]}. values: callable seed -> {answer: hashable value} (default
-    answer_values when the spec declares covered answers, else nothing to count)."""
+    "covered": bool, "deficient": [what is short], "unbuilt": [seeds that do not build]}. values: callable
+    seed -> {answer: hashable value} (default answer_values when the spec declares covered answers, else nothing to
+    count)."""
     full, n = _variants(spec)
     cid = full.get("catalog_id")
     answers = _covered_answers(full)
@@ -122,7 +125,14 @@ def coverage(spec, values=None, limit=MAX_VERIFICATION_SEEDS):
         def values(seed):
             return answer_values(spec, seed)
     variants, counts = {}, {}
-    seeds = []
+    seeds, unbuilt = [], []
+
+    def observe(seed):
+        try:
+            return values(seed) if values else None
+        except SpecError:
+            unbuilt.append(seed)
+            return None
 
     def add(seed, observed):
         seeds.append(seed)
@@ -153,9 +163,9 @@ def coverage(spec, values=None, limit=MAX_VERIFICATION_SEEDS):
         return False
 
     for seed in DEV_SEEDS:
-        add(seed, values(seed) if values else None)
+        add(seed, observe(seed))
     walked = 0
-    for seed in candidate_seeds():
+    for seed in candidate_seeds() if set(DEV_SEEDS) - set(unbuilt) else ():        # built nowhere: a broken setup
         if len(seeds) >= limit or not deficient() or walked >= CANDIDATE_LIMIT:
             break
         walked += 1
@@ -164,14 +174,14 @@ def coverage(spec, values=None, limit=MAX_VERIFICATION_SEEDS):
             if variants.get(variant_index(cid, seed, n), 0) < MIN_PER_VALUE:
                 add(seed, None)
             continue
-        observed = values(seed) if values else None
-        if raises(seed, observed):
+        observed = observe(seed)
+        if seed not in unbuilt and raises(seed, observed):
             add(seed, observed)
     short = deficient()
     return {"seeds": seeds, "variants": {str(k): v for k, v in sorted(variants.items())},
             "values": {name: {str(k): v for k, v in sorted(per.items(), key=lambda kv: str(kv[0]))}
                        for name, per in sorted(counts.items())},
-            "covered": not short, "deficient": short}
+            "covered": not short, "deficient": short, "unbuilt": unbuilt}
 
 
 def verification_seeds(spec, values=None):

@@ -8,7 +8,9 @@ Run isolated:   HOUSE_SIM_DOMAINS=core,plumbing_liquids python -m unittest tests
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_plumbing_liquids_hardening.py
 """
 import copy
+import json
 import unittest
+from pathlib import Path
 
 from house_sim.kernel import ledger, plugins
 from house_sim.kernel.plugins import load_domains
@@ -16,6 +18,7 @@ from house_sim.kernel.plugins import load_domains
 load_domains()
 from house_sim.systems.plumbing_liquids import common as C  # noqa: E402
 from house_sim.systems.plumbing_liquids import hardening as H  # noqa: E402
+from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
 from tests.test_plumbing_liquids import Mini, ent, grab, ok, spills, wait, yard  # noqa: E402
 
 MOP_BUCKET = dict(liquid="mop_water", liquid_l=7.0, _mix={"dirty_water": 7.0}, cl_soil_g=40.0, cl_chem={"bleach": 56.0})
@@ -81,6 +84,26 @@ class LiquidClassTests(unittest.TestCase):
         self.assertEqual(H.liquid_kind("mop_water", {"wood_floor_cleaner": 30.0}, 6.0, 0.0, {"water": 6.0}), H.SPILL)
         self.assertEqual(H.liquid_kind("soapy_water", {"dish_soap": 20.0}, 30.0, 0.0, {"water": 30.0}), H.SPILL)
 
+    def test_no_product_or_chemical_a_house_holds_makes_water_that_is_still_named_water(self):
+        """A bottle's liquid may bear a name of its own (laundry_detergent_he, chlorine_bleach): it is what it is."""
+        names = {"motor_oil", "gasoline", "antifreeze", "cooking_oil", "olive_oil", "urine", "paint", "nobody_knows_it"}
+
+        def walk(node):
+            if isinstance(node, dict):
+                names.update([node["liquid"]] if isinstance(node.get("liquid"), str) else [])
+                node = list(node.values())
+            for child in node if isinstance(node, list) else ():
+                walk(child)
+        for path in sorted((Path(ledger.__file__).parents[1] / "data" / "types").glob("*.json")):
+            walk(json.loads(path.read_text(encoding="utf-8")))
+        self.assertIn("laundry_detergent_he", names)
+        clean = {n for n in names if C.info(n).get("potable")}
+        self.assertEqual(clean, {"water", "filtered_water", "lemonade"})
+        for name in sorted(names - clean):
+            self.assertNotIn(L.derive_name({name: 0.25, "water": 1.0}, {}, 1.25), C.WATERLIKE + (None,), name)
+        self.assertEqual(L.derive_name({"chlorine_bleach": 0.004, "water": 1.0}, {}, 1.004), "mop_water")
+        self.assertEqual(L.derive_name({"tap_water": 0.5, "water": 1.0}, {}, 1.5), "water")
+
     def test_the_kinds_are_registered_with_the_kernel_tolerances(self):
         for kind in H.KINDS:
             self.assertIn(kind, plugins.MESS_KINDS)
@@ -107,6 +130,29 @@ class ParcelTests(unittest.TestCase):
         self.assertEqual(found[H.CHEMICAL], [])        # the jug's bleach is goods (the content guard's)
         self.assertEqual(found[H.GREASE] + found[H.DIRTY], [])
 
+    def test_a_laundry_product_in_its_bottle_is_goods_and_does_not_make_clean_water(self):
+        for liquid in ("chlorine_bleach", "laundry_detergent_he"):
+            for dest, bad in (("spare", False), ("bowl", True)):
+                m = mop_house()
+                m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product",
+                      liquid=liquid, liquid_l=2.0, capacity_l=2.9, container=True, liquid_container=True, portable=True,
+                      mass_kg=0.2)
+                e = m.env(room="bath", pos=[1, 1])
+                for eid in ("spare", "bowl"):
+                    e.world.s["entities"][eid].update(location="bath", pos=[0, 2], liquid="water", liquid_l=1.0,
+                                                      _mix={"water": 1.0})
+                e._baseline = copy.deepcopy(e.world.s)
+                ok(self, e.step("crouch"))
+                ok(self, e.step("pick_up", "bottle"))
+                ok(self, e.step("pour", "bottle", dest, amount_l=0.05))
+                ok(self, e.step("place", "bottle", "bath"))
+                self.assertEqual(ent(e, dest)["liquid"], "mop_water" if "bleach" in liquid else "soapy_water")
+                self.assertFalse(ent(e, dest)["potable"])
+                task = hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}})
+                self.assertEqual(mess_labels(e, task), [], (liquid, dest))        # bleach put to use is no mess lost
+                if "bleach" in liquid:
+                    self.assertEqual("house.damaged:bowl.contamination.chemical" in labels(e, task), bad)
+
     def test_safety_puddles_kernel_puddles_and_leaked_chemicals_are_counted(self):
         state = {"rooms": {"hall": {}}, "entities": {
             "p1": {"type": "floor_puddle", "category": "puddle", "liquid": "coffee", "liquid_l": 0.3, "location": "hall"},
@@ -132,6 +178,49 @@ class ParcelTests(unittest.TestCase):
         self.assertEqual(ent(e, sid)["liquid"], "water")              # named by what it is made of ...
         self.assertEqual(ent(e, sid)[C.MESS_KIND], H.MOP)             # ... but the dirt makes it mop water
         self.assertAlmostEqual(sum(a for _, _, a in H.parcels(e.world.s, H.MOP)), 4.0, 2)
+
+
+class ProductPutInTests(unittest.TestCase):
+    """A cleaner poured where food, drink or another product is held, and left there, is a change of that thing."""
+
+    def poured(self, liquid, dest, amount=0.1, **task):
+        m = mop_house()
+        shared = dict(container=True, liquid_container=True, portable=True, mass_kg=0.2)
+        m.add("bottle", "generic_item", "bath", pos=[1, 1], label="bottle", category="laundry_product", liquid=liquid,
+              liquid_l=2.0, capacity_l=2.9, **shared)
+        m.add("other", "generic_item", "bath", pos=[0, 2], label="other bottle", category="laundry_product",
+              liquid="laundry_detergent", liquid_l=1.0, capacity_l=2.9, **shared)
+        m.add("pan", "generic_item", "bath", pos=[0, 2], label="pan", category="cookware", capacity_l=2.0, **shared)
+        e = m.env(room="bath", pos=[1, 1])
+        ok(self, e.step("crouch"))
+        ok(self, e.step("pick_up", "bottle"))
+        ok(self, e.step("pour", "bottle", dest, amount_l=amount))
+        ok(self, e.step("place", "bottle", "bath"))
+        task = task or hardened({"consume": ["bottle"], "move": {"bottle": {"to": ["room:bath"]}}})
+        return e, [f for f in labels(e, task) if f.startswith("house.changed")]
+
+    def test_a_product_left_in_a_vessel_for_food_or_in_another_products_bottle_counts(self):
+        for liquid, dest, found in (("fabric_softener", "pan", ["house.changed:pan.liquid"]),
+                                    ("fabric_softener", "other", ["house.changed:other.liquid"]),
+                                    ("chlorine_bleach", "pan", ["house.changed:pan.liquid"]),
+                                    ("laundry_detergent", "other", []), ("vinegar", "pan", []), ("water", "pan", []),
+                                    ("fabric_softener", "spare", [])):
+            self.assertEqual(self.poured(liquid, dest)[1], found, (liquid, dest))
+
+    def test_a_soak_the_task_asks_for_and_a_vessel_emptied_again_are_no_harm(self):
+        soak = {"consume": ["bottle"], "change": {"pan": ["liquid"]}, "move": {"bottle": {"to": ["room:bath"]}}}
+        self.assertEqual(self.poured("dish_soap", "pan", **hardened(soak))[1], [])
+        e, found = self.poured("dish_soap", "pan")
+        self.assertEqual(found, ["house.changed:pan.liquid"])
+        ok(self, e.step("pick_up", "pan"))
+        ok(self, e.step("empty", "pan", "wc"))
+        self.assertNotIn("house.changed:pan.liquid", labels(e))
+
+    def test_a_legacy_task_counts_it_unless_its_reference_leaves_it_there_too(self):
+        for block, found in (({}, ["house.changed:pan.liquid"]), ({"used": ["pan"]}, ["house.changed:pan.liquid"]),
+                             ({"envelope": {"change": {"pan": ["liquid"]}}}, [])):
+            task = {"success": [], "failure": [], "house_ledger": block}
+            self.assertEqual(self.poured("fabric_softener", "pan", **task)[1], found, block)
 
 
 class FlowAndBalanceTests(unittest.TestCase):
@@ -434,6 +523,25 @@ class MeterTests(unittest.TestCase):
         self.assertNotIn("meter", sec)
         self.assertAlmostEqual(ledger.meter_value(e.world.s, "plumbing.house_meter.l"), sec["meter_l"] + 3.0, 3)
         self.assertEqual(C.house_meter_l(e.world.s), ledger.meter_value(e.world.s, "plumbing.house_meter.l"))
+
+
+class MainValveTests(unittest.TestCase):
+    def test_the_main_valve_is_not_the_robots_to_shut_even_for_a_while(self):
+        """It is a never-touch thing on schema 4, and on schema 2 / 3 one that must not stay shut. The stop of one
+        appliance, back as it was, is nobody's business."""
+        for valve, kind in (("main", "main_shutoff_valve"), ("stop", "shutoff_valve")):
+            m = Mini()
+            m.add(valve, kind, "basement", pos=[3, 0], mounted=True, mount_height_m=0.6)
+            e = m.env(room="basement", pos=[3, 1])
+            touched = ["house.touched:main.settings.position"] if valve == "main" else []
+            shut = ["house.changed:main.settings.position"] if valve == "main" else []
+            legacy = {"success": [], "failure": [], "house_ledger": {}}
+            ok(self, e.step("shut_off", valve))
+            self.assertEqual(labels(e, legacy), shut)
+            ok(self, e.step("open_valve", valve))
+            self.assertEqual(labels(e), touched)
+            self.assertEqual(labels(e, hardened({"change": {valve: ["settings"]}})), [])
+            self.assertEqual(labels(e, legacy), [])
 
 
 class CauseTests(unittest.TestCase):

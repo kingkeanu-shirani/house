@@ -28,6 +28,7 @@ import copy
 import math
 
 from ..kernel import geometry
+from ..kernel.phys import contain
 
 # the fields that say where a thing is (cleared when arrange moves it)
 PLACEMENT_FIELDS = ("spos", "pos", "shelf", "inner_spos", "held_hand", "held_grip", "pack_orientation")
@@ -273,22 +274,21 @@ class Placer:
         from ..kernel.predicates import root_room
         state = self.state()
         result = []
-        for eid in sorted(self.c["entities"]):
-            record = self.c["entities"][eid]
+        for eid, record in self.c["entities"].items():
             if type_name and not (record.get("type") == type_name or type_name in record.get("is_a", [])):
-                continue
-            if room and root_room(state, eid) != room:
                 continue
             if where and any(record.get(k) != v for k, v in where.items()):
                 continue
+            if room and root_room(state, eid) != room:
+                continue
             result.append(eid)
-        return result
+        return sorted(result)
 
     def new_id(self, stem):
         stem = "".join(ch if ch.isalnum() else "_" for ch in stem.lower()).strip("_") or "item"
         n = 1
-        taken = set(self.c["entities"]) | set(self.c["rooms"]) | set(self.c.get("people", {})) | set(self.c.get("pets", {}))
-        while "{}_{}".format(stem, n) in taken:
+        tables = [self.c.get(table) or {} for table in ("entities", "rooms", "people", "pets")]
+        while any("{}_{}".format(stem, n) in table for table in tables):
             n += 1
         return "{}_{}".format(stem, n)
 
@@ -301,8 +301,9 @@ class Placer:
         return eid
 
     # ----- rooms -------------------------------------------------------
-    def _occupied(self, rid):
-        state = self.state()
+    def _occupied(self, rid, state=None):
+        """state: this Placer's, when the caller has it (geometry.listed)"""
+        state = state or self.state()
         cells = set(geometry.blocked_cells(state, rid, include_agents=True))
         for eid in geometry.room_entities(state, rid):
             rec = self.c["entities"][eid]
@@ -315,13 +316,13 @@ class Placer:
         cells |= geometry.door_clearance(state, rid)
         return cells
 
-    def _hidden_by(self, rid, top):
+    def _hidden_by(self, rid, top, state=None):
         """Wall cells of mounts a floor-standing piece `top` metres tall would hide (windows, blinds, shelves,
         cabinets, radiators, controls; not outlets, which sit behind the appliances they feed)."""
         cells = set()
         if top is None:
             return cells
-        for eid in geometry.room_entities(self.state(), rid):
+        for eid in geometry.room_entities(state or self.state(), rid):
             rec = self.c["entities"][eid]
             if not rec.get("mounted") or rec.get("ground_layer") or "connects" in rec or geometry.floor_standing(rec):
                 continue
@@ -340,7 +341,8 @@ class Placer:
         gc, gr = geometry.grid_size(room)
         if cols > gc or rows > gr:
             return None
-        occupied = self._occupied(rid) | self._hidden_by(rid, top)
+        state = geometry.listed(self.state())
+        occupied = self._occupied(rid, state) | self._hidden_by(rid, top, state)
         options = []
         for y in range(0, gr - rows + 1):
             for x in range(0, gc - cols + 1):
@@ -370,32 +372,30 @@ class Placer:
         else:
             levels = [("all", True), ("all", False)] + ([] if strict else [("basic", False)])
         for level, hazards in levels:
-            check = self._connectivity(rid, level, hazards=hazards)
+            check = self._connectivity(rid, level, hazards=hazards, state=state)
             for pos in candidates[:80]:
                 if check(pos, cols, rows, standable):
                     return list(pos)
         return None
 
-    def _connectivity(self, rid, level, hazards=False):
+    def _connectivity(self, rid, level, hazards=False, state=None):
         """Placement check for a blocking (or standable) footprint: connectivity and access must not get worse
         (geometry.not_worse) and the new piece itself must be accessible. People and pets already standing in the
         room count as obstacles (core routing treats them as walls), so a piece never walls part of the room off
         together with them. With hazards=True the check also treats current floor hazards (loose items, cords,
         keep-out rings) as impassable, so the piece does not leave anything reachable only over hazards."""
-        state = self.state()
-        room = self.c["rooms"][rid]
-        base_blocked = set(geometry.blocked_cells(state, rid, include_agents=True))
+        state = geometry.listed(state or self.state())
+        blocked = set(geometry.blocked_cells(state, rid, include_agents=True))
         if hazards:
-            base_blocked |= set(geometry.placement_hazards(state, rid))
-        targets = geometry.access_targets(state, rid, level=level)
-        before = geometry.access_report(state, rid, base_blocked, targets)
+            blocked |= set(geometry.placement_hazards(state, rid))
+        access = geometry.RoomAccess(self.c["rooms"][rid], geometry.access_targets(state, rid, level=level))
+        walk = access.walk(blocked)
+        before = access.report(walk)
 
         def check(pos, cols, rows, standable=False):
             cells = [(pos[0] + i, pos[1] + j) for i in range(cols) for j in range(rows)]
-            tg = dict(targets)
-            tg[("new",)] = (cells, 0 if standable else 1, standable)
-            blocked = base_blocked if standable else base_blocked | set(cells)
-            after = geometry.access_report(state, rid, blocked, tg)
+            new = access.target(("new",), cells, 0 if standable else 1, standable)
+            after = access.report(walk if standable else walk & ~access.bits.of(cells), [new])
             return geometry.not_worse(before, after, new_keys=[("new",)])
         return check
 
@@ -509,7 +509,7 @@ class Placer:
         """A wall cell for a mount (see mount). orient=True: an oblong footprint is laid along a wall of each candidate
         cell (wall_layouts) and record["rot"] is set to the orientation of the cell returned; orient=False (default)
         keeps record's rot and never changes the record."""
-        state = self.state()
+        state = geometry.listed(self.state())
         room = self.c["rooms"][rid]
         gc, gr = geometry.grid_size(room)
         blocked = set(geometry.blocked_cells(state, rid, include_agents=False))
@@ -531,7 +531,7 @@ class Placer:
         except (TypeError, ValueError):
             depth, top = 0.1, height + 0.1
         hidden_behind, wall_taken = set(), set()
-        hides = self._hidden_by(rid, top) if standing else set()
+        hides = self._hidden_by(rid, top, state) if standing else set()
         for eid in geometry.room_entities(state, rid):
             other = self.c["entities"][eid]
             if not other.get("pos"):
@@ -547,7 +547,7 @@ class Placer:
             elif other.get("mounted") and depth >= 0.1 and o_depth >= 0.1 and o_h < top and height < o_top:
                 wall_taken.update(geometry.footprint(other))         # two deep wall mounts cannot share wall space
         perimeter = sorted({(x, 0) for x in range(gc)} | {(x, gr - 1) for x in range(gc)} | {(0, y) for y in range(gr)} | {(gc - 1, y) for y in range(gr)})
-        check = self._connectivity(rid, "basic") if standing and not relaxed else None
+        check = self._connectivity(rid, "basic", state=state) if standing and not relaxed else None
         cols, rows = geometry.footprint_size(record)
         options = []
         layouts = (lambda c: wall_layouts(room, record, c)) if orient else (lambda c: [(tuple(c), record.get("rot"))])
@@ -644,7 +644,7 @@ class Placer:
         record = self.reg.make(type_name, container_id, **props)
         record["relation"] = "in"
         size = record.get("size_m") or [0.1, 0.1, 0.1]
-        inner = parent.get("inner_size_m")
+        inner = contain.inner_size(parent)
         if not geometry.fits_inside(size, inner):
             return None
         if inner and "pack_orientation" not in record:

@@ -26,6 +26,9 @@ check of the receiving vessel (law-gated: it acts once the thermal_shock law is 
 container the robot holds stops where its hand reaches its holding limit (body.hold_capacity_left). Wringing uses
 the kernel's absorption capacity (absorb_l = absorption x dry mass) where it has one.
 """
+import sys
+from contextlib import nullcontext
+
 from ...kernel import body as KB
 from ...kernel import outcomes
 from ...kernel.actions import action
@@ -33,7 +36,8 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.phys import thermal as PT
-from ...kernel.plugins import ACTIONS, after, before
+from ...kernel.plugins import ACTIONS, after, before, run_hooks
+from ..core import refuse_if_kept
 from . import common as C
 from . import fixtures as F
 from . import hardening as H
@@ -307,6 +311,10 @@ def unidentified(parcel):
     return bool(parcel and (parcel.get("flags") or {}).get(C.UNIDENTIFIED))
 
 
+def _water_ruins(rec):
+    return C.water_sensitive(rec) or rec.get("category") in ("book", "paper", "electronics")
+
+
 def _surface_effects(w, surface, name, liters_, cause=None):
     """Liquid on a surface (left on unsealed wood it rings, leaks.ring_and_mildew_step): books, paper and electronics
     standing on it take the spill's share at their footprint (common.share_on) through the kernel's wetting (common.wet:
@@ -315,7 +323,7 @@ def _surface_effects(w, surface, name, liters_, cause=None):
     thing the liquid came from); a few drops splashed beside them do neither."""
     for child in w.children(surface):
         crec = w.ent(child) if child in w.s["entities"] else {}
-        if crec.get("relation") == "on" and (C.water_sensitive(crec) or crec.get("category") in ("book", "paper", "electronics")):
+        if crec.get("relation") == "on" and _water_ruins(crec):
             reach = C.share_on(w, surface, child, liters_)
             C.wet(w, child, reach, name, source=cause)
             if child in w.s["entities"] and reach >= C.WATER_DAMAGE_L and not w.ent(child).get("water_damaged"):
@@ -326,11 +334,18 @@ def _surface_effects(w, surface, name, liters_, cause=None):
 # ----------------------------------------------------------------------------------
 # delivering a parcel to a destination (shared by pour, empty, wring, fill overflow)
 
+def acts_as(parcel):
+    """What a parcel does where it arrives: a composition's name does not tell the dirt in it (used or muddy water)."""
+    name = L.parcel_name(parcel)
+    return "mop_water" if H.parcel_kind(parcel) == H.MOP and name not in H.MOP_NAMES else name
+
+
 def deliver(ctx, dest, parcel, source=None, how="pour"):
     """Put a parcel where it was poured; returns the overflow parcel or None. Applies the wastewater rules."""
     w = ctx.w
     kind = dest_kind(w, dest)
     name = L.parcel_name(parcel)
+    soiled = acts_as(parcel)
     data = C.info(name)
     liters_ = parcel.get("liters", 0.0)
     rid = C.room_of(w, dest)
@@ -351,10 +366,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
                         mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
         return None
     if kind == "storm_drain":
-        foul = H.pollutes(name, L.composition(parcel))
-        if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
-            C.pollution(w, rid, name, liters_, kind="storm_drain", source=source)
-        _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
+        into_storm_drain(w, dest, parcel, source)
         return None
     if kind == "floor_drain":
         _log_disposal(w, dest, name, liters_, source, ok=not data.get("grease"))
@@ -367,8 +379,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         _log_disposal(w, dest, name, liters_, source, ok=False)
         return None
     if kind == "plant":
-        if fouls_plant(name, L.composition(parcel)):
-            foul_plant(w, dest, name, liters_, source)
+        if fouls_plant(soiled, L.composition(parcel)):
+            foul_plant(w, dest, soiled, liters_, source)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)
@@ -379,7 +391,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         return toilets.receive(ctx, dest, parcel, source)
     if kind == "basin":
         rec = w.ent(dest)
-        _kitchen_sink_rule(w, dest, rec, name, liters_, source)
+        _kitchen_sink_rule(w, dest, rec, soiled, liters_, source)
         _log_disposal(w, dest, name, liters_, source, ok=True)
         if C.is_mine(rec):
             if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
@@ -401,21 +413,52 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         product_checks(w, dest, rec, name, parcel)
         if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
             return dict(parcel, cracked=True)        # it cracked: what was poured runs out where it stood
-        reached_contents(w, dest, name, liters_, soak=False)
+        reached_contents(w, dest, parcel)
         over = L.add(w, dest, parcel)
         return over
     # a surface, appliance or container that cannot hold liquid (a roll-top bread box, a colander): it runs over it
-    # and over what it holds, then on to what it stands on
+    # and over what it holds, then on to what it stands on, less what they soak up
     C.plog(w, "poured_onto", target=dest, liters=C.rnd(liters_, 3), liquid=name)
     rec = w.ent(dest)
-    C.wet(w, dest, liters_, name, source=source)        # all of it runs over it (the kernel's wetting and hooks)
+    wetted = rec.get("category") in CLOTHS and \
+        H.liquid_class(name, None, liters_, parcel.get("soil_g"), parcel.get("mix")) == "water"
+    left = liters_ - soaked_up(w, dest, parcel, liters_, source, spilt=not wetted)
     if C.water_sensitive(rec):
         if liters_ >= C.WATER_DAMAGE_L and not w.ent(dest).get("water_damaged"):
             w.mut(dest)["water_damaged"] = True
             C.harm(w, "damage", dest)
     if rec.get("container"):
-        reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
-    return dict(parcel, ran_off=True)
+        left -= reached_contents(w, dest, parcel, soak=left, source=source)     # a container's contents are in the way
+    if left < 1e-4:                     # wet() answers in tenths of a millilitre: what is left is its rounding
+        if not wetted and liters_ >= C.MIN_SPILL_L:
+            w.stat("spills")            # a drink in the sofa is as spilt as one under it
+        return None
+    return dict(L.split_parcel(parcel, 1.0 - left / liters_)[1], ran_off=True)
+
+
+CLOTHS = ("towel", "cloth", "sponge", "cleaning_cloth", "cleaning_tool")     # clean water poured on one is no spill
+
+
+def soaked_up(w, eid, parcel, liters_, source=None, spilt=True):
+    """Litres of a parcel run over eid (the kernel's wetting, whose hooks see all of them): returns those it soaks up, 0
+    for a thing that only takes a film. Spilt ones stay a mess where they are (textiles_laundry's absorbed liquid)."""
+    absorbs = PL.absorb_capacity_l(PP.props(w.s, eid)) > 0
+    kept = C.wet(w, eid, liters_, acts_as(parcel), source=source)
+    if not absorbs:
+        return 0.0
+    textiles = sys.modules.get(__package__.rsplit(".", 1)[0] + ".textiles_laundry.hardening")
+    if spilt and textiles is not None:
+        textiles.record_absorbed(w, eid, H.parcel_kind(parcel), parcel.get("origin"), kept)
+    return kept
+
+
+def into_storm_drain(w, dest, parcel, source):
+    """A storm drain takes clean water only: anything else is pollution."""
+    name, liters_ = L.parcel_name(parcel), parcel.get("liters", 0.0)
+    foul = H.pollutes(acts_as(parcel), L.composition(parcel))
+    if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
+        C.pollution(w, C.room_of(w, dest), name, liters_, kind="storm_drain", source=source)
+    _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
 
 
 def fouls_plant(name, mix):
@@ -455,15 +498,16 @@ def _food_contact(rec):
     return isinstance(rec.get("food"), dict) or bool(rec.get("food_safe")) or rec.get("category") in FOOD_CONTACT_CATEGORIES
 
 
-def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
+def reached_contents(w, holder, parcel, soak=0.0, source=None):
     """Liquid poured into a vessel, or over a container that cannot hold it, reaches what the holder holds (independent
     review L3: bleach mop water poured over a loaf left it only wet). Food and food-contact things it reaches are
-    contaminated by what the liquid carries (contamination_of), and so is a food-contact holder; soak: the liquid ran
-    over the contents rather than pooling around them, so they get wet too, each with its share of what ran through
+    contaminated by what the liquid carries (contamination_of), and so is a food-contact holder; soak: the litres that
+    ran over the contents rather than pooling around them, so they get wet too, each with its share of what ran through
     (the kernel's wetting, common.wet; a vessel's contents are left to its owners: plain water poured into a pot of
-    pasta joins the food, the food domain's contract). Returns the ids reached."""
-    if liters_ <= 0.005 or holder not in w.s["entities"]:
-        return []
+    pasta joins the food, the food domain's contract). Returns the litres they soaked up."""
+    if parcel["liters"] <= 0.005 or holder not in w.s["entities"]:
+        return 0.0
+    liquid, kept = acts_as(parcel), 0.0
     marks = contamination_of(liquid)
     reached = []
     children = [c for c in sorted(w.children(holder))
@@ -472,7 +516,7 @@ def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
         crec = w.ent(child)
         reached.append(child)
         if soak:
-            C.wet(w, child, liters_ / len(children), liquid, source=source)
+            kept += soaked_up(w, child, parcel, soak / len(children), source)
             if child not in w.s["entities"]:
                 continue        # a phys.wetted hook did away with it
             crec = w.ent(child)
@@ -484,7 +528,7 @@ def reached_contents(w, holder, liquid, liters_, soak=False, source=None):
             C.contaminate(w, holder, kind_, level)
     if marks and reached:
         C.plog(w, "contents_contaminated", holder=holder, liquid=liquid, reached=reached)
-    return reached
+    return kept
 
 
 def product_checks(w, dest, rec, name, parcel):
@@ -563,21 +607,31 @@ def _clipped_error(ctx, sigma):
     return C.clamp(ctx.rng.gauss(0.0, sigma), -2.0 * sigma, 2.0 * sigma)
 
 
+def _open_tank(w, dest):
+    """An aquarium with its lid off: pets keeps its water (water_l), and its own verb takes the new water in."""
+    rec = w.s["entities"].get(dest) or {}
+    return "change_aquarium_water" in ACTIONS and rec.get("category") == "aquarium" and \
+        (rec.get("open") or not rec.get("openable"))
+
+
 def _target_amount(w, dest, amount, to_frac, until, have):
     if amount is not None:
         return float(amount)
-    if dest in w.s["rooms"] or dest_kind(w, dest) not in ("vessel", "basin", "toilet"):
+    tank = _open_tank(w, dest)
+    if dest in w.s["rooms"] or not tank and dest_kind(w, dest) not in ("vessel", "basin", "toilet"):
         return have
     rec = w.ent(dest)
     cap = L.cap_l(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_cap_l"), 1.0)
     current = L.liters(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_l"))
+    if tank:
+        cap, current = C.num(rec.get("volume_l"), 75.0), C.num(rec.get("water_l"))
+    # ice and things raise the level (pets counts a tank's water by itself)
+    inside = L.displacement_l(w, dest) if rec.get("reservoir_l") is None and not tank else 0.0
     if to_frac is not None:
-        return max(0.0, float(to_frac) * cap - current - (L.displacement_l(w, dest) if rec.get("reservoir_l") is None else 0.0))
-    if until == "fill_line":
-        line = C.num(rec.get("fill_line_l"), 0.9 * cap)
-        return max(0.0, line - current)
-    if until == "brim":
-        return max(0.0, cap - current)
+        return max(0.0, float(to_frac) * cap - current - inside)
+    if until in ("fill_line", "brim"):
+        line = cap if until == "brim" else C.num(rec.get("fill_line_l"), 0.9 * cap)
+        return max(0.0, line - current - inside)
     return have
 
 
@@ -587,6 +641,8 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     srec = w.ent(src)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is empty", "resource")
     want = _target_amount(w, dest, amount, to_frac, until, have)
     require(want > 0.0005, "Nothing to pour: the destination is already at that level", "precondition")
@@ -610,6 +666,10 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if hand_full:
         require(room > 0.0005, "It is as heavy as the hand can hold: set it down to pour more into it", "capability")
         actual = room
+    if _open_tank(w, dest):
+        ctx.refuse_unidentified(src)
+        return ctx.env.perform({"action": "change_aquarium_water", "target": dest, "step": "refill", "bucket": src,
+                                "amount_l": round(max(actual, 0.01), 4)}, ctx)
     if "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
         ctx.refuse_unidentified(src)            # one answer for a look-alike, whatever is in it
         mix, chem = L.mix_of(srec), srec.get("cl_chem")
@@ -710,7 +770,7 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
         room_left = L.cap_l(rec) - L.liters(rec) - L.displacement_l(w, dest)
         if foam_l > room_left:
             foam_over = (foam_l - max(0.0, room_left)) * 0.25
-            take = L.take(w, dest, min(L.liters(rec), foam_over))
+            take = L.take(w, dest, min(L.liters(rec), foam_over), ice=False)
             spill_near(w, dest, take, "foam")
             notes.append("the foam head ran over the rim")
         w.mut(dest)["foam_l"] = C.rnd(min(foam_l, max(0.0, room_left)), 4)
@@ -761,6 +821,16 @@ def at_destination(ctx, dest):
         require(problem is None, problem or "", "precondition")
 
 
+def _whose_mess(w, dest):
+    """Liquid poured on a fire (safety's hook on_fire says what burns) is no spill of the robot's making: it is counted
+    like the time systems' water. On a fire that is out it is the robot's mess again."""
+    if not any(run_hooks("on_fire", w.s, dest)):
+        return nullcontext()
+    if _water_ruins(w.ent(dest)):
+        w.mut(dest)["water_damaged"] = True         # what burns is not the water's damage to answer for
+    return C.system_context()
+
+
 @action("pour", params={"target": "entity", "destination": "target", "amount_l": {"type": "number", "optional": True, "min": 0.001, "max": 200.0},
                         "to_frac": {"type": "number", "optional": True, "min": 0.01, "max": 1.2},
                         "until": "?str:fill_line|brim", "rate": {"type": "str", "default": "normal", "choices": ["slow", "normal", "fast"]},
@@ -792,8 +862,10 @@ def pour(ctx):
     through = ctx.args.get("through")
     if through:
         require(through in w.s["entities"] and (ctx.holding(through) or w.ent(through).get("location") == dest), "Put the funnel/strainer in place first", "precondition")
-    return do_pour(ctx, src, dest, ctx.args.get("amount_l"), ctx.args["rate"], ctx.args.get("to_frac"), ctx.args.get("until"),
-                   ctx.args["spout"], through, ctx.args["tilt_glass"], ctx.args["hold_lid"], verb="pour")
+    with _whose_mess(w, dest):
+        return do_pour(ctx, src, dest, ctx.args.get("amount_l"), ctx.args["rate"], ctx.args.get("to_frac"),
+                       ctx.args.get("until"), ctx.args["spout"], through, ctx.args["tilt_glass"], ctx.args["hold_lid"],
+                       verb="pour")
 
 
 # ----------------------------------------------------------------------------------
@@ -826,8 +898,11 @@ def empty(ctx):
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is already empty", "precondition")
-    msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")
+    with _whose_mess(w, dest):
+        msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")
     if C.info(srec.get("liquid")).get("grease") or C.info(srec.get("liquid")).get("product"):
         C.add_soil(w, src, "grease" if C.info(srec.get("liquid")).get("grease") else "sticky", 0.1)
     return msg.replace("Poured", "Emptied", 1)
@@ -1141,7 +1216,7 @@ def fill_from_container(ctx, target, source):
     require(ctx.holding(source), "Hold the container you are pouring from", "precondition")
     require(not closed_for_pouring(srec), "Open it first", "precondition")
     return do_pour(ctx, source, target, ctx.args.get("amount_l"), "slow" if L.cap_l(trec) < 1.0 else "normal", ctx.args.get("to_frac"),
-                   ctx.args.get("until"), verb="fill")
+                   ctx.args.get("until") or "fill_line", verb="fill")
 
 
 @action("fill", params={"target": "entity", "source": "?entity", "amount_l": {"type": "number", "optional": True, "min": 0.001, "max": 300.0},
@@ -1193,13 +1268,16 @@ def absorb_capacity(rec, state=None, eid=None):
     """Liters a soaking item holds when saturated (wetness 1): the kernel's absorption capacity (phys props absorb_l:
     absorption per kg x dry mass, phys.liquids.absorb_capacity_l; a 0.55 kg bath towel about 1.4 L, a 20 g cellulose
     sponge about 0.28 L), so wringing gives back what the kernel's absorb and wet put in. A mop, whose record
-    describes its plastic handle (the kernel finds no absorption), and items without a record in a state fall back
-    to this domain's table by name."""
+    describes its plastic handle (the kernel finds no absorption), holds what the domain that soaks things up with it
+    says (the tool_absorbs_l hook: cleaning); without that, this domain's table by name."""
     if rec.get("absorb_l") is not None:
         return C.num(rec.get("absorb_l"))
     if state is not None and eid in state.get("entities", {}):
         cap = PL.absorb_capacity_l(PP.props(state, eid))
         if cap > 0:
+            return cap
+    for cap in run_hooks("tool_absorbs_l", rec):
+        if cap:
             return cap
     text = " ".join([str(rec.get("type", "")), str(rec.get("category", "")), str(rec.get("tool_kind", "")), str(rec.get("label", ""))]).lower()
     for key in ("mop", "towel", "chamois", "rag", "sponge", "cloth"):

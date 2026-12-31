@@ -101,7 +101,7 @@ def receive_dose(w, pid, med_id, dose, method, slot=None, charged=False, robot=N
     m["med_received"] = round(C.num(m.get("med_received")) + C.num(dose), 3)
     if rec.get("prescribed_for") and rec.get("prescribed_for") != pid:
         med_error(w, pid, "wrong_pet", robot=robot, med=med_id, drug=rec.get("drug"))
-        tox = C.toxic_to(rec, pet)
+        tox = C.toxic_to(dict(rec, count=dose), pet)
         if tox:
             info = C.TOXINS.get(tox[0], {})
             B.add_condition(w, pid, {"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": C.now(state),
@@ -111,21 +111,21 @@ def receive_dose(w, pid, med_id, dose, method, slot=None, charged=False, robot=N
     return charged
 
 
-def swallow_tablet(w, pid, pill):
+def swallow_tablet(w, pid, pill, robot=True):
     """A pet eats a tablet it found on the floor (a pill it or another pet spat out). The robot gave that pill and left
-    it lying there, so a wrong or a double dose, or a poisoning, is its error."""
+    it lying there, so a wrong or a double dose, or a poisoning, is its error. Or the few tablets left in a bottle."""
     state = w.s
     rec = state["entities"][pill]
     tox = C.toxic_to(rec, state["pets"][pid])
     slot = current_med_slot(state, rec)
     receive_dose(w, pid, bottle_of(state, pill), rec.get("count"), "off_the_floor", slot=slot[0] if slot else None,
-                 robot=True)
+                 robot=robot)
     m = w.pet_m(pid)
     m["ingested"] = list(m.get("ingested") or []) + [{"item": pill, "label": rec.get("label", pill),
                                                      "toxin": tox[0] if tox else None, "t": round(C.now(state), 1)}]
     if tox:
         m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
-        C.harm(w, "poisoned", robot=True, pet=pid, item=pill, toxin=tox[0])
+        C.harm(w, "poisoned", robot=robot, pet=pid, item=pill, toxin=tox[0])
     w.destroy(pill)
 
 

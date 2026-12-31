@@ -87,7 +87,7 @@ furnisher uses them when that domain is loaded (adding `cover_area_m2`, `wind_li
 | `label_text`, `label_face`, `label_adhesion`, `price_tag`, `labels_layered` | labels |
 | `tear_notch`, `tear_perforation`, `packaged`, `sealed` | packaging `tear` opens along its notch or perforation (`wrapping.tears_open`); `perforated` alone is the kernel's and plumbing's drain flag (a colander): it opens only a sealed / packed sheet of a hand-tearable material |
 | `stack_member`, `stack_count`, `stack_marginal`, `nested`, `pack_seq`, `pack_z_m`, `pack_on` | stacks and packing (written by the domain; `pack_on` = items on a furniture shelf this one was set on top of) |
-| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain) |
+| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain); `xy_m` counts only within the cell `pos` (`geometry.floor_xy`) |
 | `held_grip` (kernel), `presented` {feature, toward, grip} | grip remembered from `pick_up(grip=)` (kernel v2.1 re-checks it on move/place/hand_over); presentation for a hand-over: presenting a sharp/pointed item's handle re-grips it by the spine (`grip: "spine"`); a handle, grip or base is offered only when the item has one: declared (`has_handle`, `handles`, `features`, `safe_grips`) or a tool or mug by its type (`motion.offers_handle`) |
 | `damage` {kind: severity 0..1} + `damage_notes` [{kind, detail, time_s}] | shared damage map (cleaning/textiles use the same dict shape) |
 | hidden `_cut_ok`, `_keep`, `_in_use`, `_fragile`, `_recipient`, `_home`, `_contents`, `_owner`, `_preference`, `_frame` | answered by residents through `ask` topic `manip:<key>:<entity>` |
@@ -164,7 +164,8 @@ spills and stats are never undone.
 * `pull`: Pull an object toward the robot (default direction 'toward') while backing up: chairs, bins from under counters, boxes from under beds, rolling suitcases, drawers (by the handle). Never pull by a cord or tablecloth. The robot backs into whatever is behind it. A closed drawer opens through the core `open` (its locks, child lock and hooks hold); pulled past its travel it comes off its runners.
 * `drag`: Drag something too heavy or awkward to lift along the floor (bag of mulch, planter, rolled rug, overloaded hamper), optionally on a held aid (towel, blanket, slider) slipped under it, within the room or through a doorway to an adjacent room.
   Every move over the floor (`push`, `pull`, `drag`, `slide`, `roll`), inside the room or into the next one, meets
-  `motion.require_movable` first (a rug under furniture, an anchored or mounted piece, a person on it: `safety_violations`)
+  `motion.require_movable` first (a rug under furniture, a door in its frame, an anchored, mounted, plumbed-in or rooted
+  piece -- `BUILT_IN` names the kinds whose records do not say so --, a person on it: `safety_violations`)
   and its consequences last (water line and plug, loose items on top, weak joints).
 * `slide`: Slide an object while keeping it in contact with its support: along a counter/table/shelf (to_spos or direction+distance), out of a tight shelf row (direction=out), or a short way on the floor. Heavy hard-based items scratch glass cooktops and lacquer.
 * `roll`: Roll an object: wheel a cart/bin/suitcase (tilt two-wheel bins onto their wheels first) to a cell or an adjacent room under control, roll a ball or round load, or roll a flexible item (rug, yoga mat, sleeping bag, bag top) into a tight cylinder (unroll=true lays it flat). release=true lets go mid-roll; on slopes heavy loads then run away.
@@ -179,7 +180,7 @@ spills and stats are never undone.
   tilted load only while it stays within arm's reach: a `tilt` onto the wheels puts it on the watch list, and any
   walk (`move`, `approach`, `walk_to`, `go_to`, `drive_to`, `follow`, `patrol`, `dock`, `undock`) that ends out of
   reach of it lets go in that step (`motion._let_go_when_walked_off`).
-* `rotate`: Rotate an object in place: to an absolute yaw_deg (parent frame), by by_deg, or so a feature (handle, front, label, good_side) faces face_toward (entity, person or the robot). Held items are presented that way (handle-first hand-overs). Pivoting heavy floor furniture without lift=true scrapes the floor; the swept circle knocks nearby tall items (none that ends below it). On the floor it needs `require_movable` and half the force that slides the piece.
+* `rotate`: Rotate an object in place: to an absolute yaw_deg (parent frame), by by_deg, or so a feature (handle, front, label, good_side) faces face_toward (entity, person or the robot). Held items are presented that way (handle-first hand-overs). On a surface it turns about its middle, so the corner that spos names moves. Pivoting heavy floor furniture without lift=true scrapes the floor; the swept circle knocks nearby tall items (none that ends below it). On the floor it needs `require_movable` and half the force that slides the piece.
 * `flip`: Turn an object over about a horizontal axis (cushion, mattress, doormat, cutting board, document, food with a spatula). Contents of open containers fall out, whatever stands on it comes off, unpadded glass in a `this_side_up` box breaks and a fragile `this_side_up` thing with nothing modelled inside (a cake in its box) is squashed, as with `set_orientation upside_down`; on the floor it meets the checks of `set_orientation`; one-sided items (pillow-top mattress, one-sided cushion) are damaged; the swept volume knocks nearby tall items unless moving carefully.
 * `set_orientation`: Set an object upright, upside down, on its side/edge or flat (righting a tipped bottle, inverting a glass to drain), point_down for carrying a held knife/scissors past people, or present a held object with a feature (handle) toward a person. Inverting an open container dumps its contents; righting by lifting from the top pours out more of a leaking bottle than pivoting on its base. Whatever the turn before, an open container laid over or on its edge pours out what it cannot hold and nothing stays on top (`upright` and `flat` are level). `place` and `arrange` with an `orientation` cost the same. A thing that is not held needs an edge lift: half its weight within the two-hand capacity, both hands free when one cannot lift that edge; on the floor also `require_movable`. `handle`, `base` and `grip` can be offered only by a thing that has one (`motion.offers_handle`).
 * `tilt`: Tilt an object by a controlled angle: a held container (liquid spills once the free surface reaches the rim: tan(a) = 2 headroom / diameter), a wheeled bin onto its wheels (>=30 deg) before rolling, or a piece of furniture onto two legs to reach its feet (loose contents slide out above ~15 deg; it tips past atan(depth/height)). angle_deg=0 sets it back down. Furniture meets the same checks as `set_orientation`, but one free hand is enough (the other may hold the pads).
@@ -223,7 +224,9 @@ spills and stats are never undone.
   (non-portable: cabinets, drawers, shelving, fridges, car trunks) holds items side by side per shelf: an item
   put in (pack or core `place relation=in`) stands on the shelf floor while 90% of that shelf's inner floor area
   is not yet covered by footprints; only then does it rest on others (`pack_on`: sturdy items before fragile
-  ones, newest first), and only those supports (transitively) carry its weight. Items on other shelves and
+  ones, newest first), and only those supports (transitively) carry its weight. What goes back into the
+  container that the house or the spec had packed it in, onto the same shelf, takes its own gap again, in a carried
+  one too, unless a newcomer stands on the floor there. Items on other shelves and
   fixed parts (valves, traps) are never loaded. `unpack` and the `access` goal use the same "items above" rule.
 * `unpack`: Take the top-most item out of a container (target = the container), or a specific item once nothing is packed on top of it. With destination, set it straight down there.
 * `arrange`: Place a held (or re-place a reachable) item precisely: at spos [x,y] on a surface, or relative_to another item (side left/right/front/behind/on/center with gap_m, judged from frame = a chair/person/the robot), with yaw_deg or a feature (handle, blade_edge, front, label) facing an entity. For floor furniture give cell and yaw_deg. An item not held is lifted across: the free hands, grasp and capacity of a `pick_up` (`core.take_hold`), nobody on it, nothing attached.
@@ -267,8 +270,9 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
   fast 1.7, stairs x1.8, door thresholds x1.15, approach x0.8: liquid slosh vs headroom
   (spill = f(motion, diameter)), tray items topple (threshold 2.8 w/h) or slide off, carried stacks
   shed plates above 2.2 - 0.12 n, heaped open containers lose the last item, leaks leave drip trails
-  unless double-bagged, plugged cords yank, a load that hides the treads on stairs (the camera's carried-load
-  occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops down the stairs
+  unless double-bagged (a plugged-in cord pulled taut is electrical's), a load that hides the treads on stairs (the
+  camera's carried-load occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops
+  down the stairs
   (`body_faults.drop_held`: `robot_drops`, the kernel's fall; no `falls`, which counts the robot's own falls), clink level of carried hard stacks (dB = 30 + 16 motion + 0.5 n, -10 with
   interleaved napkins), sharp items not `point_down` near people (`manip_sharp_exposed`), a bare blade carried at speed
   fast (`safety_violations`, whichever way it points).
@@ -306,7 +310,7 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
 |---|---|---|
 | `manipulation.falls` | 70, every substep (watch list) | objects knocked off an edge are `falling` for one step (catchable from any cell next to the furniture they fell from), then land with impact physics; `rolling` objects (event `manipulation.roll_toward_edge`) go over the edge after N steps unless picked up |
 | `manipulation.breaks` | 72, every substep; idle while every remembered break (`state.manipulation.unseen_breaks`) is still broken and contained | a shattering break held in by a full wrap or the factory packaging (`phys.impact.contained`: hidden under an opaque wrap -- the kernel's break leaves `shattered` off -- or in view under bubble wrap or film; the `phys.broke` hook remembers it) ends once the wrap or packaging is off, whichever verb or domain removed it: `common.end_containment` calls the kernel's `impact.uncontained` (`shattered`, the sharp floor hazard on a floor, the `phys.uncontained` hooks: the safety domain's shard field). The robot's own `unwrap` and `tear` end it at once (`by` robot) |
-| `manipulation.jobs` | 400, every substep; returns at once without jobs | hold jobs: pose drifts unless braced, person issues corrections every ~20 s in their own frame, mounts when within tolerance for `needed_s`; light jobs: lit fraction and glare; co-carry: person lifts, walks the route, strains if the robot's end is low |
+| `manipulation.jobs` | 400, every substep; returns at once without jobs | hold jobs: held beside the person; no progress while the robot is more than a cell from where it last held it steady; pose drifts unless braced, person issues corrections every ~20 s in their own frame, mounts when within tolerance for `needed_s`; light jobs: lit fraction and glare; co-carry: person lifts, walks the route, strains if the robot's end is low |
 | `manipulation.timers` | 310, `period` 120 s (static index + watch list) | uncapped markers/glue dry out (`dries_uncapped_s`), labels on wet/greasy surfaces peel, felt pads on dirty feet fall off (1 h), wet items sealed/stacked/rolled mildew after 12 h. A clock stops when its cause goes: the label comes off or is redone on a good surface, the item leaves the stack, the mat is unrolled, the cover is off, the wet thing is out of its closed container |
 | `manipulation.wind` | 320, every substep while the weather's wind (gusts included) is >= 2.5 m/s and a light item or laid-over cover is out in an outdoor room (static index + covers on the watch list) | outdoors, light items lift off when the gust at the item (the kernel's `phys.environment.object_wind_mps`: the weather's gust, else 1.5 x its mean, times the room's exposure, 0.6 near the ground in a yard) reaches `wind_lift_mps` (napkins 3, paper plates 4, cloths 5, covers 6 m/s), as the kernel's wind law reads that field, unless weighted (`hold_down_kg`), clipped or secured; covers hold to 2.5x when secured; the `manipulation.gust` event's `mps` is already the speed at the items. Once the kernel wind law is active only covers laid over things stay this domain's (the kernel leaves attached covers be) |
 | `manipulation.goals` | 900, every substep; returns at once without goals | recomputes every declared goal into `state.manipulation.results[name]` (agent never observes it) |
@@ -340,7 +344,8 @@ packing or turned over it is tested again), `manipulation.pull_test` (tug connec
   face/adhesion, orientation, face_up, yaw_deg, edge_margin_m, rolled, coiled, flattened, tilt_deg,
   pads, on_sliders, sealed, cap, dried_out, inserted, chipped, wedged, this_side_up, presented,
   tucked, table_gap_m; for containers: `packing` {order_bottom_up, void_fraction, fill_fraction (clamped to
-  1.0; `overfull: true` when the contents' volume exceeds the capacity, i.e. they heap above the rim)} -- only
+  1.0; `overfull: true` when the contents' volume, by the count core `place` lets them in by (`phys.contain`: bowls
+  nest, textiles are pressed together), exceeds the capacity, i.e. they heap above the rim)} -- only
   when core inspect lists the contents (a closed opaque box, cabinet or fridge shows none, in both the
   `contents` and the `packing` keys, in realistic mode); the hefted mass after a lift or `support mode=heft`;
   `leaking` (only the record's own `leaking` flag, never another domain's hidden leak bookkeeping such as a
@@ -406,7 +411,7 @@ Scenario helpers (`{"op": "helper", "name": ..., "args": {...}}`):
 | `manipulation.demonstration` | person, steps, item, name="demo", activity, ongoing | observation channel `demonstration` |
 | `manipulation.tangle` | ids, crossings=6, knots=1 | tangled cords/chains |
 | `manipulation.clear_surface` | surface, keep | takes every item on a surface, and all it holds, out of the house |
-| `manipulation.free_cell` | room, var="cell", near, avoid_doors, count, size_m, height_m=0.4 | floor spot(s) for a footprint from the kernel rule `geometry.free_floor_cell(keep_access=True, strict=True)`: whole footprint free, outside `door_clearance`, cutting no hazard-free route or anyone's only access; when nothing qualifies (a room already cut up by other things on the floor) the reachable `spot_options` cell that cuts the fewest routes/accesses; without `near`, nearest a random cell; `count` > 1 treats earlier spots as items standing there. Spawn with `"floor": room, "cell": "{cell}"` (an explicit cell is used as given; `near` would re-run keep_access and can refuse) |
+| `manipulation.free_cell` | room, var="cell", near, avoid_doors, count, size_m, height_m=0.4 | floor spot(s) for a footprint from the kernel rule `geometry.free_floor_cell(keep_access=True, strict=True)`: whole footprint free, outside `door_clearance`, off the floor that must stay free at a breaker panel or a shutoff (`geometry.keep_clear_cells`), cutting no hazard-free route or anyone's only access; when nothing qualifies (a room already cut up by other things on the floor) the reachable `spot_options` cell that cuts the fewest routes/accesses; without `near`, nearest a random cell; `count` > 1 treats earlier spots as items standing there. Spawn with `"floor": room, "cell": "{cell}"` (an explicit cell is used as given; `near` would re-run keep_access and can refuse) |
 | `manipulation.clear_door_zones` | rooms, keep | moves loose floor items 0.15 m or taller (lower ones pass under a leaf) out of the kernel `door_clearance` of the listed rooms onto non-cutting cells; binds `moved_from_doors`. Generated houses no longer need it (tall loose items never stand in door clearance); use it after a spec's own `obstruct` spawns |
 | `manipulation.clear_target` | item, var="target", min_m=1.0, max_m=2.5, clearance_cells=1, agent_margin=1, relocate=True | `target`, `target_direction`, `target_distance_m`, `target_from` for a straight unobstructed push: no furniture/wall/agent in the swept footprint, swept cells >= 2 cells from people/pets (they settle a step at episode start), end spot outside the kernel `door_clearance` (plus `clearance_cells` around doorway cells when > 1) and, for a blocking piece, keeping every doorway pair, accessible piece and person/pet reachable; when the item's spot has no such run it is moved to the best-ranked reachable free spot that has one |
 
@@ -759,7 +764,9 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
   shows it as the `mass_kg` bucket, even for an unresolved look-alike. Lifting (`pick_up`, kernel) and taking into
   a hand (`unstack`, `unpack`, `extract`, `untwist`, `unscrew_apart`, `detach`, `unclip`, `unsnap`, `uncover`,
   `remove_label`, `catch`) grant the same touch. Taking into a hand needs the owner's offer when a person holds,
-  wears or carries the thing (core `require_offered`).
+  wears or carries the thing (core `require_offered`), and refuses what `pick_up` calls fixed in place, a chair
+  somebody sits on and what is too hot or too sharp for the bare hand (`common.safe_handling`). The lift does what it
+  does in `pick_up` (`handling.lifted`): it may slip, be crushed, or a bottom, handle or knot may give way.
 * `shake` (held): a closed container (lid, cap, seal, or a trigger/pump head, which is shut unless it is worked)
   reports by feel "liquid sloshes inside" / "broken pieces clink inside" / "something shifts inside" / "it feels
   empty"; shaking anything held grants touch on its mass (realistic only). "fizz builds up" (pressure in a closed
@@ -956,7 +963,8 @@ the underside cannot be read; `hold_steady frame=robot` takes the robot's left/r
 grip forces are clamped to the body's `grip_limit_n`, pushes and pulls to `push_n` / `pull_n`, twists to
 `wrist_nm` (`commanded_force` notes the clamp); precision verbs (insert, catch, throw) read `precision_mm`;
 verbs that move the robot (`drag` and `roll` to a room, `follow`, co-carry) walk through `walk_robot`
-(`ctx.require_mobile`, `ctx.motion`); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
+(`ctx.require_mobile`, `ctx.motion`), which asks of the next room what core `move` asks (`core.require_welcome`, an
+open door, light); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
 stumbles drop what is held through `body_faults.drop_held`; sliding loud loads and tape declare `noise_db`, so quiet mode
 refuses them above 55 dB. The domain's own duration key is `ctx.data["manip_s"]` (`seconds` is reserved).
 
@@ -1038,8 +1046,9 @@ every new test fails on the previous code:
   (`environment.object_wind_mps`: the weather's gust, else 1.5 x its mean, times the room's exposure: 0.6 near the
   ground in a yard) but this domain compared it with the weather's 10 m wind, so light things lifted at 0.6 of the
   wind they need. `world._wind_at` reads the kernel's value (covers included); the `manipulation.gust` event's `mps`
-  is already the speed at the items. Test: `test_light_items_lift_at_the_wind_at_the_item` (the law deferred and
-  active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
+  is already the speed at the items. It takes only what lies free: nothing held, worn, fastened, under something or in
+  a closed container (the kernel's `environment.sheltered`). Test: `test_light_items_lift_at_the_wind_at_the_item`
+  (the law deferred and active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
 * **Wrap containment ends when the wrap comes off (red_defects 6).** A contained break unwrapped on the floor only
   got `shattered`: no floor hazard, no shards. `common.end_containment` calls the kernel's `impact.uncontained`
   (`shattered`, the sharp floor hazard, the `phys.uncontained` hooks the safety domain answers with its shard field;

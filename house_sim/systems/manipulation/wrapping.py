@@ -98,6 +98,7 @@ def wrap(ctx):
         if C.num(w.ent(tool)["length_m"]) <= 0.01:
             w.mut(tool)["empty"] = True
     else:
+        C.require_apart(w, tool, eid)
         area = _available_area(trec)
         coverage = min(1.0, area / need) if need > 0 else 1.0
         if ctx.holding(tool):
@@ -292,7 +293,7 @@ def cover(ctx):
     eid, tool = ctx.args["target"], ctx.args["tool"]
     rec = ctx.obj(eid, touch=True)
     require(ctx.holding(tool), "Hold the cover first", "precondition")
-    require(tool != eid, "Cannot cover something with itself", "argument")
+    C.require_apart(w, tool, eid)
     trec = w.ent(tool)
     area = C.num(trec.get("cover_area_m2"), _unfolded_area(trec))
     need = cover_need(rec)
@@ -494,6 +495,7 @@ def tape(ctx):
     if dest:
         drec = ctx.obj(dest, touch=True)
         require(ctx.holding(eid), "Hold what you want to tape up", "precondition")
+        C.require_apart(w, eid, dest)
         release_from_hands(w, eid)
         m = w.mut(eid)
         for key in ("spos", "pos", "shelf", "held_hand", "xy_m"):
@@ -550,7 +552,7 @@ def remove_tape(ctx):
     rec = ctx.obj(eid, touch=True)
     tool = ctx.args.get("tool")
     notes = []
-    if rec.get("seams"):
+    if rec.get("seams") and ctx.args.get("where") != "surface":
         seams = dict(rec["seams"])
         keys = ["top", "bottom"] if ctx.args.get("where") == "all" else ["bottom" if ctx.args.get("where") == "bottom_seam" else "top"]
         for key in keys:
@@ -575,7 +577,7 @@ def remove_tape(ctx):
         m["sealed"] = False
         return "Opened the tape on {}{}".format(eid, "; " + ", ".join(notes) if notes else "")
     kinds = list(rec.get("tape_on_surface") or [])
-    taped_items = [c for c in w.children(eid) if w.ent(c).get("taped_with")]
+    taped_items = [c for c in w.children(eid) if w.ent(c).get("taped_with") and w.ent(c).get("relation") == "attached"]
     require(kinds or taped_items or rec.get("taped_with"), "There is no tape on it", "precondition")
     fast = ctx.args.get("speed") == "fast" or C.num(ctx.args.get("angle_deg"), 150.0) < 120.0
     kinds_all = sorted(set(kinds + [w.ent(c).get("taped_with") for c in taped_items] + ([rec.get("taped_with")] if rec.get("taped_with") else [])))

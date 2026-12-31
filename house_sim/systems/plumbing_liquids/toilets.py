@@ -124,13 +124,14 @@ def do_flush(ctx, eid, fraction=1.0):
         C.plog(w, "flush", toilet=eid, ok=True)
         return "Flushed: the bowl emptied with a clean siphon and is refilling"
     rise = 0.0 if clear else release - min(release, drain_lpm(w, rec) * 10.0 / 60.0)
+    over = C.num(rec.get("overflowed_l"))       # as it was: rec is the live record
     add_to_bowl(w, eid, rise)
     done = clear and C.num(rec.get("bowl_waste")) <= 0 and not clog(rec).get("chemical")
     w.mut(eid)["last_flush"] = {"t": C.now(w), "ok": done}
     C.plog(w, "flush", toilet=eid, ok=done, rise_l=C.rnd(rise, 2))
     if sewer:
         _sewer_backflow(w, eid, release * 0.4)
-    if C.num(w.ent(eid).get("overflowed_l")) > C.num(rec.get("overflowed_l")):
+    if C.num(w.ent(eid).get("overflowed_l")) > over:
         return "Flushed: the water rose and ran over the rim onto the floor"
     if rise <= 1e-6:
         return "Flushed: the water went down, but without a full siphon"

@@ -419,6 +419,20 @@ class WritersAndCauses(unittest.TestCase):
         self.assertNotIn(b["parcel"], env.world.s["entities"])
         self.assertIs(env.robot_attributable(b["parcel"], "$exists"), True, "the robot set it out")
 
+    def test_a_thing_set_on_the_routers_shelf_is_no_touch_of_the_router(self):
+        """The shelf re-ranks what already stands on it: the simulator's order, not the robot's hand on a device."""
+        env, b, r = build(SHELF + [
+            {"op": "spawn", "var": "router", "type": "generic_item", "in": "{shelf}", "shelf": 1,
+             "props": {"label": "router", "category": "network", "size_m": [0.2, 0.15, 0.05]}},
+            {"op": "spawn", "var": "jar", "type": "generic_item", "in": "{shelf}", "shelf": 0, "props": {
+                "label": "jar", "size_m": [0.08, 0.08, 0.1], "mass_kg": 0.4}}], require=())
+        task = hardened({"move": {b["jar"]: {"to": ["within:" + b["shelf"]]}}}, {"never_touch": [b["router"]]})
+        r.skill("put", obj=b["jar"], dest=b["shelf"], shelf=1)
+        self.assertEqual(ent(env, b["router"])["depth_rank"], 1)
+        self.assertEqual(house_labels(env, task), [])
+        r.skill("fetch", obj=b["router"])                     # the hand on it still counts
+        self.assertIn("house.held:" + b["router"], house_labels(env, task))
+
     def test_the_print_engine_cites_its_printer(self):
         env, b, r = build([{"op": "helper", "name": "admin_inventory.office",
                             "args": {"room": "office", "sheets": 40, "files": {"memo": {"title": "Memo", "pages": 2}}}},

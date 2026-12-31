@@ -322,6 +322,45 @@ def bag_waste(ctx):
     raise ActionError("That is not pet waste, a soiled liner/bedding or a bowl with leftovers", "precondition")
 
 
+@hook("tip_out")
+def _tipped_out(ctx, target, dest):
+    """cleaning's empty_into on a bowl, a seed cup or a litter box: the verb that keeps the record takes it out."""
+    rec = ctx.w.ent(target)
+    if rec.get("category") == "litter_box" and \
+            (C.num(rec.get("litter_kg")) > 0.01 or rec.get("clumps") or rec.get("feces")):
+        return ctx.env.perform({"action": "change_litter", "target": target, "step": "empty", "destination": dest}, ctx)
+    if sum(C.num(v) for v in (rec.get("food_g") or {}).values()) + C.num(rec.get("hull_g")) > 0.1:
+        return ctx.env.perform({"action": "bag_waste", "target": target, "destination": dest}, ctx)
+    return None
+
+
+@hook("kept_in")
+def _kept_in(rec):
+    """What this domain keeps in fields of its own, for verbs that find no liquid and no food (core.refuse_if_kept)."""
+    from .feeding import treat_pack
+    left = {key: C.num(rec.get(key)) for key in
+            ("remaining_g", "remaining_kg", "remaining_l", "remaining_ml", "hopper_g", "litter_kg", "clumps", "feces")}
+    if treat_pack(rec):
+        return "give_treat hands out treats" if C.num(rec.get("count")) > 0 else None
+    if left["remaining_g"] > 0.5 and not rec.get("spilled"):
+        return "feed_fish feeds the fish" if rec.get("category") == "fish_food" else "feed serves pet food"
+    if left["remaining_kg"] > 0.05:
+        return "refill_litter pours litter"
+    if left["remaining_l"] > 0.5:
+        return "change_litter step=fill pours bedding into a cage"
+    if left["remaining_ml"] > 0:
+        return "bathe_pet takes the shampoo it needs" if rec.get("shampoo_kind") else \
+            "change_aquarium_water step=condition doses it"
+    if sum(C.num(v) for v in (rec.get("food_g") or {}).values()) + C.num(rec.get("hull_g")) > 0.1:
+        return "bag_waste throws the leftovers of a bowl away"
+    if left["hopper_g"] > 0.5:
+        return "the feeder serves what is in its hopper"
+    if rec.get("category") == "litter_box" and (left["litter_kg"] > 0.01 or left["clumps"] or left["feces"]) or \
+            _is_cage(rec) and C.num((rec.get("substrate") or {}).get("depth_cm")) > 0:
+        return "change_litter step=empty empties it into a bag or a bin"
+    return None
+
+
 # ----------------------------------------------------------------------
 # scoop
 

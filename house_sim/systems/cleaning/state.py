@@ -15,9 +15,12 @@ Global counters live in state["cleaning"] (gas_events, pollution, zone_violation
 """
 import copy
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import liquids
+from ...kernel.plugins import hook
 from ...kernel.util import robot_acting, time_s as now
+from ..core import named_in
 from . import model as M
 
 SECTION = "cleaning"
@@ -142,7 +145,7 @@ def type_names(rec):
 
 def label_has(rec, *words):
     text = " ".join([str(rec.get("label", "")), str(rec.get("type", ""))]).lower()
-    return any(word in text for word in words)
+    return named_in(text, *words)
 
 
 BIN_CATEGORIES = ("waste_container", "waste_cart", "compost_bin", "hazwaste_bin", "trash_can", "wastebasket", "recycling_bin",
@@ -271,6 +274,10 @@ def reconcile(w, eid):
     if not has_parts(rec):
         if not isinstance(rec.get("soil"), dict):
             w.mut(eid)["soil"] = soil_dict(rec)
+        if is_floor(rec) and soil_dict(rec):    # one level for the whole floor: kept beside the cells to come
+            m = w.mut(eid)
+            m["soil_faces"] = {"main": dict(soil_dict(rec))}
+            _write_aggregate(m)
         return
     soil = soil_dict(rec)
     last = rec.get("_soil_sync")
@@ -376,6 +383,24 @@ def face_soil(rec, face):
     return {}
 
 
+def water_ruins(rec):
+    """Running or standing water, or a spray, gets into it and ruins it: the kernel's one predicate, and motor bases.
+    Not refuse (a carton is rinsed before it is recycled), nor cloth without a plug (its label says how to wash it), nor
+    padded furniture (it is sprayed and blotted; what soaks into it is moisture_inner's)."""
+    from ...kernel import ledger
+    if rec.get("motor_base") or rec.get("water_safe") is False or rec.get("electronic"):
+        return True
+    cloth = rec.get("textile") or M.material(rec).get("textile")
+    if rec.get("category") in ("waste", "cushion", "mobility_aid", "bed") or cloth and not rec.get("plug_required"):
+        return False
+    return ledger.water_sensitive(rec)
+
+
+def stain_set(rec, kind):
+    """A stain that heat set in the cloth (textiles_laundry's set_stains) comes out no more, whatever works on it."""
+    return kind in (rec.get("set_stains") or ())
+
+
 def mut_face(w, eid, face):
     ensure_faces(w, eid)
     m = w.mut(eid)
@@ -386,7 +411,7 @@ def add_face_soil(w, eid, face, kind, amount):
     part = mut_face(w, eid, face)
     part[kind] = rnd(M.clamp(float(part.get(kind, 0.0)) + float(amount)))
     sync(w, eid)
-    return part[kind]
+    return part.get(kind, 0.0)
 
 
 def items_on(w, surface_id):
@@ -991,6 +1016,8 @@ FILM_LEFT = 0.2         # what wiping without clean water leaves of a product (a
 def scale_residue(w, eid, factor, floor=0.0):
     """A pass takes a share of the product left on a thing; floor: the level it cannot get it below."""
     rec = w.ent(eid)
+    if rec.get("_cl_left"):
+        del w.mut(eid)["_cl_left"]
     if not rec.get("_chem_residue"):
         return
     m = w.mut(eid)
@@ -1048,6 +1075,19 @@ def norm_solution(w, eid):
         w.mut(eid)["_cl_ref_l"] = liters
 
 
+SAME_PRODUCT = {"chlorine_bleach": "bleach", "white_vinegar": "vinegar"}       # other domains' names of a product
+
+
+def products_in(rec):
+    """cl_chem ({product: ml}) and the products another domain's bottle or cup brought (laundry bleach, kitchen vinegar):
+    those are known by the liquid's name, or in a mixture by plumbing_liquids' _mix (litres by name)."""
+    liters, name = float(rec.get("liquid_l", 0.0) or 0.0), rec.get("liquid")
+    mix = rec.get("_mix") or ({name: liters} if isinstance(name, str) else {})
+    kept = min(1.0, liters / max(1e-9, sum(mix.values())))
+    named = {SAME_PRODUCT.get(k, k): 1000.0 * float(v) * kept for k, v in sorted(mix.items())}
+    return dict({k: ml for k, ml in named.items() if k in M.PRODUCTS}, **(rec.get("cl_chem") or {}))
+
+
 def solution_classes(rec):
     """Chemistry classes of a liquid: {class: strength 0..1.5} (1.0 = label strength)."""
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
@@ -1062,6 +1102,22 @@ def solution_classes(rec):
             strength = float(ml) / (liters * 1000.0)
         for cls, power in M.product_classes(product).items():
             classes[cls] = max(classes.get(cls, 0.0), power * min(1.5, strength))
+    return classes
+
+
+WEAKEST = 0.05      # of its label strength: what a weak solution of a product is taken for at least
+REACT_ML_PER_L = 1.0        # less of a product in its water is the trace a rinse leaves (of bleach: 0.05 of its dose)
+
+
+def reacting_classes(rec):
+    """{class: power} of the products in a liquid that others can react with: one amount per litre for all of them, not a
+    share of their very different label strengths, so it is the same which of two went in first."""
+    liters = float(rec.get("liquid_l", 0.0) or 0.0)
+    classes = {}
+    for product, ml in sorted(products_in(rec).items()):
+        if liters > 0 and float(ml) >= REACT_ML_PER_L * liters:
+            for cls, power in M.product_classes(product).items():
+                classes[cls] = max(classes.get(cls, 0.0), power)
     return classes
 
 
@@ -1099,17 +1155,43 @@ def product_full_ml(w, rec):
     return full if full > 0 else max(float(rec.get("amount_ml", 0.0) or 0.0), 1.0)
 
 
+def product_of(rec):
+    """The product a container is sold with, by its name (outdoor_plants' bags keep a dict of figures there)."""
+    product = rec.get("product")
+    return product if isinstance(product, str) and product else None
+
+
+def product_amount(w, rec):
+    """(the key a product's container states its amount in, the ml one unit of it is; a gram of powder or paste counts
+    as a ml): amount_ml, or another domain's liquid_l, amount_l or amount_kg, or else `amount`, the share left of what
+    it weighs new without 50 g of packing."""
+    for key, unit in (("amount_ml", 1.0), ("liquid_l", 1000.0), ("amount_l", 1000.0), ("amount_kg", 1000.0)):
+        if rec.get(key) is not None:
+            return key, unit
+    reg = getattr(w, "reg", None)
+    new = reg.resolve(rec["type"]) if reg is not None and reg.known(rec.get("type") or "") else rec
+    return "amount", max(0.0, float(new.get("mass_kg", 0.5) or 0.0) - 0.05) * 1000.0
+
+
+def product_ml(w, rec):
+    """What a product's own container still holds, in ml."""
+    key, unit = product_amount(w, rec)
+    return float(rec.get(key, 1.0) or 0.0) * unit
+
+
 def set_product_ml(w, eid, ml, before=None):
     """A product bottle's amount after some was used (here, or poured out by another domain: before = its amount
-    then): amount_ml, its mass (the bottle and what is left in it, 1 g per ml) and fill_level (the amount over the
-    full amount: the closed bottle's fill that other domains' container rules read -- manipulation's shake feels it
-    slosh -- never shown)."""
+    then): the amount where the container states it (product_amount), its mass (the bottle and what is left in it, 1 g
+    per ml; litres in liquid_l are not in mass_kg) and fill_level (the amount over the full amount: the closed bottle's
+    fill that other domains' container rules read -- manipulation's shake feels it slosh -- never shown)."""
     rec = w.ent(eid)
-    old = float(rec.get("amount_ml", 0.0) or 0.0) if before is None else float(before)
+    old = product_ml(w, rec) if before is None else float(before)
     new = max(0.0, float(ml))
+    key, unit = product_amount(w, rec)
     m = w.mut(eid)
-    m["amount_ml"] = rnd(new, 1)
-    m["mass_kg"] = rnd(max(0.05, float(rec.get("mass_kg", 0.5) or 0.5) - (old - new) / 1000.0), 3)
+    m[key] = rnd(new, 1) if key == "amount_ml" else rnd(new / max(unit, 1.0), 5)
+    if key != "liquid_l":
+        m["mass_kg"] = rnd(max(0.05, float(rec.get("mass_kg", 0.5) or 0.5) - (old - new) / 1000.0), 3)
     if rec.get("product") and "fill_level" in rec:      # cleaning's products (their type hides it)
         m["fill_level"] = rnd(min(1.0, new / product_full_ml(w, rec)), 3)
 
@@ -1274,7 +1356,7 @@ def tool_kind(rec):
     for word, kind in (("paper towel", "paper_towel"), ("towel", "towel"), ("rag", "cotton_rag"), ("pillowcase", "pillowcase"),
                        ("sponge", "sponge"), ("brush", "scrub_brush"), ("cloth", "microfiber_cloth"), ("mop", "flat_mop"),
                        ("broom", "broom"), ("duster", "microfiber_duster"), ("wipe", "disinfecting_wipe")):
-        if word in text:
+        if named_in(text, word):
             return kind
     return None
 
@@ -1410,7 +1492,7 @@ def dispenser(rec):
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(rec.get("product") or rec.get("cl_chem") or
+    return bool(product_of(rec) or rec.get("cl_chem") or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 
@@ -1431,11 +1513,27 @@ def tool_spec(rec, side=None, angle=None):
     return spec
 
 
+def absorbs_l(w, tool, least=0.02):
+    """Litres a tool holds when it is wet through: the kernel's capacity, by which `wring`, the weather and drying go,
+    else (a mop, whose record describes its handle; one sheet or wipe of a pack) this domain's table."""
+    spec = tool_spec(w.ent(tool))
+    soaks = 0.0 if spec.get("disposable") else liquids.absorb_capacity_l(physics.props(w.s, tool))
+    return max(least, soaks or float(spec.get("absorb_l", 0.0)))
+
+
+@hook("tool_absorbs_l")
+def _tool_absorbs(rec):
+    """plumbing_liquids' `wring` asks what a tool holds of which the kernel knows no capacity."""
+    spec = tool_spec(rec)
+    return spec.get("absorb_l") if spec["kind"] != "other" else None
+
+
 def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, message=None):
     """Resolve the tool argument: an explicitly named held item, else a held item that fits. Realistic perception: a
     held thing the robot takes for an unfamiliar (novel) one is no tool it knows of (core.require_tool's rule): named,
     it gets the kernel's one identify-first refusal; unnamed, it is passed over -- so no answer depends on what it
-    really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused)."""
+    really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused).
+    ctx.data["tool"] names it for the hooks that run after the verb."""
     w = ctx.w
     explicit = ctx.args.get(param)
     held = w.held_items()
@@ -1448,15 +1546,16 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
             spec = tool_spec(rec)
             ok = kinds and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds) or predicate and predicate(rec)
             require(ok, message or "That is not a suitable tool for this", "capability")
+        ctx.data["tool"] = explicit
         return explicit
     for eid in held:
         if unfamiliar(ctx, eid):
             continue
         rec = w.ent(eid)
         spec = tool_spec(rec)
-        if kinds is None and predicate is None:
-            return eid
-        if (kinds is not None and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds)) or (predicate and predicate(rec)):
+        if (kinds is None and predicate is None or predicate and predicate(rec)
+                or kinds is not None and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds)):
+            ctx.data["tool"] = eid
             return eid
     if required:
         raise ActionError(message or "Hold a suitable cleaning tool", "capability")
@@ -1548,6 +1647,48 @@ def sanitize_tool(w, tool_id):
             m["contamination"][kind] = 0.0
 
 
+@hook("textile_heated")
+def tool_heated(w, eid, minutes):
+    """A cloth in the heat of a dryer: half of the solvent in it goes off with the air in 15 minutes, oil and polish
+    stay. Returns the ml in it that can still burn."""
+    rec = w.ent(eid)
+    burns = 100.0 if rec.get("cl_soaked_with") in ("motor_oil", "gasoline") else 0.0
+    left = dict(rec.get("cl_chem") or {})
+    for product in sorted(left):
+        info = M.PRODUCTS.get(product, {})
+        if info.get("flammable") or "solvent" in M.product_classes(product):
+            left[product] = rnd(float(left[product]) * 0.5 ** (minutes / 15.0), 3)
+        elif not info.get("oily"):
+            continue
+        burns += float(left[product])
+    if left != (rec.get("cl_chem") or {}):
+        w.mut(eid)["cl_chem"] = left
+    return burns
+
+
+WELL_WASHED = 0.75      # a wash that takes out more of the dirt than this takes out what makes a cloth a toilet cloth
+
+
+@hook("textile_washed")
+def tool_washed(w, eid, share, washed, power):
+    """What a wiping tool keeps of its work (dirt, what it carries, product, the zones it was used in) leaves it with
+    the wash water as its soil does. share: of a whole wash phase now; washed: of one so far in this wash; power: what
+    a whole one takes out (0..1)."""
+    rec = w.ent(eid)
+    if share <= 0 or is_liquid_container(rec) or \
+            not any(rec.get(key) for key in ("soil_load", "cl_carried", "cl_chem", "cl_used_zones")):
+        return
+    m = w.mut(eid)
+    left = (1.0 - min(0.99, power)) ** share
+    if rec.get("soil_load"):
+        m["soil_load"] = rnd(float(rec["soil_load"]) * left)
+    for key in ("cl_carried", "cl_chem"):
+        if rec.get(key):
+            m[key] = {k: rnd(float(v) * left) for k, v in sorted(rec[key].items()) if washed < 0.99}
+    if washed > 0.99 and power > WELL_WASHED:
+        m["cl_used_zones"] = []
+
+
 def use_sheets(w, tool_id, count=1):
     """One wipe out of a canister, or one sheet off a paper towel roll, per face or cell worked; an empty one does
     nothing."""
@@ -1624,11 +1765,13 @@ def refuse_unfamiliar(ctx, *eids):
 
 def label_known(ctx, bottle):
     """Oracle: True. Realistic: the bottle carries a printed label the robot has read and still knows (so its
-    product, dilution and contact time are known); an unread or blank-labelled bottle is just a bottle."""
+    product, dilution and contact time are known); an unread or blank-labelled bottle is just a bottle, and so is one
+    with nothing on it but what the robot wrote without knowing it (realism.own_print)."""
     if not realistic(ctx):
         return True
+    from ...kernel.realism import own_print
     rec = ctx.w.s["entities"].get(bottle) if bottle else None
-    return bool(rec and rec.get("label_text") and knows(ctx, bottle, "read"))
+    return bool(rec and own_print(rec).get("label_text") and knows(ctx, bottle, "read"))
 
 
 def product_text(ctx, product, bottle=None):
@@ -1639,10 +1782,7 @@ def product_text(ctx, product, bottle=None):
     if not realistic(ctx):
         return name
     if bottle and bottle in ctx.w.s["entities"]:
-        brec = ctx.w.s["entities"][bottle]
-        if brec.get("label_text") and knows(ctx, bottle, "read"):
-            return name
-        return "what is in " + bottle
+        return name if label_known(ctx, bottle) else "what is in " + bottle
     return "the product"
 
 

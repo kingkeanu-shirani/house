@@ -184,12 +184,13 @@ wear, take_off.
   (no per-instance variation), `load_rating_text` (a printed rating the robot can read).
 * **Fields physics writes** (others read, never write them): `fell`, `tipped_over`, `collapsed_shelves`, `sagging` /
   `_phys_sag`, `wobbly` / `_phys_wobble`, `in_motion`, `blown_away`, `torn`, `shattered` (also written by domains for
-  their own breaks), `damage.<kind>` levels, `_robot_moved`, `_phys_<process>`, `_phys_staged`, `phys_creep_s`, and
-  kernel puddles (`_phys_spill`). The physics statistic for an object's fall is `phys_falls`; `falls` stays the
+  their own breaks), `damage.<kind>` levels, `_robot_moved`, `_robot_left`, `_phys_<process>`, `_phys_staged`,
+  `phys_creep_s`, and kernel puddles (`_phys_spill`). The physics statistic for an object's fall is `phys_falls`; `falls` stays the
   robot's own falls.
 * **Attribution.** A consequence counts against the robot (`breakages`, `spills`, `damage`) when the robot's action
   caused it, when the robot arranged the item (it or a support in its location chain carries `_robot_moved`; opening
-  or closing alone sets none), or when a support fails under load the robot added; siblings under the same furniture
+  or closing alone sets none, and it comes off what somebody else has put elsewhere since), or when a support fails
+  under load the robot added; siblings under the same furniture
   never count. Scripted events, pets and people are exogenous (`phys_*` statistics only). Pass `by="robot"` /
   `by="exogenous"` when a domain knows.
 * **Thermal ownership.** `thermal_owner: "<domain>"` (or the older `fixed_temperature`) makes the kernel thermal
@@ -265,7 +266,8 @@ wear, take_off.
   Regenerate docs/DIALOGUE.md's tables with `python tools/vocab.py --markdown` after an edit (a test compares them).
 * **Hooks** (people): `dialogue_channel`, `dialogue_comprehends`, `dialogue_render`, `dialogue_reliability`,
   `report_delivered` (signatures in docs/DIALOGUE.md); `mind_seen` `fn(state, eid, record, belief) -> belief` lets a
-  domain add a glance field to a last-seen belief (e.g. a bucket's fill).
+  domain add a glance field to a last-seen belief (e.g. a bucket's fill); `person_known` `fn(env, pid, person) -> bool`:
+  whether the robot knows the face of a person in view (one False: they are remembered as an "unfamiliar person").
 * **Report hooks.** `@after("report")` hooks that judge a legacy field report keep working: a typed report leaves
   `ctx.args["target"]` and `["field"]` None and puts the records it stored in `ctx.data["report_records"]` (read
   only). A domain that judges typed reports reads those records, never the message: it judges only its own words on
@@ -383,9 +385,14 @@ wear, take_off.
   | soil felt | `check_moisture` on the plant or on its pot | `facts.moisture_checks` |
   | a tank emptied, a tank filled fresh | `empty_reservoir`, `refill_reservoir`, `empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into` | climate (`moisture._rinsed`) |
   | laundry set out on a rack | `hang_dry`, `place` | textiles_laundry (`drying_mode`) |
+  | what a domain keeps in fields of its own tipped out (leftovers in a pet's bowl, hulls, litter) | `empty_into`, `bag_waste`, `change_litter` empty | the domain's `tip_out` hook, `fn(ctx, target, dest) -> text or None`; when nothing came out, `empty_into` refuses |
+  | a heap of spilled food taken up | `sweep`, `collect_debris`, `vacuum` (as crumbs), `feed`, a pet | the domain's `heap_taken` hook, `fn(w, eid, grams)`; a heap with nothing left is gone |
+  | water into an open aquarium | `change_aquarium_water` refill, `pour`, `fill`, `empty`, `empty_into` | pets (`water_l`, `water`) |
 
 * **When the verbs are not the same act**, the refusal names the right one ("install fits it in the slot 'mat'", "use
-  tighten or loosen"). It never names what the robot has not seen: not for an unresolved look-alike.
+  tighten or loosen"). A verb that finds neither liquid nor food in a thing asks the `kept_in` hook, `fn(record) -> text or
+  None`, before it calls the thing empty (`core.refuse_if_kept`: "feed serves pet food"). A refusal never names what the
+  robot has not seen: not for an unresolved look-alike.
 * **Closed things.** Nothing in a closed thing is touched before it is opened, whether it is seen through glass or not:
   `Ctx.obj(touch=True)` asks `geometry.shut_in`. In (`relation: in`) and hung inside (`hung` in a container) count; a
   `part` counts when its domain's `part_inside` hook, `fn(parent, part) -> bool`, says it is behind the door (a car's

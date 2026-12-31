@@ -84,10 +84,7 @@
   "cover_removable": "identity",
   "cover_role": "identity",
   "crease": "identity",
-  "crowded": {
-   "class": "condition",
-   "worse": "true"
-  },
+  "crowded": "process",
   "crushable": "identity",
   "crushed": {
    "class": "condition",

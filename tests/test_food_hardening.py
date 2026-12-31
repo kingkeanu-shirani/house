@@ -100,6 +100,26 @@ class FieldClassTests(unittest.TestCase):
         for tag in ("kosher_meat", "kosher_dairy", "flavor_cumin", "capsaicin"):
             self.assertEqual(ledger.field_class("chef_knife", "contamination." + tag), "process", tag)
 
+    def test_taste_and_food_law_marks_harm_no_counter_either(self):
+        for tag, cls in (("flavor_cumin", "process"), ("kosher_dairy", "process"), ("capsaicin", "process"),
+                         ("raw_meat", "condition"), ("allergen_egg", "condition")):
+            self.assertEqual(ledger.field_class("kitchen_counter", "contamination." + tag), cls, tag)
+
+    def test_what_is_put_back_where_it_stood_contaminates_nothing(self):
+        """An egg goes back among the others of its carton, raw meat onto the board that held it; the same meat laid on
+        the counter, where none was, is still a harm."""
+        for thing, where, found in (("egg", "carton", []), ("steak", "board", []), ("steak", "counter", ["raw_meat"])):
+            env, b, r = scene([
+                {"op": "spawn", "var": "board", "type": "cutting_board_wood", "on": "{counter}"},
+                {"op": "spawn", "var": "steak", "type": "beef_steak", "on": "{board}"},
+                {"op": "spawn", "var": "carton", "type": "egg_carton", "on": "{counter}", "props": {"open": True}},
+                {"op": "spawn", "var": "egg", "type": "hen_egg", "in": "{carton}"},
+                {"op": "spawn", "var": "other", "type": "hen_egg", "in": "{carton}"}])
+            r.skill("put", obj=b[thing], dest=b[where], relation="in" if where == "carton" else "on")
+            self.assertTrue(ent(env, b[where])["contamination"])         # the mark itself is there every time
+            marks = [f.rsplit(".", 1)[1] for f in house_labels(env) if ".contamination." in f]
+            self.assertEqual(marks, found, (thing, where))
+
     def test_settings_conditions_and_water_sensitivity(self):
         self.assertEqual(ledger.field_class("kitchen_scale", "tare_g"), "setting")
         self.assertEqual(ledger.field_class("kitchen_scale", "settings.unit"), "setting")
@@ -409,6 +429,10 @@ class TruthTests(unittest.TestCase):
         state = {"entities": {
             "peas": {"food": {"ice": 1.0}}, "steak": {"food": {"ice": 0.3}},
             "chicken": {"food": {"raw": True}}, "roast": {"food": {"cooked": True, "raw": False}},
+            "rice": {"food": {"cat": "grain", "raw": False, "needs_cooking": True, "rte": False},
+                     "_cook": {"status": "ok"}},
+            "pizza": {"food": {"cat": "frozen_meal", "raw": False, "needs_cooking": True, "rte": False}},
+            "salt": {"food": {"raw": False, "rte": True}},
             "banana": {"food": {"ripeness": 0.97}}, "lamp": {"temperature_c": 30.0},
             "old_milk": {"food": {}, "_food_status": {"class": "unsafe"}},
             "old_pasta": {"food": {}, "_food_status": {"class": "quality_expired"}}}}
@@ -421,6 +445,9 @@ class TruthTests(unittest.TestCase):
         self.assertIs(st("chicken", "cooked"), False)           # "the chicken is cooked" about raw chicken is false
         self.assertIs(st("roast", "cooked"), True)
         self.assertIs(st("roast", "raw"), False)
+        self.assertEqual([st(e, "cooked") for e in ("rice", "pizza", "salt", "banana")], [False, False, None, None])
+        state["entities"]["pizza"]["_cook"] = {"status": "ok"}
+        self.assertIs(st("pizza", "cooked"), True)
         self.assertIsNone(st("chicken", "raw"))                 # raw is scored only on a cooked flag: never wrong
         self.assertIs(st("banana", "ripe"), True)
         self.assertIs(st("banana", "overripe"), True)

@@ -37,8 +37,9 @@ def ring(cells, room, radius=1):
 def floor_entities(state, rid):
     """Entities lying directly on a room's floor (not furniture contents)."""
     out = []
-    for eid, rec in state["entities"].items():
-        if rec.get("location") != rid or not rec.get("pos") or "connects" in rec:
+    for eid in geometry.room_entities(state, rid):
+        rec = state["entities"][eid]
+        if not rec.get("pos") or "connects" in rec:
             continue
         if rec.get("category") in SKIP_CATEGORIES or rec.get("mounted") or C.on_flight(state, rec):
             continue
@@ -109,7 +110,8 @@ def placement_margins(state, rid):
     return [(tuple(e["cell"]), e["kind"], e["source"]) for e in derived(state, rid, kinds=PLACEMENT_KINDS) if not e.get("wall")]
 
 
-def _vehicle_zone(rec, room):
+def vehicle_zone(rec, room, margin=1):
+    """The cells a moving vehicle takes: zone_cells, else the strip behind it and `margin` cells on either side."""
     veh = rec.get("vehicle") or {}
     if veh.get("zone_cells"):
         return [C.cell(c) for c in veh["zone_cells"] if geometry.in_grid(room, C.cell(c))]
@@ -123,12 +125,12 @@ def _vehicle_zone(rec, room):
     if direction in ("south", "north"):
         rows = range(max(ys) + 1, max(ys) + 1 + depth) if direction == "south" else range(min(ys) - depth, min(ys))
         for y in rows:
-            for x in range(min(xs) - 1, max(xs) + 2):
+            for x in range(min(xs) - margin, max(xs) + 1 + margin):
                 zone.append((x, y))
     else:
         cols = range(max(xs) + 1, max(xs) + 1 + depth) if direction == "east" else range(min(xs) - depth, min(xs))
         for x in cols:
-            for y in range(min(ys) - 1, max(ys) + 2):
+            for y in range(min(ys) - margin, max(ys) + 1 + margin):
                 zone.append((x, y))
     return [c for c in zone if geometry.in_grid(room, c)]
 
@@ -179,8 +181,9 @@ def derived(state, rid, exclude=(), kinds=None):
     # one pass over the entities: loose floor items, and wall-hung fragile decor (pictures, mirrors, sconces) that is
     # brushed from the cell in front of it
     floor_ids, wall_ids = [], []
-    for eid, rec in state["entities"].items():
-        if rec.get("location") != rid or not rec.get("pos"):
+    for eid in geometry.room_entities(state, rid):
+        rec = state["entities"][eid]
+        if not rec.get("pos"):
             continue
         if rec.get("mounted"):
             if (rec.get("fragile") or rec.get("wall_decor")) and 0.5 <= C.num(rec.get("mount_height_m"), 1.5) <= 2.0 \
@@ -208,7 +211,7 @@ def derived(state, rid, exclude=(), kinds=None):
             add(ring(cells, room), "occupied_ladder", eid)
         veh = rec.get("vehicle")
         if isinstance(veh, dict) and veh.get("state") in ("reversing", "moving", "pulling_out"):
-            add(_vehicle_zone(rec, room), "vehicle", eid)
+            add(vehicle_zone(rec, room), "vehicle", eid)
         if isinstance(veh, dict) and veh.get("door_opening_cells"):
             add([C.cell(c) for c in veh["door_opening_cells"]], "vehicle", eid, door=True)
         if rec.get("category") == "rug" or C.is_type(rec, "rug"):

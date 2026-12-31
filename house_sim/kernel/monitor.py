@@ -207,8 +207,11 @@ def _selector_fp(fp, where, where_in):
 
 def _rel_fp(fp, rule, where_in):
     """The footprint of a relative check: its entity fields are covered by the selector's; $room reads the location
-    chain (any entity); ref paths read the full state."""
+    chain (any entity); ref paths and nested quantifiers, aggregates and log forms read the full state."""
     if not isinstance(rule, dict):
+        return
+    if not any(key in rule for key in ("all", "any", "not", "path")):
+        fp.merge(footprint(rule))
         return
     for key in ("all", "any"):
         for child in rule.get(key, []) or []:

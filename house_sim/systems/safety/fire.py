@@ -26,7 +26,7 @@ lifted, rekindled embers and agent flare-ups follow the robot's suppression and 
 """
 import math
 
-from ...kernel import camera
+from ...kernel import camera, physics
 from ...kernel.plugins import system
 from . import air as A
 from . import common as C
@@ -66,8 +66,10 @@ STAGE_DEVELOPED_KW = 400.0
 REIGNITE_OIL_C = 300.0           # keep the lid on until the oil is below this (fire point ~315-340 C)
 OIL_AUTOIGNITION_C = 370.0       # an unattended pan of oil ignites on its own (cooking oils ~370-435 C)
 OIL_SMOKE_C = 230.0
+FLAME_KW_M2 = 40.0               # the heat flux on what stands in the flame itself
 FUEL_GONE_MJ = 0.01             # a fire whose fuel is down to this has nothing left to relight
 SCORCH_C = 200.0                 # food or empty cookware on a burner scorches above this
+OVEN_SCORCH_C = 290.0            # ... and in an oven only above its highest baking temperature (550 F)
 
 # extinguishing agents: class effectiveness (negative = dangerous), kg needed per kW of fire (dry chemical basis)
 AGENTS = {
@@ -565,7 +567,7 @@ def _fluxes(state, fire_id):
         d = math.sqrt(gap ** 2 + max(0.0, abs(ez - (base_z + flame / 2.0)) - flame / 2.0) ** 2)
         q = 0.3 * hrr / (4.0 * math.pi * max(0.15, d) ** 2)
         if horiz - reach <= radius + 0.25 and 0.0 <= dz <= flame:
-            q = max(q, 40.0)
+            q = max(q, FLAME_KW_M2)
         out.append((eid, q))
     return out
 
@@ -851,8 +853,20 @@ def _oil_autoignition(w, dt, oil):
                 ignite(w, eid, hrr_kw=5.0, cause="unattended_oil_autoignition", by="scene")
 
 
+def _in_oven(entities, rec):
+    """The cookware stands in the hot air of an oven, not on a burner."""
+    while True:
+        holder = entities.get(rec.get("location"))
+        if holder is None or physics.rests_outside(rec, holder):
+            return False
+        if holder.get("internal_temp_c") is not None:
+            return bool(holder.get("container"))
+        rec = holder
+
+
 def _scorching(w, dt, pans):
-    """Food or empty cookware on a hot burner scorches: smoke and burnt-food odor (no flames)."""
+    """Food or empty cookware on a hot burner scorches: smoke and burnt-food odor (no flames). What roasts in an oven
+    does not at a baking temperature: there the food itself burns when it is left too long (appliances_cooking)."""
     state = w.s
     for eid in pans:
         rec = state["entities"].get(eid)
@@ -861,11 +875,14 @@ def _scorching(w, dt, pans):
         temp = float(rec.get("temperature_c", 21.0))
         if temp < SCORCH_C:
             continue
+        limit = OVEN_SCORCH_C if _in_oven(state["entities"], rec) else SCORCH_C
+        if temp < limit:
+            continue
         rid = C.root_room(state, eid)
         if rid is None:
             continue
         has_food = rec.get("_scorch_food") or any(C.is_food(state["entities"][c]) for c in _children(state, eid))
-        rate = (0.02 if has_food else 0.006) * (temp - SCORCH_C) / 100.0
+        rate = (0.02 if has_food else 0.006) * (temp - limit) / 100.0
         A.add_odor(w, rid, "burning_food", rate * dt)
         A.add(w, rid, "smoke", rate * 2.0 * dt / C.room_volume_m3(state, rid))
         if has_food and not rec.get("scorched"):

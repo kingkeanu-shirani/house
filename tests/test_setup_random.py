@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import _generate, disk_cache, generate_house
 from house_sim.generator.place import Placer
@@ -822,6 +823,18 @@ class DiskCacheTests(unittest.TestCase):
         self.assertEqual(list(payload["config"]), list(fresh))         # key order kept
         self.assertEqual(sorted(os.listdir(str(path.parent))), [path.name])  # no temporary file left
 
+    def test_a_folder_that_cannot_be_used_keeps_no_house_and_stops_no_build(self):
+        fresh = generate_house(self.SEED, **self.ARGS)
+        block = os.path.join(self.tmp, "a_file")
+        Path(block).write_text("x", encoding="utf-8")
+        read_only = mock.patch.object(tempfile, "mkstemp", side_effect=PermissionError(13, "Permission denied"))
+        before = disk_cache.STATS["unwritable"]
+        for root in (block, os.path.join(block, "below")):
+            self.assertTrue(disk_cache._exact(disk_cache.house(self.SEED, self.ARGS, root=root), fresh), root)
+        with read_only:
+            self.assertTrue(disk_cache._exact(disk_cache.house(self.SEED, self.ARGS, root=self.tmp), fresh))
+        self.assertEqual(disk_cache.STATS["unwritable"] - before, 3)
+
     def test_environments_built_from_it_are_the_same(self):
         cached = disk_cache.house(self.SEED, self.ARGS, root=self.tmp)
         fresh = generate_house(self.SEED, **self.ARGS)
@@ -895,7 +908,8 @@ class DiskCacheTests(unittest.TestCase):
     def test_the_fingerprint_covers_sources_and_data_only(self):
         package = Path(self.tmp) / "pkg"
         for rel, text in (("a.py", "x = 1\n"), ("data/t.json", "{}"), ("__pycache__/a.cpython.pyc", "z"),
-                          ("eval/e.py", "e = 1\n"), ("notes.md", "n"), ("sub/__pycache__/b.py", "b")):
+                          ("eval/e.py", "e = 1\n"), ("resources/tasks/t.json", "{}"), ("notes.md", "n"),
+                          ("sub/__pycache__/b.py", "b")):
             (package / rel).parent.mkdir(parents=True, exist_ok=True)
             (package / rel).write_text(text, encoding="utf-8")
         self.assertEqual([rel for rel, _ in disk_cache.source_files(package)], ["a.py", "data/t.json"])

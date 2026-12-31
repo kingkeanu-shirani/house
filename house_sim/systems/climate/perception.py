@@ -30,7 +30,7 @@ refused with ``realism.DARK_WHO``).
 """
 from ...kernel.plugins import inspector, invariant, observer
 from . import common as C
-from . import heaters as H
+from . import fans, heaters as H
 from . import sun as S
 
 COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
@@ -217,9 +217,9 @@ def climate_inspector(w, eid, record, details, ctx):
             info["direction_switch"] = s.get("direction")
     elif k == "portable_fan":
         s = record.get("settings") or {}
+        crosses, under_rug = fans.live_cord_flags(state, eid)
         info.update(speed=s.get("speed"), oscillate=s.get("oscillate"), aim=compass(C.num(s.get("aim_deg"))), aim_deg=s.get("aim_deg"),
-                    running=bool(record.get("running")), cord_crosses_walkway=bool(record.get("cord_crosses_walkway")),
-                    cord_under_rug=bool(record.get("cord_under_rug")))
+                    running=bool(record.get("running")), cord_crosses_walkway=crosses, cord_under_rug=under_rug)
     elif k == "space_heater":
         s = record.get("settings") or {}
         rid = C.room_of(state, eid)

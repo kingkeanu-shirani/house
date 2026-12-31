@@ -80,7 +80,8 @@ World in a test) logs nothing and keeps every state exactly as before:
     w.mess_flow(kind, amount, src, dst, origin=None, cause=None)
                             mess of a registered kind moved (6.5): appended to logs.mess_flows with the writer of the
                             current window; src / dst are location keys "class:id" (or (class, id) pairs) with class
-                            floor, entity, drain, outside, loss (dst only: "loss:evaporation", "loss:consumed:<id>")
+                            floor, entity, drain, outside, loss (dst only: "loss:evaporation", "loss:consumed:<id>",
+                            "loss:wet_cleaning")
                             or created (src only: mess made from clean inputs; its origin defaults to "created:<step>").
                             Repeated identical flows since the last transform merge (amounts summed, "n" counted)
     w.mess_transform(origins, new_kind, amount, at=None, cause=None)
@@ -102,6 +103,7 @@ A savepoint marks the frame's segment counts, quiet writes and pending records, 
 logged after it; rollback drops the frame's. Cost: one dict lookup per journaled write, one clone per change of
 writer of a record within a frame, one field diff per written record at commit (VERIFY_HARDENING 6.2's 15 % limit).
 """
+import copy
 import marshal
 import os
 from collections.abc import Mapping
@@ -109,6 +111,7 @@ from collections.abc import Mapping
 from .errors import ActionError
 from .predicates import MISSING, differences, get_path, is_within, root_room
 
+_SHARED = frozenset((str, int, float, bool, type(None)))     # what no copy needs a copy of
 RESERVED_IDS = {"hand", "robot", "floor", "nobody", "household"}
 # list sections (a fresh one starts as []); notices .. requests are the sweep's (16.6): report_log and dialogue_log are
 # written by PEOPLE-IO's verbs, the others by the kernel's timeline, engine and phases
@@ -132,8 +135,9 @@ KEYED_KINDS = ("rooms", "people", "pets", "connections")
 PLACEMENT_FIELDS = ("location", "relation", "shelf", "pos", "spos", "facing", "facing_deg", "orientation", "cell",
                     "slot")
 # fields WriterLog.robot_wrote ignores by default (6.3 class bookkeeping; the ledger passes its own classifier):
-# underscore fields, perception bookkeeping, last_* stamps
-BOOKKEEPING_FIELDS = frozenset(("revealed", "seen", "seen_s", "held_hand", "held_grip", "noticed"))
+# underscore fields, perception bookkeeping, last_* stamps, and the count of bottles that must not stand together: who
+# lifts a bottle off a shelf has not touched the shelf (the ledger still watches the count itself)
+BOOKKEEPING_FIELDS = frozenset(("revealed", "seen", "seen_s", "held_hand", "held_grip", "noticed", "chem_conflict"))
 EXISTS = "$exists"              # the pseudo-field of a creation or destruction
 SEGMENT_CAP = 16                # writer changes of one record in a frame before its segments are flushed early
 HISTORY_CAP = 64                # entries kept per (record, field): runs of one writer merge into one entry
@@ -154,8 +158,8 @@ def trim_log(log, cap, keep):
 
 
 def _event_evidence(entry):
-    """An event_log entry a scored check reads however old: a legacy report (its time and the contradiction history,
-    kernel/reports.py) or a physics consequence charged to the robot (evaluation.robot_moved, the ledger)."""
+    """An event_log entry a scored check reads however old: a legacy report (its time, kernel/reports.py) or a
+    physics consequence charged to the robot (evaluation.robot_moved, the ledger)."""
     kind = str(entry.get("kind", ""))
     return kind == "report" or (kind.startswith("phys.") and entry.get("by") == "robot")
 
@@ -179,6 +183,11 @@ def _causes(value):
 
 def _amount(value):
     return float(value) if isinstance(value, (int, float)) else 0.0
+
+
+def cell_key(cell):
+    """"c,r" of a floor cell [c, r]."""
+    return ",".join(map(str, cell)) if isinstance(cell, (list, tuple)) else str(cell)
 
 
 def _record_key(rid):
@@ -207,7 +216,8 @@ class WriterLog(Mapping):
 
     As a mapping: writes[(rid, field)] -> (class, name, t), the last writer of that field; rid is an entity id or
     "rooms:<id>", "people:<id>", "pets:<id>", "connections:<id>"; field is a top-level field, "<field>.<sub-key>" for
-    each changed key of an entity's dict field (one level; not of "_" fields), "$exists" for a creation or destruction,
+    each changed key of an entity's dict field (one level; not of "_" fields), "wet_cells.<c>,<r>" for each cell that a
+    write added to a room's wet_cells (the list is written anew as it dries), "$exists" for a creation or destruction,
     None for a top-level section ("section:<name>"). class is one of WRITER_CLASSES; name the action, system,
     "event:<kind>", "order:<action>", "physics.settle", ...; t the simulated time of the writer's last write in that
     frame (a long wait is one frame: t is then the time of its writer's last touch of the record).
@@ -476,6 +486,17 @@ def clone(value):
     return marshal.loads(marshal.dumps(value))
 
 
+def shared_copy(value):
+    """copy.deepcopy of plain data, several times as fast. For a copy that is kept: it shares the strings, of which a
+    clone has its own (a house of clones takes half as much memory again)."""
+    kind = type(value)
+    if kind is dict:
+        return {key: shared_copy(v) for key, v in value.items()}
+    if kind is list:
+        return [shared_copy(v) for v in value]
+    return value if kind in _SHARED else copy.deepcopy(value)
+
+
 def _plain(value):
     """A journal copy of one field value: scalars (and MISSING) as they are, containers cloned."""
     return value if value is MISSING or isinstance(value, (int, float, str, bool, type(None))) else clone(value)
@@ -602,6 +623,7 @@ class World:
         self._readers = {}              # field -> names of the static indexes whose predicates read it
         self._read_all = set()          # names of the static indexes whose predicates read whole records
         self._touched = []              # entity ids written this step, in order (append-only within a step)
+        self._touch_logs = 0            # how many logs there have been (every begin() and rollback() starts one)
         self._touched_base = 0          # absolute position of _touched[0] (trim_touched drops read prefixes)
         self._touch_readers = {}        # consumer -> absolute cursor it has read up to
         self.phys_scratch = {}
@@ -621,6 +643,7 @@ class World:
         self._wcause = None             # frozenset of the current window's cause ids (writing(cause=...))
         self._wseg = {}                 # journal key -> [[writer, causes, t, start record], ...] this frame
         self._wbase = {}                # journal key -> its record when this frame's segments were last flushed
+        self._wdone = {}                # journal key -> writer classes of this frame's segments log_writes has handed over
         self._wpend = []                # flushed records not yet committed (WriterLog.absorb's shapes)
         self._wquiet = {}               # (eid, field) -> (writer, t, causes): set_quiet writes this frame
         self._wqfields = {}             # eid -> fields written through set_quiet this frame (left out of diffs)
@@ -645,7 +668,21 @@ class World:
     def wrote_this_step(self, cls, eid):
         """Whether a writer of class cls (None: any) wrote entity eid in the running frame: a system asks who just moved
         a thing (the settle pass's _robot_moved marker says only that the robot arranged it at some time)."""
-        return any(cls in (None, seg[0][0]) for seg in self._wseg.get(("entities", eid)) or ())
+        key = ("entities", eid)
+        wrote = {seg[0][0] for seg in self._wseg.get(key) or ()} | self._wdone.get(key, set())
+        return bool(wrote) if cls is None else cls in wrote
+
+    def moved_by(self, eid):
+        """The writer class that last changed the location or relation of entity eid in the running frame, or None."""
+        key, after = ("entities", eid), self.s["entities"].get(eid) or {}
+        segs = self._wseg.get(key) or ()
+        for i in range(len(segs) - 1, -1, -1):
+            before = segs[i][3] if i else self._wstart(key)
+            if before is MISSING or any(before.get(f) != after.get(f) for f in ("location", "relation")):
+                return segs[i][0][0]
+            after = before
+        return next((rec[3] for rec in reversed(self._wpend)            # flushed early (SEGMENT_CAP)
+                     if rec[0] == "w" and rec[1] == eid and rec[2] in ("location", "relation")), None)
 
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:
@@ -675,6 +712,7 @@ class World:
     def _wclear(self):
         self._wseg = {}
         self._wbase = {}
+        self._wdone = {}
         self._wpend = []
         self._wquiet = {}
         self._wqfields = {}
@@ -697,6 +735,8 @@ class World:
         t = self.s.get("time_s", 0.0)
         segs = self._wseg.get(key)
         if segs is None:
+            if key in self._wdone:
+                self._wbase[key] = MISSING if value is MISSING else clone(value)    # what it is now has been logged
             self._wseg[key] = [[wr, self._wcause, t, None]]
             return
         last = segs[-1]
@@ -759,7 +799,11 @@ class World:
             fields.sort()
         for field in fields:
             pend.append(("w", rid, field, wr[0], wr[1], t, causes))
-            if kind != "entities" or field.startswith("_"):
+            if field == "wet_cells" and kind == "rooms":
+                had = set() if before is MISSING else set(map(cell_key, before.get(field) or ()))
+                pend.extend(("w", rid, "wet_cells." + cell, wr[0], wr[1], t, causes)
+                            for cell in map(cell_key, after.get(field) or ()) if cell not in had)
+            if kind != "entities" or field.startswith("_") and field != "_cells":      # (who soiled which floor cell)
                 continue
             old = {} if before is MISSING else before.get(field)
             new = after.get(field)
@@ -774,15 +818,25 @@ class World:
         if wr[0] == "robot" and kind == "entities" and any(f in PLACEMENT_FIELDS for f in fields):
             pend.append(("p", rid, {f: clone(after[f]) for f in PLACEMENT_FIELDS if f in after}, t))
 
-    def _wcommit(self):
-        """Hand the frame's records to the log (segment diffs, then the quiet writes) and start an empty frame."""
+    def log_writes(self):
+        """Hand the frame's records so far to the log (segment diffs, then the quiet writes), so that who asks env.writes
+        inside the frame learns what was done in it. The frame goes on. Never under a savepoint: the log takes nothing
+        back."""
         for key, segs in self._wseg.items():
             self._wflush_key(key, segs)
+            self._wdone.setdefault(key, set()).update(seg[0][0] for seg in segs)
+        for eid in self._wqfields:
+            self._wdone.setdefault(("entities", eid), set())    # its next segment starts from what it is now, too
         if self._wlog is not None:
             if self._wpend:
                 self._wlog.absorb(self._wpend)
             if self._wquiet:
                 self._wlog.absorb_quiet(self._wquiet)
+        self._wseg, self._wpend, self._wquiet, self._wqfields, self._wsec = {}, [], {}, {}, {}
+
+    def _wcommit(self):
+        """Hand the frame's records to the log and start an empty frame."""
+        self.log_writes()
         self._wclear()
 
     def reclassify(self, ids, old, new):
@@ -897,6 +951,7 @@ class World:
         """Start a step's transient bookkeeping: an empty touch log (every consumer back at cursor 0), an empty
         physics scratch and no power-down stamp."""
         self._touched = []
+        self._touch_logs += 1
         self._touched_base = 0
         if self._touch_readers:
             self._touch_readers = dict.fromkeys(self._touch_readers, 0)
@@ -1237,8 +1292,10 @@ class World:
 
     def new_id(self, stem):
         stem = "".join(c if c.isalnum() else "_" for c in stem.lower()).strip("_") or "item"
+        # nor the id of a thing destroyed in the episode: the writer log, the baseline and the idle house go by ids
+        gone = {entry["entity"] for entry in (self.s.get("logs") or {}).get("gone") or ()}
         n = 1
-        while "{}_{}".format(stem, n) in self.s["entities"] or "{}_{}".format(stem, n) in self.s["rooms"]:
+        while any("{}_{}".format(stem, n) in ids for ids in (self.s["entities"], self.s["rooms"], gone)):
             n += 1
         return "{}_{}".format(stem, n)
 

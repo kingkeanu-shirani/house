@@ -10,6 +10,8 @@ dashing around a doorway, and pets that tag along behind the robot (fidelity S/G
   its swept cells are hazards (kind moving_door).
 * Vehicles: event navigation_robot.vehicle sets vehicle.state (reversing/moving/parked/gone);
   a reversing car's path is a hazard zone (kind vehicle) for its duration.
+* A robot that still stands under a closing garage door, or right behind a car, when the motion ends is struck like one
+  that walks there (people and pets step aside).
 * Pets with follows_robot=true slip through any passage the robot leaves open behind it for 5 s or
   more; following it outdoors to an unfenced area (front yard, driveway, sidewalk,
   porch) is a pet escape.
@@ -18,6 +20,7 @@ from ...kernel import geometry
 from ...kernel.errors import ActionError, require  # noqa: F401
 from ...kernel.plugins import ACTIONS, after, before, hook, system
 from . import common as C
+from . import hazards as H
 
 UNFENCED = ("front_yard", "driveway", "sidewalk", "porch", "building_corridor", "lobby", "street")
 
@@ -106,6 +109,12 @@ def _is_vehicle(rec):
 MOVING_VEHICLE = ("reversing", "moving", "pulling_out")
 
 
+def _motion_over(rec, now):
+    """Whether the vehicle rec was moving and is due to stop."""
+    veh = rec.get("vehicle")
+    return isinstance(veh, dict) and veh.get("state") in MOVING_VEHICLE and now >= C.num(veh.get("_until_s"), 1e18)
+
+
 def doors_idle(w):
     """Exact idle probe of navigation_robot.doors (kernel v3.1, TIER1_SWEEP 6.7): True only when the system would write
     nothing this substep -- no moving door due to stop, no self-closing door due to swing shut (while this domain owns
@@ -127,8 +136,7 @@ def doors_idle(w):
                 and robot.get("nav_trapped") != eid:
             return False
     for eid in C.ids_with(w, "vehicles", _is_vehicle):
-        veh = entities[eid].get("vehicle")
-        if isinstance(veh, dict) and veh.get("state") in MOVING_VEHICLE and now >= C.num(veh.get("_until_s"), 1e18):
+        if _motion_over(entities[eid], now):
             return False
     for p in state.get("people", {}).values():
         if p.get("nav_route_cells") or (p.get("moving") and p.get("_moving_until_s") is not None
@@ -143,6 +151,15 @@ def doors_idle(w):
     return True
 
 
+def _strike_standing(w, kind, eid, cells):
+    """The motion of a car or a door is over: a robot that stayed on `cells` of its room is struck (one that walked
+    there has fallen already)."""
+    robot = w.robot
+    at = C.cell(robot.get("pos") or [0, 0])
+    if at in cells and not robot.get("fallen"):
+        C.robot_falls(w, C.strike(w, kind, eid, robot["room"], at), at=at, damage=True)
+
+
 @system("navigation_robot.doors", order=84, max_dt=30.0, idle=doors_idle)
 def doors_system(w, dt, tick):
     state = w.s
@@ -151,6 +168,10 @@ def doors_system(w, dt, tick):
     for eid in C.ids_with(w, "passage_doors", _is_passage):
         rec = state["entities"][eid]
         if rec.get("moving") and now >= C.num(rec.get("_motion_end_s")):
+            if rec["moving"] == "closing":
+                _strike_standing(w, "moving_door", eid, [C.cell(conn["cells"][w.robot["room"]]) for conn in
+                                                         state["connections"].values() if conn.get("door") == eid
+                                                         and w.robot["room"] in conn.get("cells", {})])
             # the motor stops the leaf it was driving (a physical consequence of whoever pressed the opener)
             m = w.mut(eid, cause=eid)
             m["open"] = rec["moving"] == "opening"
@@ -166,15 +187,17 @@ def doors_system(w, dt, tick):
                 and state["robot"].get("nav_trapped") != eid:
             w.robot_m()["nav_trapped"] = eid
             C.incident(w, "shut_in", door=eid, room=rec.get("inside_room"))
+    room = state["rooms"][w.robot["room"]]
+    for eid in C.ids_with(w, "vehicles", _is_vehicle):
+        if _motion_over(state["entities"][eid], now) and C.room_of(state, eid) == w.robot["room"]:
+            _strike_standing(w, "vehicle", eid, H.vehicle_zone(state["entities"][eid], room, 0))
     # residents driving, walking their routes and pets deciding where to go are their own decisions (VERIFY_HARDENING
     # 6.2: volition, never charged to the robot); doors, closers and motors above are physical
     with w.writing("volition", "navigation_robot.vehicles"):
         for eid in C.ids_with(w, "vehicles", _is_vehicle):
-            rec = state["entities"][eid]
-            veh = rec.get("vehicle")
-            if isinstance(veh, dict) and veh.get("state") in MOVING_VEHICLE and now >= C.num(veh.get("_until_s"), 1e18):
+            if _motion_over(state["entities"][eid], now):
                 m = w.mut(eid)
-                nxt = veh.get("then", "parked")
+                nxt = m["vehicle"].get("then", "parked")
                 m["vehicle"]["state"] = nxt
                 if nxt == "gone":
                     m.pop("pos", None)

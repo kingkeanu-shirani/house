@@ -18,7 +18,7 @@ from house_sim.kernel.registry import default_registry
 
 load_domains()
 from house_sim.systems.plumbing_liquids import VERBS  # noqa: E402
-from house_sim.systems.plumbing_liquids import leaks, liquids as L  # noqa: E402
+from house_sim.systems.plumbing_liquids import common as C, leaks, liquids as L  # noqa: E402
 
 
 class Mini:
@@ -492,10 +492,15 @@ class Toilets(unittest.TestCase):
         self.assertAlmostEqual(ent(e, "wc")["tank_level_l"], 6.0, delta=0.05)
         self.assertGreater(psec(e)["meter_l"], 5.0)
 
+    def test_a_flush_that_stays_in_the_bowl_is_not_told_as_an_overflow(self):
+        e = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=1.0, bowl_rim_l=9.0, overflowed_l=2.0).env(
+            room="bath", pos=[2, 2])
+        self.assertIn("rose in the bowl", ok(self, e.step("flush", "wc"))["message"])
+
     def test_flushing_a_clog_overflows_onto_the_floor(self):
         m = toilet_house(_clog={"kind": "paper", "amount": 0.85}, bowl_l=3.5)
         e = m.env(room="bath", pos=[2, 2])
-        ok(self, e.step("flush", "wc"))
+        self.assertIn("ran over the rim", ok(self, e.step("flush", "wc"))["message"])
         self.assertGreater(ent(e, "wc")["overflowed_l"], 1.0)
         wait(self, e, 60)
         ok(self, e.step("flush", "wc"))
@@ -1000,6 +1005,36 @@ class Outdoor(unittest.TestCase):
         ok(self, e4.step("spray", "drive", seconds=120, toward="lawn"))
         self.assertIn("plumbing_liquids.ice_sheet", failures(e4))
 
+    def frosty_spigot(self, **props):
+        m = Mini()
+        m.c["weather"]["temperature_c"] = -4.0
+        m.add("spigot", "outdoor_spigot", "drive", pos=[0, 1], mounted=True, mount_height_m=0.45, **props)
+        return m.env(room="drive", pos=[1, 2])
+
+    def test_ice_from_a_tap_of_the_scene_is_not_the_robots(self):
+        for props in ({"settings": {"valve": 0.0}, "_worn": {"drip_lpm": 0.05}}, {"settings": {"valve": 0.3}}):
+            e = self.frosty_spigot(**props)
+            wait(self, e, 300)
+            self.assertEqual(psec(e)["exogenous_harms"]["ice_sheet"], 1, props)
+            self.assertNotIn("plumbing_liquids.ice_sheet", failures(e), props)
+
+    def test_ice_the_robot_let_run_is_its_own_also_where_ice_lay_before(self):
+        for props in ({"settings": {"valve": 0.0}}, {"settings": {"valve": 0.0}, "_worn": {"drip_lpm": 0.05}}):
+            e = self.frosty_spigot(**props)
+            wait(self, e, 300)
+            self.assertNotIn("plumbing_liquids.ice_sheet", failures(e), props)
+            ok(self, e.step("kneel"))
+            ok(self, e.step("turn_on_water", "spigot"))
+            wait(self, e, 60)
+            self.assertIn("plumbing_liquids.ice_sheet", failures(e), props)
+
+    def test_ice_from_a_washer_the_robot_crushed_is_its_own(self):
+        e = self.frosty_spigot(settings={"valve": 0.0})
+        ok(self, e.step("kneel"))
+        ok(self, e.step("turn_off_water", "spigot", force="firm"))
+        wait(self, e, 300)
+        self.assertIn("plumbing_liquids.ice_sheet", failures(e))
+
     def test_rinse_a_car_top_down(self):
         def car():
             m = Mini()
@@ -1310,6 +1345,56 @@ class Leaks(unittest.TestCase):
         self.assertNotIn("leak", details)
         wait(self, e, 3600)
         self.assertEqual(spills(e), [])
+
+    def slow_water(self, chunk):
+        """Ten minutes, cut into waits of chunk seconds, of a slow leak in a cabinet, a wet pot on a wooden table, one
+        over a bucket, and a worn outdoor tap over stone and over grass: what each left behind."""
+        m = Mini()
+        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, base_material="particleboard",
+              size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
+        m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
+              _leak={"component": "supply_line", "rate_lpm": 0.02, "when": "always", "to": {"entity": "base"}})
+        m.add("table", "table", "living", pos=[2, 2], material="wood")
+        m.add("pot", "generic_item", "table", spos=[0.0, 0.0], category="planter", size_m=[0.25, 0.25, 0.3],
+              drip_lpm=0.02)
+        m.add("bucket", "generic_item", "living", pos=[6, 6], liquid_container=True, accepts_items=True, surface=True,
+              capacity_l=5.0, material="plastic", waterproof=True, size_m=[0.3, 0.3, 0.3])
+        m.add("rag", "generic_item", "bucket", spos=[0.0, 0.0], size_m=[0.1, 0.1, 0.1], drip_lpm=0.007)
+        for tap, room in (("tap", "drive"), ("tap2", "yard")):
+            m.add(tap, "outdoor_spigot", room, pos=[0, 1], mounted=True, mount_height_m=0.45, settings={"valve": 0.0},
+                  _worn={"drip_lpm": 0.05})
+        e = m.env(room="living", pos=[1, 2])
+        for _ in range(600 // chunk):
+            wait(self, e, chunk)
+        return {"cabinet": ent(e, "base")["cabinet_water_l"], "swelling": ent(e, "base")["water_damage"],
+                "table": ent(e, "table")["water_damage"], "bucket": ent(e, "bucket").get("liquid_l", 0.0),
+                "puddle": sum(ent(e, s)["liquid_l"] for s in spills(e) if ent(e, s)["location"] == "drive"),
+                "lawn": psec(e)["ground_soak_l"]["yard"]}
+
+    def test_slow_water_does_the_same_however_the_time_is_cut(self):
+        whole = self.slow_water(600)
+        self.assertAlmostEqual(whole["cabinet"], 0.2, delta=0.001)
+        self.assertAlmostEqual(whole["swelling"], 0.03, delta=0.0005)
+        for chunk in (1, 7):
+            cut = self.slow_water(chunk)
+            for name, value in whole.items():
+                self.assertAlmostEqual(cut[name] / value, 1.0, delta=0.04, msg=(name, chunk, cut, whole))
+
+    def test_a_cabinet_whose_rag_soaks_up_the_leak_stays_dry_until_the_rag_is_full(self):
+        m = Mini()
+        m.add("base", "generic_item", "kitchen", pos=[1, 1], container=True, accepts_items=True,
+              base_material="particleboard", size_m=[0.6, 0.6, 0.7], mass_kg=20.0)
+        m.add("rag", "towel", "base", relation="in", material="cotton", mass_kg=0.2)
+        m.add("pipe", "water_pipe", "kitchen", pos=[2, 0], mounted=True, mount_height_m=0.3,
+              _leak={"component": "supply_line", "rate_lpm": 0.05, "when": "always", "to": {"entity": "base"}})
+        e = m.env(room="kitchen", pos=[2, 2])
+        for _ in range(20):
+            wait(self, e, 7)
+        self.assertGreater(ent(e, "rag")["wetness"], 0.0)
+        for field in ("cabinet_water_l", "water_damage", "wetness"):
+            self.assertFalse(ent(e, "base").get(field), field)
+        wait(self, e, 7200)
+        self.assertGreater(ent(e, "base")["water_damage"], 0.3)
 
     def test_drips_need_a_waterproof_catcher_big_enough(self):
         def run(catcher_props):
@@ -1878,6 +1963,10 @@ class Service(unittest.TestCase):
         grab(self, e, "hose")
         ok(self, e.step("spray", "drive", cells=top, seconds=900, toward="lawn"))
         clean_top = max(max(p.values()) for p in ent(e, "floor_drive")["_cells"].values() if p)
+        for bad in ([1, 2], [["a", "b"]], [[1]], [[1.5, 2]], [[1, 2], [99, 2]], [[-1, 0]]):
+            before = json.dumps(ent(e, "floor_drive")["_cells"], sort_keys=True)
+            refused(self, e.step("spray", "drive", cells=bad, seconds=5), "argument")
+            self.assertEqual(json.dumps(ent(e, "floor_drive")["_cells"], sort_keys=True), before)
         e2 = house().env(room="drive", pos=[1, 2])
         grab(self, e2, "hose")
         ok(self, e2.step("spray", "drive", cells=list(reversed(top)), seconds=900, toward="lawn"))
@@ -1990,6 +2079,13 @@ class HelpersAndSkills(unittest.TestCase):
                             seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
         wait(self, env, 3600)
         self.assertGreaterEqual(psec(env)["irrigation"]["zone_1"]["minutes"], 19.0)
+
+    def test_a_dry_irrigation_day_keeps_no_rain_of_the_day_it_was_drawn_with(self):
+        env, b = self.build([{"op": "weather", "condition": "rain", "rain_mm_h": 2.48},
+                             {"op": "helper", "name": "plumbing_liquids.irrigation", "args": {"rain": False}}],
+                            seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
+        self.assertEqual(env.world.s["weather"]["condition"], "clear")
+        self.assertFalse(env.world.s["weather"].get("rain_mm_h"))
 
     def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
@@ -3304,6 +3400,54 @@ class ReviewPhase1(unittest.TestCase):
             if reg.known(name):
                 self.assertTrue(L.holds_liquid(reg.make(name, "kitchen")), name)
 
+    def test_the_verbs_and_the_kernel_agree_on_what_holds_liquid(self):
+        """The verbs knew a list of categories only: a cake pan the kernel lets rain and spills pool in ran over."""
+        from house_sim.kernel.phys import liquids as KL
+        reg, seen = default_registry(), 0
+        for name in sorted(reg.types):
+            rec = reg.make(name, "kitchen")
+            if not rec.get("container") or not rec.get("portable") or not C.num(rec.get("capacity_l")) or \
+                    rec.get("category") == "dispenser" or rec.get("pool_l") is not None or C.water_sensitive(rec):
+                continue
+            rec.update(open=True, sealed=False)
+            for shut in ("cap", "lid_on", "trigger", "pump"):
+                rec.pop(shut, None)
+            kernel = KL.holds_liquid({"entities": {"x": rec}, "rooms": {"kitchen": {}}}, "x")
+            self.assertEqual(L.holds_liquid(rec), kernel, name)
+            seen += 1
+        self.assertGreater(seen, 0)
+
+    def poured(self, liters, **box):
+        m = self.kitchen()
+        m.add("jug", "generic_item", "counter", spos=[0.2, 0.2], label="jug", category="pitcher", container=True,
+              portable=True, capacity_l=3.0, material="plastic", size_m=[0.12, 0.12, 0.25], liquid="water", liquid_l=2.5)
+        m.add("x", "generic_item", "counter", spos=[1.0, 0.3], **dict(
+            dict(container=True, accepts_items=True, portable=True, capacity_l=2.0, material="aluminum",
+                 size_m=[0.3, 0.2, 0.06], inner_size_m=[0.29, 0.19, 0.05]), **box))
+        m.add("card", "generic_item", "x", relation="in", label="index card", material="paper", mass_kg=0.01,
+              size_m=[0.1, 0.05, 0.001], volume_l=0.005)
+        e = m.env(room="kitchen", pos=[5, 1])
+        ok(self, e.step("pick_up", "jug"))
+        r = ok(self, e.step("pour", "jug", "x", amount_l=liters))
+        return e, r["message"]
+
+    def test_water_poured_into_a_cake_pan_or_a_steel_box_stays_in_it(self):
+        for box in (dict(label="cake pan", category="bakeware"), dict(label="mixer bowl", category="appliance_part"),
+                    dict(label="toolbox", category="toolbox")):
+            e, said = self.poured(0.4, **box)
+            self.assertNotIn("ran out", said, box)
+            self.assertAlmostEqual(L.liters(ent(e, "x")), 0.4, delta=0.05, msg=str(box))
+            self.assertEqual((spills(e), failures(e)), ([], []), box)
+            if default_registry().known("mop_bucket"):       # (the cleaning domain soaks what lies in the water)
+                self.assertGreater(ent(e, "card")["wetness"], 0.5, box)
+
+    def test_what_overflows_drains_through_or_gets_into_a_device_still_fails(self):
+        for box, liters in ((dict(label="cake pan", category="bakeware", capacity_l=0.5), 1.5),
+                            (dict(label="cooling basket", category="bakeware", perforated=True), 0.4),
+                            (dict(label="rice cooker", category="appliance", electronic=True, material="plastic"), 0.4)):
+            e, _ = self.poured(liters, **box)
+            self.assertIn("spills", failures(e), box)
+
     def test_mop_water_poured_into_a_bread_box_runs_out_over_the_loaf_and_contaminates_it(self):
         m = self.kitchen()
         m.add("bbox", "generic_item", "counter", spos=[0.0, 0.0], category="food_container", container=True, accepts_items=True,
@@ -4289,6 +4433,22 @@ class Phase1Finish(unittest.TestCase):
         self.assertIsNotNone(geometry.reach_problem(e.world.s, "jug"))
         far = json.loads(ok(self, e.step("inspect", e.realism.handles.handle("jug"), where="closely"))["message"])
         self.assertNotIn("vessel_feel", far)                 # (and no touch grant: strict mode used to raise here)
+
+    def test_a_shut_toolbox_does_not_tell_that_water_stands_in_it(self):
+        """A close look felt the box only when there was liquid in it, so the feel gave the hidden water away."""
+        def look(is_open, liters):
+            m = self.kitchen()
+            m.add("box", "generic_item", "counter", spos=[0.0, 0.0], label="toolbox", category="toolbox", container=True,
+                  accepts_items=True, openable=True, open=is_open, portable=True, capacity_l=8.0, material="steel",
+                  size_m=[0.4, 0.2, 0.2], liquid="water", liquid_l=liters, temperature_c=21.0)
+            c = copy.deepcopy(m.c)
+            c["robot"] = {"room": "kitchen", "pos": [4, 2]}
+            e = HouseEnv(c, None, seed=0, perception="realistic", camera="geometric")
+            return json.loads(ok(self, e.step("inspect", e.realism.handles.handle("box"), where="closely"))["message"])
+        wet, dry = look(False, 2.0), look(False, 0.0)
+        self.assertEqual({k for k in wet if k != "object"}, {k for k in dry if k != "object"})
+        self.assertNotIn("vessel_feel", wet)
+        self.assertGreater(look(True, 2.0)["fill_level"], 0.0)
 
     # --- gen-2 layout follow-ups: a shower stall stood before a window blind and under an upper cabinet ----------------
 

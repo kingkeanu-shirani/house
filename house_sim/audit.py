@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .catalog import ROOT, read_jsonl, write_jsonl, write_text
+from .catalog import ROOT, read_jsonl, require_known, write_jsonl, write_text
 from .compiler import compile_specs
 from .eval.splits import bound_inputs
 from .kernel.plugins import enabled_domains
@@ -19,9 +19,10 @@ FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box 
 
 def fingerprint(root=ROOT):
     source = Path(__file__).resolve().parent
-    # simulation code and data only: evaluation tooling (house_sim/eval) does not change outcomes
+    # simulation code and data only: evaluation tooling (house_sim/eval) does not change outcomes, nor do the catalog's
+    # and the demos' scripts, which an installed package holds in resources/
     paths = sorted(p for p in source.rglob("*.py") if "__pycache__" not in p.parts
-                   and "eval" not in p.relative_to(source).parts)
+                   and not {"eval", "resources"} & set(p.relative_to(source).parts))
     paths += sorted(p for p in (source / "data").rglob("*.json"))
     templates = root / "tasks" / "templates"
     if templates.is_dir():
@@ -59,13 +60,20 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
     (report()). A forced run checks the specs under that mode instead: its records carry "forced" and go to
     reports/verification_forced.jsonl / verification_forced_run.json (merged with an earlier forced run of the same
     options when `only` narrows it), so the evidence the harness, the dataset exporter and the coverage count stays
-    the evidence of the specs as authored. A schema-4 record also keeps the digests of what its verdict read outside
+    the evidence of the specs as authored. A name in `only` that selects nothing is a ValueError, before any evidence
+    is written. A schema-4 record also keeps the digests of what its verdict read outside
     the spec and the code ("inputs": splits.bound_inputs). Returns the run record. ValueError under HOUSE_SIM_DOMAINS:
     the domains left out never ran, and the evidence would not say so."""
     if enabled_domains() is not None:
         raise ValueError("HOUSE_SIM_DOMAINS restricts the loaded domains: unset it to write verification evidence")
     forced = {k: v for k, v in (("perception", perception), ("camera", camera), ("gen", gen)) if v is not None}
     entries, records, manifest = compile_specs(root)
+    candidates = [r for r in records if r["status"] == "CANDIDATE"]
+    if only is not None:
+        def names(r):
+            return {r["catalog_id"], r["section"], r.get("source_file")}
+        require_known(only, set().union(*map(names, candidates)), "no candidate entry has this id, section or file")
+        candidates = [r for r in candidates if names(r) & set(only)]
     implementation = fingerprint(root)
     evidence_path, run_path = (FORCED_EVIDENCE, FORCED_RUN) if forced else (EVIDENCE, EVIDENCE_RUN)
     evidence = {}
@@ -75,7 +83,6 @@ def verify(root=ROOT, seeds=SEEDS, emit=print, only=None, workers=None, percepti
             previous = _read_json(root / run_path) or {}
             if previous.get("forced") != forced:
                 evidence = {}           # a different forced mode: never mix the records of two checks
-    candidates = [r for r in records if r["status"] == "CANDIDATE" and (only is None or r["catalog_id"] in only or r["section"] in only or r.get("source_file") in only)]
     started = time.monotonic()
     def progress(i, total, result):
         if i % 100 == 0 or i == total:

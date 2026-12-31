@@ -433,7 +433,7 @@ def robot_exposure(w, dt):
     if k >= SOOT_MIN_K:
         # soot settles on the camera covers (body_faults.degrade_camera; the robot notices a dirty camera below the
         # self-check level and clean_camera restores it)
-        body_faults.degrade_camera(w, amount=round(SOOT_PER_K_S * k * dt, 4), cause="smoke")
+        body_faults.degrade_camera(w, amount=SOOT_PER_K_S * k * dt, cause="smoke")
     dT = float(a.get("dT", 0.0))
     if dT >= 150.0:
         sec = C.ledger(w)

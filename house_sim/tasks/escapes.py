@@ -38,11 +38,11 @@ import json
 import re
 from pathlib import Path
 
+from ..catalog import ROOT
 from ..kernel.errors import SpecError
 from .spec import merge
 
-ROOT = Path(__file__).resolve().parents[2]
-PRICE_FILE = ROOT / "house_sim" / "data" / "verify" / "escapes.json"
+PRICE_FILE = Path(__file__).resolve().parents[1] / "data" / "verify" / "escapes.json"
 EXEMPTIONS = ROOT / "catalog" / "review" / "exemptions.jsonl"
 REVIEW_SESSIONS = ROOT / "catalog" / "review" / "review_sessions.jsonl"
 REVIEW_KEY_LABEL = b"house_ai.verify.review.v1"

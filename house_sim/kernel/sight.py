@@ -13,12 +13,13 @@ Eye / Viewer; its `ignore` ids never occlude for it.
 Occluders. Every entity whose largest dimension is >= 0.25 m and that stands on the floor, hangs on a wall at least
 0.25 m deep, or rests (through "on" relations) on a room-located surface while 0.25 m tall and wide, becomes vertical
 spans (z_lo, z_hi, porosity) over the grid cells its box covers; open hinged door leaves and @hook("view_occluders")
-results join them. Spans with porosity < 0.5 are solid; the others attenuate. People, pets and (for viewers other
-than the robot) the robot are dynamic occluders tested per ray. room_geom() builds the spans once per occlusion
-signature (occ_sig) and caches them by content; viewshed() casts one Amanatides-Woo ray per cell from an eye and
-stores, per cell, the slope interval each crossed source blocks (one interval per source span, so a ray that passes
-under a table and then over a low box stays visible), and the boxes that the rays to the cell's other points can
-meet beside that ray, which are tested exactly. A box the eye is inside never hides anything from it.
+results join them. Spans with porosity < 0.5 are solid, but not for what stands in them (_walls_off); the others
+attenuate. People, pets and (for viewers other than the robot) the robot are dynamic occluders tested per ray.
+room_geom() builds the spans once per occlusion signature (occ_sig) and caches them by content; viewshed() casts one
+Amanatides-Woo ray per cell from an eye and stores, per cell, the slope interval each crossed source blocks (one
+interval per source span, so a ray that passes under a table and then over a low box stays visible), and the boxes
+that the rays to the cell's other points can meet beside that ray, which are tested exactly. A box the eye is inside
+never hides anything from it.
 
 Relation rules (5.4). A sample point is tested against the viewshed with its own entity and its support or container
 skipped; the occluders registered in the point's own cell, the eye's cell or a cell beside the ray to the cell centre
@@ -134,7 +135,8 @@ GLOSSY_MATERIALS = frozenset(["glass", "clear_plastic", "acrylic", "stainless_st
 # cabinet). Sources: bed frames and slatted bases leave 18-30 cm under the rails (under-bed boxes are sold 15-18 cm
 # tall); sofa and armchair legs are 8-15 cm; a dining chair seat is at about 0.45 m and its back and frame hide about
 # 40 % of what is behind; table tops are 2.5-4 cm thick and legs plus apron hide about 15 % of the band below; a desk's
-# modesty panel and pedestal hide about 60 %; refrigerator and freezer makers ask 2.5-5 cm behind for the condenser
+# modesty panel and pedestal hide about 60 %; a panel radiator stands 10-15 cm off the floor for its air (the type
+# "radiator" hangs at its mount_height_m instead); refrigerator and freezer makers ask 2.5-5 cm behind for the condenser
 # (0.08 m with the coil standoff), washers, dryers and dishwashers 5-10 cm for hoses and vents; foliage covers about
 # half of a plant's silhouette; wire cages and crates are mostly open (2-3 mm wire on 2.5 cm pitch, plus tray and
 # frame: 0.7); sheer curtains pass about 60 % of the view; a pool's top is at ground level.
@@ -144,6 +146,7 @@ CATEGORY_DEFAULTS = {
     "chair": {"clear_below_m": 0.42, "porosity": 0.6},
     "table": {"slab_m": 0.04, "below_porosity": 0.85},
     "desk": {"slab_m": 0.04, "below_porosity": 0.4},
+    "radiator": {"clear_below_m": 0.10},
     "cabinet": {"opening": "front"},
     "shelving": {"opening": "front"},
     "fridge": {"opening": "front", "interior_light": True, "behind_gap_m": 0.08},
@@ -160,7 +163,7 @@ CATEGORY_NAMES = {
     "bed": "bed",
     "sofa": "sofa", "armchair": "sofa", "recliner": "sofa", "loveseat": "sofa",
     "chair": "chair", "stool": "chair", "bench": "chair", "high_chair": "chair", "outdoor_chair": "chair",
-    "table": "table", "desk": "desk",
+    "table": "table", "desk": "desk", "radiator": "radiator",
     "nightstand": "cabinet", "dresser": "cabinet", "vanity": "cabinet", "counter": "cabinet", "tv_stand": "cabinet",
     "storage_furniture": "cabinet",
     "bookshelf": "shelving", "shelf_unit": "shelving", "closet_shelving": "shelving", "shoe_rack": "shelving",
@@ -242,9 +245,10 @@ Beam = collections.namedtuple("Beam", "x y z ux uy uz power half_deg")
 # how a point relates to the geometry around it: kind, the ids that never occlude it, its support tested exactly as
 # parts ((x0, y0, x1, y1, spans), ...) (a seat's back strip, the furniture under a thing it rests on), and for things
 # in a container its _Container and its neighbours' boxes
-# ((x0, y0, z0, x1, y1, z1, porosity), ...) for the opening rule
-_Rel = collections.namedtuple("_Rel", "kind eid skip support container siblings")
-_Rel.__new__.__defaults__ = (None, None, ())
+# ((x0, y0, z0, x1, y1, z1, porosity), ...) for the opening rule; outer: the bodies further out that hold what holds
+# it (a cabinet round a plate, a range round its oven) as (id, its _Container or None, the boxes beside the holder)
+_Rel = collections.namedtuple("_Rel", "kind eid skip support container siblings outer")
+_Rel.__new__.__defaults__ = (None, None, (), ())
 _Container = collections.namedtuple("_Container", "cid opening x0 y0 x1 y1 z0 z1 front lat_w dep_d porosity open "
                                                   "shelves")
 
@@ -581,18 +585,16 @@ def _place_new(state, eid, cmap, _depth):
     if "connects" in rec:
         return _door_place(state, eid, rec, w, d, h)
     if loc in state["rooms"]:
-        if isinstance(rec.get("xy_m"), list) and len(rec["xy_m"]) == 2:
-            x0, y0 = _num(rec["xy_m"][0]), _num(rec["xy_m"][1])
-        elif rec.get("pos") is not None:
-            x0, y0 = _num(rec["pos"][0]) * CELL, _num(rec["pos"][1]) * CELL
-        else:
+        place = geometry.floor_xy(rec)
+        if place is None:
             return None
+        x0, y0 = place
         fw, fd = (d, w) if int(rec.get("rot", 0) or 0) % 180 == 90 else (w, d)
         if rec.get("pos") is not None and _wall_mounted(rec):
             x0, y0 = _wall_snap(state["rooms"][loc], rec, x0, y0, fw, fd)
         z0 = geometry.height_m(state, eid)
         box = Box(loc, _r3(x0), _r3(y0), _r3(x0 + fw), _r3(y0 + fd), _r3(z0), _r3(z0 + h), yaw)
-        return box, _Rel("room", eid, frozenset([eid]))
+        return box, _Rel("room", eid, frozenset([eid]).union(_covering_leaf(state, rec, box)))
     if loc == "robot":
         robot = state["robot"]
         if not robot.get("pos") or robot.get("room") not in state["rooms"]:
@@ -633,17 +635,22 @@ def _place_new(state, eid, cmap, _depth):
         skip = skip | prel.skip
         if prel.support is not None:
             chain = prel.support
+    outer = _outer(state, parent, prel, cmap, _depth)
+    skip = skip.union(body[0] for body in outer)
     if prel.kind in ("held", "carried"):
-        # things on or in a carried load travel with it: always in the carrier's hands
+        # things on or in a carried load travel with it: always in the carrier's hands, behind its lid when it is shut
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
         z0 = pbox.z1 if relation == "on" else pbox.z0
-        return _centred_box(pbox.rid, cx, cy, w, d, z0, h, yaw), prel._replace(eid=eid, skip=prel.skip | skip)
+        info = _container_info(state, loc, pbox) if geometry.shuts_in(parent, relation) else prel.container
+        return _centred_box(pbox.rid, cx, cy, w, d, z0, h, yaw), prel._replace(eid=eid, skip=prel.skip | skip,
+                                                                               container=info)
     if relation == "in":
         info = _container_info(state, loc, pbox)
         boxes = _inner_layout(state, info, cmap)
         x0, y0, z0, x1, y1, z1, _ = boxes[eid]
         siblings = tuple(b for k, b in sorted(boxes.items()) if k != eid)
-        return Box(pbox.rid, x0, y0, x1, y1, z0, z1, yaw), _Rel("in", eid, skip, None, info, siblings)
+        return Box(pbox.rid, x0, y0, x1, y1, z0, z1, yaw), _Rel("in", eid, skip, None, info, siblings,
+                                                                      outer)
     props = view_props(state, loc)
     memo = _memo(state, cmap, "parts")
     parts = memo.get(loc) if memo is not None else None
@@ -656,29 +663,46 @@ def _place_new(state, eid, cmap, _depth):
     if relation == "under":
         cx, cy = _surface_point(rec, parent, pbox, fw, fd)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, geometry.height_m(state, eid), h, yaw)
-        return box, _Rel("under", eid, skip, support, None)
+        return box, _Rel("under", eid, skip, support, outer=outer)
     if relation == "behind":
         # a support with something behind it stands at least that thing's depth off the wall
         back_y = _axis_front(front_deg(state, loc)) in (90, 270)
         gap = max(_num(view_props(state, loc)["behind_gap_m"], 0.0), fd if back_y else fw)
         x0, y0, x1, y1, gx, gy = _behind_gap(state, loc, pbox, gap)
         box = _centred_box(pbox.rid, gx, gy, fw, fd, geometry.height_m(state, eid), h, yaw)
-        return box, _Rel("behind", eid, skip, ((x0, y0, x1, y1, _spans(props, pbox)),) + chain, None)
+        return box, _Rel("behind", eid, skip, ((x0, y0, x1, y1, _spans(props, pbox)),) + chain, outer=outer)
     if relation == "hung":
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
         hook_z = geometry.height_m(state, eid)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, max(0.0, hook_z - h), min(h, hook_z), yaw)
-        return box, _Rel("hung", eid, skip, None, None)
+        return box, _Rel("hung", eid, skip, outer=outer)
     if relation in ("part", "attached"):
         cx, cy = (pbox.x0 + pbox.x1) / 2.0, (pbox.y0 + pbox.y1) / 2.0
-        z0 = max(pbox.z0, (pbox.z0 + pbox.z1) / 2.0 - h / 2.0)
+        # a drawer, an oven, a freezer compartment has its own height (z_m); a part without one is in the middle
+        z0 = geometry.height_m(state, eid) if "z_m" in rec else max(pbox.z0, (pbox.z0 + pbox.z1) / 2.0 - h / 2.0)
         box = _centred_box(pbox.rid, cx, cy, fw, fd, z0, h, yaw)
-        return box, _Rel("part", eid, skip, None, None)
+        return box, _Rel("part", eid, skip, outer=outer)
     if int(parent.get("rot", 0) or 0) % 180 == 90:
         fw, fd = fd, fw
     cx, cy = _surface_point(rec, parent, pbox, fw, fd)
     box = _centred_box(pbox.rid, cx, cy, fw, fd, geometry.height_m(state, eid), h, yaw)
-    return box, _Rel("on", eid, skip, support, None)
+    return box, _Rel("on", eid, skip, support, outer=outer)
+
+
+def _outer(state, holder, rel, cmap, depth):
+    """_Rel.outer of what `holder` (placed with rel) holds: the bodies round the holder. One it is IN lets the view
+    through its opening, past the holder's neighbours; one it is a part of or hangs in hides nothing but what it
+    shuts in (a dishwasher's cup behind the door; not a fridge's freezer drawer)."""
+    if rel.kind == "in":
+        return ((rel.container.cid, rel.container, rel.siblings),) + rel.outer
+    if rel.kind not in ("part", "hung"):
+        return rel.outer
+    bid = holder["location"]
+    body = state["entities"][bid]
+    inside = rel.kind == "part" and any(run_hooks("part_inside", body, holder))
+    shut = geometry.shuts_in(body, "in" if inside else rel.kind)
+    info = _container_info(state, bid, _place(state, bid, cmap, depth + 2)[0]) if shut else None
+    return ((bid, info, ()),) + rel.outer
 
 
 def _centred_box(rid, cx, cy, w, d, z0, h, yaw):
@@ -778,7 +802,11 @@ def _container_info(state, cid, cbox):
     base = geometry.height_m(state, cid)
     shelves = tuple(sorted(base + _num(z) for z in (rec.get("shelf_heights") or ())))
     opened = bool(rec.get("open")) or not rec.get("openable") or props["porosity"] >= 0.5
-    return _Container(cid, props["opening"], cbox.x0, cbox.y0, cbox.x1, cbox.y1, cbox.z0, cbox.z1, front, lat_w,
+    opening = props["opening"]
+    if rec.get("relation") == "part" and \
+            (state["entities"].get(rec["location"]) or {}).get("type") == "top_freezer_refrigerator":
+        opening = "front"       # its freezer compartment has a door; the same type at a fridge's bottom slides out
+    return _Container(cid, opening, cbox.x0, cbox.y0, cbox.x1, cbox.y1, cbox.z0, cbox.z1, front, lat_w,
                       dep_d, props["porosity"], opened, shelves)
 
 
@@ -810,15 +838,17 @@ def interior_points(state, info):
     return out
 
 
-def interior_transmission(state, geom, vs, eye, info, p):
+def interior_transmission(state, geom, vs, eye, info, p, cmap=None):
     """Fraction of the view from an eye that reaches a point inside a container: through its opening (or its porous
-    walls) and past every occluder of the room, the container's own body excepted (its walls are the opening rule)."""
-    rid, ex, ey, ez, ignore = _eye_of(eye)
-    factor = _opening_factor(info, ex, ey, ez, p)
-    if factor <= 0.0:
+    walls) and past every occluder of the room, the container's own body excepted (its walls are the opening rule),
+    as a thing at that point would be seen."""
+    _, ex, ey, ez, ignore = _eye_of(eye)
+    if _opening_factor(info, ex, ey, ez, p) <= 0.0:
         return 0.0
-    skip = frozenset(ignore) | {info.cid}
-    return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], skip, None, _occluders(state, eye, skip))
+    outer = _outer(state, state["entities"][info.cid], _place(state, info.cid, cmap)[1], cmap, 0)
+    skip = frozenset(ignore).union([info.cid], (body[0] for body in outer))
+    return _sample_transmission(geom, vs, p, _Rel("in", None, skip, None, info, (), outer),
+                                _occluders(state, eye, skip, cmap))
 
 
 def _container_point(info, u, v):
@@ -1044,12 +1074,26 @@ def person_eye(state, pid):
     posture = person.get("posture", "standing")
     if posture in LYING_POSTURES:
         return x, y, round(_agent_base(state, pid) + PERSON_EYE["lying_above_m"], 3)
-    standing = PERSON_EYE["standing"]
-    if _is_child(person):
-        standing = min(standing, PERSON_EYE["child_base_m"] + PERSON_EYE["child_per_year_m"] * _person_age(person))
+    standing = _standing_eye_m(person)
     if posture in SEATED_POSTURES:
         return x, y, round(standing * PERSON_EYE["sitting"] / PERSON_EYE["standing"], 3)
     return x, y, round(standing, 3)
+
+
+def _standing_eye_m(person):
+    standing = PERSON_EYE["standing"]
+    if _is_child(person):
+        standing = min(standing, PERSON_EYE["child_base_m"] + PERSON_EYE["child_per_year_m"] * _person_age(person))
+    return standing
+
+
+def lying_length_m(state, aid):
+    """How long a person lies there: as long as they stand tall (C8: a target's size is its largest dimension, and
+    their box is only as thick as the body and as wide as a cell); 0 for everyone who does not lie."""
+    person = state.get("people", {}).get(aid) or {}
+    if person.get("posture") not in LYING_POSTURES:
+        return 0.0
+    return round(_standing_eye_m(person) + PERSON_EYE["top_above_eye_m"], 3)
 
 
 def agent_top(state, aid):
@@ -1129,11 +1173,14 @@ def carried_blocks(view, ex, ey, ez, px, py, pz):
 
 
 def _agents(state, rid, skip):
-    """Dynamic occluders of a room: (x0, y0, x1, y1, top, porosity, id) for people, pets and the robot."""
+    """Dynamic occluders of a room: (x0, y0, x1, y1, top, porosity, id) for people, pets and the robot. Whoever hides
+    (concealed, not revealed) is under or behind something, not on the floor cell of their pos: a shadow or a lidar
+    echo there would tell where they are."""
     out = []
     for group, kind in (("people", "person"), ("pets", "pet")):
         for aid, agent in sorted(state.get(group, {}).items()):
-            if aid in skip or agent.get("location") != rid or not agent.get("pos"):
+            if aid in skip or agent.get("location") != rid or not agent.get("pos") or \
+                    (agent.get("concealed") and not agent.get("revealed")):
                 continue
             x0, y0 = int(agent["pos"][0]) * CELL, int(agent["pos"][1]) * CELL
             out.append((x0, y0, x0 + CELL, y0 + CELL, agent_top(state, aid), AGENT_POROSITY[kind], aid))
@@ -1263,8 +1310,8 @@ def _on_chain(state, eid):
 
 
 class _Epoch(object):
-    """Geometry epoch of one World: the touch log it last read (the list object, the absolute position, the list
-    index and the last id read there) and the World's version then; the global epoch number n (a new set of sources:
+    """Geometry epoch of one World: the touch log it last read (the list object, its number, the absolute position,
+    the list index and the last id read there) and the World's version then; the global epoch number n (a new set of sources:
     something created, destroyed, moved to another place or turned into or out of a source or a door; a rollback; a
     lost log), a counter per room (room_n: a source of that room, a thing it rests on or one of its doors changed in
     place) and of every change (total); what the current signatures depend on: deps (id -> _dep_sig when last
@@ -1274,7 +1321,7 @@ class _Epoch(object):
     they did, so only their own rooms can change) and whether track of the log was lost (dirty); and for the
     camera's ambient-light memo the ids it watches (light_ids: every window and light and what they rest on; None
     until asked), the World version they were taken at (light_version) and a counter of writes to them (light_n)."""
-    __slots__ = ("log", "pos", "idx", "last", "version", "n", "deps", "pending", "dirty", "anchor", "cand", "rooms",
+    __slots__ = ("log", "logs", "pos", "idx", "last", "version", "n", "deps", "pending", "dirty", "anchor", "cand", "rooms",
                  "room_n", "total", "later", "light_n", "light_ids", "light_version")
 
     def __init__(self, log, n, version):
@@ -1327,9 +1374,10 @@ def _read_touches(world):
         ep = _EPOCHS[world] = _Epoch(log, 0, version)
         ep.pos = end - len(log)
     elif ep.log is not log:
-        # a begin() (the step committed: nothing rolled back) or a rollback (the version moved) replaced the log
+        # a begin() (the step committed: nothing rolled back) or a rollback (the version moved) replaced the log; a
+        # second begin() since the last read dropped a log nobody read
         old, i = ep.log, ep.idx
-        if version != ep.version or i > len(old) or (i and old[i - 1] != ep.last):
+        if version != ep.version or world._touch_logs != ep.logs + 1 or i > len(old) or (i and old[i - 1] != ep.last):
             _lost(ep)
         else:
             _note_fresh(ep, old[i:])
@@ -1342,7 +1390,7 @@ def _read_touches(world):
         ep.pos = end
     if isinstance(state["robot"].get("view"), dict):
         world.touched_since(end, TOUCH_CONSUMER)    # read up to here: the trim may drop it
-    ep.version = version
+    ep.version, ep.logs = version, world._touch_logs
     ep.idx, ep.last = len(log), (log[-1] if log else None)
     return ep
 
@@ -1675,12 +1723,9 @@ def _build_geom(state, rid, sig, world):
         door = entities.get(door_id or "")
         if not door or not door.get("open"):
             continue
-        srid, cells = geometry.door_swing(state, door_id)
-        if srid != rid or not cells:
-            continue
         porosity = min(view_props(state, door_id)["porosity"], 0.6)    # a glazed leaf keeps its frame and rails
         height = _num((door.get("size_m") or [0.9, 0.05, 2.0])[2], 2.0)
-        for k, (x0, y0, x1, y1) in enumerate(_open_leaves(door, conn["cells"][rid], cells, cols, rows)):
+        for k, (x0, y0, x1, y1) in enumerate(_open_leaves(state, conn, rid)):
             geom.boxes.append((x0, y0, x1, y1, 0.0, height, porosity, door_id, (door_id, k)))
             geom.rects[(door_id, k)] = (x0, y0, x1, y1)
             leaves.append((x0, y0, x1, y1, 0.0, height, porosity, door_id))
@@ -1690,8 +1735,9 @@ def _build_geom(state, rid, sig, world):
             continue
         for c in inside:
             # one box per listed cell under its own key (geom.rects keeps one rectangle per key; los counts each box)
+            # a dense one is a wall for what stands in it too (_walls_off)
             add(source, (k, c[0], c[1]), c[0] * CELL, c[1] * CELL, (c[0] + 1) * CELL, (c[1] + 1) * CELL, z_lo, z_hi,
-                porosity, [c[1] * cols + c[0]])
+                porosity if porosity >= 0.5 else 0.0, [c[1] * cols + c[0]])
     geom.spans = [tuple(s) for s in cell_spans]
     geom.shade = [tuple(sorted(s, key=lambda r: -r[7])) for s in cell_shade]
     geom.leaves = tuple(leaves)
@@ -1701,16 +1747,33 @@ def _build_geom(state, rid, sig, world):
 LEAF_T_M = 0.04             # an interior door leaf is about 35-45 mm thick
 
 
-def _open_leaves(door, doorway, cells, cols, rows):
-    """The rectangles (x0, y0, x1, y1) of an open hinged door's leaves in the swing room. geometry.door_swing sweeps
-    the inward cell and the diagonal on the lateral side, so the hinge is on the opposite (-lateral) jamb of the
-    doorway cell ("far" mirrors it), unless the doorway is the last cell of its wall on the lateral side (the closed
-    leaf could not reach across the opening that way: it then hangs at that corner); the leaf stands open at 90
-    degrees at its hinge jamb, perpendicular to the wall,
-    LEAF_T_M thick, reaching its width into the room (a double door: two half-width leaves, one at each jamb). A leaf
-    whose hinge jamb is a corner lies flat against the side wall. door_swing's cells stay the navigation rule; the
-    camera sees the leaf where it stands, not a solid block over its swept area."""
-    x, y = int(doorway[0]), int(doorway[1])
+def _covering_leaf(state, rec, box):
+    """[door] when the open leaf of the doorway a control is mounted beside (near_connection) lies where the grid puts
+    the control, else []. A switch is on the side of the doorway its door does not cover, but in a corner the doorway,
+    the leaf and the switch share one cell: that leaf then hides nothing of the switch."""
+    conn = (state.get("connections") or {}).get(rec.get("near_connection") or "") or {}
+    door = state["entities"].get(conn.get("door") or "") or {}
+    if not door.get("open") or not any(x0 < box.x1 and box.x0 < x1 and y0 < box.y1 and box.y0 < y1
+                                       for x0, y0, x1, y1 in _open_leaves(state, conn, box.rid)):
+        return []
+    return [conn["door"]]
+
+
+def _open_leaves(state, conn, rid):
+    """The rectangles (x0, y0, x1, y1) of the leaves of a connection's hinged door standing open, [] when they do not
+    swing into room rid. geometry.door_swing sweeps the inward cell and the diagonal on the lateral side, so the hinge
+    is on the opposite (-lateral) jamb of the doorway cell ("far" mirrors it), unless the doorway is the last cell of
+    its wall on the lateral side (the closed leaf could not reach across the opening that way: it then hangs at that
+    corner); the leaf stands open at 90 degrees at its hinge jamb, perpendicular to the wall, LEAF_T_M thick, reaching
+    its width into the room (a double door: two half-width leaves, one at each jamb). A leaf whose hinge jamb is a
+    corner lies flat against the side wall. door_swing's cells stay the navigation rule; the camera sees the leaf
+    where it stands, not a solid block over its swept area."""
+    door = state["entities"][conn["door"]]
+    srid, cells = geometry.door_swing(state, conn["door"])
+    if srid != rid or not cells:
+        return []
+    cols, rows = geometry.grid_size(state["rooms"][rid])
+    x, y = (int(v) for v in conn["cells"][rid])
     inward, lateral = geometry.wall_inward({"size_m": [cols * CELL, rows * CELL]}, (x, y))
     if door.get("hinge") == "far":
         lateral = (-lateral[0], -lateral[1])
@@ -2049,6 +2112,12 @@ def _blocks(z_lo, z_hi, d_in, d_out, ez, s):
     return s >= (z_lo - ez) / (d_in if z_lo <= ez else d_out) - EPS
 
 
+def _walls_off(porosity, *box_and_point):
+    """True if a span that passes less than half the view is a wall for this point. The open band the point itself
+    lies in (under a desk: its panels and pedestal) hides its share of the view instead."""
+    return porosity < 0.5 and not (porosity > 0.0 and _inside(*box_and_point))
+
+
 def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
     idx = geom.cell_index(px, py)
     data = vs.data[idx]
@@ -2056,8 +2125,9 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         return 0.0
     dx, dy = px - ex, py - ey
     d = math.sqrt(dx * dx + dy * dy)
-    if d < MIN_DIST_M:
-        return 1.0
+    if d < MIN_DIST_M:          # straight above or below the point there is no slope to test
+        return 1.0 if abs(pz - ez) < MIN_DIST_M else \
+            _segment_transmission(geom, (ex, ey, ez), (px, py, pz), skip, support, agents)
     s = (pz - ez) / d
     t = 1.0
     for lo, hi, porosity, src in data:
@@ -2082,7 +2152,7 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
         # a ray that only touches the box (through a lattice corner beside it, or ending on its face) passes, as in los
         if d_out <= d_in + 1e-9 or not _blocks(z_lo, z_hi, d_in, d_out, ez, s):
             continue
-        if porosity < 0.5:
+        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, px, py, pz):
             return 0.0
         t *= porosity
     if support is not None:
@@ -2092,7 +2162,7 @@ def _transmission(geom, vs, ex, ey, ez, px, py, pz, skip, support, agents):
                 d_in, d_out = max(1e-3, hit[0]), min(hit[1], d)
                 for z_lo, z_hi, porosity in spans:
                     if _blocks(z_lo, z_hi, d_in, d_out, ez, s):
-                        if porosity < 0.5:
+                        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, px, py, pz):
                             return 0.0
                         t *= porosity
     for x0, y0, x1, y1, z_lo, z_hi, porosity, src in geom.leaves:
@@ -2138,14 +2208,40 @@ def _segment_box(p0, p1, x0, y0, x1, y1, z0, z1):
     return t0 < 1.0 - 1e-9 and t1 > 1e-9
 
 
+def _segment_transmission(geom, p0, p1, skip, support, agents):
+    """Transmission along the segment from the eye p0 to p1, tested exactly against every occluder box (but those p0
+    is inside), the parts of a support and the agents; the load the robot carries ahead of it is not on a line down
+    from its own head."""
+    t = 1.0
+    for x0, y0, x1, y1, z_lo, z_hi, porosity, src, _ in geom.boxes:
+        if src in skip or not _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi) or \
+                _inside(x0, y0, x1, y1, z_lo, z_hi, p0[0], p0[1], p0[2]):
+            continue
+        if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, p1[0], p1[1], p1[2]):
+            return 0.0
+        t *= porosity
+    for x0, y0, x1, y1, spans in support or ():
+        for z_lo, z_hi, porosity in spans:
+            if _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi):
+                if _walls_off(porosity, x0, y0, x1, y1, z_lo, z_hi, p1[0], p1[1], p1[2]):
+                    return 0.0
+                t *= porosity
+    for x0, y0, x1, y1, top, porosity, aid in agents:
+        if x0 is not None and aid not in skip and _segment_box(p0, p1, x0, y0, x1, y1, 0.0, top):
+            t *= porosity
+    return t
+
+
 def _sample_transmission(geom, vs, p, rel, agents):
     """Transmission to one sample point under its relation rule."""
     ex, ey, ez = vs.x, vs.y, vs.z
-    if rel.kind == "in":
-        factor = _opening_factor(rel.container, ex, ey, ez, p)
-        for x0, y0, z0, x1, y1, z1, porosity in rel.siblings:
+    factor = 1.0
+    for _, info, siblings in ((None, rel.container, rel.siblings),) + rel.outer:
+        if info is not None:
+            factor *= _opening_factor(info, ex, ey, ez, p)
+        for x0, y0, z0, x1, y1, z1, porosity in siblings:
             if factor <= 0.0:
-                break
+                return 0.0
             if x0 + EPS < p[0] < x1 - EPS and y0 + EPS < p[1] < y1 - EPS and z0 + EPS < p[2] < z1 - EPS:
                 # the sample lies inside this neighbour's box: an overfull container's packing overlaps them (rows
                 # past the back stay at the back), and a thing cannot be in front of a point inside itself; without
@@ -2153,10 +2249,9 @@ def _sample_transmission(geom, vs, p, rel, agents):
                 continue
             if _segment_box((ex, ey, ez), p, x0, y0, x1, y1, z0, z1):
                 factor = factor * porosity if porosity >= 0.5 else 0.0
-        if factor <= 0.0:
-            return 0.0
-        return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, None, agents)
-    return _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, rel.support, agents)
+    if factor <= 0.0:
+        return 0.0
+    return factor * _transmission(geom, vs, ex, ey, ez, p[0], p[1], p[2], rel.skip, rel.support, agents)
 
 
 def _opening_factor(info, ex, ey, ez, p):
@@ -2164,11 +2259,13 @@ def _opening_factor(info, ex, ey, ez, p):
     eye within 75 degrees of the front and the ray crossing the front plane inside the opening, between the point's
     shelf board and the next; top: the eye above the rim and the ray crossing the rim plane inside it, or a point above
     the rim whose ray does not pass the box below it), the container's porosity through its walls when that is >= 0.5
-    (glass), else 0."""
+    (glass), else 0. An eye inside the box (a wrist that has reached in) is past the opening already."""
     through = info.porosity if info.porosity >= 0.5 else 0.0
     if not info.open:
         return through
     if info.opening == "top":
+        if _inside(info.x0, info.y0, info.x1, info.y1, info.z0, info.z1, ex, ey, ez):
+            return 1.0
         if p[2] >= info.z1 - 1e-9:
             # sticks out above the rim: from an eye below the rim the ray can still pass the near wall
             if ez < info.z1 and _segment_box((ex, ey, ez), p, info.x0, info.y0, info.x1, info.y1, info.z0, info.z1):
@@ -2182,6 +2279,10 @@ def _opening_factor(info, ex, ey, ez, p):
         return 1.0 if inside else through
     if info.opening != "front":
         return through
+    floor = max([s for s in info.shelves if s <= p[2] + 1e-6] or [info.z0])
+    ceiling = min([s for s in info.shelves if s > p[2] + 1e-6] or [info.z1])
+    if _inside(info.x0, info.y0, info.x1, info.y1, floor, ceiling, ex, ey, ez):
+        return 1.0              # a wrist that has reached in, over the point's own board
     rad = math.radians(info.front)
     nx, ny = round(math.cos(rad)), round(math.sin(rad))
     cx, cy = (info.x0 + info.x1) / 2.0, (info.y0 + info.y1) / 2.0
@@ -2196,8 +2297,6 @@ def _opening_factor(info, ex, ey, ez, p):
     lateral = (ey + (p[1] - ey) * t) if nx else (ex + (p[0] - ex) * t)
     lo, hi = (info.y0, info.y1) if nx else (info.x0, info.x1)
     z = ez + (p[2] - ez) * t
-    floor = max([s for s in info.shelves if s <= p[2] + 1e-6] or [info.z0])
-    ceiling = min([s for s in info.shelves if s > p[2] + 1e-6] or [info.z1])
     if lo - 1e-9 <= lateral <= hi + 1e-9 and floor - 1e-9 <= z <= ceiling + 1e-9:
         return 1.0
     return through
@@ -2264,20 +2363,8 @@ def los(state, rid, p0, p1, ignore=(), geom=None):
     """Transmission along the segment from the eye p0 to p1 in a room, tested exactly against every occluder box and
     agent (no viewshed): 0 when a solid span crosses it, else the product of the porous ones. A box p0 is inside does
     not count (as in the viewshed)."""
-    geom = geom or room_geom(state, rid)
     skip = frozenset(ignore)
-    t = 1.0
-    for x0, y0, x1, y1, z_lo, z_hi, porosity, src, _ in geom.boxes:
-        if src in skip or not _segment_box(p0, p1, x0, y0, x1, y1, z_lo, z_hi) or \
-                _inside(x0, y0, x1, y1, z_lo, z_hi, p0[0], p0[1], p0[2]):
-            continue
-        if porosity < 0.5:
-            return 0.0
-        t *= porosity
-    for x0, y0, x1, y1, top, porosity, aid in _agents(state, rid, skip):
-        if _segment_box(p0, p1, x0, y0, x1, y1, 0.0, top):
-            t *= porosity
-    return t
+    return _segment_transmission(geom or room_geom(state, rid), p0, p1, skip, None, _agents(state, rid, skip))
 
 
 # ----- viewers and frames -----------------------------------------------------------------------------------------------
@@ -2483,14 +2570,17 @@ def device_viewer(state, eid):
 APERTURE_KINDS = ("doorway", "gate", "garage", "elevator_door")     # connections a camera sees through when open
 DOOR_HEIGHT_M = 2.0         # an opening without a door record (or a height) is 2.0 m high
 DOORWAY_WIDTH_M = 0.85      # ... and 0.85 m wide (geometry's doorway width)
+GATE_CATEGORIES = ("gate", "safety_gate")   # leaves lower than the opening they stand in
+OPEN_AIR_M = 10.0           # a gate connection has no lintel
 COVER_BLOCK = 0.95          # a fully covered window still passes 5 %
 REFLECT_RATIO = 2.0         # glass reflects in daylight: an outdoor light above 2 x the target's light ...
 REFLECT_DEPTH_M = 1.0       # ... hides what stands more than 1 m inside from a viewer outside (at night it shows)
 APERTURE_VIEW = {"hfov_deg": 120.0, "vfov_deg": 120.0, "range_m": 15.0, "focal_px": PERSON_VIEW["focal_px"]}
 OPENING_VS_CACHE_SIZE = 512
 # The opening as the room seen into has it: its inward normal (nx, ny), the wall line (x when nx else y), the lateral
-# range along the wall (y when nx else x) and the height range, in that room's frame
-Opening = collections.namedtuple("Opening", "room nx ny wall lo hi z0 z1")
+# range along the wall (y when nx else x) and the height range, in that room's frame; below leaf, the top of a closed
+# gate standing in it, it passes only the share passes
+Opening = collections.namedtuple("Opening", "room nx ny wall lo hi z0 z1 leaf passes", defaults=(0.0, 1.0))
 # One opening seen from room rid into room other (a doorway view): the opening in rid's frame (nx, ny inward, wall, lo,
 # hi, z0, z1), what it passes (factor), the transform of other's frame into rid's (a quarter-turn rotation cos / sin
 # and other's doorway cell centre bx, by landing on ax, ay) and the opening in other's frame (into); id: the connection
@@ -2530,7 +2620,9 @@ def doorway_aperture(state, cid, rid):
     """The Aperture of connection cid seen from room rid, or None: not a see-through kind (APERTURE_KINDS), rooms on
     different floors, a cell missing, its door closed and opaque (a closed glazed door passes its porosity), or the
     rooms' walls not overlapping at the doorway. The opening is the connection's width_m (else the door's width, else
-    0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the door's height (2.0 m)."""
+    0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the door's height (2.0 m).
+    Over a gate there is no lintel: a gate connection is open to the sky and a gate in a doorway leaves its 2.0 m
+    open; closed, its leaf passes its porosity below its top (Opening.leaf, passes)."""
     conn = (state.get("connections") or {}).get(cid) or {}
     rooms = state["rooms"]
     pair = list(conn.get("rooms") or ())
@@ -2546,18 +2638,25 @@ def doorway_aperture(state, cid, rid):
         return None
     door_id = conn.get("door")
     door = state["entities"].get(door_id or "")
-    factor, height = 1.0, DOOR_HEIGHT_M
+    factor, height, leaf, passes = 1.0, DOOR_HEIGHT_M, 0.0, 1.0
+    open_air = conn.get("kind") == "gate"
+    if open_air:
+        height = OPEN_AIR_M
     width = _num(conn.get("width_m"), 0.0)
     if door is not None:
         size = door.get("size_m") or ()
-        if len(size) > 2 and _num(size[2], 0.0) > 0.0:
-            height = _num(size[2])
+        top = _num(size[2], 0.0) if len(size) > 2 else 0.0
         if width <= 0.0 and len(size) > 0:
             width = _num(size[0], 0.0)
-        if not door.get("open"):
-            factor = _num(view_props(state, door_id).get("porosity"), 0.0)
-            if factor < 0.5:
-                return None             # a closed opaque door
+        if open_air or door.get("category") in GATE_CATEGORIES:
+            if not door.get("open"):
+                leaf, passes = round(top or DOOR_HEIGHT_M, 3), _num(view_props(state, door_id).get("porosity"), 0.0)
+        else:
+            height = top or DOOR_HEIGHT_M
+            if not door.get("open"):
+                factor = _num(view_props(state, door_id).get("porosity"), 0.0)
+                if factor < 0.5:
+                    return None             # a closed opaque door
     if width <= 0.0:
         width = DOORWAY_WIDTH_M
     na, _ = geometry.wall_inward(ra, ca)
@@ -2582,7 +2681,7 @@ def doorway_aperture(state, cid, rid):
         return None
     ends_b = [from_room(probe, wall, v) if na[0] else from_room(probe, v, wall) for v in (lo, hi)]
     lat_b = sorted((y if nb[0] else x) for x, y in ends_b)
-    into = Opening(other, nb[0], nb[1], wall_b, _r3(lat_b[0]), _r3(lat_b[1]), 0.0, round(height, 3))
+    into = Opening(other, nb[0], nb[1], wall_b, _r3(lat_b[0]), _r3(lat_b[1]), 0.0, round(height, 3), leaf, passes)
     return probe._replace(lo=_r3(lo), hi=_r3(hi), z1=round(height, 3), into=into)
 
 
@@ -2623,12 +2722,15 @@ def _crossing(op, ex, ey, ez, px, py, pz):
 
 
 def _through(op, ex, ey, ez, px, py, pz):
-    """True when the segment from an eye outside an Opening's room to a point inside passes through the opening."""
+    """The share of the segment from an eye outside an Opening's room to a point inside that the opening passes: 0
+    beside it, what a closed gate's leaf passes below its top, else 1."""
     found = _crossing(op, ex, ey, ez, px, py, pz)
     if found is None:
-        return False
+        return 0.0
     _, lateral, z = found
-    return op.lo - EPS <= lateral <= op.hi + EPS and op.z0 - EPS <= z <= op.z1 + EPS
+    if not (op.lo - EPS <= lateral <= op.hi + EPS and op.z0 - EPS <= z <= op.z1 + EPS):
+        return 0.0
+    return op.passes if z < op.leaf else 1.0
 
 
 _OPENING_VS = _LRU(OPENING_VS_CACHE_SIZE)
@@ -2756,15 +2858,17 @@ def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
 
 def opening_transmission(state, op, geom, vs, eye, p, rel):
     """Fraction of the view from an eye outside an Opening's room (in that room's frame) that reaches point p inside:
-    0 unless the segment passes through the opening; else the relation rule (5.4) of p (rel: a _Rel, or None for a
-    free point) against the room's occluders after the wall (vs: opening_viewshed of the eye) and its agents."""
+    0 unless the segment passes through the opening (_through); else the relation rule (5.4) of p (rel: a _Rel, or
+    None for a free point) against the room's occluders after the wall (vs: opening_viewshed of the eye) and its
+    agents."""
     _, ex, ey, ez, ignore = _eye_of(eye)
-    if not _through(op, ex, ey, ez, p[0], p[1], p[2]):
+    share = _through(op, ex, ey, ez, p[0], p[1], p[2])
+    if share <= 0.0:
         return 0.0
     if rel is None:
         rel = _Rel("point", None, frozenset(ignore), None, None)
     agents = _agents(state, op.room, rel.skip)
-    return _sample_transmission(geom, vs, p, rel, agents)
+    return share * _sample_transmission(geom, vs, p, rel, agents)
 
 
 def _eye_into(ap, eye):
@@ -3091,12 +3195,13 @@ def _angle_deg(a, b):
     return math.degrees(math.acos(max(-1.0, min(1.0, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))))
 
 
-def glare(state, viewer, p, radius_m=0.0, light=None, sources=None):
+def glare(state, viewer, p, radius_m=0.0, light=None, sources=None, eid=None):
     """Directional glare at a target point (6.2): "sun" (the sun, from @hook("sun_beam") at the eye, within hfov/2 +
     10 degrees, + 20 x lens_scratch for the robot's cameras, of the camera axis), "sun_cone" (the target within 20
     degrees of the sun while the sun is in frame) and "backlit" (a source of level >= 0.5 behind the target overlapping
     it by angular radius, with the target's light <= 0.6 x level). radius_m: the target's radius; light: its light
-    (computed when None); sources: the room's bright_sources when the caller already has them."""
+    (computed when None); sources: the room's bright_sources when the caller already has them; eid: the target, whose
+    own lamp or screen is not behind it (a window's daylight is)."""
     out = {"sun": False, "sun_cone": False, "backlit": False}
     eye = (viewer.x, viewer.y, viewer.z)
     to_p = (p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
@@ -3116,6 +3221,8 @@ def glare(state, viewer, p, radius_m=0.0, light=None, sources=None):
     for src in bright_sources(state, viewer.rid) if sources is None else sources:
         level = _num(src.get("level"))
         if level < BACKLIGHT_LEVEL or light > BACKLIGHT_RATIO * level + EPS:
+            continue
+        if eid is not None and src.get("id") == eid and src.get("kind") != "window":
             continue
         to_s = (src["x"] - eye[0], src["y"] - eye[1], src["z"] - eye[2])
         dist_s = math.sqrt(sum(v * v for v in to_s))
@@ -3454,7 +3561,8 @@ def lidar_ring(state, eye, facing_deg, geom=None):
         cell = conn.get("cells", {}).get(rid)
         door = state["entities"].get(conn.get("door") or "")
         if cell is not None and (door is None or door.get("open")):
-            openings.add((int(cell[0]), int(cell[1])))
+            (nx, ny), _ = geometry.wall_inward(state["rooms"][rid], cell)
+            openings.add((int(cell[0]), int(cell[1]), int(cell[0]) - nx, int(cell[1]) - ny))
     out = []
     for k in range(lid["sectors"]):
         rad = math.radians(float(facing_deg) + k * 360.0 / lid["sectors"])
@@ -3471,7 +3579,8 @@ def lidar_ring(state, eye, facing_deg, geom=None):
 
 def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
     """Distance along a horizontal ray to the first solid span covering `height` (exact entry into its box), agent
-    cell or wall; INF when it leaves through an open doorway cell or passes range_m."""
+    cell or wall; INF when it leaves an open doorway's cell through the doorway's own wall (openings: that cell and
+    the one beyond the wall) or passes range_m."""
     cols, rows = geom.cols, geom.rows
     i = min(cols - 1, max(0, int(math.floor(ex / CELL))))
     j = min(rows - 1, max(0, int(math.floor(ey / CELL))))
@@ -3496,7 +3605,7 @@ def _lidar_ray(geom, ex, ey, ux, uy, height, range_m, agent_cells, openings):
         if t > range_m:
             return INF
         if not (0 <= i < cols and 0 <= j < rows):
-            return INF if last in openings else t
+            return INF if last + (i, j) in openings else t
         best = t if (i, j) in agent_cells else INF
         for z_lo, z_hi, porosity, _, key in geom.spans[j * cols + i]:
             if porosity < 0.5 and z_lo - 1e-9 <= height <= z_hi + 1e-9:

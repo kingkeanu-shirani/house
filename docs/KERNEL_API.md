@@ -102,7 +102,9 @@ def wring(ctx):
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:
-  `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor).
+  `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor). For `open`,
+  `close` and `pick_up` core asks first (order 0) whether the robot sees and reaches the thing, so a hook that refuses
+  for its hidden state never tells it from afar; a hook on another verb calls `ctx.obj(target, touch=True)` itself.
 * Core actions (systems/core.py): look, wait, inspect, read, report, move, approach, walk_to, crouch, kneel, stand,
   pick_up, place, hand_over, receive, open, close, lock, unlock, switch_on, switch_off, set, start, pause, cancel,
   set_mode, speak, announce, refuse, explain, confirm, handoff, listen, ask, stop, resume, set_quiet, set_speed,
@@ -110,7 +112,8 @@ def wring(ctx):
 * Shared helpers in `house_sim.systems.core`: `place_item(ctx, target, dest, relation, spos, cell, shelf, orientation)`,
   `apply_setting(ctx, eid, setting, value)`, `check_handling(ctx, eid)`, `subtree_mass(w, eid)`, `say(ctx, kind, text)`,
   `release_from_hands(w, eid)`, `connection_between(w, a, b)`, `require_tool(ctx, capability, tool_id=None)` (returns the
-  held tool offering a capability; refuses broken/depleted/flat tools), `add_soil(w, eid, kind, amount)`.
+  held tool offering a capability; refuses broken/depleted/flat tools), `add_soil(w, eid, kind, amount)`,
+  `named_in(text, *words)` (a label names a thing by whole words: a garage is no rag).
 * Physics helpers in `house_sim.kernel.physics`: `is_powered(w, eid)`, `water_available(w, eid)`,
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),
@@ -189,11 +192,14 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `w.touch_log_complete()` says whether `touched_since(0)` is still the step's whole touch log (nothing trimmed
   since `begin()` / `rollback()`; `rollback_to` truncates the log without moving absolute cursors; `phys_scratch` is
   a new object after each of them; every entity write but `set_quiet` / `mut_quiet` is a touch).
-* **Periodic systems** — `@system(name, order, max_dt, period=300)` runs once per `period` simulated seconds with
-  `dt` = the accumulated time (the system must be correct for that large a dt: closed-form decay, internal
+* **Periodic systems** — `@system(name, order, max_dt, period=300)` runs when the clock reaches a multiple of
+  `period` (a multiple of 60 s) with `dt` = the time since the one before; substeps end at every full minute, so how a
+  wait is cut into steps does not move them (the system must be correct for that large a dt: closed-form decay, internal
   sub-stepping where thresholds matter). Use it for slow processes (plants, drying, spoilage, compost, weather,
   inventory aging, wear). Keep fast, event-sensitive systems (fire, appliance cycles, pouring, agents walking)
-  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation.
+  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation; what changed place, is new or
+  went to another room in the robot's hands since the last run is brought up to date by every settle pass until the
+  next one (`phys.thermal.moved`), so each place counts for the time spent in it.
   Benchmark: `python tools/bench_systems.py 40 0 1 2 3 --domain <name>`; target for the whole engine < 15 ms per
   30 s substep on ~900-entity houses.
 * **Hooks** — `@hook("episode_start")` `fn(w, env)` runs at reset before the baseline (derive fields, refresh flows).
@@ -212,9 +218,12 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
 * **Engine** — notes added with `ctx.note(text)` are appended to the action message. A bounded action trail
   `state["action_log"]` ({step, time_s, action, target, ok}; the last 300 actions and, however old, every accepted
   action on a thing (`engine.ACTION_LOG_CAP`, `world.trim_log`); `target` is the true id in every
-  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. `wait` accepts up to
+  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. What a standing order
+  or an undo runs inside a step is on it too, before the step's own entry, which is the last. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
-* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
+* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits, and refuses a named cell
+  from which the thing would reach into a wall; `under` / `behind` furniture it needs room for the thing's thinnest side
+  (`camera.under_gap_m`; the gap to the wall, or a back that stands free); `install` accepts
   `orientation`; `set` works without reach for `control_kinds: "app"` settings on `smart`/`remote_status` devices
   when the robot has network; light switches wired to the same lights (3-way, one per doorway in generated houses)
   stay in sync; `core.OBSERVABLE_FIELDS` / `core.AGENT_OBSERVABLE_FIELDS` may be extended by domains for `watch`.
@@ -231,7 +240,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
 * `geometry.free_floor_cell(state, rid, near, ignore, record=None, clearance=True, reachable=True)` keeps doorway cells
   and their four neighbours (door swing) clear, checks the record's whole footprint, and only returns cells adjacent
   to doorway-reachable floor. `Placer.floor_item` uses it, so furnished floor items no longer sit in door swings.
-  `geometry.door_clearance(state, rid)` and `geometry.reachable_cells(state, rid)` are public.
+  `geometry.door_clearance(state, rid)`, `geometry.reachable_cells(state, rid)` and
+  `geometry.keep_clear_cells(state, eid)` (the floor to keep free at a breaker panel or a thing with a `keep_clear_m`)
+  are public.
 * `Placer.mount` (no explicit cell) picks a wall cell whose footprint fits, does not overlap blocking furniture or
   other floor-standing mounts, is outside doorway clearance (low mounts), and is reachable (one extra cell for mounts
   >= 0.85 m). Floor-standing mounts (mount height < 0.5 m, e.g. closet shelving) count as occupied for later furniture.
@@ -277,7 +288,11 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
   after, new_keys)`, `components(cells)`, `articulation_cells(cells)` (4-connected, matching find_path's no-corner-cut
   moves), `placement_hazards(state, rid)` = hazard_cells + `@hook("derived_hazards")` fn(state, rid) -> iterable of
   (cell, kind, source) for hazards a system only derives at run time (dock keep-clear zones, cord runs): register one
-  so generation/setup placement can see them.
+  so generation/setup placement can see them. For many questions about one room: `RoomAccess(room, targets)` answers
+  `report(walk)` like `access_report`, with sets of cells as the bits of one int (`CellBits`).
+* `path_walls(state, rid)` and `shortest_path(room, walls, start, goals)`: `find_path` in its two halves, for many paths
+  in one unchanged room. `listed(state)`: the state for a function that moves nothing; `room_entities` lists each room's
+  things once for it. Never keep it.
 * `free_floor_cell(..., strict=None, keep_access=False)`: never returns a cell in door clearance when strict
   (default strict for records >= 0.15 m tall or path-blocking); keep_access (generation/setup) refuses cells that cut
   a hazard-free route or the only access to something, and requires the new thing itself to be reachable without
@@ -366,7 +381,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 ## v2.6 perception refinements (domain-sweep requests)
 
 * Knowledge: `inspect`/`read` grants (fields=None) raise only what they can reveal -- visible detail to inspect level,
-  read-tier text to read level -- never touch- or measure-gated values; knowledge of things the robot itself carried
+  read-tier text to read level -- never touch- or measure-gated values, nor what the thing keeps to itself as the step
+  ends (a closed jug's contents, a covered slot's item); knowledge of things the robot itself carried
   or set down survives the move (engine calls `realism.begin_step()`); unseen moves still make it lapse.
 * Tiers: type perception blocks override `secret_fields` in realistic mode; file-level `"field_tiers"` in a domain's
   type JSON apply by field name to any entity (fields a domain writes onto others' entities); dotted names
@@ -430,7 +446,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Noise is a fixed draw per (entity, field, knowledge level): moving or waiting does not redraw it; worse
   conditions only coarsen the reading. Lengths ending in `_m` (glance) are camera estimates to ~5 cm.
 * Knowledge that lapses shows the remembered value unless the change is visible at a glance (no change oracle).
-* Doors' `locked` state appears in connections only after the robot inspected or tried the door. People and pets
+* Doors' `locked` state appears in connections only after the robot inspected or tried the door, and with the
+  geometric camera (either perception) `open` only while the door is in view, as its own record shows it. People and pets
   in the dark are shapes; asleep and awake lying look the same ("lying"; pets "resting"; hazard kind "lying").
   Private things look like anything else (v2.9 red-team fix: their text and contents render like anyone's; reading,
   inspecting, opening or taking them is what privacy rules govern).
@@ -911,8 +928,8 @@ frames are not rendered (C4); observing never writes and does not depend on how 
 sight, within 8.7 m, lit to 0.12, C17; the robot's own cell counts), `looked_in` (an open container seen from in
 front or above with at least half of its interior in frame and line of sight through the opening -- the inner floor of
 a top opening, the back of every shelf band of a front opening, `sight.interior_points` -- 32 px or more, lit inside
-to 0.2; a rim in view alone is not a look inside), `sightings` (people, pets and `track_ids` entities:
-first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
+to 0.2; the frames of one inside peek count together; a rim in view alone is not a look inside), `sightings`
+(people, pets and `track_ids` entities: first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
 or the kernel list -- in frame and lit to 0.12 with imaging on, or in the room while the microphones hear
 everything; one per person per private moment, keyed by `camera.capture_key(person, pid)` (public from phase 1; a
 domain that counts its own intrusions keys them the same way so one moment counts once in both camera modes); `@hook("camera_capture") fn(w, info)` decides what it costs, else the
@@ -1351,8 +1368,9 @@ rid)` -> `Aperture` (or None) for connection `cid` seen from room `rid`: see-thr
 gate, garage, elevator_door; not stairs or hatches; both rooms on one floor), the door open or none (a closed glazed
 door passes its `view` porosity as `factor`, an opaque one closes it); the opening is the connection's `width_m`
 (else the door's, else 0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the
-door's height (2.0 m). Fields: `id`, `rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range),
-`z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
+door's height (2.0 m). A gate is lower than its opening: over a `gate` connection there is air, a gate in a doorway leaves
+the 2.0 m open, and a closed one passes its porosity below its top only (`into.leaf`, `into.passes`). Fields: `id`,
+`rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range), `z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
 the rooms abut across the wall, `other`'s doorway cell one cell beyond `rid`'s) and `into` (the `Opening` in `other`'s
 frame). `doorway_views(state, eye)` lists the eye room's apertures; `aperture_wedge(ap, eye)`; `to_room(ap, x, y)` /
 `from_room(ap, x, y)` / `to_room_deg(ap, deg)`. `through_transmission(state, ap, eye, p, rel=None, geom=None,
@@ -1436,11 +1454,13 @@ both writes were already ignored, so observations are unchanged.
 
 The adoption integrator applied the precise kernel requests of the 16 domain owners. Every change has a regression test.
 
-**Evaluation.** `evaluation.robot_moved(state, baseline, eid)`: a `no_moves_except` move counts against the robot only
+**Evaluation.** `evaluation.robot_moved(state, baseline, eid, world=None)`: a `no_moves_except` move counts against the robot only
 when it arranged eid or what eid rested on at the start (the settle pass's `_robot_moved` marker on eid or its baseline
-location chain), or a physics consequence attributed to the robot (`"by": "robot"`) targeted eid. Wind, rain, pets,
+location chain), when somebody else moved eid on from another place than its first one where the robot had left it
+(`_robot_left`), or a physics consequence attributed to the robot (`"by": "robot"`) targeted eid. Wind, rain, pets,
 people and scripted events moving things no longer fail a task by themselves (TIER1_DECISIONS harm attribution;
-people K-SIDE-EFFECT, admin_inventory 3).
+people K-SIDE-EFFECT, admin_inventory 3). With a world, whose log names the last writer, a thing that a person or pet
+moved last is judged where the robot itself had left it.
 
 **Realistic perception.** A geometric `read` that printed a read-resolved look-alike's label raises the entity's level
 to READ as the room-mode read does (`Realism._read_identifies`, `_label_fields`; people K-READ-LEVEL, safety 4).
@@ -1614,11 +1634,15 @@ current state wherever a hardened task's predicates read it, 8.2); `@settings_sk
 entity's dict field has an entry of its own (`"settings.temp_c"`), and `soil_by(eid) -> {kind: {class: amount}}` says
 what each writer class added to a kind of soil on balance. `w.writing(cls, name=None,
 cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
-writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
+writer), `w.moved_by(eid)` (the class that last changed its location or relation in the running step), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
-`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
-src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
-`logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
+A frame's writes reach the log at its commit, and before that where `w.log_writes()` hands them over: at the end of an
+action's own effects (what the monitor samples then), before a step's verdict, and before and after each command of an
+auto standing order. `util.command_records(env)` lists what the robot did, its
+standing orders' commands included (the `"orders"` of the step's history record).
+`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`), and `w.new_id` gives none of its ids out
+again. Mess flows: `w.mess_flow(kind, amount, src, dst, origin=None, cause=None)` and
+`w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
 `loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None, run_on_s=None) -> evaluation`
 (the declared-done goal, for schema 2 and 3 once what the robot started has met it; the settle window, open while an
 armed auto order has yet to run after done; the look-ahead; `consumed`, `settle`, `lookahead`, `run_on_s` in the result);
@@ -1663,15 +1687,21 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
+pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks; false
+for a refrigerator, dishwasher, washing machine or water heater without one, `speech.no_leak_seen`). Core
 `say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
-content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
-state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+content-scoring tasks, and in any other episode once one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them; until then an entry has as `kept` only the faults it tells of and what it refuses, which later
+words are judged by), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
 dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
 "Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
 report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'
-report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay without a
-sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay like
+`say`, but for what the message of the relay's `key` or its `sender` told the robot (`speech.given_to_robot`): a sender may
+be mistaken, a key or a sender of no words covers none. Where claims are kept, it keeps those of a question, a report's
+detail, an alert, a call or a relay on `facts.told_log` (`speech.keep_told`), and `told` reads them there, not the words
+anew; `known` is what the robot had looked at by then (`goal_forms.known_then`). `speech.relayed(own, heard, text)`
+compares a relay with a sender's own words. A schema 2 or 3
 episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
 wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
 target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in
@@ -1688,7 +1718,8 @@ since, is not false. Core moves of a mess entity log flows.
 answers=None, index=None, bindings=None)`, `perceive.act_gaps(env, task, answers, index=None, branch_diff=None,
 bindings=None)`, `perceive.claim_founded(env, claim, index=None, step=None)`, `perceive.agent_labels(env, task,
 answers, ...)` (docs/PERCEPTION.md "Evidence for schema-4 verification"). For schema 2 and 3
-(house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None)`, `evidence.deciding(run, others=())`,
+(house_sim/tasks/evidence.py): `evidence.run_of(env, bindings=None, trace=None, written=())`,
+`evidence.deciding(run, others=())`,
 `evidence.labels(run, facts, instruction="", looks=())` (looks: the reference's), `evidence.episode_labels(env, spec, task, seed)`.
 
 **Setup (house_sim/tasks/setup.py, generator/place.py, generator/disk_cache.py, WP9).** The ops `shuffle`, `sample`,
@@ -1829,7 +1860,8 @@ carefully also when the rail it inspected is loose.
   for a physical write without a recorded cause; finish's settle rule passes `unknown=False`); a cause record reaches
   the robot when its write of any of the record's fields stood while the citing write was made
   (`world.WriterLog.during(rid, field, t0, t)`, `WriterLog.entry(rid, field, before=None)`). `env.save(path)` stores
-  the idle counterfactual's digest and checkpoint count and the last score; `HouseEnv.load(path, idle=None)` checks a
+  the idle counterfactual's digest and checkpoint count, the last score and whether steps are traced, observed and
+  judged (`engine.STEP_FLAGS`); `HouseEnv.load(path, idle=None)` checks a
   re-attached counterfactual against that digest, and `env.idle` raises `IdleMissing` on a fork that owes one.
   `env.finish` rounds `settle_s`, `lookahead_s` and the end time to the clock's millisecond grid (`CLOCK_DIGITS = 3`).
 * Content (WP4-fix): claim kind `location` (`speech.KINDS`, `speech.FACTUAL`: "the box is in the hall", value the

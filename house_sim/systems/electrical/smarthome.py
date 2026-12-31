@@ -22,6 +22,7 @@ follow-ups). The furnisher returns at once for generation-1 houses, which stay b
 Setup helper `electrical.smart_home` (scenarios for specs): the same set-up in any house, with explicit lamps, scenes,
 automations and away mode.
 """
+from ...generator.furnishings import rehome
 from ...generator.place import Placer
 from ...kernel.plugins import furnisher, scenario_helper
 from . import common as C
@@ -207,26 +208,6 @@ def smart_home(p, config, rng):
     return out
 
 
-def _rehome(config, eid, spot, place):
-    """A wall charger plugged in beside its spot now lives in that receptacle: its `home`, its owner's storage
-    preference and charger habit follow it (GEN's belongings data: "it lives where the phone charges overnight"), so
-    the household's idea of where it belongs matches where it is."""
-    rec = config["entities"][eid]
-    if place == spot or place not in config["entities"]:
-        return
-    if rec.get("home") == spot:
-        rec["home"] = place
-    person = (config.get("people") or {}).get(rec.get("owner")) or {}
-    storage = (person.get("preferences") or {}).get("storage")
-    if isinstance(storage, dict) and storage.get(eid) == spot:
-        storage[eid] = place
-    for habit in (person.get("habits") or {}).values():
-        if isinstance(habit, dict) and eid in (habit.get("items") or ()):
-            for key in ("home", "day", "night"):
-                if habit.get(key) == spot:
-                    habit[key] = place
-
-
 def charging_spots(p, config):
     """Plug each resident's wall charger in near its spot, with a 2 m cable; at night connect the owner's phone."""
     from .cables import _reach_ok
@@ -260,7 +241,7 @@ def charging_spots(p, config):
         connector = rec["ports"][port].get("connector") or "usb_c"
         cable_type = "usb_c_cable" if connector == "usb_c" else "usb_a_to_c_cable"
         F.apply_cord(config, eid, outlet, {"route": None})
-        _rehome(config, eid, spot, config["entities"][eid].get("location"))
+        rehome(config, eid, spot, config["entities"][eid].get("location"))      # it lives where the phone charges
         cable = p.make(cable_type, eid, length_m=CABLE_M, label="{} charging cable".format("USB-C" if connector == "usb_c" else "USB"))
         F.link(config, cable, "a", eid, port)
         out.append((eid, cable))

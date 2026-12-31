@@ -177,6 +177,21 @@ class BeliefTests(unittest.TestCase):
         self.assertEqual(oracle.mind.seen["jar_1"]["label_seen"], "salt jar")
 
 
+    def test_a_thing_is_remembered_by_the_name_the_camera_view_shows(self):
+        env = HouseEnv(generate_house(1, residents="minimal", pets="none"), seed=1, perception="realistic", trace=False,
+                       camera="geometric")
+        levels = set()
+        for thing in [None] + sorted(env.step("look", "around")["observation"]["visible_entities"])[:4]:
+            if thing:
+                env.step("approach", thing)
+            shown = env.step("look", "around")["observation"]["visible_entities"]
+            for handle, record in shown.items():
+                eid = env.realism.handles.resolve(handle)
+                self.assertEqual(env.mind.seen[eid]["label_seen"], record["label"], eid)
+                levels.add(((env.realism._view_info(eid) or {}).get("level"), record["label"] == "object"))
+        self.assertLessEqual({("recognize", False), ("detect", False), ("detect", True)}, levels)
+
+
 class RecallTests(unittest.TestCase):
     def test_recall_forms(self):
         env = play(make())

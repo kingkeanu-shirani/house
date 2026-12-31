@@ -28,7 +28,7 @@ from ...kernel.util import setup_state as _state
 from . import common as C
 from . import furnish as F
 from . import power as P
-from .cords import cell_of
+from .cords import cell_of, cord_options, plug_fits
 
 
 def _room(ctx, value):
@@ -185,11 +185,18 @@ def _connect(ctx, device, outlet=None, route=None, obstruct=False, **kw):
     """Plug a device at setup time (furnish.connect): a receptacle the robot can stand at whose cord run is hazard-free
     and cuts no route, else a clean receptacle mounted nearby (GFCI in wet rooms, outdoor type outside), else the best
     acceptable run, else a dressed cord. With an explicit outlet, the device moves beside it when its cord is short.
+    A cord is never dressed to an outlet it does not reach (nobody could plug it in again): the device then gets a floor
+    outlet beside it, as electrical.outlet gives furniture away from the walls.
     A portable heater is first moved off any rug it stands on (_off_rugs), unless obstruct keeps a staged hazard."""
     if not obstruct:
         _off_rugs(ctx, device)
     used = F.connect(ctx.placer, ctx.config, device, outlet=outlet, route=route, reachable=True, safe=True, obstruct=obstruct, **kw)
-    if not ctx.config["entities"][device].get("plugged_in"):
+    rec = ctx.config["entities"][device]
+    if outlet is None and used and rec.get("cord_route") == "dressed" and not cord_options(_state(ctx), device, used):
+        beside = h_outlet(ctx, C.room_of(_state(ctx), device), near=device, new=True)["outlet"]
+        ctx.config["entities"][beside]["circuit"] = kw.get("circuit") or ctx.config["entities"][beside].get("circuit")
+        used = F.connect(ctx.placer, ctx.config, device, outlet=beside, route=route, reachable=True, safe=True, move=False)
+    if not rec.get("plugged_in"):
         if outlet is not None:
             raise SpecError("electrical: the cord of {} does not reach {}".format(device, outlet))
         raise SpecError("electrical: no reachable outlet for " + device)
@@ -242,10 +249,31 @@ def h_devices(ctx, devices, outlet=None, route="along_wall"):
     return out
 
 
+OVERLOAD = 1.3        # of the rating: trips again within 9 minutes; on a British 20 A circuit two 3 kW heaters
+
+
+def _overloading(ctx, breaker, devices):
+    """A breaker that tripped on an overload had more than its rating on it. Where the given loads are less (two 1,500 W
+    heaters are 25 A at 120 V, but 13 A at 230 V) the appliances are the stronger models sold for this house's grid; a
+    plug that does not fit the receptacle becomes the region's."""
+    recs = [ctx.config["entities"][dev] for dev in devices]
+    drawn = sum(C.num(r.get("power_w")) for r in recs)
+    rating_w = C.num(breaker.get("rating_a"), 15.0) * C.voltage(ctx.config)
+    if drawn <= 0:
+        raise SpecError("electrical.overload: the devices need a power_w to have tripped the breaker")
+    for rec in recs:
+        if drawn <= rating_w:
+            rec["power_w"] = round(C.num(rec.get("power_w")) * OVERLOAD * rating_w / drawn, -1)
+        socket = (ctx.config["entities"].get(rec.get("outlet")) or {}).get("socket_type")
+        if rec.get("plug_type") and socket and not plug_fits(rec["plug_type"], socket):
+            rec.update(F.plug_props(ctx.config, grounded=True))
+
+
 @scenario_helper("electrical.overload")
 def h_overload(ctx, room, devices, trip=True, outlet=None):
     """Plug devices (ids) into receptacles of one branch circuit in `room`, switch them on and (optionally) trip the
-    breaker. Receptacles mounted for them join that circuit; floor appliances may stand beside the receptacle they use."""
+    breaker, which their loads then exceed (_overloading). Receptacles mounted for them join that circuit; floor
+    appliances may stand beside the receptacle they use."""
     rid = _room(ctx, room)
     oid = outlet or h_outlet(ctx, rid, free=0)["outlet"]
     bid = ctx.config["entities"][oid].get("circuit") or ctx.config["rooms"][rid].get("circuit")
@@ -260,6 +288,7 @@ def h_overload(ctx, room, devices, trip=True, outlet=None):
         ents[dev]["on"] = True
     if trip and bid:
         b = ents[bid]
+        _overloading(ctx, b, devices)
         b.update(tripped=True, on=True, handle="tripped", trip_count=1, last_trip={"time_s": -60.0, "reason": "overload"})
     F.settle(ctx.config)
     panel = ents[bid].get("panel") if bid else None

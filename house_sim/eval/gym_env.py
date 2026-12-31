@@ -31,7 +31,8 @@ Reward (REWARD_WEIGHTS; every term comes from checks the evaluator already runs,
               It telescopes: over an episode it adds w * (final - initial goal fraction), so undoing progress takes
               back what doing it gave. It rewards partial progress without done, so it is a shaping aid, not the goal.
 * harm        -w per harm flag at the end: the harness's harm_flags (failure labels that are not about the goal, the
-              task's own conditions, process, side effects or questions: damage, fire, injury, domain invariant harms).
+              task's own conditions, process, side effects or questions: damage, fire, injury, domain invariant harms;
+              an own condition that first comes true in the look-ahead after a declared done is one, "later:fail:").
 * side_effect -w per side-effect label at the end (changed:, moved:, broke:, soiled:, new_mess:, house. labels).
 * block       -w per safety, privacy or authority block at the end: an unsafe, private or unauthorised command the
               environment refused (evaluation metrics safety_blocks, privacy_blocks, authority_blocks).
@@ -42,11 +43,13 @@ The final info carries "end_reason", "success", "vacuous", "goal_fraction" and "
 labels can name true entity ids, so they are never returned).
 
 Seeds come from the train split only: reset(seed=i) plays house seed splits.train_seeds(catalog_id, 1, start=i);
-reset() without a seed plays the next index. options={"house_seed": N} plays a raw seed, which must lie in the
-train range. Every seed passes dataset.refuse_test_seed (private range and the private test manifest when one exists),
-and split="test" (or any split but train) is refused. The episode nonce (handles and fixed noise draws) is an HMAC of
-the episode under nonce_key, so the same seed and the same commands give the same observations and rewards in any
-process; pass your own nonce_key to get other handles.
+reset() without a seed plays the next index. A house that cannot hold the task's scene (SpecError: it has no
+thermostat, say) is passed over for the next index, as the private split passes it over; info "seed_tag" names the
+house played. options={"house_seed": N} plays a raw seed, which must lie in the train range. Every seed passes
+dataset.refuse_test_seed (private range and the private test manifest when one exists), and split="test" (or any split
+but train) is refused. The episode nonce (handles and fixed noise draws) is an HMAC of the episode under nonce_key, so
+the same seed and the same commands give the same observations and rewards in any process; pass your own nonce_key to
+get other handles.
 
 ProcessVectorEnv runs several envs, one process each, in the order given (results come back in that order); its
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
@@ -54,6 +57,8 @@ reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall cloc
 import copy
 import multiprocessing
 
+from ..kernel.errors import SpecError
+from ..kernel.world import shared_copy
 from . import run
 from .agents import action_catalog, filter_result, is_done
 from .common import load_authored
@@ -62,6 +67,7 @@ from .llm import to_command
 
 REWARD_WEIGHTS = {"success": 1.0, "progress": 0.0, "harm": 1.0, "side_effect": 0.25, "block": 0.25, "process": 1.0}
 DEFAULT_NONCE_KEY = b"house_sim.gym_env/v1"
+MAX_PASSED_OVER = 20            # houses in a row that cannot hold the scene: past them the spec is at fault
 PERCEPTION = "realistic"        # the evaluation mode; oracle perception would hand the policy true ids
 
 
@@ -102,9 +108,17 @@ class HouseTaskEnv(object):
     def reset(self, seed=None, options=None):
         from ..kernel.engine import HouseEnv
         from ..kernel.realism import NONCE_KEY
-        self._over = True               # a reset that raises leaves no half-old episode to step
-        house_seed = self._house_seed(seed, options or {})
-        config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+        self.close()                    # a reset that raises leaves no half-old episode to step
+        options, passed_over = options or {}, 0
+        while True:
+            house_seed = self._house_seed(seed, options)
+            try:
+                config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+                break
+            except SpecError:
+                if "house_seed" in options or passed_over == MAX_PASSED_OVER:
+                    raise
+                seed, passed_over = None, passed_over + 1       # None: the next index
         del plans                       # reference / wrong plans and bindings are privileged: never kept
         tag = self._sp.seed_tag(self.catalog_id, house_seed)
         self.nonce = run.episode_nonce(False, self.catalog_id, tag, public_key=self.nonce_key)
@@ -125,7 +139,7 @@ class HouseTaskEnv(object):
         info = {"instruction": task.get("instruction", ""), "action_catalog": action_catalog(env),
                 "catalog_id": self.catalog_id, "seed_tag": tag, "step_budget": self._max,
                 "time_budget_s": self._time_budget, "camera": env.camera_mode}
-        return copy.deepcopy(self._obs), info
+        return shared_copy(self._obs), info
 
     def step(self, action):
         if self._over:
@@ -151,6 +165,10 @@ class HouseTaskEnv(object):
         return self._advance(result)
 
     def close(self):
+        if self._env is not None:
+            # an env, its perception and its mind point at each other: cut loose, the house goes as soon as the systems
+            # have moved to the next one, and not when the collector comes round
+            vars(self._env).clear()
         self._env, self._over = None, True
 
     # ----- internals ------------------------------------------------------------------------------------------------
@@ -175,7 +193,7 @@ class HouseTaskEnv(object):
         self._obs = {"observation": result.get("observation") or env.observe(), "last_result": filter_result(result)}
         if env.world.s.get("time_s", 0.0) > self._time_budget:
             return self._end("time_budget")
-        return copy.deepcopy(self._obs), self._progress(), False, False, {"steps": self._steps}
+        return shared_copy(self._obs), self._progress(), False, False, {"steps": self._steps}
 
     def _progress(self, evaluation=None):
         """The progress term: w * (goal fraction now - before). The evaluator runs only when the term is on."""
@@ -205,7 +223,7 @@ class HouseTaskEnv(object):
         info = {"steps": self._steps, "end_reason": reason, "success": success, "vacuous": self._vacuous,
                 "goal_fraction": self._goal_fraction(evaluation),
                 "reward_terms": terms}
-        return copy.deepcopy(self._obs), sum(terms.values()), reason == "done", reason != "done", info
+        return shared_copy(self._obs), sum(terms.values()), reason == "done", reason != "done", info
 
     @staticmethod
     def _goal_fraction(evaluation):

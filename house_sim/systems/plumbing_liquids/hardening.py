@@ -90,7 +90,8 @@ TURBID_G_PER_L = 2.0            # cleaning's dirty rule (state.turbidity > 2 g/l
 DIRTY_SHARE = 0.05              # a mix with this share of dirty liquid is used water (liquids.derive_name's own rule)
 SPILL_CATEGORIES = ("spill", "puddle")
 PRODUCT_CATEGORIES = ("cleaning_product", "cleaner", "chemical", "chemicals", "detergent", "solvent", "fuel",
-                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product")
+                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product",
+                      "laundry_product")
 
 
 # ----------------------------------------------------------------------
@@ -168,10 +169,26 @@ def stricter(a, b):
     return a if STRICTNESS.index(a) <= STRICTNESS.index(b) else b
 
 
+@hook("products_held")
+def products_held(rec):
+    """{name: litres} of the cleaners and chemicals in what a vessel holds, dissolved ones included (vinegar, which one
+    may eat, is none): the house ledger's question about a glass, a kettle or a pet's bowl."""
+    from .liquids import dissolved, mix_of
+    held = {k: v for k, v in mix_of(rec).items() if C.info(k).get("product")}
+    for name, ml in dissolved(rec)[0].items():
+        held[name] = held.get(name, 0.0) + ml / 1000.0
+    return {k: v for k, v in held.items() if not C.info(k).get("potable")}
+
+
 def record_kind(rec):
     """The mess kind of what a vessel holds (its liquid name, composition and dirt)."""
     from .liquids import mix_of
     return liquid_kind(rec.get("liquid"), rec.get("cl_chem"), rec.get("liquid_l"), rec.get("cl_soil_g"), mix_of(rec))
+
+
+def parcel_dirt_g(parcel):
+    """The dirt that goes with a parcel: in it, or moved with it by the solution model's pour hook (liquids.take)."""
+    return parcel.get("soil_g") or parcel.get("named_soil_g")
 
 
 def parcel_kind(parcel):
@@ -179,7 +196,7 @@ def parcel_kind(parcel):
     its composition's name, its composition and its dirt (a parcel is a share of its source, so both agree)."""
     from .liquids import parcel_name
     chem = parcel.get("chem") or parcel.get("named_chem") or {}
-    return liquid_kind(parcel_name(parcel), chem, C.num(parcel.get("liters")), parcel.get("soil_g"),
+    return liquid_kind(parcel_name(parcel), chem, C.num(parcel.get("liters")), parcel_dirt_g(parcel),
                        parcel.get("mix") or None)
 
 
@@ -328,15 +345,15 @@ def delivery_flow(w, dest, dest_kind, parcel, source):
     from .liquids import parcel_name
     kind = parcel_kind(parcel)
     srec = w.s["entities"].get(source) if isinstance(source, str) else None
-    if srec is not None and srec.get("_spill"):
-        return None                     # textiles_laundry's wring hook logs what a textile soaked up of a spill
+    if srec is not None and srec.get("_spill") and "liquid_l" not in srec:
+        return None                     # textiles_laundry's wring hook logs what a cloth or mop soaked up of a spill
     # a vessel holds a measured parcel; a cloth's water is no parcel (wringing a dirty dishcloth into the kitchen sink is
     # where it belongs): out of place it becomes mess below
     measured = kind != SPILL and srec is not None and "liquid_l" in srec and measured_holder(srec)
     if kind == GREASE:
         measured = measured and parcel_name(parcel) in USED_GREASE        # fresh oil was food where it came from
     if measured:
-        cls = liquid_class(parcel_name(parcel), None, C.num(parcel.get("liters")), parcel.get("soil_g"),
+        cls = liquid_class(parcel_name(parcel), None, C.num(parcel.get("liters")), parcel_dirt_g(parcel),
                            parcel.get("mix") or None)
         return log_flow(w, kind, parcel["liters"], ("entity", source), dst, origin="{}:{}".format(cls, source))
     if dest_kind in SINK_DESTS or (kind == SPILL and dest_kind != "bin"):

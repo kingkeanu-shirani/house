@@ -117,9 +117,9 @@ class MilestoneTests(unittest.TestCase):
 
     def test_held_for_s_needs_continuous_truth(self):
         task = {"milestones": {"kept": {"pred": OPEN, "held_for_s": 90}}}
-        env = make_env(task, toggles(95, 155, 245))       # open for 60 s (too short), again from 245
+        env = make_env(task, toggles(95, 155, 240))       # open for 60 s (too short), again from 240
         env.step("wait", seconds=600)
-        self.assertEqual(env._milestones["kept"]["time_s"], 335.0)
+        self.assertEqual(env._milestones["kept"]["time_s"], 330.0)
 
     def test_counted_milestones_and_milestone_count(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}},
@@ -284,6 +284,29 @@ class LastingTests(unittest.TestCase):
             self.assertEqual(self.run_steps(180, "open").evaluate()["failures"], [])
             self.assertEqual(self.run_steps("open", "close", 180, "open").evaluate()["failures"], ["gas"])
 
+    def test_a_rule_that_asks_who_did_it_knows_of_the_act_at_once(self):
+        """The writer log had the act only at the step's end: the harm began at the next sample, and when that was not
+        an act of the robot's (a refused command's second, the rest of the wait an order ran in) it was nobody's."""
+        def rule(state, baseline, world=None):
+            last = world._env_ref().writes.get(("box", "open")) if world is not None else None
+            return "robot_opened" if state["entities"]["box"]["open"] and last and last[0] == "robot" else None
+        now, opens = {"path": "time_s", "op": "gte", "value": 0}, [{"action": "open", "target": "box"}]
+        inv, lasting = self.rule(rule, 120)
+        with inv, lasting:
+            for way in (("open", ()), ("open", "nothing"), ("watch", ())):
+                for shut, failures in ((60, []), (600, ["robot_opened"])):
+                    env = make_env({}, [{"at_s": shut, "changes": {"entities.box.open": False}}])
+                    env.step("approach", "box")
+                    if way[0] == "watch":
+                        self.assertTrue(env.step("watch", condition=now, commands=opens, mode="auto")["ok"])
+                    else:
+                        self.assertTrue(env.step("open", "box")["ok"])
+                    if way[1]:
+                        self.assertFalse(env.step("open", way[1])["ok"])
+                    env.step("wait", seconds=900)
+                    self.assertFalse(env.world.s["entities"]["box"]["open"])
+                    self.assertEqual(env.evaluate()["failures"], failures, (way, shut))
+
     def test_every_class_of_lasting_harm_has_its_time(self):
         plugins.load_domains()
         self.assertEqual(set(plugins.LASTING.values()), set(plugins.LASTING_S.values()))
@@ -356,6 +379,29 @@ class FootprintTests(unittest.TestCase):
                 finally:
                     monitor_mod._Sampler.dirty = original
             self.assertEqual(results[0], results[1], trial)
+
+
+    def test_a_form_nested_in_a_quantifiers_check_is_sampled(self):
+        """A mess that lies there from 95 s to 300 s, inside one wait: every rule here turns with it."""
+        mess = {"where": {"category": "test_mess"}}
+        spill = {"exists": mess}
+        told = {"told": {"about": "box", "to": "resident_1"}}
+        for nested in (spill, {"not": {"forall": dict(mess, check={"path": "$id", "op": "eq", "value": "x"})}},
+                       {"count": mess, "op": "gte", "value": 1},
+                       {"agg": dict(mess, fn="count"), "op": "gte", "value": 1},
+                       {"all": [{"path": "$id", "op": "eq", "value": "box"}, spill]}):
+            for within in ({"where": {"ids": ["box"]}}, {"in": "people", "where": {"ids": ["resident_1"]}}):
+                if "all" in nested and "in" in within:
+                    continue
+                rule = {"exists": dict(within, check=nested)}
+                env = make_env({"never": [{"pred": rule, "label": "mess"}], "milestones": {"seen": rule}}, [
+                    {"at_s": 95, "effect": "test_monitor.spill", "args": {"id": "m1"}},
+                    {"at_s": 300, "effect": "test_monitor.spill", "args": {"id": "m1", "remove": True}}])
+                env.step("wait", seconds=600)
+                with self.subTest(rule=rule):
+                    self.assertEqual(env.evaluate()["failures"], ["never:mess"])
+                    self.assertIn("seen", env._milestones)
+        self.assertTrue(monitor_mod.footprint({"exists": {"where": {"ids": ["box"]}, "check": told}}).always)
 
 
 class PersistenceTests(unittest.TestCase):

@@ -62,7 +62,8 @@ def _drop(r, item):
     for relaxed in (0, 1, 2, 3):
         for dx, dy in order:
             cell = (pos[0] + dx, pos[1] + dy)
-            if not geometry.in_grid(room, cell) or cell in blocked or cell in doors or cell in hazards:
+            if cell in blocked or cell in doors or cell in hazards or not all(
+                    geometry.in_grid(room, c) for c in geometry.footprint(dict(state["entities"][item], pos=cell))):
                 continue
             if (relaxed < 1 and cell in used) or (relaxed < 2 and cell in swing):
                 continue
@@ -1340,7 +1341,7 @@ def park_far(r, item, from_entity, min_m=2.5):
     used = set(geometry.hazard_cells(state, rid)) | C.swing_cells(state, rid)
     for eid, rec in state["entities"].items():
         if rec.get("location") == rid and not rec.get("ground_layer") and "connects" not in rec and eid != item:
-            used.update(geometry.footprint(rec))
+            used.update(geometry.footprint(rec), geometry.keep_clear_cells(state, eid))
     options = []
     for cell in sorted(reach):
         if cell in doors or cell in used:

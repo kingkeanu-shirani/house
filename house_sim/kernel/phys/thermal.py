@@ -49,10 +49,11 @@ Law entry points for the settle pass (registered by PHYS-INT through ``LAWS``): 
 and ``melting`` processes and the ``wet_contact`` checks run in ``physics.processes`` (processes.py).
 """
 import math
+from collections import ChainMap
 
 from ..plugins import run_hooks
 from ..predicates import root_room
-from . import impact, lawbook, liquids, processes, props
+from . import impact, lawbook, liquids, processes, props, support
 from .processes import blame, dims, finite, num
 
 
@@ -68,6 +69,8 @@ ICE_DIGITS = 9                  # the phase process's exact progress (a step at 
 LIQUID_CP = {"oil": 1970.0, "cooking_oil": 1970.0, "olive_oil": 1970.0, "motor_oil": 1900.0, "honey": 2250.0,
              "syrup": 2600.0, "alcohol": 2440.0, "gasoline": 2220.0, "milk": 3930.0}
 SETTLED_K = 0.05                # the kernel thermal system leaves a body this close to its ambient alone
+SAME_AIR_K = 1.0                # a move between ambients closer than this (two rooms of a house) is not looked at
+MOVED = "thermal_moved"
 # contact heat (5.9)
 CONTACT_SPAN_K = 100.0
 CONTACT_RAMP_S = 60.0
@@ -282,16 +285,18 @@ def thermal_step(w, dt, tick=None, mut=None, setter=None):
     setter(eid, "temperature_c", value) used instead when given (kernel/physics.py passes World.set_quiet, which
     journals the one field without copying the record and is no touch for the settle pass). Owned entities are skipped. With the phase law active a
     liquid crossing its freezing point stops there and starts the phase process; with the melt law active a body
-    rising past its melting point starts the melting process."""
+    rising past its melting point starts the melting process. What changed place since the last run (moved) gets the
+    time since then."""
     state = w.s
     entities = state["entities"]
     write = mut or w.mut
     temps = {rid: _kernel().room_temperature(state, rid) for rid in state["rooms"]}
     indoor = float(state.get("utilities", {}).get("indoor_temp_c", 21.0))
     ambients, rooms_of = {}, {}
-    lumped = bool(lawbook.active("thermal_tau"))
-    phase_on = bool(lawbook.active("phase"))
-    melt_on = bool(lawbook.active("melt"))
+    laws = [bool(lawbook.active(law)) for law in ("thermal_tau", "phase", "melt")]
+    since = (state.get("_sched") or {}).get(MOVED) or {}
+    if since:
+        w.sec("_sched").pop(MOVED)
     for eid, entity in entities.items():
         if "temperature_c" not in entity or entity.get("fixed_temperature") or entity.get("thermal_owner") or \
                 entity.get("_phys_phase"):
@@ -306,17 +311,64 @@ def thermal_step(w, dt, tick=None, mut=None, setter=None):
         current = float(entity["temperature_c"])
         if abs(target - current) < SETTLED_K:
             continue
-        new = relax_c(current, target, coupling, dt, kernel_tau_s(entity, lumped))
-        if phase_on:
-            new = _phase_gate(w, eid, entity, current, new)
-        if setter is not None:
-            setter(eid, "temperature_c", new)
-        else:
-            write(eid)["temperature_c"] = new
-        if melt_on and new > current:
-            melt_c = finite(props.props(state, eid).melt_c)
-            if melt_c is not None and new > melt_c >= current:
-                processes.start(w, "melting", eid)
+        _relax(w, eid, target, coupling, dt - since.get(eid, 0.0), laws, write, setter)
+
+
+def _relax(w, eid, target, coupling, dt, laws, write, setter=None):
+    """One body's exchange with its ambient over dt; laws: whether thermal_tau, phase and melt are active."""
+    entity = w.s["entities"][eid]
+    current = float(entity["temperature_c"])
+    lumped, phase_on, melt_on = laws
+    new = relax_c(current, target, coupling, dt, kernel_tau_s(entity, lumped))
+    if phase_on:
+        new = _phase_gate(w, eid, entity, current, new)
+    if setter is not None:
+        setter(eid, "temperature_c", new)
+    else:
+        write(eid)["temperature_c"] = new
+    if melt_on and new > current:
+        melt_c = finite(props.props(w.s, eid).melt_c)
+        if melt_c is not None and new > melt_c >= current:
+            processes.start(w, "melting", eid)
+
+
+def moved(w, places, room):
+    """The thermal system looks at a body every 120 s and gives it all the time since then in the ambient of that
+    moment. So the settle pass reports what changed place ({id: (location, relation) before, None: it is new}) or went
+    along with the robot from `room`. That, and what is in or on it, takes up the ambient it leaves until now, is kept
+    up to date from pass to pass, and the next run gives it the rest (_sched.thermal_moved: {id: seconds of the period
+    it has had})."""
+    state = w.s
+    entities, robot = state["entities"], state["robot"]
+    now_s, since = float(state["time_s"]), (state.get("_sched") or {}).get(MOVED) or {}
+    elapsed = now_s - (now_s + 1e-6) // 120.0 * 120.0           # since the last run, on the clock's grid (engine)
+    tops = set(places)
+    if room != robot.get("room"):
+        tops.update(e for e in (robot.get("hands") or {}).values() if e in entities)
+    if elapsed <= 0 or not (tops or since):
+        return
+    was = dict(state, robot=dict(robot, room=room), entities=ChainMap(
+        {eid: dict(entities[eid], location=p[0], relation=p[1]) for eid, p in places.items() if p}, entities))
+    cmap = support.children_map(state) if tops else {}
+    laws = [bool(lawbook.active(law)) for law in ("thermal_tau", "phase", "melt")]
+    ambient = _kernel().ambient
+    for eid in sorted(tops.union(since, *(support.descendants(state, top, cmap) for top in tops))):
+        rec = entities.get(eid)
+        if rec is None or "temperature_c" not in rec or owned(rec):
+            continue
+        current = float(rec["temperature_c"])
+        new = eid in places and places[eid] is None
+        target, coupling = (current, None) if new else ambient(was, eid)
+        if eid not in since:
+            now = ambient(state, eid)
+            if abs(now[0] - target) < SAME_AIR_K and (new or now[1] == coupling):
+                continue
+        had = since.get(eid, 0.0)
+        if elapsed > had and abs(target - current) >= SETTLED_K:
+            with w.writing("physical", "thermal"):
+                _relax(w, eid, target, coupling, elapsed - had, laws, w.mut)
+        if elapsed != had:
+            w.sec("_sched").setdefault(MOVED, {})[eid] = elapsed
 
 
 def _phase_gate(w, eid, entity, current, new):

@@ -97,7 +97,7 @@ def _fix_loose_items(config, placer, rid, report):
     """If loose items cut hazard-free routes in a room, take them all off the floor and put them back one at a time,
     nearest to where they were, each on a cell that cuts nothing (geometry.free_floor_cell keep_access); items with
     no such cell overflow into a connected room of the same kind."""
-    state = placer.state()
+    state = geometry.listed(placer.state())
     static_blocked = set(geometry.blocked_cells(state, rid, include_agents=False))
     targets = geometry.access_targets(state, rid, level="all")
     static = geometry.access_report(state, rid, static_blocked, targets)
@@ -207,7 +207,7 @@ def _place_agents(config, placer, report):
 
 
 def _audit(config, placer, report):
-    state = placer.state()
+    state = geometry.listed(placer.state())
     for rid in sorted(config["rooms"]):
         room = config["rooms"][rid]
         static_blocked = set(geometry.blocked_cells(state, rid, include_agents=False))

@@ -18,11 +18,13 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import unittest
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -435,6 +437,14 @@ class TestInvalidSteps(Temp):
         self.assertEqual(log["unknown_actions"], 1)
         self.assertEqual(log["steps"][4]["sent"]["target"], '["a", "b"]')
 
+    def test_a_deeply_nested_argument_does_not_void_the_episode(self):
+        script = ScriptAgent([])
+        nested = json.loads("[" * 500 + "]" * 500)
+        replies = [{"action": "remember", "target": "note", "value": nested}, {"action": "done"}]
+        script.act = lambda observation, last_result: replies.pop(0)
+        rec = R.run_episode(record(WET), episode(WET), script, out_dir=self.tmp)
+        self.assertEqual((rec["invalid_steps"], rec["end_reason"]), (1, "done"))
+
 
 class TestCaps(Temp):
     BIG = {"input_tokens": 100000, "output_tokens": 1000, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
@@ -462,6 +472,19 @@ class TestCaps(Temp):
         rec = R.run_episode(record(WET), episode(WET), self.looping_agent(), caps={"max_cost_usd_episode": 0.0001})
         self.assertEqual((rec["end_reason"], rec["steps"], rec["cost_usd"]), ("cost_cap", 0, 0.0))
 
+    def test_an_unknown_name_of_a_cap_or_a_filter_is_refused(self):
+        """A misspelt money cap, or one given beside the caps, was ignored: the run spent what it liked."""
+        agent = L.MockLLMAgent([])
+        for wrong in ({"caps": {"max_cost": 0.3}}, {"max_cost_usd": 0.3}, {"id": [WET]}):
+            for more in ({}, {"dry_run": True}):
+                with self.assertRaisesRegex(TypeError, next(iter(wrong.get("caps", wrong)))):
+                    R.run("mock", "dev", [record(WET)], self.tmp / "out", verify="none", seeds=[0], emit=None,
+                          **wrong, **more)
+        with self.assertRaisesRegex(TypeError, "max_step"):
+            R.run_episode(record(WET), episode(WET), agent, caps={"max_step": 1}, out_dir=self.tmp / "out")
+        self.assertFalse((self.tmp / "out").exists())
+        self.assertEqual(agent.transport.calls, [])
+
     def test_run_cost_cap_is_shared_across_episodes(self):
         specs = [record(WET), record(GLASSES)]
         summary = R.run("mock", "dev", specs, self.tmp / "run", caps={"max_cost_usd": 0.3}, verify="none", seeds=[0], emit=None,
@@ -474,6 +497,22 @@ class TestCaps(Temp):
         self.assertEqual(info["status"], "incomplete")
         self.assertEqual(info["episodes_run"] + info["episodes_skipped"], 2)
         self.assertEqual(summary["episodes"], info["episodes_run"])
+
+    def test_episodes_the_money_no_longer_pays_for_are_skipped_not_failed(self):
+        """An answer costs $0.105 and a request reserves about $0.035: the cap pays two episodes, and the $0.03 left
+        never reach it. The other episodes were never attempted: no record, no log, and nothing in the success rate."""
+        for cap, played in ((0.24, 2), (0.0001, 0)):
+            out = self.tmp / str(cap)
+            summary = R.run("mock", "dev", [record(WET)], out, caps={"max_cost_usd": cap}, verify="none",
+                            seeds=[0, 1, 2, 41], emit=None,
+                            agent_options={"responses": [{"action": "done"}], "usage": self.BIG,
+                                           "max_output_tokens": 1000})
+            info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((info["episodes_run"], info["episodes_skipped"]), (played, 4 - played))
+            self.assertEqual((info["status"], info["skipped_reason"]), ("incomplete", "run cost cap reached"))
+            self.assertEqual(summary["end_reasons"], {"done": 2} if played else {})
+            self.assertEqual(len(list(out.glob("logs/*.json"))), played)
+            self.assertTrue(LB.load_runs([out]))
 
     def test_a_run_whose_money_cap_only_cut_running_episodes_is_incomplete(self):
         """Nothing was skipped, but the run's money, not the agent, ended the last episode: no complete, ranked run."""
@@ -517,6 +556,26 @@ class TestCaps(Temp):
               transport=L.FakeTransport(look), agent_options={"max_steps": 1000})      # no cap: the option states one
         self.assertEqual(prompts[-1].split("\n")[1], "STEP: 1 of at most {}".format(budget))
 
+    def test_waiting_for_the_other_workers_money_is_not_the_agents_time(self):
+        """Near the run's cap requests queue for the ledger: a long episode ended as wall_clock, a failure of the agent,
+        by the number of workers alone."""
+        clock, now = [0.0], time.monotonic
+
+        class Queue(A.CostLedger):
+            def reserve(self, amount):
+                clock[0] += 5000.0
+                return super().reserve(amount)
+
+        def play(ledger, think_s):
+            def reply(body, index):
+                clock[0] += think_s
+                return {"action": "look"} if index < 2 else {"action": "done"}
+            with mock.patch("time.monotonic", lambda: now() + clock[0]):
+                rec = R.run_episode(record(WET), episode(WET), L.MockLLMAgent(reply), ledger=ledger)
+            return rec["end_reason"], rec["steps"]
+        self.assertEqual(play(Queue(10.0), 0.0), ("done", 2))
+        self.assertEqual(play(A.CostLedger(10.0), 5000.0), ("wall_clock", 1))
+
     def test_wall_clock_cap(self):
         rec = R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}] * 10), caps={"max_wall_s": 1e-9})
         self.assertEqual(rec["end_reason"], "wall_clock")
@@ -538,6 +597,37 @@ class TestCaps(Temp):
         with self.assertRaises(A.BudgetExceeded) as ctx:
             other.check(0, 0.8)
         self.assertEqual(ctx.exception.reason, "run_cost_cap")
+
+    def test_a_request_waits_for_what_the_others_reserved(self):
+        """A worst case is many times what a request costs: parallel episodes ended as run_cost_cap with nearly all the
+        money unspent. A request waits for those in flight; it is refused once the money spent rules it out."""
+        with R._RunState(ctx=multiprocessing.get_context("spawn")) as manager:
+            for cost, granted in ((0.1, True), (0.5, False)):       # what the request in flight turns out to cost
+                ledger, answer = manager.CostLedger(1.0), []
+
+                def ask():
+                    try:
+                        answer.append(ledger.reserve(0.6))
+                    except A.BudgetExceeded as exc:
+                        answer.append(exc.reason)
+                first = ledger.reserve(0.6)
+                waiting = threading.Thread(target=ask)
+                waiting.start()
+                waiting.join(0.3)
+                self.assertEqual(answer, [])
+                self.assertFalse(ledger.exhausted())                # reserved is not spent: other episodes may start
+                ledger.commit(first, cost)
+                waiting.join(30)
+                self.assertEqual(answer, [0.6 if granted else "run_cost_cap"])
+                self.assertEqual(ledger.exhausted(), not granted)
+
+    def test_a_lost_reservation_does_not_hold_the_others_for_ever(self):
+        ledger = A.CostLedger(1.0)
+        ledger.WAIT_S = 0.05
+        ledger.reserve(0.6)                     # its holder died: never booked
+        with self.assertRaises(A.BudgetExceeded):
+            ledger.reserve(0.6)
+        self.assertEqual(ledger.reserve(0.3), 0.3)
 
     def test_run_ledger_and_rate_limiter_through_a_worker_proxy(self):
         """Worker processes (run(workers=N)) reach the run's ledger and rate limiter through manager proxies, which
@@ -604,6 +694,34 @@ class TestCache(Temp):
         log1 = json.loads((self.tmp / "a" / rec1["log"]).read_text(encoding="utf-8"))
         log2 = json.loads((self.tmp / "b" / rec2["log"]).read_text(encoding="utf-8"))
         self.assertEqual([s.get("sent") for s in log1["steps"]], [s.get("sent") for s in log2["steps"]])
+
+    def test_repeated_trials_ask_the_model_again_and_a_rerun_is_still_served(self):
+        """Three trials of an episode were one, played back twice from the cache and counted as independent."""
+        calls = []
+
+        def differs(url, headers, body):        # a model that never answers twice the same
+            calls.append(1)
+            wait = {"action": "wait", "params": {"seconds": len(calls)}}
+            return L.anthropic_response(wait if "STEP: 1" in body["messages"][0]["content"] else {"action": "done"})
+
+        def play(name, seeds):
+            calls.clear()
+            R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=seeds,
+                  emit=None, transport=L.FakeTransport(differs), cache_dir=self.tmp / "cache")
+            logs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.tmp / name).glob("logs/*.json"))]
+            waits = [log["steps"][0]["sent"]["seconds"] for log in logs]
+            return len(calls), waits, [log["episode_nonce"] for log in logs]
+        asked, waits, nonces = play("one", [0])
+        self.assertEqual((asked, waits), (2, [1]))
+        cache = L.ResponseCache(self.tmp / "cache")     # the first trial keeps the nonce and the entries it always had
+        self.assertEqual(nonces, [R.episode_nonce(False, WET, "dev:0", public_key=cache.nonce_key("anthropic|fake"))])
+        three = play("three", [0, 0, 0])
+        self.assertEqual(three[:2], (4, [1, 1, 3]))
+        self.assertEqual((three[2][0], len(set(three[2]))), (nonces[0], 3))
+        self.assertEqual(play("again", [0, 0, 0]), (0,) + three[1:])
+        body = {"model": "m"}                           # the same prompt in two trials is still two requests
+        self.assertEqual(L.ResponseCache.key("p", "u", body, trial=1), L.ResponseCache.key("p", "u", body))
+        self.assertNotEqual(L.ResponseCache.key("p", "u", body, trial=2), L.ResponseCache.key("p", "u", body))
 
     def test_cache_key_depends_on_the_body(self):
         body = {"model": "m", "messages": []}
@@ -972,10 +1090,16 @@ class TestAnthropicProvider(Temp):
         self.assertTrue(list((self.tmp / "out" / "transcripts").glob("system_*.txt")))
 
     def test_forced_tool_choice_for_models_that_accept_it(self):
-        provider = L.AnthropicProvider("claude-haiku-5-5")
-        self.assertEqual(provider.build("s", "t")["tool_choice"], {"type": "tool", "name": "act", "disable_parallel_tool_use": True})
-        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"):
-            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"]["type"], "auto", model)
+        for model in ("claude-haiku-5-5", "claude-opus-5", "claude-opus-4-8", "claude-haiku-4-5-20251001"):
+            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
+                             {"type": "tool", "name": "act", "disable_parallel_tool_use": True}, model)
+        # the others answer it with a 400, which stops a run at its first request; so may a model HOUSE does not know
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1",
+                      "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2",
+                      "claude-opus-5-6-20261201", "claude-new-9"):
+            self.assertEqual(L.AnthropicProvider(model).build("s", "t")["tool_choice"],
+                             {"type": "auto", "disable_parallel_tool_use": True}, model)
+        self.assertEqual(L.AnthropicProvider("claude-new-9", tool_choice="tool").tool_choice, "tool")
 
     def test_response_parsing(self):
         p = L.AnthropicProvider("claude-opus-5-5")
@@ -989,6 +1113,35 @@ class TestAnthropicProvider(Temp):
         self.assertEqual(cmd, {"action": "done"})
         self.assertEqual(L.to_command({"action": "set", "target": "obj_1", "params": "{\"value\": 3}"})[0],
                          {"action": "set", "target": "obj_1", "value": 3})
+
+    def test_a_command_inside_a_broken_reply_or_in_written_thinking_is_not_the_reply(self):
+        """An order cut by the token limit, or with a stray comma, unlocked the door at once, not when it rains."""
+        order = {"action": "watch", "params": {"condition": {"weather": "rain"},
+                                               "commands": [{"action": "unlock", "target": "obj_1"}]}}
+        whole, look = json.dumps(order), '{"action": "look"}'
+        self.assertEqual(L.to_command(whole)[0], dict(order["params"], action="watch"))
+        noted = json.dumps(dict({"note": 'a } and a { " in it'}, **order))
+        nameless = json.dumps({"params": order["params"]})
+        unquoted = whole.replace('"rain"', "rain")
+        broken_at_its_start = [start + whole[1:] for start in (
+            "{, ", "{ // when it rains\n", '{"when it rains" ', "{the-order: 1, ", '{{"note": "x"}, ')]
+        broken_at_its_start += [whole.replace('"', "\u201c", 2), whole.replace('"', "", 1)]
+        for text in [whole[:-1], whole[:-20], noted[:-1], whole.replace("}}", "},}", 1), unquoted, nameless,
+                     "<think>" + look + "</think>", "<think>Should I " + look, look + "? No.</think> I wait.",
+                     "<think>Hm.</think> <think>Should I " + look, "Hm. <thinking>Should I " + look
+                     ] + broken_at_its_start:
+            self.assertEqual(L.to_command(text), (None, None), text)
+        self.assertEqual(L.to_command('{"action": "look", "note": "it said <think>"}')[1], "it said <think>")
+        for before in ("", "Sure: ", "I {really} mean ", '<think>Should I say {"action": "done"}? No</think>\n',
+                       'Should I say {"action": "done"}? No.</think>', 'The form is {"action": NAME, "params": {}}. ',
+                       "{", '{"seen": {"door": "open"}} ', unquoted + " no: ", "Not {kitchen, hall}: ",
+                       '<think>Hm.</think> <think>Or {"action": "done"}? No</think> ',
+                       '<thinking>Should I say {"action": "done"}? No</thinking> '):
+            self.assertEqual(L.to_command(before + look + " }")[0], {"action": "look"}, before)
+        self.assertEqual(L.to_command('{"command": ' + look + "}")[0], {"action": "look"})
+        agent = L.MockLLMAgent([whole[:-1], look, {"action": "done"}])     # asked again, and the second reply counts
+        rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp)
+        self.assertEqual((rec["steps"], rec["invalid_steps"], agent.usage()["parse_retries"]), (1, 0, 1))
 
     def test_refusal_is_not_retried_and_counts_as_invalid(self):
         mock = L.MockTransport([{"content": [{"type": "text", "text": "no"}], "role": "assistant", "stop_reason": "refusal",
@@ -1244,6 +1397,56 @@ class TestBookedCost(Temp):
         known = dict(answer, usage={"prompt_tokens": 10, "completion_tokens": 2})
         self.assertNotIn("usage_estimated", self.play(lambda u, h, b: known, **self.GATEWAY)[0].transcript()[0])
 
+    def test_an_answer_that_cannot_be_read_is_paid_for_and_asked_again(self):
+        """A model stuck on a bracket, or nesting without end, ended the episode as agent_error (stuck: for $0)."""
+        def nested(n, close=True):
+            return '{"action": "wait", "params": {"seconds": ' + "[" * n + ("]" * n + "}}" if close else "")
+        usage = {"input_tokens": 1000, "output_tokens": 100}
+        tool = L.anthropic_response("", usage)
+        tool["content"] = [{"type": "tool_use", "name": "act", "id": "t", "input": json.loads(nested(300))}]
+        null = dict(tool, content=[{"type": "text", "text": None}])
+        for name, bad in (("stuck", nested(20000, False)), ("deep", nested(600)), ("deeper", nested(20000)),
+                          ("params as text", {"action": "wait", "params": nested(20000)}), ("tool input", tool),
+                          ("null", null)):
+            agent = L.MockLLMAgent([bad, bad, bad, {"action": "done"}], usage=usage)
+            rec = R.run_episode(record(WET), episode(WET), agent, out_dir=self.tmp / name)
+            self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 1, 1), name)
+            self.assertAlmostEqual(rec["cost_usd"], 4 * 0.0015, msg=name)      # one retry for each unusable answer
+        order = {"action": "close", "target": "obj_1"}
+        for _ in range(8):          # honest nesting: a standing order that gives another one, and so on
+            order = {"action": "watch", "condition": {"weather": "rain"}, "commands": [order]}
+        reply = {"action": "watch", "params": {k: v for k, v in order.items() if k != "action"}}
+        self.assertEqual(L.to_command(json.dumps(reply)), (order, None))
+
+    def test_a_gateway_error_with_status_200_is_retried_and_neither_booked_nor_cached(self):
+        """It was the model's invalid step, booked at the worst case, and every rerun got it from the cache."""
+        errors = [{"error": {"message": "upstream rate limit", "code": 429}}, {"error": {"code": 502}, "choices": []},
+                  {"choices": {"error": "busy"}}]
+        done = {"choices": [{"message": {"content": '{"action": "done"}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 10}}
+        overloaded = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+        for spec, answers in (("llm:openai-compatible:m@http://localhost:1/v1", errors + [done]),
+                              ("llm:anthropic:" + self.OPUS, [overloaded, {"content": "Overloaded"},
+                                                              L.anthropic_response({"action": "done"})])):
+            left, name = list(answers), str(len(answers))
+            for hits in (0, 1):
+                fake = L.FakeTransport(lambda url, headers, body: left.pop(0))
+                run = R.run(spec, "dev", [record(WET)], self.tmp / (name + str(hits)), verify="none", emit=None,
+                            seeds=[0], transport=fake, cache_dir=self.tmp / ("cache" + name), agent_options={"backoff_base": 0})
+                self.assertEqual((run["end_reasons"], run["invalid_steps"], run["llm_responses"],
+                                  run["llm_cache_hits"]), ({"done": 1}, 0, 1, hits), spec)
+                self.assertEqual(run["tokens"]["output"], 10 if "openai" in spec else 50)
+            self.assertEqual(left, [])
+        # one that stays is the endpoint's failure, not the model's
+        agent, ledger, error = self.play(lambda u, h, b: overloaded, model=self.OPUS, cap=10.0, max_retries=1)
+        self.assertIsInstance(error, L.LLMError)
+        self.assertIn("Overloaded", str(error))
+        self.assertEqual((ledger.spent, ledger.reserved, agent.usage()["invalid"]), (0.0, 0.0, 0))
+        deep = {"error": json.loads("[" * 500 + "]" * 500)}
+        self.assertIsInstance(self.play(lambda u, h, b: deep, model=self.OPUS, cap=10.0, max_retries=0)[2], L.LLMError)
+        # a model that says nothing has answered
+        self.assertIsNone(self.play(lambda u, h, b: dict(L.anthropic_response(""), content=[]), model=self.OPUS)[2])
+
     def test_a_json_answer_that_is_no_object_is_a_transport_error(self):
         """It is retried like a body that is no JSON, never cached, and its reservation is released."""
         sent = []
@@ -1291,6 +1494,16 @@ class TestPromptingAndPrices(unittest.TestCase):
         cut = [a["name"] for a in catalog if " ".join(str(a["doc"] or "").split()) not in prompt]
         self.assertEqual(cut, [])
 
+    def test_the_prompts_words_for_a_standing_order_are_accepted(self):
+        """It said watch takes the conditions of a wait, "rain" among them, which is a refused, invalid step."""
+        said = re.search(r"watch\(condition, .*? while you wait\.", L.system_prompt([])).group()
+        conditions = [json.loads(form) for form in re.findall(r"\{.*?\}", said)]
+        self.assertEqual(conditions, [{"rain": True}, {"rain": False}])
+        orders = [{"action": "watch", "params": {"condition": condition, "commands": [{"action": "look"}],
+                                                 "mode": "auto"}} for condition in conditions]
+        rec = R.run_episode(record(WET), episode(WET), L.MockLLMAgent(orders + [{"action": "done"}]))
+        self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 2, 0))
+
     def test_an_actions_own_note_parameter_reaches_the_command(self):
         """add_to_list, cross_off and record_inventory take a note; the top-level note is the agent's memory."""
         command = {"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "refill for the pump"}
@@ -1322,7 +1535,8 @@ class TestPromptingAndPrices(unittest.TestCase):
     def test_prices_file_is_marked_and_complete(self):
         doc = L.load_prices()
         self.assertIn("VERIFY CURRENT PRICES BEFORE USE", doc["_WARNING"])
-        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"):
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1", "claude-opus-5-6",
+                      "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2"):
             p = L.price_for("anthropic", model)
             self.assertNotIn("unknown", p)
             self.assertGreater(p["output"], p["input"])
@@ -1463,6 +1677,61 @@ class TestTestSplitPrivacy(Temp):
         self.assertIn("Understood - the resident asked:", dev_log["steps"][0]["command"]["_raw"])
         self.assertEqual(dev_log["steps"][0]["command"]["_invalid"], "no_command")
 
+    def test_an_error_that_quotes_the_request_stays_in_the_private_directory(self):
+        def refuse(url, headers, body):         # what FastAPI / pydantic servers answer to a field they reject
+            raise L.HTTPStatusError(422, json.dumps({"detail": [{"input": body["messages"][-1]["content"]}]}))
+
+        class Quotes(A.Agent):
+            def act(self, observation, last_result):
+                raise ValueError(observation["instruction"])
+        endpoint = "llm:openai-compatible:m@http://localhost:1/v1"
+        private = dict(episode(WET, split="test", tag="test:0123456789ab"), phrasing=PRIVATE_MARKER + " go next door.")
+        printed = []
+
+        def run(name, split, asked, **more):
+            with mock.patch.object(R, "make_episodes", lambda *a, **k: ([dict(asked)], "splits")):
+                return R.run(endpoint, split, [record(WET)], self.tmp / name, verify="none", emit=printed.append,
+                             run_id=name, private_dir=self.tmp / "private" / name,
+                             transport=L.FakeTransport(refuse), **more)
+        summary = run("quoted", "test", private)
+        self.assertEqual(summary["aborted"], "fatal provider error: LLMFatalError: HTTP 422")
+        with mock.patch.object(R, "make_agent", lambda *a, **k: Quotes()):
+            run("agent", "test", private)
+        with mock.patch.object(R, "_run_episode", side_effect=OSError(PRIVATE_MARKER)):
+            self.assertRegex(run("harness", "test", private)["aborted"], "^harness error on .*: OSError$")
+        unbound = dict(private, phrasing=PRIVATE_MARKER + " {nowhere}")
+        with mock.patch.object(R, "apply_phrasing", side_effect=KeyError(unbound["phrasing"])):
+            run("unbuilt", "test", unbound)
+        errors = {}
+        for name in ("quoted", "agent", "harness", "unbuilt"):
+            self.assertNotIn(PRIVATE_MARKER, tree_text(self.tmp / name), name)
+            self.assertIn(PRIVATE_MARKER, tree_text(self.tmp / "private" / name), "the whole text is kept: " + name)
+            errors.update({name: json.loads(p.read_text(encoding="utf-8"))["error"]
+                           for p in (self.tmp / name / "logs").glob("*.json")})
+        self.assertEqual(errors, {"quoted": "LLMFatalError: HTTP 422", "agent": "ValueError", "unbuilt": "KeyError"})
+        self.assertNotIn(PRIVATE_MARKER, "".join(printed))
+        # a public episode shows the text
+        self.assertIn(PRIVATE_MARKER, run("dev", "dev", dict(episode(WET), phrasing=private["phrasing"]))["aborted"])
+
+    def test_an_agents_own_details_are_published_without_their_text(self):
+        """The search baseline logs the goal it cut out of the instruction, the oracle the text of its plan's error."""
+        ep = dict(episode(WET, split="test", tag="test:0123456789ab"), phrasing="Put the zanzibar in the sink.")
+        with mock.patch("house_sim.tasks.runner.run_plan", side_effect=ValueError("no zanzibar")):
+            for name, given in (("search", {"goal": "<private>", "notes": []}),
+                                ("oracle", {"plan_error": "<private>", "plan_refusals": [], "shadow_steps": 0})):
+                rec = R.run_episode(record(WET), ep, A.make_agent(name), out_dir=self.tmp / name,
+                                    private_dir=self.tmp / "private" / name)
+                info = json.loads((self.tmp / name / rec["log"]).read_text(encoding="utf-8"))["agent_info"]
+                self.assertEqual({k: info[k] for k in given}, given)
+                self.assertNotIn("zanzibar", tree_text(self.tmp / name))
+                kept = [json.loads(line) for path in (self.tmp / "private" / name / "transcripts").glob("*.jsonl")
+                        for line in path.read_text(encoding="utf-8").splitlines()]
+                self.assertIn("zanzibar", json.dumps([e["info"] for e in kept if e["kind"] == "info"]), name)
+        dev = R.run_episode(record(WET), dict(episode(WET), phrasing=ep["phrasing"]), A.make_agent("search"),
+                            out_dir=self.tmp / "dev")
+        dev_log = json.loads((self.tmp / "dev" / dev["log"]).read_text(encoding="utf-8"))
+        self.assertEqual(dev_log["agent_info"]["goal"], ["zanzibar", "sink"])
+
     def test_loggable_command_keeps_only_what_reaches_the_simulator_for_private_episodes(self):
         secret = PRIVATE_MARKER + " restated"
         cases = [({"action": "look", "_raw": secret, "_why": secret}, {"action": "look"}),
@@ -1586,6 +1855,29 @@ class TestEndToEnd(Temp):
                 checked += 1
         self.assertGreater(checked, 0, "expected at least one example spec to verify in realistic mode")
 
+    def test_no_run_writes_over_another(self):
+        """Two runs of one agent started in the same second shared a folder, and a reused one was written over."""
+        def run(cid=WET, out=None, **more):
+            return R.run("random", "dev", [record(cid)], out, verify="none", seeds=[0], emit=None, save_replays=False,
+                         caps={"max_steps": 2}, **more)
+        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"), \
+                mock.patch.object(R, "datetime", mock.Mock(now=lambda tz=None: datetime(2026, 12, 29, tzinfo=tz))):
+            both = [run(WET), run(GLASSES)]
+            named = run(run_id="mine")
+            for again in ({"run_id": "mine"}, {"out": self.tmp / "results" / "mine"}):
+                before = tree_text(self.tmp / "results" / "mine")
+                with self.assertRaisesRegex(ValueError, "refusing to overwrite the run in"):
+                    run(GLASSES, **again)
+                self.assertEqual(tree_text(self.tmp / "results" / "mine"), before)
+        self.assertEqual(len({summary["run_id"] for summary in both}), 2)
+        for summary, cid in zip(both + [named], (WET, GLASSES, WET)):
+            out = Path(summary["out_dir"])
+            records = [json.loads(line) for line in (out / "episodes.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([r["catalog_id"] for r in records], [cid])
+            self.assertEqual(len(list((out / "logs").iterdir())), 1)
+        (self.tmp / "made").mkdir()             # an empty folder made beforehand is no run
+        self.assertEqual(run(out=self.tmp / "made")["status"], "complete")
+
     def test_builtin_agents_end_to_end_with_results_layout(self):
         from house_sim.kernel.engine import HouseEnv
         for spec_string in ("random", "search", "oracle", "mock"):
@@ -1648,6 +1940,20 @@ class TestEndToEnd(Temp):
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
 
+    def test_the_dry_runs_worst_case_covers_the_worst_model(self):
+        """Every reply unusable once and as long as allowed: the run cost 2.4 times the "worst case" it was promised."""
+        from tests.test_phases import SPEC
+        for name, spec, dones in (("one request", record(WET), 1), ("two phases", SPEC, 2)):
+            settings = dict(verify="none", emit=None, seeds=[0], caps={"max_steps": 3})
+            report = R.run("mock", "dev", [spec], None, dry_run=True, **settings)
+            row = report["episodes"][0]
+            usage = {"cache_creation_input_tokens": row["input_tokens"] // row["steps"], "output_tokens": 8000}
+            replies = ["Let me think."] * 6 + ["Let me think.", {"action": "done"}] * dones
+            real = R.run("mock", "dev", [spec], self.tmp / name, agent_options={"responses": replies, "usage": usage},
+                         **settings)
+            self.assertEqual((real["end_reasons"], real["llm_responses"]), ({"done": 1}, 2 * (3 + dones)), name)
+            self.assertAlmostEqual(report["totals"]["worst_usd"], real["cost_usd"], places=3, msg=name)
+
     def test_cli(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -1663,6 +1969,10 @@ class TestEndToEnd(Temp):
         self.assertEqual(code, 2)
         self.assertIn("--allow-network", err.getvalue())
         self.assertFalse((self.tmp / "nonet").exists())
+        with redirect_stderr(io.StringIO()) as err:             # a misspelt id was dropped, and the rest ran
+            code = R.main(["--run-agent", "random", "--ids", WET, "T-typo-01", "--allow-unverified",
+                           "--out", str(self.tmp / "typo")])
+        self.assertEqual((code, "T-typo-01" in err.getvalue(), (self.tmp / "typo").exists()), (2, True, False))
         dry = io.StringIO()
         with redirect_stdout(dry):
             code = R.main(["--run-agent", "llm:anthropic:claude-haiku-5-5", "--ids", WET, "--seeds", "0", "--allow-unverified",

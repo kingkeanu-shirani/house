@@ -1292,7 +1292,7 @@
       "class": "identity"
     },
     "depth_rank": {
-      "class": "placement"
+      "class": "bookkeeping"
     },
     "transparent": {
       "class": "identity"
@@ -1533,8 +1533,7 @@
       "worse": "true"
     },
     "rot": {
-      "class": "condition",
-      "worse": "true"
+      "class": "placement"
     },
     "shrunk": {
       "class": "condition",
@@ -1622,7 +1621,7 @@
     },
     "chem_conflict": {
       "class": "condition",
-      "worse": "true"
+      "worse": "up"
     },
     "label_conflict": {
       "class": "condition",
@@ -2640,6 +2639,18 @@
     }
   },
   "patterns": [
+    {
+      "match": "contamination.flavor_*",
+      "class": "process"
+    },
+    {
+      "match": "contamination.kosher_*",
+      "class": "process"
+    },
+    {
+      "match": "contamination.capsaicin",
+      "class": "process"
+    },
     {
       "match": "last_*",
       "class": "bookkeeping"

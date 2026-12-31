@@ -55,6 +55,9 @@ NEAT_LIMIT_CM = 3.0
 HAND_SMOOTH_FLOOR = 0.25    # creases below this take heat, steam or hanging, however often a hand smooths the cloth
 
 
+SPREAD_MARKS = ("drape_cm", "drop_short", "side_up")        # how it lies spread: gone once folded or picked up
+
+
 def fold_class(rec):
     cls = rec.get("fold_class")
     if cls:
@@ -220,12 +223,7 @@ def fold(ctx):
     align = round(per_fold * folds, 2) if style not in ("roll", "gather", "nest") else 0.0
     dims, volume, lumpy = fold_dims(rec, style, align)
     m = w.mut(target)
-    hidden = []
-    for child in w.children(target):
-        c = w.ent(child)
-        if c.get("relation") in ("on", "under", "in") and not c.get("pocket") and not c.get("part_of_set"):
-            hidden.append(child)
-    for child in hidden:
+    for child in _loose_in(w, target):
         cm = w.mut(child)
         cm["relation"] = "under"
         cm["revealed"] = False
@@ -237,7 +235,8 @@ def fold(ctx):
     m["volume_l"] = volume
     m["fold_quality"] = {"align_cm": align, "lumpy": lumpy, "neat": align <= NEAT_LIMIT_CM and not lumpy}
     m["spread_on"] = None
-    m.pop("drape_cm", None)
+    for key in SPREAD_MARKS:
+        m.pop(key, None)
     m["rolled"] = style == "roll"
     m["gathered"] = style == "gather"
     if style == "gather" and M.soil_level(rec, "crumbs") > 0:
@@ -277,6 +276,35 @@ def fold(ctx):
         return "Folded {} ({}) to about {:.2f} x {:.2f} m{}".format(target, style, est[0], est[1], note)
     note = "" if align <= NEAT_LIMIT_CM and not lumpy else (" (lumpy)" if lumpy else " (edges misaligned by {:.1f} cm)".format(align))
     return "Folded {} ({}) to {:.2f} x {:.2f} x {:.3f} m{}".format(target, style, dims[0], dims[1], dims[2], note)
+
+
+def _loose_in(w, eid):
+    """What lies loose on, in or under a textile: it goes with it into a fold."""
+    return [c for c in w.children(eid) if w.ent(c).get("relation") in ("on", "under", "in") and
+            not w.ent(c).get("pocket") and not w.ent(c).get("part_of_set")]
+
+
+def let_out(w, eid, falls):
+    """Call before a textile is opened: what was folded into it is seen again, on the cloth that is spread out; from
+    one that hangs in the air (falls) whatever lay loose in it falls. A bag keeps its contents, a cover its duvet."""
+    rec = w.ent(eid)
+    for child in _loose_in(w, eid):
+        if not (falls or rec.get("folded") or w.ent(child).get("folded_inside") == eid):
+            continue
+        stays = bool(rec.get("container")) or rec.get("filled_with") == child
+        m = w.mut(child)
+        m.pop("folded_inside", None)
+        m["relation"], m["revealed"] = "in" if stays else "on", True
+        if falls and not stays:
+            physics.fall(w, child, cause="shaken_out", by="robot")
+
+
+@after("shake_out", order=60)
+def _shaken_out(ctx, result):
+    """cleaning's verb: what was folded into the cloth falls out of it too."""
+    target = ctx.args["target"]
+    if ctx.args.get("method") != "beat" and M.is_textile(ctx.w.ent(target)):
+        let_out(ctx.w, target, True)
 
 
 def _cloth_rect(srec, crec):
@@ -349,6 +377,7 @@ def unfold(ctx):
     from .wash import unfold_record
     if not dest or dest == "hand":
         require(ctx.holding(target), "Hold it to shake it out, or name where to spread it")
+        let_out(w, target, True)
         m = w.mut(target)
         unfold_record(m)
         m["gathered"] = False
@@ -362,6 +391,7 @@ def unfold(ctx):
         cell = ctx.args.get("cell")
         release_from_hands(w, target)
         place_item(ctx, target, dest, cell=cell)
+        let_out(w, target, False)
         m = w.mut(target)
         unfold_record(m)
         m["size_m"] = [round(fw, 3), round(fl, 3), float(rec.get("layer_thickness_m", 0.005)) * 2]
@@ -382,6 +412,7 @@ def unfold(ctx):
     require(occupant is None, "{} is in the bed".format(occupant), "social")
     if ctx.holding(target):
         release_from_hands(w, target)
+    let_out(w, target, False)
     m = w.mut(target)
     was_folded = bool(rec.get("folded"))
     unfold_record(m)
@@ -410,8 +441,12 @@ def unfold(ctx):
     shape = rec.get("shape", "rect")
     table_shape = drec.get("shape", "rect")
     m["shape_match"] = (shape == table_shape) or (shape == "square" and table_shape == "rect" and abs(tw - td) < 0.1)
-    if min(drop.values()) < 0:
+    # only what is made to cover the table or the bed can be too short for it
+    if min(drop.values()) < 0 and (fold_class(rec) == "tablecloth" or
+                                   drec.get("category") == "bed" and rec.get("bed_role")):
         m["drop_short"] = True
+    else:
+        m.pop("drop_short", None)
     knocked = _knock_items_on(w, dest, target, False, keep=(target,), why="cloth spread under items on the table")
     if drec.get("category") == "bed" and rec.get("bed_role"):
         from .bedding import refresh_bed
@@ -602,6 +637,7 @@ def pair(ctx):
             m["volume_l"] = float(m.get("single_volume_l", m.get("volume_l", 0.5)))
         if m.get("folded") in ("pair_fold", "ball"):
             from .wash import unfold_record
+            let_out(w, target, ctx.holding(target))
             unfold_record(m)
         ctx.data["seconds"] = 3.0
         return "Separated {} from {}".format(partner, target)
@@ -1113,7 +1149,8 @@ def textile_lifted(ctx, result):
             _knock_items_on(w, surface, target, True, keep=(target,), why="cloth pulled out from under items")
         m = w.mut(target)
         m["spread_on"] = None
-        m.pop("drape_cm", None)
+        for key in SPREAD_MARKS:
+            m.pop(key, None)
         if M.soil_level(rec, "crumbs") > 0 and not rec.get("gathered"):
             _shed_crumbs(w, target, M.room_of(w, surface) or w.robot["room"], "cloth lifted without gathering the corners")
         if before in w.s["entities"] and w.ent(before).get("category") == "bed":
@@ -1151,6 +1188,7 @@ def textile_lifted(ctx, result):
             w.mut(target)["ground_layer"] = False
     if rec.get("folded") == "roll" and not rec.get("roll_tight", True):
         from .wash import unfold_record
+        let_out(w, target, False)
         unfold_record(w.mut(target))
         w.mut(target)["rolled"] = False
     if rec.get("bed_role") and before in w.s["entities"]:

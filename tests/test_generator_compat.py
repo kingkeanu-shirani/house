@@ -83,6 +83,18 @@ class GenerationOneDigests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 generator._generate(0, gen=gen)
 
+    def test_a_build_leaves_the_records_it_was_given_alone(self):
+        for gen in (1, 2):
+            people = [{"id": "resident_1", "role": "adult", "age": 35, "label": "Ann", "preferences": {}, "permissions": []},
+                      {"id": "child_1", "role": "child", "age": 8, "label": "Kim", "preferences": {}, "abilities": {}}]
+            pets = [{"id": "dog_1", "species": "dog", "size": "small", "label": "Max", "health": {}}]
+            given = copy.deepcopy((people, pets))
+            generate_house(1, gen=gen, residents=people, pets=pets)
+            with self.subTest(gen=gen):
+                self.assertEqual((people, pets), given)
+                fresh = generate_house(21, gen=gen, residents=copy.deepcopy(people), pets=copy.deepcopy(pets))
+                self.assertEqual(digest(generate_house(21, gen=gen, residents=people, pets=pets)), digest(fresh))
+
     def test_cached_houses_are_copies(self):
         a = generate_house(1)
         b = generate_house(1)
