@@ -132,6 +132,8 @@ class FakeLiquids(object):
     @staticmethod
     def tip_spill_l(rec, orientation):
         liters = float(rec.get("liquid_l") or 0.0)
+        if FakeLiquids.container_closed(rec):
+            return 0.0
         if orientation == "upside_down":
             return liters
         mouth = float(rec.get("mouth_frac", 1.0))

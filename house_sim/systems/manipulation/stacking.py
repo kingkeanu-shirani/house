@@ -1233,7 +1233,8 @@ def unpack(ctx):
     dest = ctx.args.get("destination")
     if dest and ctx.holding(item):
         release_from_hands(w, item)
-        place_item(ctx, item, dest if dest != w.robot["room"] else None, None, C.xy_arg(ctx, "spos"), ctx.args.get("cell"), None)
+        place_item(ctx, item, dest if dest != w.robot["room"] else None, None, C.xy_arg(ctx, "spos"),
+                   ctx.args.get("cell"), None)
         after_placement(ctx, item)
         w.log_move(item, "robot", dest)
         return "Unpacked {} onto {}".format(item, dest)
