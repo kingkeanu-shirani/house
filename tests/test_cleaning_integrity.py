@@ -1535,6 +1535,21 @@ class WashedProduce(unittest.TestCase):
             self.assertEqual((tainted, "soap on food" in message), (soap, soap), (sponge, basin))
             self.assertLess(lab.ent("apple")["soil"].get("dirt", 0.0), 0.15)
 
+    def test_a_sponge_still_full_of_suds_puts_soap_on_an_apple_and_a_rinsed_one_none(self):
+        apple = item("apple", category="produce", food={"kind": "apple", "state": "raw"}, size_m=[0.07, 0.07, 0.07],
+                     mass_kg=0.15)
+        for rinsed in (False, True):
+            lab = Lab(extra={"apple": apple}, props={"cloth": {"cl_chem": {"dish_soap": 5.0}}})
+            lab.hold("sponge", "cloth")
+            lab.go("sink")
+            lab.do("wash", target="sponge", tool="cloth", destination="sink")
+            if rinsed:
+                lab.do("rinse", target="sponge", destination="sink")
+            lab.hold("apple", "sponge")
+            lab.go("sink")
+            message = lab.do("wash", target="apple", tool="sponge", destination="sink")["message"]
+            self.assertEqual("soap on food" in message, not rinsed)
+
 
 class TimeAndWater(unittest.TestCase):
     def test_ten_minutes_of_one_second_waits_do_what_twenty_long_ones_do(self):

@@ -127,7 +127,8 @@ def wash(ctx):
         S.break_item(w, target, "twisted/pressed too hard while washing", cause="overstressed")
         consequences.append("snapped under too much force")
     dissolved = [p for p, ml in sorted((w.ent(basin).get("cl_chem") or {}).items()) if float(ml) > 0] if basin else []
-    cleaner = any(M.product_classes(p) and p not in M.EDIBLE for p in E.tool_products(w.ent(tool)) + dissolved)
+    cleaner = w.ent(tool).get("cl_suds") or any(M.product_classes(p) and p not in M.EDIBLE
+                                                for p in E.tool_products(w.ent(tool)) + dissolved)
     if cleaner and (rec.get("food") or rec.get("category") in ("food", "produce")):
         S.add_contamination(w, target, "chemical", 0.4)
         consequences.append("soap on food - rinse produce with water only")
