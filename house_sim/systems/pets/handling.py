@@ -727,7 +727,8 @@ def walk_pet(ctx):
         require(C.species(pet) == "dog", "Only dogs go for leash walks here", "precondition")
         require(pet.get("leashed") and pet.get("leash") and ctx.holding(pet["leash"]), "Leash the dog and hold the leash first", "precondition")
         rid = state["robot"]["room"]
-        require(_at_the_front(state), "Start from the front of the house (porch, front yard, driveway or sidewalk)", "precondition")
+        require(_at_the_front(state),
+                "Start from the front of the house (porch, front yard, driveway or sidewalk)", "precondition")
         name = ctx.args.get("route") or "block"
         route = route_of(state, name)
         require(route is not None, "Unknown route " + str(name), "argument")

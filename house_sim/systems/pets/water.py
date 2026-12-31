@@ -32,7 +32,7 @@ def fill_fraction(rec):
 
 
 def _dose_left(m, share):
-    """Water left the source m otherwise than by drinking or drying up, share of it is left: so is the medicine in it."""
+    """Water left the source m otherwise than by drinking or drying up: the same share of its medicine is left."""
     if m.get("medicated"):
         m["medicated"] = dict(m["medicated"], dose_total=round(C.num(m["medicated"].get("dose_total")) * share, 4))
 

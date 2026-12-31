@@ -1136,7 +1136,8 @@ class WalkTests(unittest.TestCase):
                     seg.update(surface="asphalt", sun=True)
         h.c["household"]["walk_routes"] = {"block": {"segments": segs, "planned_min": 22, "approved": approved}}
         if other_dog:
-            h.pet("dog_2", "dog", room="front", pos=[11, 6], size="medium", leashed=True, leash="leash2", leash_ring="collar2:d_ring")
+            h.pet("dog_2", "dog", room="front", pos=[11, 6], size="medium", leashed=True, leash="leash2",
+                  leash_ring="collar2:d_ring")
             h.add("collar2", "dog_collar", "dog_2", relation="worn", settings={"length_cm": 43})
             h.add("leash2", "leash", "front", pos=[9, 9], attached_to="dog_2", ring="collar2:d_ring")
         return h.env("front", [10, 6], hold={"right": "leash", "left": "leash2" if other_dog else "wbag"})
@@ -1452,7 +1453,8 @@ class BehaviourTests(unittest.TestCase):
         self.assertNotIn("pets.poisoned:pet_poisoned", env.evaluate()["failures"])      # left out by the scenario, not the robot
 
     def test_an_event_with_a_wrong_argument_says_which_event_and_which_argument(self):
-        for effect, args, said in (("pets.arrival", {"person": "resident_1"}, "'room'"), ("pets.steal", {"item": "log"}, "'pet'"),
+        for effect, args, said in (("pets.arrival", {"person": "resident_1"}, "'room'"),
+                                   ("pets.steal", {"item": "log"}, "'pet'"),
                                    ("pets.symptom", {"pet": "rex", "condition": "limp"}, "limp")):
             h = House()
             h.pet("rex", "dog")

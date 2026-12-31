@@ -1590,7 +1590,8 @@ class HouseEnv:
                 try:
                     results = run_hooks("event:" + event["effect"], w, args, self)
                 except (KeyError, TypeError, ValueError) as exc:        # an argument missing, or of the wrong kind
-                    raise SpecError("event {} with args {}: {}: {}".format(event["effect"], args, type(exc).__name__, exc)) from exc
+                    raise SpecError("event {} with args {}: {}: {}".format(
+                        event["effect"], args, type(exc).__name__, exc)) from exc
                 if not results:
                     raise RuntimeError("No handler for event effect " + event["effect"])
             log = dict(event.get("log", {}), gone=gone) if gone else event.get("log", {})

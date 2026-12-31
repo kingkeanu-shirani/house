@@ -331,7 +331,8 @@ def collect_eggs(ctx):
     require(ctx.holding(basket), "Hold the egg basket", "precondition")
     bas = w.ent(basket)
     require(bas.get("container"), "Use a basket or carton", "precondition")
-    require(not bas.get("openable") or bas.get("open"), "Open the {} first".format(C.known_label(ctx, basket, "carton")), "precondition")
+    require(not bas.get("openable") or bas.get("open"),
+            "Open the {} first".format(C.known_label(ctx, basket, "carton")), "precondition")
     eggs = [e for e in sorted(state["entities"]) if state["entities"][e].get("location") == box and state["entities"][e].get("category") == "egg"]
     require(eggs, "There are no eggs", "precondition")
     notes = []
