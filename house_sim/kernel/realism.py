@@ -529,6 +529,8 @@ class Knowledge:
             old = entry["fields"].get(name)
             raw = _field_value(record, name)       # dotted names ("hopper.kg") are sub-fields of dict fields
             value = _digest(raw)
+            if old is not None and old[1] != value and self._holding(name, old, raw) > level:
+                continue            # drifted within the precision of a finer look: that one stands, from where it began
             shown = seen[name] if seen and name in seen else raw
             if old is None or old[1] != value or old[0] < level or old[3:] != [shown]:
                 entry["fields"][name] = [max(level, old[0]) if old and old[1] == value else level, value,

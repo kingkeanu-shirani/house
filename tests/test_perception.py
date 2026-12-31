@@ -195,6 +195,23 @@ class RealisticPerceptionTests(unittest.TestCase):
         self.assertAlmostEqual(measured["temperature_c"], env.world.s["entities"]["pan_1"]["temperature_c"], delta=2.0)
         self.assertAlmostEqual(measured["mass_kg"], 1.4, places=2)
 
+    def test_a_touch_does_not_take_back_a_measurement_that_still_holds(self):
+        """A bath that had cooled by half a degree since it was measured was "warm" once a hand went in: a drift within
+        the instrument's precision (drift_slack) made the touch replace the measurement."""
+        for drift, measured in ((0.0, (True, True)), (0.6, (True, False)), (3.0, (False, False))):
+            env = self.env()
+            env.step("approach", self.handle(env, "counter_1"))
+            h = self.handle(env, "pan_1")
+            env.realism.knowledge.grant("pan_1", env.world.s["entities"]["pan_1"], 4, ["temperature_c"])
+            for still in measured:          # the slack is 0.9 C from the value measured: it does not follow the drift
+                env.world.begin()
+                env.world.mut("pan_1")["temperature_c"] -= drift
+                env.world.commit()
+                self.assertTrue(env.step("pick_up", h)["ok"])
+                shown = env.observe()["visible_entities"][h]["temperature_c"]
+                self.assertEqual(isinstance(shown, float), still, (drift, shown))
+                self.assertTrue(env.step("place", h, self.handle(env, "counter_1"))["ok"])
+
     def test_never_tier_fields_are_hidden(self):
         env = self.env()
         env.step("approach", self.handle(env, "counter_1"))
