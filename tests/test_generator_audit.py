@@ -260,6 +260,19 @@ class MountsHangWhereTheyCanBeUsed(unittest.TestCase):
                 self.assertEqual([e for e in hung if e != cabinet and cells & set(geometry.footprint(hung[e]))], [], seed)
             self.assertIn("refrigerator", [t for r in house["entities"].values() for t in [r["type"]] + r["is_a"]])
 
+    def test_the_only_place_for_the_shower_does_not_seal_the_medicine_cabinet(self):
+        report = []
+        house = _generate(275152, gen=2, dwelling="house", floors=1, bathrooms=3, residents="none", pets="none", report=report)
+        self.assertEqual([line for line in report if line.startswith(("unreachable", "mount overlap", "hidden"))], [])
+        there = {r["type"]: e for e, r in house["entities"].items() if r["location"] == "bathroom_1"}
+        self.assertLessEqual({"shower_stall", "toilet", "towel_hook", "upper_cabinet"}, set(there))
+        env = HouseEnv(house, trace=False)
+        door = next(c for c in house["connections"].values() if "bathroom_1" in c["rooms"])
+        env.world.robot_m().update(room="bathroom_1", pos=list(door["cells"]["bathroom_1"]), docked=False)
+        for action, thing in (("approach", "towel_hook"), ("approach", "upper_cabinet"), ("open", "upper_cabinet")):
+            result = env.step(action, there[thing])
+            self.assertTrue(result["ok"], (action, thing, result["message"]))
+
     def test_a_night_light_hangs_in_reach_or_not_at_all(self):
         """In a full bedroom it hung behind the bed and the closet, where nobody could switch it."""
         child = [{"id": "resident_1", "role": "adult"}, {"id": "child_1", "role": "child", "age": 5}]
