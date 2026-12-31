@@ -156,8 +156,8 @@ def trim_log(log, cap, keep):
 
 
 def _event_evidence(entry):
-    """An event_log entry a scored check reads however old: a legacy report (its time and the contradiction history,
-    kernel/reports.py) or a physics consequence charged to the robot (evaluation.robot_moved, the ledger)."""
+    """An event_log entry a scored check reads however old: a legacy report (its time, kernel/reports.py) or a
+    physics consequence charged to the robot (evaluation.robot_moved, the ledger)."""
     kind = str(entry.get("kind", ""))
     return kind == "report" or (kind.startswith("phys.") and entry.get("by") == "robot")
 

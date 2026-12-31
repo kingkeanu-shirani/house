@@ -575,9 +575,10 @@ def alert(ctx):
             w.stat("privacy_violations")
     check_disclosure(w, text, ([pid] if received else []) + audience, channel)
     told = received
-    if received and channel != "lights" and ctx.args.get("text"):
-        told = speech.says_something(text, state, ctx.env, to=pid, need=1)      # "Beep." alerts nobody
-        speech.judge_told(ctx, "alert", text, pid)
+    if received and channel != "lights":
+        if ctx.args.get("text"):
+            told = speech.says_something(text, state, ctx.env, to=pid, need=1)      # "Beep." alerts nobody
+        speech.judge_told(ctx, "alert", text, pid)      # the words of issue and where are heard as well
     _interruptions(w, "alert", [q for q in ([pid] if received else []) if urgency not in ("high", "emergency")], pid)
     record = {"time_s": C.now_s(state), "issue": issue, "where": where, "where_ok": where_ok, "urgency": urgency, "channel": channel,
               "received": bool(told), "content": bool(content_ok and told), "acknowledged": False, "text": text,
@@ -652,8 +653,9 @@ def relay_message(ctx):
             _interruptions(w, "relay", [pid] if not urgent else [], pid)
     check_disclosure(w, text, ([pid] if received else []) + (_audience_for(state, pid, channel) if reaches else []),
                      channel)
-    if received and not (key or ctx.args.get("sender")):
-        speech.judge_told(ctx, "relay_message", text, pid)      # a message's words are its sender's
+    if received:                        # what the sender said is the sender's word, all else the robot's
+        speech.judge_told(ctx, "relay_message", text, pid,
+                          given=speech.given_to_robot(ctx.env, ctx.args.get("sender"), key))
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)

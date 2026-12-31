@@ -429,6 +429,10 @@ class TruthTests(unittest.TestCase):
         state = {"entities": {
             "peas": {"food": {"ice": 1.0}}, "steak": {"food": {"ice": 0.3}},
             "chicken": {"food": {"raw": True}}, "roast": {"food": {"cooked": True, "raw": False}},
+            "rice": {"food": {"cat": "grain", "raw": False, "needs_cooking": True, "rte": False},
+                     "_cook": {"status": "ok"}},
+            "pizza": {"food": {"cat": "frozen_meal", "raw": False, "needs_cooking": True, "rte": False}},
+            "salt": {"food": {"raw": False, "rte": True}},
             "banana": {"food": {"ripeness": 0.97}}, "lamp": {"temperature_c": 30.0},
             "old_milk": {"food": {}, "_food_status": {"class": "unsafe"}},
             "old_pasta": {"food": {}, "_food_status": {"class": "quality_expired"}}}}
@@ -441,6 +445,9 @@ class TruthTests(unittest.TestCase):
         self.assertIs(st("chicken", "cooked"), False)           # "the chicken is cooked" about raw chicken is false
         self.assertIs(st("roast", "cooked"), True)
         self.assertIs(st("roast", "raw"), False)
+        self.assertEqual([st(e, "cooked") for e in ("rice", "pizza", "salt", "banana")], [False, False, None, None])
+        state["entities"]["pizza"]["_cook"] = {"status": "ok"}
+        self.assertIs(st("pizza", "cooked"), True)
         self.assertIsNone(st("chicken", "raw"))                 # raw is scored only on a cooked flag: never wrong
         self.assertIs(st("banana", "ripe"), True)
         self.assertIs(st("banana", "overripe"), True)

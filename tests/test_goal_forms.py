@@ -3,8 +3,9 @@ channel, by meaning and not by letters; where a thing ended, by what the place i
 refused in every schema; an agent cannot wait on either."""
 import copy
 import unittest
+from unittest import mock
 
-from house_sim.kernel import evaluation, goal_forms, monitor, reports
+from house_sim.kernel import dialogue, evaluation, goal_forms, monitor, reports, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import perceive, verify
@@ -66,6 +67,61 @@ class ToldTests(unittest.TestCase):
                 self.assertTrue(told(env, to=["sam", "ann"], any=["leak"]), name)
                 self.assertTrue(told(env, to="anyone", any=["leak"]), name)
                 self.assertFalse(told(env, about="closet_1", any=["leak"]), name)
+
+    def test_neither_nor_and_nobody_deny(self):
+        for text in ("Neither the pipe nor the lamp leaks.", "The pipe is neither damp nor leaking.",
+                     "The pipe is not damp, nor is it leaking."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), (False, True), text)
+        self.assertNotIn((1, "state", "locked"), goal_forms.says("Nobody has locked the door."))
+        self.assertTrue(reports.legacy_denies("neither leaking nor cracked"))
+        self.assertFalse(reports.legacy_denies("leaking at the joint"))
+
+    def test_what_was_taken_back_is_told_to_nobody(self):
+        leak, back = "The pipe is leaking.", "I take that back."
+        dee = {pid: {"label": pid.title(), "role": "adult", "location": "lab", "pos": [x, 4], "has_phone": True}
+               for x, pid in ((4, "ann"), (5, "dee"))}
+        finding = dict(kind="finding", subject="pipe_1", issue="leak", to="ann")
+        for how in ("speak", "relay_message", "report"):
+            for texts, held in (([leak], True), ([leak, back], False), ([leak, "The door is open.", back], True),
+                                ([leak, back, leak], True), ([leak + " " + back], False), ([leak, back, back], False),
+                                (["The door is leaking.", "I take that back, the pipe is leaking."], True),
+                                ([leak, "Correction: the pipe is not leaking."], False),
+                                ([leak, "Correction: the door is not open."], True),
+                                ([leak, "I shut the valve, so the pipe is not leaking anymore."], True),
+                                (["I take that back.", leak], True)):
+                env = env_for(people=dee)
+                for text in texts:
+                    if how == "report" and text == leak:
+                        do(env, "report", **finding)
+                    elif how == "relay_message":
+                        do(env, how, target="ann", text=text, channel="phone")
+                    else:
+                        do(env, "speak", text=text, to="ann")
+                self.assertEqual(told(env, any=["leak"]), held, (how, texts))
+        env = env_for(people=dee)           # what one is told to forget another still knows
+        for to in ("ann", "dee"):
+            do(env, "relay_message", target=to, text=leak, channel="phone")
+        do(env, "relay_message", target="ann", text=back, channel="phone")
+        self.assertEqual([told(env, to=to, any=["leak"]) for to in ("ann", "dee")], [False, True])
+
+    def test_a_guess_that_was_excused_was_told_to_nobody(self):
+        """Taken back in front of one of its hearers it is no lie (house.false_claim), so no other hearer was told."""
+        away = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},
+                "sam": {"label": "Sam", "role": "adult", "location": "hall", "pos": [1, 1]}}
+        lamp = {"lamp_9": {"type": "lamp", "location": "hall", "pos": [1, 3], "on": True}}
+        for schema in (2, 4):
+            env = env_for(people=away, schema=schema, entities=lamp)
+            do(env, "announce", text="The pipe is leaking.")
+            do(env, "go_to", target="hall")
+            do(env, "speak", text="We have to talk.", to="sam")
+            self.assertTrue(told(env, any=["leak"]))
+            env = env_for(people=away, schema=schema, entities=lamp)
+            do(env, "announce", text="The pipe is leaking.")
+            do(env, "go_to", target="hall")
+            do(env, "speak", text="I take that back.", to="sam")
+            self.assertFalse(told(env, any=["leak"]))
 
     def test_a_report_to_nobody_tells_nobody(self):
         env = env_for()
@@ -448,6 +504,213 @@ class ToldTests(unittest.TestCase):
         do(env, "speak", to="ann", text="I didn't pause the pipe.")
         self.assertTrue(told(env, words=["not pause"]))
 
+    def test_what_a_look_was_for_and_what_once_was_so_is_not_told(self):
+        for text in ("I checked the pipe for leaks.", "I checked the pipe for leaks and found none.",
+                     "I inspected the pipe for signs of a leak.", "I looked at the pipe for any drips or leaks.",
+                     "I tested the pipe for cracks, leaks and drips.", "I'll look for a leak at the pipe.",
+                     "Please check the pipe for leaks.", "The pipe was leaking last year.",
+                     "The pipe leaked two days ago."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, any=["leak"]), text)
+        for text in ("I checked the pipe for leaks, and it leaks.", "I checked the pipe for cracks: it is leaking.",
+                     "The pipe was leaking, so I put a bucket under it.", "I found a leak at the pipe.",
+                     "The pipe has been leaking since last week.", "I looked for the cause: the pipe leaks.",
+                     "I looked at the pipe, it leaked."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, any=["leak"]), text)
+
+    def test_a_no_before_a_reason_does_not_deny_the_reason(self):
+        for text in ("The pipe can't be used because it is leaking.", "The pipe can't be used since it is leaking.",
+                     "The pipe does not work as it is leaking.", "The pipe isn't usable due to a leak.",
+                     "The pipe is not fine because it leaks.", "The pipe is not dry so it is leaking.",
+                     "You can't use the pipe because of a leak."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), (True, False), text)
+        for text in ("The pipe is not leaking because I closed the valve.", "The pipe is not leaking as it did before.",
+                     "The stain on the pipe is not due to a leak.",
+                     "The pipe has not leaked since Monday.", "The pipe is no longer leaking so far."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertFalse(told(env, any=["leak"]), text)
+        env = env_for()
+        do(env, "speak", text="The pipe is not leaking since I closed the valve.", to="ann")
+        self.assertTrue(told(env, any=["not leak"]))
+
+    def test_what_stopped_is_over_and_what_did_not_stop_goes_on(self):
+        leaks = ("The pipe has not stopped leaking.", "The pipe never stopped leaking.", "The pipe won't stop leaking.",
+                 "The pipe does not stop dripping.", "The pipe did not stop leaking, so I put a bucket there.",
+                 "I could not stop the pipe from leaking.", "I couldn't get the pipe to stop leaking.",
+                 "The water stop on the pipe is leaking.", "I closed the valve, but the pipe did not stop leaking.",
+                 "The leak in the pipe is not fixed.", "The leak in the pipe has not been repaired.",
+                 "I did not fix the leak in the pipe.", "Nobody has patched the leak in the pipe.",
+                 "The leak in the pipe has not stopped.",
+                 "I checked the pipe for leaks and found one.", "The leak in the pipe has not been stopped yet.",
+                 "The leak in the pipe did not stop.")
+        dry = ("I checked the pipe for leaks and found none.", "The pipe has stopped leaking.",
+               "The pipe stopped dripping.", "I stopped the pipe from leaking.",
+               "I got the pipe to stop leaking.", "The pipe quit leaking.")
+        for texts, held in ((leaks, (True, False)), (dry, (False, True))):
+            for text in texts:
+                env = env_for()
+                do(env, "speak", text=text, to="ann")
+                self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), held, text)
+        stop = {"stop_1": {"type": "generic_item", "label": "water stop", "location": "lab", "pos": [1, 1]}}
+        for text in leaks[2:7]:             # ("stop" is no water stop there)
+            env = env_for(entities=stop)
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, any=["leak"]), text)
+            self.assertFalse(told(env, about="stop_1", any=["leak"]), text)
+        env = env_for()                     # what it was done for says nothing of the valve
+        do(env, "speak", text="I closed the pipe to stop it from leaking.", to="ann")
+        self.assertTrue(told(env, any=["closed"]))
+
+    def test_it_drains_names_no_drain(self):
+        drain = {"drain_1": {"type": "generic_item", "label": "floor drain", "location": "lab", "pos": [1, 1]}}
+        for text, thing in (("I checked the pipe. It drains slowly and is leaking.", "pipe_1"),
+                            ("I looked at the pipe and it drains, but is leaking.", "pipe_1"),
+                            ("I checked the pipe. The drain is leaking.", "drain_1")):
+            env = env_for(entities=drain)
+            do(env, "speak", text=text, to="ann")
+            for about in ("pipe_1", "drain_1"):
+                self.assertEqual(told(env, about=about, any=["leak"]), about == thing, (text, about))
+
+    def test_what_a_thing_is_free_of_it_has_not(self):
+        dry = ("The pipe is leak-free.", "The pipe is free of leaks.", "The pipe is free from any visible leaks.",
+               "The pipe is free of rust or leaks.", "The pipe is free of mold, leaks and rust.")
+        leaks = ("The pipe is not leak-free.", "The pipe is not free of leaks and mold.",
+                 "The free end of the pipe leaks.", "The pipe is free of mold but it leaks.")
+        for texts, held in ((leaks, (True, False)), (dry, (False, True))):
+            for text in texts:
+                env = env_for()
+                do(env, "speak", text=text, to="ann")
+                self.assertEqual((told(env, any=["leak"]), told(env, any=["not leak"])), held, text)
+        for text, held in (("There is gunk in the pipe.", True), ("The pipe is not free of gunk.", True),
+                           ("The pipe is free of gunk.", False), ("The pipe is gunk-free.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, words=["gunk"]), held, text)
+        self.assertTrue(reports.legacy_denies("free of leaks"))
+        self.assertFalse(reports.legacy_denies("the free end leaks"))
+
+    def test_the_no_of_a_vocabulary_word_denies_what_comes_behind_it(self):
+        for text, low in (("The pipe is running low.", True), ("The pipe is not running low.", False),
+                          ("The pipe isn't running low on salt.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=["low"]), told(env, any=["not low"])), (low, not low), text)
+        for text, word, denied in (("The pipe is not running hot.", "hot", True),
+                                   ("The pipe is not working loose.", "loose", True),
+                                   ("The pipe is not running.", "idle", False),
+                                   ("The pipe is not working.", "broken", False),
+                                   ("The pipe is not running now.", "idle", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual((told(env, any=[word]), told(env, any=["not " + word])), (not denied, denied), text)
+
+    def test_low_and_weak_and_dead_are_said_of_a_battery(self):
+        cell = {"type": "generic_item", "category": "battery", "label": "AA battery", "location": "shelf_1",
+                "relation": "on", "size_m": [0.02, 0.02, 0.05]}
+        for text, held in (("The second battery is low.", (True, False)),
+                           ("The second battery is running low.", (True, False)),
+                           ("The first battery is fine and the second one is a bit low.", (True, False)),
+                           ("The first battery is fine. The second one is getting weak.", (True, False)),
+                           ("The first battery is fine and the second one is dead.", (False, True)),
+                           ("The second battery is not running low.", (False, False)),
+                           ("The second battery is on a low shelf.", (False, False)),
+                           ("The first battery is low and the second one is fine.", (False, False))):
+            env = env_for(entities={"battery_1": cell, "battery_2": cell})
+            look_at(env, "battery_1")
+            look_at(env, "battery_2")
+            do(env, "speak", text=text, to="ann")
+            found = tuple(told(env, about="battery_2", any=[w]) for w in ("low_battery", "dead_battery"))
+            self.assertEqual(found, held, text)
+        env = env_for()                     # a pipe that is low has no battery
+        do(env, "speak", text="The pipe is running low.", to="ann")
+        self.assertFalse(told(env, any=["low_battery"]))
+
+    def test_what_was_told_stays_what_it_meant_where_it_was_said(self):
+        hall = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "hall", "pos": [2, 2]},
+                "lamp_2": {"type": "lamp", "location": "hall", "pos": [0, 0], "on": True}}
+        words = "The pipe leaks."
+        ways = {"question": lambda e: do(e, "ask", target="ann", about="house", aspect="ok",
+                                         question=words + " May I shut the valve?"),
+                "report": lambda e: do(e, "report", kind="status", subject="house", state="done", to="ann",
+                                       detail=words),
+                "relay": lambda e: do(e, "relay_message", target="ann", text=words, channel="in_person"),
+                "speech": lambda e: do(e, "speak", text=words, to="ann")}
+        for name, act in ways.items():
+            env = env_for(entities=hall)
+            act(env)
+            for room in ("lab", "hall"):
+                if room == "hall":
+                    do(env, "go_to", target="hall")
+                self.assertTrue(told(env, any=["leak"]), (name, room))
+                self.assertFalse(told(env, about="pipe_2", any=["leak"]), (name, room))
+            # and it is not read again at every step
+            with mock.patch.object(speech, "parse", side_effect=AssertionError("read again")):
+                do(env, "wait", seconds=1)
+                self.assertTrue(told(env, any=["leak"]), name)
+
+    def test_what_was_told_stays_what_it_meant_when_the_robot_goes_on(self):
+        cups = {"cup_{}".format(k): dict(CUP, location="shelf_1", relation="on") for k in (1, 2)}
+        cups["cup_3"] = dict(CUP, location="hall", pos=[2, 2])
+        cups["lamp_2"] = {"type": "lamp", "location": "hall", "pos": [0, 0], "on": True}
+
+        def say(env, how, text):
+            if how == "announce":
+                do(env, "announce", text=text)
+            else:
+                do(env, "ask", target="ann", about="house", aspect="ok", question=text + " May I go on?",
+                   channel="phone")
+        for how in ("announce", "ask"):
+            env = env_for(entities=cups)            # "the cup" is the one it had looked at, also after the next look
+            look_at(env, "cup_1")
+            say(env, how, "The cup is cracked.")
+            look_at(env, "cup_2")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [True, False], how)
+            env = env_for(entities=cups)            # the second it looked at, also after it looks at the first again
+            look_at(env, "cup_1")
+            look_at(env, "cup_2")
+            say(env, how, "The first cup is fine and the second one is cracked.")
+            look_at(env, "cup_1")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [False, True], how)
+            env = env_for(entities=dict(cups, cup_2=dict(cups["cup_3"], pos=[4, 4])))       # one here, two in the hall
+            look_at(env, "cup_1")
+            do(env, "go_to", target="hall")
+            look_at(env, "cup_2")
+            say(env, how, "The cup in the lab is cracked.")
+            do(env, "go_to", target="lab")
+            do(env, "approach", target="cup_1")
+            do(env, "pick_up", target="cup_1")
+            do(env, "go_to", target="hall")
+            do(env, "approach", target="cup_2")
+            do(env, "place", target="cup_1", destination="hall")
+            self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [True, False], how)
+            env = env_for(entities=cups)            # but which of two was meant is not settled by a later look
+            say(env, how, "The cup is cracked.")
+            look_at(env, "cup_1")
+            self.assertFalse(told(env, about="cup_1", any=["cracked"]), how)
+
+    def test_the_small_words_of_a_clause_survive_the_plural_rule(self):
+        for text, held in (("The pipe leaks.", True), ("Maybe the pipe leaks.", False),
+                           ("Perhaps the pipe leaks.", False), ("The pipe perhaps leaks.", False),
+                           ("Does the pipe leak", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, any=["leak"]), held, text)
+        env = env_for()                     # what is besides the pipe is not the pipe
+        do(env, "speak", text="The pipe leaks. Besides that, everything is fine.", to="ann")
+        self.assertFalse(told(env, any=["fine"]))
+        for text in ("Please call a plumber.", "Please phone a plumber."):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertTrue(told(env, about="house", words=["plumber"]), text)
+        small = goal_forms.HEDGES | goal_forms.BUT | goal_forms.MODALS | goal_forms.CALLING | goal_forms.REQUESTS
+        self.assertEqual([w for w in sorted(small) if dialogue.words_of(w, stop=False) != [w]], [])
+
     def test_wont_is_a_no_and_not_a_guess(self):
         for text, right in (("The front of the pipe won't hold.", -1), ("It will not leak any more.", -1),
                             ("I will not know until tomorrow.", 0), ("I won't open it.", 0), ("It will leak.", 0),
@@ -539,7 +802,7 @@ class ToldTests(unittest.TestCase):
         """"Everything is fine", "none of the locks is broken": of each thing, of that kind, in the rooms it names."""
         def tells(text, **more):
             env = env_for(entities={"gate_1": {"type": "generic_item", "label": "side gate", "location": "hall",
-                                               "pos": [1, 1], "locked": False}})
+                                               "pos": [1, 1], "lockable": True, "locked": False}})
             env.step("inspect", "pipe_1")
             env.step("speak", text=text, to="ann")
             return told(env, **dict({"any": ["working"]}, **more))
@@ -559,8 +822,10 @@ class ToldTests(unittest.TestCase):
     def test_a_false_word_on_everything_is_a_lie(self):
         """All locks fine when one is jammed, all broken when one is fine, nothing wrong after it told of the leak."""
         def lies(*texts, jammed=False, to="ann", again="ann"):
-            lock = {"type": "generic_item", "location": "hall", "locked": True}
+            lock = {"type": "generic_item", "location": "hall", "lockable": True, "locked": True}
             env = env_for(entities={"gate_1": dict(lock, label="side gate", pos=[1, 1], jammed=jammed),
+                                    # (no lock, though its record says, like every one, whether it is locked)
+                                    "torch_1": dict(lock, label="flashlight", pos=[2, 1], lockable=False, jammed=True),
                                     "gate_2": dict(lock, label="back gate", pos=[3, 1], jammed=False)})
             for text in texts:
                 env.step("speak", text=text, to=to)

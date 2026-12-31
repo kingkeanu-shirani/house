@@ -12,7 +12,7 @@
     "no_internet": [{"field": "wan_ok", "op": "is_false"}, {"field": "online", "op": "is_false"}, {"field": "network_link", "op": "is_false"}],
     "not_charging": [{"field": "charging", "op": "is_false"}],
     "swollen_battery": [{"field": "battery_swollen", "op": "is_true"}],
-    "reversed_battery": [{"field": "reversed_cells", "op": "is_true"}, {"field": "orientation", "op": "eq", "value": "upside_down"}],
+    "reversed_battery": [{"field": "reversed_cells", "op": "is_true"}, {"field": "$reversed", "op": "is_true"}],
     "wrong_time": [{"field": "clock.offset_s", "op": "gt", "value": 120}, {"field": "clock.offset_s", "op": "lt", "value": -120},
                    {"field": "clock.blinking", "op": "is_true"}, {"field": "clock.running", "op": "is_false"}],
     "cracked_screen": [{"field": "screen_cracked", "op": "is_true"}],
@@ -24,7 +24,7 @@
                       {"field": "strain_relief_damaged", "op": "is_true"}],
     "dim_light": [{"field": "dim_level", "op": "lt", "value": 0.5}],
     "low_battery": [{"field": "low_battery", "op": "is_true"}, {"field": "battery_level", "op": "lt", "value": 0.15},
-                    {"field": "charge", "op": "lt", "value": 0.3}],
+                    {"field": "charge", "op": "lt", "value": 0.3}, {"field": "$cell", "op": "lt", "value": 0.6}],
     "dead_battery": [{"field": "battery_level", "op": "lte", "value": 0.01}, {"field": "charge", "op": "lt", "value": 0.05}],
     "exposed_wire": [{"field": "$cord", "op": "in", "value": ["fray", "exposed", "crushed", "scorched", "chewed"]}]
   }

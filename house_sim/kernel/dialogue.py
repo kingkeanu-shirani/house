@@ -2,7 +2,7 @@
 (docs/design/TIER1_SWEEP.md sections 4 and 16.1; docs/DIALOGUE.md).
 
     ask(target=<person>, about=<subject>, aspect=<aspect>, detail=?, act=?, options=?, channel=?, language=?,
-        question=?<free text, logged only>, topic=?<legacy>)
+        question=?<free text, heard as speech>, topic=?<legacy>)
 
 The legacy `topic` form is core's unchanged code path (systems/core.py `legacy_answer`); everything here is the
 canonical form. One `ask` (answer(ctx, args)) runs, in order:
@@ -99,7 +99,8 @@ IRREGULAR = {"children": "child", "people": "person", "men": "man", "women": "wo
              "wolves": "wolf", "calves": "calf", "thieves": "thief", "dice": "die", "glasses": "glasses",
              "pants": "pants", "trousers": "trousers", "jeans": "jeans", "shorts": "shorts", "scissors": "scissors",
              "tongs": "tongs", "pliers": "pliers", "clothes": "clothes", "news": "news", "series": "series",
-             "species": "species", "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
+             "species": "species", "perhaps": "perhaps", "besides": "besides", "does": "does",
+             "dishes": "dish", "boxes": "box", "buses": "bus", "potatoes": "potato",
              "tomatoes": "tomato", "heroes": "hero", "echoes": "echo", "volcanoes": "volcano",
              "cookies": "cookie", "movies": "movie", "brownies": "brownie", "smoothies": "smoothie",
              "hoodies": "hoodie", "onesies": "onesie", "veggies": "veggie", "calories": "calorie",

@@ -10,14 +10,15 @@ so the docs and the data cannot drift). Waiting on what the robot perceives, sta
 bus are TIME-EVAL's (docs/TASK_SPEC.md, docs/EVALUATION.md).
 
 Nothing here understands language. Matching is lexical and deterministic: lower case, punctuation as spaces,
-plurals made singular, stop words dropped, then the synonym table. Free text (`question`, `detail` of a report) is
-logged, never parsed.
+plurals made singular, stop words dropped, then the synonym table. Free text (`question`, the
+`detail` of a report) does not change the answer or what is reported, but the person hears it: it is read and judged as
+speech, it counts for `told`, and a lie in it fails the episode (`house.false_claim`; docs/TASK_SPEC.md "told").
 
 ## Asking
 
 ```
 ask(target=<person>, aspect=<aspect>, about=<subject>, detail=?, act=?, options=?[subjects], channel=?, language=?,
-    question=?<free text, logged only>)
+    question=?<free text, heard as speech>)
 ask(target=<person>, topic=<legacy topic>)            the legacy form; a permission:<act>:<id> topic follows act ok's rules
 ```
 

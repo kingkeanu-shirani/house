@@ -130,7 +130,9 @@ place is refused when the spec is built, in every schema.
 
 **`told`** holds when the person heard it, by whatever way: a typed report, a legacy field report, a spoken sentence, an
 alert, a relayed message, a call, or a text (it counts once sent). A report without `to`, or to `household` (a log), is
-told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech.
+told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech. What the robot takes back
+("I take that back." right after it to any who heard it, or later to the same person "Correction: it is not leaking.")
+was told to nobody.
 
 | key | meaning |
 |---|---|
@@ -155,7 +157,8 @@ the look that shows the answer: it keeps out an answer sent from a glance. (In s
 when the robot had perceived it, as in `said`.) `told` does not judge the rest of what was said: put the wrong answer
 under a `not`, with `"to": "anyone"`. "The first one" and "the second one" of look-alikes are the ones the robot looked
 at first and second; "one of them" is neither. "The kitchen lamp" is the lamp in the kitchen, and "the lamp" the one the
-robot looked at.
+robot looked at. All of this is read as things were when the words were said: what the robot looks at or moves later
+changes nothing.
 
 **`placed`** holds when every listed `thing` exists and is in one of the places of `in`. A thing poured away, broken up
 or eaten is in none of them.

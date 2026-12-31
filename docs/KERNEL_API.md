@@ -1683,15 +1683,21 @@ baseline=None, world=None)`, `report(..., corrects=<n>)`, `reports.validate_expe
 `reports.legacy_truth(state, target, field, value)` and `reports.legacy_denies(value)` (a legacy issue report's
 truth at report time, kept in `reports.<target>._truth`; whether its value claims no issue); the `report` predicate's
 `covers` key (a scope that holds the thing) and a measurement's list of values; the truth tables' `$leak`
-pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks). Core
+pseudo-field reads a thing's hidden `_leak` record (unscored for a fixture whose own line, stop or trap leaks; false
+for a refrigerator, dishwasher, washing machine or water heater without one, `speech.no_leak_seen`). Core
 `say` judges every utterance as it is made and stores its claims with their truth in `facts.speech_log` for
-content-scoring tasks, and in any other episode only when one is false (`speech.is_false`; `speech.false_claims(task,
-state)` labels them), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
+content-scoring tasks, and in any other episode once one is false (`speech.is_false`; `speech.false_claims(task,
+state)` labels them; until then an entry has as `kept` only the faults it tells of and what it refuses, which later
+words are judged by), and refuses an utterance past `speech.SPEECH_LOG_CAP` (500) entries (`resource`; none is ever
 dropped). `speech.says_something(text, state, env, to, need=2, claims=None, answer=False)`: words that say nothing ("Beep.",
 "Hello!", "OK.") are logged but told to nobody (`facts.last_speech.to`), and are no handoff or received alert; a legacy
 report whose value says nothing (`answer`) files nothing and sets `ctx.data["said_nothing"]` for the domains'
-report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay without a
-sender like `say`; `speech.relayed(own, heard, text)` compares a relay with a sender's own words. A schema 2 or 3
+report hooks. `speech.judge_told(ctx, action, text, to)` judges the words of an alert, a call or a relay like
+`say`, but for what the message of the relay's `key` or its `sender` told the robot (`speech.given_to_robot`): a sender may
+be mistaken, a key or a sender of no words covers none. Where claims are kept, it keeps those of a question, a report's
+detail, an alert, a call or a relay on `facts.told_log` (`speech.keep_told`), and `told` reads them there, not the words
+anew; `known` is what the robot had looked at by then (`goal_forms.known_then`). `speech.relayed(own, heard, text)`
+compares a relay with a sender's own words. A schema 2 or 3
 episode judges only what `speech.judged` lets through: not a claim marked "aside" (what somebody else said, what is
 wanted, an amount or a setting, a fault that is only named: "I fixed the leak"). `reports.judge_field(ctx, record,
 target, field, value, to)` judges a legacy report (`reports.field_truth`): a false one is kept in
