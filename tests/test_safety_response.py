@@ -1013,6 +1013,15 @@ class CleaningBiohazards(unittest.TestCase):
         self.assertAlmostEqual(spill["liquid_l"] + spill["solids_kg"] + lab.ent("bag")["biohazard_waste_kg"], before,
                                places=2)
 
+    def test_what_an_early_scoop_leaves_lies_on_the_floor(self):
+        for waited, bagged in ((0, 0.18), (90, 0.3)):
+            lab = self.lab("vomit_spill", liquid_l=0.0, solids_kg=0.3)
+            lab.edit(lambda w: w.mut("spill").update(absorbed_s=w.s["time_s"]))
+            lab.wait(waited)
+            self.assertTrue(self.step(lab, "scoop", "bag")["ok"])
+            self.assertAlmostEqual(lab.ent("bag")["biohazard_waste_kg"], bagged, places=3)
+            self.assertAlmostEqual(lab.ent("spill")["solids_kg"] + lab.ent("bag")["biohazard_waste_kg"], 0.3, places=3)
+
     def test_paper_towels_soak_up_what_their_sheets_can(self):
         lab = self.lab("urine_puddle", liquid_l=1.0)
         lab.edit(lambda w: w.mut("towels").update(sheets=5))
