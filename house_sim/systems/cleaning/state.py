@@ -1231,9 +1231,13 @@ def is_liquid_container(rec):
 
 def gas_event(w, rid, hazard, source=None, robot=None):
     """Incompatible chemicals reacted: toxic gas in the room. The robot's (robot=None: a robot action is running) raises
-    gas_exposure and the cleaning.toxic_gas invariant's counter; an exogenous reaction is counted under "exogenous"."""
+    gas_exposure and the cleaning.toxic_gas invariant's counter; an exogenous reaction is counted under "exogenous".
+    One action on one thing is one event, however many of its faces the products meet on."""
     robot = robot_acting(w) if robot is None else bool(robot)
     sec = gsec(w)
+    event = (now(w), "toxic_gas", source, by_word(robot))
+    if any((e["t"], e["kind"], e.get("source"), e.get("by")) == event for e in sec["log"]):
+        return
     if robot:
         sec["gas_events"] += 1
     else:

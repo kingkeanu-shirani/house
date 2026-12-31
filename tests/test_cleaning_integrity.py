@@ -577,6 +577,18 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
         for verb in ("wipe", "mop"):
             self.assertEqual([self._bleach_after_ammonia(verb, rinses) for rinses in (0, 2)], [1, 0], verb)
 
+    def test_each_pass_of_a_bleach_rag_over_ammonia_is_one_gas_event_however_many_faces(self):
+        lab = Lab(extra={"am": ("ammonia_cleaner", "bath", {"pos": [1, 1]}),
+                         "rag": ("cotton_rag", "bath", {"pos": [1, 1], "cl_chem": {"bleach": 20.0}, "wetness": 0.4})},
+                  robot=IN_BATH)
+        lab.hold("am", "rag")
+        lab.go("toilet")
+        self.assertGreater(len(S.faces_of(lab.ent("toilet"))), 1)
+        lab.do("apply_cleaner", target="toilet", tool="am", amount_ml=30)
+        for passes in (1, 2):
+            lab.do("wipe", target="toilet", tool="rag")
+            self.assertEqual(lab.sec().get("gas_events", 0), passes)
+
     @unittest.skipUnless("pour" in ACTIONS, "pour is plumbing_liquids'")
     def test_bottles_poured_together_gas_wherever_they_meet_and_not_after_a_rinse(self):
         bowl = item("bowl", material="ceramic", container=True, liquid_container=True, liquid="water", liquid_l=0.3,
@@ -605,7 +617,7 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
             self.assertEqual(gas(where, ("pour", "pour")), (1, 1), where)
         for verbs in (("pour", "apply_cleaner"), ("apply_cleaner", "pour"), ("empty", "empty")):
             for where in ("bowl", "toilet"):
-                self.assertTrue(all(gas(where, verbs)), (where, verbs))
+                self.assertEqual(gas(where, verbs), (1, 1), (where, verbs))     # one mixing, however many faces
         self.assertEqual(gas("bowl", ("pour", "pour"), second="dish_soap"), (0, 0))
         self.assertEqual(gas("bowl", ("pour", "pour"), second="bleach"), (0, 0))
         self.assertEqual(gas("toilet", ("pour", "pour"), flush=True), (0, 0))
