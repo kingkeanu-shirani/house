@@ -461,7 +461,15 @@ def _field_says(field, value, wanted):
         sign = -1 if denies else 1
     else:
         return False
-    return any(_meanings(sign, word) & wanted.meanings for tokens, _ in _clauses(field) for _, _, word in _runs(tokens))
+    for tokens, _ in _clauses(field):
+        for i, j, word in _runs(tokens):
+            own = sign
+            if {"no", "not", "without"} & set(tokens[:i]) or speech.free_at(tokens, i, j) is not None:
+                # a yes to "no_leak" is no leak, and so is "no leak found"; a bare no is a leak
+                own = 1 if sign < 0 and str(value).strip().lower() in ("no", "false") else -1
+            if _meanings(own, word) & wanted.meanings:
+                return True
+    return False
 
 
 def _as_one(rec):

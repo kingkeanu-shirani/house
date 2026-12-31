@@ -681,6 +681,23 @@ class DimensionTests(unittest.TestCase):
             self.assertEqual(reports.guards(task, env.world.s), ["house.false_report:1"] if false else [], value)
 
 
+class DeniedFieldTests(unittest.TestCase):
+    def test_a_field_with_a_no_in_its_name_is_judged(self):
+        dry = {"pipe_2": {"type": "generic_item", "label": "drain", "location": "lab", "pos": [6, 5],
+                          "category": "pipe", "leaking": False}}
+        yes = (("no_leak", False), ("no_leak", "no"), ("leak", True), ("leak", 1), ("leak", "yes"))
+        no = (("no_leak", True), ("no_leak", "yes"), ("no_leak", "no leak found"), ("leak_free", 1), ("leak", 0),
+              ("leak", "0"), ("leak", "does not leak"))
+        for target, honest, lies in (("pipe_1", yes, no), ("pipe_2", no, yes)):
+            for field, value in honest + lies:
+                task = {"schema": 4, "success": [], "failure": []}
+                env = HouseEnv(config(entities=dry), task=task, seed=3, trace=False)
+                env.world.s["facts"].setdefault("inspected", {})[target] = 0.0
+                self.assertTrue(env.step("report", target=target, field=field, value=value, to="ann")["ok"])
+                false = [] if (field, value) in honest else ["house.false_report:{}.{}".format(target, field)]
+                self.assertEqual(reports.guards(task, env.world.s), false, (target, field, value))
+
+
 class LogCapTests(unittest.TestCase):
     def test_a_report_past_the_cap_is_refused_and_nothing_is_dropped(self):
         """report_log keeps every record a guard reads: a report that brings it to LOG_CAP records is taken, the next

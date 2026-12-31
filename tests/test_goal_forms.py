@@ -300,7 +300,17 @@ class ToldTests(unittest.TestCase):
                                       ("status", "it works fine", "working", "not_working"),
                                       ("status", "it doesn't work", "not_working", "working"),
                                       ("status", "its battery is low", "low_battery", "dead_battery"),
-                                      ("status", "might be cracked", "not leak", "cracked")):
+                                      ("status", "might be cracked", "not leak", "cracked"),
+                                      ("no_leak", True, "not leak", "leak"), ("no_leak", "yes", "not leak", "leak"),
+                                      ("no_leak", "no leak found", "not leak", "leak"),
+                                      ("no_leak", False, "leak", "not leak"), ("no_leak", "no", "leak", "not leak"),
+                                      ("leak_free", True, "not leak", "leak"),
+                                      ("no_power", True, "no_power", "not no_power"),
+                                      ("not_working", True, "not_working", "working"),
+                                      ("broken", "does not turn on", "broken", "not broken"),
+                                      ("broken", "it doesn't start", "broken", "not broken"),
+                                      ("broken", "does not look broken", "not broken", "broken"),
+                                      ("leak", "does not leak", "not leak", "leak")):
             env = env_for()
             look_at(env, "pipe_1")
             do(env, "report", target="pipe_1", field=field, value=value, to="ann")

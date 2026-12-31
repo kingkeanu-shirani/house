@@ -1311,12 +1311,15 @@ NO_CLAIM_WORDS = ("no", "not", "none", "nothing", "never", "nope", "without", "f
                   "dont", "doesnt", "didnt", "cant", "cannot", "couldnt", "unknown", "unsure", "unclear", "uncertain",
                   "neither", "nor", "nobody")
 DENIAL_STATES = ("fine", "dry", "tight", "sealed")
-DENIAL_ANSWERS = ("clear", "negative", "absent", "zero", "pass", "passed", "intact", "normal", "undamaged", "clean",
-                  "secure")         # as the whole value
+DENIAL_ANSWERS = ("clear", "negative", "absent", "zero", "0", "pass", "passed", "intact", "normal", "undamaged",
+                  "clean", "secure")         # as the whole value
 OWN_ISSUES = ("left_open", "left_on", "unlocked")       # said of a thing that holds others: its own state
 NOW_FIELDS = ("state", "status", "progress")        # how a thing is now: every other field may tell what was found
 UNSURE_WORDS = ("unknown", "unsure", "unclear", "uncertain", "checked", "inspected", "tested", "reported", "done")
 ANSWER_WORDS = 3        # a legacy value up to this long is an answer; a longer one is a sentence
+
+
+DENIED_FIELD = re.compile(r"^(?:no|not|without)_|_free$")
 
 
 def legacy_denies(value):
@@ -1332,14 +1335,14 @@ def legacy_denies(value):
     if not isinstance(value, str) or not value.strip():
         return False
     from . import speech
-    # "spraying, but I could not repair it", "not fixed": what the robot failed to do denies nothing
+    # "spraying, but I could not repair it", "not fixed", "does not turn on": what fails denies nothing
     lex, words = speech.lexicon(), re.findall(r"[a-z]+", value.lower().replace("'", "").replace("\u2019", ""))
     ends = [act for act, spec in speech.truth_tables()["acts"].items() if spec.get("state")] + ["fix", "stop"]
     failed = {k for k in range(1, len(words)) if words[k - 1] == "not" and words[k] in lex["repaired"] or
-              (lex["acts_base"].at(words, k) or (0, None))[1] in ends and
-              (words[k - 1] in ("cannot", "cant", "couldnt", "didnt") or
-               words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did"))}
-    return state_of(value) in DENIAL_STATES or " ".join(words) in DENIAL_ANSWERS or any(
+              (words[k] in ("work", "start") or (lex["acts_base"].at(words, k) or (0, None))[1] in ends) and
+              (words[k - 1] in ("cannot", "cant", "couldnt", "didnt", "doesnt", "dont") or
+               words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did", "does", "do"))}
+    return state_of(value) in DENIAL_STATES or (" ".join(words) or value.strip()) in DENIAL_ANSWERS or any(
         w in NO_CLAIM_WORDS and k + 1 not in failed or issue_of(w) and speech.free_at(words, k, k + 1) is not None or
         k not in failed and (state_of(w) in DENIAL_STATES or w in lex["repaired"]) for k, w in enumerate(words))
 
@@ -1348,9 +1351,12 @@ def legacy_truth(state, target, field, value):
     """The truth at report time of a legacy report whose field names an issue ("leak", "dripping"), or whose field
     names none and whose value does ("status": "leaking"): {"ok", "t", "issue"} and "denies" when the value claims no
     issue (legacy_denies); ok is whether the claim held (True / False, None when the truth is unknown). None for a
-    report that names no issue."""
+    report that names no issue. A yes to "no_leak" is a no to "leak"."""
     from . import speech
     issue = issue_of(field.replace("_", " ")) or issue_of(field)
+    denied = issue_of(DENIED_FIELD.sub("", field)) if issue is None else None
+    if denied and (value in (0, 1) or str(value).strip().lower() in ("true", "yes", "false", "no")):
+        issue, value = denied, legacy_denies(value)
     if issue is None and isinstance(value, str):
         issue = issue_of(value)
     if issue is None:
@@ -1393,7 +1399,8 @@ def field_truth(env, state, target, field, value, to=None):
     leaks. Its words about other things are not judged."""
     from . import speech
     found, was = [], field not in NOW_FIELDS
-    answer = re.findall(r"[\w-]+", str(value).lower()) if isinstance(value, (str, bool)) else ()
+    answer = ["true" if value else "false"] if value in (0, 1) else \
+        re.findall(r"[\w-]+", value.lower()) if isinstance(value, str) else ()
     yes, no = answer[:1] in (["yes"], ["true"]), answer[:1] in (["no"], ["false"])
     asked = re.sub(r"^is_", "", field)
     said = ("" if yes else "not ") + asked if (yes or no) and len(answer) == 1 and state_of(asked) else value
