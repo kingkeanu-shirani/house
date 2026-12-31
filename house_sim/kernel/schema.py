@@ -56,6 +56,9 @@ def validate(config):
     if not isinstance(config.get("start_room"), str) or config["start_room"] not in rooms:
         _fail("start_room must refer to a room.")
     connections = config.get("connections")
+    if connections is not None and not (isinstance(connections, dict) and
+                                        all(isinstance(c, dict) for c in connections.values())):
+        _fail("connections must be an object of objects.")
     for rid, room in rooms.items():
         if not isinstance(room, dict):
             _fail(rid + " must be an object.")

@@ -573,6 +573,9 @@ class BrokenHouseFileTests(unittest.TestCase):
                 HouseEnv(dict(good, start_room=wrong))
             with self.assertRaisesRegex(ValueError, "Connection c1 must join two rooms"):
                 HouseEnv(dict(good, connections={"c1": {"rooms": [wrong, other]}}))
+        for wrong in ([1], {"c1": 1}, 3):
+            with self.assertRaisesRegex(ValueError, "connections must be"):
+                HouseEnv(dict(good, connections=wrong))
 
 
 class BaselineTests(unittest.TestCase):
