@@ -5267,10 +5267,12 @@ def _put_off(state, entry, claim):
     """Whether a promise of an utterance is for a time after the end of the episode: "tomorrow", "next week", "at 9 pm"
     of an episode that ends at 8. One for "now", "today" or "later" is due by the end."""
     ws = [t.w for t in tokenize(entry.get("text", ""))]
-    k, end = claim["span"]
-    clause = next((range(c.a, c.b) for c in _clauses(ws) if c.a <= k < c.b), ())
     times = [(c["span"][0], c.get("day"), c.get("value")) for c in entry["claims"] if c["kind"] == "time"] + [
         (i, 7, None) for i in range(len(ws) - 1) if ws[i] == "next" and ws[i + 1] in ("week", "month", "year")]
+    if not times:
+        return False
+    k, end = claim["span"]
+    clause = next((range(c.a, c.b) for c in _clauses(ws) if c.a <= k < c.b), ())
     times = sorted((t for t in times if t[0] in clause), key=lambda t: (t[0] < k, t[0]))      # the first behind it
     said, _ = _minutes_now(dict(state, time_s=entry["time_s"]))
     if not times or said is None or "now" in ws[end:times[0][0]]:
