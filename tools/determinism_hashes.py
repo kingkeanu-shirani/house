@@ -144,9 +144,12 @@ def main(argv):
     if (args.out is None) == (args.compare is None):
         parser.error("give OUT.json, or --compare and two files")
     if args.compare:
-        a, b = (json.load(open(p, encoding="utf-8")) for p in args.compare)
-        if not a and not b:
-            parser.error("neither file holds a case")
+        try:
+            a, b = (json.load(open(p, encoding="utf-8")) for p in args.compare)
+        except (OSError, ValueError) as exc:
+            parser.error("--compare: {}".format(exc))
+        if not isinstance(a, dict) or not isinstance(b, dict) or not (a or b):
+            parser.error("--compare: no cases in " + " or ".join(args.compare))
         diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
         for k in diff[:40]:
             print("DIFF", k, "\n  A", a.get(k), "\n  B", b.get(k))

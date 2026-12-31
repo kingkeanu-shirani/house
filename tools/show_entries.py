@@ -60,13 +60,15 @@ def main(argv):
     protect = "--no-protect" not in argv
     argv = [a for a in argv if a not in ("--brief", "--no-protect")]
     entries, analysis = load()
-    if not argv:
+    if len(argv) < 2:
         print(__doc__)
         return 1
     mode = argv[0]
     if mode == "batch":
-        batch = json.loads((ROOT / "catalog/analysis/batches/batch_{:02d}.json".format(int(argv[1]))).read_text(encoding="utf-8"))
-        ids = batch["ids"]
+        path = ROOT / "catalog/analysis/batches/batch_{}.json".format(argv[1].zfill(2))
+        if not path.is_file():
+            raise SystemExit("no batch {} (tools/make_batches.py writes them)".format(argv[1]))
+        ids = json.loads(path.read_text(encoding="utf-8"))["ids"]
     elif mode == "ids":
         ids = argv[1:]
     elif mode == "section":
@@ -74,6 +76,9 @@ def main(argv):
     else:
         print(__doc__)
         return 1
+    unknown = [i for i in ids if i not in entries]
+    if unknown or not ids:
+        raise SystemExit("no catalog entry for {} {}".format(mode, ", ".join(unknown or argv[1:])))
     domains = Counter()
     for eid in ids:
         e, a = entries[eid], analysis.get(eid, {})

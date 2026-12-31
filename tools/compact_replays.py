@@ -37,10 +37,12 @@ def candidates(paths):
 
 def convert(path, keep_changes=True, check=False):
     """("converted" | "v3" | "skipped" | "error", old size, new size, note) for one file."""
-    size = os.path.getsize(str(path))
     try:
+        size = os.path.getsize(str(path))
         obj = replays.load_json(path)
-    except (OSError, ValueError) as exc:
+    except OSError as exc:
+        return "error", 0, 0, str(exc)
+    except ValueError as exc:
         return "skipped", size, size, "not JSON ({})".format(type(exc).__name__)
     if not isinstance(obj, dict) or obj.get("format") not in replays.FORMATS:
         return "skipped", size, size, "not a replay"

@@ -6,6 +6,7 @@ Legend: R robot, D doorway cell, letters = first letter of blocking furniture, P
 --gen 2 shows a generation-2 house and prints its household profile (composition, season, smart-home tier, pending
 pets) and each resident's role, bedroom and belongings count.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -64,24 +65,25 @@ def household(state):
 
 
 def main(argv):
-    gen = 1
-    if "--gen" in argv:
-        i = argv.index("--gen")
-        gen, argv = int(argv[i + 1]), argv[:i] + argv[i + 2:]
-    require = []
-    if "--require" in argv:
-        i = argv.index("--require")
-        require, argv = argv[i + 1:], argv[:i]
-    seed = int(argv[0]) if argv else 0
-    opts = {"require": require} if require else {}
-    if gen != 1:
-        opts["gen"] = gen
-    env = HouseEnv(generate_house(seed, **opts), seed=seed)
+    p = argparse.ArgumentParser(description="Print a generated house as ASCII room grids")
+    p.add_argument("seed", nargs="?", type=int, default=0)
+    p.add_argument("rooms", nargs="*", metavar="room_id")
+    p.add_argument("--require", nargs="+", metavar="FEATURE")
+    p.add_argument("--gen", type=int, choices=(1, 2), default=1)
+    args = p.parse_intermixed_args(argv)
+    opts = {"require": args.require} if args.require else {}
+    if args.gen != 1:
+        opts["gen"] = args.gen
+    try:
+        house = generate_house(args.seed, **opts)
+    except ValueError as exc:           # a feature no house has
+        p.error(str(exc))
+    env = HouseEnv(house, seed=args.seed)
     state = env.world.s
     print(state["name"], "|", state["metadata"].get("region"), "| people:", list(state["people"]), "| pets:", list(state["pets"]))
-    if gen >= 2:
+    if args.gen >= 2:
         print(household(state))
-    rooms = argv[1:] or sorted(state["rooms"])
+    rooms = args.rooms or sorted(state["rooms"])
     for rid in rooms:
         print(draw(state, rid) if rid in state["rooms"] else "no room {} in this house".format(rid))
         print()

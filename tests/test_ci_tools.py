@@ -876,6 +876,30 @@ class ProcessToolTests(unittest.TestCase):
         self.assertEqual({name for name, row in rows.items() if row["rc"] == 0}, {"test_fine.py"})
         self.assertIn("exit status 0", rows["test_exit.py"]["tail"])
 
+    def test_a_mistyped_argument_is_one_line_not_a_traceback(self):
+        for line, named in (("show_house.py x", "'x'"), ("show_house.py 0 --require zoo", "zoo"),
+                            ("show_house.py 0 --gen 5", "5"), ("show_entries.py ids T-nope-01", "T-nope-01"),
+                            ("show_entries.py batch x", "batch x"), ("show_entries.py section Zoo", "Zoo"),
+                            ("wrong_plans.py T-1 --file nosuch.json", "nosuch.json")):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertIn(proc.returncode, (1, 2), line)
+            self.assertEqual(proc.stdout, "", line)
+            self.assertIn(named, proc.stderr, line)
+            self.assertNotIn("Traceback", proc.stderr, line)
+
+    def test_show_house_takes_its_options_before_and_after_the_rooms(self):
+        tool = _load("show_house_under_test", "tools/show_house.py")
+        texts = []
+        for line in ("1 hallway_1 --gen 1", "--gen 1 1 hallway_1", "1 --gen 1 hallway_1"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                tool.main(line.split())
+            texts.append(out.getvalue())
+        self.assertIn("[hallway_1]", texts[0])
+        self.assertEqual(texts, texts[:1] * 3)
+
     def test_a_misspelt_option_is_refused_not_ignored(self):
         """Another check than the one asked for ran, and exited 0."""
         for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3",

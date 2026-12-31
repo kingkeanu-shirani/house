@@ -80,11 +80,12 @@ class DeterminismHashToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "out.json")
             for args in ([out, "--paths", "wrld"], [out, "--path_s", "world"], [out, "--seeds", "0"],
-                         [out, "--compare", out, out], ["--compare", out]):
+                         [out, "--compare", out, out], ["--compare", out], ["--compare", out, out]):
                 p = self.run_tool(args)
                 self.assertEqual((p.returncode, p.stdout), (2, ""), args)
+                self.assertNotIn("Traceback", p.stderr, args)
                 self.assertFalse(os.path.exists(out))
-            for cases, code in (({}, 2), ({"a": {"error": "no such spec"}}, 1), ({"a": {"h": 1}}, 0)):
+            for cases, code in (({}, 2), ([1], 2), ({"a": {"error": "no such spec"}}, 1), ({"a": {"h": 1}}, 0)):
                 with open(out, "w", encoding="utf-8") as f:
                     json.dump(cases, f)
                 self.assertEqual(self.run_tool(["--compare", out, out]).returncode, code, cases)
