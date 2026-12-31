@@ -838,6 +838,8 @@ Approximations to know about:
   region and date); generation-1 weather is clear or cloudy at 8-24 C whatever the date.
 * Success is judged on the end state after done (docs/EVAL_HARNESS.md); milestones and the temporal keys are sampled
   after each action and every 30 s, inside waits too. What begins and ends between two samples is missed.
+* A run that leaves an auto standing order armed which never fires is slow to end: `finish` waits a simulated day for it
+  in frames of 30 s (about half a minute; one long frame is two to three times faster but gives other results).
 * The robot notices only what its sensors could: a doorbell, an alarm or speech wakes it from a wait only when
   `interrupt_on` asks for it.
 
