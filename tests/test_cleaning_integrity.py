@@ -330,6 +330,37 @@ class DebrisStaysMess(unittest.TestCase):
 
 
 class ProductAmounts(unittest.TestCase):
+    def test_what_runs_over_takes_its_share_of_the_mixture_along(self):
+        tub = {"liquid_container": True, "container": True, "open_top": True, "capacity_l": 10.0, "mass_kg": 0.5,
+               "size_m": [0.3, 0.3, 0.3]}
+        for water, dirt, ml, spilled, left in (
+                (9.5, 0.0, 3000.0, "cleaning_solution", 2400.0),
+                (7.0, 100.0, 5000.0, "vinegar", 4166.67),       # over a third: still vinegar
+                (9.5, 100.0, 1000.0, "dirty_water", 952.38),
+                (6.0, 0.0, 1000.0, None, 1000.0)):
+            lab = Lab(extra={"b": item("bucket", **dict(tub, liquid="water", liquid_l=water, cl_soil_g=dirt)),
+                             "v": ("cleaning_vinegar", "kitchen", dict(NEAR, amount_ml=6000.0))})
+            lab.hold("v")
+            lab.go("b")
+            lab.do("apply_cleaner", target="b", tool="v", amount_ml=ml)
+            rec, total = lab.ent("b"), water + ml / 1000.0
+            self.assertAlmostEqual(rec["cl_chem"]["vinegar"], left, places=1)
+            self.assertAlmostEqual(rec["cl_soil_g"], dirt * min(1.0, 10.0 / total), places=1)
+            spills = [r for r in lab.w.s["entities"].values() if r.get("category") == "spill"]
+            self.assertEqual([r["liquid"] for r in spills], [spilled] if spilled else [])
+            if spilled:
+                self.assertAlmostEqual(spills[0]["liquid_l"], total - 10.0, places=1)
+
+    def test_a_puddle_run_over_from_a_bleach_bucket_still_makes_gas(self):
+        full = dict(BLEACH_BUCKET, liquid_l=10.0, _cl_ref_l=10.0, capacity_l=10.0)
+        lab = Lab(extra={"b": ("mop_bucket", "kitchen", dict(NEAR, **full)),
+                         "w": ("spray_bottle", "kitchen", dict(NEAR, liquid="water", liquid_l=0.5))})
+        lab.hold("w")
+        lab.go("b")
+        lab.do("apply_cleaner", target="b", tool="w", amount_ml=500)
+        spill, = [r for r in lab.w.s["entities"].values() if r.get("category") == "spill"]
+        self.assertEqual((spill["liquid"], sorted(spill["chem_classes"])), ("cleaning_solution", ["chlorine"]))
+        self.assertAlmostEqual(lab.ent("b")["cl_chem"]["bleach"], 120.0 * 10.0 / 10.5, places=1)
     def test_a_bottle_gives_no_more_than_it_holds(self):
         lab = Lab(extra={"b": ("mop_bucket", "kitchen", NEAR),
                          "v": ("cleaning_vinegar", "kitchen", dict(NEAR, amount_ml=10.0)),

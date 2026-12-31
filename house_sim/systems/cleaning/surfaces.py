@@ -464,9 +464,14 @@ def dose_container(ctx, target, product, amount, poured, bottle, dirt):
     if capacity and float(m["liquid_l"]) > capacity + 1e-9:
         over = float(m["liquid_l"]) - capacity
         m["liquid_l"] = capacity
-        m["_cl_ref_l"] = capacity
+        S.norm_solution(w, target)          # what runs over takes its share of the products and the dirt along
+        rec = w.ent(target)
         from . import floors
-        floors.make_spill(w, w.root_room(target), product if product != "water" else "water", over, near=target, origin=target)
+        neat = float((rec.get("cl_chem") or {}).get(product, 0.0)) > floors.NEAT_SHARE * 1000.0 * capacity
+        spilled = product if neat else "dirty_water" if S.turbidity(rec) > 2.0 else rec.get("liquid") or "water"
+        chlorine = S.reacting_classes(rec).get("chlorine")         # a puddle with bleach in it still makes gas
+        floors.make_spill(w, w.root_room(target), spilled, over, near=target, origin=target,
+                          **({"chem_classes": {"chlorine": chlorine}} if chlorine else {}))
         w.stat("spills")
     if rec.get("max_fill_l") and float(m["liquid_l"]) > float(rec["max_fill_l"]) + 1e-9:
         m["cl_overfilled"] = True
