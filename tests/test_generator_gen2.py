@@ -192,6 +192,27 @@ class Composition(unittest.TestCase):
         comp = profile.compose(random.Random("x"), {"residents": big})
         self.assertLessEqual(comp["bedrooms"], profile.MAX_BEDROOMS)
 
+    def test_listed_people_sleep_as_drawn_ones_do(self):
+        """Listed roommates shared a bedroom, and an elderly parent without a relation left the primary one to the infant."""
+        def homes(*people, **opts):
+            listed = [dict(p, id="p{}".format(i)) for i, p in enumerate(people)]
+            config = generator._generate(5, gen=2, furnish=False, residents=listed, pets="none", **opts)
+            household = config["household"]["profile"]
+            self.assertEqual([config["people"][p["id"]].get("relation") for p in listed],
+                             [p.get("relation") for p in listed], "the records are kept as given")
+            return ([household["members"][p["id"]]["home_room"] for p in listed],
+                    [household["members"][p["id"]]["relation"] for p in listed])
+        adult, old, infant = {"role": "adult", "age": 40}, {"role": "elderly", "age": 76}, {"role": "infant", "age": 0.5}
+        mate = dict(adult, relation="roommate")
+        main, second = "master_bedroom_1", "bedroom_1"
+        self.assertEqual(homes(mate, mate)[0], [main, second])
+        self.assertEqual(homes(mate, mate, mate)[0], [main, second, "bedroom_2"])
+        self.assertEqual(homes(adult, adult), ([main, main], ["self", "self"]))
+        self.assertEqual(homes(old, infant), ([main, second], ["self", "child"]))
+        self.assertEqual(homes(old, old), ([main, main], ["self", "self"]))
+        self.assertEqual(homes(adult, old), ([main, second], ["self", "grandparent"]))      # beside an adult: a grandparent
+        self.assertEqual(homes(adult, dict(old, relation="partner"))[0], [main, main])
+
     def test_pet_shares_follow_the_region(self):
         n = 2000
         for region, dog in (("us", 0.38), ("jp", 0.09)):

@@ -118,6 +118,14 @@ def householder(person, relation=None):
     return role == "adult" or (role == "elderly" and rel in HOUSEHOLDER_RELATIONS)
 
 
+def with_relations(members):
+    """Copies of a composition's members, each with a relation. A listed record that gives none: an adult keeps the
+    house, an elderly resident too unless an adult is listed (then a grandparent), a minor is a child."""
+    adults = any(m.get("role", "adult") == "adult" for m in members)
+    default = {"adult": "self", "elderly": "grandparent" if adults else "self"}
+    return [dict(m, relation=m.get("relation") or default.get(m.get("role", "adult"), "child")) for m in members]
+
+
 def elderly_abilities(rng, age):
     """Abilities of an elderly resident by age band (households.json roles.elderly_abilities): mobility, vision and
     hearing drawn independently from the band's shares."""
@@ -295,8 +303,9 @@ def compose(rng, opts):
         preset, people = "none", []
     elif isinstance(spec, list):
         preset, people = "list", [copy.deepcopy(item) for item in spec]
-        adults = [m for m in people if m.get("role", "adult") == "adult"]
-        relation = "partners" if len(adults) == 2 else "self"
+        keepers = [m["relation"] for m in with_relations(people) if householder(m)]
+        relation = ("roommates" if "roommate" in keepers and "partner" not in keepers else
+                    "partners" if len(keepers) == 2 else "self")
     elif spec == "minimal":
         # one adult in the generation-1 age range, so "minimal" spec houses keep the same household
         preset = "minimal"
@@ -324,9 +333,10 @@ def compose(rng, opts):
         pets, pending = _draw_pets(rng, region)
     else:
         raise ValueError("pets must be random, none or a list")
-    needed = bedrooms_needed(people, relation)
+    members = with_relations(people)
+    needed = bedrooms_needed(members, relation)
     if needed > MAX_BEDROOMS:
-        needed = max(MAX_BEDROOMS, bedrooms_needed(people, relation, share=True))
+        needed = max(MAX_BEDROOMS, bedrooms_needed(members, relation, share=True))
     return {"preset": preset, "relation": relation, "people": people, "pets": pets, "pets_pending": pending,
             "bedrooms": fixed if fixed is not None else max(1, needed), "fixed_bedrooms": fixed}
 
@@ -378,7 +388,7 @@ def assign_bedrooms(composition, people, rooms, start_room):
     an infant takes the nursery when there is one, and when bedrooms run out the other adults and grandparents have
     theirs first, minors share (two to a room, closest in age) and an infant sleeps in its parents' room. Returns
     (homes {pid: room}, sharing [[pids]] outside the primary bedroom, overflow [pids] left with only the start room)."""
-    relations = {m["id"]: m.get("relation") for m in composition.get("people", ()) if "id" in m}
+    relations = {m["id"]: m["relation"] for m in with_relations(composition.get("people", ()))}
     adults = sorted(pid for pid, p in people.items() if householder(p, relations.get(pid)))
     others = sorted(pid for pid, p in people.items() if pid not in adults and
                     p.get("role") in ("child", "teen", "elderly", "infant", "toddler"))
@@ -562,18 +572,18 @@ def apply_profiles(rng, config, composition, start, season, region, beds=True):
     work_rooms = sorted(r for r in rooms if rooms[r]["type"] == "office") or \
         sorted(r for r in rooms if rooms[r]["type"] in ("dining_room", "kitchen"))
     when = datetime.datetime.fromisoformat(start)
-    relations = {m["id"]: m.get("relation", "self") for m in composition["people"] if "id" in m}
+    relations = {m["id"]: m["relation"] for m in with_relations(composition["people"])}
     drawn = composition["preset"] != "list"
     household = config.setdefault("household", {})
     first_diet = None
     members = {}
     # householders first: the minors follow the diet of the first one
-    for pid in sorted(people, key=lambda p: (not householder(people[p], relations.get(p, "self")), p)):
+    for pid in sorted(people, key=lambda p: (not householder(people[p], relations[p]), p)):
         person = people[pid]
         prof = person.setdefault("profile", {})
         for key, value in profile_person(rng, person, region, first_diet).items():
             prof.setdefault(key, value)
-        prof.setdefault("relation", relations.get(pid, "self"))
+        prof.setdefault("relation", relations[pid])
         if first_diet is None and householder(person, prof["relation"]):
             first_diet = prof["diet"]
         home = person.setdefault("home_room", homes.get(pid, living))

@@ -90,6 +90,8 @@ keeps authority 2 and shares the primary bedroom with a partner. Ids follow gene
 (adults and elderly householders), `child_N` minors (oldest first), `elder_N` grandparents. `residents: "minimal"` stays
 one adult aged 28-60; an explicit list is kept exactly (only missing profile fields are filled, and listed people are
 never put to bed; only a listed infant whose record gives no location, pos, in_bed, awake or posture lies in its crib).
+A listed record may carry a `relation` (`self`, `partner`, `roommate`, `grandparent`, `child`), which decides the
+bedrooms; without one an adult keeps the house, an elderly resident too unless an adult is listed (then a grandparent).
 
 Bedrooms: the structure gets at least the bedrooms the household needs by the people domain's rule (the first two
 adults, elderly householders included, share the primary bedroom, everybody else has one; roommates sleep apart). A
