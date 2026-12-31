@@ -104,8 +104,8 @@ def max_wrinkle(state, bed, children=None):
 
 
 def refresh_bed(w, bed):
-    if bed not in w.s["entities"]:
-        return
+    if bed not in w.s["entities"] or not _is_bed(w.ent(bed)):
+        return              # linen lifted out of a bag, a drawer or a dryer
     state = bed_summary(w.s, bed, w.children)
     names, wrinkle = state["layers"], max_wrinkle(w.s, bed, w.children)
     rec = w.ent(bed)

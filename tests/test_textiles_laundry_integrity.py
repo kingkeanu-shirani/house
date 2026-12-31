@@ -551,6 +551,20 @@ class DryingIntegrityTests(unittest.TestCase):
 
 
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
+    def test_only_a_bed_is_described_as_a_bed(self):
+        config, p, s = build()
+        basket = p.floor_item("laundry", "laundry_basket")
+        sheet = p.inside(basket, "flat_sheet", folded="quarters")
+        env = env_of(config)
+        hold(env, sheet)
+        self.assertNotIn("bed_state", ent(env, basket))
+        config, p, s, bed, made = bedroom_with(flat=True)
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        ok(env, "pick_up", made["cover"])
+        self.assertNotIn(made["cover"], ent(env, bed)["bed_state"]["layers"])
+
     def test_folding_again_and_again_does_not_iron(self):
         config, p, s = build()
         shirt = p.on(s["table"], "t_shirt", wrinkled=0.7)
