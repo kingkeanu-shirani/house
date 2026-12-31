@@ -4540,7 +4540,7 @@ def misplaced(state, eid, text):
         map(str, range(int(m.group(1)), min(int(m.group(2)), len(parts)) + 1))) or m.group(), text)
     # "a loose rail at panel 5, panel 1 is intact": what is said of the last panel begins anew
     several = r"{0} \d+(?:(?: ?, ?and | ?[,&/] ?| and | or )(?:{0} )?\d+)*?".format(noun)
-    anew = r"{0} \d+(?:(?: ?, ?|,? and )\d+| and {0} \d+)* (?!(?:{1})\b)[a-z]".format(
+    anew = r"{0} \d+(?:(?: ?, ?|,? and | )\d+| and {0} \d+)* (?!(?:{1})\b)[a-z]".format(
         noun, "|".join(sorted(w for w in _LIST_ENDS if w.isalpha())))
     text = re.sub(r"((?:\b(?:{}) |[:(-] ?)(?:the )?{})\)?(?:,? and|,) (?={})".format(
         "|".join(sorted(_PLACE_WORDS)), several, anew), r"\1; ", text)

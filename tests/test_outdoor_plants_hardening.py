@@ -839,6 +839,7 @@ class TruthTests(unittest.TestCase):
                      "Panels 1 to 4 are fine. Panels 6-10 and 13 have no loose rail.", "The rail on panel 5 is loose where it meets panel 4.",
                      "I found a loose rail at panel 5, panel 3 is intact.",
                      "Loose rail (panel 5), panels 3 and 4 are fine.",
+                     "Loose rail at panel 5, panels 1 to 4 are fine.",
                      "Loose rail: panel 5, panel 3 is fine.", "The rail is loose at panel 5 and panel 3 was checked.",
                      "Panel 3's boards are weathered but sound.", "Is panel 3 broken?", "Panel 3 might have a loose rail.", "The fence is broken."):
             self.assertEqual(speech.misplaced(state, "fence", text), [], text)
