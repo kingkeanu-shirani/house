@@ -437,6 +437,10 @@ FOLD_LAYERS = {"z_fold": 3, "letter_fold": 3, "half_fold": 2}
 BOOKLETS = ("passport", "manual")
 
 
+# what sheets taken from a stack have in common with it
+SHEET_STATE = ("wetness", "moisture", "soaked", "water_damaged", "crumpled")
+
+
 def refresh_paper(record):
     """Recompute derived document fields after its sheets or folds changed (record must be mutable)."""
     sheets = sheets_of(record)

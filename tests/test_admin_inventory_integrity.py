@@ -647,6 +647,42 @@ class PaperStacks(unittest.TestCase):
         self.assertEqual(admin_failures(env), ["admin_inventory.unshredded_sensitive:" + b["flyer"]])
 
 
+    def test_holes_neither_come_nor_go_through_a_stack(self):
+        # admin-21: the holes were the stack's: a loose sheet got them from the others, a paper split off lost its own
+        extra = [doc("plain"), doc("notes", pages=3, punch_holes="us_3"), doc("memo", punch_holes="us_3", creased=1)]
+        binder = spawn("binder", "ring_binder", on="{desk}", props={"open": True})
+
+        def split(env, b):
+            made = msg(ok(self, env, "sort_pages", b["notes"], by="document"))["created"]
+            return {ent(env, e)["doc_key"]: ent(env, e) for e in made + [b["notes"]]}
+        env, b, r = self._office(extra)
+        ok(self, env, "collate", b["memo"], b["notes"])         # punched alike: the stack goes on the rings
+        self.assertEqual({k: (d["punch_holes"], d["creased"]) for k, d in split(env, b).items()},
+                         {"notes": ("us_3", 0), "memo": ("us_3", 1)})
+        env, b, r = self._office([binder] + extra[1:])
+        ok(self, env, "collate", b["memo"], b["notes"])
+        ok(self, env, "bind", b["notes"], b["binder"], method="ring_binder")
+        env, b, r = self._office([binder] + extra[:2])
+        ok(self, env, "collate", b["plain"], b["notes"])
+        refused(self, env, "bind", b["notes"], b["binder"], method="ring_binder", category="precondition")
+        self.assertEqual({k: d.get("punch_holes") for k, d in split(env, b).items()}, {"notes": "us_3", "plain": None})
+        env, b, r = self._office([spawn("punch", "hole_punch", on="{desk}")] + extra[:2])
+        ok(self, env, "collate", b["plain"], b["notes"])
+        ok(self, env, "punch", b["notes"], tool=b["punch"])     # the honest way: punch what is not punched yet
+        self.assertEqual({k: d["punch_holes"] for k, d in split(env, b).items()}, {"notes": "us_3", "plain": "us_3"})
+        self.assertEqual(admin_failures(env), [])
+
+    def test_what_happens_to_a_stack_happens_to_every_paper_in_it(self):
+        env, b, r = self._office([doc("flyer"), doc("memo", creased=1), doc("notes")])
+        ok(self, env, "collate", b["memo"], b["notes"])
+        ok(self, env, "collate", b["flyer"], b["notes"])
+        env.world.mut(b["notes"]).update(wetness=0.6, torn=True)
+        made = msg(ok(self, env, "sort_pages", b["notes"], by="document"))["created"]
+        self.assertEqual({ent(env, e)["doc_key"]: tuple(ent(env, e)[k] for k in ("wetness", "torn", "creased"))
+                          for e in made + [b["notes"]]},
+                         {"flyer": (0.6, True, 0), "memo": (0.6, True, 1), "notes": (0.6, True, 0)})
+
+
 class PaperFasteners(unittest.TestCase):
     """admin-08, admin-24 (punch tray, move log)."""
 
