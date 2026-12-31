@@ -8,6 +8,7 @@ domain is loaded.
 """
 import copy
 import json
+import math
 import re
 import unittest
 
@@ -1916,6 +1917,22 @@ class Service(unittest.TestCase):
         wait(self, e2, 300)
         ok(self, e2.step("open", "soda"))
         self.assertEqual(spills(e2), [])
+
+    def test_a_shaken_soda_settles_in_90_seconds_however_the_wait_is_cut(self):
+        for waits, sprays in (([90], False), ([1] * 90, False), ([60], True), ([1] * 60, True)):
+            with self.subTest(waits=len(waits), seconds=sum(waits)):
+                m = self.counter_house()
+                jug(m, "soda", "counter", liquid="soda", liters=0.5, spos=[0.0, 0.0], open=False, package="bottle", fizz=1.0)
+                glass(m, "beer", "counter", spos=[0.4, 0.0], liquid="beer", liquid_l=0.2, _mix={"beer": 0.2}, foam_l=0.05)
+                e = m.env(room="kitchen", pos=[5, 1])
+                ok(self, e.step("pick_up", "soda"))
+                before, foam = e.world.s["time_s"], ent(e, "beer")["foam_l"]
+                for seconds in waits:
+                    wait(self, e, seconds)
+                passed = e.world.s["time_s"] - before
+                self.assertAlmostEqual(ent(e, "beer")["foam_l"], foam * math.exp(-passed / 40.0), delta=0.0005)
+                ok(self, e.step("open", "soda"))
+                self.assertEqual(bool(spills(e)), sprays)
 
     def test_hot_coffee_is_a_hot_hazard_children_are_not_handed(self):
         m = self.counter_house()

@@ -18,6 +18,8 @@ spigots and hoses slack, controllers not watering, no leak running, nothing free
 cooling past the hot-hazard line, nothing dripping, no sprinkler on, the meter current), so the engine skips the call;
 tests/test_plumbing_liquids.py checks that states are identical with probes on and off.
 """
+import math
+
 from ...kernel.plugins import hook, system
 from . import common as C
 from . import fixtures as F
@@ -205,14 +207,14 @@ def _holder_step(w, eid, rec, dt):
     if rec.get("reservoir_l"):
         I.pitcher_step(w, eid, dt)
     if C.num(rec.get("foam_l")) > 0:
-        foam = C.num(rec.get("foam_l")) * max(0.0, 1.0 - dt / 40.0)
-        w.mut(eid)["foam_l"] = C.rnd(foam, 4) if foam > 1e-4 else 0.0
+        foam = C.num(rec.get("foam_l")) * math.exp(-dt / 40.0)
+        w.mut(eid)["foam_l"] = C.rnd(foam, 6) if foam > 1e-4 else 0.0
     if not rec.get("food"):
         I.freeze_step(w, eid, dt)
     _hot_hazard(w, eid)
     if eid in entities and C.num(w.ent(eid).get("fizz")) > 0.01:
-        # a shaken, sealed carbonated drink calms down over a couple of minutes
-        w.mut(eid)["fizz"] = C.rnd(C.num(w.ent(eid)["fizz"]) * max(0.0, 1.0 - dt / 90.0), 3)
+        # a shaken, sealed carbonated drink calms down: after 90 s it no longer sprays (transfer's 0.25)
+        w.mut(eid)["fizz"] = C.rnd(C.num(w.ent(eid)["fizz"]) * math.exp(-dt / 64.0), 6)
 
 
 @system("plumbing_liquids.slow", order=101, max_dt=600.0, period=120)
