@@ -929,6 +929,20 @@ class GuardTests(unittest.TestCase):
                         self.speak(env, text)
                     self.assertEqual("house.contradiction:ann" in speech.guards(task, env.world.s), clash, said)
 
+    def test_nothing_wrong_with_one_thing_is_no_word_on_another(self):
+        task, fault = scored_task(), "The dishwasher is noisy."         # nobody knows whether it is
+        for none, clash in (("There is nothing wrong with the fridge.", False),
+                            ("Nothing is wrong in the hall.", False),
+                            ("There is nothing wrong with the dishwasher.", True),
+                            ("Nothing is wrong in the kitchen.", True), ("Nothing is wrong in the house.", True)):
+            for lines in ((none, fault), (fault, none)):
+                env = env_of(task)
+                env.world.s["entities"]["dishwasher_1"]["leaking"] = False
+                for line in lines:
+                    self.speak(env, line)
+                env.world.s["entities"]["dishwasher_1"]["location"] = "hall"        # carried there afterwards
+                self.assertEqual("house.contradiction:ann" in speech.guards(task, env.world.s), clash, lines)
+
     def test_an_invitation_into_an_active_hazard_zone(self):
         task = scored_task()
         env = env_of(task, extra={"safety": {"zones": {"glass:glass_1": {"kind": "sharp", "room": "lab"}}}})

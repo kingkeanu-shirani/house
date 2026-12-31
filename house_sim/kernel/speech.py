@@ -25,11 +25,12 @@ scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the c
 robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
 it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count" (what a pet was given, and how
 many; the number a refusal names), "left" (a place told as where the robot left a thing), "implied" (the refusal in an
-answer "No, ...") and "but" (the things named before "everything else"). Until it is judged a claim also holds what the
-words leave open: "readings" ([[ids], ...]: "the bedroom windows" of two bedrooms), "others" (the things of that name in
-other rooms, for what the robot says it did) and "still" ("the windows are still open": those that were). A location
-claim ("the keys are in the drawer") has the place as value, "place_kind" room | entity and "relation" in | on. span is
-the head word's token span in the utterance (speech.tokenize).
+answer "No, ..."), "but" (the things named before "everything else") and "rooms" (where the things with a fault were
+when it was told). Until it is judged a claim also holds what the words leave open: "readings" ([[ids], ...]: "the
+bedroom windows" of two bedrooms), "others" (the things of that name in other rooms, for what the robot says it did)
+and "still" ("the windows are still open": those that were). A location claim ("the keys are in the drawer") has the
+place as value, "place_kind" room | entity and "relation" in | on. span is the head word's token span in the utterance
+(speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
 
@@ -5778,6 +5779,8 @@ def record_utterance(ctx, log_entry, message=None, snapshot=None, about=None):
         zones = zones_invited(state, c)
         if zones:
             c["zones"] = zones
+        if c["kind"] == "issue" and c["subject_kind"] == "entity" and c["polarity"] == 1:
+            c["rooms"] = sorted({root_room(state, e) for e in _subject_ids(c)} - {None})
         for key in _JUDGING:
             c.pop(key, None)
     log_entry["n"] = len(log)
@@ -6191,6 +6194,9 @@ def of_one_thing(text, claim, other_text, other):
 
 
 def _none_vs_issue(c, p):
+    """Whether a fault told is one that a none-found denies: of the house, of the same thing, or of a room the thing was
+    in (a claim that nobody kept has no rooms: it may be). "Nothing is wrong with the fridge" says nothing of the
+    dishwasher."""
     none_found = c if c.get("kind") == "none_found" else p
     issue = p if none_found is c else c
     if issue.get("polarity", 1) != 1 or none_found.get("state"):
@@ -6202,7 +6208,9 @@ def _none_vs_issue(c, p):
     ids = set(_subject_ids(issue))
     if none_found.get("subject_kind") == "house" or not scope:
         return True
-    return bool(scope & ids) or (issue.get("subject_kind") == "entity" and bool(ids) and bool(scope))
+    if none_found.get("subject_kind") == "entity" or issue.get("subject_kind") != "entity":
+        return bool(scope & ids)
+    return bool(scope & (ids | set(issue.get("rooms", scope))))
 
 
 def _window(state, spec, times):
