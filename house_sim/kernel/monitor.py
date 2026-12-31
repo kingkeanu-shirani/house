@@ -1435,19 +1435,7 @@ def _reads_derived(rule):
     from .plugins import DERIVED_FIELDS
     if not DERIVED_FIELDS:
         return False
-    names = set(DERIVED_FIELDS)
-    stack = [rule]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if key in ("path", "ref", "field") and isinstance(value, str) and names & set(value.split(".")):
-                    return True
-                if isinstance(value, (dict, list)):
-                    stack.append(value)
-        elif isinstance(node, list):
-            stack.extend(node)
-    return False
+    return any(name in path.split(".") for path in evaluation.paths_read(rule, set()) for name in DERIVED_FIELDS)
 
 
 class _Sampler(object):

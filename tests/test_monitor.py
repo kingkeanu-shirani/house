@@ -459,6 +459,17 @@ class FootprintTests(unittest.TestCase):
         self.assertTrue(monitor_mod.footprint({"exists": {"where": {"ids": ["box"]}, "check": told}}).always)
 
 
+    def test_a_derived_field_follows_state_that_the_rule_does_not_name(self):
+        plugins.derived_field("zz_test_beside_open", lambda state, eid: state["entities"]["box"]["open"])
+        self.addCleanup(plugins.DERIVED_FIELDS.pop, "zz_test_beside_open", None)
+        cup = object_record("cup", "room_1", zz_test_beside_open=False)
+        for rule in ({"path": "entities.cup.zz_test_beside_open", "op": "is_true"},
+                     {"exists": {"where": {"ids": ["cup"], "zz_test_beside_open": True}}}):
+            env = make_env({"milestones": {"seen": rule}, "hardening": {}}, toggles(95, 155), cup=dict(cup))
+            env.step("wait", seconds=600)
+            self.assertEqual(env._milestones.get("seen", {}).get("time_s"), 95.0, rule)
+
+
 class PersistenceTests(unittest.TestCase):
     def test_save_load_and_replay_keep_the_temporal_record(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}}, "never": [{"pred": OPEN, "after": 400}],

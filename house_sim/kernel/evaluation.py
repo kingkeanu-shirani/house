@@ -256,17 +256,19 @@ def labelled(items, names=(), prefix="success_"):
     return out
 
 
-def _paths(rule, out):
+def paths_read(rule, out):
     """Every path and field string a predicate reads (for the derived overlay and the existence guard)."""
     if isinstance(rule, dict):
         for key, value in rule.items():
             if key in ("path", "ref", "field") and isinstance(value, str):
                 out.add(value)
             else:
-                _paths(value, out)
+                if key == "where" and isinstance(value, dict) or key == "of" and isinstance(value, list):
+                    out.update(value)       # the fields a selector compares, the paths an aggregate adds up
+                paths_read(value, out)
     elif isinstance(rule, list):
         for child in rule:
-            _paths(child, out)
+            paths_read(child, out)
     return out
 
 
@@ -277,7 +279,7 @@ def _derived_names(task):
         return cached[2]
     reads = set()
     for key in ("success", "failure", "phases", "milestones", "never", "always", "responses", "timing", "rubric"):
-        _paths(task.get(key), reads)
+        paths_read(task.get(key), reads)
     segments = set()
     explicit = {}
     for path in reads:

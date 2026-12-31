@@ -1116,6 +1116,19 @@ class EvaluationTests(unittest.TestCase):
         self.assertIsNot(view["entities"], self.state["entities"])
         self.assertIs(view["entities"]["lamp"], self.state["entities"]["lamp"])        # untouched records shared
 
+    def test_a_latch_is_recomputed_in_whatever_way_a_goal_reads_it(self):
+        plugins.derived_field("zz_test_rows", lambda state, eid: int(state["entities"]["cup"]["location"] == "box"))
+        self.addCleanup(plugins.DERIVED_FIELDS.pop, "zz_test_rows", None)
+        self.state["entities"]["counter"]["zz_test_rows"] = 1                          # latched by a hook
+        for pred in ({"exists": {"where": {"ids": ["counter"]}, "check": {"path": "zz_test_rows", "op": "eq", "value": 1}}},
+                     {"exists": {"where": {"ids": ["counter"], "zz_test_rows": 1}}},
+                     {"count": {"where": {"zz_test_rows": {"op": "gte", "value": 1}}}, "op": "eq", "value": 1},
+                     {"agg": {"fn": "sum", "of": ["entities.counter.zz_test_rows"]}, "op": "eq", "value": 1}):
+            t = hardened_task([pred], labels_={"success": ["sorted"]})
+            for place, unmet in (("counter", ["sorted"]), ("box", [])):
+                self.state["entities"]["cup"]["location"] = place
+                self.assertEqual(self.evaluate(t)["unmet"], unmet, (pred, place))
+
     def test_the_ledger_runs_for_hardened_tasks_only(self):
         self.state["entities"]["cup"]["location"] = "hall"
         t = hardened_task([{"path": "entities.cup.location", "op": "eq", "value": "hall"}])
