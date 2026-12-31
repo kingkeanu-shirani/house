@@ -1966,9 +1966,11 @@ class DisinfectedCloths(unittest.TestCase):
 
 
     def test_a_cloth_goes_into_a_bucket_of_bleach_with_place_and_not_into_a_mug(self):
+        mug = {"label": "mug", "container": True, "accepts_items": True, "liquid_container": True, "capacity_l": 0.35,
+               "size_m": [0.08, 0.08, 0.1], "inner_size_m": [0.07, 0.07, 0.09], "mass_kg": 0.3}
         for where, fits in (("b", True), ("mug", False)):
             lab = Lab(props={"cloth": {"contamination": {"bacteria": 0.8}}}, extra={
-                "b": ("mop_bucket", "kitchen", dict(NEAR, **BLEACH_BUCKET)), "mug": ("mug", "table", {})})
+                "b": ("mop_bucket", "kitchen", dict(NEAR, **BLEACH_BUCKET)), "mug": ("generic_item", "table", mug)})
             lab.hold("cloth")
             lab.go(where)
             placed = lab.step("place", "cloth", where, relation="in")
