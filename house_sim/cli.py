@@ -460,9 +460,9 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
     """--draft-hardening (VERIFY_HARDENING 5.4 item 4): print the drafts for the given ids; nothing is written into
     the spec (with --out the drafts also go to that JSON file)."""
     from .kernel.plugins import load_domains
+    from .compiler import read_specs
     from .tasks.verify import draft_hardening
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    specs = data.get("specs", []) if isinstance(data, dict) else data
+    specs = read_specs(Path(path))
     if not ids:
         print("--draft-hardening needs --ids")
         return 2
@@ -480,9 +480,9 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
 
 def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera=None, gen=None, level=None,
                battery="all", mustpass="all", modes=None, heldout=None, explain=None, json_out=None, cache=True):
+    from .compiler import read_specs
     from .tasks.verify import OWN, SEEDS, eval_modes, verify_many
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    specs = data.get("specs", []) if isinstance(data, dict) else data
+    specs = read_specs(Path(path))
     if not specs:
         print("No specs (a \"specs\" list) in {}".format(path))
         return 1

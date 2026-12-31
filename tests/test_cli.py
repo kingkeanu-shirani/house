@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim import cli
+from house_sim.kernel.errors import SpecError
 
 
 class CommandLineTests(unittest.TestCase):
@@ -145,6 +146,25 @@ class CheckFileTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(cli.check_file(str(path)), 1, data)
                 self.assertIn("No specs", out.getvalue())
+
+    def test_a_file_that_holds_no_spec_objects_is_named_with_the_item(self):
+        """--compile and --check stopped with a TypeError or an AttributeError."""
+        from house_sim.compiler import build_records
+        good = {"catalog_id": "T-good-01"}
+        for data, words in ((3, "no list"), ({"specs": None}, "no list"), ({"specs": [good, "a"]}, r"specs\[1\]"),
+                            ([5], r"specs\[0\]"), ({"specs": [{"title": "x"}]}, r"specs\[0\]"),
+                            ({"specs": [good, good, {"catalog_id": ["T-x"]}]}, r"specs\[2\]")):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "tasks" / "authored" / "broken.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(SpecError, r"broken\.json.*" + words):
+                    build_records(Path(folder), [])
+                for argv in (["--check", str(path)], ["--draft-hardening", str(path), "--ids", "T-good-01"]):
+                    with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                        cli.main(argv)
+                    self.assertEqual(stop.exception.code, 2, data)
+                    self.assertRegex(err.getvalue(), r"broken\.json.*" + words)
 
     def test_a_misspelt_id_is_refused_before_anything_runs(self):
         """It was dropped without a word, and the rest passed."""
