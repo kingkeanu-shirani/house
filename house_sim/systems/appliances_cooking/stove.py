@@ -475,22 +475,10 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         boil = None
     # ---- regime
     oil = prof2["oil"]
-    if has_liq and boil is not None:
-        if T1 >= boil - 0.05 and surplus_wpl >= 150.0:
-            regime = "rolling_boil"
-        elif T1 >= 85.0:
-            regime = "simmering"
-        elif T1 >= 70.0:
-            regime = "steaming"
-        elif T1 >= 45.0:
-            regime = "warm"
-        else:
-            regime = "cold"
-    elif oil:
-        smoke_pt = C.num(prof2["smoke"], 230.0)
-        regime = "smoking" if T1 >= smoke_pt else "shimmering" if T1 >= 150.0 else "warm" if T1 >= 45 else "cold"
+    if boil is not None and T1 >= boil - 0.05 and surplus_wpl >= 150.0:
+        regime = "rolling_boil"
     else:
-        regime = "boiling_dry" if hv.get("boil_dry") and T1 > 120 else ("hot_dry" if T1 > 150 else "warm" if T1 > 45 else "cold")
+        regime = regime_of(T1, boil, prof2, hv)
     for key, cond in (("simmer_s", regime == "simmering"), ("rolling_s", regime == "rolling_boil"), ("hot_s", has_liq and T1 >= 85.0)):
         if cond:
             hv[key] = C.rnd(C.num(hv.get(key)) + dt, 1)
@@ -565,6 +553,18 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
             fm["temperature_c"] = C.rnd(T1, 3)
             if "_core_c" in fm or C.food_safety_loaded():
                 fm["_core_c"] = C.rnd(T1, 3)
+
+
+def regime_of(temp, boil, prof, hv):
+    """The boil_state of a vessel's contents by their temperature (short of a rolling boil); boil None = no watery liquid."""
+    if boil is not None:
+        return "simmering" if temp >= 85.0 else "steaming" if temp >= 70.0 else "warm" if temp >= 45.0 else "cold"
+    if prof["oil"]:
+        smoke_pt = C.num(prof["smoke"], 230.0)
+        return "smoking" if temp >= smoke_pt else "shimmering" if temp >= 150.0 else "warm" if temp >= 45 else "cold"
+    if hv.get("boil_dry") and temp > 120:
+        return "boiling_dry"
+    return "hot_dry" if temp > 150 else "warm" if temp > 45 else "cold"
 
 
 def _evaporate(w, vid, prof, kg):

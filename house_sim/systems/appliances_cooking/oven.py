@@ -229,6 +229,8 @@ def step_oven_vessels(w, oid, cavity_c, dt, rid, fan=False):
                     S._evaporate(w, vid, prof, surplus * dt / C.LATENT_J_PER_KG)
                 T1 = prof["boil"]
                 m["boil_state"] = "simmering"
+            elif m.get("boil_state"):           # below the boil again, or dry
+                m["boil_state"] = S.regime_of(T1, prof["boil"] if has_liq else None, prof, rec.get("_vessel") or {})
             for fid, mass, ice, q in frozen:
                 if ents[fid].get("_tt") is None:
                     fm = w.mut(fid)
@@ -708,9 +710,10 @@ def _oven_closed(ctx, result):
     w = ctx.w
     target = ctx.args.get("target")
     rec = w.s["entities"].get(target) or {}
-    if rec.get("ac_kind") == "air_fryer" and (rec.get("appliance") or {}).get("state") == "paused" and C.hidden(rec, "_oven").get("paused_by_door"):
+    if rec.get("ac_kind") == "air_fryer" and C.hidden(rec, "_oven").get("paused_by_door"):
         m, ho = C.mut_hidden(w, target, "_oven")
-        m["appliance"]["state"] = "running"
+        if (rec.get("appliance") or {}).get("state") == "paused":       # not when it was cancelled while open
+            m["appliance"]["state"] = "running"
         ho["paused_by_door"] = False
 
 
@@ -774,10 +777,10 @@ def _preheat_body(ctx):
     options = (rec.get("setting_options") or {}).get("temp") or {}
     require(C.num(options.get("min"), 0) <= shown <= C.num(options.get("max"), 999), "That temperature is outside this oven's range ({}-{} {})".format(
         options.get("min"), options.get("max"), unit_have), "argument")
+    require(C.powered(w, oid), "No power to the oven", "resource")
     apply_setting(ctx, oid, "temp", shown)
     apply_setting(ctx, oid, "mode", mode)
     rec = w.ent(oid)
     if (rec.get("appliance") or {}).get("state") != "running":
-        require(C.powered(w, oid), "No power to the oven", "resource")
         oven_on(w, oid, mode)
     return "Display: PREHEATING {}{} ({} mode) = {:.0f} C".format(shown, unit_have, mode.replace("_", " "), temp_c)

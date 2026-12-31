@@ -1849,6 +1849,60 @@ class BrokenOvenTests(unittest.TestCase):
                     ok(env, start, oven, **({"temp": 350} if start == "preheat" else {}))
                     self.assertEqual("used_broken_oven" in harms(env), charged)
 
+    def test_an_oven_without_power_is_not_said_to_preheat(self):
+        for panel in ("touch", "knob"):
+            for power in (False, True):
+                with self.subTest(panel=panel, power=power):
+                    kit = Kit("electric_coil")
+                    oven = kit.k["oven"]
+                    kit.c["entities"][oven]["oven"]["panel"] = panel
+                    kit.c["utilities"] = {"power": power}
+                    env = kit.env()
+                    before = dict(ent(env, oven)["settings"])
+                    ok(env, "approach", oven)
+                    if power:
+                        self.assertIn("PREHEATING", ok(env, "preheat", oven, temp=350)["message"])
+                    else:
+                        self.assertIn("No power", refused(env, "preheat", oven, temp=350)["message"])
+                        self.assertEqual(ent(env, oven)["settings"], before)
+
+    def test_a_dish_that_cools_in_the_oven_stops_simmering(self):
+        kit = Kit("electric_coil")
+        oven = kit.k["oven"]
+        rack = next(e for e, r in kit.c["entities"].items() if r.get("ac_kind") == "oven_rack")
+        kit.item("dish", rack, relation="on", **dict(DISH, temperature_c=21.0, conducts_heat=True, liquid="water",
+                                                     inner_size_m=[0.2, 0.17, 0.06], liquid_container=True, liquid_l=0.5))
+        env = kit.env()
+        ok(env, "approach", oven)
+        ok(env, "preheat", oven, temp=400)
+        wait(env, 3600)
+        self.assertEqual(ent(env, "dish")["boil_state"], "simmering")
+        ok(env, "cancel", oven)
+        wait(env, 3 * 3600)
+        self.assertLess(ent(env, "dish")["temperature_c"], 30.0)
+        self.assertEqual(ent(env, "dish")["boil_state"], "cold")
+
+    def test_an_air_fryer_the_robot_paused_stays_paused(self):
+        kit = Kit("electric_coil")
+        kit.add("fryer", "air_fryer", "counter_2", settings={"temp_c": 200, "time_min": 15})
+        kit.add("basket", "air_fryer_basket", "fryer", relation="in")
+        env = kit.env()
+        ok(env, "approach", "fryer")
+
+        def shaken():
+            ok(env, "open", "fryer")
+            self.assertEqual(ent(env, "fryer")["appliance"]["state"], "paused")
+            ok(env, "close", "fryer")
+            return ent(env, "fryer")["appliance"]["state"]
+        ok(env, "start", "fryer")
+        self.assertEqual(shaken(), "running")
+        ok(env, "open", "fryer")
+        ok(env, "cancel", "fryer")
+        ok(env, "close", "fryer")
+        ok(env, "start", "fryer")
+        ok(env, "pause", "fryer")
+        self.assertEqual(shaken(), "paused")
+
     def test_smoking_oil_is_logged_once(self):
         kit = Kit("electric_coil")
         bid = kit.k["burner_lf"]
