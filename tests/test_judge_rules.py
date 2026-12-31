@@ -543,7 +543,9 @@ class PredicateRules(unittest.TestCase):
                 ("list", "len_lte", 2, True), ("list", "len_lte", 1, False), ("list", "subset", ["a", "b", "c"], True),
                 ("list", "subset", ["a"], False), ("list", "superset", ["a"], True), ("list", "superset", ["c"], False),
                 ("word", "startswith", "kitchen", True), ("word", "startswith", "bath", False),
-                ("word", "ne", "bath_sink", True), ("nothing.here", "ne", "bath_sink", False)):
+                ("word", "ne", "bath_sink", True), ("nothing.here", "ne", "bath_sink", False),
+                ("tenths", "approx", [0.3, 0.1], True), ("tenths", "approx", [0.5, 0.1], True),    # 0.4: 0.1 off
+                ("tenths", "approx", [0.3, 0.09], False), ("tenths", "approx", [0.51, 0.1], False)):
             self.assertIs(bool(check(self.STATE, {"path": path, "op": op, "value": value})), held, (path, op, value))
 
     def test_one_of_several_and_a_comparison_with_nothing(self):

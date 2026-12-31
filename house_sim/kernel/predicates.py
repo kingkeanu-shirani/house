@@ -240,7 +240,7 @@ def compare(value, op, expected):
         if op == "not_in": return value not in expected
         if op == "contains": return expected in value
         if op == "not_contains": return expected not in value
-        if op == "approx": return abs(value - expected[0]) <= expected[1]
+        if op == "approx": return abs(value - expected[0]) <= expected[1] + 1e-9     # 0.1 off is 0.1 off
         if op == "between": return expected[0] <= value <= expected[1]
         if op == "len_eq": return len(value) == expected
         if op == "len_gte": return len(value) >= expected
