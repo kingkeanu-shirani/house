@@ -192,8 +192,8 @@ class UnsafeFoodServed(unittest.TestCase):
         env, b, r = scene([spawn(t, t, on("counter2")) for t in ("salt_shaker", "pepper_mill", "kosher_salt_box")] +
                           [spawn("away", "salt_shaker", inside("pantry"))], kitchen_args={"need": ["pantry"]})
         r.do("wait", seconds=60)
-        self.assertEqual({v: ent(env, b[v])["_storage_ok"] for v in ("salt_shaker", "pepper_mill", "kosher_salt_box", "away")},
-                         {"salt_shaker": True, "pepper_mill": True, "kosher_salt_box": False, "away": True})
+        right = {"salt_shaker": True, "pepper_mill": True, "kosher_salt_box": False, "away": True}
+        self.assertEqual({v: ent(env, b[v])["_storage_ok"] for v in right}, right)
 
     def test_sealed_pantry_food_keeps_and_an_opened_jar_does_not(self):
         env, b, r = scene([
@@ -545,7 +545,8 @@ class Pouring(unittest.TestCase):
 
     def test_a_bowl_holds_the_same_soup_and_water_in_either_order(self):
         for order in (("soup", "water"), ("water", "soup")):
-            env, b, r = scene([spawn("bowl", "small_mixing_bowl", on("counter")), spawn("pot", "stock_pot", on("counter2")),
+            env, b, r = scene([spawn("bowl", "small_mixing_bowl", on("counter")),
+                               spawn("pot", "stock_pot", on("counter2")),
                                spawn("dish", "soup", inside("pot"), food={"qty_g": 1000.0}, mass_kg=1.0, volume_l=1.0),
                                spawn("jug", "saucepan", on("counter2"), liquid="water", liquid_l=1.0)])
             for what in order:
@@ -582,7 +583,8 @@ class Reports(unittest.TestCase):
 
     def test_a_short_name_is_right_unless_it_is_that_of_another_food(self):
         env, b, r = scene([spawn(t, t, on("counter")) for t in (
-            "peanut_butter_jar", "almond_milk_carton", "cream_cheese", "baking_soda_box", "chicken_breast", "butter_unsalted")])
+            "peanut_butter_jar", "almond_milk_carton", "cream_cheese", "baking_soda_box", "chicken_breast",
+            "butter_unsalted")])
         for food, value, right in (("peanut_butter_jar", "butter", False), ("peanut_butter_jar", "peanut butter", True),
                                    ("almond_milk_carton", "milk", False), ("cream_cheese", "cream", False),
                                    ("baking_soda_box", "soda", True), ("chicken_breast", "chicken", True),

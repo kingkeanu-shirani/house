@@ -750,7 +750,8 @@ def _sorts():
     """(name, category, allergens) of every food in the type tables, which a run never changes."""
     registry = default_registry()
     recs = [registry.resolve(name) for name in registry.names()]
-    return {(_name(food(r).get("kind")), food(r).get("cat"), frozenset(r.get("allergens") or ())) for r in recs if food(r)}
+    return {(_name(food(r).get("kind")), food(r).get("cat"), frozenset(r.get("allergens") or ()))
+            for r in recs if food(r)}
 
 
 def tells(rec, word):
@@ -1503,7 +1504,8 @@ def status(state, rec, day=None):
     window = int(((state.get("household") or {}).get("food_rules") or {}).get("expiring_window_days", 3))
     if reasons:
         klass = "unsafe"
-    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by", "packed_on"):
+    elif exp is not None and days_left is not None and days_left < 0 and \
+            kind_of_date in ("best_before", "sell_by", "packed_on"):
         if rec.get("perishable") and kind_of_date == "sell_by" and days_left < -5:
             klass = "unsafe"
             reasons.append("sell_by_long_past")

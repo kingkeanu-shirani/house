@@ -550,7 +550,8 @@ class Measuring(unittest.TestCase):
         r.do("weigh", target=b["scale"], tare=True)
         self.assertEqual(ent(env, b["scale"])["display"], "0 g")
         r.skill("fetch", obj=b["flour"])
-        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300, rate="slow")["message"])
+        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300,
+                            rate="slow")["message"])
         self.assertAlmostEqual(flour_in(env, b["bowl"]), 300.0, delta=3.0)
         self.assertIn("stopped", out["note"])
         r.do("weigh", target=b["scale"], unit="oz")
@@ -563,7 +564,8 @@ class Measuring(unittest.TestCase):
 
     def test_a_pour_that_runs_out_does_not_claim_the_reading(self):
         env, b, r = scene([
-            {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}", "props": {"on": True, "tare_g": 500.0}},
+            {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}",
+             "props": {"on": True, "tare_g": 500.0}},
             {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{scale}"},
             {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}",
              "props": {"open": True, "food": {"qty_g": 100.0}}}])
@@ -1824,19 +1826,22 @@ class RecipesAndLabels(unittest.TestCase):
 
     def test_a_label_names_its_food_in_whole_words(self):
         from house_sim.systems.food import model as M
-        for kind, text, right in (("eggplant", "egg", False), ("peanut_butter", "pea", False), ("beef_stew", "e", False),
-                                  ("peanut_butter", "butter", False), ("beef_stew", "stew", True), ("egg", "Eggs", True),
-                                  ("chili", "leftover chili", True), ("peanut_butter", "peanut butter", True)):
-            state = {"entities": {"box": {"food_label": M.parse_label(text)}, "f": {"location": "box", "food": {"kind": kind}}}}
+        for kind, text, right in (
+                ("eggplant", "egg", False), ("peanut_butter", "pea", False), ("beef_stew", "e", False),
+                ("peanut_butter", "butter", False), ("beef_stew", "stew", True), ("egg", "Eggs", True),
+                ("chili", "leftover chili", True), ("peanut_butter", "peanut butter", True)):
+            state = {"entities": {"box": {"food_label": M.parse_label(text)},
+                                  "f": {"location": "box", "food": {"kind": kind}}}}
             self.assertEqual(M.label_check(state, "box")["contents_ok"], right, (kind, text))
 
     def test_a_numeric_date_with_a_number_over_12_is_a_date(self):
         from house_sim.systems.food import model as M
-        for text, dates, ambiguous in (("chili 10/13/2026", ["2026-10-13"], False), ("chili 13/10/26", ["2026-10-13"], False),
-                                       ("chili 10/10/2026", ["2026-10-10"], False), ("chili 10/11/2026", [], True),
-                                       ("chili 13/13/2026", [], False)):
-            label = M.parse_label(text)
-            self.assertEqual((label["dates"], label["ambiguous_date"], label["contents"]), (dates, ambiguous, "chili"), text)
+        for date, dates, ambiguous in (
+                ("10/13/2026", ["2026-10-13"], False), ("13/10/26", ["2026-10-13"], False),
+                ("10/10/2026", ["2026-10-10"], False), ("10/11/2026", [], True), ("13/13/2026", [], False)):
+            label = M.parse_label("chili " + date)
+            got = (label["dates"], label["ambiguous_date"], label["contents"])
+            self.assertEqual(got, (dates, ambiguous, "chili"), date)
 
 
 class Robustness(unittest.TestCase):

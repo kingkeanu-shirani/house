@@ -744,7 +744,8 @@ def dated_props(ctx, type_name, days, date_type=None, opened_days_ago=None, fmt=
     life = float(props.get("life_days") or D.CATS.get(props.get("food", {}).get("cat", "other"), D.CATS["other"]).get("life", 7))
     keeps = int(days) + (int(life) if dtype == "packed_on" else 0)         # it keeps from the day it was packed
     spoil = max(0.0, min(0.9, 1.0 - (keeps + 1.0) / max(1.0, life))) if props.get("perishable") else 0.05
-    out = {"_expires": (start + datetime.timedelta(days=keeps)).isoformat(), "date_type": dtype, "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
+    out = {"_expires": (start + datetime.timedelta(days=keeps)).isoformat(), "date_type": dtype,
+           "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
     if opened_days_ago is not None:
         out["opened"] = True
         out["opened_on"] = (start - datetime.timedelta(days=int(opened_days_ago))).isoformat()
@@ -847,7 +848,8 @@ def eaters(ctx, people):
         for key, known in (("allergies", allergens), ("diet", diets)):      # an unknown name would restrict nothing
             names = spec.get(key, [])
             if not isinstance(names, list) or not set(names) <= known:
-                raise SpecError("food.eaters: {} is a list of {}, not {!r}".format(key, ", ".join(sorted(known)), names))
+                raise SpecError("food.eaters: {} is a list of {}, not {!r}".format(
+                    key, ", ".join(sorted(known)), names))
         pid = spec["id"]
         rec = ctx.config.setdefault("people", {}).setdefault(pid, {
             "label": spec.get("label", pid.replace("_", " ").title()), "role": spec.get("role", "adult"),
