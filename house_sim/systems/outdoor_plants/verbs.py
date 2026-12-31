@@ -544,16 +544,18 @@ def prune(ctx):
         if pieces == 1:
             return "Already shorter than {} m".format(length)
         mass = float(rec.get("mass_kg", 2.0)) / pieces
+        volume = round(float(rec.get("volume_l", 6.0)) / pieces, 3)
         piece_len = total / pieces
         m = w.mut(target)
         m["length_m"] = round(piece_len, 3)
         m["mass_kg"] = round(mass, 3)
         m["size_m"] = [round(piece_len, 3), rec.get("size_m", [1, 0.08, 0.08])[1], rec.get("size_m", [1, 0.08, 0.08])[2]]
-        m["volume_l"] = round(float(rec.get("volume_l", 6.0)) / pieces, 3)
+        m["volume_l"] = volume
         made = [target]
         for i in range(pieces - 1):
             props = {k: rec.get(k) for k in ("label", "diameter_cm", "material", "waste_stream", "floor_hazard") if k in rec}
-            props.update(length_m=round(piece_len, 3), mass_kg=round(mass, 3), size_m=[round(piece_len, 3), 0.08, 0.08], volume_l=round(float(rec.get("volume_l", 6.0)) / pieces, 3))
+            props.update(length_m=round(piece_len, 3), mass_kg=round(mass, 3),
+                         size_m=[round(piece_len, 3), 0.08, 0.08], volume_l=volume)
             loc = rec.get("location")
             if loc == "robot":
                 loc = w.robot["room"]

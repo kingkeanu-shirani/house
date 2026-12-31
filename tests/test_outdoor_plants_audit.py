@@ -1423,6 +1423,14 @@ class GardenWorkTests(Case):
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
 
+    def test_a_branch_cut_up_keeps_its_volume(self):
+        y = Yard()
+        y.add("limb", "branch", "yard", pos=[7, 7], diameter_cm=3.0, length_m=3.0, mass_kg=3.0, volume_l=6.0)
+        y.hold("loppers", "loppers")
+        env = y.env()
+        pieces = json.loads(do(self, env, "prune", "limb", length_m=1.0)["message"])["pieces"]
+        self.assertEqual([(ent(env, p)["volume_l"], ent(env, p)["mass_kg"]) for p in pieces], [(2.0, 1.0)] * 3)
+
     def test_what_is_cut_off_a_plant_is_no_longer_on_it(self):
         cuts = (("prune", {"select": "shape", "fraction": 0.3}, {}),
                 ("prune", {"select": "dead"}, {"branches": [{"id": "b1", "class": "dead", "diam_cm": 1.0}]}),
