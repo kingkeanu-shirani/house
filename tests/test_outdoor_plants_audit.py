@@ -1608,6 +1608,7 @@ class GardenWorkTests(Case):
             self.assertNotIn("secured", ent(env, "table"))
             do(self, env, "detach", "tie")
             self.assertIs(H.derived_secured(env.world.s, "deco"), H.MISSING)
+            self.assertFalse(ent(env, "deco").get("secured") or ent(env, "deco").get("staked"))     # what the wind reads
 
     def test_a_decoration_with_its_own_stakes_needs_none(self):
         y = Yard()

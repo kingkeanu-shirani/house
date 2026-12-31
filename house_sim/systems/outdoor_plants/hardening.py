@@ -505,12 +505,30 @@ def _lifted_off(ctx, result):
     held = rec.get("secured") if rec is not None else None
     if not isinstance(held, dict) or held.get("by") not in ("stake", "pins", "weight", "stacked"):
         return
-    m = w.mut(ctx.args["target"])
+    _let_go(w, ctx.args["target"])
+
+
+def _let_go(w, eid):
+    m = w.mut(eid)
     m.pop("secured", None)
     m.pop("_secured_at", None)
     for key in ("staked", "pinned"):
         if m.get(key):
             m[key] = False
+
+
+@before("detach", order=151)
+def _attached_to(ctx):
+    ctx.data["op_host"] = (ctx.w.s["entities"].get(ctx.args.get("target")) or {}).get("location")
+
+
+@after("detach", order=151)
+def _taken_off(ctx, result):
+    """Taking off the last cord or stake ends what held the thing, for the wind's model too."""
+    host = ctx.data.get("op_host")
+    held = (ctx.w.s["entities"].get(host) or {}).get("secured")
+    if isinstance(held, dict) and held.get("by") in ("tie_down", "stake") and derived_secured(ctx.w.s, host) is MISSING:
+        _let_go(ctx.w, host)
 
 
 # ---------------------------------------------------------------------------
