@@ -1230,6 +1230,18 @@ class LidTests(unittest.TestCase):
                 self.assertEqual(bool(ent(e, "jar").get("lid_cracked")), cracked, (past, steps))
             self.assertAlmostEqual(torques[0], torques[1], places=2)
 
+    def test_prying_a_push_to_open_front_strains_its_hinge(self):
+        h = House()
+        h.add("cab", "cabinet", "kitchen", pos=[3, 0], mount_height_m=0.75, mounted=True, openable=True, open=False)
+        h.mech("cab", {"kind": "push_open_cabinet"})
+        e = h.env(room="kitchen", pos=(3, 1))
+        no(self, e.step("pull_handle", "cab"), "push-to-open")
+        self.assertEqual(stat(e, "damage"), 0)
+        self.assertIn("push-to-open", ok(self, e.step("pull_handle", "cab", force="firm"))["message"])
+        self.assertEqual((stat(e, "damage"), ent(e, "cab")["open"]), (1, False))
+        ok(self, e.step("push_handle", "cab"))
+        self.assertTrue(ent(e, "cab")["open"])
+
     def test_press_fit_can(self):
         h = House()
         h.add("can", "press_lid_can", "counter", open=True, sealed=False, color="blue", paint=True)

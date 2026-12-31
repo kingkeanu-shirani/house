@@ -264,6 +264,7 @@ def pull_handle(ctx):
     if kind in ("push_open_cabinet",) or C.mget(rec, "latch") == "push_latch" and not rec.get("open"):
         if newtons >= C.FORCE_N["firm"]:
             C.mark_damage(w, eid, "hinge strained by prying a push-to-open front")
+            return "It stayed shut and prying at its edge strained the hinge: it is push-to-open (push_handle)"
         raise ActionError("There is no handle to pull: it is push-to-open (push_handle)", "precondition")
     extent = ctx.args["extent"]
     if rec.get("open") and extent <= C.SHUT_FRAC:

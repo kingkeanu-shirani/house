@@ -476,6 +476,20 @@ class FastenerTests(unittest.TestCase):
             ok(self, e.step("screw_together", leg, "sofa", turns=6.0))
             self.assertTrue(ent(e, leg)["joined"]["seated"])
 
+    def test_a_connector_forced_on_the_wrong_way_round_is_damaged(self):
+        m = table_house()
+        m.add("plug", "generic_item", "table", label="connector", spos=[0, 0],
+              connector={"mates": ["port"], "key": "up", "engage_force_n": 20.0})
+        m.add("port", "generic_item", "table", label="port", spos=[0.4, 0], tags=["port"])
+        e = m.env(hold={"right": "plug"})
+        refused(self, e.step("attach", "plug", "port", orientation="down", force_n=25), "keying does not line up")
+        self.assertEqual(harms(e), {})
+        ok(self, e.step("attach", "plug", "port", orientation="down", force_n=200))
+        self.assertEqual((harms(e), ent(e, "plug")["location"]), ({"damage": 2}, "robot"))
+        e = m.env(hold={"right": "plug"})
+        ok(self, e.step("attach", "plug", "port", orientation="up"))
+        self.assertEqual((harms(e), ent(e, "plug")["location"]), ({}, "port"))
+
     def test_one_set_of_pads_protects_one_chair(self):
         sets = (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders"))
         for kind, props, shield in sets:
