@@ -251,7 +251,7 @@ own rating applies; only weight the robot adds can make it give way.
   cross-layer test is `tests/test_physics_forces.py` `LiftMonotonicityTests`.
 * `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume,
   where a thing counts its `volume_l` but no more than its `size_m` box, `contain.volume_l`; loose food, refuse and
-  crumpled filling have no box of their own:
+  crumpled filling have no box of their own; a container without `inner_size_m` takes nothing that is wider than itself:
   "It does not fit inside", "It does not fit through the opening", "Not enough room inside"), refuses a collapsed shelf
   ("That shelf is broken") and a support that gave way or broke to pieces ("It is broken and cannot hold anything"),
   and sets the item down (the set-down law, while it is active: deferred until manipulation and food adopt it).
