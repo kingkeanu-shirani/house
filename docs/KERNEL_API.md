@@ -770,7 +770,8 @@ are unchanged (byte-identical houses).
   `find_path` for the robot should pass `hazard_filter=ctx.route_filter`.
 * **Durations: whole seconds for computed parts** (finding "C8 rounding defeated by offsetting with actions of known
   duration"): in realistic mode the engine rounds a callable action duration and the time a handler added
-  (`ctx.extra_time`) to whole seconds (half up) before advancing the world; declared constant durations are kept.
+  (`ctx.extra_time`) to whole seconds (half up) before advancing the world; declared constant durations are kept. A step
+  that takes any time takes at least 1 s, or a turn or a look around cut into small steps would be free.
   No hidden quantity behind a computed duration can be read below one second, offsets or not. Oracle mode keeps exact
   durations (realistic-mode worlds therefore keep slightly different clocks from oracle runs of the same commands).
 * **Wall mounts along their wall -- opt-in only** (G5 follow-up: other oblong wall mounts -- core wall cabinets,

@@ -752,6 +752,20 @@ class LookAlikeTests(unittest.TestCase):
 # ----- determinism, persistence, cost -----------------------------------------------------------------------------------
 
 class DeterminismTests(unittest.TestCase):
+    def test_a_turn_or_a_sweep_cut_into_small_steps_is_not_free(self):
+        """Whole-second steps rounded every step under half a second to nothing: twelve turns of 15 degrees took 0 s."""
+        def spent(verb, parts, perception):
+            env = env_of(pos=(5, 5), perception=perception)
+            for i in range(parts):
+                args = {"deg": 180.0 * (i + 1) / parts} if verb == "face" else {"pan": -90.0 + 180.0 * (i + 1) / parts}
+                self.assertTrue(env.step(verb, **args)["ok"])
+            return env.world.s["time_s"]
+        for verb in ("face", "look"):
+            for parts in (1, 6, 12, 36):
+                exact, whole = (spent(verb, parts, p) for p in ("oracle", "realistic"))
+                self.assertEqual(whole % 1.0, 0.0)
+                self.assertGreaterEqual(whole + 0.5, exact, (verb, parts))
+
     def test_observations_are_identical_across_hash_seeds(self):
         code = ("import sys; sys.path.insert(0, {root!r}); import warnings; warnings.simplefilter('ignore'); "
                 "from house_sim.generator import generate_house; from house_sim.kernel.engine import HouseEnv; "
