@@ -600,14 +600,14 @@ def _restore_arm(robot, record):
 
 
 def _arm_failed_onset(w, record):
-    """A failing arm drops its item, unless both hands held it and the other arm can carry it alone."""
+    """A failing arm drops its item, unless both hands held it and the other arm can hold it alone."""
     state = w.s
     side = record["part"]
     other = "left" if side == "right" else "right"
     for eid, hands, kg in body.held_loads(state):
         if side not in hands:
             continue
-        if other in hands and kg <= body.capacity_kg(state, other) + body.EPS:
+        if other in hands and kg <= body.hold_capacity_kg(state, other) + body.EPS:
             r = w.robot_m()
             r["hands"] = dict(r["hands"], **{side: None})
             w.mut(eid)["held_hand"] = other

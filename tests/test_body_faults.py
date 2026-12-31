@@ -349,6 +349,13 @@ class ArmFailureTests(FaultTestCase):
         heavy.step("wait", seconds=30)
         self.assertEqual(robot(heavy)["hands"], {"left": None, "right": None})   # too heavy for one arm
         self.assertEqual(heavy.world.s["stats"]["robot_drops"], 1)
+        # a nearly empty battery limits new lifts, not the grip on what is up already
+        limp = make(dict(hands(left="box_1", right="box_1"), battery=4.0), events=self.FAIL_LEFT,
+                    entities=held("box_1", "both", mass_kg=6.0, size=(0.5, 0.4, 0.3)))
+        self.assertLess(body.capacity_kg(limp.world.s, "right"), 6.0)
+        limp.step("wait", seconds=30)
+        self.assertEqual(robot(limp)["hands"], {"left": None, "right": "box_1"})
+        self.assertEqual(limp.world.s["stats"].get("robot_drops", 0), 0)
 
 
 class FallTests(FaultTestCase):
