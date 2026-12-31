@@ -92,16 +92,16 @@ def map_entry(state, rid, seen_s):
 
 
 def _ids_in(value, entities, out, depth=0):
-    """Entity ids appearing in a JSON value (strings equal to an id, or inside "a:b" keys and sentences)."""
+    """Entity ids appearing in a JSON value (strings equal to an id, or inside "a:b" keys and sentences: the words
+    recall translates)."""
+    from .realism import TOKEN_RE
     if depth > 6:
         return out
     if isinstance(value, str):
         if value in entities:
             out.add(value)
         else:
-            for token in value.replace(":", " ").replace(",", " ").split():
-                if token in entities:
-                    out.add(token)
+            out.update(token for token in TOKEN_RE.findall(value) if token in entities)
     elif isinstance(value, dict):
         for k, v in value.items():
             _ids_in(k, entities, out, depth + 1)
@@ -164,7 +164,7 @@ class Mind:
                 record = (prior.get("records") or {}).get(eid)
                 if eid in entities and isinstance(record, dict):
                     realism.grant_prior(eid, record, level)
-            for eid in sorted(mind.seen):
+            for eid in sorted(prior.get("seen") or {}):         # an imported belief keeps what it was known as
                 belief = mind.seen[eid]
                 record = (prior.get("records") or {}).get(eid) or entities.get(eid)
                 if not isinstance(belief, dict) or belief.get("agent") or not isinstance(record, dict):

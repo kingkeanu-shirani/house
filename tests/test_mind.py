@@ -367,6 +367,14 @@ class PriorKnowledgeTests(unittest.TestCase):
         cfg, oracle = self.build(ops)
         self.assertEqual(oracle.mind.seen["jar_1"]["label_seen"], "salt jar")
 
+    def test_a_memory_sentence_names_its_thing_whatever_stands_next_to_the_id(self):
+        texts = {"rule:a": "The spare mug is box_1.", "rule:b": "(box_1); crate_1!"}
+        _cfg, env = self.build([{"op": "prior_knowledge", "memory": texts}], "realistic")
+        box, crate = (env.realism.handles.peek(eid) for eid in ("box_1", "crate_1"))
+        stored = json.loads(env.step("recall", "rule:")["message"])
+        self.assertEqual({key: stored[key]["value"] for key in texts},
+                         {"rule:a": "The spare mug is %s." % box, "rule:b": "(%s); %s!" % (box, crate)})
+
     def test_bad_ops_are_spec_errors(self):
         for op in ({"op": "prior_knowledge", "seen": [{"entity": "nope"}]},
                    {"op": "prior_knowledge", "seen": [{"entity": "mug_1", "at": "+2h"}]},
@@ -382,6 +390,20 @@ class PriorKnowledgeTests(unittest.TestCase):
         cfg, again = self.build([{"op": "prior_knowledge", "import": dump}])
         self.assertIn("box_1", again.mind.seen)
         self.assertIn("hall", again.mind.map)
+
+    def test_an_imported_belief_keeps_what_the_robot_knew_the_thing_as(self):
+        env = make("realistic")
+        for action, eid in (("approach", "table_1"), ("read", "jar_1")):
+            self.assertTrue(env.step(action, env.realism.handles.handle(eid))["ok"])
+        dump = env.mind.dump()
+        was = {eid: (b.get("ident"), b["label_seen"]) for eid, b in dump["seen"].items()}
+        self.assertEqual((was["jar_1"], was["jar_2"][0]), (("identified", "salt jar"), "unresolved"))
+        cfg = config()
+        apply_setup(cfg, [{"op": "prior_knowledge", "import": dump}], default_registry(), 4, {"catalog_id": "test"})
+        cfg["start_room"], cfg["robot"] = "hall", {"room": "hall", "pos": [2, 3]}       # the lab is not in view
+        again = make("realistic", cfg=cfg)
+        self.assertEqual({eid: (again.mind.seen[eid].get("ident"), again.mind.seen[eid]["label_seen"]) for eid in was},
+                         was)
 
 
 class PersistenceTests(unittest.TestCase):
