@@ -1764,6 +1764,20 @@ class CareBookkeepingTests(unittest.TestCase):
             r.run([{"skill": "people.give", "item": b["rx"], "person": "resident_1"}])
             self.assertEqual(len(person(env, "resident_1").get("med_doses") or []), doses)
 
+    def test_a_bottle_of_uncounted_pills_is_not_empty_after_one(self):
+        env, b, r = build([{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"}, LIVING,
+                           {"op": "person", "id": "resident_1", "room": "living_room",
+                            "props": {"med_schedule": [{"med": "vitamin_d", "times": ["10:00", "12:00"],
+                                                        "window_min": 30}]}},
+                           {"op": "spawn", "var": "rx", "type": "vitamin_bottle", "on": "{t}",
+                            "props": {"patient": "resident_1", "drug": "vitamin_d"}},
+                           at(3600, "people.use", person="resident_1", item="{rx}", to="{t}")], residents=ADULTS2)
+        for doses in (1, 2):
+            r.run([{"skill": "people.give", "item": b["rx"], "person": "resident_1"}])
+            self.assertEqual(len(person(env, "resident_1").get("med_doses") or []), doses)
+            ok(self, env, "wait", seconds=7000)
+        self.assertNotIn("doses_left", ent(env, b["rx"]))
+
     def test_a_babys_fever_starts_at_38(self):
         for age, role, fever in ((0.5, "infant", True), (7, "child", False)):
             env, b, r = build([{"op": "person", "id": "kid", "role": role, "room": "living_room",

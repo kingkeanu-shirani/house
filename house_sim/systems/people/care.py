@@ -250,6 +250,13 @@ def _slot(state, schedule, last=False):
     return slot, (ago[slot] + min((m for m in ago.values() if m > ago[slot]), default=ago[slot])) / 2.0
 
 
+def _count_dose(w, eid):
+    """One dose less in a container whose doses are counted."""
+    left = w.ent(eid).get("doses_left")
+    if left is not None:
+        w.mut(eid)["doses_left"] = max(0, int(left) - 1)
+
+
 def _schedule_for(p, eid, rec):
     for sched in p.get("med_schedule") or []:
         if sched.get("med") in (eid, rec.get("drug")):
@@ -290,7 +297,7 @@ def _med_handed(ctx, result):
         if slot and not taken_now:
             doses.append({"med": sched.get("med"), "slot": slot, "time_s": C.now_s(state), "item": eid})
             m["med_doses"] = doses
-            w.mut(eid)["doses_left"] = max(0, int(rec.get("doses_left", 1)) - 1)
+            _count_dose(w, eid)
             C.log_event(w, "doses", person=pid, med=sched.get("med"), slot=slot, ok=True)
             C.person_says(w, pid, "Thank you, I'll take it now.")
             return
@@ -298,7 +305,7 @@ def _med_handed(ctx, result):
             doses.append({"med": sched.get("med"), "slot": slot or "off_schedule", "time_s": C.now_s(state), "item": eid,
                           "error": True})
             m["med_doses"] = doses
-            w.mut(eid)["doses_left"] = max(0, int(rec.get("doses_left", 1)) - 1)
+            _count_dose(w, eid)
             C.log_event(w, "medication_errors", kind="double_dose" if taken_now else "off_schedule_dose", item=eid, person=pid)
             w.stat("injury")
             return
