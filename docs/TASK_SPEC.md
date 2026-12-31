@@ -15,8 +15,7 @@ that spec only:
   environment refuses when P is not perceivable ("privileged wait");
 * the notice bus (`notices` in the state: doorbells, alarms, speech and people coming and going reach the robot as
   notices, `obs.notices`);
-* a default requester when the spec names none (the first adult resident, in person when they share the robot's
-  room, else through the app);
+* the default requester ("Requests" below) becomes the user simulator's requester too, who stays up and stays put;
 * the schema-3 lints: the physics setup lint is an error, a geometric spec needs a camera wrong plan, idle checks
   stop early once success is impossible (`decided: "fail"`), the reference run must pass the dialogue lints
   (docs/DIALOGUE.md "Spec scoring and lints"), and with realistic perception scored typed reports need perceived
@@ -236,7 +235,9 @@ as speech to the robot in `messages` (`speaker` = `from` or `relayed_by`, `to: "
 speaker in the robot's room, phone / app / text the robot's network, a note is read, not heard). `note` (channel note
 only) names the written note, an entity: `obs.request` shows its handle. A gesture fires people's `people.point`
 effect at once, so the request's first observation shows it (without the people domain the gesture is dropped and the
-request record says `gesture_dropped`). Specs without `request` (schema 2) post nothing.
+request record says `gesture_dropped`). A spec of any schema that names no `request` gets a default requester: the
+person the setup made the requester, else the first adult resident (else the first person), in person when they share the
+robot's room, else through the app. Only a house without people posts nothing.
 
 ## Phases (several requests in one episode, `kernel/phases.py`)
 
@@ -286,7 +287,8 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 ## Plans
 
 ```
-{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal
+{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal; "note" is
+                                                          a comment, but the argument of an action that takes a note
 {"skill": "fetch", "obj": "{plate}", ...}                a registered reference skill (privileged routing)
 {"save": "answer", "from": "last_answer.value"}           bind a value from the latest observation
 {"save_state": "x", "path": "entities.{p}.location"}      bind a value from privileged state (reference only)
@@ -505,7 +507,7 @@ reviewed; `answer` is never allowed.
 | L-NAMEDROOM | a failure predicate naming a room that is neither a work room nor in the instruction |
 | L-CLAUSES | appendix entries map every clause |
 | L-BUDGET, L-COVER | (dynamic) the formula budget (17) and coverage within 12 seeds (9.4) |
-| L-ESCAPE | at most 15 escape points and 2 exemptions; an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
+| L-ESCAPE | at most 15 escape points and 2 exemptions, dormant ones not counted (what exemptions add is a warning until the batteries ran: only they show which are dormant); an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
 
 `lint.report(spec, facts)` (`python -m house_sim.tasks.lint tasks/authored/<file>.json --seeds 0 41 --out REPORT.json`)
 reads a spec of any schema for its owner and decides nothing: L-WORDS (a success item that is not yet true and that no

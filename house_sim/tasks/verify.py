@@ -112,7 +112,7 @@ from ..kernel.plugins import enabled_domains, load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
 from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
-from .spec import VAR, expand, labelled_items, schema_of, substitute
+from .spec import DESTINATION, VAR, expand, labelled_items, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
 WRONG_LABELS_MAX = 40       # failure labels kept per wrong plan (sorted; a longer list notes how many were cut)
@@ -2082,17 +2082,17 @@ def minimal_reference(spec, built, trials, mode):
     out = {}
     for variant, seeds in sorted(by_variant.items(), key=lambda kv: str(kv[0])):
         first = seeds[0]
-        config, task, oracle, projections, _, _ = built[first]
-        ref = next(t["reference"] for t in trials if t["seed"] == first)
-        tier = _tier_of(formula_budget([ref], [{}])["time_s"])
+        refs = {t["seed"]: t["reference"] for t in trials if t["seed"] in seeds}
+        tier = _tier_of(formula_budget([refs[first]], [{}])["time_s"])
         limit = int(tier["trims"])
-        plan = copy.deepcopy(oracle["reference"])
+        plan = copy.deepcopy(built[first][2]["reference"])
         kept, tried, dropped = [], 0, []
         halvings = {}
+        history = [(plan, [], [], refs[first])]     # the plans that pass on the first seed: trims, drops, the run there
 
-        def passes(candidate, cfg=config, tsk=task, orc=oracle, seed=first, idle=projections):
-            rec, _, _ = reference_run(cfg, tsk, orc, seed, mode, idle, plan=candidate)
-            return rec
+        def run(candidate, seed=first):
+            config, task, oracle, projections, _, _ = built[seed]
+            return reference_run(config, task, oracle, seed, mode, projections, plan=candidate)[0]
         for _ in range(int(table["trim"]["wait_halvings"])):
             for index, key, seconds in _wait_trims(plan):
                 if tried >= limit:
@@ -2103,10 +2103,12 @@ def minimal_reference(spec, built, trials, mode):
                 candidate = copy.deepcopy(plan)
                 candidate[index][key] = max(int(table["trim"]["min_wait_s"]), int(seconds // 2))
                 tried += 1
-                if passes(candidate).get("passes"):
+                rec = run(candidate)
+                if rec.get("passes"):
                     plan = candidate
                     halvings[index] = halvings.get(index, 0) + 1
                     kept.append({"wait": index, key: candidate[index][key]})
+                    history.append((plan, kept[:], [], rec))
         if not tier.get("trims_waits_only"):
             index = 0
             while index < len(plan) and tried < limit:
@@ -2114,28 +2116,27 @@ def minimal_reference(spec, built, trials, mode):
                     break
                 candidate = plan[:index] + plan[index + 1:]
                 tried += 1
-                if passes(candidate).get("passes"):
+                rec = run(candidate)
+                if rec.get("passes"):
                     dropped.append(index + len(dropped))
                     kept.append({"drop": index})
                     plan = candidate
+                    history.append((plan, kept[:], dropped[:], rec))
                     continue
                 index += 1
-        per_seed, final = {}, plan
-        history = [copy.deepcopy(oracle["reference"])]
-        confirm = seeds if tier.get("trim_confirm") == "V" else seeds[:1]
-        for seed in confirm:
-            cfg, tsk, orc, idle, _, _ = built[seed]
-            rec, _, _ = reference_run(cfg, tsk, orc, seed, mode, idle, plan=final)
-            if not rec.get("passes"):
-                final = history[-1]
-                per_seed = {}
+        others = seeds[1:] if tier.get("trim_confirm") == "V" else []
+        while True:                         # back to the last plan that passes on every seed; the reference itself does
+            final, kept, dropped, rec = history.pop()
+            runs = {first: rec}
+            for seed in others:
+                runs[seed] = run(final, seed) if history else refs[seed]
+                if not runs[seed].get("passes"):
+                    break
+            else:
                 break
-            per_seed[seed] = {k: rec.get(k) for k in FIGURE_KEYS if k in rec}
-        if not per_seed:
-            for seed in confirm:
-                rec = next(t["reference"] for t in trials if t["seed"] == seed)
-                per_seed[seed] = {k: rec.get(k) for k in FIGURE_KEYS if k in rec}
-            kept, dropped = [], []
+            others = [seed] + [s for s in others if s != seed]          # the plan before it is tried there first
+        per_seed = {seed: {k: runs[seed].get(k) for k in FIGURE_KEYS if k in runs[seed]}
+                    for seed in seeds if seed in runs}
         out[str(variant)] = {"plan_digest": digest(final), "trims": kept, "tried": tried,
                              "dropped_steps": dropped, "per_seed": per_seed, "tier_for_trims": tier["id"]}
     return out
@@ -2907,7 +2908,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     stop = not record["core"]["ok"]
     # S5: the batteries (standard, full) -- WP6
     battery_mod = _battery_module()
-    builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
+    builds = {"mode": geo.get("mode"), "references": geo.get("references"), "extras": geo.get("extras"),
               "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
               "protect_live": record["protect"]["live_refs"]}
     record["battery"] = {"ran": False}
@@ -2918,7 +2919,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             record["mustpass"]["why"] = record["battery"]["why"]
         elif battery != "none":
             t0 = time.process_time()
-            runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
+            runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level,
+                                   explain=os.path.join(explain, cid) if explain else None,
+                                   families=None if battery == "all" else battery.split(","))
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
             # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
@@ -2996,11 +2999,10 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         hmerged = {"mode": EVAL_GEOM, "trials": held_out(H)}
         infeasible = unbuilt(hmerged["trials"])
         if infeasible:
-            # an infeasible seed is replaced by the next derived seed (16.4)
+            # an infeasible seed is replaced by the next derived seed of its variant (16.4)
             more_stream = private_mod.heldout_stream(spec, key, shash) if not public else \
                 seeds_mod.heldout_stream(spec, shash)
-            extra_seeds = seeds_mod.select_heldout(more_stream, cid, n_variants, n=len(infeasible),
-                                                   skip=set(H))
+            extra_seeds = seeds_mod.replacements(more_stream, cid, n_variants, infeasible, skip=H)
             if extra_seeds:
                 hmerged["trials"] = held_out(H + extra_seeds) if branchy else hmerged["trials"] + held_out(extra_seeds)
         held = _heldout_record(hmerged, public, unbuilt(hmerged["trials"]), len(H))     # the replacements count too
@@ -3161,7 +3163,6 @@ def _close(record, spec, analysis, mode_outs, expected, triggered, cpu, started,
 # ----- --draft-hardening (5.4 item 4) ----------------------------------------------------------------------------
 
 DRAWING_OPS = ("choose", "randint", "uniform", "sample", "shuffle", "time")
-DESTINATION_WORDS = ("in", "into", "on", "onto", "to", "under", "inside", "back in")
 
 
 def _drawn_bindings(full):
@@ -3200,14 +3201,11 @@ def default_roles(full):
     """The heuristic instruction roles of 13.7: a placeholder after a destination preposition -> destination; one in
     a success or failure predicate -> target; a person placeholder -> recipient; else context."""
     texts = [full.get("instruction") or ""] + list(full.get("phrasings") or [])
-    words = "|".join(re.escape(w) for w in sorted(DESTINATION_WORDS, key=len, reverse=True))
     after = set()
     every = set()
     for text in texts:
         every.update(VAR.findall(text or ""))
-        for m in re.finditer(r"\b(?:{})\s+(?:the\s+|a\s+|an\s+|its\s+|their\s+)?\{{([A-Za-z_][A-Za-z0-9_]*)\}}".format(
-                words), text or "", flags=re.IGNORECASE):
-            after.add(m.group(1))
+        after.update(DESTINATION.findall(text or ""))
     scored = set(VAR.findall(json.dumps([full.get("success"), full.get("failure")] + [
         [v.get("success"), v.get("failure")] for v in full.get("variants") or () if isinstance(v, dict)])))
     roles = {}
@@ -3224,22 +3222,18 @@ def default_roles(full):
     return roles
 
 
-def _merge_envelope(drafts):
-    out = {}
-    for draft in drafts:
-        for key, value in (draft or {}).items():
-            if isinstance(value, dict):
-                table = out.setdefault(key, {})
-                for k, v in value.items():
-                    table.setdefault(k, v)
-            elif isinstance(value, list):
-                table = out.setdefault(key, [])
-                for item in value:
-                    if item not in table:
-                        table.append(item)
-            else:
-                out.setdefault(key, value)
-    return out
+def _merge_envelope(out, draft):
+    """Add to `out` what the draft of another seed allows: the entries of both, in each of them the fields of both."""
+    for key, value in draft.items():
+        if isinstance(value, dict):
+            _merge_envelope(out.setdefault(key, {}), value)
+        elif isinstance(value, list):
+            table = out.setdefault(key, [])
+            for item in value:
+                if item not in table:
+                    table.append(item)
+        else:
+            out.setdefault(key, value)
 
 
 def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
@@ -3266,16 +3260,18 @@ def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
         triggered = True
         if not isinstance(full.get("lookahead_s"), (int, float)) or isinstance(full.get("lookahead_s"), bool):
             lookahead = float(budget_table()["lookahead"]["default_s"])
-    drafts, deltas, consumed = [], [], set()
+    envelope, deltas, consumed = {}, [], set()
     observed, values = {}, {}
+    # a name that only some of the houses bind (their third window) would leave the spec without a build in the others
+    bound = set.intersection(*(set(ref["bindings"]) for ref in out["references"].values())) if out["references"] else ()
     for trial in out["trials"]:
         seed = trial["seed"]
         env = (envs.get(seed) or {}).get("reference")
         ref = (out.get("references") or {}).get(seed) or {}
         if env is not None:
             fp = ledger.footprint(env._task, env.world.s, env._baseline, env.world, env.idle,
-                                  bindings=ref.get("bindings"))
-            drafts.append(fp.get("envelope") or {})
+                                  bindings={n: v for n, v in ref["bindings"].items() if n in bound})
+            _merge_envelope(envelope, fp.get("envelope") or {})
             deltas.extend(dict(d, seed=seed) for d in fp.get("deltas") or ())
         for c in (trial.get("reference") or {}).get("consumed") or ():
             consumed.add(str(c.get("label")))
@@ -3300,7 +3296,7 @@ def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
             protect_map = draft_fn(cid)
     except Exception:                       # noqa: BLE001  (WP8's tool: optional here)
         protect_map = None
-    return {"catalog_id": cid, "seeds": seeds, "envelope": _merge_envelope(drafts), "deltas": deltas[:200],
+    return {"catalog_id": cid, "seeds": seeds, "envelope": envelope, "deltas": deltas[:200],
             "protect_map": protect_map if protect_map is not None else
             "tools/protect_map.py (WP8) not available: map every analysis protect item by hand",
             "protect_items": list(analysis.get("protect") or []),

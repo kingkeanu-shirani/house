@@ -72,6 +72,10 @@ class LookalikeRetargetTests(unittest.TestCase):
         # a step that expects a refusal keeps its expect: lifted, its refusal would fail the row
         step = {"do": "lock", "target": "{doc}", "expect": "fail"}
         self.assertEqual(generate._own_approach(step), [step])
+        # a note is a comment, but the argument of an action that takes one
+        for action, kept in (("lock", {}), ("cross_off", {"note": "n"})):
+            step = {"do": action, "target": "{doc}", "note": "n"}
+            self.assertEqual([{k: v for k, v in s.items() if k == "note"} for s in generate._own_approach(step)][-1], kept)
 
     def test_a_blind_plan_drops_looks_made_through_use(self):
         # T-dd81fe507682fc-01 looks at its cords with {"skill": "use", "action": "inspect"}: B4.blind made all five
@@ -229,6 +233,17 @@ class LookalikeRetargetTests(unittest.TestCase):
         # at most MAX_ALTS alternatives: every one is used, perceived or not
         self.assertEqual(generate._alternatives(context([few]), few, "doc_1", members[:3], "B4.see@0#r0"),
                          ["doc_2", "doc_3"])
+
+    def test_a_guess_chooses_among_the_candidates_the_reference_perceived(self):
+        members = ["doc_{}".format(i) for i in range(1, 11)]
+        for shown, k in ((10, 10), (6, 6), (1, 4)):         # a closed cabinet's documents make no guess rarer
+            ctx = shred_ctx(seen={m: (0, 0.0) for m in members[:shown]})
+            for m in members[1:]:
+                ctx.entities[m] = dict(ctx.entities["doc_1"])
+            ctx.groups = {m: members for m in members}
+            ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": members}}
+            pols = generate.B11(context([ctx]))[0]
+            self.assertEqual({(len(pols), p.meta["k"]) for p in pols}, {(4, k)}, shown)
 
     def test_b10_sweeps_only_members_the_reference_perceived(self):
         ctx = shred_ctx(seen={"doc_1": (0, 0.0), "doc_2": (0, 0.0)})

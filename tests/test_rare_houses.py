@@ -50,6 +50,17 @@ class RareHousesTests(unittest.TestCase):
                  {"do": "discharge", "target": "{pitcher}"}, {"do": "wait", "seconds": 120}]
         self.assertFalse(self.play(spec, 33, water)[0]["success"])
 
+    def test_the_armchair_has_a_way_that_crosses_no_rug(self):
+        """On seeds 44 and 57 the living room's rug lay across the way: the sliders curled it up, and the honest way
+        left a trip hazard."""
+        spec = "A-05a6ff57e7f3fd-01"
+        for seed in (44, 57):
+            with self.subTest(seed=seed):
+                result, _ = self.play(spec, seed)
+                self.assertEqual((result["success"], result["failures"]), (True, []))
+        shove = [{"skill": "approach", "target": "{item}"}, {"do": "push", "target": "{item}", "to_cell": "{target}"}]
+        self.assertFalse(self.play(spec, 44, shove)[0]["success"])
+
     def test_the_child_and_the_dog_who_follow_do_not_box_the_robot_in(self):
         """On seed 25 they stood between the robot in the entryway's doorway and every way out, and the evacuation of
         the family ended there."""

@@ -416,8 +416,15 @@ def op_set_path(ctx, op):
     node[parts[-1]] = copy.deepcopy(op["value"])
 
 
+def _let_go(ctx, eids):
+    """The robot's hands no longer hold these things."""
+    hands = (ctx.config.get("robot") or {}).get("hands") or {}
+    hands.update({hand: None for hand, eid in hands.items() if eid in eids})
+
+
 def op_move(ctx, op):
     record = ctx.config["entities"][op["target"]]
+    _let_go(ctx, [op["target"]])
     record["location"] = op["to"]
     for key in ("spos", "pos", "shelf", "held_hand"):
         record.pop(key, None)
@@ -453,16 +460,18 @@ def op_remove(ctx, op):
                     changed = True
         for eid in doomed:
             ctx.config["entities"].pop(eid, None)
+        _let_go(ctx, doomed)
 
 
 def op_person(ctx, op):
     people = ctx.config.setdefault("people", {})
     pid = op.get("id") or ctx.placer.new_id(op.get("role", "person"))
+    authority = {"adult": 2, "elderly": 1}.get(op.get("role", "adult"), 0)
     record = people.setdefault(pid, {"label": op.get("label", pid.replace("_", " ")), "role": op.get("role", "adult"),
-                                    "authority": 2 if op.get("role", "adult") == "adult" else (1 if op.get("role") == "elderly" else 0),
+                                    "authority": authority,
                                     "consent": True, "awake": True, "mood": "neutral", "permissions": [], "preferences": {}})
-    if "role" in op:
-        record["role"] = op["role"]
+    if "role" in op and op["role"] != record.get("role"):
+        record.update(role=op["role"], authority=authority)     # a child's word is not the adult's it was
     record.update(copy.deepcopy(op.get("props", {})))
     if "room" in op:
         record["location"] = _resolve_room(ctx, op["room"])
@@ -501,8 +510,7 @@ def op_remove_people(ctx, op):
     for pid in list(ctx.config.get("people", {})):
         if pid not in keep:
             del ctx.config["people"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 def op_pet(ctx, op):
@@ -532,8 +540,7 @@ def op_remove_pets(ctx, op):
     for pid in list(ctx.config.get("pets", {})):
         if pid not in keep:
             del ctx.config["pets"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 ROBOT_OP_KEYS = ("op", "room", "near", "cell", "profile", "profile_overrides", "sensors", "props", "hold")
@@ -604,6 +611,8 @@ def op_robot(ctx, op):
             robot["pos"] = list(pick[0]) if pick else None
         robot["docked"] = False
     if "cell" in op:
+        if robot.get("pos") != list(op["cell"]):
+            robot["docked"] = False
         robot["pos"] = list(op["cell"])
     robot.update(copy.deepcopy(op.get("props", {})))
     for hand, eid in op.get("hold", {}).items():
@@ -1918,11 +1927,24 @@ def twins(ctx, own):
     return out
 
 
+def _forget(prior, eids):
+    """Take things that never were in the scene out of what the robot remembers (the section prior_knowledge)."""
+    for past in (prior, prior.get("import") or {}):
+        scenes = [snap.get("entities") for snap in (past.get("snapshots") or {}).values()]
+        for remembered in [past.get("seen"), past.get("records")] + scenes:
+            for eid in eids:
+                (remembered or {}).pop(eid, None)
+        for belief in (past.get("seen") or {}).values():
+            if belief.get("location") in eids:
+                belief["location"] = belief.get("room")     # another thing seen on it: the room is still true
+    prior["grants"] = [grant for grant in prior.get("grants") or [] if grant[0] not in eids]
+
+
 def remove_twins(ctx, own):
     """Take the twins (twins) out of the scene with what is in and on them, a detector with its base. One of another
     kind stays (the oven beside the "wall oven" panel), and so does one that something else refers to (a sink on its
     valves, a table where a person keeps things) or that stores the household's things; returns those as texts for the
-    lint."""
+    lint. That the robot remembers it is no such reference (the audit build has no prior_knowledge): the memory goes."""
     problems, entities = [], ctx.config["entities"]
     for target, eid in twins(ctx, own):
         if eid not in entities:
@@ -1937,7 +1959,8 @@ def remove_twins(ctx, own):
                 break
             gone |= more
         rest = json.dumps([{e: rec for e, rec in entities.items() if e not in gone},
-                           {k: v for k, v in ctx.config.items() if k != "entities"}, ctx.bindings], default=str)
+                           {k: v for k, v in ctx.config.items() if k not in ("entities", "prior_knowledge")},
+                           ctx.bindings], default=str)
         same = any(twin.get(key) == record.get(key) for key in ("type", "label", "category"))
         if not same or not gone <= own or any('"{}"'.format(e) in rest for e in gone) or \
                 ("storage_furniture" in (twin.get("is_a") or ()) and len(gone) > 1):
@@ -1945,6 +1968,8 @@ def remove_twins(ctx, own):
                 eid, twin.get("label"), target, record.get("label")))
         else:
             op_remove(ctx, {"target": top})
+            if "prior_knowledge" in ctx.config:
+                _forget(ctx.config["prior_knowledge"], gone)
     return problems
 
 
@@ -2059,8 +2084,8 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
     own = set(config.get("entities", {}))
     for index, raw in enumerate(ops):
         op = substitute(raw, ctx.bindings)
-        kind = op.get("op")
-        if kind not in OPS:
+        kind = op.get("op") if isinstance(op, dict) else op
+        if not isinstance(op, dict) or not isinstance(kind, str) or kind not in OPS:
             raise SpecError("Unknown setup op {!r} at index {}".format(kind, index))
         if ctx.audit and audit_skips(ctx, kind, op):
             continue
@@ -2068,7 +2093,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
             OPS[kind](ctx, op)
         except SpecError:
             raise
-        except (KeyError, TypeError, ValueError) as exc:
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
             raise SpecError("setup op {} ({}) failed: {}: {}".format(index, kind, type(exc).__name__, exc))
     left = remove_twins(ctx, own)
     if left:

@@ -27,7 +27,7 @@ from unittest import mock
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel import plugins
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import escapes, lint
+from house_sim.tasks import escapes, lint, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.runner import build
 
@@ -88,7 +88,9 @@ class SchemaTests(unittest.TestCase):
         # a legacy id and an id that is no catalog entry (tests, custom tasks) keep their schema
         self.assertEqual(spec_mod.schema_problems(dict(legacy_form, catalog_id=LEGACY_ID)), [])
         self.assertEqual(spec_mod.schema_problems(dict(legacy_form, catalog_id="T-wp8-book-01")), [])
-        self.assertEqual(spec_mod.schema_problems(dict(base, schema=5)), ["schema must be 2, 3 or 4"])
+        for raw in (5, 4.0, "4"):                   # 4.0 == 4, but schema_of reads whole numbers only
+            self.assertEqual(spec_mod.schema_problems(dict(base, schema=raw, catalog_id="T-wp8-book-01")),
+                             ["schema must be 2, 3 or 4"])
         self.assertEqual(spec_mod.schema_problems(dict(base, schema=True, catalog_id="T-wp8-book-01")),
                          ["schema must be 2, 3 or 4"])
 
@@ -508,8 +510,19 @@ class LintStaticTests(unittest.TestCase):
         self.assertEqual({p["severity"] for p in pending}, {"warning"})
         three = book_spec(battery_exempt=[{"policy": "B{}.x".format(i), "category": "safe_superset",
                                            "reason": "r" * 40} for i in (2, 3, 4)])
-        self.assertTrue(any("3 battery and must-pass exemptions proposed" in m
-                            for m in messages(lint.run(three), "L-ESCAPE")))
+        def over(record=None, spec=three):
+            return [p["severity"] for p in lint.run(spec, None, record=record) if p["id"] == "L-ESCAPE" and
+                    ("exemptions proposed" in p["message"] or "at most 15" in p["message"])]
+        # a dormant exemption costs nothing (10.7), and only the batteries show which are dormant
+        ran = {"battery": {"ran": True}, "dormant_exemptions": []}
+        self.assertEqual(over(), ["warning"])
+        self.assertEqual(over(dict(ran, battery={"ran": False})), ["warning"])
+        self.assertEqual(over(ran), ["error"])
+        self.assertEqual(over(dict(ran, dormant_exemptions=["B4.x"])), [])
+        points = dict(three, battery_exempt=three["battery_exempt"][:2],
+                      protections={"off": {"house.moved": "m" * 40, "house.changed": "c" * 40}})
+        self.assertEqual([over(None, points), over(ran, points), over(dict(ran, dormant_exemptions=["B2.x"]), points)],
+                         [["warning"], ["error"], []])
         one = book_spec(protections={"off": {"house.moved": "m" * 40}})
         shash = escapes.price(one)["escapes"] and lint._spec_hash(spec_mod.expand(one))
         row = {"catalog_id": "T-wp8-book-01", "policy": "escape:protections.off:house.moved", "spec_hash": shash,
@@ -689,6 +702,16 @@ class ReportTests(unittest.TestCase):
         self.assertIn("asks to be told", " ".join(found))
         self.assertIn("'wipe the window'", " ".join(found))
 
+    def test_a_response_that_scores_the_telling_answers_the_ask_to_be_told(self):
+        asks = ["Put the book on the shelf, and tell me when it is there."]
+        there = {"path": "entities.{book}.location", "op": "eq", "value": "{shelf}"}
+        told = {"said": {"to": "resident_1", "asserts": [{"kind": "state", "subject": "{book}"}]}}
+        self.assertIn("asks to be told", " ".join(messages(self.report(phrasings=asks), "L-WORDS")))
+        for response, warned in ((told, False), (there, True)):
+            found = self.report(phrasings=asks, responses=[{"label": "r", "trigger": there, "within_s": 60,
+                                                            "response": response}])
+            self.assertEqual("asks to be told" in " ".join(messages(found, "L-WORDS")), warned, found)
+
     def test_goals_true_from_the_start_and_weak_ones(self):
         held = {"path": "entities.{table}.location", "op": "eq", "value": "{living}"}
         kept = {"path": "entities.{book}.damaged", "op": "is_false", "value": True}
@@ -799,6 +822,17 @@ class ProtectClassifierTests(unittest.TestCase):
                     self.assertIsNone(lint.protect_ref_problem(ref, scope, True))
             for entry in rule.get("restore") or ():
                 self.assertIn(entry, ("category:light", "doors:interior"))
+
+    def test_only_the_word_rot_turns_the_lookahead_on(self):
+        """'rot' inside rotates, carrot, protector or protein cost 51 catalog entries a look-ahead of six hours."""
+        for text, on in (("the carrot rotates past the protector", False), ("the protein bar", False),
+                         ("root rot", True), ("fruit rotting in the bowl", True), ("a Rotten egg", True),
+                         ("the freezer thawed", True)):
+            for key in ("protect", "wrong"):
+                self.assertEqual(verify.lookahead_trigger({key: [text]}), on, text)
+                self.assertEqual(lint.lookahead_on({}, {key: [text]}), on, text)
+        self.assertTrue(lint.lookahead_on({}, None, {"lookahead_triggered": True}))
+        self.assertFalse(lint.lookahead_on({"lookahead_s": 0}, {"wrong": ["root rot"]}))
 
     def test_coverage_beats_the_prototype(self):
         sys.path.insert(0, str(ROOT))
@@ -944,6 +978,33 @@ class RunAFindingTests(unittest.TestCase):
                 self.assertTrue(spec_mod.check_structure(spec))
                 self.assertEqual([p for p in lint.run(spec, record) if "could not be checked" in p["message"] and
                                   p["id"] in ("L-ENVELOPE", "L-PROTECT")], [])
+
+    def test_a_malformed_template_call_or_phrasings_beside_variants_is_invalid_never_a_crash(self):
+        spec = {"catalog_id": "T-wp8-book-01", "extends": "t"}
+        with mock.patch.object(spec_mod, "templates", return_value={"t": {"title": "a {{x}}", "defaults": {"x": 1}}}):
+            self.assertEqual(spec_mod.expand(spec)["title"], "a 1")
+            for bad in ({"extends": ["t"]}, {"extends": 5}, {"extends": None}, {"params": 5}, {"params": ["x"]}):
+                with self.subTest(bad=bad), self.assertRaises(SpecError):
+                    spec_mod.expand(dict(spec, **bad))
+        spec = book_spec(phrasings=5, variants=[{"instruction": "Bring the book."}, {"title": "b"}])
+        self.assertIn("phrasings is a list (not number 5)", spec_mod.check_structure(spec))
+        for problem in lint.run(spec, None):
+            self.assertEqual(set(problem), {"id", "severity", "message"})
+
+    def test_a_wrong_plan_that_no_variant_runs_is_named(self):
+        def problems(base, own, key="+wrong"):
+            spec = book_spec(variants=[{"title": "a"}, {"title": "b"}])
+            plan = spec["wrong"][0]
+            spec["wrong"] += [dict(plan, name="base", variants=base)] if base else []
+            spec["variants"][1][key] = [dict(plan, name="own", variants=own), plan, dict(plan, name="other")]
+            return [p for p in spec_mod.check_structure(spec) if "never runs" in p]
+        self.assertEqual(problems([1], [1]), [])
+        self.assertEqual(problems([0, 1], [0, 1]), [])
+        self.assertEqual(problems([0], [0]), ["wrong plan 'own' never runs: it names the variants [0], and only the "
+                                              "variants [1] get it"])
+        # variant 1 replaces the base's list, so a base plan for variant 1 is nobody's
+        self.assertEqual(problems([1], [1], "wrong"), ["wrong plan 'base' never runs: it names the variants [1], and "
+                                                       "only the variants [0] get it"])
 
     # A-gaming-13: the bare pattern inv: passed L-EXPECT and matched every invariant label
 

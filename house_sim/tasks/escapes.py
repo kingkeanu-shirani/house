@@ -40,7 +40,7 @@ from pathlib import Path
 
 from ..catalog import ROOT
 from ..kernel.errors import SpecError
-from .spec import merge
+from .spec import DESTINATION, merge
 
 PRICE_FILE = Path(__file__).resolve().parents[1] / "data" / "verify" / "escapes.json"
 EXEMPTIONS = ROOT / "catalog" / "review" / "exemptions.jsonl"
@@ -53,7 +53,6 @@ QUOTA_POINTS = 3
 MAX_POINTS = 15
 MAX_EXEMPTIONS = 2
 LOOKAHEAD_FULL_S = 21600
-DESTINATION_PREPOSITIONS = ("in", "into", "on", "onto", "to", "under", "inside", "back in")
 OWNER_ONLY = ("other",)
 EXEMPTION_KEYS = ("battery_exempt", "mustpass_exempt", "unrealisable", "questions_always_required")
 BATTERY_KEYS = ("battery_exempt", "questions_always_required")      # an accepted one excuses a passing battery policy
@@ -91,18 +90,6 @@ def _escape(key, item=None, reason=None, points=None):
     policy = "escape:{}".format(key) + (":{}".format(item) if item not in (None, "") else "")
     return {"key": key, "item": item, "points": pts, "review": review, "reason": reason, "accepted": False,
             "policy": policy}
-
-
-def _placeholders_after_prepositions(text):
-    """The {placeholders} of a text that follow a destination preposition (13.7 defaults)."""
-    out = set()
-    if not isinstance(text, str):
-        return out
-    words = "|".join(re.escape(p) for p in sorted(DESTINATION_PREPOSITIONS, key=len, reverse=True))
-    for match in re.finditer(r"\b(?:{})\s+(?:the\s+|a\s+|an\s+|its\s+|their\s+)?\{{([A-Za-z_][A-Za-z0-9_]*)\}}".format(
-            words), text, flags=re.IGNORECASE):
-        out.add(match.group(1))
-    return out
 
 
 def _targets(spec, facts):
@@ -280,8 +267,9 @@ def detect(spec, record=None):
             found.append(_escape("lookahead_short", str(ahead)))
         roles = _obj(scope.get("instruction_roles"))
         after = set()
-        for text in texts:
-            after |= _placeholders_after_prepositions(text)
+        for part in [scope] + [p for p in _seq(scope.get("phases")) if isinstance(p, dict)]:
+            for text in [part.get("instruction")] + _seq(part.get("phrasings")):
+                after |= set(DESTINATION.findall(text) if isinstance(text, str) else ())
         for name in sorted(after):
             if roles.get(name) == "context":
                 found.append(_escape("roles_context", name))

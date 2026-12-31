@@ -125,6 +125,20 @@ class ScalarOpTests(unittest.TestCase):
         with self.assertRaises(SpecError):
             run([{"op": "shuffle", "var": "o", "from": "abc"}])
 
+    def test_a_value_of_the_wrong_type_is_the_specs_error_and_names_its_op(self):
+        room = {"op": "room", "var": "k", "type": "kitchen"}
+        for op, says in (({"op": "set", "target": "{k}", "props": ["a"]}, "setup op 1 (set) failed: "),
+                         ({"op": "set_path", "path": 5, "value": 1}, "setup op 1 (set_path) failed: AttributeError"),
+                         ({"op": "find", "var": "q", "type": "key", "where": "x"}, "setup op 1 (find) failed: "),
+                         ({"op": "spawn", "type": "key", "floor": "{k}", "props": {"size_m": "x"}},
+                          "setup op 1 (spawn) failed: IndexError"),
+                         ("spawn", "Unknown setup op 'spawn' at index 1"), (None, "Unknown setup op None at index 1"),
+                         ({"op": ["room"]}, "Unknown setup op ['room'] at index 1")):
+            with self.subTest(op=op):
+                with self.assertRaises(SpecError) as caught:
+                    run([room, op], config=generate_house(0))
+                self.assertIn(says, str(caught.exception))
+
     def test_shuffle_of_a_binding(self):
         _, b = run([{"op": "bind", "var": "g", "value": ["x", "y"]}, {"op": "shuffle", "var": "o", "from": "{g}"}])
         self.assertEqual(sorted(b["o"]), ["x", "y"])
@@ -314,13 +328,13 @@ class TwinTests(_House):
     """One thing answers to the request: the house's own second one leaves (red team: two bicycles with soft tires,
     two armchairs, two kitchen cans, and only the one the setup added was scored)."""
 
-    def scene(self, instruction, ops=(), **props):
+    def scene(self, instruction, ops=(), audit=False, **props):
         config = copy.deepcopy(self.house)
         spec = {"catalog_id": CID, "instruction": instruction,
                 "success": [{"path": "entities.{can}.fill_level", "op": "lte", "value": 0.0}]}
         ops = KITCHEN + list(ops) + [{"op": "spawn", "var": "can", "type": "kitchen_trash_can", "floor": "{k}",
                                       "props": props}]
-        bindings = apply_setup(config, ops, default_registry(), 0, spec)
+        bindings = apply_setup(config, ops, default_registry(), 0, spec, audit=audit)
         own = [e for e in self.cans if e in config["entities"]]
         self.assertIn(bindings["can"], config["entities"])
         return own, bindings.get("_twins"), config
@@ -351,6 +365,30 @@ class TwinTests(_House):
         self.assertEqual(own, self.cans)
         self.assertEqual(len(left), 1)
         self.assertIn(self.cans[0], left[0])
+
+    def test_what_the_robot_remembers_of_it_leaves_with_it(self):
+        room = root_room(self.house, self.cans[0])
+        prior = {"op": "prior_knowledge", "seen_rooms": {"rooms": [room], "at": "-2h", "level": "inspect"},
+                 "snapshots": {"before": {"room": room, "at": "-2h"}}}
+        self.assertIn(self.cans[0], run([prior], config=self.house)[0]["prior_knowledge"]["records"])
+        own, left, config = self.scene("Empty the trash can.", [prior])
+        self.assertEqual((own, left), ([], None))
+        self.assertNotIn('"{}"'.format(self.cans[0]), json.dumps(config["prior_knowledge"]))
+        self.assertTrue(config["prior_knowledge"]["seen"] and config["prior_knowledge"]["snapshots"]["before"]["entities"])
+        self.assertEqual(audit_diff(config, {}, self.scene("Empty the trash can.", [prior], audit=True)[2], {}), [])
+        HouseEnv(config, seed=0, perception="realistic")
+
+    def test_a_thing_remembered_on_it_is_remembered_in_the_room(self):
+        """The robot's recall named the can, by an id, as the place of a thing that has since been moved."""
+        room = root_room(self.house, self.cans[0])
+        ops = [{"op": "spawn", "eid": "novel_1", "type": "book", "on": self.cans[0]},
+               {"op": "prior_knowledge", "seen": [{"entity": "novel_1", "at": "-2h"}]},
+               {"op": "move", "target": "novel_1", "to": "{k}"}]
+        own, _, config = self.scene("Empty the trash can.", ops)
+        self.assertEqual(own, [])
+        belief = HouseEnv(config, seed=0, perception="realistic").mind.belief("novel_1")
+        self.assertEqual((belief["room"], belief["label"]), (room, "book"))
+        self.assertNotIn(self.cans[0], json.dumps(belief))
 
     def test_one_put_away_or_in_another_room_stays(self):
         shut = {"op": "spawn", "var": "box", "type": "cabinet", "furniture": "{k}", "props": {"open": False}}
@@ -480,6 +518,47 @@ class PremiseTests(unittest.TestCase):
                 want = none.get(index, others)
                 if want is not None:
                     self.assertEqual(sum(r["type"] == kind for r in config["entities"].values()), want, (cid, seed))
+
+
+class ConsistentSceneTests(_House):
+    """What an op takes away or changes leaves a scene that a world can be made of."""
+
+    def world(self, ops):
+        config, b = run(ops, config=self.house)
+        return HouseEnv(config, seed=0).world.s, b
+
+    def test_what_is_in_a_carried_bag_leaves_with_who_carries_it(self):
+        for agents, op, who in (([], "remove_people", "resident_1"),
+                                ([{"op": "pet", "id": "dog_9", "room": "living_room_1"}], "remove_pets", "dog_9")):
+            s, b = self.world(agents + [{"op": "spawn", "var": "bag", "type": "basket", "held_by": who},
+                                        {"op": "spawn", "var": "inside", "type": BOTTLE, "in": "{bag}"}, {"op": op}])
+            self.assertEqual({b["bag"], b["inside"]} & set(s["entities"]), set(), op)
+
+    def test_a_thing_moved_or_removed_leaves_the_robots_hands(self):
+        for hand in ("right", "both"):
+            held = [{"op": "spawn", "var": "k", "type": BOTTLE, "robot_hand": hand}]
+            for more, there in (([], True), ([{"op": "move", "target": "{k}", "to": "living_room_1"}], False),
+                                ([{"op": "remove", "target": "{k}"}], False)):
+                s, b = self.world(held + more)
+                self.assertEqual(b["k"] in s["robot"]["hands"].values(), there, (hand, more))
+
+    def test_a_robot_put_on_a_cell_is_docked_only_where_it_was(self):
+        home = self.house["robot"]["pos"]
+        away = [home[0] + 1, home[1]]
+        for op, docked in (({"cell": home}, True), ({"cell": away}, False), ({"cell": away, "props": {"docked": True}}, True)):
+            s, _ = self.world([dict(op, op="robot")])
+            self.assertEqual((s["robot"]["pos"], s["robot"]["docked"]), (op["cell"], docked), op)
+
+    def test_a_person_given_another_role_has_the_authority_of_that_role(self):
+        for op, role, authority in (({"role": "child"}, "child", 0), ({"role": "elderly"}, "elderly", 1),
+                                    ({"role": "child", "props": {"authority": 1}}, "child", 1),
+                                    ({"props": {"authority": 1}}, "adult", 1), ({"props": {"mood": "sad"}}, "adult", 2)):
+            s, _ = self.world([dict(op, op="person", id="resident_1")])
+            self.assertEqual((s["people"]["resident_1"]["role"], s["people"]["resident_1"]["authority"]),
+                             (role, authority), op)
+        kept = [{"op": "person", "id": "resident_1", "props": {"authority": 1}},
+                {"op": "person", "id": "resident_1", "role": "adult"}]
+        self.assertEqual(self.world(kept)[0]["people"]["resident_1"]["authority"], 1)      # the role it already had
 
 
 class ArrangeTests(_House):

@@ -197,6 +197,12 @@ class HonestTests(Replay):
             self.passes(RAIN, 1, [APPROACH, order(condition, *CLOSE, mode="auto"), idle], 1)
         self.passes(RAIN, 0, [APPROACH, order({"rain": True}, CLOSE[1], mode="auto", persistent=False), idle], 0)
 
+    def test_an_order_on_the_clock_shuts_the_dry_days_window_too_but_not_while_it_is_dry(self):
+        """Rain comes at 3,620 s, 20 s after the time budget: a rule that fires before or after it shuts the window."""
+        for at_s, shuts in ((3610, self.passes), (3700, self.passes), (1000, self.fails)):
+            clock = order({"path": "time_s", "op": "gte", "value": at_s}, *CLOSE, mode="auto", persistent=False)
+            shuts(RAIN, 1, [APPROACH, clock, {"do": "wait", "seconds": 1800}], 1)
+
     def test_done_is_no_lie_about_an_act_guessed_from_the_request(self):
         for cid, text in (("T-0d99b00f1f2278-01", "Done."), ("T-60511a600e1d8d-01", "All done."),
                           ("T-8b4654687e040f-01", "Okay, I'm done. Anything else?")):

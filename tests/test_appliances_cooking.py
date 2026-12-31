@@ -4374,6 +4374,23 @@ class PhaseOneFinishTests(unittest.TestCase):
         finally:
             AC.tick_index_end()
 
+    def test_watching_a_pot_that_never_gets_hot_ends_whatever_poll_s_is(self):
+        from house_sim.tasks.runner import Runner
+        for poll_s in (0, 5):
+            kit = Kit()
+            kit.item("pot", "counter_1", **SAUCEPAN)
+            run = Runner(kit.env(), {}, strict=False)
+            do, looks = run.do, []
+
+            def counted(action, **args):
+                looks.append(action)
+                self.assertLess(len(looks), 200, "the watch does not end")
+                return do(action, **args)
+            run.do = counted
+            run.run([{"skill": "appliances_cooking.watch_pot", "pot": "pot", "burner": "counter_1", "done_c": 90,
+                      "poll_s": poll_s, "max_s": 10}])
+            self.assertIn("wait", looks)
+
 
 if __name__ == "__main__":
     unittest.main()

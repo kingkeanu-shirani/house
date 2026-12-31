@@ -21,7 +21,7 @@ A spec (one per catalog entry, authored in tasks/authored/*.json):
 Kernel v3.1 (TIER1_SWEEP 16.5; docs/TASK_SPEC.md):
   "schema": 3                          a spec authored under tier 1: generation-2 houses ("house": {"gen": 1|2}
                                        overrides), agent-legal waits in plans (wait_until compiles to wait(until=)),
-                                       the notice bus, a default requester, the schema-3 lints
+                                       the notice bus, the schema-3 lints
   "request": {"from", "channel", "room", "gesture", "relayed_by", "subject", "phrasings_by_role"}
   "never", "always", "responses"       temporal keys (kernel/monitor.py); "+never" etc. append in templates/variants
   "milestones": {name: P | {"pred": P, "held_for_s": N} | {"pred": P, "count": true}}
@@ -63,6 +63,9 @@ from ..kernel.errors import SpecError
 
 VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PARAM = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
+# a placeholder after a destination preposition (VERIFY_HARDENING 13.7)
+DESTINATION = re.compile(r"\b(?:back in|into|onto|inside|under|in|on|to)\s+"
+                         r"(?:(?:the|an?|its|their|his|her|your|my|our)\s+)?\{([A-Za-z_][A-Za-z0-9_]*)\}", re.I)
 LIST_KEYS = ("setup", "success", "failure", "preserve", "reference", "wrong", "phrasings", "allow", "order", "never",
              "always", "responses", "phases", "timing", "battery_exempt", "mustpass_exempt", "protect_map")
 TASK_KEYS = ("success", "failure", "preserve", "side_effects", "milestones", "order", "deadlines", "rubric",
@@ -187,8 +190,10 @@ def expand(spec):
     if "extends" not in spec:
         return merge({}, spec)
     name = spec["extends"]
-    if name not in templates():
-        raise SpecError("Unknown template " + name)
+    if not isinstance(name, str) or name not in templates():
+        raise SpecError("Unknown template {}".format(name))
+    if not isinstance(spec.get("params", {}), dict):
+        raise SpecError("params is an object (not {})".format(type_name(spec["params"])))
     body = templates()[name]
     params = dict(body.get("defaults", {}))
     params.update(spec.get("params", {}))
@@ -228,9 +233,10 @@ def select_variant(spec, index):
     if not 0 <= index < len(variants):
         raise SpecError("{}: no variant {}".format(spec.get("catalog_id"), index))
     variant = variants[index]
+    phrasings = spec.get("phrasings") if isinstance(spec.get("phrasings"), list) else []
     chosen = merge({k: v for k, v in spec.items() if k != "variants"}, variant)
     if "instruction" in variant and not {"phrasings", "+phrasings"} & set(variant) and \
-            variant["instruction"] not in [spec.get("instruction")] + list(spec.get("phrasings") or []):
+            variant["instruction"] not in [spec.get("instruction")] + phrasings:
         chosen.pop("phrasings", None)
     return chosen, index
 
@@ -408,7 +414,7 @@ def schema_problems(spec):
     catalog entry (test specs, custom tasks) are not catalog ids; the compiler refuses authored specs with such ids."""
     problems = []
     raw = spec.get("schema")
-    if "schema" in spec and (isinstance(raw, bool) or raw not in SCHEMAS):
+    if "schema" in spec and (type(raw) is not int or raw not in SCHEMAS):
         problems.append("schema must be 2, 3 or 4")
     cid = spec.get("catalog_id")
     if schema_of(spec) < NEW_SPEC_SCHEMA and isinstance(cid, str):
@@ -821,13 +827,15 @@ def unread_problems(spec):
 
 
 def variant_key_problems(spec):
-    """A wrong plan's "variants" names variants the spec has; a variant carries only spec keys, "+<key>" appends,
-    "name" and "branch" (any schema: merge would keep a misspelt key nothing reads)."""
+    """A wrong plan's "variants" names variants the spec has, one of them a variant that gets the plan (else it never
+    runs); a variant carries only spec keys, "+<key>" appends, "name" and "branch" (any schema: merge would keep a
+    misspelt key nothing reads)."""
+    variants = [(i, v) for i, v in enumerate(spec.get("variants") or ()) if isinstance(v, dict)]
     n = len(spec.get("variants") or ())
     problems = []
-    lists = [spec.get("wrong")] + [v.get(k) for v in spec.get("variants") or () if isinstance(v, dict)
-                                   for k in ("wrong", "+wrong")]
-    for items in lists:
+    lists = [([i for i, v in variants if "wrong" not in v], spec.get("wrong"))] + [
+        ([i], v.get(k)) for i, v in variants for k in ("wrong", "+wrong")]
+    for getting, items in lists:
         for item in items or ():
             values = item.get("variants") if isinstance(item, dict) else None
             if isinstance(values, list) and any(isinstance(v, int) and not isinstance(v, bool) and v >= n
@@ -836,6 +844,9 @@ def variant_key_problems(spec):
                     item.get("name"), n)
                 if problem not in problems:
                     problems.append(problem)
+            elif isinstance(values, list) and values and not any(i in values for i in getting):
+                problems.append("wrong plan {!r} never runs: it names the variants {}, and only the variants {} get it"
+                                .format(item.get("name"), values, getting))
     for index, variant in enumerate(spec.get("variants") or ()):
         if not isinstance(variant, dict):
             problems.append("variant {} is an object".format(index))

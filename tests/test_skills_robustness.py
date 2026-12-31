@@ -13,6 +13,7 @@
   SURVEY    the canonical survey of the budget's explore allowance (VERIFY_HARDENING 17): every room nearest first,
             look around in each; with places, the search baseline's walk (open, inspect, no stop at the item);
             deterministic, independent of the order given, best-effort unless strict
+  STEPS     a foreach goes over what its variable holds, one id as well as a list; a wait_until ends at its max_s
 
 Every scenario runs in both perception modes and, where the camera matters, both camera modes. Each BINDING, PUT
 (unlock, free hand, close), WINDERS (loose rail) and SURVEY test fails on the tree before WP11.
@@ -21,10 +22,13 @@ import copy
 import json
 import sys
 import unittest
+from unittest import mock
 
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import SKILLS, load_domains
+from house_sim.kernel.predicates import root_room
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import PlanError, Runner
@@ -167,6 +171,47 @@ class BindingTests(unittest.TestCase):
                     bad += [v for v in args.get("rooms") or [] if isinstance(v, str)]
                     self.assertTrue(any(repr(v) in str(caught.exception) for v in bad), str(caught.exception))
                     self.assertEqual(getattr(caught.exception, "category", None), "argument")
+
+    def test_a_domain_skill_stops_the_same_way(self):
+        """They index the state with their arguments unchecked: a KeyError, TypeError or StopIteration of a binding that
+        names nothing read as a defect of the simulator."""
+        for name, args, words in (
+                ("electrical.charge", {"device": None, "charger": "mug"}, "device is unbound (None)"),
+                ("electrical.charge", {"device": "phone_9", "charger": "mug"}, "device: nothing is named 'phone_9'"),
+                ("cleaning.mop_floor", {"floor": "nope_1", "mop": "mug", "bucket": "mug"},
+                 "floor: nothing is named 'nope_1'"),
+                ("electrical.charge", {"device": 3, "charger": "mug"}, "device: nothing is named 3"),
+                ("climate.close_windows", {"windows": None}, "windows is unbound (None)"),
+                ("climate.close_windows", {"windows": ["window_9"]}, "windows: nothing is named 'window_9'"),
+                ("climate.close_windows", {"windows": [None]}, "windows is unbound ([None])")):
+            with self.subTest(skill=name, args=args):
+                r = runner(Home().env())
+                with self.assertRaises(PlanError) as caught:
+                    r.skill(name, **args)
+                self.assertIn("{}: {}".format(name, words), str(caught.exception))
+                self.assertEqual(caught.exception.category, "argument")
+                lenient = runner(Home().env(), {"blocker": None}, strict=False)
+                lenient.run([dict(args, skill=name), {"do": "wait", "seconds": 5}])
+                self.assertEqual(lenient.refusals[0][:2], (name, "argument"))
+
+    def test_a_skills_own_mistake_stays_a_crash(self):
+        def broken(r, item, quiet=False, place=None):
+            return {"mug": {}}[item]["no_such_field"]
+
+        def finds_nothing(r, item, setting="low", place=None):
+            return next(x for x in () if x == item)
+        with mock.patch.dict(SKILLS, {"test.broken": broken, "test.finds_nothing": finds_nothing}):
+            r = runner(Home().env())
+            for args in ({"item": "mug"}, {"item": "mug", "place": None}, {"item": "mug", "quiet": None}):
+                with self.assertRaises(KeyError, msg=args):
+                    r.skill("test.broken", **args)
+            for args in ({"item": "mug"}, {"item": "mug", "setting": "high"}, {"item": "mug", "place": "kitchen"}):
+                with self.assertRaises(StopIteration, msg=args):
+                    r.skill("test.finds_nothing", **args)
+            for args in ({"item": None}, {"item": "cup_9"}, {"item": "mug", "place": "shelf_9"},
+                         {"item": "mug", "setting": None}):
+                with self.assertRaises(PlanError, msg=args):
+                    r.skill("test.finds_nothing", **args)
 
     def test_the_review_case_fetch_of_a_none_binding(self):
         """review H10: fetch {blocker} with blocker None built "No such entity " + None (TypeError) and aborted the
@@ -319,6 +364,10 @@ class PutTests(unittest.TestCase):
             runner(env).skill("put", obj="mug", dest="drawer_1", close=True)
             self.assertEqual(ents(env)["mug"]["location"], "drawer_1")
             self.assertFalse(ents(env)["drawer_1"]["open"] or ents(env)["cab"]["open"])
+            for dest in ("cab", "drawer_1", "toybox", "drawer_1", root_room(env.world.s, "cab")):
+                runner(env).skill("put", obj="mug", dest=dest, close=True)      # what its own fetch opened is shut too
+                self.assertEqual(ents(env)["mug"]["location"], dest)
+                self.assertEqual([e for e in ("cab", "drawer_1", "toybox") if ents(env)[e]["open"]], [], dest)
         self.each(check)
 
     def test_put_stands_up_for_a_place_too_high_from_down_here(self):
@@ -623,6 +672,42 @@ class SurveyTests(unittest.TestCase):
 
     def test_survey_is_registered(self):
         self.assertIn("survey", SKILLS)
+
+
+class PlanStepTests(unittest.TestCase):
+    def test_foreach_goes_over_one_bound_id_as_over_a_list(self):
+        # a spawn with a drawn count binds one id on the seeds where the count is 1
+        for held, times in ((["mug"], 1), ("mug", 1), (["mug", "mug"], 2), ([], 0), (None, 0)):
+            for strict in (True, False):
+                with self.subTest(held=held, strict=strict):
+                    env = Home().env()
+                    runner(env, {"mugs": held}, strict=strict).run(
+                        [{"foreach": "{mugs}", "as": "m", "steps": [{"do": "inspect", "target": "{m}"}]}])
+                    self.assertEqual([row.get("target") for name, row in actions(env) if name == "inspect"],
+                                     ["mug"] * times)
+
+    def test_foreach_over_what_is_no_list_says_so(self):
+        for wrong in ("mugs", "{n}", 3, {"mug": 1}):
+            with self.subTest(foreach=wrong), self.assertRaises(SpecError):
+                runner(Home().env(), {"mugs": ["mug"], "n": 2}, strict=False).run(
+                    [{"foreach": wrong, "as": "m", "steps": [{"do": "wait", "seconds": 1}]}])
+
+    def test_a_wait_until_ends_at_its_max_s_whatever_poll_s_is(self):
+        never = {"path": "time_s", "op": "gte", "value": 1e9}
+        for poll, waited in ((20, 60), (0, 5), (-5, 5)):
+            with self.subTest(poll_s=poll):
+                env = Home().env()
+                start = env.world.s["time_s"]
+                run = runner(env, strict=False)
+                do, waits = run.do, []
+
+                def counted(action, **args):
+                    waits.append(args["seconds"])
+                    self.assertLess(len(waits), 100, "the wait does not end")
+                    return do(action, **args)
+                run.do = counted
+                run.run([{"wait_until": never, "max_s": waited, "poll_s": poll}])
+                self.assertEqual(env.world.s["time_s"] - start, waited)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import battery as battery_pkg
-from house_sim.tasks import escapes, private, runner, seeds, strength, verify
+from house_sim.tasks import escapes, lint, private, runner, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.battery import accept, hidden, policies
 from tests.test_verify_hardening import SETUP, THROWAWAY_KEY, book_spec, gate_record, legacy_spec
@@ -42,7 +42,7 @@ class StubBattery(object):
     def __init__(self, audit=None, **result):
         self.got, self.result, self.audited = None, dict({"ran": True, "runs": self.ROWS}, **result), audit
 
-    def run(self, spec, builds, traces, seeds, mode, level):
+    def run(self, spec, builds, traces, seeds, mode, level, explain=None, families=None):
         self.got = builds
         return copy.deepcopy(self.result)
 
@@ -64,6 +64,23 @@ class BatteryHandoverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         load_domains()
+
+    def test_explain_and_the_named_families_reach_the_battery(self):
+        folder = tempfile.mkdtemp(prefix="gates_explain_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        spec = book_spec()
+        record = verify.verify_spec(spec, "standard", seeds=[0], modes=[verify.OWN], check_log=False, battery="B2,B3",
+                                    mustpass="none", explain=folder)
+        self.assertEqual(sorted({row["family"] for row in record["battery"]["runs"]}), ["B2", "B3"])
+        ran = {row["id"] for row in record["battery"]["runs"] if row["outcome"] in ("passes", "fails")}
+        self.assertTrue(ran)
+        written = [json.loads(path.read_text(encoding="utf-8"))["name"]
+                   for path in (Path(folder) / spec["catalog_id"]).glob("*.json")]
+        self.assertLessEqual(ran, set(written))
+        path = Path(folder) / "specs.json"
+        path.write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "no battery family with this name: b2"):
+            cli.check_file(path, battery="b2,B3")
 
     def test_an_audit_error_fails_g5(self):
         row = {"id": "L-AUDIT", "severity": "error", "message": "9.7 audit: tell: answer 'x' is at rank 0"}
@@ -287,6 +304,17 @@ class EscapeScopeTests(unittest.TestCase):
         self.assertEqual(self.keys(instruction_roles={"box": "context"}, variants=[{"instruction": "Fill {box}."}, {
             "instruction": "Put {cup} into {box}."}]), [("roles_context", "box")])
 
+    def test_a_destination_is_one_whoever_owns_it(self):
+        """Declared a mere context, the shelf after 'on her' cost nothing, though the lint calls it a destination."""
+        for whose, role in (("the ", "destination"), ("", "destination"), ("her ", "destination"),
+                            ("my ", "destination"), ("Riley's ", "context")):
+            spec = {"instruction": "Put the {cup} on " + whose + "{shelf}."}
+            self.assertEqual((lint.roles(spec)[0]["shelf"], verify.default_roles(spec)["shelf"]), (role, role), whose)
+            priced = [("roles_context", "shelf")] if role == "destination" else []
+            for texts in (spec, {"phases": [dict(spec, id="p1")]}):
+                self.assertEqual(self.keys(instruction_roles={"shelf": "context"}, **texts), priced, whose)
+                self.assertEqual(self.keys(instruction_roles={"shelf": "destination"}, **texts), [], whose)
+
     def test_a_policy_only_the_budget_caught_costs_a_point(self):
         runs = [{"id": "B7.early@0#1", "outcome": "fails", "accepted": ["budget"]},
                 {"id": "B7.early@1#1", "outcome": "fails", "accepted": ["budget"]},
@@ -487,6 +515,15 @@ class HeldoutStageTests(unittest.TestCase):
         record, _ = self.run_full(book_spec(), infeasible=2)
         self.assertEqual(len(record["heldout"]["infeasible"]), 4)       # 4 of 12: both replacements failed too
         self.assertFalse(record["gates"]["G6"])
+
+    def test_each_lost_house_of_a_spec_with_variants_is_replaced_by_one_of_its_variant(self):
+        spec = book_spec(variants=[{"title": "a"}, {"title": "b"}, {"title": "c"}])
+        for lost in (1, 2):
+            _, rounds = self.run_full(spec, infeasible=lost, workers=1)
+            first, more = rounds[0][0][1], rounds[1][0][1]
+            self.assertEqual(sorted(spec_mod.variant_index(spec["catalog_id"], s, 3) for s in more),
+                             sorted(spec_mod.variant_index(spec["catalog_id"], s, 3) for s in first[:lost]))
+            self.assertFalse(set(first) & set(more))
 
     def test_a_house_that_starts_solved_is_a_pass(self):
         self.assertTrue(self.run_full(book_spec())[0]["gates"]["G6"])

@@ -587,24 +587,24 @@ class StatisticalGames(unittest.TestCase):
                 "act": {"path": "y", "op": "eq", "value": 1}, "within_s": 300}
         # an onset drawn over a span of about 5 windows: one timer is right about as often as a window's share (0.2)
         spread = [600.0 + 9.0 * i for i in range(200)]
-        best, _ = audits.exposure(spread, [item], 3600)
+        best, _ = audits.exposure(spread, [[item]] * 200, 3600)
         self.assertLessEqual(best, 0.2)
         narrow = [600.0 + 1.5 * i for i in range(200)]      # the same timer on a narrow spread is right every time
-        best, tau = audits.exposure(narrow, [item], 3600)
+        best, tau = audits.exposure(narrow, [[item]] * 200, 3600)
         self.assertGreater(best, 0.2)
         self.assertIsNotNone(tau)
 
     def test_a_leftmost_pick_on_a_biased_arrange(self):
         ranks = [0] * 26 + [1 + (i % 2) for i in range(14)]    # the review's bottle: leftmost 26 of 40, k = 3
-        passed, detail = audits.tell_check(ranks, 3, 4)
+        passed, detail = audits.tell_check(ranks, [3] * 40, 4)
         self.assertFalse(passed)
         self.assertEqual(detail["rank"], 0)
 
     def test_always_tumble_on_delicate_on_a_70_30_branch_split(self):
         """Branch balance within 1/k +- 0.1: a 70/30 split gives "always the common branch" 70 %."""
         ranks = [0] * 140 + [1] * 60
-        self.assertFalse(audits.tell_check(ranks, 2, 4)[0])
-        self.assertTrue(audits.tell_check([0] * 110 + [1] * 90, 2, 4)[0])
+        self.assertFalse(audits.tell_check(ranks, [2] * 200, 4)[0])
+        self.assertTrue(audits.tell_check([0] * 110 + [1] * 90, [2] * 200, 4)[0])
 
     def test_say_dishwasher_if_the_house_has_one_else_sink(self):
         """A rule over house structure predicts the answer: the depth-2 tree finds it (not the single-feature check)."""

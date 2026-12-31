@@ -1789,7 +1789,8 @@ runner=None, **kwargs)`, `branch_value(chosen, variant)`, `bind_answers(raw, bin
 `runner.PlanError` (a refused or impossible plan step). Seeds (`tasks/seeds.py`): `verification_seeds(spec,
 values=None)` and `coverage(spec, values=None, limit=12)` (9.4, L-COVER), `heldout_public(spec, spec_hash=None,
 skip=())`, `heldout_stream(spec, spec_hash=None)`, `select_heldout(stream, catalog_id, n_variants, n=10, cap=16,
-skip=())` (16.1), `audit_seeds(n=200)`, `feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
+skip=())` (16.1), `replacements(stream, catalog_id, n_variants, lost, skip=())` (16.4), `audit_seeds(n=200)`,
+`feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
 stages (`tasks/private.py`, only with the split key, never created here): `private.salt(key=None)`,
 `private.available(key=None)`, `private.heldout(spec, key=None, spec_hash=None, n=10, cap=16, skip=())`,
 `private.pool(key=None, n=2000)`, `private.write_details(catalog_id, rows, root=None)` (outside the repository),
@@ -1829,11 +1830,14 @@ defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 
 **Core skills (house_sim/tasks/skills.py, WP11).** Every core skill checks the parameters that name a thing, room,
 person or pet before it reads them: an unbound value (None, empty, not a string) or one that names nothing raises
-`PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). `PlanError.category`
-(set only on PlanErrors skills.py raises itself): `"argument"` (a binding that names nothing: a spec failure, 16.3)
-or `"route"` (a walk with no way through: a navigation failure); the runner sets `"perception"` when a step names a
-thing the robot has not been shown; a refused step's PlanError carries none (its category
-is `runner.refusals[-1][1]`). `put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
+`PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). A domain skill may read its
+arguments unchecked: when it stops with a KeyError, TypeError, AttributeError or StopIteration and an argument is
+unbound or the id of nothing in the house, `Runner.skill` raises that PlanError; with good arguments the exception stays
+a harness error. `PlanError.category` (set only on PlanErrors skills.py or `Runner.skill` raises itself): `"argument"`
+(a binding that names nothing: a spec failure, 16.3) or `"route"` (a walk with no way through: a navigation failure);
+the runner sets `"perception"` when a step names a thing the robot has not been shown; a refused step's PlanError
+carries none (its category is `runner.refusals[-1][1]`).
+`put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
 grip=None, avoid=None, close=False)` opens (and unlocks with a held key) a closed destination and the closed
 containers around it, sets a two-handed load down when it needs a free hand, and with `close=True` closes and relocks
 what it opened once the thing is placed (leave as found). `survey(r, rooms=None, places=None, rows=1, strict=False)
