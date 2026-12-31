@@ -83,8 +83,9 @@ writes counts as written. Outdoor rooms use `weather.temperature_c` (kernel). Op
 House-level bookkeeping lives in the hidden top-level section `climate`: `energy` {kwh, gas_kwh, cost_usd, hvac_kwh,
 peak_kwh, by_device}, `tariff` {peak_from, peak_to, peak_usd_kwh 0.42, offpeak_usd_kwh 0.14, gas_usd_kwh 0.045},
 `hazards` (exposure seconds/counts read by the invariants), `trackers` (task-facing counters, below), `log`, `sun`
-{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`, `filter_logged` (true while a memory or a report, `"to": "household"` included, names
-the filter and gives today's date in a usual form).
+{azimuth_deg, altitude_deg, dni_w_m2}, `watch_rooms`, `filter_logged` (true while a memory or a report,
+`"to": "household"` included, names the filter and gives, in a usual form, the date of the day it was made; one made on
+a day before the last filter change does not count).
 
 | Tracker (`climate.trackers.<name>`) | Meaning |
 |---|---|

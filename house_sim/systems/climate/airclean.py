@@ -19,6 +19,7 @@ CADR (m3/h, clean): sleep 60, low 120, medium 220, high 340, auto picks by PM2.5
 missing HEPA (0.1 efficiency), wrong layer order (0.85, carbon clogs 5x faster), tab-in orientation
 (0.6, poor seal), plastic wrap (0.05). The filter door interlock stops it while ``cover_open``.
 """
+import datetime
 import json
 import re
 
@@ -237,13 +238,20 @@ def names_day(text, day):
 @after("forget", order=62)
 @after("report", order=62)
 def _filter_log(ctx, result):
-    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives today's date."""
+    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives the date of the
+    day it was made, and no filter went in on a later day."""
     w = ctx.w
-    notes = [[key, entry.get("value")] for key, entry in sorted((w.s.get("memory") or {}).items())]
-    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT]
+    notes = [(entry.get("time_s"), [key, entry.get("value")]) for key, entry in sorted((w.s.get("memory") or {}).items())]
+    notes += [(rec.get("t"), [(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT])
               for rec in reports.records_of(w.s)]
-    today = clock.now(w.s).date()
-    logged = any(FILTER_JOB.search(text) and names_day(text, today) for text in (json.dumps(n).lower() for n in notes))
+    now, start = w.s["time_s"], clock.start_of(w.s)
+
+    def day(t):
+        return (start + datetime.timedelta(seconds=C.num(t, now))).date()
+    changed = max((day(x["time_s"]) for x in C.section(w.s).get("log") or () if x["kind"] == "filter_installed"),
+                  default=datetime.date.min)
+    logged = any(day(t) >= changed and FILTER_JOB.search(text) and names_day(text, day(t))
+                 for t, text in ((t, json.dumps(n).lower()) for t, n in notes))
     if logged != bool(C.section(w.s).get("filter_logged")):
         C.sec(w)["filter_logged"] = logged
 
