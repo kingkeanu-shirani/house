@@ -592,12 +592,12 @@ def behavior_system(w, dt, tick):
         # activities ending
         until = p.get("activity_until")
         if until is not None and now >= float(until):
+            C.log_event(w, "activity_end", person=pid, activity=p.get("activity"))
             m = w.person_m(pid)
             stop_using(w, pid)
             m["activity"] = m.get("activity_after") or "idle"
             m["activity_until"] = None
             m["activity_ended_s"] = now
-            C.log_event(w, "activity_end", person=pid, activity=p.get("activity"))
         # affect ending
         aff_until = p.get("affect_until")
         if aff_until is not None and now >= float(aff_until):

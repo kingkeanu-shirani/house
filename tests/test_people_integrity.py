@@ -839,6 +839,13 @@ class ThingsInUseTests(unittest.TestCase):
         env, b, r = self.scene()
         self.assertEqual(self.clear(env, b, r), ["people.interference:" + b["plate"]])
 
+    def test_the_log_names_the_activity_that_ended(self):
+        for end in ({"duration_s": 60}, {}):
+            env, b, r = build([LIVING, at(1, "people.start_activity", person="resident_1", activity="cooking", **end),
+                               at(90, "people.end_activity", person="resident_1")], residents=ADULTS2)
+            ok(self, env, "wait", seconds=80 if end else 120)
+            self.assertEqual([e["activity"] for e in plog(env)["activity_end"]], ["cooking"], end)
+
     def test_the_user_carries_it_off_himself(self):
         env, b, r = self.scene(at(60, "people.use", person="resident_1", item="{plate}", to="{c}"))
         self.assertEqual(ent(env, b["plate"])["location"], b["c"])
