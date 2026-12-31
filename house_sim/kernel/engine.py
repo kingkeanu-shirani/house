@@ -2201,11 +2201,11 @@ class HouseEnv:
         return self.mind.dump() if self.mind is not None else None
 
     def _sync_instruction(self):
-        """The instruction is the active phase's request text (a loaded or replayed multi-phase episode)."""
-        if not self._phases.phases or self._task is None:
-            return
-        phase = self._phases.active()
-        if phase is not None:
+        """The instruction is the text of the phase that started last (a loaded or replayed multi-phase episode): the
+        active one's, between two phases still the ended one's."""
+        phases = self._phases
+        started = [phases.by_id[record["id"]] for record in phases.history()] + [phases.active()]
+        for phase in filter(None, started):
             text = (phase.get("request") or {}).get("text", phase.get("instruction"))
             if text is not None:
                 self._task["instruction"] = text
