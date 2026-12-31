@@ -331,7 +331,6 @@ class UrllibTransport:
 
     def post(self, url, headers, body, timeout):
         import http.client
-        import socket
         import urllib.error
         import urllib.request
         no_redirect = urllib.request.HTTPRedirectHandler()
@@ -362,8 +361,8 @@ class UrllibTransport:
             raise LLMConfigError("{} for {}: the URL, a header or a proxy setting is malformed; check HTTP_PROXY, "
                                  "HTTPS_PROXY, ALL_PROXY and the key variables (the error's own text is not shown: it can "
                                  "quote a key or a proxy password)".format(type(exc).__name__, url)) from None
-        except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
-            raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc))) from None
+        except (OSError, http.client.HTTPException) as exc:     # URLError, a timeout, a reset, a TLS error in read()
+            raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", None) or exc)) from None
         try:
             return json.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError) as exc:

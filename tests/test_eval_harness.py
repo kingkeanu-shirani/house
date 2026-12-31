@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -1062,6 +1063,16 @@ class TestNetworkSafety(Temp):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_an_error_while_the_answer_is_read_is_a_transport_error(self):
+        """urllib wraps an OSError only while it connects: a TLS record error in read() ended the episode at once."""
+        class Answer(io.BytesIO):
+            def read(self, *args):
+                raise ssl.SSLError(1, "record layer failure")
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), \
+                mock.patch("urllib.request.build_opener", return_value=mock.Mock(open=lambda *a, **k: Answer())), \
+                self.assertRaisesRegex(L.TransportError, "SSLError"):
+            L.UrllibTransport(allow_network=True).post("http://127.0.0.1:9/v1/messages", {}, {}, 1)
 
     def test_a_loopback_request_never_goes_through_a_proxy(self):
         # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy;
