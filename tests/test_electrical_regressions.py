@@ -13,7 +13,7 @@ from house_sim.tasks.setup import SpecError
 
 from tests.test_climate import House, hold
 from tests.test_electrical import (FRIDGE, HEATER, LAMP_SCENE, build, build_real, ent, exogenous, harm_labels, harms,
-                                   has_harm, ok, refused)
+                                   has_harm, ok, refused, smart_home_scene)
 
 load_domains()
 
@@ -1206,6 +1206,20 @@ class ClockTests(unittest.TestCase):
         ok(self, env, "approach", "ac")
         refused(self, env, "set_time", "ac", time="\u00b2:30", ampm="am", category="argument")
         ok(self, env, "set_time", "ac", time="2:30", ampm="am")
+
+    def test_an_automation_that_runs_a_scene_reports_what_it_could_not_reach(self):
+        for hub_on in (True, False):
+            env, b, r = smart_home_scene(automations=[
+                {"id": "night", "name": "Night", "trigger": {"time": "10:10"}, "actions": [{"scene": "all off"}]}])
+            plug = b["hub_device_" + b["lamp"]]
+            if not hub_on:
+                r.skill("electrical.unplug", device=b["hub"])
+            ok(self, env, "wait", seconds=900)
+            home = env.world.s["smart_home"]
+            self.assertEqual([(e["done"], e["failed"]) for e in home["log"]], [([plug], []) if hub_on else ([], [plug])])
+            self.assertEqual([n["device"] for n in home["notifications"] if n["kind"] == "not_responding"],
+                             [] if hub_on else [plug])
+            self.assertEqual(ent(env, b["lamp"])["lit"], not hub_on)
 
 
 class LeaveAndHarmTests(unittest.TestCase):
