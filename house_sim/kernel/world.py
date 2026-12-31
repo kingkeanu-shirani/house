@@ -135,8 +135,9 @@ KEYED_KINDS = ("rooms", "people", "pets", "connections")
 PLACEMENT_FIELDS = ("location", "relation", "shelf", "pos", "spos", "facing", "facing_deg", "orientation", "cell",
                     "slot")
 # fields WriterLog.robot_wrote ignores by default (6.3 class bookkeeping; the ledger passes its own classifier):
-# underscore fields, perception bookkeeping, last_* stamps
-BOOKKEEPING_FIELDS = frozenset(("revealed", "seen", "seen_s", "held_hand", "held_grip", "noticed"))
+# underscore fields, perception bookkeeping, last_* stamps, and the count of bottles that must not stand together: who
+# lifts a bottle off a shelf has not touched the shelf (the ledger still watches the count itself)
+BOOKKEEPING_FIELDS = frozenset(("revealed", "seen", "seen_s", "held_hand", "held_grip", "noticed", "chem_conflict"))
 EXISTS = "$exists"              # the pseudo-field of a creation or destruction
 SEGMENT_CAP = 16                # writer changes of one record in a frame before its segments are flushed early
 HISTORY_CAP = 64                # entries kept per (record, field): runs of one writer merge into one entry

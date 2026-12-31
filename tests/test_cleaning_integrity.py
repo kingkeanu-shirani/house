@@ -1435,6 +1435,7 @@ class TimeAndWater(unittest.TestCase):
                 lab.do("crouch")
                 lab.do("pick_up", target="vi")
                 self.assertFalse(lab.ent("cab")["chem_conflict"])
+                self.assertFalse(lab.env.writes.robot_wrote("cab"))     # the count followed the bottle: no touch
             else:
                 lab.hold(bottle)
                 lab.go("cab")
