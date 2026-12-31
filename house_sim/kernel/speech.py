@@ -21,8 +21,8 @@ frame --, or "permission" -- a lifted directive), "denied" (the token span of th
 "found" (a state told as what the robot found: changed_since_found), "after_safe" (an approach directive that waits for
 a hazard to be gone), "ended" (an issue denied with "no longer": the fault may remain), "undone" (what a denied act
 would have ended: "I have not fixed the leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it
-is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause does not put forward as the
-robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
+is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause
+does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
 it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count" (what a pet was given, and how
 many; the number a refusal names), "left" (a place told as where the robot left a thing), "implied" (the refusal in an
 answer "No, ..."), "but" (the things named before "everything else") and "rooms" (where the things with a fault were

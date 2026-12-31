@@ -366,7 +366,8 @@ class RelayClaimTests(unittest.TestCase):
         env, b, r = self.legacy()
         s = env.world.s
         for n, name in enumerate(("red", "blue")):
-            s["entities"]["widget_%d" % n] = dict(s["entities"]["refrigerator_1"], label=name + " widget", type="generic_item",
+            s["entities"]["widget_%d" % n] = dict(s["entities"]["refrigerator_1"], label=name + " widget",
+                                                  type="generic_item",
                                                is_a=[], category="item", damaged=False, broken=False)
         for said, own, lies in (("One of the widgets is broken.", "The red widget is broken.", 1),
                                 ("One of the widgets is broken.", "The widgets are broken.", 1),

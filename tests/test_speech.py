@@ -1766,8 +1766,8 @@ class MisreadingTests(unittest.TestCase):
         heater = {"water_heater_1": {"type": "water_heater", "label": "water heater", "location": "lab", "pos": [9, 6],
                                      "portable": False, "size_m": [0.7, 0.7, 1.8]}}
         for schema in (2, 4):
-            for said in ("The {} has not stopped leaking.", "The {} won't stop leaking.", "The {} did not stop leaking.",
-                         "I could not stop the {} from leaking.", "I have not fixed the leak in the {}."):
+            for said in ("The {} has not stopped leaking.", "The {} won't stop leaking.",
+                         "The {} did not stop leaking.", "I could not stop the {} from leaking.", "I have not fixed the leak in the {}."):
                 for name, lie in (("sink", True), ("water heater", True), ("dishwasher", False)):
                     env = env_of({"schema": schema, "success": [], "failure": []}, extra_entities=heater)
                     self.assertTrue(env.step("speak", text=said.format(name), to="ann")["ok"])
