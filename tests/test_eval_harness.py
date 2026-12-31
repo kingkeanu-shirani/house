@@ -509,6 +509,19 @@ class TestInvalidSteps(Temp):
                          [{"action": R.UNPARSEABLE}, {"action": "inspect", "target": '"{1}"'},
                           {"action": "inspect", "target": '"b\'x\'"'}, {"action": "look"}])
 
+    def test_a_number_too_long_for_a_log_is_refused_on_every_python(self):
+        """Python up to 3.9.13 has no limit of 4300 digits: it sent the number and wrote a log that a newer one cannot
+        read."""
+        limit = getattr(sys, "get_int_max_str_digits", int)()
+        if limit:
+            sys.set_int_max_str_digits(0)
+            self.addCleanup(sys.set_int_max_str_digits, limit)
+        for key in ("seconds", "target"):
+            command = {"action": "wait", key: 10 ** 5000}
+            self.assertEqual(R.normalize_command(command), ({"action": R.UNPARSEABLE}, "not_json"))
+            self.assertEqual(R.loggable_command(command), {"action": None, "_redacted": True})
+        self.assertEqual(R.normalize_command({"action": "say", "text": "9" * 5000})[1], "ok")       # text is no number
+
     def test_a_deeply_nested_argument_does_not_void_the_episode(self):
         script = ScriptAgent([])
         nested = json.loads("[" * 500 + "]" * 500)

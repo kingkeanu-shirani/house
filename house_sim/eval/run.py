@@ -115,6 +115,17 @@ def _jsonable(value):
     return json.loads(json.dumps(value, ensure_ascii=False, default=str))
 
 
+def _short_int(digits):
+    # the limit of int(): Python up to 3.9.13 has none and would write a log that a newer one cannot read
+    if len(digits.lstrip("-")) > 4300:
+        raise ValueError("a number of {} digits".format(len(digits)))
+    return int(digits)
+
+
+def _command_json(value):
+    return json.loads(json.dumps(value, ensure_ascii=False, default=str), parse_int=_short_int)
+
+
 def _results_root():
     return ROOT / "results" if (ROOT / "house_sim").is_dir() else Path.cwd() / "results"
 
@@ -708,9 +719,9 @@ def normalize_command(command):
         if key == "self":
             return {"action": UNPARSEABLE}, "reserved_key"
         try:
+            sent[key] = _command_json(value)
             if key in ("target", "destination") and not isinstance(value, str):
-                value = "" if value is None else json.dumps(value, ensure_ascii=False, default=str)
-            sent[key] = _jsonable(value)
+                sent[key] = "" if value is None else json.dumps(sent[key], ensure_ascii=False)
         except Exception:  # noqa: BLE001  (a cycle, a key that is no text, a number of 5000 digits, ...)
             return {"action": UNPARSEABLE}, "not_json"
     return sent, "ok"
@@ -728,7 +739,7 @@ def loggable_command(command, private=False):
     hold is logged like a private one."""
     if not private:
         try:
-            return _jsonable(command)
+            return _command_json(command)
         except Exception:  # noqa: BLE001
             pass
     if is_done(command):
