@@ -2441,9 +2441,11 @@ class MoreToolTests(unittest.TestCase):
         env = m.env(room="garage", pos=(2, 1), hold={"right": "degr"})
         ok(self, env.step("lubricate", "bike", tool="degr", amount="heavy"))
         self.assertGreater(ent(env, "bike")["brakes"]["contamination"], 0.5)
-        env = m.env(room="garage", pos=(2, 1), hold={"right": "lube"})
+        env = m.env(room="garage", pos=(2, 1), hold={"right": "lube", "left": "degr"})
         ok(self, env.step("lubricate", "bike", tool="lube"))
         self.assertTrue(ent(env, "bike")["chain"]["grinding_paste"])                    # lube over a gritty chain
+        ok(self, env.step("lubricate", "bike", tool="degr", amount="dab"))
+        self.assertNotIn("grinding_paste", ent(env, "bike")["chain"])                   # washed out with the lube
 
     def test_shelf_pins_level_and_loaded_shelf(self):
         m = Mini()

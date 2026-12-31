@@ -636,6 +636,7 @@ def lubricate(ctx):
         if product == "degreaser":
             chain["grime"] = 0.0
             chain["lube"] = 0.0
+            chain.pop("grinding_paste", None)
             chain["degreased_at"] = C.now(w)
             brakes = m["brakes"] if isinstance(m.get("brakes"), dict) else {}
             if brakes.get("kind") == "disc" and trec.get("dispense", "aerosol") == "aerosol" and amount != "dab":
