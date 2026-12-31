@@ -513,7 +513,8 @@ class ContainmentTests(unittest.TestCase):
         state["entities"]["bowl"] = rec(type="kitchen_bowl", location="living", accepts_items=True, container=True,
                                         size_m=[0.16, 0.16, 0.065])
         for size, home in (([0.4, 0.4, 0.4], "small"), ([0.46, 0.33, 0.02], "bowl"), ([0.3, 0.04, 1.3], "bowl")):
-            self.assertEqual(contain.fits(state, rec(size_m=size, volume_l=0.5), home), (False, "It does not fit inside"))
+            self.assertEqual(contain.fits(state, rec(size_m=size, volume_l=0.5), home),
+                             (False, "It does not fit inside"))
         for thing, home in ((rec(size_m=[0.2, 0.2, 0.2], volume_l=0.5), "small"),
                             (rec(size_m=[0.03, 0.03, 1.2], volume_l=0.5), "small"),         # a cane stands in it
                             (rec(size_m=[0.05, 0.05, 0.45], volume_l=0.5), "bowl"),         # a rolling pin leans in it

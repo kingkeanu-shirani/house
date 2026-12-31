@@ -530,9 +530,9 @@ def wet(w, eid, liters, liquid, source=None):
 
 
 def absorb(w, absorber, source=None, liters=None):
-    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or what is not frozen of the source's
-    liquid (both bounds when both are given). The litres come out of source (a kernel puddle shrinks, and goes below 5 ml). Returns the
-    litres absorbed; the held water is then wetness x absorb_l."""
+    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or what is not frozen of the
+    source's liquid (both bounds when both are given). The litres come out of source (a kernel puddle shrinks, and goes
+    below 5 ml). Returns the litres absorbed; the held water is then wetness x absorb_l."""
     state = w.s
     cap = absorb_capacity_l(props.props(state, absorber))
     if cap <= 0:

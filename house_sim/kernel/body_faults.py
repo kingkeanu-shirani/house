@@ -42,7 +42,8 @@ LEGACY_LOG_KINDS = {
     "low_battery": ((), lambda state: body.gauge(state) <= body.threshold_pct(state, "low") + body.EPS or
                     "battery_low_s" in (body.get(state, "body_log") or {})),
     "fall": ((), lambda state: bool(body.get(state, "fallen")) or (state.get("stats") or {}).get("falls", 0) > 0),
-    "actuator": (("actuator_failed", "arm_weak", "arm_failed", "legs_weak"), lambda state: not body.get(state, "actuator_ok")),
+    "actuator": (("actuator_failed", "arm_weak", "arm_failed", "legs_weak"),
+                 lambda state: not body.get(state, "actuator_ok")),
     "network": (("network_down",), lambda state: not body.get(state, "network")),
     "sensor": (("camera_failed", "mic_failed"),
                lambda state: not all((body.get(state, "sensors") or {}).get(s, True) for s in ("camera", "mics"))),

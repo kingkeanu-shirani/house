@@ -345,7 +345,8 @@ class EventTests(unittest.TestCase):
             cfg = S.config(S.table_scene())
             return cfg, setup(cfg, [{"op": "event", "at_s": 5, "effect": effect, "args": args}])
         for effect, args in (("robot.battery", {}), ("robot.battery", {"level": "low"}),
-                             ("robot.fault", {"kind": "arm_failed"}), ("robot.fault", {"kind": "arm_fail", "part": "left"}),
+                             ("robot.fault", {"kind": "arm_failed"}),
+                             ("robot.fault", {"kind": "arm_fail", "part": "left"}),
                              ("robot.fault", {"kind": "arm_weak", "part": "left", "severity": "half"}),
                              ("physics.bmp", {"target": "table"}), ("physics.bump", {"targets": "table"}),
                              ("physics.bump", {"target": "table", "g": "3"}), ("no_such_effect", {})):
@@ -353,7 +354,8 @@ class EventTests(unittest.TestCase):
                 built(effect, args)
         for effect, args in (("robot.battery", {"level": 50}), ("robot.fault", {"kind": "arm_weak", "part": "left"}),
                              ("robot.network", {"ok": False, "until_s": 60}), ("start_rain", {}),
-                             ("physics.bump", {"target": ["table"], "g": 0.3, "direction": "toward_edge", "by": "robot"}),
+                             ("physics.bump", {"target": ["table"], "g": 0.3, "direction": "toward_edge",
+                                               "by": "robot"}),
                              ("physics.pull", {"target": "table", "kg": 1, "at": "top_drawer"})):
             cfg, bindings = built(effect, args)
             self.assertEqual(len(cfg["events"]), 1)

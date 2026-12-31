@@ -170,8 +170,8 @@ bowl on the scale among them).
   skid only at rubber's friction on the floor, so a wheelie bin blows over in a gust (about 19 m/s at 10 m) instead of
   skidding away; free-rolling casters roll at the floor's rolling resistance. A blown thing travels along the downwind
   line and comes to rest in the last cell where all of its footprint is clear of the room's edge, a doorway's clearance
-  and path-blocking footprints (its own support excepted; phase 1, outdoor_plants' request: it used to land on the doorway cell and cut every
-  route through it); one already pressed against such a cell stays.
+  and path-blocking footprints (its own support excepted; phase 1, outdoor_plants' request: it used to land on the
+  doorway cell and cut every route through it); one already pressed against such a cell stays.
 * Liquid holders (`phys.liquids.holds_liquid`, phase 1, review L3; the rule plumbing_liquids' verbs use): an open,
   waterproof (or explicitly `watertight`) holder with a capacity that is liquid-tight (`liquids.liquid_tight`): an
   explicit `watertight` decides; perforated (`perforated`, `holes_mm` > 0) or open-weave bodies (wire, coated-wire
@@ -201,8 +201,8 @@ Schedule them with the ordinary `event` setup op (`at_s`, `at_step` or a `when` 
  "effect": "physics.bump", "args": {"target": "{table}", "g": 0.3}, "repeat_s": 300}
 ```
 
-The setup refuses an effect nobody handles and an argument a `physics.*` or `robot.*` effect does not know or cannot use;
-a target that is not in the house when it begins is a warning (`_physics_warnings`), since it may come later.
+The setup refuses an effect nobody handles and an argument a `physics.*` or `robot.*` effect does not know or cannot
+use; a target that is not in the house when it begins is a warning (`_physics_warnings`), since it may come later.
 
 | effect | args | models |
 |---|---|---|
