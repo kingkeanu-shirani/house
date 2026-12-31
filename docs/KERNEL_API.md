@@ -82,7 +82,8 @@ def wring(ctx):
 
 * Params: `"entity"`, `"?number"`, `"?str:a|b"`, `"cell"`, `"list"`, `"dict"`, `"bool"`, `"text"`, or a dict with
   `type`/`default`/`min`/`max`/`choices`. `target` and `destination` receive env.step's positional args.
-* `duration` seconds or `fn(ctx)`; add more with `ctx.spend(s)`. `noise` adds to `stats.noise` (quietness).
+* `duration` seconds or `fn(ctx)`; add more with `ctx.spend(s)`. `noise` adds to `stats.noise` (quietness),
+  unless the handler sets `ctx.data["silent"]` (a voice or siren through a failed speaker).
 * Energy (kernel v3.0): the robot body charges every action its activity power over its seconds plus its walking work
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
