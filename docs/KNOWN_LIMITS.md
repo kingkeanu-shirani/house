@@ -558,8 +558,8 @@ read only its own record.
   * a head that tracks somebody who was out of sight turns to them as soon as they are in line of sight again, also
     outside its frame;
   * three things are still told without a look: water in the next room through a doorway that has no door
-    (`water_beyond`), a cell taken by somebody who hides (a walk there is refused), and the room a portable thing is in
-    now, by `go_to` once the robot has inspected it, also after somebody moved it;
+    (`water_beyond`), a cell taken by somebody who hides or a thing moved unseen (a walk there is refused), and the
+    room a portable thing is in now, by `go_to` once the robot has inspected it, also after somebody moved it;
   * a 0.8 x 0.6 m piece is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is
     drawn (`generator/place.py`). A sink base is turned on its cells when its sink goes on
     (`plumbing_liquids/furnish.py` `_doors_on_wide_face`): its doors are on its 0.8 m face and it is 0.6 m deep

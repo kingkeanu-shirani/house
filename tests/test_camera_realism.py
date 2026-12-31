@@ -26,7 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.generator import generate_house
-from house_sim.kernel import camera, sight
+from house_sim.kernel import camera, geometry, sight
 from house_sim.kernel import realism as realism_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import digest
@@ -626,6 +626,37 @@ class ViewAndBlockTests(unittest.TestCase):
             src = env.realism.handles.resolve(hz["source"]) if str(hz["source"]).startswith("obj_") else hz["source"]
             if src in env.world.s["entities"]:
                 self.assertIn(src, perceived)
+
+    def test_the_blocked_cells_do_not_follow_a_thing_moved_unseen(self):
+        """grid.blocked showed the cell a suitcase was put on behind a wall, in the same step, also in the dark."""
+        ents = {"wall_{}".format(i): item("lab", (0.5, 0.5, 2.0), pos=[6, i], blocks_path=True) for i in range(8)}
+        ents["case"] = item("lab", (0.5, 0.5, 0.6), pos=[9, 2], blocks_path=True, portable=True, label="suitcase")
+
+        def cells(env):
+            return {tuple(c) for c in env.observe()["grid"]["blocked"]}
+
+        def put(env, pos):
+            w = env.world
+            w.begin()
+            w.mut("case")["pos"] = list(pos)
+            w.commit()
+            env.step("wait", seconds=1)
+        for light in (True, False):
+            env = env_of(copy.deepcopy(ents), pos=(3, 2), light=light)
+            before = cells(env)
+            self.assertEqual(before, set(geometry.blocked_cells(env.world.s, "lab", include_agents=False)))
+            put(env, (10, 5))
+            self.assertEqual(cells(env), before, light)         # nobody saw it go
+        env = env_of(copy.deepcopy(ents), pos=(3, 2))
+        put(env, (4, 4))                                        # beside the robot, which looks east
+        move_robot(env, pos=(3, 1), facing=70.0)
+        env.step("look", target="[4, 4]")
+        self.assertIn((4, 4), cells(env))                       # seen there: on the map, and gone from its old place
+        self.assertNotIn((9, 2), cells(env))
+        put(env, (10, 5))
+        env.step("look", target="[4, 4]")
+        self.assertNotIn((4, 4), cells(env))                    # the robot sees that the cell is free
+        self.assertNotIn((10, 5), cells(env))
 
 
 # ----- people and pets -------------------------------------------------------------------------------------------------

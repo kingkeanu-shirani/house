@@ -673,6 +673,19 @@ class Perception:
         finally:
             self._sense_now = None
 
+    @staticmethod
+    def _mapped(env, rid, blocked, seen):
+        """The blocked cells of rid on the robot's map (realistic perception, geometric camera): each thing where the
+        robot perceived it last (env.mind), else where it stood when the episode began. What is moved unseen stays
+        there until the robot perceives it elsewhere; a cell it sees free this step (seen, not in blocked) is free."""
+        start, beliefs = env._baseline["entities"], env.mind.seen if env.mind is not None else {}
+        out = set()
+        for eid, entity in env.world.s["entities"].items():
+            known = beliefs.get(eid) or start.get(eid)
+            if known is not None and known.get("location") == rid and geometry.blocks(entity):
+                out.update(c for c in geometry.footprint(known) if c in blocked or c not in seen)
+        return out
+
     def _observe(self, env, records=True):
         state = env.world.s
         robot = state["robot"]
@@ -717,7 +730,10 @@ class Perception:
                         visible[eid] = self.redact(state, eid, entity, shape, dirty)
                     else:
                         visible[eid] = {"label": "dark shape"} if shape else {}
-        blocked = sorted(list(c) for c in geometry.blocked_cells(state, rid, include_agents=False))
+        blocked = geometry.blocked_cells(state, rid, include_agents=False)
+        if sv is not None and not records:
+            blocked = self._mapped(env, rid, blocked, sv.seen.get(rid, ()))
+        blocked = sorted(list(c) for c in blocked)
         if sv is None:
             hazards = []
             if not dark:
