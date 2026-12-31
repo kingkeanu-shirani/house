@@ -1134,6 +1134,18 @@ class DocumentedVerbs(unittest.TestCase):
         self.assertAlmostEqual(level(until="brim"), 0.35, delta=0.02)
         self.assertAlmostEqual(level(), 0.75 * 0.35, delta=0.02)
 
+    def test_a_glass_of_ice_is_emptied_into_the_sink_or_onto_the_floor(self):
+        for dest in ("ksink", "kitchen"):
+            m = standing()
+            glass(m, "g", "counter", ice_g=100.0, ice_cubes=4, temperature_c=-2.0)
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "g"})
+            ok(self, e.step("empty", "g", destination=dest))
+            floor = sum(r["ice_g"] for r in e.world.s["entities"].values() if r.get("category") == "ice_cubes")
+            self.assertEqual((ent(e, "g")["ice_g"], ent(e, "g")["ice_cubes"]), (0.0, 0))
+            self.assertAlmostEqual(C.num(ent(e, "ksink").get("ice_g")) + floor, 100.0, delta=2.0)
+            self.assertEqual(floor > 0, dest == "kitchen")
+            refused(self, e.step("empty", "g", destination=dest), "precondition")
+
     def test_a_fill_from_a_held_jug_stops_at_the_line_and_a_pour_does_not(self):
         def level(verb="fill", held=1.8, **line):
             m = standing()

@@ -898,6 +898,9 @@ def empty(ctx):
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    from . import ice
+    if have <= 0 and C.num(srec.get("ice_g")) > 0 and ice.takes_ice(srec):
+        return ice.tip_out(ctx, src, dest)
     if have <= 0:
         refuse_if_kept(ctx, src)
     require(have > 0, "It is already empty", "precondition")

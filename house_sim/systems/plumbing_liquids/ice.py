@@ -223,6 +223,28 @@ def empty_tray(ctx, tray, dest, force):
     if frac < 1.0:
         notes.append("some of the cubes stuck (let the tray warm a minute)" if V.realistic(ctx) else
                      "{:.0f}% of the cubes stuck (let the tray warm a minute)".format((1 - frac) * 100))
+    _cubes_into(ctx, dest, released, notes)
+    C.plog(w, "tray_emptied", tray=tray, into=dest, grams=C.rnd(released, 1))
+    ctx.data["seconds"] = 8.0
+    if V.realistic(ctx):
+        cubes = int(round(released / CUBE_G))
+        return "Twisted {} over {}: {}{}".format(tray, dest, "{} cubes released".format(cubes) if cubes <= 12 and not rec.get("joined") else "the ice came out",
+                                                 ": " + "; ".join(notes) if notes else "")
+    return "Twisted {} over {}: {:.0f} g of ice released{}".format(tray, dest, released, ": " + "; ".join(notes) if notes else "")
+
+
+def tip_out(ctx, src, dest):
+    """Empty a vessel that holds only ice cubes."""
+    w = ctx.w
+    grams, notes = C.num(w.ent(src).get("ice_g")), []
+    _take_ice(w, src, grams)
+    _cubes_into(ctx, dest, grams, notes)
+    return "Emptied the ice of {} into {}{}".format(src, dest, ": " + "; ".join(notes) if notes else "")
+
+
+def _cubes_into(ctx, dest, released, notes):
+    """Cubes go where they are let go: into what takes ice, else onto the floor."""
+    w = ctx.w
     if dest in w.s["rooms"] or (dest in w.s["entities"] and w.ent(dest).get("category") == "floor"):
         rid = dest if dest in w.s["rooms"] else w.ent(dest).get("location")
         drop_cubes(w, rid, list(w.robot.get("pos") or [0, 0]), released)
