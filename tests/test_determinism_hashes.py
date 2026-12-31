@@ -80,6 +80,7 @@ class DeterminismHashToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "out.json")
             for args in ([out, "--paths", "wrld"], [out, "--path_s", "world"], [out, "--seeds", "0"],
+                         [out, "--workers", "0"],
                          [out, "--compare", out, out], ["--compare", out], ["--compare", out, out]):
                 p = self.run_tool(args)
                 self.assertEqual((p.returncode, p.stdout), (2, ""), args)

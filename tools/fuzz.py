@@ -845,6 +845,8 @@ def main_coverage(argv):
     load_domains()
     workers, seeds, budget = args.workers, args.seeds, args.explore
     specs = load_spec_list(args.specs)[:args.limit]
+    if not specs:
+        parser.error("no authored spec to drive (--specs {}, --limit {})".format(args.specs, args.limit))
     jobs = [(fname, index, spec, seeds[k % len(seeds)]) for k, (fname, index, spec) in enumerate(specs)]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         first = list(pool.map(coverage_pass1, jobs))

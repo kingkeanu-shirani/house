@@ -421,6 +421,8 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     parser.add_argument("--spec-files", help="only spec files matching this glob")
     args = parser.parse_args(argv)
+    if not collect_specs(args.spec_files):
+        parser.error("no authored spec file matches {}".format(args.spec_files))
     do_data, do_bench = args.data or not args.bench, args.bench or not args.data
     record = {"format": FORMAT, "seeds": args.seeds, "spec_files": args.spec_files}
     failed = False

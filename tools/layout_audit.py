@@ -86,6 +86,8 @@ def main(argv):
     parser.add_argument("--gen", type=int, choices=[1, 2], default=1)
     args = parser.parse_args(argv)
     n, first, out, domain, gen, verbose = (args.n_seeds, args.first, args.json, args.domain, args.gen, args.verbose)
+    if domain and not any(o.startswith(domain) for o in plugins.DOMAINS + GENERATOR_OWNERS + ("gen.",)):
+        parser.error("no furnisher belongs to --domain {}".format(domain))
     kinds, owners, examples = Counter(), Counter(), defaultdict(list)
     notes, followups = Counter(), []
     houses, start, rows = 0, time.perf_counter(), []

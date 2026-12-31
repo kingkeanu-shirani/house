@@ -868,6 +868,7 @@ class ProcessToolTests(unittest.TestCase):
         files = {"test_exit.py": case.format("os, unittest", "os._exit(0)"),
                  "test_module.py": "import sys\nsys.exit(0)\n",
                  "test_atexit.py": case.format("atexit, os, unittest\natexit.register(os._exit, 0)", "self.fail('x')"),
+                 "test_none.py": "import atexit, os\natexit.register(os._exit, 0)\n",
                  "test_fine.py": case.format("unittest", "pass")}
         with tempfile.TemporaryDirectory() as folder:
             for name, text in files.items():
@@ -880,7 +881,8 @@ class ProcessToolTests(unittest.TestCase):
         for line, named in (("show_house.py x", "'x'"), ("show_house.py 0 --require zoo", "zoo"),
                             ("show_house.py 0 --gen 5", "5"), ("show_entries.py ids T-nope-01", "T-nope-01"),
                             ("show_entries.py batch x", "batch x"), ("show_entries.py section Zoo", "Zoo"),
-                            ("wrong_plans.py T-1 --file nosuch.json", "nosuch.json")):
+                            ("wrong_plans.py T-1 --file nosuch.json", "nosuch.json"),
+                            ("body_audit.py --spec-files cleaning__examples.json --against nosuch.json", "nosuch.json")):
             tool, *args = line.split()
             proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
@@ -911,6 +913,16 @@ class ProcessToolTests(unittest.TestCase):
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
             self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
             self.assertIn("unrecognized arguments: ", proc.stderr, line)
+
+    def test_a_misspelt_glob_or_domain_is_refused_not_passed(self):
+        """It selected nothing, found nothing and exited 0."""
+        for line in ("fuzz.py --coverage --specs nosuch*", "body_audit.py --seeds 0 --spec-files nosuch*",
+                     "physics_audit.py --data --seeds 0 --spec-files nosuch*", "layout_audit.py 1 --domain nosuch"):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
+            self.assertIn(args[-1], proc.stderr.splitlines()[-1], line)
 
     def test_the_sweep_bench_measures_a_report_on_a_thing_and_one_on_the_house(self):
         """No bound here (micro-benchmarks belong to a quiet machine): only that each row is measured."""

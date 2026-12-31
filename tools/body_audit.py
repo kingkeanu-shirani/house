@@ -338,7 +338,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     mode = "baseline" if args.baseline else "check"
     partial = bool(args.spec_files) or sorted(args.seeds) != sorted(SEEDS)
+    try:                    # before the work, not after it
+        against = json.loads(Path(args.against).read_text(encoding="utf-8")) if args.against else None
+    except (OSError, ValueError) as exc:
+        parser.error("--against {}: {}".format(args.against, exc))
     specs = collect_specs(args.spec_files)
+    if not specs:
+        parser.error("no authored spec file matches {}".format(args.spec_files))
     jobs = [(key, file_name, spec, tuple(args.seeds)) for key, file_name, spec in specs]
     if args.workers <= 1:
         _worker_init()
@@ -354,7 +360,7 @@ def main(argv=None):
               "partial": partial, "actions_fingerprint": actions_fingerprint()[:12], "summary": summary, "hits": hits,
               "per_task": per_task, "trials": trials}
     if args.against:
-        record["compare"] = compare(json.loads(Path(args.against).read_text(encoding="utf-8")), trials)
+        record["compare"] = compare(against, trials)
     out = Path(args.out) if args.out else default_out(mode, partial)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:

@@ -157,8 +157,8 @@ def main(argv):
         print("cases", len(set(a) | set(b)), "differing", len(diff), "failed in both", len(failed))
         return 1 if diff or failed else 0
     nseeds, specs, paths = args.seeds, args.specs.split(","), args.paths.split(",")
-    if nseeds < 1 or not set(paths) <= set(PATHS):
-        parser.error("--seeds is at least 1, --paths one or more of " + ",".join(PATHS))
+    if min(nseeds, args.workers) < 1 or not set(paths) <= set(PATHS):
+        parser.error("--seeds and --workers are at least 1, --paths one or more of " + ",".join(PATHS))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)      # before the work, not after it
     home = tempfile.mkdtemp(prefix="house_det_home_")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_AI_", "HOUSE_SIM_", "PYTHON"))}
