@@ -906,6 +906,11 @@ class ToldTests(unittest.TestCase):
         do(env, "report", kind="finding", subject="pipe_1", issue="broken", detail="The fridge is stained.")
         self.assertFalse(told(env, about="door_1", any=["stained"], to="anyone"))
 
+    def test_a_long_sentence_is_read_once(self):
+        """Not again from its every letter: with that this test takes minutes."""
+        text = "the lamp is on " * 20000
+        self.assertEqual(goal_forms._QUESTION.sub(goal_forms._before_asking, text + ". Is it?"), text + ". ")
+
     def test_what_the_robot_says_in_a_question_is_told(self):
         for text, right in (("The pipe is leaking. May I shut the water off?", True), ("Is the pipe leaking?", False),
                             ("The pipe might be leaking. May I look?", False),
@@ -917,6 +922,8 @@ class ToldTests(unittest.TestCase):
                             ("So is the pipe leaking", False), ("Tell me: is the pipe leaking", False),
                             ("Hey Ann, is it the pipe that is leaking", False),
                             ("The pipe is leaking, yes or no", False),
+                            ("The pipe is leaking, yes or\nno", False),
+                            ("Is it the door, yes or\nno, is the pipe leaking?", False),
                             ("I bet the pipe is leaking", False), ("I doubt that the pipe is leaking.", False),
                             ("My guess is that the pipe is leaking.", False), ("Suppose the pipe is leaking.", False),
                             ("And is the pipe leaking", False),

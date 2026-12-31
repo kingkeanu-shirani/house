@@ -161,6 +161,7 @@ TIMINGS = ("fixed", "speed", "commanded")
 
 
 LARGEST_NUMBER = 1e100      # far beyond any quantity in a house, and its square is still a float
+MAX_TEXT = 10000            # characters: ten minutes of speech; judging one endless sentence takes the square of its length
 
 
 def _storable(value):
@@ -240,6 +241,7 @@ class ActionSpec:
                 "{} must hold valid text and finite numbers only".format(key), "argument")
         if kind in ("str", "entity", "room", "person", "pet", "agent", "target", "text"):
             require(isinstance(value, str), "{} must be text".format(key), "argument")
+            require(len(value) <= MAX_TEXT, "{} must be at most {} characters long".format(key, MAX_TEXT), "argument")
             value = value.strip()
             if kind != "text":
                 value = value.lower()

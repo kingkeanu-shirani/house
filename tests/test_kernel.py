@@ -112,6 +112,23 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(e.privileged_state()["entities"]["box"]["location"], "room_1")
         self.assertTrue(e.observe()["room"]["exits"])
 
+    def test_an_endless_text_is_refused(self):
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            for length, taken in ((10000, True), (10001, False), (1000000, False)):
+                text = ("The hall is tidy. " * (length // 18 + 1))[:length - 1] + "."
+                said = e.step("speak", text=text)
+                self.assertTrue(e.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                                       commands=[{"action": "speak", "text": text}])["ok"])
+                e.step("wait", seconds=1)
+                order = e.world.s["order_log"][-1]
+                with self.subTest(perception, length=length):
+                    self.assertEqual((said["ok"], order["ok"]), (taken, taken))
+                    if not taken:
+                        for refused in (said, order):
+                            self.assertEqual((refused["category"], refused["message"]),
+                                             ("argument", "text must be at most 10000 characters long"))
+
     def test_failed_actions_are_atomic_and_strict_mode_clean(self):
         saved = os.environ.get("HOUSE_SIM_STRICT")
         os.environ["HOUSE_SIM_STRICT"] = "1"
