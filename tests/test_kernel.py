@@ -12,9 +12,9 @@ from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import AFTER
+from house_sim.kernel.plugins import AFTER, domain_modules
 from house_sim.kernel.predicates import check, digest, pred
-from house_sim.kernel.registry import default_registry
+from house_sim.kernel.registry import TypeRegistry, default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -538,6 +538,19 @@ class KernelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DomainAloneTests(unittest.TestCase):
+    def test_the_types_of_every_domain_load_without_the_other_domains(self):
+        """admin_inventory alone (HOUSE_SIM_DOMAINS, the documented run) died of the cleaning domain's trash_liner."""
+        full = default_registry()
+        for domain in domain_modules():
+            with mock.patch("house_sim.kernel.plugins.enabled_domains", return_value={"core", domain}):
+                alone = TypeRegistry()
+            for name in alone.types:
+                self.assertEqual((alone.sources[name], alone.resolve(name)), (full.sources[name], full.resolve(name)), domain)
+            borrowed = [n for n in alone.types if alone.sources[n] not in ("core.json", domain + ".json")]
+            self.assertEqual(borrowed, ["trash_liner"] if domain == "admin_inventory" else [], domain)
 
 
 class BrokenHouseFileTests(unittest.TestCase):

@@ -13,7 +13,7 @@ from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import lawbook
-from house_sim.kernel.plugins import load_domains
+from house_sim.kernel.plugins import enabled_domains, load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.systems.admin_inventory import products
 from house_sim.tasks.runner import PlanError, Runner
@@ -2842,9 +2842,11 @@ class Tier1AdoptionTests(unittest.TestCase):
             schedule = {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": weeks}}
             env, b, r = build([{"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage"}},
                                {"op": "household", "collection": schedule},
-                               {"op": "person", "id": "resident_1", "room": "garage_1"}],
+                               {"op": "person", "id": "resident_1", "room": "garage_1"},
+                               {"op": "robot", "room": "garage_1"}],
                               require=("garage",), start="2026-10-09T08:00:00", gen=2)
-            self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
+            if "cleaning" in (enabled_domains() or ("cleaning",)):          # whose the waste rules are
+                self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
             for eid, rec in env.world.s["entities"].items():
                 if rec.get("type") == "recycling_guide":
                     self.assertIn("Collection: Friday.", rec["text"])
