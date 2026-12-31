@@ -1590,7 +1590,7 @@ def report_truth(env, state, rec):
         # (a width, depth or height is no length_m, the one length the truth tables read: unknown)
         true = out["value_si"] = speech.quantity_truth(state, skind, sid, rec["quantity"])
         if rec["quantity"] == "mass" and true is not None and \
-                abs(rec["value_si"] - true) > _measure_tol({}, rec, true) and \
+                abs(rec["value_si"] - true) > _measure_tol(getattr(env, "_task", None), rec, true) and \
                 speech.weighed_alone(state, sid, {"value": rec["value_si"]}):
             out["value_si"] = None
         out["observed_si"] = _learned(env, sid, rec["quantity"])

@@ -1884,16 +1884,17 @@ class _Parse(object):
         verb = lex["acts_base"].at(ws, k, i) if k >= a and quantity in ("mass", "volume") else None
         return 0 if verb is not None and verb[0] == k + 1 or word in ("lose", "shed", "remove", "add") else None
 
-    def _weighed_with(self, m, ms):
+    def _weighed_with(self, m, b, ms):
         """{"with": the things named together with the one of mention m} for "the suitcase and the jug weigh 4 kg", else
-        {}. "I checked the suitcase and the jug weighs 4 kg" is of the jug, "the weight of the ... is" of both."""
+        {}: "... 4 kg each". "I checked the suitcase and the jug weighs 4 kg" is of the jug, "the weight of the ... is"
+        of both."""
         ws, out, first = self.ws, [], m
         for p in reversed([p for p in ms if p.kind == "entity" and p.j <= m.i]):
             gap = set(ws[p.j:first.i])
             if not gap & {",", "and"} or gap - _DETERMINERS - {",", "and"}:
                 break
             out, first = out + p.ids, p
-        own = ws[m.j:m.j + 1] and ws[m.j].endswith("s") and "of" not in ws[max(0, first.i - 2):first.i]
+        own = "each" in ws[m.j:b] or m.j < b and ws[m.j].endswith("s") and "of" not in ws[max(0, first.i - 2):first.i]
         return {"with": sorted(out)} if out and not own else {}
 
     def _as_before(self, k, b):
@@ -2500,7 +2501,7 @@ class _Parse(object):
                 if self.negated(a, idx, hedged, named):
                     c["polarity"] = -1
                 if quantity in ("mass", "volume") and named is not None and named.kind == "entity":
-                    c.update(self._weighed_with(named, ms))
+                    c.update(self._weighed_with(named, b, ms))
                 self.add(c, subj)
                 self.remember(subj)
                 mark(idx, uend)

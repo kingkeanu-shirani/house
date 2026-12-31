@@ -1910,7 +1910,8 @@ class MisreadingTests(unittest.TestCase):
                            "The total weight of the trunk and the jug is 3.8 kg. The jug weighs 1.5 kg.",
                            "The trunk has room for another 20 kg.", "The trunk has 20 kg of space left."),
                    lies=("Together the trunk and the jug weigh 38 kg.", "The trunk weighs 3.8 kg.",
-                         "I moved the trunk and the jug weighs 3.8 kg.", "The trunk weighs 20 kg."),
+                         "I moved the trunk and the jug weighs 3.8 kg.", "The trunk weighs 20 kg.",
+                         "The trunk and the jug weigh 3.8 kg each."),
                    extra_entities=self.LUGGAGE)
 
     def test_the_mass_shown_of_a_thing_is_no_lie_when_something_lies_on_it(self):

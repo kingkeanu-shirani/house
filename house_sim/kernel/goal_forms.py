@@ -449,7 +449,7 @@ def _field_says(field, value, wanted):
     issue ("leak": true, "needs_water": "no", "pests": "none")."""
     if isinstance(value, list):
         value = ". ".join(map(str, value))
-    if isinstance(value, bool):
+    if value in (0, 1):                 # also true and false
         sign = 1 if value else -1
     elif isinstance(value, str) and value.strip():
         said = says(value)
@@ -539,7 +539,6 @@ class _Wanted(object):
             return self._number_in(rec)
         if kind == "field":
             value = rec.get("value")
-            value = bool(value) if value in (0, 1) else value           # "leak": 1 is a yes
             text = "" if value is None else "no {}".format(rec.get("field")) if value is False else \
                 "{} {}".format(rec.get("field"), "" if value is True else value)
             return _field_says(rec.get("field") or "", value, self) or self.in_text(text, meant=False)
