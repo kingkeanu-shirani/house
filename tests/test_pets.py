@@ -1634,6 +1634,9 @@ class HabitatTests(unittest.TestCase):
         h.add("tap", "generic_item", "living", pos=[9, 1], label="utility faucet", water_source=True, portable=False, mounted=True, mount_height_m=0.9)
         h.c["entities"]["tank"]["water_l"] = 55.0
         env = h.env("living", [8, 2])
+        for temp_c in (500, -40):                               # admin-37: no tap gives that
+            self.assertEqual(step(env, "change_aquarium_water", "tank", step="refill", source="tap",
+                                  temp_c=temp_c)["category"], "argument")
         ok(self, step(env, "change_aquarium_water", "tank", step="refill", source="tap", temp_c=10))
         self.assertEqual(harms(env).get("temperature_shock"), 1)
 
