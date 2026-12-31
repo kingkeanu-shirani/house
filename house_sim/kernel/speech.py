@@ -543,7 +543,7 @@ def asks_at(ws, a, b, marked):
         return a
     for k in range(a + 1, b - 1 if ws[a] not in lex["question_aux"] else a):
         after = ws[k + 1] in _S_IS | _DETERMINERS or ws[k + 1] in ("i", "we", "you", "they", "he", "she")
-        if ws[k - 1] in _PUNCT_SEGMENT | {"so"} | ({"and"} if marked else ASK_LEADS) or \
+        if ws[k - 1] in _PUNCT_SEGMENT | {";", "so"} | ({"and"} if marked else ASK_LEADS) or \
                 not marked and k == a + 1 and ws[a] in ("and", "but"):
             if ws[k] in INVERTED and after or marked and ws[k] in lex["question_aux"] - {"which", "when"} and (
                     after or ws[k] in QUESTION_WORDS):

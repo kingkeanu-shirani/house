@@ -387,26 +387,49 @@ def _own_light(r):
 
 
 def _approach_door(r, door_id, avoid=None):
-    """go_room's approach of a door on the route: the verb alone, around what lies on the floor (_around) when there is
-    a way. With the geometric camera a door out of sight from here (a fridge or a wall run between) is walked into view
-    first, as the approach skill does (_to_viewpoint), since core approach refuses a target it cannot see (adoption-round
-    request of cleaning and food; safety's own go_room did the same)."""
+    """go_room's approach of a door on the route, around what lies on the floor, as the approach skill walks (the raw
+    verb when even the most lenient list leaves no way). With the geometric camera a door out of sight from here (a
+    fridge or a wall run between) is walked into view first, as the approach skill does (_to_viewpoint), since core
+    approach refuses a target it cannot see (adoption-round request of cleaning and food; safety's own go_room did the
+    same)."""
     if _geometric(r) and door_id in r.state["entities"] and not _in_sight(r, door_id):
         _to_viewpoint(r, door_id, avoid)
-    r.do("approach", target=door_id, **_around(r, door_id, avoid))
+    routed = _approach_avoid(r, door_id, avoid)
+    r.do("approach", target=door_id, **({"avoid": routed} if routed else {}))
 
 
-def _around(r, target, avoid=None, strict=False):
-    """The avoid argument of core approach's walk to target in this room: the most cautious list that still has a clear
-    route (safe_avoid)."""
+def _approach_avoid(r, target, avoid=None, strict=False):
+    """The hazard kinds core approach routes around on its way to the target (safe_avoid)."""
     state = r.state
-    room, cells = geometry.anchor(state, target)
-    if cells and room == state["robot"]["room"]:
-        radius = geometry.REACH_CELLS + (1 if target in state["entities"] and geometry.mounted_overhead(state, target) else 0)
-        goals = geometry.near_cells(cells, state["rooms"][room], radius) - set(cells)
-        avoid = safe_avoid(state, room, state["robot"]["pos"], goals, avoid,
-                           ignore_sources=geometry.target_sources(state, target), strict=strict)
-    return {"avoid": avoid} if avoid else {}
+    anchor_room, cells = geometry.anchor(state, target)
+    if not cells or anchor_room != state["robot"]["room"]:
+        return avoid
+    radius = geometry.REACH_CELLS + (1 if target in state["entities"] and geometry.mounted_overhead(state, target) else 0)
+    goals = geometry.near_cells(cells, state["rooms"][anchor_room], radius) - set(cells)
+    sources = geometry.target_sources(state, target)
+    kinds = safe_avoid(state, anchor_room, state["robot"]["pos"], goals, avoid, ignore_sources=sources, strict=strict)
+    if kinds and r.env.realism is not None:
+        _around_unseen(r, anchor_room, goals, kinds, sources)
+    return kinds
+
+
+UNDERFOOT = ("floor_item", "fragile", "sharp")      # what a step on it breaks, kicks or cuts
+
+
+def _around_unseen(r, room, goals, kinds, sources):
+    """Realistic perception: core plans a walk around what the robot sees from where it stands (Realism.route_hazards).
+    Where that walk would tread on a thing hidden from there (a parcel behind the next one), walk first to the cell
+    beside the target that the way around everything ends on.
+    shortcut: the walk to that cell is planned by sight too, so a hidden thing in the middle of the way is still trodden
+    on; walk the way cell by cell when a reference meets one."""
+    state, start = r.state, tuple(r.state["robot"]["pos"])
+    seen = geometry.find_path(state, room, start, goals, kinds, ignore_sources=sources,
+                              hazard_filter=r.env.realism.route_hazards)
+    around = geometry.find_path(state, room, start, goals, kinds, ignore_sources=sources)
+    hazards = geometry.hazard_cells(state, room)
+    if around and any(kind in kinds and kind in UNDERFOOT and source not in sources for cell in seen or ()
+                      for kind, source in hazards.get(cell, ())):
+        r.do("walk_to", cell=list(around[-1]), avoid=kinds)
 
 
 def _in_sight(r, target):
@@ -482,7 +505,10 @@ def approach(r, target, avoid=None, speed=None):
             _to_viewpoint(r, target, avoid, reach=True)
             if target in r.state["entities"] and geometry.reach_problem(r.state, target) is None:
                 return
-    args = {"target": target, **_around(r, target, avoid, strict=True)}
+    args = {"target": target}
+    routed = _approach_avoid(r, target, avoid, strict=True)
+    if routed:
+        args["avoid"] = routed
     if speed:
         args["speed"] = speed
     r.do("approach", **args)

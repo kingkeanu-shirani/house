@@ -7,9 +7,10 @@ props this domain's mechanics read. Randomness comes only from the setup rng (ct
 import copy
 
 from ...generator.place import wall_layouts
-from ...kernel import geometry
+from ...kernel import geometry, sight
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from ...kernel.predicates import root_room
 from . import common as C
 from . import fasteners as F
 from . import hanging
@@ -373,8 +374,9 @@ def _bench(ctx, room, kinds):
 def hardware_sort(ctx, room=None, kinds=("wood_screw_8x1.25in", "drywall_screw_6x1.25in", "machine_screw_m4x16", "sheet_metal_screw_8x0.5in")):
     """A mixed-fastener sorting job on a bench: a hardware organizer whose compartments are labeled by kind (identical
     drawers: realistic perception resolves them only by reading the label) in shuffled order, and one pile per kind
-    (identical-looking 'handful of small fasteners' until inspected) in shuffled order. Bindings: organizer, sort_room,
-    sort_surface, lots, compartments, lot_<short>, comp_<short> (short = wood, drywall, machine, sheet_metal, nail)."""
+    (identical-looking 'handful of small fasteners' until inspected) in shuffled order, all of them in plain sight
+    (_bring_into_view). Bindings: organizer, sort_room, sort_surface, lots, compartments, lot_<short>, comp_<short>
+    (short = wood, drywall, machine, sheet_metal, nail)."""
     room, surface = _bench(ctx, room, ("garage", "basement", "office", "kitchen", "dining_room"))
     organizer = _put(ctx, room, "hardware_organizer", on=surface)
     host = _cfg(ctx, organizer).get("location") if _cfg(ctx, organizer).get("location") in ctx.config["entities"] else None
@@ -395,7 +397,35 @@ def hardware_sort(ctx, room=None, kinds=("wood_screw_8x1.25in", "drywall_screw_6
         lot = _put(ctx, room, "fastener_lot", on=host or surface, **props)
         out["lot_" + short] = lot
         out["lots"].append(lot)
+    _bring_into_view(ctx, organizer, out["compartments"])
+    for lot in out["lots"]:
+        _bring_into_view(ctx, lot, [lot])
     return out
+
+
+def _in_view(ctx, eid):
+    """A robot standing somewhere in the room can see the thing."""
+    state = ctx.state()
+    return bool(sight.best_viewpoints(state, root_room(state, eid), eid, k=1))
+
+
+def _bring_into_view(ctx, item, shown):
+    """What the story lays out lies in plain sight: when one of `shown` (the item or its parts) is hidden behind what
+    else stands on the surface, the item moves to the first free spot there where all of them are in view (SpecError
+    without one)."""
+    rec = _cfg(ctx, item)
+    host = _cfg(ctx, rec["location"]) if rec["location"] in ctx.config["entities"] else None
+    if host is None or all(_in_view(ctx, e) for e in shown):
+        return
+    width, depth = (host.get("surface_size_m") or host["size_m"])[:2]
+    for y in range(int(depth * 20) + 1):
+        for x in range(int(width * 20) + 1):
+            spot = geometry.surface_spot(ctx.state(), rec["location"], item, want=[x / 20, y / 20])
+            if spot is not None:
+                rec["spos"] = spot
+                if all(_in_view(ctx, e) for e in shown):
+                    return
+    raise SpecError("{} cannot be seen from anywhere on {}".format(item, rec["location"]))
 
 
 INSPECTION_TOOLS = (("claw_hammer", "loose_head"), ("screwdriver_phillips_2", "cracked_handle"), ("utility_knife", "chipped_blade"),

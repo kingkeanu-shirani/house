@@ -255,6 +255,8 @@ class ActionSpec:
             require(isinstance(value, list), "{} must be a list".format(key), "argument")
             require(key != "avoid" or all(isinstance(v, str) for v in value), "avoid must be a list of words",
                     "argument")
+            require(key != "spos" or len(value) == 2 and all(type(v) in (int, float) for v in value),
+                    "spos must be [x, y] in meters", "argument")
         elif kind == "dict":
             require(isinstance(value, dict), "{} must be an object".format(key), "argument")
         elif kind == "cell":

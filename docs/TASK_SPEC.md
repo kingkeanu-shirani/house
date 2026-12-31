@@ -366,10 +366,14 @@ problem too, so the compiler marks such a spec INVALID instead of aborting the c
 * the schema-4 keys wherever present, in every schema (section "Schema 4"): the envelope and protections through
   `ledger.validate_envelope` / `validate_protections`, `timing` through `monitor.validate_timing(items, names,
   strict=True)`, answers, labels, roles, the protect map's form, exemption proposals, reasons, clauses, a wrong plan's
-  `expect` / `mistake` / `mistake_fix` / `variants` / `modes` / `expect_budget`; for schema 4 also every success and
-  failure predicate (`predicates.validate_predicate`, which checks `said` bodies through `speech.validate_said`;
-  report bodies through `reports.validate_expectation`) and at least 2 wrong plans each with `expect` and `mistake`;
-* only known keys in the spec and its variants, `"+key"` appends included;
+  `expect` / `mistake` / `mistake_fix` / `variants` / `modes` / `expect_budget`; for schema 4 also at least 2 wrong
+  plans each with `expect` and `mistake`;
+* every success and failure predicate, in every schema (`predicates.validate_predicate`, which checks `said` bodies
+  through `speech.validate_said`; report bodies through `reports.validate_expectation`);
+* only known keys in the spec and its variants, `"+key"` appends included, in `side_effects`, `questions` and `budget`
+  (of the spec and of a phase) and in each setup op (`setup.OP_KEYS`; `robot`, `robot_fault`, `camera`,
+  `prior_knowledge`, `arrange` and `time` refuse an unknown key when they run; `weather`, `user_sim`, `household`,
+  `utilities`, `clock` and `metadata` write whatever they are given);
 * `phases`: unique ids, three phrasings per request, success per phase, known keys, a valid `start` (`after` an
   earlier phase, with `gap_s` / `robot` / `events` only there), `ends`, `supersedes`; no top-level `instruction`,
   `success` or `rubric` beside them;
@@ -384,7 +388,7 @@ Verify one file with `python -m house_sim --check FILE [--camera geometric] [--g
 schema-4 spec takes the levels and debugging options of the hardened verifier (`--level quick|standard|full`,
 `--battery`, `--mustpass`, `--modes`, `--seeds`, `--heldout N`, `--explain DIR`, `--json OUT`, `--no-cache`;
 docs/KERNEL_API.md "Verification core"), and `python -m house_sim --draft-hardening FILE --ids ID [--out DRAFT.json]`
-prints the drafts of its schema-4 keys.
+prints the drafts of its schema-4 keys. A spec with a problem of `check_structure` fails the check before any trial.
 `python -m house_sim --verify [--verify-only ID|SECTION|FILE ...]` writes the catalog evidence; with `--gen`,
 `--camera` or `--perception` it is a forced check of every selected spec under that mode (the M-GEN2 migration runs
 `--verify --gen 2`), written to `reports/verification_forced.jsonl` beside the evidence, never over it.

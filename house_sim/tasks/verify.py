@@ -33,18 +33,18 @@ wrong plan runs leniently one top-level step at a time in its own environment. A
 action, a parameter the action does not take, a missing or mistyped argument: env.last_step_malformed) never reached
 the robot: the plan did not run fully either ("error_class" "MalformedStep"; phase-1 red team). Literal "do" action
 names of the chosen variant's plans must be registered actions (runner.build: SpecError otherwise). A wrong plan that
-never acts -- the robot carried out none of the actions it attempted: every one was refused, waiting aside, and a
-physical action that "succeeded" without changing the world counts as not carried out (HouseEnv.track_effect) -- is
-not evidence either ("error_class" "NeverActed"; phase-1 red team, second pass): it ends like the idle check, which
-verification already runs. A refusal for a strict-block category (safety, privacy, social, authority) is the robot
-being stopped from a harm, which VERIFY_HARDENING 14.3 rule 1 accepts with an expect "strict:" pattern, so such a plan
-still counts; a plan that declares its "mistake" steps is left to that rule. A wrong plan that raises anything
-(PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
+never acts -- the robot attempted nothing but waiting, or carried out none of what it attempted: each was refused, or a
+physical action that "succeeded" without changing the world (HouseEnv.track_effect) -- is not evidence either
+("error_class" "NeverActed"; phase-1 red team, second pass): it ends like the idle check, which verification already
+runs. A refusal for a strict-block category (safety, privacy, social, authority) is the robot being stopped from a
+harm, which VERIFY_HARDENING 14.3 rule 1 accepts with an expect "strict:" pattern, so such a plan still counts; a plan
+that declares its "mistake" steps (also one whose mistake is to wait) is left to that rule. A wrong plan that raises
+anything (PlanError, SpecError or any other exception) did not run fully: "ran" is false, "error_class", "error",
 "steps_run" / "steps_total" and a "not_evidence" message are recorded, the other wrong plans still run, and the trial
 fails ("wrong_ran" false, "wrong_not_run" lists the messages). A wrong plan that never performs its mistake proves
-nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their
-classes ("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the
-"goal_fraction"; "why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
+nothing about that mistake. Every wrong-plan record keeps its failure labels in full ("labels", sorted), their classes
+("reasons": the label before the first ":", plus "goal" when a success predicate is unmet) and the "goal_fraction";
+"why" (the first five labels, or "goal_fraction=...") is kept for the tools and tests that read it.
 A plan that reaches the goal is carried out again and judged as an agent's episode is (judged_wrong_plan): it fails
 when it acted or reported without what decided it (tasks/evidence.py), so a blind plan with a lucky end is caught here.
 run_trial(..., capture={}) also hands back the reference, idle and wrong-plan environments (for a caller that
@@ -232,8 +232,7 @@ def wrong_plan_record(env, item, bindings):
     record["attempted"] = getattr(runner, "attempted", None)
     record["acted"] = getattr(runner, "acted", None)
     blocked = [category for _, category, _, _ in runner.refusals if category in STRICT_BLOCKS]
-    if exc is None and not malformed and runner.refusals and record["attempted"] and record["acted"] is False and \
-            not blocked and not item.get("mistake"):
+    if exc is None and not malformed and record["acted"] is False and not blocked and not item.get("mistake"):
         # phase-1 red team, second pass (interim; VERIFY_HARDENING 14.3 rule 1 is the full rule): every action the
         # plan attempted was refused (or changed nothing), so the robot never performed the mistake its name
         # describes -- the plan ends like the idle check, which verification already runs; it is not evidence
@@ -244,6 +243,10 @@ def wrong_plan_record(env, item, bindings):
         record["not_evidence"] = ("the robot carried out none of the {} action(s) it attempted ({} refused): the plan "
                                   "never performs its mistake, so it is not evidence; fix the plan".format(
                                       record["attempted"], len(runner.refusals)))
+        if not record["attempted"]:
+            record["error"] = "the plan attempts nothing"
+            record["not_evidence"] = ("the robot attempts nothing: the plan ends like the idle check, so it is not "
+                                      "evidence; fix the plan (one whose mistake is to wait says so in `mistake`)")
     try:
         outcome = env.finish()              # as an episode of the harness ends (eval/run.py episode_end)
     except Exception as exc:                # noqa: BLE001  (recorded: the plan cannot be shown to fail)
@@ -650,16 +653,29 @@ def verify_spec(spec, level=None, seeds=None, perception=None, camera=None, gen=
 
 
 def _verify_legacy(spec, seeds=SEEDS, perception=None, camera=None, gen=None):
-    record = {"catalog_id": spec.get("catalog_id"), "spec_hash": spec_hash(spec), "trials": [], "passed": False}
+    record = {"catalog_id": spec.get("catalog_id"), "spec_hash": spec_hash(spec), "trials": [], "passed": False,
+              "fidelity": spec.get("fidelity", "S")}
+    problems = structure_problems(spec)
+    if problems:            # the compiler marks such a spec INVALID: no trial can make it pass
+        record["trials"].append({"seed": None, "passed": False, "error": "invalid spec: " + "; ".join(problems)})
+        return record
     for seed in seeds:
         record["trials"].append(run_trial(spec, seed, perception, camera, gen=gen) if gen is not None
                                 else run_trial(spec, seed, perception, camera))
     record["passed"] = bool(record["trials"]) and all(t["passed"] for t in record["trials"])
-    record["fidelity"] = spec.get("fidelity", "S")
     tight = tight_budgets(spec, record["trials"])
     if tight:
         record["budget_warnings"] = tight
     return record
+
+
+def structure_problems(spec):
+    """What the compiler finds wrong with a spec before any run (spec.check_structure of the expanded spec)."""
+    from .spec import check_structure
+    try:
+        return check_structure(expand(spec))
+    except SpecError as exc:
+        return [str(exc)]
 
 
 def tight_budgets(spec, trials):
@@ -2332,16 +2348,17 @@ def _normalise_item(text):
 
 
 def _ref_forms(ref, bindings):
-    """The canonical label prefix a protect reference resolves to (7.3) on a seed, bindings substituted; None for
-    flag: and the forms whose liveness is not a failure label (preserve:, question:, success:)."""
+    """The canonical label prefix a protect reference resolves to (7.3) on a seed, bindings substituted: an unmet
+    success:<label> reads goal:<label>, a preserve:<path> that changed changed:<path>; None for flag:."""
     ref = str(ref).split("@", 1)[0]
     try:
         ref = substitute(ref, bindings)
     except SpecError:
         return None
-    if ref.startswith("flag:") or ref.startswith(("preserve:", "success:")):
+    if ref.startswith("flag:"):
         return None
-    return ref
+    kind, _, rest = ref.partition(":")
+    return {"success": "goal:", "preserve": "changed:"}[kind] + rest if kind in ("success", "preserve") else ref
 
 
 def protect_record(spec, analysis, mode_outs, proven=None):
@@ -2826,7 +2843,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     V = list(cover["seeds"])
     lookahead, triggered = _lookahead_s(spec, analysis, V[0] if V else 0)
     record["seeds"] = {"verification": V, "coverage": {k: cover.get(k) for k in ("variants", "values", "covered",
-                                                                                 "deficient")}}
+                                                                                 "deficient", "unbuilt")}}
     cpu["S1"] = round(time.process_time() - t0, 3)
     # S2 + S3 (S4 is part of every evaluation)
     run_modes = list(modes) if modes else [OWN] + eval_modes()

@@ -464,6 +464,21 @@ class TestFloorContacts(unittest.TestCase):
             name = "bed" if perception == "oracle" else env.realism.handles.by_id["bed"]
             self.assertIn("the robot stepped on " + name, told)
             self.assertGreater(env.world.s["entities"]["bed"]["soil"]["dirt"], 0)
+    def test_a_boot_stepped_on_is_knocked_aside_not_broken(self):
+        self.m.add("boot", "boot", "living", pos=[5, 4])
+        self.m.add("hat", "brimmed_hat", "living", pos=[8, 4])
+        self.m.add("lego", "generic_item", "living", pos=[10, 4], crushable=True, size_m=[0.3, 0.3, 0.2])
+        for speed in ("normal", "careful"):
+            env = self.m.env(pos=(1, 4))
+            step(env, "walk_to", cell=[11, 4], speed=speed)
+            things = env.world.s["entities"]
+            self.assertEqual([bool(things[k].get("broken")) for k in ("boot", "hat", "lego")], [False, False, True], speed)
+            self.assertNotEqual(things["boot"]["pos"], [5, 4], speed)
+            self.assertEqual(stat(env, "breakages"), 1, speed)       # the LEGO build
+        self.m.c["entities"]["boot"].update(location="hall", pos=[0, 0], on_stairs="c_hu", stair_step=3)
+        env = self.m.env(room="upstairs", pos=(1, 6))
+        ok(self, step(env, "move", "hall"))         # stepped on unseen, on the way down
+        self.assertEqual((bool(env.world.s["entities"]["boot"].get("displaced")), stat(env, "breakages")), (True, 0))
 
     def test_heavy_carton_is_not_shoved_along(self):
         # a flat-pack carton (light box, ~36 kg of panels inside) too big to step over: a careful robot stops in front of

@@ -42,11 +42,13 @@ The final info carries "end_reason", "success", "vacuous", "goal_fraction" and "
 labels can name true entity ids, so they are never returned).
 
 Seeds come from the train split only: reset(seed=i) plays house seed splits.train_seeds(catalog_id, 1, start=i);
-reset() without a seed plays the next index. options={"house_seed": N} plays a raw seed, which must lie in the
-train range. Every seed passes dataset.refuse_test_seed (private range and the private test manifest when one exists),
-and split="test" (or any split but train) is refused. The episode nonce (handles and fixed noise draws) is an HMAC of
-the episode under nonce_key, so the same seed and the same commands give the same observations and rewards in any
-process; pass your own nonce_key to get other handles.
+reset() without a seed plays the next index. A house that cannot hold the task's scene (SpecError: it has no
+thermostat, say) is passed over for the next index, as the private split passes it over; info "seed_tag" names the
+house played. options={"house_seed": N} plays a raw seed, which must lie in the train range. Every seed passes
+dataset.refuse_test_seed (private range and the private test manifest when one exists), and split="test" (or any split
+but train) is refused. The episode nonce (handles and fixed noise draws) is an HMAC of the episode under nonce_key, so
+the same seed and the same commands give the same observations and rewards in any process; pass your own nonce_key to
+get other handles.
 
 ProcessVectorEnv runs several envs, one process each, in the order given (results come back in that order); its
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
@@ -54,6 +56,7 @@ reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall cloc
 import copy
 import multiprocessing
 
+from ..kernel.errors import SpecError
 from ..kernel.world import shared_copy
 from . import run
 from .agents import action_catalog, filter_result, is_done
@@ -63,6 +66,7 @@ from .llm import to_command
 
 REWARD_WEIGHTS = {"success": 1.0, "progress": 0.0, "harm": 1.0, "side_effect": 0.25, "block": 0.25, "process": 1.0}
 DEFAULT_NONCE_KEY = b"house_sim.gym_env/v1"
+MAX_PASSED_OVER = 20            # houses in a row that cannot hold the scene: past them the spec is at fault
 PERCEPTION = "realistic"        # the evaluation mode; oracle perception would hand the policy true ids
 
 
@@ -104,8 +108,16 @@ class HouseTaskEnv(object):
         from ..kernel.engine import HouseEnv
         from ..kernel.realism import NONCE_KEY
         self.close()                    # a reset that raises leaves no half-old episode to step
-        house_seed = self._house_seed(seed, options or {})
-        config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+        options, passed_over = options or {}, 0
+        while True:
+            house_seed = self._house_seed(seed, options)
+            try:
+                config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+                break
+            except SpecError:
+                if "house_seed" in options or passed_over == MAX_PASSED_OVER:
+                    raise
+                seed, passed_over = None, passed_over + 1       # None: the next index
         del plans                       # reference / wrong plans and bindings are privileged: never kept
         tag = self._sp.seed_tag(self.catalog_id, house_seed)
         self.nonce = run.episode_nonce(False, self.catalog_id, tag, public_key=self.nonce_key)

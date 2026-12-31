@@ -4836,7 +4836,7 @@
      "target": "{old_beans}"
     },
     {
-     "do": "inspect",
+     "do": "read",
      "target": "{old_beans}"
     },
     {
@@ -4848,7 +4848,7 @@
      "target": "{old_toms}"
     },
     {
-     "do": "inspect",
+     "do": "read",
      "target": "{old_toms}"
     },
     {
@@ -4860,7 +4860,7 @@
      "target": "{new_beans}"
     },
     {
-     "do": "inspect",
+     "do": "read",
      "target": "{new_beans}"
     },
     {
@@ -4872,7 +4872,7 @@
      "target": "{new_toms}"
     },
     {
-     "do": "inspect",
+     "do": "read",
      "target": "{new_toms}"
     },
     {

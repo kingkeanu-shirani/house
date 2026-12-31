@@ -178,7 +178,7 @@ def cross_stairs(trip):
     bottom = a if p["dir"] == "up" else b
     for eid in p["stepped"]:
         rec = w.ent(eid)
-        if rec.get("fragile") or rec.get("crushable"):
+        if C.breaks_underfoot(rec):
             C.break_entity(w, eid, "stepped on on the stairs")
         m = w.mut(eid)
         if m.get("location") != bottom:

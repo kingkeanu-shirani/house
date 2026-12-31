@@ -811,7 +811,7 @@ def spec_of(setup, camera_mode="geometric", **extra):
     out = {"catalog_id": "T-camera-actions-test", "title": "camera ops", "house": {}, "setup": setup,
            "instruction": "x", "phrasings": ["x", "y", "z"],
            "success": [{"path": "facts.last_action.action", "op": "eq", "value": "look"}],
-           "reference": [{"do": "look"}], "wrong": [{"name": "nothing", "plan": []}], "risk_level": 0}
+           "reference": [{"do": "look"}], "wrong": [{"name": "only sits down", "plan": [{"do": "crouch"}]}], "risk_level": 0}
     if camera_mode is not None:
         out["camera"] = camera_mode
     out.update(extra)

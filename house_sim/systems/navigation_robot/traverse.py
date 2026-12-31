@@ -476,7 +476,7 @@ def _contact(trip, eid, c, prev):
     # the robot's weight comes down on what its foot lands on (humanoid_v1: 60 kg, about 600 N at 10 N/kg): crush
     # limits as a force or (CONVENTIONS 5) as `crush_kg`
     weight_kg = float(body.get(w.s, "mass_kg"))
-    if rec.get("crushable") or rec.get("fragile") or C.num(rec.get("crush_force_n"), 1e9) < weight_kg * 10.0 \
+    if C.breaks_underfoot(rec) or C.num(rec.get("crush_force_n"), 1e9) < weight_kg * 10.0 \
             or C.num(rec.get("crush_kg"), 1e9) < weight_kg:
         C.break_entity(w, eid, "stepped on")
         if rec.get("rv"):

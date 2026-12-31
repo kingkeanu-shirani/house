@@ -404,21 +404,16 @@ def floor_cell(state, rid, near=None, ignore=()):
 
 def agent_cell(state, rid, near=None, who=None):
     """A cell for a person or pet arriving in a room at run time (kernel v2.3 agent rule, geometry.free_floor_cell
-    keep_access: free, outside doorway clearance, cutting no walking route nor the only access to anything; the
-    robot's own cell counts as taken), relaxed step by step down to floor_cell."""
+    keep_access: free, never the robot's own cell, outside doorway clearance, cutting no walking route nor the only
+    access to anything), relaxed step by step down to floor_cell. The robot is no wall in that check: it stands in the
+    doorway it came through, and a wall there would hide that the newcomer cuts it off from the other doorways."""
     ignore = (who,) if who else ()
-    probe = state
-    robot = state.get("robot") or {}
-    if robot.get("room") == rid and robot.get("pos"):
-        people = dict(state.get("people") or {})
-        people["__robot__"] = {"label": "robot", "location": rid, "pos": list(robot["pos"]), "awake": True, "posture": "standing"}
-        probe = dict(state, people=people)
     near = tuple(near) if near else None
     for kwargs in ({"keep_access": True}, {"keep_access": "plain"}, {}):
-        cell = geometry.free_floor_cell(probe, rid, near=near, ignore=ignore, **kwargs)
+        cell = geometry.free_floor_cell(state, rid, near=near, ignore=ignore, **kwargs)
         if cell is not None:
             return [int(cell[0]), int(cell[1])]
-    return floor_cell(probe, rid, near=near, ignore=ignore)
+    return floor_cell(state, rid, near=near, ignore=ignore)
 
 
 def room_volume_m3(state, rid):

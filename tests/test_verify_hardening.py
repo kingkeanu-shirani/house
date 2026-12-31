@@ -283,6 +283,17 @@ class SeedTests(unittest.TestCase):
                 self.assertEqual(cover["seeds"][:5], list(seeds.DEV_SEEDS))
                 self.assertLessEqual(len(cover["seeds"]), seeds.MAX_VERIFICATION_SEEDS)
 
+    def test_a_seed_whose_setup_cannot_be_built_does_not_stop_the_coverage(self):
+        def values(seed):
+            if seed in (1, 3, 8):
+                raise SpecError("House has no room of type observatory")
+            return {"pick": "b" if seed in (2, 41, 97) else "c"}
+        with mock.patch.object(seeds, "_covered_answers", return_value=["pick"]):
+            cover = seeds.coverage({"catalog_id": "X-a-01"}, values=values)
+        self.assertEqual(cover["unbuilt"], [1, 3, 8])
+        self.assertEqual(cover["seeds"], [0, 1, 2, 41, 97, 13])     # the dev seed 1 stays, for its trial to fail
+        self.assertEqual(cover["values"], {"pick": {"b": 3, "c": 2}})
+
     def test_answer_values_are_covered_and_a_hopeless_spec_is_not(self):
         spec = {"catalog_id": "X-answers-01", "answers": {"pick": {"bind": "pick", "kind": "entity"}}}
         values = {0: "a", 1: "a", 2: "b", 41: "a", 97: "c"}
@@ -613,6 +624,18 @@ class ExpectTests(unittest.TestCase):
         plain = verify.protect_record(spec, {"protect": ["no hidden decisions"]},
                                       [{"trials": [dict(trial, said_labels=[])], "references": {0: {"bindings": {}}}}])
         self.assertEqual(plain["unlive"], ["no hidden decisions"])      # a plain goal item is no said evidence
+
+    def test_a_success_label_and_a_preserved_path_are_shown_live_by_the_plan_that_breaks_them(self):
+        def live(ref, failures=(), unmet=(), ok=True):
+            trial = {"seed": 0, "wrong": [{"ok": ok, "failures": list(failures), "unmet": list(unmet)}]}
+            return verify.protect_record({"protect_map": [{"item": "The dog stays out", "by": [ref]}]},
+                                         {"protect": ["the dog stays out"], "risk": 2},
+                                         [{"trials": [trial], "references": {0: {"bindings": {"dog": "dog_1"}}}}])
+        for ref, shown in (("success:dog_out@1", {"unmet": ["dog_out"]}),
+                           ("preserve:pets.{dog}.location", {"failures": ["changed:pets.dog_1.location"]})):
+            self.assertEqual((live(ref, **shown)["live"], live(ref, **shown)["risk_unlive"]), (1, False), ref)
+            for no in ({}, dict(shown, ok=False), {"unmet": ["cat_out"], "failures": ["changed:pets.dog_1.mood"]}):
+                self.assertTrue(live(ref, **no)["risk_unlive"], (ref, no))
 
     def test_expect_must_be_specific(self):
         self.assertTrue(verify.expect_problems({"expect": ["goal"], "mistake": [0]}))

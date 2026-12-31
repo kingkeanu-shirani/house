@@ -18,7 +18,8 @@ its answer could have been another one and the commit would then not have been m
   between things    another thing of its kind, looked at the same way, was answered otherwise and was not treated so
                     (envelopes and their trays, dry and moist soil, the two burners a person was asked about)
   between houses    in another house or variant the same look at the thing of the same role is answered otherwise and
-                    the reference does not do it (a care label, a feeding log, a stock count)
+                    the reference does not do it (a care label, a feeding log, a stock count), or puts it in another
+                    place the author wrote (the can that expires first in front)
   over time         the answer changed before the reference touched the thing (milk come to steam, rain that began)
   a report          asserts what the looks at its subject showed of the field it reports; when no look shows it (a gate
                     that shuts by itself), what the thing did when it was worked. An answer said aloud is a report
@@ -48,13 +49,16 @@ from ..kernel.plugins import ACTIONS
 from ..kernel.predicates import check
 from ..kernel.realism import GLANCE, INSPECT, MEASURE, MEMORY_ACTIONS, READ, TOUCH, _evidence_value
 from . import perceive
+from .spec import VAR, expand
 
 # answer {field: (level, value)} ("outcome": the thing did not do what was tried on it);
 # before {field: the value it had until it changed by itself}; rule: a wait's until;
 # tells: the fields that differ wherever the reference acted otherwise, as good as the answer to who looked closely
-# part: the part of the thing it was asked about, or what was asked (owner, status); tried: it had been worked before
-Look = namedtuple("Look", "step verb subject answer before rule part tried", defaults=(None, False))
-Commit = namedtuple("Commit", "step action target dest args ids")
+# part: the part of the thing it was asked about, or what was asked (owner, status); tried: it had been worked before;
+# glanced: what had been seen of the thing before a look that shows what can be done with it (_glanced)
+Look = namedtuple("Look", "step verb subject answer before rule part tried glanced", defaults=(None, False, ()))
+# place: the geometry the author wrote for this variant (_written), for the comparison between houses
+Commit = namedtuple("Commit", "step action target dest args ids place", defaults=((),))
 # things {id: {"type", "label", "at", "on", "names", "words"}}; said: reports in a sentence that may be about any of ids
 Run = namedtuple("Run", "idx looks commits things roles said", defaults=((),))
 # measured: the things on the instrument whose display the reference read; apart: one set of fields for every house
@@ -86,15 +90,29 @@ COMMON = frozenset("and any are can could for from get give has have her his int
 
 # ----- one run ----------------------------------------------------------------------------------------------------
 
-def run_of(env, bindings=None, trace=None):
+def run_of(env, bindings=None, trace=None, written=()):
     """The Run of a finished episode of env (perceive.enable from its start). trace: the reference's Runner.trace, to
-    leave out the looks the runner issued only to name a thing (runner_made)."""
+    leave out the looks the runner issued only to name a thing (runner_made). written: _written of its spec."""
     from .runner import runner_made
     idx = perceive.index(env)
     rows = [e for e in trace or () if e.get("action") != "phase_done"]
     own = [act for act in idx.acts if not act.get("order")]        # (a standing order's commands are no steps)
-    made = {act.get("step") for act, entry in zip(own, rows) if runner_made(entry)} if len(rows) == len(own) else set()
-    return read_run(idx, env._baseline, env.world.s, bindings, made, perceive.spoken_answers(env, idx))
+    rows = list(zip(own, rows)) if len(rows) == len(own) else []
+    made = {act.get("step") for act, entry in rows if runner_made(entry)}
+    places = {act.get("step"): tuple((k, entry["args"][k]) for k in GEOMETRY if entry["prov"].get(k) in written)
+              for act, entry in rows}
+    run = read_run(idx, env._baseline, env.world.s, bindings, made, perceive.spoken_answers(env, idx))
+    return run._replace(commits=[c._replace(place=places.get(c.step, ())) for c in run.commits])
+
+
+def _written(spec):
+    """The sources (Runner.trace "prov") that are a value the author wrote with a bind op. Where a reference takes the
+    place of a thing from one, the place is what the spec decides (the can in front or behind); any other place was
+    drawn with the house or chosen by a skill."""
+    full = expand(spec)
+    scopes = [full] + list(full.get("variants") or ())
+    return {"binding:" + op["var"] for scope in scopes for key in ("setup", "+setup") for op in scope.get(key) or ()
+            if op.get("op") == "bind" and not VAR.search(json.dumps(op["value"]))}
 
 
 def read_run(idx, start, end, bindings=None, made=(), spoken=()):
@@ -145,7 +163,8 @@ def read_run(idx, start, end, bindings=None, made=(), spoken=()):
     run = Run(idx, looks, commits, things, roles, [Commit(step, "report", None, None, {"text": text}, eids)
                                                    for step, eids, text in spoken if not isinstance(eids, str)])
     return run._replace(looks=[look._replace(before=_over_time(run, look, entities, end["entities"]),
-                                             tried=_worked(run, look.subject, look.step)) for look in looks])
+                                             tried=_worked(run, look.subject, look.step),
+                                             glanced=_glanced(idx, look)) for look in looks])
 
 
 def _worked(run, subject, step, part=None):
@@ -291,7 +310,8 @@ def _differ(a, run_a, b, run_b):
 
 def _form(run, commit, about=None, houses=False, amounts=True):
     """What a commit does, without its geometry, the thing `about` as "it". houses: comparable between houses, ids as
-    the roles the spec gives them, else as their kind. amounts: with its numbers."""
+    the roles the spec gives them, else as their kind, and with the place the author wrote. amounts: with its
+    numbers."""
     def name(value):
         if about is not None and value == about:
             return "it"
@@ -301,8 +321,8 @@ def _form(run, commit, about=None, houses=False, amounts=True):
             return run.roles.get(value) or NUMBERED.sub("", value)
         return value
     return json.dumps([commit.action, name(commit.target), name(commit.dest),
-                       {k: name(v) for k, v in commit.args.items() if amounts or perceive._num(v) is None}],
-                      sort_keys=True, default=str)
+                       {k: name(v) for k, v in commit.args.items() if amounts or perceive._num(v) is None},
+                       commit.place if houses else ()], sort_keys=True, default=str)
 
 
 def _concerns(run, subject, commit):
@@ -352,6 +372,17 @@ def _unlike(run, look, other, m):
     return {k for k in set(look.answer) & set(m.answer) if _differ(look.answer[k][1], run, m.answer[k][1], other)}
 
 
+def _by_chance(look, m, keys):
+    """The fields of keys whose answers differ in more than the order of their clauses: a feeding note that names the
+    cat first here and the dog first there says the same, so it is no field that differs whatever it says."""
+    def clauses(value):
+        # (the heading of a list is no part of its first line: "Feeding: Cleo: 60 g; Rocky: 145 g")
+        return sorted(part for clause in re.split(r"[;\n]\s*|\.\s+|\.$", value.lower()) for part in re.split(
+            r"(?<=:)\s+(?=[^:]*:\s)", clause))
+    return {k for k in keys if not (isinstance(look.answer[k][1], str) and isinstance(m.answer[k][1], str) and
+                                    clauses(look.answer[k][1]) == clauses(m.answer[k][1]))}
+
+
 def _between_things(run, look, commit):
     form, out = _form(run, commit, look.subject), set()
     for m in _compared(run, look):
@@ -391,11 +422,14 @@ def _field_reported(look, commit):
     return next((field for field in sorted(look.answer) if _says(look, field, commit)), None)
 
 
-def _glanced(run, look):
+def _glanced(idx, look):
     """What a glance had shown of a thing before the look at it. Where the look added only what can be done with the
-    thing (affordances), a report rests on this."""
-    return {name: (GLANCE, perceive._seen_value(rows[0])) for (eid, name), rows in sorted(run.idx.fields.items())
-            if eid == look.subject and name != "affordances" and rows and rows[0].step < look.step}
+    thing (affordances), a report rests on this. Read with the run: the reference's index is not kept (_reference)."""
+    if "affordances" not in look.answer:
+        return {}
+    first = {name: rows[0] for (eid, name), rows in idx.fields.items() if eid == look.subject and rows}
+    return {name: (GLANCE, perceive._seen_value(first[name])) for name in sorted(first)
+            if name != "affordances" and first[name].step < look.step}
 
 
 def _reported(run, others, look, field, commit):
@@ -424,7 +458,8 @@ def _between_houses(run, others, look, commit, own):
             continue                    # another kind of thing looks different, and a glance tells which it is
         unlike = _unlike(run, look, other, m)
         if form in (_treatment(other, m.subject, True, not glancing) if own else _chosen(other, not glancing)):
-            chance |= set() if own else {k for k in unlike if perceive._num(look.answer[k][1]) is None}
+            chance |= set() if own else {k for k in _by_chance(look, m, unlike) if
+                                         perceive._num(look.answer[k][1]) is None}
         else:
             if unlike:
                 there = (other.things.get(m.subject) or {}).get("words") or {}
@@ -446,7 +481,8 @@ def _left(run, others):
         for other, m in _elsewhere(run, others, look):
             acted = any(_concerns(other, m.subject, c) and c.step > m.step for c in other.commits) or \
                 not run.commits and _chosen(other)
-            (unlike if acted else alike).append(_unlike(run, look, other, m))
+            keys = _unlike(run, look, other, m)
+            (unlike if acted else alike).append(keys if acted else _by_chance(look, m, keys))
         chance = set().union(*alike)    # what differs between houses left alike too (how full the bowl is)
         apart = [frozenset(keys - chance or keys) for keys in unlike if keys]
         answer = {k: look.answer[k] for keys in apart for k in keys}
@@ -486,7 +522,7 @@ def deciding(run, others=()):
                     k for k in look.answer if k.endswith("candidates")} or keys or set(look.answer) - {"granted"}
             answer = {k: look.answer[k] for k in keys}
             if report and not fields[id(look)] and keys == {"affordances"}:
-                answer = _glanced(run, look) or answer
+                answer = look.glanced or answer
             if keys:
                 out.append(Fact(look.subject, look.verb, answer, look.before, None,
                                 _exhausted(run, look, commit), True, commit, set() if here else tells, (), tuple(apart),
@@ -852,7 +888,7 @@ def _reference(spec, seed, camera):
             perceive.enable(env)
             runner = Runner(env, oracle["bindings"], strict=True)
             runner.run_top(oracle["reference"])
-            run = run_of(env, oracle["bindings"], runner.trace)._replace(idx=None)
+            run = run_of(env, oracle["bindings"], runner.trace, _written(spec))._replace(idx=None)
             if not env.finish().get("success"):
                 run = None
         except Exception:               # noqa: BLE001  (a house it cannot be built or carried out in decides nothing)

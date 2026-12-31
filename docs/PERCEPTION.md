@@ -471,7 +471,10 @@ reference looked at (`house_sim/tasks/evidence.py`), and a missing fact fails it
 * A look decides a commit when its answer could have been another one and the commit would then not have been made:
   another thing of its kind was answered otherwise and not treated so (envelopes, soils, two burners); in another
   house or variant (seeds 0, 1, 2, 41, 97) the same look is answered otherwise and the reference acts otherwise (a
-  care label, a feeding log); or the answer changed while the reference waited (milk that steams, rain that began).
+  care label, a feeding log), which includes another place when the author wrote the place (a `bind` op of the variant:
+  the can that expires first in front); or the answer changed while the reference waited (milk that steams, rain that
+  began). A look at something the act does not touch decides nothing by words that also differ between two houses where
+  the reference does the same, except when only the order of their clauses does (the note names the cat first).
   The looks at the subject of a report always decide it, by the field it reports and what differs wherever that
   field does. A routine inspection that showed nothing different is asked of nobody.
 * The robot perceived the fact when it had, before its last such act (the first of a repetition): the same field by

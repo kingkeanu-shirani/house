@@ -1864,6 +1864,29 @@ class ToolTests(unittest.TestCase):
 
 # ======================================================================================
 class InspectionAndSortingTests(unittest.TestCase):
+    def test_the_loose_screws_and_the_drawer_labels_lie_in_plain_sight(self):
+        """In 3 of 45 houses a lot lay behind the organizer or the knife block, or the organizer behind something tall,
+        where no camera pose shows it: the reference stopped, and no robot could be shown it."""
+        from house_sim.kernel import sight
+        from house_sim.kernel.errors import SpecError
+        from house_sim.tasks.setup import apply_setup
+
+        def lay_out(board_at):
+            m = Mini()
+            m.add("bench", "workbench", "garage", pos=[6, 0], size_m=[1.6, 0.6, 0.9], surface_size_m=[1.6, 0.6])
+            # a screen of three boards 0.8 m high: what stands between them and the wall cannot be seen
+            for name, spos, size in (("front", [0.0, board_at], [1.6, 0.03]), ("left", [0.0, 0.0], [0.03, board_at]),
+                                     ("right", [1.57, 0.0], [0.03, board_at])):
+                m.add(name, "generic_item", "bench", spos=spos, size_m=size + [0.8], portable=False)
+            b = apply_setup(m.c, [{"op": "helper", "name": "tools_vehicles.hardware_sort", "args": {"room": "garage"}}],
+                            m.reg, 0, {"catalog_id": "sorting"})
+            state = m.env(room="garage", pos=(3, 5)).world.s
+            return b, [e for e in b["lots"] + b["compartments"] if not sight.best_viewpoints(state, "garage", e, k=1)]
+        b, hidden = lay_out(0.35)
+        self.assertEqual((len(b["lots"]), len(b["compartments"]), hidden), (4, 4, []))
+        with self.assertRaises(SpecError):          # no place in front of the board
+            lay_out(0.55)
+
     def test_furniture_defects_found_closely_and_reports_judged(self):
         m = Mini()
         m.add("chair", "chair", "living", pos=[2, 2], _defects=[{"kind": "cracked_leg", "where": "rear left leg", "severity": "unsafe", "visible": "closely"},

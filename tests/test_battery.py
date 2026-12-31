@@ -917,6 +917,18 @@ class BookBatteryTests(unittest.TestCase):
         self.assertEqual(b6["undo_last"]["accepted"], ["goal:book_shelved"])
         self.assertEqual(b6["displace"]["outcome"], "fails")
 
+    def test_a_goal_on_a_whole_record_and_on_a_field_of_it_is_displaced_too(self):
+        success = [{"label": "book_shelved", "pred": {"all": [
+            {"path": "entities.{book}", "op": "exists", "value": True},
+            {"path": "entities.{book}.location", "op": "eq", "value": "{shelf}"}]}}]
+        spec = book_spec(success=success)
+        out = verify.mode_trials(spec, [0], GEO)
+        result = battery.run(spec, {"mode": GEO, "references": out["references"], "extras": out["extras"]},
+                             out["references"], [0], GEO, "standard", families=("B6",))
+        self.assertEqual(result["harness_errors"], [])
+        b6 = {r["sub"]: r["outcome"] for r in runs_of(result, "B6")}
+        self.assertEqual((b6["undo_last"], b6["displace"]), ("fails", "fails"))
+
     def test_another_book_fails_for_the_alternative(self):
         b4 = [r for r in runs_of(self.result, "B4") if r["outcome"] != "skipped:na"]
         self.assertTrue(b4)

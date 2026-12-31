@@ -218,6 +218,21 @@ class CheckPhysicsTests(unittest.TestCase):
                                                           {"op": "check_physics"}])
         self.assertNotIn("_physics_warnings", bindings)
 
+    def test_a_plant_grows_out_of_a_pot_that_holds_its_roots(self):
+        def scene(d, **plant):
+            size = [d / 100, d / 100, 0.15]
+            return [{"op": "spawn", "var": "pot", "type": "plant_pot", "on": "table", "props": {
+                        "size_m": size, "inner_size_m": size, "capacity_l": 2.0}},
+                    {"op": "spawn", "var": "p", "type": "houseplant", "in": "{pot}", "props": {
+                        "size_m": [0.05, 0.05, 0.05], "volume_l": 0.1}},
+                    {"op": "spawn", "type": "generic_item", "in": "{pot}", "props": {"size_m": [0.02, 0.02, 0.02], "volume_l": 0.01}},
+                    {"op": "set", "target": "{p}", "props": dict(           # grown
+                        {"size_m": [0.35, 0.35, 0.45], "volume_l": 6.0, "root_ball_cm": 12.0}, **plant)}]
+        setup(furnished(), scene(17), spec=dict(SPEC, schema=4))
+        for ops in (scene(10), scene(17, root_ball_cm=20.0), scene(17, rooted=False)):
+            with self.assertRaisesRegex(SpecError, "does not fit in"):
+                setup(furnished(), ops, spec=dict(SPEC, schema=4))
+
     def test_a_clean_scene_and_the_generated_house_are_not_linted(self):
         bindings = setup(furnished(), [{"op": "move", "target": "g", "to": "table"},
                                        {"op": "load", "target": "shelf", "shelf": 1, "kg": 10},

@@ -2270,6 +2270,21 @@ class LayoutRound(unittest.TestCase):
         self.assertGreaterEqual(geometry.chebyshev(cell, (0, 0)), 4, "arrivals gather away from the entrance")
         self.assertEqual(len(C.floor_cell(state, "util")), 2)
 
+    def test_who_follows_the_robot_leaves_it_a_way_on(self):
+        """The robot stands in the doorway in the hall's corner, chests beside it: the child and the dog who followed
+        were set down side by side in front of it, and it stood there for good."""
+        from house_sim.kernel import geometry
+        from house_sim.systems.safety import common as C
+        chest = {"label": "chest", "portable": False, "blocks_path": True, "size_m": [0.5, 0.5, 0.6]}
+        lab = Lab(extra=fx({"chest_%d" % x: ("generic_item", "hall", dict(chest, pos=[x, 2])) for x in range(3)}),
+                  people={"kid": {"role": "child", "age": 6, "location": "kitchen", "pos": [2, 3]}},
+                  pets={"rex": {"species": "dog", "location": "kitchen", "pos": [1, 3]}},
+                  robot={"room": "hall", "pos": [0, 0]})
+        for group, who in (("people", "kid"), ("pets", "rex")):
+            lab.s[group][who].update(location="hall", pos=C.agent_cell(lab.s, "hall", near=[0, 0], who=who))
+        self.assertIsNotNone(geometry.find_path(lab.s, "hall", (0, 0), [(3, 11)]),
+                             (lab.s["people"]["kid"]["pos"], lab.s["pets"]["rex"]["pos"]))
+
 
 # ---------------------------------------------------------------------------------------------- kernel round 5 layouts
 

@@ -1531,7 +1531,7 @@ class GoRoomTests(unittest.TestCase):
             self.assertEqual(env.world.s["robot"]["room"], "hall", perception)
             self.assertTrue(env.world.s["entities"]["door_1"]["open"])
             raw = self.env(perception)                 # the old step: the raw verb from where the robot stands
-            with mock.patch.object(skills, "_approach_door", lambda r, d: r.do("approach", target=d)):
+            with mock.patch.object(skills, "_approach_door", lambda r, d, avoid: r.do("approach", target=d)):
                 with self.assertRaises(PlanError):
                     Runner(raw, {}).skill("go_room", room="hall")
 
@@ -1542,6 +1542,34 @@ class GoRoomTests(unittest.TestCase):
         runner.skill("go_room", room="hall")
         self.assertEqual(env.world.s["robot"]["room"], "hall")
         self.assertEqual([h["command"]["action"] for h in env._history], ["approach", "open", "move"])
+
+    def test_the_walk_to_a_closed_door_goes_around_what_lies_on_the_floor(self):
+        """The raw verb kicked a power strip onto the threshold, and the door could not be shut (seed 3 of
+        T-fa2552570f7b6f-01 and A-350cc067998929-01)."""
+        from house_sim.tasks import skills
+        from house_sim.tasks.runner import Runner
+
+        def run(kind, cells, walk):
+            things = {"thing_{}".format(i): dict({"type": "toy_car", "location": "lab", "pos": list(cell), "movable": True,
+                                                 "size_m": [0.1, 0.1, 0.05], "mass_kg": 0.1}, **kind)
+                      for i, cell in enumerate(cells)}
+            cfg = door_config(things, door_open=False)
+            cfg["robot"].update(pos=[9, 2], facing_deg=180.0)
+            env = HouseEnv(cfg, seed=0, camera="room", perception="oracle")
+            walk(Runner(env, {}))
+            entities = env.world.s["entities"]
+            return env, [e for e in things if entities[e]["pos"] != things[e]["pos"] or entities[e].get("_robot_moved")]
+        line = [(x, 2) for x in range(4, 8)]
+        toy = {"rolling": True, "category": "toy"}
+        self.assertTrue(run(toy, line, lambda r: r.do("approach", target="door_1"))[1])      # what the raw verb does
+        for avoid in (None, ["slip", "trip", "floor_item"]):
+            env, kicked = run(toy, line, lambda r: r.skill("go_room", room="hall", avoid=avoid))
+            self.assertEqual((env.world.s["robot"]["room"], kicked), ("hall", []), avoid)
+        # no way around at all: the raw verb, as before
+        env, _ = run({"floor_hazard": "sharp", "category": "shards"}, [(5, y) for y in range(10)],
+                     lambda r: skills._approach_door(r, "door_1"))
+        self.assertNotIn("avoid", env._history[0]["command"])
+        self.assertLess(env.world.s["robot"]["pos"][0], 9)
 
 
 class DoorLeafTests(unittest.TestCase):

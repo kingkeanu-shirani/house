@@ -1340,7 +1340,7 @@ def park_far(r, item, from_entity, min_m=2.5):
     used = set(geometry.hazard_cells(state, rid)) | C.swing_cells(state, rid)
     for eid, rec in state["entities"].items():
         if rec.get("location") == rid and not rec.get("ground_layer") and "connects" not in rec and eid != item:
-            used.update(geometry.footprint(rec))
+            used.update(geometry.footprint(rec), geometry.keep_clear_cells(state, eid))
     options = []
     for cell in sorted(reach):
         if cell in doors or cell in used:

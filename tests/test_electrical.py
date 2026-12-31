@@ -1610,6 +1610,30 @@ class FurnisherTests(unittest.TestCase):
         self.assertEqual((rec["plugged_in"], rec["plug_seated"], rec["cord_route"], rec["cord_hazard"]), (True, 1.0, "dressed", []))
         self.assertFalse(any(h.get("source") == lamp for h in config["rooms"]["hall"].get("floor_hazards", [])))
 
+    def test_a_lamp_is_never_staged_on_an_outlet_its_cord_does_not_reach(self):
+        """Seeds 12 and 18 of T-64361790eed0cb-01: the lamp's cord (1.8 m) was dressed to an outlet 2.9 and 4.4 m away,
+        so whoever unplugged it to change the bulb could not plug it in again."""
+        from house_sim.generator.place import Placer
+        config = {"schema_version": 2, "rooms": {"hall": {"type": "living_room", "label": "Hall", "size_m": [8.0, 8.0],
+                                                          "circuit": "b1"}},
+                  "connections": {}, "entities": {}, "people": {}, "pets": {}, "metadata": {"region": "us"},
+                  "start_room": "hall", "robot": {"room": "hall", "pos": [2, 2]}}
+        p = Placer(config, default_registry(), None)
+        table = p.make("side_table", "hall", portable=False)
+        config["entities"][table]["pos"] = [8, 8]
+        far = p.make("wall_outlet", "hall", mounted=True, mount_height_m=0.3, circuit="b1")
+        config["entities"][far]["pos"] = [0, 8]
+        b = apply_setup(config, [{"op": "helper", "name": "electrical.lamp", "args": {"on": table}},
+                                 {"op": "spawn", "type": "flashlight", "robot_hand": "left", "props": {"on": True}}],
+                        default_registry(), 0, {"catalog_id": "test_electrical"})
+        env = HouseEnv(config, seed=0)
+        self.assertNotIn(b["lamp_outlet"], (None, far))
+        r = Runner(env, b, strict=True)
+        r.skill("approach", target=b["lamp_outlet"])
+        ok(self, env, "crouch")
+        ok(self, env, "unplug", b["lamp"])
+        ok(self, env, "plug_in", b["lamp"], b["lamp_outlet"])
+
     def test_cord_of_a_device_moved_after_plugging_is_rerouted_at_episode_start(self):
         ops = [{"op": "room", "var": "lr", "type": "living_room"},
                {"op": "spawn", "var": "fan", "type": "generic_item", "floor": "{lr}",

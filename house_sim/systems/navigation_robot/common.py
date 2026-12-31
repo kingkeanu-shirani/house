@@ -691,6 +691,12 @@ def slop(w, item, liters, cause="slosh"):
     return lost
 
 
+def breaks_underfoot(rec):
+    """Whether a thing is of a kind that breaks when it is stepped on. A crushable textile (a boot, a hat) loses its
+    shape under a load (textiles_laundry) and does not break."""
+    return bool(rec.get("fragile") or rec.get("crushable") and not rec.get("textile"))
+
+
 def break_entity(w, eid, why, by="robot"):
     """Break a thing (impact.break_entity: broken, condition broken, damage.broken; glass and ceramic shatter, show it
     at a glance and become a sharp floor hazard; any liquid runs out; phys.broke hooks; the breakages and damage flags

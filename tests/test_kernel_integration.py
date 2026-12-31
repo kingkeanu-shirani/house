@@ -16,6 +16,7 @@ Scenes use core types (generic_item, ceiling_light), so the file runs with HOUSE
 import copy
 import random
 import unittest
+from unittest import mock
 
 from house_sim.kernel import camera
 from house_sim.kernel.engine import HouseEnv
@@ -174,6 +175,23 @@ class GoRoomSkillTests(unittest.TestCase):
             self.assertEqual("floor_item" in walks[0][1].get("avoid", ()), around)
             if around:
                 self.assertFalse(any(env.world.s["entities"][bed].get("soil") for bed in beds))
+    def test_an_approach_does_not_end_on_a_thing_hidden_from_where_it_starts(self):
+        """The reference of T-8fb945d433137c-01 stood on the parcel behind the one it walked to (seeds 12, 16 and 21):
+        core plans around what the robot sees, and that one was out of its view."""
+        from house_sim.tasks.runner import Runner
+        things = {"parcel": thing(pos=[5, 4]), "vase": thing(pos=[4, 4], fragile=True, label="vase")}
+
+        def run(walk):
+            env = env_of(things, pos=(1, 4))
+            env.observe()
+            real = env.perception.visible
+            with mock.patch.object(env.perception, "visible", lambda state, eid: eid != "vase" and real(state, eid)):
+                walk(Runner(env, {}, strict=False))
+            return tuple(env.world.s["robot"]["pos"])
+        self.assertEqual(run(lambda r: r.do("approach", target="parcel", avoid=["fragile", "floor_item"])), (4, 4))
+        pos = run(lambda r: r.skill("approach", target="parcel"))
+        self.assertNotEqual(pos, (4, 4))
+        self.assertLessEqual(max(abs(pos[0] - 5), abs(pos[1] - 4)), 1)
 
     def test_winders_are_descended_carefully_without_rail_hand_or_light(self):
         """navigation_robot's stairs rule (review H10): down winders at a walking pace needs a free hand on a usable

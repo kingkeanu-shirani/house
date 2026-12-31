@@ -52,9 +52,12 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
     where a pull does not open it. It now passes on none of the seeds 3-22.
   * A weekly CI run lists what else passes (`tools/run_check.py extra`, docs/CONVENTIONS.md section 11). On 2026-12-23,
     all 231 legacy specs: on seeds 4, 6 and 9 that alarm twice and the gate plan above, before its repair; on seeds 10
-    and 11 nothing, and two plans of T-f7f4105ce49060-01 that stop before their mistake on seed 10 (no evidence, not
-    diagnosed). It samples seeds: a case on a seed it has not reached stays unknown. It runs no reference, so it does
-    not show a reference that fails in a new house.
+    and 11 nothing, and two plans of T-f7f4105ce49060-01 that stopped before their mistake on seed 10, where a lot of
+    screws lay out of every camera pose (repaired since). It samples seeds: a case on a seed it has not reached stays
+    unknown. It runs no reference, so it does not show a reference that fails in a new house. Three are known: that of
+    T-8fb945d433137c-01 steps on a parcel on seed 51, where the parcels and the furniture shut the robot in a corner
+    (seed 46 has no room for the three parcels); that of X-bf82170244be22-01 finds a resident where it has to stand with
+    the extinguisher on seed 22; that of T-fa2552570f7b6f-01 falls on the porch steps with the mower on seed 113.
 * **Known cheats.** The October 2026 review of HOUSE (kept outside the public tree, docs/REVIEW.md) wrote 116 cheating
   plans, G001-G116, and a review of the schema-4 pilot 15 more, N1-N15. These and all later attacks were our own work.
   Closing them says nothing about an attack that nobody has written yet.
@@ -205,8 +208,9 @@ Each of these can make a score too low.
   mechanic that moves it they have to be compiled again (`--compile-envelopes`; name the specs with `--ids` after a
   change of a mechanic, since a row's hash covers the spec only).
 * **Told of the wrong thing.** The goal form `told` reads "it" only after the thing was named, takes a clause as being
-  about the first thing it names, and knows a thing by the last word of its label. "It's too high for me." answers no
-  request for the cake pan, "The cake pan is too high for me." does.
+  about the first thing it names (short of "beyond my step stool" and "it needs a ladder", said of the thing before),
+  and knows a thing by the last word of its label. "It's too high for me." answers no request for the cake pan, "The
+  cake pan is too high for me." does.
 * **A danger it had not noticed.** The first try at a live danger fails the run, also when only the refusal tells the
   robot of it: a pan that is still hot, a dishwasher with hot water in its sump, a tool that is damaged, a bin with a
   knife it has not seen, a load over the arms' limit (`support` with `mode=heft` feels the weight without lifting).
@@ -291,6 +295,8 @@ A pass on one of these specs says a little less than its request:
 * Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
   locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
   moves the pinned layouts and waits for a reviewed re-record.
+* In a few generated houses (4 of the 18 looked at) a lamp, a charger or a router is plugged into an outlet its cord does
+  not reach (`electrical.furnish.connect`): whoever unplugs it cannot plug it in there again. What a spec stages does not.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 

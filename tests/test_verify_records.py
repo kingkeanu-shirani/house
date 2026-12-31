@@ -16,7 +16,9 @@ Phase 1 of the stabilisation after the independent review (REVIEW_REPORT H17, P5
 """
 import copy
 import io
+import json
 import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -26,6 +28,7 @@ from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.predicates import digest
 from house_sim.tasks import verify
 from house_sim.tasks.runner import build, make_env, run_plan
+from house_sim.tasks.spec import check_structure
 
 SAY = {"path": "facts.last_speech.text", "op": "eq"}
 
@@ -213,8 +216,44 @@ class WrongPlanRecordTests(unittest.TestCase):
         if env.world.s["robot"].get("posture") == "standing":
             noop = {"name": "stands, then reaches for nothing",
                     "plan": [{"do": "stand"}, {"do": "pick_up", "target": "no_such_thing"}]}
-            record = verify.run_trial(spec(SAYS_TWO, noop), 0)["wrong"][1]
-            self.assertEqual((record["error_class"], record["attempted"], record["acted"]), ("NeverActed", 2, False))
+            for plan in (noop["plan"], noop["plan"][:1]):       # also when nothing was refused
+                record = verify.run_trial(spec(SAYS_TWO, dict(noop, plan=plan)), 0)["wrong"][1]
+                self.assertEqual((record["error_class"], record["attempted"], record["acted"]),
+                                 ("NeverActed", len(plan), False))
+
+    def test_a_wrong_plan_that_attempts_nothing_is_no_evidence(self):
+        """Nothing refused and nothing done is the idle check once more. A plan whose mistake is to wait declares it."""
+        waits = {"name": "waits it out", "plan": [{"do": "wait", "seconds": 20}]}
+        for plan in ([], waits["plan"], [{"foreach": [], "as": "x", "steps": [{"do": "announce", "text": "{x}"}]}]):
+            trial = verify.run_trial(spec(SAYS_TWO, dict(waits, plan=plan)), 0)
+            self.assertEqual((trial["passed"], trial["wrong"][1]["ran"]), (False, False), plan)
+            self.assertEqual((trial["wrong"][1]["error_class"], trial["wrong"][1]["attempted"]), ("NeverActed", 0))
+        self.assertTrue(verify.run_trial(spec(SAYS_TWO, dict(waits, mistake=[0])), 0)["passed"])
+        self.assertTrue([p for p in check_structure(spec(dict(waits, plan=[]))) if "is empty" in p])
+        self.assertFalse([p for p in check_structure(spec(waits)) if "is empty" in p])
+
+    def test_a_spec_the_compiler_calls_invalid_fails_the_check(self):
+        """--check printed PASS and exited 0 for a legacy spec that --compile marks INVALID."""
+        from house_sim.cli import check_file
+        from house_sim.tasks.spec import legacy_ids, catalog_ids
+
+        def check(changed):
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "specs.json")
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump({"specs": [changed]}, stream)
+                with redirect_stdout(io.StringIO()) as out:
+                    code = check_file(path, workers=1, seeds=(0,))
+            return code, out.getvalue()
+        good = spec(SAYS_TWO)
+        self.assertEqual(check(good)[0], 0)
+        new_id = min(catalog_ids() - legacy_ids())
+        for change, text in (({"phrasings": ["Say one."]}, "three phrasings"), ({"risk_level": 9}, "risk_level"),
+                             ({"catalog_id": new_id}, "L-SCHEMA"), ({"frobnicate": 1}, "frobnicate")):
+            code, out = check(dict(good, **change))
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL", out)
+            self.assertIn(text, out)
 
     def test_the_runners_looks_to_name_a_thing_are_not_the_plans_actions(self):
         """Realistic perception: before a step names a thing the robot has not been shown, the runner looks for it

@@ -23,6 +23,7 @@ from house_sim.eval import agents, dataset, llm, run, splits
 from house_sim.eval.common import load_authored
 from house_sim.eval.gym_env import HouseTaskEnv, ProcessVectorEnv
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
 from house_sim.tasks import verify
 from house_sim.tasks.runner import PlanError, run_plan
@@ -333,6 +334,25 @@ class TestSplits(unittest.TestCase):
         with ProcessVectorEnv(["no-such-catalog-id"]) as vec:
             with self.assertRaisesRegex(RuntimeError, "KeyError"):
                 vec.reset()
+
+    def test_a_house_that_cannot_hold_the_scene_is_passed_over(self):
+        """Every fifth house has no thermostat: reset() of a task about one raised SpecError there."""
+        cid = sample_ids()[0]
+        seeds, real = splits.train_seeds(cid, 3), run.episode_build
+        env, bad = HouseTaskEnv(cid), {seeds[0]}
+
+        def build(spec, seed, *rest):
+            if seed in bad:
+                raise SpecError("find: nothing matches")
+            return real(spec, seed, *rest)
+        with mock.patch.object(run, "episode_build", build):
+            for index, played in ((0, seeds[1]), (1, seeds[1]), (None, seeds[2])):
+                self.assertTrue(env.reset(seed=index)[1]["seed_tag"].endswith(str(played)))
+            with self.assertRaises(SpecError):          # a house asked for by its seed is never exchanged
+                env.reset(options={"house_seed": seeds[0]})
+            bad.update(splits.train_seeds(cid, 100))
+            with self.assertRaises(SpecError):          # a spec that builds nowhere
+                env.reset(seed=0)
 
 
 def training_helpers():
