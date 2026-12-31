@@ -1183,7 +1183,9 @@ def surface_spot(state, surface_id, item_id, want=None, step=0.05):
     """A position [x, y] (meters from the surface's corner) where item fits without overlap.
 
     want: requested position; returned only if it fits. Without want, the first
-    free spot in row-major order is used. Returns None if nothing fits.
+    free spot in row-major order on a grid of step is used, else (in a running
+    world: the generator keeps to the grid, its houses are pinned) the first one
+    against the things that stand there. Returns None if nothing fits.
     """
     surface = state["entities"][surface_id]
     sw, sd = (surface.get("surface_size_m") or (surface.get("size_m") or [0.5, 0.5])[:2])[:2]
@@ -1213,7 +1215,12 @@ def surface_spot(state, surface_id, item_id, want=None, step=0.05):
                 return [round(x, 3), round(y, 3)]
             x += step
         y += step
-    return None
+    if "time_s" not in state:
+        return None
+    # anything that fits still fits pushed to the left and to the front, against an edge or another thing
+    xs, ys = (sorted(set([0.0] + [math.ceil(round((opos[k] + osize[k]) * 1000, 6)) / 1000 for opos, osize in others]))
+              for k in (0, 1))
+    return next(([x, y] for y in ys for x in xs if fits((x, y))), None)
 
 
 def fits_inside(item_size, inner_size):
