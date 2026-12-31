@@ -362,6 +362,7 @@ def lower_blind(ctx, eid, to_frac, speed, note=None):
     rm, mech = C.mut_mech(w, eid)
     lift = C.mget(rec, "lift", "cord_lock")
     target = C.clamp(float(to_frac), 0.0, 1.0)
+    require(round(target, 3) <= C.num(C.mget(rec, "lift_frac", 1.0), 1.0), "It hangs lower than that; raise it instead", "precondition")
     stop, item = sill_obstruction_frac(w, eid)
     if lift in ("cord_lock", "continuous_loop"):
         mech["cord_cleated"] = False
@@ -418,7 +419,8 @@ def _at_bar(ctx, rec):
     require(rec.get("location") == ctx.w.robot["room"], "The security bar is on the other side", "precondition")
 
 
-@action("raise", params={"target": "entity", "to_frac": "?number", "to_deg": "?number", "part": "?str",
+@action("raise", params={"target": "entity", "to_frac": {"type": "number", "optional": True, "min": 0.0, "max": 1.0},
+                         "to_deg": "?number", "part": "?str",
                          "cord_angle_deg": {"type": "number", "default": 0.0, "min": 0.0, "max": 80.0},
                          "lock": {"type": "bool", "default": True}, "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)},
                          "grip": {"type": "str", "default": "handle", "choices": ["handle", "surface", "edge", "rail"]}},
@@ -463,7 +465,8 @@ def raise_(ctx):
     raise ActionError("Nothing to raise there", "precondition")
 
 
-@action("lower", params={"target": "entity", "to_frac": "?number", "part": "?str",
+@action("lower", params={"target": "entity", "to_frac": {"type": "number", "optional": True, "min": 0.0, "max": 1.0},
+                         "part": "?str",
                          "speed": {"type": "str", "default": "controlled", "choices": ["controlled", "release", "drop"]},
                          "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)}},
         duration=lambda ctx: 4.0 + ctx.data.get("extra_s", 0.0), energy=0.01, noise=0.02, category="physical",
