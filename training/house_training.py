@@ -50,6 +50,8 @@ def policy_agent(generate, **options):
 def play(env, agent, seed=None):
     """One episode of a HouseTaskEnv driven by a harness-style agent -> (return, final info)."""
     obs, info = env.reset(seed=seed)
+    if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds (run.py)
+        agent.max_steps = info["step_budget"]
     agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
     total = 0.0
     while True:

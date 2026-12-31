@@ -476,6 +476,24 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertEqual(ht.group_advantages([1.0, 0.0, 0.0, 1.0]), [1.0, -1.0, -1.0, 1.0])
         self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
 
+    def test_the_step_cap_in_the_prompts_is_the_evaluations(self):
+        ht, cid = training_helpers(), sample_ids()[0]
+        env = HouseTaskEnv(cid)
+        budget = env.reset(seed=0)[1]["step_budget"]
+        episode = {"catalog_id": cid, "split": "train", "seed": env._seed, "phrasing": None, NONCE_KEY: env.nonce}
+        for cap in (2, budget + 1000):
+            asked = []
+            for evaluated in (True, False):
+                replies = iter(['{"action": "look"}', '{"action": "done"}'])
+                agent = ht.policy_agent(lambda messages: (next(replies), "stop"), doc_chars=0, max_steps=cap)
+                if evaluated:
+                    run.run_episode(env.spec, dict(episode), agent, caps={"max_steps": cap})
+                else:
+                    ht.play(HouseTaskEnv(cid, max_steps=cap), agent, seed=0)
+                asked.append([call["messages"] for call in agent.calls])
+            self.assertEqual(asked[0], asked[1])
+            self.assertIn("STEP: 2 of at most {}\n".format(min(cap, budget)), asked[0][1][1]["content"])
+
     def test_a_trainer_takes_every_agent_option_the_harness_takes(self):
         ht = training_helpers()
         options = ht.parse_opts(["doc_chars=0", "history=2", "expected_output_tokens=900", "use_cache=true", "model=x",
