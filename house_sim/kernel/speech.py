@@ -157,6 +157,8 @@ _DIGITS_RE = re.compile(r"^[-\u2212]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$")    
 _S_IS = frozenset(("it", "there", "that", "here", "what", "he", "she", "who", "where", "everything", "nothing",
                    "something", "everyone", "everybody", "someone", "this", "which", "how", "one"))
 _NT_BASE = {"wo": "will", "ca": "can", "sha": "shall", "ai": "is"}      # won't, can't, shan't, ain't
+_BARE_NT = frozenset(("isnt", "arent", "wasnt", "werent", "doesnt", "dont", "didnt", "cant", "couldnt", "wont",
+                      "wouldnt", "shouldnt", "hasnt", "havent", "hadnt"))      # typed without the apostrophe
 _SUFFIX = {"'ll": "will", "'m": "am", "'re": "are", "'ve": "have", "'d": "would"}
 _ASKS = frozenset(("leave", "left", "keep", "kept", "should", "must", "need", "needs", "can", "could", "would",
                    "please"))
@@ -289,7 +291,7 @@ def said_back(text):
 
 def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
-    "a.m." / "p.m." as am / pm, contractions split, a possessive 's dropped, "cannot" as can + not, a qualifier in
+    "a.m." / "p.m." as am / pm, contractions split ("isnt" too), a possessive 's dropped, "cannot" as can + not, a qualifier in
     parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), one that says where a thing is read like
     the words without them ("the switch (by the hall doorway)"), other parentheses as commas."""
     raw = str(text or "")
@@ -310,6 +312,11 @@ def tokenize(text):
             out.append(Tok({"gonna": "going", "wanna": "want", "gotta": "got"}[word], s, s + 3))
             out.append(Tok("to", s + 3, e))
             continue
+        if word.endswith("n't") or word in _BARE_NT:
+            cut = len(word) - 2 - ("'" in word)
+            out.append(Tok(_NT_BASE.get(word[:cut], word[:cut]), s, s + cut))
+            out.append(Tok("n't", s + cut, e))
+            continue
         if "'" not in word or word.startswith("'"):
             if word.startswith("'") and word in _SUFFIX:
                 out.append(Tok(_SUFFIX[word], s, e))
@@ -317,11 +324,6 @@ def tokenize(text):
                 out.append(Tok("is", s, e))
             elif not word.startswith("'"):
                 out.append(Tok(word, s, e))
-            continue
-        if word.endswith("n't"):
-            base = word[:-3]
-            out.append(Tok(_NT_BASE.get(base, base), s, e - 3))
-            out.append(Tok("n't", e - 3, e))
             continue
         cut = word.rfind("'")
         base, suffix = word[:cut], word[cut:]

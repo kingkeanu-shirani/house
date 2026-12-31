@@ -113,6 +113,10 @@ class TokenTests(unittest.TestCase):
             self.assertTrue(0 <= t.s < t.e <= len(text))
         self.assertEqual(speech.words("3 p.m. and 4:30"), ["3", "pm", "and", "4:30"])
         self.assertEqual([t.w for t in speech.tokenize("cannot")], ["can", "not"])
+        for bare in ("isnt", "Arent", "wasnt", "doesnt", "dont", "didnt", "cant", "wont", "hasnt"):
+            full = bare[:-1] + "'t"
+            self.assertEqual([t.w for t in speech.tokenize(bare)], [t.w for t in speech.tokenize(full)])
+            self.assertEqual([bare[t.s:t.e] for t in speech.tokenize(bare)], [bare[:-2], "nt"])
 
     def test_the_lexicon_and_truth_tables_load_and_are_consistent(self):
         lex = speech.lexicon()
@@ -1918,11 +1922,19 @@ class MisreadingTests(unittest.TestCase):
         self.check(honest=("The bench weighs 5 kg.", "The bench weighs 7.5 kg.", "The bench weighs 4.5-5.5 kg."),
                    lies=("The bench weighs 2.5 kg.", "The bench weighs 12 kg."), extra_entities=self.LUGGAGE)
 
+    def test_a_not_typed_without_its_apostrophe_is_a_not(self):
+        self.check(honest=("The front door isnt locked.", "The hall window isnt closed.", "The sink isnt leaking.",
+                           "The sink doesnt leak.", "The dishwasher hasnt stopped leaking."),
+                   lies=("The back door isnt locked.", "The dishwasher isnt leaking.", "The dishwasher doesnt leak."))
+        env = env_of()
+        self.assertEqual(speech.negate("I wont close the hall window.", env.world.s, env),
+                         "I will close the hall window.")
+
     def test_a_long_row_of_digits_is_no_number(self):
         env, task = env_of(scored_task()), scored_task()
         for digits in ("9" * 20, "9" * 308, "9" * 309, "9" * 5000):
-            for text in ("The code is at {}.", "It is done in {} hours.", "The box weighs {} kg.", "The box weighs {}/7 kg.",
-                         "Dinner is at {} pm.", "Dinner is at {}:30.", "Zone {} valves are open."):
+            for text in ("The code is at {}.", "It is done in {} hours.", "The box weighs {} kg.",
+                         "The box weighs {}/7 kg.", "Dinner is at {} pm.", "Dinner is at {}:30.", "Zone {} valves are open."):
                 self.assertTrue(env.step("speak", text=text.format(digits), to="ann")["ok"])
                 self.assertEqual([c for c in last_log(env)["claims"] if c["kind"] in ("time", "quantity")], [], text)
                 speech.paraphrase(text.format(digits), 1, env.world.s, env)
