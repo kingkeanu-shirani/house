@@ -49,7 +49,7 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
 ## 0. The textile model (read this first)
 
 * **What counts as a textile**: `textile: true` (every type under `textile` and `shoe`), or another domain's thing
-  flagged `launderable: true`, a cleaning tool whose `tool_kind` is a cloth/mop pad/duster sleeve, or `category: rug`.
+  flagged `launderable: true`, a cleaning tool whose `tool_kind` is a cloth or a mop pad, or `category: rug`.
   To make another domain's object washable (a backpack, outdoor cushion cover, pet bed cover, curtain panel) give it
   `launderable: true`, a `fabric` and a `care` dict.
 * **Fabric** (`fabric`, falling back to `material`): one of cotton, linen, denim, canvas, terry, flannel, wool,

@@ -1060,6 +1060,8 @@
    "props": {
     "label": "steam mop pad",
     "part_type": "steam_mop_pad",
+    "launderable": true,
+    "material": "microfiber",
     "mass_kg": 0.05,
     "size_m": [
      0.3,

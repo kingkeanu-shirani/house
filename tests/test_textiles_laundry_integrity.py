@@ -77,6 +77,20 @@ class WashIntegrityTests(unittest.TestCase):
             self.assertIn("shrink", ent(env, item)["damage"], (kind, program))
 
     @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
+    def test_the_pad_of_a_steam_mop_is_washed_like_a_cloth(self):
+        config, p, s = build()
+        dirty = {"soil": {"grease": 0.4}, "soil_load": 0.9, "contamination": {"bacteria": 0.8}}
+        ids = [p.inside(s["washer"], kind, **copy.deepcopy(dirty)) for kind in ("microfiber_cloth", "steam_mop_pad")]
+        pod_in(config, s)
+        env = env_of(config)
+        run_washer(env, s["washer"], "normal", temp=60)
+        wait_done(env, s["washer"])
+        cloth, pad = (ent(env, eid) for eid in ids)
+        self.assertLess(pad["soil"]["grease"], 0.1)
+        for field in ("soil", "soil_load", "contamination", "damage"):
+            self.assertEqual(pad.get(field), cloth.get(field), field)
+
+    @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
     def test_a_cleaning_cloth_comes_out_of_the_wash_clean_and_out_of_a_cold_rinse_program_not(self):
         used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0},
                 "cl_carried": {"grease": 0.3}, "contamination": {"bacteria": 0.8}}
