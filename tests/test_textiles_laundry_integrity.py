@@ -764,6 +764,20 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
                 ok(env, "soak", item, basin)
                 self.assertEqual(ent(env, item)["location"], basin)
 
+    def test_the_record_of_dye_taken_up_is_the_dye_and_not_the_sum_of_every_look_at_it(self):
+        config, p, s = build()
+        basin = p.floor_item("laundry", "wash_basin", liquid="water", liquid_l=10.0, liquid_temp_c=20.0)
+        red = p.inside(basin, "t_shirt", color="red", color_class="red_bleeds", bleed=0.3, soaking=basin, wetness=1.0)
+        white = p.inside(basin, "t_shirt", color="white", color_class="white", soaking=basin, wetness=1.0)
+        env = env_of(config)
+        ok(env, "wait", seconds=1200)
+        self.assertFalse(ent(env, white).get("damage"))
+        ok(env, "wait", seconds=3 * 3600)
+        rec = ent(env, white)
+        self.assertGreater(rec["dye_damage"], 0.1)
+        self.assertAlmostEqual(rec["damage"]["dye_transfer"], rec["dye_damage"], 3)
+        self.assertEqual((stat(env, "damage"), ent(env, red).get("damage") or {}), (0, {}))     # nobody's but the setup's
+
     def test_a_wash_stopped_early_does_not_make_blotting_lift_again(self):
         config, p, s = build()
         w = s["washer"]

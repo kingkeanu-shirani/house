@@ -538,6 +538,15 @@ def add_shrink(w, eid, fraction, why):
     return total
 
 
+def add_dye(w, eid, amount, why):
+    """Dye taken up from another item: dye_damage is the running total, damage from 0.06 on, of that severity."""
+    total = round(float(w.ent(eid).get("dye_damage", 0.0) or 0.0) + amount, 8)
+    w.mut(eid)["dye_damage"] = total
+    if total >= 0.06:
+        add_damage(w, eid, "dye_transfer", total, why=why)
+        w.mut(eid)["damage"]["dye_transfer"] = round(min(1.0, total), 4)
+
+
 def destroy_textile(w, eid, why):
     add_damage(w, eid, "destroyed", 1.0, why=why)
     w.mut(eid)["broken"] = True

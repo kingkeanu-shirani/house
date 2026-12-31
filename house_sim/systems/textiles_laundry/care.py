@@ -653,10 +653,7 @@ def _soak_ticker(w, eid, rec, dt, context):
         for other in w.children(basin):
             orec = w.ent(other)
             if other != eid and M.is_textile(orec) and orec.get("color_class") in ("white", "light") and float(orec.get("bleed", 0.0) or 0.0) < 0.05:
-                dye = round(float(orec.get("dye_damage", 0.0) or 0.0) + bleed * 0.15 * factor * dt / 3600.0, 5)
-                w.mut(other)["dye_damage"] = dye
-                if dye >= 0.06:
-                    M.add_damage(w, other, "dye_transfer", dye, why="soaked with an item that bleeds")
+                M.add_dye(w, other, bleed * 0.15 * factor * dt / 3600.0, "soaked with an item that bleeds")
     fab = M.fabric(rec)
     if (fab.get("felts") or rec.get("fabric") == "silk") and elapsed > 1800 and not (rec.get("damage") or {}).get("oversoaked"):
         M.add_damage(w, eid, "oversoaked", 0.4, why="wool/silk soaked longer than 30 minutes")
