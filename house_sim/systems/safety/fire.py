@@ -445,6 +445,8 @@ def smother_effect(w, fire_id, tool_id, kind):
             m = w.mut(fire_id)
             m["_towel_risk"] = True
         return "Covered: flames out (oxygen cut). Keep it covered until it has cooled."
+    if rec.get("stage") == "out":
+        return "no fire there"
     if kind in ("baking_soda", "salt"):
         amount = float(tool.get("amount_kg", 0.45))
         if amount <= 0.0:

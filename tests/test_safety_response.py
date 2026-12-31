@@ -699,6 +699,26 @@ class Smothering(unittest.TestCase):
                     self.assertEqual(lab.s["robot"]["hands"], {"left": None, "right": None} if out else before)
                     self.assertEqual(lab.ent("lid").get("held_hand"), None if out else hand)
 
+    def test_powder_on_a_fire_that_is_out_is_told_so_and_not_used_up(self):
+        for product, amount in (("baking_soda", 0.45), ("flour", 0.45), ("baking_soda", 0.01)):
+            with self.subTest(product=product, amount=amount):
+                extra = stove({}, burning=True)
+                extra["box"] = ("generic_item", "counter", {"spos": [0.5, 0.1], "label": "box", "product": product,
+                                                            "amount_kg": amount, "size_m": [0.1, 0.05, 0.15]})
+                lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                held(lab, "box")
+                rebuild(lab)
+                fid = ignite(lab, "pan", 10.0)
+                lab.ok("approach", fid)
+                if amount < 0.1:            # it still burns: too little is still too little
+                    self.assertIn("Not enough", lab.ok("smother", fid, tool="box")["message"])
+                    self.assertNotEqual(lab.ent(fid)["stage"], "out")
+                    continue
+                put_out(lab, fid)
+                self.assertIn("no fire there", lab.ok("smother", fid, tool="box")["message"])
+                self.assertEqual((lab.ent(fid)["stage"], lab.ent("box")["amount_kg"], lab.stat("fire")),
+                                 ("out", amount, 0))
+
 
 class GasKnob(unittest.TestCase):
     def test_closing_the_leaking_burner_makes_no_spark(self):
