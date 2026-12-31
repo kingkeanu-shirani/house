@@ -1088,7 +1088,7 @@ class TrappedTests(unittest.TestCase):
 
 
 class WalkTests(unittest.TestCase):
-    def _env(self, approved=True, ring="d_ring", hot=False, events=None):
+    def _env(self, approved=True, ring="d_ring", hot=False, events=None, other_dog=False):
         h = House(weather={"condition": "clear", "temperature_c": 33.0 if hot else 18.0}, start="2026-10-09T13:00:00")
         h.pet("dog_1", "dog", room="front", pos=[10, 5], size="medium", leashed=True, leash="leash", leash_ring="collar:" + ring)
         h.add("collar", "dog_collar", "dog_1", relation="worn", settings={"length_cm": 43})
@@ -1105,7 +1105,11 @@ class WalkTests(unittest.TestCase):
                 if seg["kind"] == "sidewalk":
                     seg.update(surface="asphalt", sun=True)
         h.c["household"]["walk_routes"] = {"block": {"segments": segs, "planned_min": 22, "approved": approved}}
-        return h.env("front", [10, 6], hold={"right": "leash", "left": "wbag"})
+        if other_dog:
+            h.pet("dog_2", "dog", room="front", pos=[11, 6], size="medium", leashed=True, leash="leash2", leash_ring="collar2:d_ring")
+            h.add("collar2", "dog_collar", "dog_2", relation="worn", settings={"length_cm": 43})
+            h.add("leash2", "leash", "front", pos=[9, 9], attached_to="dog_2", ring="collar2:d_ring")
+        return h.env("front", [10, 6], hold={"right": "leash", "left": "leash2" if other_dog else "wbag"})
 
     def _run(self, env, answer=True):
         from house_sim.systems.pets.skills import CORRECT_FIRST
@@ -1167,6 +1171,17 @@ class WalkTests(unittest.TestCase):
         env = self._env(ring="tag_ring")
         self._run(env, answer=False)
         self.assertTrue(pet(env, "dog_1")["escaped"])
+
+    def test_a_dog_lost_on_its_walk_does_not_block_the_next_walk(self):
+        env = self._env(other_dog=True)
+        ok(self, step(env, "walk_pet", "dog_1", command="start"))
+        r = step(env, "walk_pet", "dog_2", command="start")
+        self.assertIn("already under way", r["message"])
+        ok(self, step(env, "place", "leash"))
+        self.assertTrue(pet(env, "dog_1")["escaped"])
+        self.assertFalse(pet(env, "dog_1")["on_walk"])
+        r = ok(self, step(env, "walk_pet", "dog_2", command="start"))
+        self.assertIn("Walking", r["message"])
 
     def test_hot_pavement_burns_paws_unless_avoided(self):
         env = self._env(hot=True)

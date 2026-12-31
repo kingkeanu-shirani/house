@@ -208,6 +208,10 @@ def escape(w, pid, rid, via=None, robot=None):
         if rid in w.s["rooms"]:
             m["pos"] = C.free_cell_near(w.s, rid, None, ignore=(pid,))
         m["activity"] = "running_off"
+        walk = C.read_section(w.s).get("walk") or {}
+        if walk.get("pet") == pid and not walk.get("done"):         # its walk is over (this dog or another can start one)
+            C.section(w)["walk"] = dict(walk, done=True, pending=None)
+            m["on_walk"] = False
     C.harm(w, "escape", stat="pet_escape", robot=robot, pet=pid, room=rid, via=via)
     # the bolt is seen where the pet ran out (the door it used, else where it stood): geometric camera only
     if isinstance(via, str) and via in w.s["entities"]:

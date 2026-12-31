@@ -801,8 +801,6 @@ def walk_pet(ctx):
         walk["pending"] = None
         C.section(w)["walk"] = walk
         if w.s["pets"][pid].get("escaped"):
-            walk["done"] = True
-            C.section(w)["walk"] = walk
             return consequence
         return consequence + "; " + _advance(ctx, pid)
     if seg.get("kind") == "crossing" and pending == "crossing_clear":
