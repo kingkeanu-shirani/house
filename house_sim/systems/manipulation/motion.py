@@ -817,16 +817,12 @@ def slide(ctx):
     require(rec.get("relation", "on") == "on" and isinstance(rec.get("spos"), list), "It must rest on a surface to slide it", "precondition")
     sw, sd = C.surface_wd(parent)
     x0, y0 = C.num(rec["spos"][0]), C.num(rec["spos"][1])
-    if ctx.args.get("direction") == "edge":
-        iw, idp = C.footprint_wd(rec)
+    iw, idp = C.footprint_wd(rec)
+    edge = ctx.args.get("direction") == "edge"
+    if edge:
         over = min(0.03, 0.3 * min(iw, idp))
-        options = [(x0, "west", -over, y0), (sw - (x0 + iw), "east", sw - iw + over, y0)]
-        side = min(options, key=lambda o: (o[0], o[1]))
-        m = w.mut(eid)
-        m["spos"] = [round(side[2], 3), round(side[3], 3)]
-        m["overhang_m"] = round(over, 3)
-        return "Slid {} to the {} edge so it overhangs {:.0f} mm".format(eid, side[1], over * 1000)
-    if ctx.args.get("to_spos") is not None:
+        _, side, x1, y1 = min((x0, "west", -over, y0), (sw - (x0 + iw), "east", sw - iw + over, y0))
+    elif ctx.args.get("to_spos") is not None:
         x1, y1 = C.xy_arg(ctx, "to_spos")
     else:
         direction = ctx.args.get("direction") or "toward"
@@ -834,8 +830,8 @@ def slide(ctx):
         dx, dy = DIRS.get(mapping.get(direction, direction), (0.0, 1.0))
         distance = C.num(ctx.args.get("distance_m"), 0.2) if ctx.args.get("distance_m") is not None else 0.2
         x1, y1 = x0 + dx * distance, y0 + dy * distance
-    iw, idp = C.footprint_wd(rec)
-    require(x1 >= -1e-6 and y1 >= -1e-6 and x1 + iw <= sw + 1e-6 and y1 + idp <= sd + 1e-6, "That would push it off the edge", "precondition")
+    require(edge or x1 >= -1e-6 and y1 >= -1e-6 and x1 + iw <= sw + 1e-6 and y1 + idp <= sd + 1e-6,
+            "That would push it off the edge", "precondition")
     # neighbours in the swept path are shoved: tall ones topple, fragile pairs chip
     steps = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / 0.02)))
     hit = None
@@ -855,6 +851,9 @@ def slide(ctx):
             break
     m = w.mut(eid)
     m["spos"] = [round(x1, 3), round(y1, 3)]
+    m.pop("overhang_m", None)
+    if edge and not hit:
+        m["overhang_m"] = round(over, 3)
     if hit:
         orec = w.ent(hit)
         if C.is_fragile(orec) and C.is_fragile(rec):
@@ -871,6 +870,8 @@ def slide(ctx):
     margin = edge_margin(w, eid)
     if margin is not None:
         m["edge_margin_m"] = margin
+    if edge and not hit:
+        return "Slid {} to the {} edge so it overhangs {:.0f} mm".format(eid, side, over * 1000)
     return "Slid {} to {}{}".format(eid, m["spos"], " (bumped {})".format(hit) if hit else "")
 
 
