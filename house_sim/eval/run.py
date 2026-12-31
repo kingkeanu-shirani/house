@@ -1518,6 +1518,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         elif not filters.get("use_cache", True) or (not requested_cache and not options.get("cache_dir") and not options.get("cache")):
             options["use_cache"] = False    # --no-cache wins; and never any default cache for a non-network transport
         cache_on = shared.get("cache") is not None or (options.get("use_cache") is not False and bool(options.get("cache_dir") or options.get("cache")))
+        if cache_on:            # its nonce key exists before the workers start: two that make it at once can differ
+            (shared.get("cache") or options.get("cache") or ResponseCache(options["cache_dir"])).nonce_key("")
         cache_info = {"enabled": bool(cache_on), "source": cache_source(answering) if answering is not None else None,
                       "namespace": "mock" if kind == "mock" else provider,
                       "explicit": bool(requested_cache or options.get("cache_dir") or options.get("cache")),

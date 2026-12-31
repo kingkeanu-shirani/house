@@ -43,6 +43,7 @@ Safety rails
     make no calls. The transport source ("network" for UrllibTransport, "mock", "fake", ...) is part of the key and
     of the stored record, so canned or injected answers are never served to a real run.
 """
+import contextlib
 import copy
 import hashlib
 import ipaddress
@@ -50,6 +51,7 @@ import json
 import os
 import random
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -504,6 +506,7 @@ class ResponseCache:
     meta repeats both and get() checks them, so mock/fake answers can never be served to a real run even when the
     request bodies are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a
     response that holds a known secret (secret_scrubber) is never stored."""
+    warned = False          # put() has said in this process that it cannot write
 
     def __init__(self, directory):
         self.dir = Path(directory)
@@ -545,36 +548,51 @@ class ResponseCache:
         32-byte key kept in <dir>/episode_nonce.key (created on first use, owner-only where the platform supports it,
         and set back to owner-only when read with a wider mode; never part of a response or a log), scoped by the
         agent's cache namespace. Reruns against the same cache then see the same handles, so they are served from it;
-        a fresh cache, or another namespace, gives other handles."""
+        a fresh cache, or another namespace, gives other handles. None when there is no key and none can be written.
+        Processes that make it at once can leave with different keys: a run makes it before its workers start."""
         path = self.dir / self.NONCE_KEY_FILE
-        secret = None
-        try:
-            text = path.read_text(encoding="ascii").strip()
-            secret = bytes.fromhex(text) if len(text) == 64 else None
-        except (OSError, ValueError):
-            secret = None
+
+        def read():
+            try:
+                text = path.read_text(encoding="ascii").strip()
+                return bytes.fromhex(text) if len(text) == 64 else None
+            except (OSError, ValueError):
+                return None
+        secret = read()
         if secret is not None:
             try:
                 if path.stat().st_mode & 0o077:     # a key from before keys were owner-only: tighten it (no-op on Windows)
                     os.chmod(str(path), 0o600)
             except OSError:
                 pass                                # not ours to change (e.g. another user's shared cache)
-        if secret is None:
+        else:
             import secrets
             from .splits import _write_private
             try:
                 _write_private(path, secrets.token_hex(32))     # atomic, owner-only where supported (like the split key)
             except OSError:
-                pass                                            # another thread's key won the replace: read that one
-            secret = bytes.fromhex(path.read_text(encoding="ascii").strip())
+                pass                                            # another process's key won the replace: read that one
+            secret = read()
+            if secret is None:
+                return None
         return hashlib.sha256(secret + b"|" + str(namespace).encode("utf-8")).digest()
 
     def put(self, key, response, meta=None):
+        """Keep an answer. It is paid for, so a failed write is no error of the request: said once, unless the entry is
+        there already (Windows refuses to replace a file that another worker has open)."""
         path = self.path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".{}.tmp".format(threading.get_ident()))
-        tmp.write_text(json.dumps({"key": key, "meta": meta or {}, "response": response}, ensure_ascii=False), encoding="utf-8")
-        os.replace(str(tmp), str(path))
+        tmp = path.with_name("{}.{}.{}.tmp".format(path.name, os.getpid(), threading.get_ident()))
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps({"key": key, "meta": meta or {}, "response": response}, ensure_ascii=False), encoding="utf-8")
+            os.replace(str(tmp), str(path))
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            if not path.is_file() and not ResponseCache.warned:
+                ResponseCache.warned = True
+                print("warning: the response cache cannot be written, a rerun will pay for these answers again ({})".format(exc),
+                      file=sys.stderr)
 
 
 # ----- prompting ----------------------------------------------------------------------------------------------------

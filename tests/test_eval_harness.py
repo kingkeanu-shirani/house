@@ -329,6 +329,43 @@ class TestEpisodeNonce(Temp):
         self.assertEqual(path.read_text(encoding="ascii"), "ab" * 32)       # the same key, read as before
         self.assertEqual(key, hashlib.sha256(bytes.fromhex("ab" * 32) + b"|anthropic|network").digest())
 
+    def test_the_nonce_key_is_there_before_the_workers_start(self):
+        """Each worker made it: two at once crashed, or left with different keys, and a rerun missed the cache."""
+        path, seen = self.tmp / "cache" / L.ResponseCache.NONCE_KEY_FILE, []
+        play = R._play
+
+        def look_then_play(*args):
+            seen.append(path.read_text(encoding="ascii") if path.exists() else None)
+            return play(*args)
+        for options in ({"cache_dir": self.tmp / "cache"}, {"agent_options": {"cache_dir": str(self.tmp / "cache")}}):
+            shutil.rmtree(self.tmp / "cache", ignore_errors=True)
+            with mock.patch.object(R, "_play", look_then_play):
+                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "run{}".format(len(seen)),
+                      verify="none", seeds=[0], emit=None, transport=L.FakeTransport(
+                          lambda u, h, b: L.anthropic_response({"action": "done"})), **options)
+            self.assertEqual(seen[-1], path.read_text(encoding="ascii"))
+
+    def test_a_cache_that_cannot_be_written_ends_no_episode(self):
+        """The write raised after the answer was paid (on Windows also when another worker has the entry open): the
+        episode ended as agent_error and the answer was neither booked nor kept."""
+        blocked = self.tmp / "file"
+        blocked.write_text("not a folder", encoding="utf-8")
+        err = io.StringIO()
+        with mock.patch.object(L.ResponseCache, "warned", False), redirect_stderr(err):
+            summary = R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "run", verify="none",
+                            seeds=[0, 1], emit=None, cache_dir=blocked, transport=L.FakeTransport(
+                                lambda u, h, b: L.anthropic_response({"action": "done"})))
+        self.assertEqual((summary["end_reasons"], summary["llm_responses"]), ({"done": 2}, 2))
+        self.assertGreater(summary["cost_usd"], 0)
+        self.assertEqual(err.getvalue().count("cannot be written"), 1)
+        cache, key = L.ResponseCache(self.tmp / "cache"), "ab" * 32
+        cache.put(key, {"n": 1})
+        with mock.patch("os.replace", side_effect=PermissionError("open elsewhere")), redirect_stderr(err):
+            cache.put(key, {"n": 2})
+        self.assertEqual(cache.get(key), {"n": 1})
+        self.assertEqual([p.name for p in (self.tmp / "cache" / "ab").iterdir()], [key + ".json"])  # no temporary file
+        self.assertEqual(err.getvalue().count("cannot be written"), 1)          # the entry is there: nothing to say
+
     def test_a_shared_cache_folder_keeps_its_mode_and_one_house_makes_is_owner_only(self):
         # owner decision: the folder of the nonce key (or the split key) is set to 0700 only when HOUSE made it; an
         # existing folder (a shared --cache-dir, "--cache-dir .") keeps its mode; the key file is always 0600
