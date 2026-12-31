@@ -2113,6 +2113,19 @@ class TestEndToEnd(Temp):
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
 
+    def test_the_dry_run_gives_each_seed_its_own_branchs_step_budget(self):
+        """Every seed got the budget of the spec's first one: 150 steps for the 160 that were played."""
+        from house_sim.tasks.runner import build
+        spec = record("T-35efe739c7c779-01")            # one branch gets 40 steps, the other 30
+        report = R.run("random", "dev", [spec], None, dry_run=True, verify="none", emit=None)
+        real = [build(spec["spec"], seed)[1]["step_budget"] for seed in (0, 1, 2, 41, 97)]
+        self.assertEqual([row["steps"] for row in report["episodes"]], real)
+        self.assertEqual(set(real), {30, 40})
+        capped = R.run("random", "dev", [spec], None, dry_run=True, verify="none", emit=None, caps={"max_steps": 35})
+        self.assertEqual([row["steps"] for row in capped["episodes"]], [min(35, steps) for steps in real])
+        # a hidden seed's budget would tell its branch
+        self.assertEqual({R._step_budget(spec["spec"], seed, True) for seed in range(8)}, {40})
+
     def test_an_episode_cost_cap_limits_the_expected_cost_too(self):
         """Capped was only the worst case: expected $1.45, worst $0.50, and an "uncapped" worst case of $0.50."""
         free, capped = (R.run("llm:anthropic:claude-opus-5-5", "dev", self.specs, None, dry_run=True, verify="none",

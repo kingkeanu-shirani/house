@@ -1750,6 +1750,17 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     return summary
 
 
+def _step_budget(spec, seed, private):
+    """The steps an episode of this seed gets, which a branch can set for itself. A hidden seed's branch stays unsaid: the
+    most that any branch gets."""
+    from ..tasks.runner import episode_budget
+    from ..tasks.spec import choose_variant, expand, select_variant
+    full = expand(spec)
+    branches = range(len(full.get("variants") or ())) if private else ()
+    return max(int(episode_budget(chosen)["steps"]) for chosen, _ in
+               [select_variant(full, i) for i in branches] or [choose_variant(full, seed)])
+
+
 def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verification, verify, emit=print, price_check=None):
     """Print the episode list with estimated token usage and cost; makes no LLM calls and writes nothing. A model
     without a usable price is flagged prominently (its estimates are $0 and the real run would be refused when a
@@ -1785,8 +1796,7 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             mode = episode_perception(e, filters.get("perception"))
             config, task, plans = build(by_id[cid]["spec"], e["seed"], camera=filters.get("camera"), perception=mode)
             task = apply_phrasing(task, e.get("phrasing"), plans["bindings"])
-            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None,
-                    "dones": max(1, len(task.get("phases") or ()))}
+            info = {"est": None, "dones": max(1, len(task.get("phases") or ()))}
             if llm:
                 env = HouseEnv(config, task, e["seed"], perception=mode, camera=filters.get("camera"), trace=False,
                                observe_on_step=True)
@@ -1801,7 +1811,9 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                                                              probe.provider.max_output_tokens)      # fallbacks included
             per_spec[cid] = info
         info = per_spec[cid]
-        steps = info["step_budget"] if not caps.get("max_steps") else min(info["step_budget"], int(caps["max_steps"]))
+        steps = _step_budget(by_id[cid]["spec"], e["seed"], split == "test")
+        if caps.get("max_steps"):
+            steps = min(steps, int(caps["max_steps"]))
         row = {"catalog_id": cid, "seed_tag": e.get("seed_tag"), "steps": steps, "input_tokens": 0, "output_tokens": 0,
                "expected_usd": 0.0, "worst_usd": 0.0}
         if info["est"]:
