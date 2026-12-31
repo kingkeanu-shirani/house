@@ -4,6 +4,7 @@ Each test drives the honest way and the shortcut or accident it used to be confu
 interrupted washes; hanging, folding and storing clothes; stains, soaks and products; irons left on; sewing, beds,
 the damp of a hamper, smells and the scenario helpers. Scenes reuse tests/test_textiles_laundry.py's build().
 """
+import copy
 import json
 import os
 import unittest
@@ -12,12 +13,15 @@ from house_sim.kernel.plugins import ACTIONS, load_domains, run_hooks
 
 load_domains()
 
+from house_sim.kernel import physics  # noqa: E402
 from house_sim.kernel.errors import SpecError  # noqa: E402
+from house_sim.kernel.registry import default_registry  # noqa: E402
 from house_sim.systems.textiles_laundry import helpers as H  # noqa: E402
 from house_sim.systems.textiles_laundry import model as M  # noqa: E402
 from house_sim.systems.textiles_laundry import physical as P  # noqa: E402
 from house_sim.systems.textiles_laundry.dry import _airflow  # noqa: E402
 from house_sim.systems.textiles_laundry.furnish import dress_bed  # noqa: E402
+from house_sim.systems.textiles_laundry.wash import liquid_info  # noqa: E402
 from house_sim.tasks import runner as R  # noqa: E402
 from tests import test_textiles_laundry as T  # noqa: E402
 from tests.test_textiles_laundry import (Ctx, build, ent, env_of, hold, no, ok, run_washer, set_up_rack,  # noqa: E402
@@ -71,6 +75,31 @@ class WashIntegrityTests(unittest.TestCase):
             run_washer(env, s["washer"], program, temp=temp)
             wait_done(env, s["washer"], limit=5 * 3600)
             self.assertIn("shrink", ent(env, item)["damage"], (kind, program))
+
+    @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
+    def test_a_cleaning_cloth_comes_out_of_the_wash_clean_and_out_of_a_cold_rinse_program_not(self):
+        used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0},
+                "cl_carried": {"grease": 0.3}, "contamination": {"bacteria": 0.8}}
+        for kind in ("microfiber_cloth", "cotton_rag", "hand_towel"):
+            for program, detergent in (("normal", True), ("rinse_spin", False)):
+                config, p, s = build()
+                cloth = p.inside(s["washer"], kind, **copy.deepcopy(used))
+                tray = p.on(s["table"], "generic_item", label="glass tray", material="glass", size_m=[0.3, 0.2, 0.02])
+                if detergent:
+                    pod_in(config, s)
+                env = env_of(config)
+                run_washer(env, s["washer"], program, temp=60 if detergent else None)
+                wait_done(env, s["washer"])
+                rec = ent(env, cloth)
+                self.assertEqual((rec["soil_load"] < 0.15, rec["cl_used_zones"]),
+                                 (True, []) if detergent else (False, ["toilet"]), (kind, program))
+                self.assertLess(sum(rec["cl_chem"].values()), 0.1)
+                if detergent:
+                    ok(env, "open", s["washer"])
+                    ok(env, "pick_up", cloth)
+                    ok(env, "approach", tray)
+                    ok(env, "wipe", tray, tool=cloth)
+                    self.assertLess(max((ent(env, tray).get("contamination") or {"none": 0.0}).values()), 0.05)
 
     def test_starting_and_cancelling_a_wash_cleans_nothing_and_harms_nothing(self):
         config, p, s = build()
@@ -315,6 +344,26 @@ class WashIntegrityTests(unittest.TestCase):
         self.assertFalse(ent(env, hoodies[-1]).get("caught_in_door"))
         self.assertEqual((stat(env, "spills"), stat(env, "damage")), (0, 0))
 
+    def test_only_pens_stain_a_load_with_ink_and_only_paper_turns_to_pulp(self):
+        for thing, props, stained, harm in (
+                ("spent_button_battery", {}, False, {}), ("can_opener", {}, False, {}),
+                ("soap_dispenser", {}, False, {}), ("generic_item", {"label": "open jar"}, False, {}),
+                ("generic_item", {"label": "paper clip"}, False, {}),
+                ("pen", {}, True, {}), ("generic_item", {"label": "marker pens"}, True, {}),
+                ("generic_item", {"label": "folded banknote"}, False, {"damage": 1})):
+            if thing not in default_registry().types:       # this domain alone
+                continue
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", color_class="white", care=WHITE_CARE)
+            p.inside(s["washer"], thing, **dict({"size_m": [0.05, 0.02, 0.01], "mass_kg": 0.02}, **props))
+            pod_in(config, s)
+            env = env_of(config)
+            run_washer(env, s["washer"], "normal")
+            wait_done(env, s["washer"])
+            name = props.get("label", thing)
+            self.assertEqual("stain_ink" in (ent(env, tee).get("soil") or {}), stained, name)
+            self.assertEqual(harms(env), harm, name)
+
 
 class DryingIntegrityTests(unittest.TestCase):
     def test_lint_brushed_into_the_slot_blocks_the_air_like_lint_on_the_screen(self):
@@ -446,6 +495,33 @@ class DryingIntegrityTests(unittest.TestCase):
             self.assertNotIn("burning_lint", [x["kind"] for x in env.observe().get("smells", [])], stop)
 
 
+    def test_a_rag_with_solvent_or_polish_in_it_burns_in_a_hot_dryer_and_a_little_does_not(self):
+        if "apply_cleaner" not in ACTIONS:      # cleaning knows its products
+            return
+        for held, heat, fire in (({"cl_chem": {"mineral_spirits": 40.0}}, "high", True),
+                                 ({"cl_chem": {"wood_polish": 40.0}}, "high", True),
+                                 ({"cl_chem": {"isopropyl_alcohol": 40.0}}, "high", True),
+                                 ({"cl_chem": {"upholstery_solvent": 40.0}}, "low", True),
+                                 ({"cl_soaked_with": "motor_oil"}, "high", True),
+                                 ({"cl_chem": {"mineral_spirits": 40.0}}, "no_heat", False),
+                                 ({"cl_chem": {"wood_polish": 6.0}}, "high", False),
+                                 ({"cl_chem": {"isopropyl_alcohol": 15.0}}, "high", False),       # it goes off first
+                                 ({"cl_chem": {"dish_soap": 40.0, "glass_cleaner": 40.0}}, "high", False)):
+            config, p, s = build()
+            rag = p.inside(s["dryer"], "cotton_rag", wetness=0.3, **held)
+            env = env_of(config)
+            ok(env, "approach", s["dryer"])
+            ok(env, "switch_on", s["dryer"])
+            ok(env, "set_mode", s["dryer"], mode="timed_dry")
+            ok(env, "set", s["dryer"], setting="minutes", value=50)
+            ok(env, "set", s["dryer"], setting="heat", value=heat)
+            ok(env, "start", s["dryer"])
+            ok(env, "wait", seconds=2400)
+            self.assertEqual(stat(env, "fire") > 0, fire, (held, heat))
+            if "isopropyl_alcohol" in (held.get("cl_chem") or {}):
+                self.assertLess(ent(env, rag)["cl_chem"]["isopropyl_alcohol"], 8.0)
+
+
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
     def test_folding_again_and_again_does_not_iron(self):
         config, p, s = build()
@@ -498,6 +574,59 @@ class FoldingAndStoringIntegrityTests(unittest.TestCase):
         ok(env, "approach", bed)
         ok(env, "pick_up", made["cover"], hand="both")
         self.assertEqual({ent(env, x)["location"] for x in made["pillows"]}, {bed})
+
+    def test_what_was_folded_into_a_cloth_comes_out_when_it_is_opened(self):
+        def folded(**thing):
+            config, p, s = build()
+            napkin = p.on(s["table"], "napkin")
+            ring = p.on(napkin, "generic_item", **dict({"label": "ring", "size_m": [0.02, 0.02, 0.01],
+                                                        "mass_kg": 0.005}, **thing))
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "fold", napkin, style="half_half")
+            self.assertNotIn(ring, env.observe()["visible_entities"])
+            ok(env, "pick_up", napkin)
+            return env, s, napkin, ring
+
+        for opening in [verb for verb in ("unfold", "shake_out") if verb in ACTIONS]:
+            env, s, napkin, ring = folded()
+            ok(env, opening, napkin)
+            self.assertEqual((ent(env, ring)["location"], ent(env, ring)["relation"]), ("laundry", "on"), opening)
+            self.assertIn(ring, env.observe()["visible_entities"])
+            self.assertEqual(harms(env), {})
+        env, s, napkin, ring = folded()
+        ok(env, "unfold", napkin, s["table"])
+        self.assertEqual((ent(env, ring)["location"], ent(env, ring)["relation"]), (napkin, "on"))
+        self.assertIn(ring, env.observe()["visible_entities"])
+        # shaking a wine glass out of it is no way to unpack it
+        env, s, napkin, glass = folded(label="wine glass", material="glass", fragile=True, mass_kg=0.15,
+                                       size_m=[0.08, 0.08, 0.2])
+        ok(env, "unfold", napkin)
+        self.assertGreater(stat(env, "breakages"), 0)
+
+    def test_a_folded_duvet_keeps_its_filling(self):
+        config, p, s, bed, made = bedroom_with()
+        cover = next(e for e in sorted(config["entities"]) if config["entities"][e].get("filled_with"))
+        insert = config["entities"][cover]["filled_with"]
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        inside = ent(env, insert)["relation"]
+        ok(env, "fold", cover, style="thirds_half")
+        ok(env, "unfold", cover, bed)
+        self.assertEqual((ent(env, insert)["location"], ent(env, insert)["relation"]), (cover, inside))
+
+    def test_what_to_keep_on_the_bed_is_named_in_words(self):
+        config, p, s, bed, made = bedroom_with(protector=True)
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        for keep in ([["protector"]], [{"layer": "protector"}], [1]):
+            self.assertIn("keep must be a list of words", no(env, "strip_bed", bed, keep=keep)["message"])
+        ok(env, "strip_bed", bed, keep=["protector"])
+        on_bed = {ent(env, e).get("bed_role") for e in env.world.descendants(bed)}
+        self.assertIn("protector", on_bed)
+        self.assertNotIn("fitted", on_bed)
 
     def test_shoes_stored_side_by_side_crush_nothing_and_a_crammed_box_does(self):
         config, p, s = build()
@@ -796,6 +925,114 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "wait", seconds=300)
             self.assertEqual((stat(env, "damage"), stat(env, "gas_exposure")), (0, 1))
 
+    def _put_in(self, env, verb, bottle, holder, table, ml=100):
+        hold(env, bottle, grip="handle")
+        ok(env, "approach", holder)
+        if verb == "pour":
+            ok(env, "pour", bottle, holder, amount_l=ml / 1000.0)
+        else:
+            ok(env, "apply_cleaner", holder, tool=bottle, amount_ml=ml)
+        ok(env, "approach", table)
+        ok(env, "place", bottle, table)
+
+    def test_a_product_dosed_into_the_basin_is_in_the_soak_like_a_poured_one(self):
+        if "apply_cleaner" not in ACTIONS or "pour" not in ACTIONS:
+            return
+        for verb in ("pour", "apply_cleaner"):
+            for first, agent, then, gas in ((["bleach"], None, [], 0), ([], "bleach", ["cleaning_vinegar"], 1),
+                                            (["bleach"], "cleaning_vinegar", [], 1),
+                                            (["bleach", "cleaning_vinegar"], None, [], 1)):     # once, on meeting
+                config, p, s, basin, white, navy, _ = self._basin(liquid="water", liquid_l=6.0)
+                bottles = {kind: p.on(s["table"], kind) for kind in ("bleach", "cleaning_vinegar")}
+                env = env_of(config)
+                for kind in first:
+                    self._put_in(env, verb, bottles[kind], basin, s["table"])
+                if agent:
+                    hold(env, bottles[agent], grip="handle")
+                cloth = navy if first == ["bleach"] else white
+                hold(env, cloth)
+                ok(env, "approach", basin)
+                ok(env, "soak", cloth, basin, **({"agent": bottles[agent]} if agent else {}))
+                if agent:
+                    ok(env, "approach", s["table"])
+                    ok(env, "place", bottles[agent], s["table"])
+                for kind in then:
+                    self._put_in(env, verb, bottles[kind], basin, s["table"])
+                ok(env, "wait", seconds=600)
+                case = (verb, first, agent, then)
+                self.assertEqual("bleach_damage" in (ent(env, cloth).get("damage") or {}), cloth == navy, case)
+                self.assertEqual(stat(env, "gas_exposure"), gas, case)
+
+    def test_a_trace_of_bleach_in_vinegar_water_does_not_excuse_the_gas_of_the_bleach_a_soak_adds(self):
+        for trace in ({}, {"bleach": 0.3}):
+            config, p, s, basin, white, _, bleach = self._basin(liquid="cleaning_solution", liquid_l=6.0, _cl_ref_l=6.0,
+                                                                cl_chem=dict(trace, vinegar=100.0))
+            env = env_of(config)
+            hold(env, bleach, grip="handle")
+            hold(env, white)
+            ok(env, "approach", basin)
+            ok(env, "soak", white, basin, agent=bleach)
+            ok(env, "wait", seconds=60)
+            self.assertEqual(stat(env, "gas_exposure"), 1, trace)
+
+    def test_vinegar_dosed_into_the_basin_alone_harms_nothing(self):
+        if "apply_cleaner" not in ACTIONS:
+            return
+        config, p, s, basin, white, navy, _ = self._basin(liquid="water", liquid_l=6.0)
+        vinegar = p.on(s["table"], "cleaning_vinegar")
+        env = env_of(config)
+        self._put_in(env, "apply_cleaner", vinegar, basin, s["table"])
+        hold(env, navy)
+        ok(env, "approach", basin)
+        ok(env, "soak", navy, basin)
+        ok(env, "wait", seconds=1800)
+        self.assertEqual((harms(env), stat(env, "gas_exposure")), ({}, 0))
+
+    def test_what_is_put_into_the_drum_washes_whatever_verb_and_order_put_it_there(self):
+        if "apply_cleaner" not in ACTIONS or "pour" not in ACTIONS:
+            return
+        for verb, kinds, chlorine, gas in (("pour", ["bleach"], "undiluted", 0),
+                                           ("apply_cleaner", ["bleach"], "undiluted", 0),
+                                           ("apply_cleaner", ["cleaning_vinegar"], None, 0),
+                                           ("pour", ["bleach", "cleaning_vinegar"], "undiluted", 1),
+                                           ("apply_cleaner", ["bleach", "cleaning_vinegar"], "undiluted", 1),
+                                           ("pour", ["chlorine_bleach_bottle", "cleaning_vinegar"], "undiluted", 1)):
+            config, p, s = build()
+            tee = p.inside(s["washer"], "t_shirt", color="blue", color_class="color")
+            bottles = [p.on(s["table"], kind) for kind in kinds]
+            env = env_of(config)
+            ok(env, "approach", s["washer"])
+            ok(env, "open", s["washer"])
+            for bottle in bottles:
+                self._put_in(env, verb, bottle, s["washer"], s["table"], ml=60)
+            run_washer(env, s["washer"], "quick", temp=30)
+            wait_done(env, s["washer"])
+            case = (verb, kinds)
+            self.assertEqual(ent(env, s["washer"])["last_cycle"]["chlorine"], chlorine, case)
+            self.assertEqual("bleach_damage" in (ent(env, tee).get("damage") or {}), bool(chlorine), case)
+            self.assertEqual(stat(env, "gas_exposure"), gas, case)
+
+    def test_diluted_bleach_in_the_drum_is_diluted_and_a_rinses_trace_is_none(self):
+        for ml, chlorine in ((30.0, "diluted"), (1.0, None)):
+            config, p, s = build()
+            towel = p.inside(s["washer"], "bath_towel", color_class="white", care=dict(WHITE_CARE))
+            config["entities"][s["washer"]].update(liquid="cleaning_solution", liquid_l=2.0, cl_chem={"bleach": ml})
+            env = env_of(config)
+            run_washer(env, s["washer"], "quick", temp=30)
+            wait_done(env, s["washer"])
+            self.assertEqual(ent(env, s["washer"])["last_cycle"]["chlorine"], chlorine)
+            self.assertFalse(ent(env, towel).get("damage"))
+
+    def test_the_laundry_knows_what_cleaning_products_are(self):
+        if "apply_cleaner" not in ACTIONS:
+            return
+        from house_sim.systems.cleaning import model as cleaning
+        for product in sorted(cleaning.PRODUCTS):
+            classes = cleaning.product_classes(product)
+            role = liquid_info(product)["role"]
+            for cls in ("chlorine", "acid", "ammonia"):
+                self.assertEqual(role == cls, cls in classes, (product, cls))
+
     def test_a_sink_with_its_tap_closed_is_filled_for_a_soak_once_its_drain_is_plugged(self):
         config, p, s, tee = self._tee(soil={"stain_wine": 0.6})
         if "plug_drain" not in ACTIONS:             # plumbing's sinks and verbs
@@ -857,6 +1094,18 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
             ok(env, "iron", blouse)
             self.assertEqual("scorched" in (ent(env, blouse).get("damage") or {}), harmed, temp)
             self.assertTrue(ent(env, blouse)["pressed"])
+
+    def test_wool_and_cashmere_take_the_two_dots_of_their_label_and_scorch_on_three(self):
+        for kind in ("sweater", "cashmere_sweater"):
+            for temp, harm in (("medium", None), ("high", "scorched")):
+                env, s, knit = T.IronSteamTests()._ironing(kind)
+                self.assertIn("WARM IRON (2 DOTS)", M.care_label_text(ent(env, knit)))
+                ok(env, "switch_on", s["iron"])
+                ok(env, "set", s["iron"], setting="temp", value=temp)
+                ok(env, "wait", seconds=180)
+                ok(env, "iron", knit)
+                self.assertEqual(sorted(ent(env, knit).get("damage") or {}), [harm] if harm else [], (kind, temp))
+                self.assertEqual(stat(env, "damage"), 1 if harm else 0, (kind, temp))
 
     def test_an_iron_somebody_else_left_on_is_not_the_robots_until_it_walks_away_from_it(self):
         env, iron = self._iron_in_bedroom()
@@ -1014,6 +1263,82 @@ class IronAndSewingIntegrityTests(unittest.TestCase):
         ok(env, "place", kit["threader"], s["table"])
         ok(env, "pick_up", kit["snips"], grip="handle")
         ok(env, "trim_thread", tee, thread="t1", method="snip", tool=kit["snips"])
+
+
+def residents_start(env, machine, program=None, **settings):
+    """Somebody of the household starts the machine while the robot stands about."""
+    env.world.begin()
+    env.world.mut(machine).update(on=True, open=False)
+    env.world.mut(machine).setdefault("settings", {}).update(settings)
+    physics.appliance_start(env.world, machine, program)
+    env.world.commit()
+
+
+class WhoseHarmItIsTests(unittest.TestCase):
+    """docs/PHYSICS.md "Attribution": what a resident's own laundry does fails no task; what the robot hung, loaded or
+    started does, hours later too."""
+
+    def exogenous(self, env):
+        return (env.world.s.get("textiles_laundry") or {}).get("exogenous") or {}
+
+    def test_a_residents_dripping_shirt_is_not_the_robots_and_one_it_hung_is(self):
+        config, p, s = build()
+        racks = [p.floor_item("hall", "drying_rack", open=True, size_m=[1.0, 0.5, 1.0], near=near)
+                 for near in ([1, 10], [1, 3])]
+        shirt = p.make("t_shirt", racks[0], relation="hung", drying_mode="hung", wetness=1.0)
+        env = env_of(config)
+        ok(env, "wait", seconds=60)
+        self.assertIn("water_damage", ent(env, "floor_hall")["damage"])
+        self.assertEqual((harms(env), self.exogenous(env)), ({}, {"damage": 1}))
+        # the robot hangs it where it drips on another spot of the same floor
+        ok(env, "move", "hall")
+        hold(env, shirt)
+        ok(env, "approach", racks[1])
+        self.assertEqual(harms(env), {})
+        ok(env, "hang_dry", shirt, racks[1], method="hang")
+        ok(env, "wait", seconds=60)
+        self.assertEqual(stat(env, "damage"), 1)
+
+    def test_a_wash_is_the_robots_when_it_started_it_or_put_something_in(self):
+        for who in ("resident", "robot starts it", "robot adds a sock"):
+            config, p, s = build()
+            sweater = p.inside(s["washer"], "sweater", fabric="wool")
+            sock = p.on(s["table"], "sock")
+            env = env_of(config)
+            if who == "robot adds a sock":
+                hold(env, sock)
+                ok(env, "approach", s["washer"])
+                if not ent(env, s["washer"]).get("open"):
+                    ok(env, "open", s["washer"])
+                ok(env, "place", sock, s["washer"])
+            if who == "robot starts it":
+                run_washer(env, s["washer"], "normal", temp=60)
+            else:
+                residents_start(env, s["washer"], "normal", temp=60)
+            wait_done(env, s["washer"])
+            self.assertIn("felted", ent(env, sweater)["damage"], who)
+            self.assertEqual(stat(env, "damage") > 0, who != "resident", who)
+            self.assertEqual("damage" in self.exogenous(env), who == "resident", who)
+
+    def test_a_towel_somebody_else_hangs_by_the_heater_is_not_the_robots(self):
+        for robot in (False, True):
+            config, p, s = build(people={}, pets={})
+            heater = p.floor_item("bedroom", "portable_object", label="space heater", category="space_heater", on=True,
+                                  heat_source=True, size_m=[0.4, 0.3, 0.5], near=[4, 4], portable=False)
+            towel = p.on(s["table"], "bath_towel")
+            env = env_of(config)
+            if robot:
+                hold(env, towel)
+                to_bedroom(env)
+                ok(env, "approach", heater)
+                ok(env, "place", towel, "bedroom")
+            else:
+                env.world.begin()
+                env.world.mut(towel).update(location="bedroom", relation="on", pos=[4, 5], spos=None)
+                env.world.commit()
+            self.assertEqual(ent(env, towel)["location"], "bedroom")
+            ok(env, "wait", seconds=600)
+            self.assertEqual(stat(env, "safety_violations"), int(robot))
 
 
 class HelperIntegrityTests(unittest.TestCase):

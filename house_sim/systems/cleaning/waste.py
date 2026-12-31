@@ -14,7 +14,7 @@ import itertools
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import contain, lawbook
+from ...kernel.phys import contain, lawbook, liquids
 from ...kernel.plugins import ACTIONS, after, before, hook
 from . import model as M
 from . import state as S
@@ -29,6 +29,7 @@ DEFAULT_RULES = {
 WASTE_STREAMS = ("trash", "recycling", "compost", "yard_waste", "hazardous", "dropoff")
 HAZARDOUS_KINDS = ("battery", "e_waste", "bulb_cfl", "paint", "medication", "chemical", "propane", "motor_oil", "sharps")
 PLANT_FOOD = ("plant", "fruit", "vegetable", "peel", "coffee", "eggshell", "tea_paper", "bread", "grain")
+UNNAMED_FOOD = ("tea_paper", "bread", "grain")      # plant food the guide's backyard line does not name
 ANIMAL_FOOD = ("meat", "fish", "bone", "dairy", "oily", "cooked_mixed")
 
 
@@ -105,14 +106,19 @@ def acceptable(w, eid, rules_=None):
         ok = ["yard_waste", "compost"]
     elif primary == "hazardous":
         ok = ["hazardous"]
-    if primary == "compost" and not issues:
-        ok = ["compost"]
+    if primary == "compost" and not issues and (rec.get("waste_kind") == "shredded_paper" or
+                                                r.get("compost") == "backyard" and subkind(rec) in UNNAMED_FOOD):
+        ok = ["compost", "trash"]                   # the posted guide allows the trash (helpers.guide_text)
     return primary, ok, issues
+
+
+def subkind(rec):
+    return rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
 
 
 def derive_stream(rec, r):
     kind = rec.get("waste_kind") or "general"
-    sub = rec.get("waste_type") or rec.get("food_type") or rec.get("paper_type") or rec.get("form") or ""
+    sub = subkind(rec)
     compost = r.get("compost", "none")
     if kind in HAZARDOUS_KINDS or rec.get("hazardous_waste"):
         return "hazardous"
@@ -489,7 +495,8 @@ def liner_removed(ctx, device, slot, part):
     pm["accepts_items"] = True
     pm["container"] = True
     pm["portable"] = True
-    leaky = any(w.ent(c).get("leaks") or w.ent(c).get("liquid_l", 0) for c in w.descendants(part))
+    leaky = any(rec.get("leaks") or rec.get("liquid_l", 0) and not liquids.container_closed(rec)
+                for rec in map(w.ent, w.descendants(part)))
     if leaky and not prec.get("double_bagged"):
         pm["leaking"] = True
     # CONVENTIONS 5: max_load_kg = what the bag can bear (load_rating_kg is the pre-v2.1 name)
@@ -636,7 +643,6 @@ def empty_into(ctx):
         return ctx.env.perform({"action": "transfer", "target": target, "destination": dest, "method": "pour"}, ctx)
     moved = []
     outcome = []
-    from ...kernel.phys import liquids
     if S.is_liquid_container(trec) and float(trec.get("liquid_l", 0.0) or 0.0) > 0 and not liquids.container_closed(trec):
         # a closed container (a trigger head, a cap screwed on) keeps its liquid when tipped, like a product bottle
         outcome.append(floors.dump_liquid(ctx, target, dest))

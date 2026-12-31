@@ -80,7 +80,8 @@ World in a test) logs nothing and keeps every state exactly as before:
     w.mess_flow(kind, amount, src, dst, origin=None, cause=None)
                             mess of a registered kind moved (6.5): appended to logs.mess_flows with the writer of the
                             current window; src / dst are location keys "class:id" (or (class, id) pairs) with class
-                            floor, entity, drain, outside, loss (dst only: "loss:evaporation", "loss:consumed:<id>")
+                            floor, entity, drain, outside, loss (dst only: "loss:evaporation", "loss:consumed:<id>",
+                            "loss:wet_cleaning")
                             or created (src only: mess made from clean inputs; its origin defaults to "created:<step>").
                             Repeated identical flows since the last transform merge (amounts summed, "n" counted)
     w.mess_transform(origins, new_kind, amount, at=None, cause=None)
@@ -801,7 +802,7 @@ class World:
                 had = set() if before is MISSING else set(map(cell_key, before.get(field) or ()))
                 pend.extend(("w", rid, "wet_cells." + cell, wr[0], wr[1], t, causes)
                             for cell in map(cell_key, after.get(field) or ()) if cell not in had)
-            if kind != "entities" or field.startswith("_"):
+            if kind != "entities" or field.startswith("_") and field != "_cells":      # (who soiled which floor cell)
                 continue
             old = {} if before is MISSING else before.get(field)
             new = after.get(field)

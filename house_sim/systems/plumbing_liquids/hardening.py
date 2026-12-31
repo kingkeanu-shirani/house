@@ -186,12 +186,17 @@ def record_kind(rec):
     return liquid_kind(rec.get("liquid"), rec.get("cl_chem"), rec.get("liquid_l"), rec.get("cl_soil_g"), mix_of(rec))
 
 
+def parcel_dirt_g(parcel):
+    """The dirt that goes with a parcel: in it, or moved with it by the solution model's pour hook (liquids.take)."""
+    return parcel.get("soil_g") or parcel.get("named_soil_g")
+
+
 def parcel_kind(parcel):
     """The mess kind of a parcel of this domain's transfers (liquids.take / make_parcel), by the rule of record_kind:
     its composition's name, its composition and its dirt (a parcel is a share of its source, so both agree)."""
     from .liquids import parcel_name
     chem = parcel.get("chem") or parcel.get("named_chem") or {}
-    return liquid_kind(parcel_name(parcel), chem, C.num(parcel.get("liters")), parcel.get("soil_g"),
+    return liquid_kind(parcel_name(parcel), chem, C.num(parcel.get("liters")), parcel_dirt_g(parcel),
                        parcel.get("mix") or None)
 
 
@@ -340,15 +345,15 @@ def delivery_flow(w, dest, dest_kind, parcel, source):
     from .liquids import parcel_name
     kind = parcel_kind(parcel)
     srec = w.s["entities"].get(source) if isinstance(source, str) else None
-    if srec is not None and srec.get("_spill"):
-        return None                     # textiles_laundry's wring hook logs what a textile soaked up of a spill
+    if srec is not None and srec.get("_spill") and "liquid_l" not in srec:
+        return None                     # textiles_laundry's wring hook logs what a cloth or mop soaked up of a spill
     # a vessel holds a measured parcel; a cloth's water is no parcel (wringing a dirty dishcloth into the kitchen sink is
     # where it belongs): out of place it becomes mess below
     measured = kind != SPILL and srec is not None and "liquid_l" in srec and measured_holder(srec)
     if kind == GREASE:
         measured = measured and parcel_name(parcel) in USED_GREASE        # fresh oil was food where it came from
     if measured:
-        cls = liquid_class(parcel_name(parcel), None, C.num(parcel.get("liters")), parcel.get("soil_g"),
+        cls = liquid_class(parcel_name(parcel), None, C.num(parcel.get("liters")), parcel_dirt_g(parcel),
                            parcel.get("mix") or None)
         return log_flow(w, kind, parcel["liters"], ("entity", source), dst, origin="{}:{}".format(cls, source))
     if dest_kind in SINK_DESTS or (kind == SPILL and dest_kind != "bin"):

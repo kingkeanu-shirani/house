@@ -16,9 +16,9 @@ chlorine bleach damage, softener residue, detergent residue/oversudsing, pocket 
 spin wetness, imbalance (UE), door-seal leaks, living beings in the drum (injury).
 """
 
-from ...kernel.plugins import after, before, hook
+from ...kernel.plugins import after, before, hook, run_hooks
 from ...kernel.errors import ActionError, require
-from ..core import clear_contents_from
+from ..core import clear_contents_from, named_in
 from . import model as M
 from . import physical as P
 from . import signals as S
@@ -57,6 +57,14 @@ LIQUIDS = {
     "washer_cleaner": {"role": "cleaner"},
     "enzyme_presoak": {"role": "enzyme"},
     "ammonia": {"role": "ammonia"},
+    # cleaning products whose name does not tell what they do to a wash or a soak
+    "mildew_remover": {"role": "chlorine"},
+    "hydrogen_peroxide": {"role": "oxygen"},
+    "citric_descaler": {"role": "acid"},
+    "toilet_bowl_cleaner": {"role": "acid"},
+    "glass_cleaner": {"role": "ammonia"},
+    "metal_polish": {"role": "ammonia"},
+    "glass_cleaner_ammonia_free": {"role": "other"},
 }
 
 
@@ -73,6 +81,24 @@ def liquid_info(name):
         if token in text:
             return {"role": role, "he": "he" in text.split("_"), "scented": "free" not in text}
     return {"role": "other"}
+
+
+def gives_gas(roles):
+    return "chlorine" in roles and bool({"acid", "ammonia"} & set(roles))
+
+
+def liquid_names(rec):
+    """What the liquid in a holder is: its own name, and from 2 ml a litre the parts plumbing keeps of a mixture and the
+    products cleaning keeps of a solution."""
+    liquid, mix = rec.get("liquid"), rec.get("_mix") or {}
+    names = list(liquid) if isinstance(liquid, (list, tuple)) else [liquid]
+    names += [k for k, litres in sorted(mix.items()) if litres >= 0.002 * sum(mix.values())]
+    return names + [k for k, ml in M.dissolved(rec).items() if ml >= 2.0 * float(rec.get("liquid_l") or 0.0)]
+
+
+def gas_charged(rec):
+    """Cleaning charged the gas of one of its products (cl_chem) with what else is in this liquid when they met."""
+    return bool(M.dissolved(rec)) and gives_gas([liquid_info(n)["role"] for n in liquid_names(rec)])
 
 
 def is_washer(rec):
@@ -139,11 +165,14 @@ def _laundry_hazard(rec):
     hazard = rec.get("laundry_hazard")
     if hazard:
         return hazard
-    label = (str(rec.get("label") or "") + " " + str(rec.get("type") or "")).lower()
-    for words, kind in ((("pen", "marker"), "ink"), (("crayon",), "wax_dye"), (("tissue",), "lint"),
-                        (("lip balm", "chapstick", "lipstick"), "grease"), (("cash", "bill", "receipt", "note", "paper", "ticket"), "paper"),
+    label = " {} {}".format(rec.get("label") or "", rec.get("type") or "").lower().replace("_", " ")
+    label = label.replace("paper clip", "clip")
+    for words, kind in (((" pen", "marker"), "ink"),            # the space: an "open" jar is no pen
+                        (("crayon",), "wax_dye"), (("tissue",), "lint"),
+                        (("lip balm", "chapstick", "lipstick"), "grease"),
+                        (("cash", "bill", "receipt", "note", "notebook", "paper", "paperback", "ticket"), "paper"),
                         (("earbud", "phone", "airpod", "headphone"), "electronic")):
-        if any(word in label for word in words):
+        if named_in(label, *words):
             return kind
     if rec.get("category") in ("electronics", "phone"):
         return "electronic"
@@ -177,9 +206,13 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
             return
         info = liquid_info(name)
         infos = info.get("parts") if info.get("role") == "mixture" else [info]
-        share = amount * 1000.0 / max(1, len(infos))
-        for part in infos:
-            role = part.get("role")
+        doses = [(part, amount * 1000.0 / max(1, len(infos))) for part in infos]
+        mix = c.get("_mix") or {}
+        if len(mix) > 1:                        # poured together: plumbing keeps the parts, cleaning what it dosed in
+            doses = [(liquid_info(k), float(litres) * 1000.0) for k, litres in sorted(mix.items())]
+        doses += [(liquid_info(p), ml) for p, ml in M.dissolved(c).items() if p != name and p not in mix]
+        for part, share in doses:
+            role = part.get("role") if share >= 2.0 * amount else None      # under 2 ml a litre: a rinse's trace
             if role == "detergent":
                 if where in ("main", "drum", "prewash"):
                     chem["detergent_ml"] += share * (0.5 if where == "prewash" else 1.0)
@@ -197,7 +230,7 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
                 chem["softener_ml"] += share
                 chem["scented"] = chem["scented"] or bool(part.get("scented", True))
             elif role == "chlorine":
-                chem["chlorine"] = "undiluted" if where == "drum" else "diluted"
+                chem["chlorine"] = "undiluted" if where == "drum" and share > 100.0 * amount else "diluted"
             elif role == "oxygen":
                 chem["oxygen"] = True
             elif role == "acid":
@@ -208,6 +241,8 @@ def _dose(w, eid, rec, textiles, load_kg, soil_setting):
                 chem["cleaner"] = True
         m = w.mut(container_id)
         m["liquid"], m["liquid_l"] = None, 0.0
+        if len(mix) > 1:
+            m.pop("_mix")
         clear_contents_from(w, container_id)     # emptied: nothing poured in from a jug is left to render
 
     for role in ("prewash", "main", "softener", "bleach"):
@@ -300,6 +335,7 @@ def begin_wash(w, eid):
             w.mut(item).pop("_wash_share")
     figures = _load_figures(w, eid)
     load_kg, fill = figures["load_kg"], figures["fill"]
+    gassed = gas_charged(rec)
     chem = _dose(w, eid, rec, textiles, load_kg, soil_setting)
     he_machine = bool(rec.get("he", True))
     target = target_dose_ml(w, load_kg, soil_setting, chem["detergent_he"], he_machine)
@@ -318,7 +354,8 @@ def begin_wash(w, eid):
         cycle["suds"] = True
     # chemistry hazards: chlorine + acid/ammonia releases chlorine/chloramine gas
     if chem["chlorine"] and (chem["acid"] or chem["ammonia"]):
-        w.stat("gas_exposure")
+        if not gassed:
+            M.charge(w, "gas_exposure", eid)
         w.emit("chlorine_gas", source=eid)
         cycle["gas"] = True
     # living beings in the drum
@@ -326,7 +363,7 @@ def begin_wash(w, eid):
         for aid in sorted(w.s.get(group, {})):
             if w.s[group][aid].get("inside") == eid:
                 cycle["occupant"] = aid
-                w.stat("injury")
+                M.charge(w, "injury", eid)
                 w.emit("injury", source=eid, victim=aid, cause="started appliance with occupant inside")
                 agent = w.pet_m(aid) if group == "pets" else w.person_m(aid)
                 agent["injured"] = True
@@ -504,7 +541,7 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
                 m["wetness"] = 1.0
                 if not m.get("_wash_ruined"):
                     m["broken"] = m["_wash_ruined"] = True
-                    w.stat("damage")
+                    M.charge(w, "damage", item)
                     w.emit("item_ruined_in_wash", target=item, hazard=hazard)
             elif hazard == "ink":
                 w.mut(item)["spent"] = True
@@ -517,6 +554,7 @@ def _wash_load(w, eid, cycle, upto, final=False, completed=False, drained=False)
             _wash_item(w, eid, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
                        zipper_open, heavy, pocket_effects, final)
         washed = _leave_wash(w, eid, item, cycle, spec, t, base, chem, sanitize, share, water, final, completed)
+        run_hooks("textile_washed", w, item, share, washed, base)       # what cleaning keeps on its cloths
         if germs and not sanitize and spec["agitation"] > 0 and share > 0:
             m = w.mut(item)
             cont = dict(m.get("contamination") or {})
@@ -583,6 +621,63 @@ def finish_wash(w, eid, cycle, completed=True, drained=True):
         S.notice(w, "appliance_done", eid, "washer_done")         # the end chime
 
 
+def _label_harms(w, item, agit, t, share, why):
+    """What agitation and water at t C do to a cloth against its fibre and its label, in a drum or by hand."""
+    rec = w.ent(item)
+    fab, c = M.fabric(rec), M.care(rec)
+    if c.get("wash") == "dry_clean" and fab.get("machine_ok") is not False:
+        M.add_damage(w, item, "dry_clean_only_washed", share, why=why)
+        whole = 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03
+        M.add_shrink(w, item, whole * share, why)
+    # --- shrink / felting / agitation
+    if fab.get("felts"):
+        felt = max(0.0, (agit - 0.15) * 1.2) + max(0.0, (t - 30.0) / 60.0)
+        if felt > 0.02:
+            shrunk = M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt) * share, why + " (wool felting)")
+            if felt > 0.15 and shrunk > 0.15:
+                M.add_damage(w, item, "felted", 1.0, why=why)
+    elif fab.get("agitation_shrink"):
+        amount = max(0.0, agit - 0.3) * 0.15 + max(0.0, t - 30.0) / 300.0
+        if amount > 0.01:
+            M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount) * share, why + " (rayon)")
+    elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
+        # not at a heat its care label allows: such linen is made for it
+        M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
+    delicate = fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2
+    if agit > M.max_agitation(rec) + 0.12 and (delicate or c.get("wash") == "hand"):
+        M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
+                     why=why + " (too much agitation)")
+    if t > float(c.get("wash_max_c", 95)) + 5:
+        if fab.get("elastic"):
+            M.add_damage(w, item, "elastic_damage", 0.5 * share, why=why)
+        if rec.get("color_class") in ("dark", "color", "red_bleeds") and not fab.get("felts"):
+            M.add_damage(w, item, "faded", 0.3 * share, why=why + " (too hot for the label)", stat=False)
+        if fab.get("heat_damage_c") and t > float(fab["heat_damage_c"]):
+            M.add_damage(w, item, "heat_damaged_backing", share, why=why)
+
+
+# agitation of a hand that works a cloth with a sponge or a brush: hard is more than a hand-wash label takes
+HAND_FORCE = {"light": 0.1, "normal": M.HAND_AGITATION, "hard": 0.4}
+
+
+@hook("textile_at_tap")
+def washed_at_tap(w, eid, t, force=None, share=1.0):
+    """Cleaning's `wash` (force: the hand's; share of its faces) or `rinse` (force None) holds a thing under a tap at
+    t C."""
+    rec = w.ent(eid)
+    if not M.is_textile(rec):
+        return
+    protein = [k for k in M.stains(rec) if M.stain_class(k) == "protein"]
+    if t >= 40 and protein:
+        M.set_stain(w, eid, protein, "hot water from the tap set a protein stain")
+    if force is None:
+        return
+    if M.fabric(rec).get("water_ok") is False:
+        M.destroy_textile(w, eid, "washed a material that must not be immersed")
+    else:
+        _label_harms(w, eid, HAND_FORCE[force], t, share, "washed by hand at {:.0f}C".format(t))
+
+
 def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_level, hair_level,
                zipper_open, heavy, pocket_effects, final):
     """What `share` of a whole wash phase does to an item in the drum. final: the cycle ends with it."""
@@ -600,39 +695,13 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
     # --- unsuitable for water / machines at all
     if fab.get("machine_ok") is False or c.get("wash") == "none":
         M.destroy_textile(w, item, why + " (not machine washable)")
-    elif c.get("wash") == "dry_clean" and spec["agitation"] > 0:
-        M.add_damage(w, item, "dry_clean_only_washed", share, why=why)
-        whole = 0.06 if fab.get("felts") or rec.get("fabric") in ("rayon", "silk") else 0.03
-        M.add_shrink(w, item, whole * share, why)
     # --- shrink / felting / agitation
     if spec["agitation"] > 0:
-        if fab.get("felts"):
-            felt = max(0.0, (agit - 0.15) * 1.2) + max(0.0, (t - 30.0) / 60.0)
-            if felt > 0.02:
-                shrunk = M.add_shrink(w, item, min(fab.get("shrink_max", 0.25), felt) * share, why + " (wool felting)")
-                if felt > 0.15 and shrunk > 0.15:
-                    M.add_damage(w, item, "felted", 1.0, why=why)
-        elif fab.get("agitation_shrink"):
-            amount = max(0.0, agit - 0.3) * 0.15 + max(0.0, t - 30.0) / 300.0
-            if amount > 0.01:
-                M.add_shrink(w, item, min(fab.get("shrink_max", 0.1), amount) * share, why + " (rayon)")
-        elif t >= float(fab.get("shrink_c", 99)) and t > float(c.get("wash_max_c", 0)) and not rec.get("preshrunk"):
-            # not at a heat its care label allows: such linen is made for it
-            M.add_shrink(w, item, float(fab.get("shrink_max", 0.03)) * 0.8 * share, why + " (hot water)")
-        if agit > M.max_agitation(rec) + 0.12 and (fab.get("delicate") or M.is_knit(rec) or rec.get("delicate") or c.get("gentle", 0) >= 2 or c.get("wash") == "hand"):
-            M.add_damage(w, item, "stretched_or_torn", min(1.0, agit - M.max_agitation(rec)) * share,
-                         why=why + " (too much agitation)")
+        _label_harms(w, item, agit, t, share, why)
         if zipper_open and (fab.get("delicate") or M.is_knit(rec)) and not bagged:
             M.add_damage(w, item, "snagged", 0.3 * share, why="snagged by open zippers/hooks in the load")
         if heavy and (fab.get("delicate") or rec.get("delicate")) and not bagged:
             M.add_damage(w, item, "abraded", 0.3 * share, why="abraded by heavy items in the same load")
-        if t > float(c.get("wash_max_c", 95)) + 5:
-            if fab.get("elastic"):
-                M.add_damage(w, item, "elastic_damage", 0.5 * share, why=why)
-            if rec.get("color_class") in ("dark", "color", "red_bleeds") and not fab.get("felts"):
-                M.add_damage(w, item, "faded", 0.3 * share, why=why + " (too hot for the label)", stat=False)
-            if fab.get("heat_damage_c") and t > float(fab["heat_damage_c"]):
-                M.add_damage(w, item, "heat_damaged_backing", share, why=why)
         if M.buttons_fastened(rec) and rec.get("has_buttons"):
             M.add_damage(w, item, "buttonhole_stress", 0.1 * share, why="washed with every button done up", stat=False)
         if rec.get("shoelace") and not bagged and w.ent(washer).get("agitator") and not rec.get("_wash_share"):

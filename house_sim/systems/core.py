@@ -392,8 +392,17 @@ def require_tool(ctx, capability, tool_id=None, consume=True):
     raise ActionError("Hold a tool that can {}".format(capability.replace("_", " ")), "capability")
 
 
+def named_in(text, *words):
+    """One of the words names the thing: a word of the text ends in it, plural or not. 'dishcloth' and 'cloths' say
+    cloth; 'clothes hanger', 'garage' and 'soap dispenser' say neither cloth nor rag nor pen."""
+    return any(word in text and re.search(re.escape(word) + r"(?:s|(?<=[cs]h)es)?(?![a-z])", text) for word in words)
+
+
 def add_soil(w, eid, kind, amount):
-    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things."""
+    """Increase a soil kind on an entity (clamped to 1.0). Any domain may soil things. A "floor_soil" hook that returns
+    True has put it on the floor itself (cleaning keeps a floor's soil by the cell)."""
+    if w.ent(eid).get("category") == "floor" and any(run_hooks("floor_soil", w, eid, kind, amount)):
+        return w.ent(eid)["soil"].get(kind, 0.0)
     record = w.mut(eid)
     soil = record.setdefault("soil", {})
     if not isinstance(soil, dict):

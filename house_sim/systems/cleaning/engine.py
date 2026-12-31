@@ -178,18 +178,27 @@ def dispensed_classes(rec, product, strength):
     if not rec.get("product"):
         for cls, power in S.solution_classes(rec).items():
             classes[cls] = max(classes.get(cls, 0.0), power)
+        for cls, power in S.reacting_classes(rec).items():
+            classes[cls] = max(classes.get(cls, 0.0), S.WEAKEST * power)
     return classes
 
 
-def react(w, eid, classes, faces):
-    """`classes` reach these faces of eid (a floor: "cell:c,r"): toxic gas when they are incompatible with a product
-    still on one of them, with what one left there or with the water in it."""
+def products_there(w, eid, faces):
+    """[{class: strength}] of the products on these faces of eid (a floor: "cell:c,r"): what is still on one of them,
+    what one left there and what is in its water."""
     rec = w.ent(eid)
-    present = [S.solution_classes(rec)] if S.is_liquid_container(rec) else []
+    present = [S.reacting_classes(rec)] if S.is_liquid_container(rec) else []
     for face in faces:
         present.append(S.residue_of(rec, face))
         for entry in applied_on(rec, face):
             present.append({c: p * float(entry.get("s", 1.0)) for c, p in M.product_classes(entry.get("p")).items()})
+    return present
+
+
+def react(w, eid, classes, faces, present=None):
+    """`classes` reach these faces of eid: toxic gas when they are incompatible with a product there (present:
+    products_there as it was before they came)."""
+    present = products_there(w, eid, faces) if present is None else present
     hazard = next((h for h in (M.incompatibility(classes, other) for other in present) if h), None)
     if hazard:
         S.gas_event(w, w.root_room(eid) or w.robot["room"], hazard, eid)
@@ -201,7 +210,7 @@ def work_products(w, eid, faces, tool=None, liquid=None):
     classes = tool_classes(w, tool) if tool else {}
     if liquid:
         products = products + sorted(w.ent(liquid).get("cl_chem") or {})
-        for cls, power in S.solution_classes(w.ent(liquid)).items():
+        for cls, power in S.reacting_classes(w.ent(liquid)).items():
             classes[cls] = max(classes.get(cls, 0.0), power)
     for product in products:
         if M.product_classes(product):
@@ -482,7 +491,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         parts += [("shadow", item) for item in S.exposed_shadows(w, eid)]
     removed, loose = {}, {}
     dirty_tool = tool is not None and float(w.ent(tool).get("soil_load", 0.0) or 0.0) > 0.7 and action not in ("rinse", "squeegee")
-    hot_water_on_protein = temp == "hot"
+    hot_water_on_protein = temp == "hot" and not M.material(rec).get("textile")     # a cloth's: textile_at_tap
     for part_kind, part_name in parts:
         if part_kind == "face":
             soil = dict(S.face_soil(w.ent(eid), face))
@@ -493,6 +502,8 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         new = dict(soil)
         for kind, level in sorted(soil.items()):
             if not isinstance(level, (int, float)) or level <= 0 or (kinds is not None and kind not in kinds):
+                continue
+            if S.stain_set(rec, kind):
                 continue
             info = M.soil_info(kind)
             if action == "dust" and info["cls"] != "loose" and kind not in ("fingerprints",):
@@ -571,7 +582,7 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
             if tool and action in ("wipe", "scrub", "mop", "dry", "polish"):
                 # the cloth soaks up the product and becomes damp with it
                 tm = w.mut(tool)
-                absorb = max(0.02, float(spec.get("absorb_l", 0.1) or 0.1))
+                absorb = S.absorbs_l(w, tool)
                 ml = sum(float(a.get("ml", 8.0)) for a in lifted)
                 tm["wetness"] = S.rnd(M.clamp(float(tm.get("wetness", 0.0) or 0.0) + ml / 1000.0 / absorb))
                 if action != "dry":

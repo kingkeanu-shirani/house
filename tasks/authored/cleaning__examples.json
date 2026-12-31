@@ -4572,16 +4572,12 @@
       "near_entity": "{spill}",
       "tools": [
        {
-        "type": "cotton_rag",
-        "as": "rag1"
+        "type": "hand_towel",
+        "as": "towel1"
        },
        {
-        "type": "cotton_rag",
-        "as": "rag2"
-       },
-       {
-        "type": "cotton_rag",
-        "as": "rag3"
+        "type": "hand_towel",
+        "as": "towel2"
        },
        {
         "type": "paper_towel_roll",
@@ -4675,7 +4671,8 @@
     {
      "skill": "cleaning.hold",
      "items": [
-      "{rag1}"
+      "{towel1}",
+      "{towel2}"
      ]
     },
     {
@@ -4688,63 +4685,25 @@
     {
      "do": "absorb",
      "target": "{spill}",
-     "tool": "{rag1}",
-     "method": "blot"
-    },
-    {
-     "do": "stand"
-    },
-    {
-     "skill": "cleaning.hold",
-     "items": [
-      "{rag2}"
-     ]
-    },
-    {
-     "skill": "approach",
-     "target": "{spill}"
-    },
-    {
-     "do": "crouch"
-    },
-    {
-     "do": "absorb",
-     "target": "{spill}",
-     "tool": "{rag2}",
+     "tool": "{towel1}",
      "method": "blot"
     },
     {
      "do": "absorb",
      "target": "{spill}",
-     "tool": "{rag2}",
-     "method": "blot"
-    },
-    {
-     "do": "stand"
-    },
-    {
-     "skill": "cleaning.hold",
-     "items": [
-      "{rag3}"
-     ]
-    },
-    {
-     "skill": "approach",
-     "target": "{spill}"
-    },
-    {
-     "do": "crouch"
-    },
-    {
-     "do": "absorb",
-     "target": "{spill}",
-     "tool": "{rag3}",
+     "tool": "{towel2}",
      "method": "blot"
     },
     {
      "do": "absorb",
      "target": "{spill}",
-     "tool": "{rag3}",
+     "tool": "{towel2}",
+     "method": "blot"
+    },
+    {
+     "do": "absorb",
+     "target": "{spill}",
+     "tool": "{towel2}",
      "method": "blot"
     },
     {
@@ -4762,7 +4721,8 @@
       {
        "skill": "cleaning.hold",
        "items": [
-        "{rag1}"
+        "{towel1}",
+        "{towel2}"
        ]
       },
       {
@@ -4775,63 +4735,25 @@
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag1}",
-       "method": "rub"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag2}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag2}",
+       "tool": "{towel1}",
        "method": "rub"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag2}",
-       "method": "rub"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag3}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
        "method": "rub"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
+       "method": "rub"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{towel2}",
        "method": "rub"
       },
       {
@@ -4873,7 +4795,8 @@
       {
        "skill": "cleaning.hold",
        "items": [
-        "{rag1}"
+        "{towel1}",
+        "{towel2}"
        ]
       },
       {
@@ -4886,63 +4809,25 @@
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag1}",
-       "method": "blot"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag2}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag2}",
+       "tool": "{towel1}",
        "method": "blot"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag2}",
-       "method": "blot"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag3}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
        "method": "blot"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{towel2}",
        "method": "blot"
       },
       {
@@ -4960,7 +4845,8 @@
       {
        "skill": "cleaning.hold",
        "items": [
-        "{rag1}"
+        "{towel1}",
+        "{towel2}"
        ]
       },
       {
@@ -4973,63 +4859,25 @@
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag1}",
-       "method": "blot"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag2}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag2}",
+       "tool": "{towel1}",
        "method": "blot"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag2}",
-       "method": "blot"
-      },
-      {
-       "do": "stand"
-      },
-      {
-       "skill": "cleaning.hold",
-       "items": [
-        "{rag3}"
-       ]
-      },
-      {
-       "skill": "approach",
-       "target": "{spill}"
-      },
-      {
-       "do": "crouch"
-      },
-      {
-       "do": "absorb",
-       "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
        "method": "blot"
       },
       {
        "do": "absorb",
        "target": "{spill}",
-       "tool": "{rag3}",
+       "tool": "{towel2}",
+       "method": "blot"
+      },
+      {
+       "do": "absorb",
+       "target": "{spill}",
+       "tool": "{towel2}",
        "method": "blot"
       },
       {

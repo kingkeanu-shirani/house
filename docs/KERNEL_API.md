@@ -110,7 +110,8 @@ def wring(ctx):
 * Shared helpers in `house_sim.systems.core`: `place_item(ctx, target, dest, relation, spos, cell, shelf, orientation)`,
   `apply_setting(ctx, eid, setting, value)`, `check_handling(ctx, eid)`, `subtree_mass(w, eid)`, `say(ctx, kind, text)`,
   `release_from_hands(w, eid)`, `connection_between(w, a, b)`, `require_tool(ctx, capability, tool_id=None)` (returns the
-  held tool offering a capability; refuses broken/depleted/flat tools), `add_soil(w, eid, kind, amount)`.
+  held tool offering a capability; refuses broken/depleted/flat tools), `add_soil(w, eid, kind, amount)`,
+  `named_in(text, *words)` (a label names a thing by whole words: a garage is no rag).
 * Physics helpers in `house_sim.kernel.physics`: `is_powered(w, eid)`, `water_available(w, eid)`,
   `room_temperature(state, rid)`, `appliance_start(w, eid, program)`; appliance hooks
   `@hook("cycle_check:<type>")` (return an error string to refuse), `cycle_start:<type>`, `cycle_tick:<type>` (w, eid, dt),

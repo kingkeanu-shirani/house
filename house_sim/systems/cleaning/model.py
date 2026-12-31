@@ -86,6 +86,7 @@ SOILS = {
 }
 LOOSE = sorted(k for k, v in SOILS.items() if v["cls"] == "loose" and k not in ("salt",))
 FLOOR_LOOSE = sorted(set(LOOSE) | {"salt"})
+FINE = ("dust", "hair", "pet_hair", "lint", "pollen", "cobweb", "ash", "drywall_dust")      # clings to a cloth
 STAINS = sorted(k for k, v in SOILS.items() if v["cls"] == "stain")
 ORGANIC_DEBRIS = ("leaves", "dirt", "sand", "pollen", "sawdust")   # may be swept into landscaping outdoors
 
@@ -290,7 +291,7 @@ MATERIALS = {
     "glass": {"abrasion": 0.55, "water": 1.0, "bad": {}, "glossy": True, "lint_shows": True},
     "tempered_glass": {"abrasion": 0.55, "water": 1.0, "bad": {}, "glossy": True, "lint_shows": True},
     "coated_glass": {"abrasion": 0.15, "water": 1.0, "bad": {"abrasive_mild": ("coating_scratched", 0.5)}, "glossy": True, "lint_shows": True},
-    "mirror": {"abrasion": 0.5, "water": 0.3, "bad": {"ammonia": ("desilvering", 0.05)}, "glossy": True, "lint_shows": True, "edge_sensitive": True},
+    "mirror": {"abrasion": 0.5, "water": 0.3, "bad": {}, "glossy": True, "lint_shows": True, "edge_sensitive": True},
     "glass_cooktop": {"abrasion": 0.25, "water": 1.0, "bad": {"calcite": ("scratched", 0.4)}, "glossy": True},
     "tinted_glass": {"abrasion": 0.3, "water": 1.0, "bad": {"ammonia": ("tint_damaged", 0.5)}, "glossy": True, "lint_shows": True},
     "heating_element": {"abrasion": 0.3, "water": 0.0, "bad": {"alkali_strong": ("element_corroded", 0.6)}},

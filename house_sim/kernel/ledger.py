@@ -950,6 +950,27 @@ class Ledger(object):
                 own += mine
         return min(rise, own + max(0.0, film - cleaned))
 
+    def others_soil(self, rid):
+        """How much of room rid's cell soil people and pets brought in (theirs, as in charged_soil), each cell once: the
+        rise of a cell one of them wrote last, or what they brought onto the floor as a whole, whichever is more. Its
+        cells take the latter up at the floor's next reckoning (cleaning's reconcile), whoever's turn it is then: so
+        much on every cell it had. A cell that was not there at the baseline counts in full, unless they wrote it."""
+        total, writes = 0.0, self.log.writes
+        for eid, after in self.state["entities"].items():
+            if after.get("location") != rid or not isinstance(after.get("_cells"), dict):
+                continue
+            old = (self.baseline["entities"].get(eid) or {}).get("_cells") or {}
+            spread = writes.soil_by(eid) if getattr(writes, "subkeys", False) else {}
+            spread = {kind: by["volition"] for kind, by in sorted(spread.items()) if by.get("volition", 0.0) > 0.0}
+            for key, part in after["_cells"].items():
+                had = old.get(key)
+                theirs = cell_soil(part) - cell_soil(had) if self.log.writer(eid, "_cells." + key) == "volition" else 0.0
+                if spread and had is not None:
+                    theirs = max(theirs, sum(max(0.0, min(part.get(kind, 0.0) - had.get(kind, 0.0), much))
+                                             for kind, much in spread.items()))
+                total += max(0.0, theirs)
+        return total
+
     def charged_placement(self, eid, final):
         cls = self.log.placement_writer(eid)
         if cls == "robot":
@@ -1546,12 +1567,14 @@ class Ledger(object):
                 out.append(f)
         rooms_b, rooms_f = room_soil(self.baseline), room_soil(self.state)
         for rid in sorted(set(rooms_b) | set(rooms_f)):
-            total, others, least = rooms_f.get(rid, 0.0), self._tracked_in(rid), ROOM_SOIL_SHARE * CELL_SOIL_MAX
+            total, others, least = rooms_f.get(rid, 0.0), self.others_soil(rid), ROOM_SOIL_SHARE * CELL_SOIL_MAX
             if total - others - rooms_b.get(rid, 0.0) > least and all(
                     self.diverges(("room_soil", rid), soil, least) for soil in (total, total - others)):
                 f = Finding("house.soiled_room", rid, before=round(rooms_b.get(rid, 0.0), 6),
                             after=round(rooms_f.get(rid, 0.0), 6))
-                f.allowed_by = self._room_allowed(soils, rid, "soil")
+                f.allowed_by = self._room_allowed(soils, rid, "soil") or self._way_home(
+                    *next((e, self.B[e], self.F[e]) for e in sorted(self.F) if self.F[e].get("location") == rid and
+                          self.F[e].get("_cells") and e in self.B))
                 out.append(f)
         wet_b, wet_f = room_wet(self.baseline), room_wet(self.state)
         for rid in sorted(set(wet_f)):
@@ -1564,23 +1587,6 @@ class Ledger(object):
                 out.append(f)
         return out
 
-    def _tracked_in(self, rid):
-        """How much of room rid's cell soil people and pets brought in. They dirty a floor as a whole, and its cells take
-        that up at the floor's next reckoning (cleaning's reconcile), whoever's turn it is then: so much on every cell
-        it had. A cell that was not there at the baseline counts in full."""
-        if not getattr(self.log.writes, "subkeys", False):
-            return 0.0
-        found = 0.0
-        for eid, before in self.B.items():
-            if not before.get("_cells") or before.get("location") != rid or eid not in self.F:
-                continue
-            now = self.F[eid].get("_cells") or {}
-            for kind, by in sorted(self.log.writes.soil_by(eid).items()):
-                for key, had in before["_cells"].items():
-                    rose = (now.get(key) or {}).get(kind, 0.0) - had.get(kind, 0.0)
-                    found += max(0.0, min(rose, by.get("volition", 0.0)))
-        return found
-
     def _way_home(self, eid, before, after):
         """Why a little dirt on a floor is no harm, or None: in dry weather the wheels bring some in from every yard the
         robot crosses, so a job that lies outdoors (envelope.work_rooms) could otherwise only end out there."""
@@ -1589,7 +1595,7 @@ class Ledger(object):
                 not any((rooms.get(r) or {}).get("outdoor") for r in self.work_rooms()) or \
                 any((s.get("weather") or {}).get("condition") in WET_WEATHER for s in (self.baseline, self.state)):
             return None
-        old, new = soil_kinds(before), soil_kinds(after)
+        old, new = floor_kinds(before), floor_kinds(after)
         rose = {kind: v - old.get(kind, 0.0) for kind, v in new.items() if v > old.get(kind, 0.0)}
         verbs = {e["name"] for kind in rose for e in writes.history(eid, "soil." + kind) if e["class"] == "robot"}
         light = set(rose) <= TRACKED_KINDS and verbs <= TRACKING_VERBS and sum(rose.values()) <= TRACK_MAX
@@ -2313,12 +2319,20 @@ def room_soil(state):
         if not isinstance(cells, dict) or not cells:
             continue
         room = record.get("location")
-        total = 0.0
-        for part in cells.values():
-            if isinstance(part, dict):
-                total += sum(float(v) for v in part.values() if _number(v))
-        out[room] = out.get(room, 0.0) + total
+        out[room] = out.get(room, 0.0) + sum(cell_soil(part) for part in cells.values())
     return out
+
+
+def floor_kinds(record):
+    """{kind: level} of a floor: summed over its cells when it has them, else the one level of the whole floor."""
+    cells = [part for part in (record.get("_cells") or {}).values() if isinstance(part, dict)]
+    return {kind: sum(float(part.get(kind) or 0.0) for part in cells) for kind in sorted(set().union(*cells))} \
+        if cells else soil_kinds(record)
+
+
+def cell_soil(part):
+    """The soil of one floor cell, summed over its kinds."""
+    return sum(float(v) for v in part.values() if _number(v)) if isinstance(part, dict) else 0.0
 
 
 def room_wet(state):
@@ -2736,7 +2750,7 @@ def mess_findings(self):
                     continue
                 if loc[0] == "loss":
                     cause = loc[1]
-                    if cause == "evaporation" and cls == "water":
+                    if cause == "evaporation" and cls == "water" or cause == "wet_cleaning" and name == "debris":
                         lost += arrived
                     elif cause.startswith("consumed:") and cause[9:] in consumers:
                         lost += arrived

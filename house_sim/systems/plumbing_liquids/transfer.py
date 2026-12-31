@@ -337,6 +337,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     w = ctx.w
     kind = dest_kind(w, dest)
     name = L.parcel_name(parcel)
+    # what it does where it arrives: a composition's name does not tell the dirt in it (used or muddy water)
+    soiled = "mop_water" if H.parcel_kind(parcel) == H.MOP and name not in H.MOP_NAMES else name
     data = C.info(name)
     liters_ = parcel.get("liters", 0.0)
     rid = C.room_of(w, dest)
@@ -357,7 +359,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
                         mess_kind=H.parcel_kind(parcel), mix=L.composition(parcel))
         return None
     if kind == "storm_drain":
-        foul = H.pollutes(name, L.composition(parcel))
+        foul = H.pollutes(soiled, L.composition(parcel))
         if foul or name not in ("water", "rainwater", "hose_water", "filtered_water", "ice_water", "distilled_water"):
             C.pollution(w, rid, name, liters_, kind="storm_drain", source=source)
         _log_disposal(w, dest, name, liters_, source, ok=not foul and name in ("water", "rainwater", "hose_water"))
@@ -373,8 +375,8 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         _log_disposal(w, dest, name, liters_, source, ok=False)
         return None
     if kind == "plant":
-        if fouls_plant(name, L.composition(parcel)):
-            foul_plant(w, dest, name, liters_, source)
+        if fouls_plant(soiled, L.composition(parcel)):
+            foul_plant(w, dest, soiled, liters_, source)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)
@@ -385,7 +387,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         return toilets.receive(ctx, dest, parcel, source)
     if kind == "basin":
         rec = w.ent(dest)
-        _kitchen_sink_rule(w, dest, rec, name, liters_, source)
+        _kitchen_sink_rule(w, dest, rec, soiled, liters_, source)
         _log_disposal(w, dest, name, liters_, source, ok=True)
         if C.is_mine(rec):
             if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
@@ -407,7 +409,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         product_checks(w, dest, rec, name, parcel)
         if shock_cracked(w, dest, C.num(parcel.get("temp_c"), 21.0)):
             return dict(parcel, cracked=True)        # it cracked: what was poured runs out where it stood
-        reached_contents(w, dest, name, liters_, soak=False)
+        reached_contents(w, dest, soiled, liters_, soak=False)
         over = L.add(w, dest, parcel)
         return over
     # a surface, appliance or container that cannot hold liquid (a roll-top bread box, a colander): it runs over it
@@ -420,7 +422,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
             w.mut(dest)["water_damaged"] = True
             C.harm(w, "damage", dest)
     if rec.get("container"):
-        reached_contents(w, dest, name, liters_, soak=True, source=source)  # a container's contents are in the way
+        reached_contents(w, dest, soiled, liters_, soak=True, source=source)  # a container's contents are in the way
     return dict(parcel, ran_off=True)
 
 
@@ -1212,13 +1214,16 @@ def absorb_capacity(rec, state=None, eid=None):
     """Liters a soaking item holds when saturated (wetness 1): the kernel's absorption capacity (phys props absorb_l:
     absorption per kg x dry mass, phys.liquids.absorb_capacity_l; a 0.55 kg bath towel about 1.4 L, a 20 g cellulose
     sponge about 0.28 L), so wringing gives back what the kernel's absorb and wet put in. A mop, whose record
-    describes its plastic handle (the kernel finds no absorption), and items without a record in a state fall back
-    to this domain's table by name."""
+    describes its plastic handle (the kernel finds no absorption), holds what the domain that soaks things up with it
+    says (the tool_absorbs_l hook: cleaning); without that, this domain's table by name."""
     if rec.get("absorb_l") is not None:
         return C.num(rec.get("absorb_l"))
     if state is not None and eid in state.get("entities", {}):
         cap = PL.absorb_capacity_l(PP.props(state, eid))
         if cap > 0:
+            return cap
+    for cap in run_hooks("tool_absorbs_l", rec):
+        if cap:
             return cap
     text = " ".join([str(rec.get("type", "")), str(rec.get("category", "")), str(rec.get("tool_kind", "")), str(rec.get("label", ""))]).lower()
     for key in ("mop", "towel", "chamois", "rag", "sponge", "cloth"):
