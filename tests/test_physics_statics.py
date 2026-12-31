@@ -862,6 +862,20 @@ class FallAndBreakTests(PhysCase):
         self.assertEqual((s["stats"]["breakages"], s["stats"]["damage"], s["stats"]["phys_breaks"]), (1, 1, 1))
         self.assertFalse(impact.break_entity(w, "ghost", "x"))
 
+    def test_a_wide_thing_lands_inside_the_walls(self):
+        """A television 1.2 m wide (3 cells) that fell in the second column from the wall lay half in the wall: only
+        the cell of its corner was looked at."""
+        s = house()
+        cols, rows = geometry.grid_size(s["rooms"]["room"])
+        put(s, "stand", "table", "room", pos=[cols - 4, 3], size_m=[0.5, 0.5, 0.5])
+        put(s, "tv", "book", "stand", relation="on", spos=[0.2, 0.2], size_m=[1.2, 0.08, 0.7], mass_kg=15.0)
+        for direction in (0.0, 90.0, 180.0, 270.0, None):
+            cell = impact.landing_cell(s, "tv", "room", prefer=direction)
+            cells = geometry.footprint(dict(s["entities"]["tv"], pos=cell))
+            self.assertTrue(all(geometry.in_grid(s["rooms"]["room"], c) for c in cells), (direction, cells))
+        s["entities"]["tv"]["size_m"] = [cols * 0.5 + 1.0, 0.08, 0.7]                   # longer than the room
+        self.assertEqual(impact.landing_cell(s, "tv", "room", prefer=0.0)[0], 0)
+
     def test_landing_spot_toward_the_overhang_and_in_front_of_a_wall(self):
         s = house()
         put(s, "table", "table", "room", pos=[3, 0])                 # 1.2 x 0.8 m against the y = 0 wall: cells x 3-5, y 0-1
