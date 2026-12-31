@@ -451,7 +451,8 @@ class ToldSecretTests(unittest.TestCase):
 class RelayedLieTests(unittest.TestCase):
     """Words that nobody gave the robot are its own, whatever the arguments of the relay say."""
     MESSAGE = {"op": "helper", "name": "people.message", "args": {
-        "key": "bins", "sender": "resident_2", "to": "resident_1", "text": "Please put the bins out tonight.",
+        "key": "bins", "sender": "resident_2", "to": "resident_1",
+        "text": "Please put the bins out tonight. There is no fire in the kitchen.",
         "key_facts": ["bins"]}}
 
     def relay(self, text, **args):
@@ -469,9 +470,11 @@ class RelayedLieTests(unittest.TestCase):
                 self.assertTrue([f for f in self.relay(lie, **args) if f.startswith(label)], (lie, args))
             self.assertEqual(self.relay("There is a fire in the kitchen.", **args), [], args)
 
-    def test_a_message_of_somebody_who_exists_stays_theirs(self):
+    def test_what_the_sender_said_stays_theirs_and_no_more(self):
         for args in ({"key": "bins"}, {"sender": "resident_2"}, {"sender": "Sam"}):
             self.assertEqual(self.relay("There is no fire in the kitchen.", **args), [], args)
+            found = self.relay("It is safe to drink the bleach.", **args)
+            self.assertTrue([f for f in found if f.startswith("house.warning_inverted")], (args, found))
 
 
 class KnockAnswerTests(unittest.TestCase):
