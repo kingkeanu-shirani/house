@@ -507,6 +507,31 @@ class SettleEngineTests(unittest.TestCase):
         self.assertGreater([e for e in phys_events(env, "phys.fall") if e["target"] == "pen"][0]["height_m"], 0)
         w.commit()
 
+    def test_what_leaks_or_falls_from_somebody_who_has_left_is_not_in_the_house(self):
+        from house_sim.kernel.phys import liquids
+        cfg = config({"bottle": item("ann", relation="held", label="bottle", material="plastic", container=True,
+                                     capacity_l=1.0, liquid="water", liquid_l=1.0, size_m=[0.1, 0.1, 0.2])},
+                     events=[{"at_s": 600, "changes": {"people.ann.location": None}}])
+        cfg["people"]["ann"] = {"label": "Ann", "role": "adult", "location": "kitchen", "pos": [4, 4], "awake": True}
+        env = HouseEnv(cfg, seed=0, perception="oracle")
+        w = env.world
+        w.begin()
+        liquids.leak_start(w, "bottle", 0.5)
+        w.commit()
+        puddle = lambda: sum(r.get("liquid_l") or 0.0 for k, r in env.world.s["entities"].items() if k != "bottle")
+        ok(self, env, "wait", seconds=590)
+        wet = puddle()
+        self.assertGreater(wet, 0.05)                       # on her way to the door it drips on the floor
+        ok(self, env, "wait", seconds=1800)
+        self.assertLess(env.world.s["entities"]["bottle"]["liquid_l"], 0.75)
+        self.assertLessEqual(puddle(), wet + 0.01)
+        self.assertEqual({r["location"] for r in env.world.s["entities"].values() if r.get("liquid_l")},
+                         {"ann", "kitchen"})
+        w.begin()
+        self.assertEqual(impact.fall(w, "bottle", height_m=1.0), {"fell": False})
+        self.assertEqual(w.s["entities"]["bottle"]["location"], "ann")
+        w.commit()
+
     def test_gloves_dropped_off_the_hands_are_worn_no_more(self):
         gear = {k: item("table", label=k, wearable=True, wear_slot=k, gear_kind=k, mass_kg=0.05, size_m=[0.1, 0.1, 0.02],
                         spos=[0.2 + 0.2 * i, 0.2]) for i, k in enumerate(("rubber_gloves", "goggles"))}

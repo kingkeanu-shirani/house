@@ -744,7 +744,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
     at or next to (a robot drop passes its own cell). direction: room-frame degrees to land toward (default: the side
     it overhangs, when it sticks out past the edge of its surface). Returns {"fell", "height_m", "h_eff_m", "room",
     "cell", "landed_on", "struck", "cause", "by", "outcome"}; {"fell": False} when eid is gone, already fell from this
-    spot this step, or rests on the floor (a floor item falls only when dropped from an explicit height_m, in place)."""
+    spot this step, left the house with somebody, or rests on the floor (a floor item falls only when dropped from an
+    explicit height_m, in place)."""
     state = w.s
     entities = state["entities"]
     rec = entities.get(eid)
@@ -752,7 +753,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
         return {"fell": False}
     found = support.support_of(state, eid)
     on_floor = found is not None and found[1][0] == "floor" and at is None and onto is None
-    if (on_floor and height_m is None) or not _fall_once(w, eid):
+    if (on_floor and height_m is None) or at is None and onto is None and geometry.left_house(state, eid) or \
+            not _fall_once(w, eid):
         return {"fell": False}          # already down, or already fell from this spot this step
     who = _by(w, eid, by, cmap)
     before = rec.get("location")

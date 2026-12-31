@@ -787,8 +787,10 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
 def deposit_below(w, eid, liters, liquid, source=None, by=None, cause="spill"):
     """Liquid leaving eid (overflow, a tilted or tipped mouth, slosh, a crack, a drip) lands on what eid rests on and
     runs on down its support chain to the floor: spill(onto=that support), or a floor spill under eid when it stands
-    on the floor or is held. Returns the floor spill's id, or None."""
+    on the floor or is held. With somebody who has left the house it is gone. Returns the floor spill's id, or None."""
     state = w.s
+    if geometry.left_house(state, eid):
+        return None
     found = support.support_of(state, eid)
     parent = found[0] if found is not None else state["entities"][eid].get("location")
     if parent in state["entities"]:

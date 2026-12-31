@@ -386,6 +386,12 @@ def anchor(state, eid):
     return None, None
 
 
+def left_house(state, eid):
+    """True when eid is with somebody who has left the house: what leaks or falls from it ends up nowhere in here."""
+    rid, cells = anchor(state, eid)
+    return cells is not None and rid not in state["rooms"]      # (a thing without any place has no cells either)
+
+
 def height_m(state, eid, _depth=0):
     """Height of an entity's base above its floor, in meters."""
     entities = state["entities"]
