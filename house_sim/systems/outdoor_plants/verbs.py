@@ -1925,12 +1925,11 @@ def overseed(ctx):
     # realistic: what is in a spreader's hopper is not visible (hopper.kind is hidden); the robot spreads whatever it
     # holds, and an empty hopper is refused by granular_apply
     require(kind == "grass_seed" or (spreader and C.realistic(ctx)), "Load grass seed first", "precondition")
-    total = 0.0
     for i in range(int(ctx.args["passes"])):
         if i and supply_kg(w.ent(source)) <= 0.001:
             break                               # it ran out on the pass before
-        total += float(json.loads(granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)).get("grams", 0.0))
-    return json.dumps({"grams": round(total, 1)}, sort_keys=True)
+        out = granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1949,6 +1948,12 @@ def supply_kg(record):
     product = C.pinfo(record)
     qty = float(product.get("qty", 0.0) or 0.0)
     return qty if product.get("unit", "kg") == "kg" else qty * GRANULE_KG_L
+
+
+def spread_result(ctx, grams):
+    """What this action has spread so far. Realistic mode: judged by eye; the grams would tell what the hopper held."""
+    ctx.data["op_spread_g"] = grams = ctx.data.get("op_spread_g", 0.0) + grams
+    return json.dumps(gathered(ctx, grams / 1000.0) if C.realistic(ctx) else {"grams": round(grams, 1)}, sort_keys=True)
 
 
 def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
@@ -1996,11 +2001,11 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
                 C.set_status(w, dest, applied_before_rain=True)
             if C.gust(w) > 7.0:
                 C.stat(w, "spread_in_wind")
-        return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
+        return spread_result(ctx, grams)
     if Y.is_surface(drec):
         require(per_pass is not None, "Give rate_g_m2", "argument")
         grams = Y.deice(ctx, dest, source, float(per_pass)) if not spreader else _spreader_deice(ctx, source, dest, float(per_pass), pinfo)
-        return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
+        return spread_result(ctx, grams)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")
         require(supply_kg(srec) > 0, "There is nothing left in it", "resource")

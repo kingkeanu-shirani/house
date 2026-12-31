@@ -778,7 +778,8 @@ over gives away a hidden value or the identity of something the robot has not id
   what ran off or out of the drainage hole is a word (`drained`, `overflow`, `runoff`: none / a trickle / some / a lot);
   what the soil `absorbed` is not reported (it is the hidden root-zone water). The time spent follows the reported pour,
   so `until=drainage` no longer reads the pot's water deficit back through the clock.
-* amounts moved are judged, not weighed: `rake` (lawn or paving), skimmer-basket emptying, `skim`, ash shovelling report
+* amounts moved are judged, not weighed: `rake` (lawn or paving), skimmer-basket emptying, `skim`, ash shovelling,
+  `spread_granular`, granular `fertilize` and `overseed` (a hopper run empty would tell what it held) report
   `amount` (none / a handful / a bucketful / a heap / a big heap) instead of kilograms; `clear_gutter` reports `scooped`
   (gutter debris is otherwise seen from below only as words); a downspout reports `flow_ok` only when flushed. Snow
   cleared is to 1 cm, a hedge height to 5 cm, a bed's mean mulch depth to 0.5 cm (1 cm at inspect), herbs cut to 5 g;

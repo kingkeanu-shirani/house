@@ -1434,6 +1434,21 @@ class GardenWorkTests(Case):
         self.assertAlmostEqual(ent(env, "lime")["product"]["qty"], 22.0)
         self.assertIn("full", self.refused(env, "spread_granular", "lime", destination="spreader"))
 
+    def test_what_was_spread_does_not_tell_what_the_hopper_held(self):
+        for verb in ("spread_granular", "overseed"):
+            said = []
+            for kg in (1.234, 1.471):
+                y = Yard()
+                y.hold("spreader", "broadcast_spreader", hopper={"kind": "grass_seed", "kg": kg,
+                                                                 "product": {"kind": "grass_seed"}})
+                env = y.env(perception="realistic")
+                h = env.realism.handles.handle
+                target, dest = (("spreader", {"destination": h(y.lawn)}) if verb == "spread_granular" else
+                                (y.lawn, {"passes": 2}))
+                said.append(do(self, env, verb, h(target), rate_g_m2=100, **dest)["message"])
+                self.assertEqual(ent(env, "spreader")["hopper"]["kg"], 0.0)
+            self.assertEqual(*said)
+
     def test_a_branch_cut_up_keeps_its_volume(self):
         y = Yard()
         y.add("limb", "branch", "yard", pos=[7, 7], diameter_cm=3.0, length_m=3.0, mass_kg=3.0, volume_l=6.0)
