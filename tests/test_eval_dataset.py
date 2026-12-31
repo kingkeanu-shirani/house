@@ -583,16 +583,18 @@ class ExportRoundTripTests(unittest.TestCase):
     def test_an_export_of_nothing_leaves_the_directory_as_it_was(self):
         target, fresh = self.copy("nothing"), self.tmp / "nothing_new"
         before = {p.name: p.read_bytes() for p in target.iterdir()}
-        # stale evidence, a mistyped id, a kind nobody has; and a first export
-        for out, extra in ((target, ["--catalog-ids", self.cid, "--overwrite"]),
-                           (target, ["--catalog-ids", "T-nope", "--verify-now", "--overwrite"]),
-                           (target, ["--kinds", "nope", "--overwrite"]), (fresh, ["--catalog-ids", self.cid])):
+        # stale evidence, a mistyped id (refused by its name), a kind nobody has; and a first export
+        nothing = (1, "nothing written")
+        for out, extra, (code, words) in (
+                (target, ["--catalog-ids", self.cid, "--overwrite"], nothing),
+                (target, ["--catalog-ids", "T-nope", "--verify-now", "--overwrite"], (2, "no authored spec with this id")),
+                (target, ["--kinds", "nope", "--overwrite"], nothing), (fresh, ["--catalog-ids", self.cid], nothing)):
             text = io.StringIO()
             with self.subTest(extra), mock.patch.object(dataset, "load_evidence", return_value={}), \
                     contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
-                self.assertEqual(dataset.main(["--export-dataset", str(out), "--workers", "1"] + extra), 1)
+                self.assertEqual(dataset.main(["--export-dataset", str(out), "--workers", "1"] + extra), code)
                 self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()}, before)
-                self.assertIn("nothing written", text.getvalue())
+                self.assertIn(words, text.getvalue())
         self.assertFalse(fresh.exists())
 
     def test_validator_rejects_unlisted_jsonl_files(self):
