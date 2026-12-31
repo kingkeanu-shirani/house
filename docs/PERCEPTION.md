@@ -249,9 +249,9 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
   unidentified puddle, the spill of an unresolved jug) shows its group's `floor_hazard` word, default "wet", and route
   planning keeps out of it whenever the avoid list names any of the three (review L4: chlorine bleach showed "wet",
   detergent "slip"). Domains' own `path_blocked` hooks still read true kinds.
-* Blocked cells (`obs.grid.blocked`) with the geometric camera: each thing where the robot perceived it last, else
-  where it stood when the episode began. What is moved unseen stays on this map until the robot perceives it elsewhere
-  or sees its old cells free. Route planning and refusals use the true cells.
+* Blocked cells (`obs.grid.blocked`) with the geometric camera: each thing where the robot put or pushed it itself,
+  else where it perceived it last, else where it stood when the episode began. What is moved unseen stays on this map
+  until the robot perceives it elsewhere or sees its old cells free. Route planning and refusals use the true cells.
 * Public helpers: `realism.unresolved(eid, record=None)` (an unresolved look-alike, unidentified portion or novel
   thing at the robot's current knowledge; False for unknown ids) -- `ctx.unresolved/identified` wrap it --
   `realism.novel_unidentified(eid, record=None)` (taken for an unfamiliar thing), `realism.sealed(record)` (closed

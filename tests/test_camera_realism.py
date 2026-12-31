@@ -657,6 +657,12 @@ class ViewAndBlockTests(unittest.TestCase):
         env.step("look", target="[4, 4]")
         self.assertNotIn((4, 4), cells(env))                    # the robot sees that the cell is free
         self.assertNotIn((10, 5), cells(env))
+        for light in (True, False):                             # what the robot pulls along behind it is on its map
+            env = env_of({"chair": item("lab", (0.45, 0.45, 0.9), pos=[5, 5], blocks_path=True, mass_kg=6.0)},
+                         pos=(4, 5), light=light)
+            for verb, direction in (("drag", "west"), ("pull", "west"), ("push", "east")):
+                self.assertTrue(env.step(verb, handle(env, "chair"), direction=direction, distance_m=0.6)["ok"])
+                self.assertEqual(cells(env), {tuple(env.world.s["entities"]["chair"]["pos"])}, (light, verb))
 
 
 # ----- people and pets -------------------------------------------------------------------------------------------------
