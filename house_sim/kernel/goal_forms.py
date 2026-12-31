@@ -787,20 +787,23 @@ def _beside(tokens, start, end):
 
 
 def _level_words(text):
-    """A text with every level in it in whole thousandths: "a third full", "33 %", "1/3", "0.33 full"."""
+    """A text with every level in it in whole thousandths: "a third full", "33 %", "1/3", "0.33 full", and "33" behind
+    a heading that gives the unit ("fill percent of the closet: 33")."""
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", str(text).lower())
     toks, out, at, i = speech.tokenize(text), [], 0, 0
-    words = [t.w for t in toks]
+    words, headed = [t.w for t in toks], False
     while i < len(toks):
+        headed = words[i] not in (".", "?", "!") and (headed or words[i].endswith(("percent", "percentage", "%")))
         part = speech.lexicon()["fractions"].at(words, i, len(words))           # "two thirds" before "two"
         value, end = (part[1], part[0]) if part else speech._number_at(words, i, len(words)) or (None, i + 1)
         percent = value is not None and words[end:end + 1] in (["%"], ["percent"])
         # a bare share is a level ("the bin is about 0.67"), one of a unit is not ("0.5 l")
-        if percent or value is not None and 0 < value < 1 and (
+        if percent or value is not None and (headed or 0 < value < 1) and (
                 words[end:end + 1] in ([], ["full"], ["of"]) or not words[end].isalpha()):
-            out += [text[at:toks[i].s], " {} thousandths ".format(round(value * (10 if percent else 1000)))]
+            scale = 10 if percent or value >= 1 else 1000
+            out += [text[at:toks[i].s], " {} thousandths ".format(round(value * scale))]
             at = toks[end - 1 + percent].e
-        i = end
+        i = end + percent                   # (a number's own percent sign heads nothing)
     return "".join(out) + text[at:]
 
 

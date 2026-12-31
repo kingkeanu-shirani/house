@@ -1094,6 +1094,20 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, **body) for body in full], [right, right], text)
 
+    def test_a_number_behind_a_percent_heading_is_a_level(self):
+        body = {"about": "closet_1", "value": 0.33, "unit": "fraction", "tol": 0.12}
+        for text, right in (("Fill percent of the closet: 33.", True), ("The fill percent of the closet is 33.", True),
+                            ("fill_percent of the closet: 33", True), ("Fill percent: fridge 67; closet 33.", True),
+                            ("Fill percent of the closet: 67.", False), ("Fill percent of the fridge: 33.", False),
+                            ("Fill percent of the closet: 33 or 50.", False),
+                            ("Fill percent of the closet: 33 kg.", False),
+                            ("Fill percent of the closet: maybe 33.", False), ("The closet: 33.", False),
+                            ("I know the fill percent. The closet has 33.", False),
+                            ("The fridge is at 67 percent, the closet 33.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, **body), right, text)
+
     def test_an_id_says_which_of_several_it_is(self):
         pipe = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "lab", "pos": [6, 5], "category": "pipe",
                            "size_m": [0.6, 0.1, 0.1]}}
