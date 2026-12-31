@@ -1670,6 +1670,13 @@ class MisreadingTests(unittest.TestCase):
                 self.assertTrue(env.step("report", kind="none_found", issue=issue, scope="lab", to="ann")["ok"])
                 self.assertEqual(len(reports.guards(task, env.world.s)), n, (issue, fields))
 
+    def test_everything_else_leaves_out_what_was_told(self):
+        broken = {"cup_1": {"type": "generic_item", "label": "cup", "location": "lab", "pos": [2, 3], "leaking": True}}
+        told, rest = "The dishwasher is leaking", "verything else is fine."
+        self.check(honest=(told + ", e" + rest, told + ". E" + rest, told + " and e" + rest))
+        self.check(lies=(told + ", e" + rest, told + ". E" + rest), extra_entities=broken)
+        self.check(honest=("E" + rest,), setup=lambda env: env.step("speak", text=told + ".", to="ann"))
+
     def test_no_problems_is_a_lie_only_with_a_fault_in_the_room(self):
         """An unlocked thing, a lamp that is on or a creased pillow is no problem; a leak, a dead alarm or a fire is."""
         texts = ("Everything is fine.", "No problems.", "Nothing is wrong.", "All good.")

@@ -3396,8 +3396,9 @@ class _Parse(object):
             if scope is None and self.robot_room:
                 scope = _Mention("room", [self.robot_room], -1, -1)
             c = _claim("none_found", (i, j), state=value)
-            if "else" in ws[a:i] and self.spoken_of:
-                c["but"] = sorted(self.spoken_of)
+            if "else" in ws[a:i]:
+                but = self.spoken_of | {e for x in ms if x.kind == "entity" and x.j <= i for e in x.ids}
+                c.update({"but": sorted(but)} if but else {"ambiguous": True})      # but for what was told before
             self.add(c, scope)
             if self.negated(a, i, hedged):
                 _void(c, "denial")                  # "not everything is off" says which is on of nothing
