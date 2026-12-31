@@ -1118,6 +1118,7 @@ def air(w, dt, tick):
                     S.charge(w, "injury", started_by_robot)
                     S.glog(w, "bird_exposed_to_self_clean", pet=pid, by=S.by_word(started_by_robot))
         if rec["appliance"].get("elapsed_s", 0) >= 60 and (S.label_has(rec, "microwave") or rec.get("microwave")):
+            began = S.rnd(t - float(rec["appliance"]["elapsed_s"]), 1)
             for item in w.children(eid):
                 irec = w.ent(item)
                 spec = S.tool_spec(irec)
@@ -1128,11 +1129,11 @@ def air(w, dt, tick):
                         _fire(w, eid, "metal pad arcing in the microwave", robot)
                     elif float(irec.get("wetness", 0.0) or 0.0) < 0.3:
                         _fire(w, eid, "dry sponge in the microwave", robot)
-                    elif not irec.get("cl_sanitized"):
+                    elif abs(float(irec.get("cl_sanitized", math.inf)) - began) > 1.0:       # once in every cycle
                         S.scale_contamination(w, item, 0.001)
                         S.sanitize_tool(w, item)
                         im = w.mut(item)
-                        im["cl_sanitized"] = True
+                        im["cl_sanitized"] = began
                         im["temperature_c"] = 95.0
                         im["wetness"] = S.rnd(max(0.3, float(irec.get("wetness", 0.0)) - 0.3))
                 if irec.get("liquid_container") and float(irec.get("liquid_l", 0.0) or 0.0) > 0.1 and rec["appliance"].get("elapsed_s", 0) >= 120:

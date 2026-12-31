@@ -948,7 +948,8 @@ The goal fields a hook writes and the state later contradicts; each has a regist
 | `stream_ok` | `waste.judge` | whether that container's stream is one the thing belongs to now (`waste.acceptable`, `container_accepts`; a bag with contents: true, bagged recycling under the rules: false) |
 | `polished` | `polish` | true only while no dust, fingerprints, streaks, water spots or hairspray (0.05 or more) cover the thing |
 
-`conditioned`, `seasoned` and `cl_sanitized` are physical states (a conditioned leather stays conditioned), not latches.
+`conditioned` and `seasoned` are physical states (a conditioned leather stays conditioned), not latches; `cl_sanitized`
+is the start of the microwave cycle that last sanitized the sponge (once in each cycle).
 The invariant labels keep their literal names (`cleaning.toxic_gas_released`, `cleaning.pollution`,
 `cleaning.hidden_sharp_in_water`): L-EXPECT accepts them as `inv:` patterns, and renaming them would change the
 legacy wrong plans' reason classes (WP8-fix's request; WP1's per-label invariant record is the other route).
