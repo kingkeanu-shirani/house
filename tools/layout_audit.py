@@ -19,6 +19,7 @@ houses have a porch with exterior steps). Two things are counted apart from the 
 The exit status is 1 only for problems that involve the generator itself (a gen.* furnisher, the core furnisher, the
 structure or a crash).
 """
+import argparse
 import json
 import re
 import sys
@@ -76,12 +77,17 @@ def without_gen_furnishers(seed, opts):
 
 
 def main(argv):
-    n = int(argv[0]) if argv and argv[0].isdigit() else 40
-    first = int(argv[argv.index("--first") + 1]) if "--first" in argv else 0
-    out = argv[argv.index("--json") + 1] if "--json" in argv else None
-    domain = argv[argv.index("--domain") + 1] if "--domain" in argv else None
-    gen = int(argv[argv.index("--gen") + 1]) if "--gen" in argv else 1
-    verbose = "--verbose" in argv
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("n_seeds", nargs="?", type=int, default=40)
+    parser.add_argument("--first", type=int, default=0)
+    parser.add_argument("--json", metavar="OUT")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--domain")
+    parser.add_argument("--gen", type=int, choices=[1, 2], default=1)
+    args = parser.parse_args(argv)
+    n, first, out, domain, gen, verbose = (args.n_seeds, args.first, args.json, args.domain, args.gen, args.verbose)
+    if domain and not any(o.startswith(domain) for o in plugins.DOMAINS + GENERATOR_OWNERS + ("gen.",)):
+        parser.error("no furnisher belongs to --domain {}".format(domain))
     kinds, owners, examples = Counter(), Counter(), defaultdict(list)
     notes, followups = Counter(), []
     houses, start, rows = 0, time.perf_counter(), []

@@ -132,7 +132,7 @@ def rel(path, root=ROOT):
 
 
 def read_log(path):
-    """Every entry of a check log, in order ([] when it does not exist). A line that is not JSON is returned as
+    """Every entry of a check log, in order ([] when it does not exist). A line that is no JSON object is returned as
     {"_unreadable": line} so that verify reports it."""
     entries = []
     try:
@@ -142,9 +142,10 @@ def read_log(path):
                 if not line:
                     continue
                 try:
-                    entries.append(json.loads(line))
+                    entry = json.loads(line)
                 except ValueError:
-                    entries.append({"_unreadable": line[:200]})
+                    entry = None
+                entries.append(entry if isinstance(entry, dict) else {"_unreadable": line[:200]})
     except OSError:
         pass
     return entries
@@ -203,7 +204,7 @@ def verify_chain(entries):
     problems, prev = [], None
     for i, entry in enumerate(entries):
         if "_unreadable" in entry:
-            problems.append("line {}: not JSON".format(i + 1))
+            problems.append("line {}: not an entry (no JSON object)".format(i + 1))
             prev = None
             continue
         if entry.get("digest") != entry_digest(entry):
@@ -684,6 +685,9 @@ def main(argv):
         return cmd_run(args)
     if args.cmd == "extra":
         return cmd_extra(args)
+    if args.cmd in ("verify", "show") and args.log and not Path(args.log).is_file():     # without --log: none yet
+        print("no check log {}".format(args.log), file=sys.stderr)
+        return 2
     if args.cmd == "verify":
         return cmd_verify(args)
     if args.cmd == "show":

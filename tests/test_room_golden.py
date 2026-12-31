@@ -147,6 +147,12 @@ class GoldenToolTests(unittest.TestCase):
         paths = [p for p, _, _ in golden.leaf_diffs(before, after)]
         self.assertEqual(paths, ["a.b", "a.c.1", "d", "e"])
 
+    def test_leaf_diffs_shows_what_moves_the_digest_alone(self):
+        """1 == True == 1.0 in Python, but their digests differ: the diff showed nothing where the check failed."""
+        before, after = {"flag": 1, "level": 2, "gone": None, "same": 0.5}, {"flag": True, "level": 2.0, "same": 0.5}
+        self.assertEqual([(p, repr(x), repr(y)) for p, x, y in golden.leaf_diffs(before, after)],
+                         [("flag", "1", "True"), ("gone", "None", "'<missing>'"), ("level", "2", "2.0")])
+
 
 if __name__ == "__main__":
     unittest.main()

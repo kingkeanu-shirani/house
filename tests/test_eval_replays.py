@@ -249,6 +249,18 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(lean["start_state"], original["start_state"])
             self.assertEqual(digest(HouseEnv.replay(folder / "old.json").world.s), digest(env.world.s))
 
+    def test_compact_replays_reports_a_missing_file_and_converts_the_rest(self):
+        env = walk(HouseEnv(generate_house(2), seed=2), steps=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            old, gone = Path(tmp) / "old.json", Path(tmp) / "gone.json"
+            env.save_replay(old, compact=False)
+            out = subprocess.run([sys.executable, str(ROOT / "tools" / "compact_replays.py"), str(gone), str(old)],
+                                 capture_output=True, text=True, cwd=str(ROOT))
+            self.assertEqual((out.returncode, out.stderr), (1, ""))
+            self.assertIn("ERROR {}: ".format(gone), out.stdout)
+            self.assertIn("converted 1, already compact 0, not replays 0", out.stdout)
+            self.assertEqual(json.loads(old.read_text(encoding="utf-8"))["format"], replays.FORMAT_V3)
+
 
 class DemoReplayTests(unittest.TestCase):
     def test_committed_demo_replays_are_compact(self):

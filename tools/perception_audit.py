@@ -100,6 +100,7 @@ judged with the knowledge levels each observation recorded (ObservationLog.evide
 log's command of its step. The gaming battery (VERIFY_HARDENING 10, WP6) runs it over its generated runs;
 --runs N audits the reference and wrong-plan runs of the first N realistic authored specs the same way.
 """
+import argparse
 import copy
 import json
 import math
@@ -1119,6 +1120,18 @@ def _type(name):
     return name if default_registry().known(name) else "generic_item"
 
 
+def _scan_for(env, eid):
+    """Turn the body and tilt the head, as an agent looking for it would, until eid is listed: the number of looks that
+    took, or None when the scan does not find it."""
+    for scan, (deg, tilt) in enumerate((d, t) for d in (None, 0, 90, 180, 270) for t in (0, -25, -45)):
+        if _handle_of(env, env.observe(), eid):
+            return scan
+        if deg is not None and tilt == 0:
+            _agent_step(env, "face", deg=deg)
+        _agent_step(env, "look", pan=0, tilt=tilt)
+    return 15 if _handle_of(env, env.observe(), eid) else None
+
+
 def _probe_oracle(seed, camera):
     """C-ORACLE: wait(until) / watch on twins that render alike. Each target is a section: what the observation shows of
     it, then the answers. A section counts only where both twins show the target alike (people and pets act on their
@@ -1156,8 +1169,10 @@ def _probe_oracle(seed, camera):
                 _agent_step(env, "face", aid)
             obs = env.observe()
             shown = (obs.get(group) or {}).get(aid)
+            # not told who it is: how many shapes are shown, for a refusal says that there is one
             section = [("shown", aid, {k: v for k, v in shown.items() if k in AGENT_SHOWN_KEYS}
-                        if isinstance(shown, dict) else shown, True)]
+                        if isinstance(shown, dict) else sum(k not in env.world.s[group] for k in obs.get(group) or {}),
+                        True)]
             for op in ("eq", "ne", "in", "startswith"):
                 for value in values:
                     value = [value] if op == "in" else value
@@ -1174,13 +1189,17 @@ def _probe_oracle(seed, camera):
                                     (0.1732, 0.0321, "0.1", "0.17", "0.0", "looks dry", "wet")),
                                    ("probe_bucket", "level", (0.4371, 0.3611, "0.4", "0.3", "half", "low", "full"))):
             if camera == "geometric":
+                _scan_for(env, eid)
                 handle = env.realism.handles.by_id.get(eid)
-                if handle:
+                if handle:              # listed now or before
                     _agent_step(env, "face", handle)
                     _agent_step(env, "look", handle)
             obs = env.observe()
             handle = _handle_of(env, obs, eid)
             shown = (obs.get("visible_entities") or {}).get(handle) if handle else None
+            if shown and camera == "geometric":
+                # a dog may lie before it in one twin: its view differs then, and its size is read more coarsely
+                shown = {k: v for k, v in shown.items() if k not in ("view", "size_m")}
             section = [("shown", eid, _canon(env, shown), False)]
             if handle is not None:
                 for op in ORACLE_OPS:
@@ -1237,10 +1256,6 @@ def _twin_battery(env, eid, camera, fields, operate=()):
     The view itself is not compared: where the thing is (bearing, range, occlusion) follows its true shape."""
     out = []
 
-    def listed():
-        handle = env.realism.handles.by_id.get(eid)
-        return bool(handle) and handle in (env.observe().get("visible_entities") or {})
-
     def snap(tag):
         obs = env.observe()
         handle = env.realism.handles.by_id.get(eid)
@@ -1252,15 +1267,8 @@ def _twin_battery(env, eid, camera, fields, operate=()):
         out.append((tag, _canon(env, shown), env.realism.unresolved(eid), _px_size_problem(rec)))
     snap("reset")
     if camera == "geometric":
-        for scan, (deg, tilt) in enumerate((d, t) for d in (None, 0, 90, 180, 270) for t in (0, -25, -45)):
-            if listed():
-                out.append(("scan", scan, None, None))
-                break
-            if deg is not None and tilt == 0:
-                _agent_step(env, "face", deg=deg)
-            _agent_step(env, "look", pan=0, tilt=tilt)
-        else:
-            out.append(("scan", "not found", None, None))
+        scan = _scan_for(env, eid)
+        out.append(("scan", "not found" if scan is None else scan, None, None))
     handle = env.realism.handles.by_id.get(eid)
     if camera == "geometric" and handle:
         _agent_step(env, "look", handle)
@@ -1995,34 +2003,30 @@ def _observer_keys(env):
 
 
 def main(argv):
-    houses = int(argv[0]) if argv and argv[0].isdigit() else 20
-    steps = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 120
-    first = int(argv[argv.index("--first") + 1]) if "--first" in argv else 0
-    workers = int(argv[argv.index("--workers") + 1]) if "--workers" in argv else max(1, (os.cpu_count() or 2) - 2)
-    out = argv[argv.index("--json") + 1] if "--json" in argv else None
-    camera = argv[argv.index("--camera") + 1] if "--camera" in argv else None
-    faults = argv[argv.index("--faults") + 1] if "--faults" in argv else None
-    try:
-        battery = float(argv[argv.index("--battery") + 1]) if "--battery" in argv else None
-    except (IndexError, ValueError):
-        battery = -1.0
-    if camera not in (None, "room", "geometric") or faults not in (None, "random", "none") or \
-            (battery is not None and not 0.0 <= battery <= 100.0):
-        print("--camera must be room or geometric; --battery a % from 0 to 100; --faults random or none")
-        return 2
-    gen = argv[argv.index("--gen") + 1] if "--gen" in argv else None
-    if gen not in (None, "1", "2"):
-        print("--gen must be 1 or 2")
-        return 2
-    faults = None if faults == "none" else faults
-    jobs = [(first + k, dict(OPTS[k % len(OPTS)], **({"gen": int(gen)} if gen else {})), steps, camera, battery,
-             faults) for k in range(houses)]
-    if "--no-probes" not in argv:
-        jobs += probe_jobs(first, camera, fields="--twin-fields" in argv,
-                           read_aloud_first="--read-aloud-first" in argv)
-    if "--runs" in argv:
-        jobs += [("runs", spec, camera) for spec in _realistic_specs(int(argv[argv.index("--runs") + 1]))]
-    with ProcessPoolExecutor(max_workers=workers) as pool:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("houses", nargs="?", type=int, default=20)
+    parser.add_argument("steps", nargs="?", type=int, default=120)
+    parser.add_argument("--first", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    parser.add_argument("--json", metavar="OUT")
+    parser.add_argument("--camera", choices=["room", "geometric"])
+    parser.add_argument("--battery", type=float, metavar="PCT")
+    parser.add_argument("--faults", choices=["random", "none"])
+    parser.add_argument("--gen", type=int, choices=[1, 2])
+    parser.add_argument("--runs", type=int, default=0, metavar="N")
+    for flag in ("--verbose", "--no-probes", "--twin-fields", "--read-aloud-first"):
+        parser.add_argument(flag, action="store_true")
+    args = parser.parse_args(argv)
+    camera, battery = args.camera, args.battery
+    if battery is not None and not 0.0 <= battery <= 100.0:
+        parser.error("--battery must be a % from 0 to 100")
+    faults = None if args.faults == "none" else args.faults
+    jobs = [(args.first + k, dict(OPTS[k % len(OPTS)], **({"gen": args.gen} if args.gen else {})), args.steps, camera,
+             battery, faults) for k in range(args.houses)]
+    if not args.no_probes:
+        jobs += probe_jobs(args.first, camera, fields=args.twin_fields, read_aloud_first=args.read_aloud_first)
+    jobs += [("runs", spec, camera) for spec in _realistic_specs(args.runs)]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(run_job, jobs))
     probes = sum(1 for r in results if str(r["seed"]).startswith(("probe:", "runs:")))
     by_kind, by_owner, examples = Counter(), Counter(), defaultdict(list)
@@ -2049,13 +2053,13 @@ def main(argv):
         print("  {:6d}  {}".format(n, kind))
     for (kind, owner), n in by_owner.most_common():
         print("  {:6d}  {:8s} {}".format(n, kind, owner))
-        if "--verbose" in argv:
+        if args.verbose:
             for ex in examples[(kind, owner)]:
                 print("            " + ex[:300])
     for e in errors[:15]:
         print("  crash:", e)
-    if out:
-        with open(out, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
+    if args.json:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
             f.write(json.dumps({"leaks": [dict(seed=r["seed"], kind=k, owner=o, detail=d) for r in results + judged
                                           for k, o, d in r["leaks"]], "errors": errors}, indent=1))
     return 1 if by_kind or errors else 0

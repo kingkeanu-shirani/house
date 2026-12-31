@@ -33,7 +33,12 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def tracked(root):
-    out = subprocess.run(["git", "ls-files", "-z"], cwd=str(root), stdout=subprocess.PIPE, check=True).stdout
+    try:
+        out = subprocess.run(["git", "ls-files", "-z"], cwd=str(root), stdout=subprocess.PIPE, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        out = b""
+    if not out:                       # a ZIP download, also one unpacked inside another checkout
+        raise ValueError("git tracks no file in {}: the scan needs a git checkout".format(root))
     return [f for f in out.decode("utf-8").split("\0") if f and not f.startswith(SKIP) and (root / f).is_file()]
 
 
@@ -196,7 +201,10 @@ def main(argv=None):
     parser.add_argument("--notes", action="store_true", help="also print what needs a reader's judgement")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
-    findings, notes = scan(args.root)
+    try:
+        findings, notes = scan(args.root)
+    except ValueError as exc:
+        parser.error(str(exc))
     print("\n".join(findings + (["", "notes (never fail):"] + notes if args.notes else [])))
     print("quality_scan: {} finding(s), {} note(s)".format(len(findings), len(notes)))
     return 1 if findings else 0

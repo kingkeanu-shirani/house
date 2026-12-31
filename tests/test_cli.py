@@ -110,6 +110,20 @@ class HeadlessTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
 
+    def test_a_line_nested_too_deep_is_one_bad_line(self):
+        """It ended the channel: no reply to that line nor to any after it."""
+        deep = '{"action": "look", "x": ' + "[" * 100000
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            commands = Path(folder) / "commands.jsonl"
+            commands.write_text(deep + '\n{"action": "look"}\n', encoding="utf-8")
+            self.assertEqual(cli.main(["--rooms", "5", "--headless", str(commands)]), 0)
+        first, second = (json.loads(line) for line in out.getvalue().splitlines())
+        self.assertFalse(first["ok"])
+        self.assertTrue(first["message"].startswith("Line 1: "))
+        self.assertTrue(second["ok"])
+        with self.assertRaises(ValueError):
+            cli.command_of(deep)
+
 
 class LayoutOptionTests(unittest.TestCase):
     def export(self, *options):
@@ -135,6 +149,35 @@ class LayoutOptionTests(unittest.TestCase):
                 self.export(*options)
             self.assertEqual(stop.exception.code, 2, options)
             self.assertIn(why, err.getvalue())
+
+
+class InputFileTests(unittest.TestCase):
+    def refused(self, argv):
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch("builtins.input", side_effect=EOFError), self.assertRaises(SystemExit) as stop:
+            cli.main(argv)
+        self.assertEqual(stop.exception.code, 2, argv)
+        return err.getvalue().split("error: ")[1]
+
+    def test_json_of_the_wrong_shape_is_refused_in_one_line(self):
+        """A traceback, or only `error: 'world'`; and null as a house opened a generated one."""
+        house, task = {"world": None, "task": {"success": []}}, {"world": {}, "task": 5}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "x.json"
+            for options, values in ((["--check"], (5, [1], {"specs": {"a": 1}}, {"specs": [1]})),
+                                    (["--ids", "T-x-01", "--draft-hardening"], (5, [1], {"specs": {"a": 1}})),
+                                    (["--scenario"], ([], {}, 5, None, {"world": {}}, house, task)),
+                                    (["--house"], ([], {}, 5, None)),
+                                    (["--load-state"], ([], {}, 5, None, {"payload": 5}))):
+                for value in values:
+                    with self.subTest(option=options[-1], value=value):
+                        path.write_text(json.dumps(value), encoding="utf-8")
+                        self.assertRegex(self.refused(options + [str(path)]), r"\A\S+ .*\n\Z")
+
+    def test_zero_is_a_number_that_was_given(self):
+        """--rooms 0 opened a generated house of 16 rooms, --heldout 0 checked the usual number of seeds."""
+        self.assertIn("rooms >= 1", self.refused(["--rooms", "0"]))
+        self.assertIn("--heldout >= 1", self.refused(["--check", "x.json", "--heldout", "0"]))
 
 
 class QuickStartTests(unittest.TestCase):
@@ -233,6 +276,22 @@ class CheckFileTests(unittest.TestCase):
                         cli.main(argv)
                     self.assertEqual(stop.exception.code, 2, data)
                     self.assertRegex(err.getvalue(), r"broken\.json.*" + words)
+
+    def test_the_folder_of_the_json_output_is_made_before_the_work(self):
+        """The finished verification was thrown away: no verdict, no file."""
+        with tempfile.TemporaryDirectory() as folder:
+            path, out = Path(folder) / "x.json", Path(folder) / "new" / "sub" / "o.json"
+            path.write_text(json.dumps([{"catalog_id": "T-x-01"}]), encoding="utf-8")
+
+            def verified(specs, **options):
+                self.assertTrue(out.parent.is_dir())
+                self.assertFalse(out.exists())      # a stopped run leaves an old file as it was
+                return [{"catalog_id": "T-x-01", "passed": True}]
+            with mock.patch("house_sim.tasks.verify.verify_many", verified), \
+                    contextlib.redirect_stdout(io.StringIO()) as shown:
+                self.assertEqual(cli.check_file(str(path), json_out=str(out)), 0)
+            self.assertIn("PASS T-x-01", shown.getvalue())
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["catalog_id"], "T-x-01")
 
     def test_a_misspelt_id_is_refused_before_anything_runs(self):
         """It was dropped without a word, and the rest passed."""

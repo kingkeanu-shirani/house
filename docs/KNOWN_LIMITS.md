@@ -605,7 +605,9 @@ read only its own record.
     without a look inside (cleaning); inspect acuity is per thing, not per field, so a fridge door's `ajar` gap reads
     from across the kitchen (appliances_cooking); a record's own `view` dict and the `view` key the camera adds to a
     geometric record share a name, which the perception audit reports as a hidden field (textiles_laundry,
-    mechanisms: an audit false positive);
+    mechanisms: an audit false positive); the audit's oracle probe searches for its umbrella and its bucket with this
+    camera, not for its sleeper and its dog, and finds the bucket in about a third of the houses only: a thing it did not
+    find it does not compare, a person or pet by the refusals alone;
   * the per-substep watch (TIER1_INTEGRATION 3.4: 0.05 ms with nobody in view, 0.1 ms with people in view) is exact
     and memoized on what its line of sight reads, with the light judged every substep: measured inside real 2 h waits
     of generated houses with people in the robot's room (the merged adoption round, a loaded machine, A/B against the

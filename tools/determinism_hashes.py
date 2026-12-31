@@ -23,6 +23,7 @@ HOUSE_SIM_HOUSE_CACHE=off, a fresh empty HOME, no HOUSE_SIM_* or PYTHON* variabl
   hashes follow what the robot sees. This is the path idle-system skipping, copy reduction and signature caching
   touch most.
 """
+import argparse
 import concurrent.futures as cf
 import hashlib
 import json
@@ -35,6 +36,7 @@ import tempfile
 SPECS = ["T-442191e0145b6b-01", "T-48266979ae98d3-01", "T-60511a600e1d8d-01", "A-d66994a566899c-01",
          "T-108baebbfdf256-01", "X-bc4e8d373e62c5-01", "T-92f2736b7f949c-01", "T-6907cdd35852b0-01",
          "A-04b40946bea880-01"]
+PATHS = ["harness", "verifier", "world"]
 RANDOM_CAP = 60
 WORLD_SEEDS = 5
 WORLD_HOURS = 48
@@ -131,18 +133,33 @@ def main(argv):
     if argv[:1] == ["--one"]:
         print("@@" + json.dumps(one(argv[1:4])))
         return 0
-    if argv[:1] == ["--compare"]:
-        a, b = (json.load(open(p, encoding="utf-8")) for p in argv[1:3])
+    parser = argparse.ArgumentParser(usage="determinism_hashes.py OUT.json [options] | --compare A.json B.json")
+    parser.add_argument("out", nargs="?")
+    parser.add_argument("--compare", nargs=2)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--specs", default=",".join(SPECS))
+    parser.add_argument("--paths", default=",".join(PATHS))
+    args = parser.parse_args(argv)
+    if (args.out is None) == (args.compare is None):
+        parser.error("give OUT.json, or --compare and two files")
+    if args.compare:
+        try:
+            a, b = (json.load(open(p, encoding="utf-8")) for p in args.compare)
+        except (OSError, ValueError) as exc:
+            parser.error("--compare: {}".format(exc))
+        if not isinstance(a, dict) or not isinstance(b, dict) or not (a or b):
+            parser.error("--compare: no cases in " + " or ".join(args.compare))
         diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
         for k in diff[:40]:
             print("DIFF", k, "\n  A", a.get(k), "\n  B", b.get(k))
-        print("cases", len(set(a) | set(b)), "differing", len(diff))
-        return 1 if diff else 0
-    out_path = argv[0]
-    opts = dict(zip(argv[1::2], argv[2::2]))
-    workers, nseeds = int(opts.get("--workers", 4)), int(opts.get("--seeds", 10))
-    specs = opts["--specs"].split(",") if "--specs" in opts else SPECS
-    paths = opts.get("--paths", "harness,verifier,world").split(",")
+        failed = sorted(k for k in set(a) & set(b) if "error" in a[k] and a[k] == b[k])      # they hashed nothing
+        print("cases", len(set(a) | set(b)), "differing", len(diff), "failed in both", len(failed))
+        return 1 if diff or failed else 0
+    nseeds, specs, paths = args.seeds, args.specs.split(","), args.paths.split(",")
+    if min(nseeds, args.workers) < 1 or not set(paths) <= set(PATHS):
+        parser.error("--seeds and --workers are at least 1, --paths one or more of " + ",".join(PATHS))
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)      # before the work, not after it
     home = tempfile.mkdtemp(prefix="house_det_home_")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HOUSE_AI_", "HOUSE_SIM_", "PYTHON"))}
     env.update(PYTHONHASHSEED="0", HOUSE_SIM_RUN_CACHE="0", HOUSE_SIM_HOUSE_CACHE="off", PYTHONIOENCODING="utf-8",
@@ -163,12 +180,12 @@ def main(argv):
         return key, json.loads(line[-1][2:]) if line else {"error": p.stderr[-800:]}
 
     try:
-        with cf.ThreadPoolExecutor(workers) as ex:      # threads only wait on the child processes
+        with cf.ThreadPoolExecutor(args.workers) as ex:      # threads only wait on the child processes
             out = dict(ex.map(run, cases))
     finally:
         shutil.rmtree(home, ignore_errors=True)
     bad = {k: v for k, v in out.items() if "error" in v}
-    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=1, sort_keys=True)
     print("cases", len(out), "errors", len(bad), "digest", hashlib.sha256(canon(out).encode()).hexdigest())
     for k, v in list(bad.items())[:3]:

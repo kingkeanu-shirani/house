@@ -14,6 +14,7 @@ usage: python tools/vocab.py [--check] [--markdown [OUT]] [--json OUT] [--words 
 
 Loading is timed (budget 20 ms per process, TIER1_SWEEP 20).
 """
+import argparse
 import json
 import sys
 import time
@@ -109,32 +110,35 @@ def markdown(vocab):
 
 
 def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--markdown", nargs="?", const="-", metavar="OUT")
+    parser.add_argument("--json", metavar="OUT")
+    parser.add_argument("--words", metavar="CATEGORY")
+    args = parser.parse_args(argv)
     vocab, ms = load()
-    if "--check" in argv:
+    if args.check:
         found = problems(vocab)
         for item in found:
             print("problem:", item)
         print("vocabulary {}: {} problem(s), loaded in {:.1f} ms".format(", ".join(vocab["sources"]), len(found), ms))
         return 1 if found else 0
-    if "--markdown" in argv:
+    if args.markdown:
         text = markdown(vocab)
-        i = argv.index("--markdown")
-        out = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("--") else None
-        if out:
-            with open(out, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
+        if args.markdown != "-":
+            with open(args.markdown, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
                 f.write(text)
         else:
             sys.stdout.write(text)
         return 0
-    if "--json" in argv:
-        out = argv[argv.index("--json") + 1]
+    if args.json:
         data = {k: v for k, v in vocab.items() if not k.startswith("_")}
-        with open(out, "w", encoding="utf-8", newline="\n") as f:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(data, indent=1, sort_keys=True))
         return 0
-    if "--words" in argv:
+    if args.words:
         from house_sim.kernel import reports
-        print(", ".join(reports.issue_words(argv[argv.index("--words") + 1])))
+        print(", ".join(reports.issue_words(args.words)))
         return 0
     print("vocabulary files: {} (loaded in {:.1f} ms)".format(", ".join(vocab["sources"]), ms))
     for section in ("aspects", "requests", "details", "synonyms", "issues", "states", "quantities", "severity_aliases",

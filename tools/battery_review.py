@@ -9,7 +9,7 @@ usage:
              [--session ID --model M --prompt-digest D --transcript-digest D]
   python tools/battery_review.py reverse ID POLICY --reviewer owner [--note TEXT]      (a spot-check's reversal)
   python tools/battery_review.py budget [FILE ...] [--json]                            (22.9: review budget per batch)
-  python tools/battery_review.py spotcheck [--today YYYY-MM-DD] [--json]               (10.7: the owner's sample)
+  python tools/battery_review.py spotcheck [--json]                                    (10.7: the owner's sample)
 common options, before the command: --spec-file FILE (instead of tasks/authored), --evidence FILE (the --check --json
 output; default reports/verification.jsonl, which only --verify writes: escapes such as scene_exception are detected
 from the evidence record, so without one they are not found), --exemptions FILE, --sessions FILE
