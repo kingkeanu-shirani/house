@@ -1137,7 +1137,8 @@ only an answer that was an exact function of one listed feature (critique H9). F
   shelf; handle order; distance from the robot's start cell; bearing from the start pose with the geometric camera) and
   group size k >= 2, the rank of the answer member. Fail when some rank's share exceeds `1/k + 0.1`, or when the exact
   one-sided binomial test of that rank's count against `1/k` gives p below `0.001 / (orderings x k)`. For k = 2 that is
-  more than 120 of 200; for k = 3, 87 or more. The review's bottle statistic (26 of 40, 65 % on k = 3) fails.
+  more than 120 of 200; for k = 3, 87 or more. The review's bottle statistic (26 of 40, 65 % on k = 3) fails. Where the
+  group's size is drawn, `1/k` is the mean over the builds.
 * **Fixed-timer exposure**: for `time` answers and `timing` keys, the share of audit builds on which the best single
   fixed time tau would satisfy the timing relation, computed by arithmetic on the drawn event times (no runs); at most
   0.2.

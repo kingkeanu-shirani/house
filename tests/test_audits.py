@@ -10,6 +10,7 @@ import copy
 import json
 import random
 import unittest
+from unittest import mock
 
 from house_sim.generator import generate_house
 from house_sim.kernel.plugins import load_domains
@@ -58,18 +59,34 @@ class StatisticsTests(unittest.TestCase):
         self.assertAlmostEqual(audits.binom_tail(2, 2, 0.5), 0.25)
         self.assertAlmostEqual(audits.binom_tail(0, 10, 0.3), 1.0)
         self.assertAlmostEqual(audits.binom_tail(3, 3, 1.0 / 3), 1.0 / 27)
+        self.assertEqual([audits.binom_tail(*a) for a in ((2, 5, 1.0), (6, 5, 1.0), (1, 5, 0.0))], [1.0, 0.0, 0.0])
+        # seven of twelve dishes in 200 houses are 1,400 ranks: an OverflowError ended the audit
+        self.assertAlmostEqual(audits.binom_tail(701, 1401, 0.5), 0.5)
 
     def test_the_tell_bounds_of_9_7(self):
         def ranks(top, n, k):
             return [0] * top + [1 + (i % (k - 1)) for i in range(n - top)]
-        self.assertTrue(audits.tell_check(ranks(120, 200, 2), 2, 4)[0])
-        self.assertFalse(audits.tell_check(ranks(121, 200, 2), 2, 4)[0])
-        self.assertTrue(audits.tell_check(ranks(86, 200, 3), 3, 4)[0])
-        self.assertFalse(audits.tell_check(ranks(87, 200, 3), 3, 4)[0])
+        self.assertTrue(audits.tell_check(ranks(120, 200, 2), [2] * 200, 4)[0])
+        self.assertFalse(audits.tell_check(ranks(121, 200, 2), [2] * 200, 4)[0])
+        self.assertTrue(audits.tell_check(ranks(86, 200, 3), [3] * 200, 4)[0])
+        self.assertFalse(audits.tell_check(ranks(87, 200, 3), [3] * 200, 4)[0])
         # the review's bottle statistic (26 of 40 at k = 3) fails
-        ok, detail = audits.tell_check(ranks(26, 40, 3), 3, 4)
+        ok, detail = audits.tell_check(ranks(26, 40, 3), [3] * 40, 4)
         self.assertFalse(ok)
         self.assertEqual(detail["rank"], 0)
+
+    def test_a_rank_is_judged_by_the_size_of_each_group(self):
+        """A drawn number of things: the group of the first house stood for all."""
+        sizes = [2, 3, 4, 5, 6] * 40
+        fair = [(i // 5) % k for i, k in enumerate(sizes)]
+        for order in (1, -1):                                       # whichever house is built first
+            ok, detail = audits.tell_check(fair[::order], sizes[::order], 4)
+            self.assertTrue(ok, detail)
+            self.assertFalse(audits.tell_check([0] * 200, sizes[::order], 4)[0])
+        # always the last one, but only where there are six: rare over all houses, and still a tell
+        ok, detail = audits.tell_check([5 if k == 6 else r for r, k in zip(fair, sizes)], sizes, 4)
+        self.assertEqual((ok, detail["rank"]), (False, 5))
+        self.assertTrue(audits.tell_check([0] * 9, [1] * 9, 4)[0])  # nothing to choose from
 
     def test_the_decision_tree_finds_a_nuisance_feature(self):
         rng = random.Random(7)
@@ -159,6 +176,23 @@ class AuditTests(unittest.TestCase):
         drawn = audits.audit(time_spec(600, 3000), seeds=seeds, house=one_house)
         self.assertLessEqual(drawn["exposure"]["onset"]["best_share"], 0.2)
         self.assertTrue(drawn["ok"], drawn["failures"])
+
+    def test_a_draw_among_a_drawn_number_of_things_is_judged_by_every_build(self):
+        setup = [{"op": "randint", "var": "n", "min": 2, "max": 6},
+                 {"op": "spawn", "var": "books", "type": "book", "floor": "living_room", "count": "{n}"}]
+        drawn, first = [book_spec(catalog_id="T-wp6-drawn-01", setup=setup + [pick], answers={
+            "one": {"bind": "one", "kind": "entity", "group": "{books}"}}) for pick in (
+                {"op": "choose", "var": "one", "from": "{books}"}, {"op": "bind", "var": "one", "value": "{books.0}"})]
+        seeds = list(range(100000, 100040))
+        rows = {s: audits.build_row(drawn, s, house=one_house) for s in seeds}
+        for size in (2, 6):                         # of the house that is built first
+            order = sorted(seeds, key=lambda s: (len(rows[s]["answers"]["one"]["group"]) != size, s))
+            with mock.patch.object(audits, "build_row", side_effect=lambda spec, seed, house: rows[seed]):
+                fair = audits.audit(drawn, seeds=order, house=one_house)
+            self.assertTrue(fair["ok"], fair["failures"])
+            self.assertTrue(0.25 < fair["answers"]["one"]["bound"] - 0.1 < 0.35, fair["answers"]["one"])
+        told = audits.audit(first, seeds=seeds[:20], house=one_house)
+        self.assertTrue([f for f in told["failures"] if "constant passes too often" in f], told["failures"])
 
     def test_a_timer_is_judged_by_the_timing_items_of_its_own_build(self):
         """Items given in the variants or phases were not read: a timer that always succeeds passed the audit."""

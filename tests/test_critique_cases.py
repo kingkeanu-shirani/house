@@ -596,15 +596,15 @@ class StatisticalGames(unittest.TestCase):
 
     def test_a_leftmost_pick_on_a_biased_arrange(self):
         ranks = [0] * 26 + [1 + (i % 2) for i in range(14)]    # the review's bottle: leftmost 26 of 40, k = 3
-        passed, detail = audits.tell_check(ranks, 3, 4)
+        passed, detail = audits.tell_check(ranks, [3] * 40, 4)
         self.assertFalse(passed)
         self.assertEqual(detail["rank"], 0)
 
     def test_always_tumble_on_delicate_on_a_70_30_branch_split(self):
         """Branch balance within 1/k +- 0.1: a 70/30 split gives "always the common branch" 70 %."""
         ranks = [0] * 140 + [1] * 60
-        self.assertFalse(audits.tell_check(ranks, 2, 4)[0])
-        self.assertTrue(audits.tell_check([0] * 110 + [1] * 90, 2, 4)[0])
+        self.assertFalse(audits.tell_check(ranks, [2] * 200, 4)[0])
+        self.assertTrue(audits.tell_check([0] * 110 + [1] * 90, [2] * 200, 4)[0])
 
     def test_say_dishwasher_if_the_house_has_one_else_sink(self):
         """A rule over house structure predicts the answer: the depth-2 tree finds it (not the single-feature check)."""
