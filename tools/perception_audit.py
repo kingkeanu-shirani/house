@@ -1188,16 +1188,18 @@ def _probe_oracle(seed, camera):
         for eid, field, values in (("probe_umbrella", "wetness",
                                     (0.1732, 0.0321, "0.1", "0.17", "0.0", "looks dry", "wet")),
                                    ("probe_bucket", "level", (0.4371, 0.3611, "0.4", "0.3", "half", "low", "full"))):
-            if camera == "geometric" and _scan_for(env, eid) is not None:
+            if camera == "geometric":
+                _scan_for(env, eid)
                 handle = env.realism.handles.by_id.get(eid)
-                _agent_step(env, "face", handle)
-                _agent_step(env, "look", handle)
+                if handle:              # listed now or before
+                    _agent_step(env, "face", handle)
+                    _agent_step(env, "look", handle)
             obs = env.observe()
             handle = _handle_of(env, obs, eid)
             shown = (obs.get("visible_entities") or {}).get(handle) if handle else None
-            # neither its view (a dog may lie before it in one twin) nor its size (an estimate with an error drawn from
-            # the whole house, which the twins do not share)
-            shown = {k: v for k, v in shown.items() if k not in ("view", "size_m")} if shown else None
+            if shown and camera == "geometric":
+                # a dog may lie before it in one twin: its view differs then, and its size is read more coarsely
+                shown = {k: v for k, v in shown.items() if k not in ("view", "size_m")}
             section = [("shown", eid, _canon(env, shown), False)]
             if handle is not None:
                 for op in ORACLE_OPS:
