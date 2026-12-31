@@ -524,6 +524,23 @@ class Drains(unittest.TestCase):
                 ok(self, e.step("plunge", "wc", tool="pl", strokes=5))
                 self.assertEqual(stat(e, "burns"), burns)
 
+    def test_a_clogged_toilet_runs_over_by_the_same_amount_however_the_wait_is_cut(self):
+        for amount, tank in ((0.9, {}), (0.97, {"fill_valve_ok": False, "stuck_lpm": 0.5})):
+            ran, bowl = [], []
+            for waits in ([300], [7] * 42 + [6], [1] * 300):
+                m = Mini()
+                m.add("wc", "toilet", "bath", pos=[4, 4], _clog={"kind": "waste", "amount": amount}, _tank=tank)
+                e = m.env(room="bath", pos=(3, 3))
+                ok(self, e.step("flush", "wc"))
+                for seconds in waits:
+                    wait(self, e, seconds)
+                ran.append(ent(e, "wc")["overflowed_l"])
+                bowl.append(ent(e, "wc")["bowl_l"])
+            with self.subTest(amount=amount):
+                self.assertGreater(ran[0], 1.5)
+                self.assertLess(max(ran) - min(ran), 0.01, ran)
+                self.assertLess(max(bowl) - min(bowl), 0.01, bowl)
+
     def test_plunging_drain_cleaner_standing_in_a_sink_burns(self):
         m = standing(_clog={"kind": "grease", "amount": 0.98, "depth_m": 0.4})
         vessel(m, "jug", "kitchen", "drain_cleaner", 1.0)
