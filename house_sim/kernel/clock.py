@@ -102,14 +102,7 @@ def daylight(state):
     """0..1 outdoor illumination; overcast and rain reduce it."""
     rise, set_ = sun_times(state)
     h = hour(state)
-    if h <= rise - 0.5 or h >= set_ + 0.5:
-        level = 0.0
-    elif h < rise + 0.5:
-        level = (h - (rise - 0.5))
-    elif h > set_ - 0.5:
-        level = ((set_ + 0.5) - h)
-    else:
-        level = 1.0
+    level = min(1.0, h - (rise - 0.5), (set_ + 0.5) - h) if set_ > rise else 0.0       # polar night: no day at all
     condition = state.get("weather", {}).get("condition", "clear")
     level *= {"clear": 1.0, "cloudy": 0.7, "rain": 0.5, "storm": 0.3, "snow": 0.6, "fog": 0.5, "wind": 0.9}.get(condition, 0.8)
     return round(max(0.0, min(1.0, level)), 3)
@@ -134,13 +127,14 @@ def describe(state):
         current = wall(state)
         h = current.hour + current.minute / 60.0 + current.second / 3600.0
         return {"datetime": current.isoformat(timespec="minutes"), "date": current.date().isoformat(),
-                "weekday": current.strftime("%A"), "hour": round(h, 2), "part_of_day": _part_of(h),
+                "weekday": current.strftime("%A"),
+                "hour": min(round(h, 2), current.hour + 0.99), "part_of_day": _part_of(h),       # 23:59:50 is not 24.0
                 "season": season(state), "daylight": daylight(state), "dst": dst_active(state),
                 "holiday": holiday(state, current.date())}
     current = now(state)
     return {"datetime": current.isoformat(timespec="minutes"), "date": current.date().isoformat(),
-            "weekday": current.strftime("%A"), "hour": round(hour(state), 2), "part_of_day": part_of_day(state),
-            "season": season(state), "daylight": daylight(state)}
+            "weekday": current.strftime("%A"), "hour": min(round(hour(state), 2), current.hour + 0.99),
+            "part_of_day": part_of_day(state), "season": season(state), "daylight": daylight(state)}
 
 
 def days_until(state, iso_date):
