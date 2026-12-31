@@ -308,8 +308,8 @@ def main(argv=None):
             env = HouseEnv(json.loads(Path(args.house).read_text(encoding="utf-8")), seed=args.seed, camera=args.camera)
         elif args.rooms is not None or args.agent:
             from .world import make_house
-            env = HouseEnv(make_house(5 if args.rooms is None else args.rooms, 1 if args.floors is None else args.floors,
-                                      args.seed, args.outdoors), seed=args.seed, camera=args.camera)
+            rooms, floors = 5 if args.rooms is None else args.rooms, 1 if args.floors is None else args.floors
+            env = HouseEnv(make_house(rooms, floors, args.seed, args.outdoors), seed=args.seed, camera=args.camera)
         else:
             from .generator import generate_house
             if args.outdoors:

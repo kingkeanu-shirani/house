@@ -548,7 +548,8 @@ class DomainAloneTests(unittest.TestCase):
             with mock.patch("house_sim.kernel.plugins.enabled_domains", return_value={"core", domain}):
                 alone = TypeRegistry()
             for name in alone.types:
-                self.assertEqual((alone.sources[name], alone.resolve(name)), (full.sources[name], full.resolve(name)), domain)
+                self.assertEqual(alone.sources[name], full.sources[name], domain)
+                self.assertEqual(alone.resolve(name), full.resolve(name), domain)
             borrowed = [n for n in alone.types if alone.sources[n] not in ("core.json", domain + ".json")]
             self.assertEqual(borrowed, ["trash_liner"] if domain == "admin_inventory" else [], domain)
 

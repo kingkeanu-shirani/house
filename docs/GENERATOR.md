@@ -81,10 +81,10 @@ pinned layouts, so it waits for a reviewed re-record.
 Presets with weights from the US Census CPS 2023 household tables (single adult, single senior, couple, couple with
 children, single parent, roommates, multigenerational) plus named-only presets (`couple_with_infant`,
 `couple_with_toddler`, `couple_with_teens`). Children's ages are uniform over 0-17; their role follows the people
-domain (infant under 1, toddler 1-3, child 4-12, teen 13-17); the first parent is 22-38 years older than the oldest child, a
-partner within 6 years of the first;
-everyone aged 70 or more is `elderly` (grandparents and householders alike: a single senior of 85 is not an `adult`),
-with abilities drawn by age band (mobility devices from about 15 % at 70-74 to half at 85+, cane more often than walker;
+domain (infant under 1, toddler 1-3, child 4-12, teen 13-17); the first parent is 22-38 years older than the oldest
+child, a partner within 6 years of the first; everyone aged 70 or more is `elderly` (grandparents and householders
+alike: a single senior of 85 is not an `adult`), with abilities drawn by age band (mobility devices from about 15 % at 70-74 to half
+at 85+, cane more often than walker;
 low vision and reduced hearing rising with age; NHATS and NHANES shares in `households.json`). An elderly householder
 keeps authority 2 and shares the primary bedroom with a partner. Ids follow generation 1: `resident_N` householders
 (adults and elderly householders), `child_N` minors (oldest first), `elder_N` grandparents. `residents: "minimal"` stays

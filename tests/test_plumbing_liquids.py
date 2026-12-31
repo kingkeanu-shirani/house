@@ -1441,8 +1441,8 @@ class Leaks(unittest.TestCase):
             for room in m.c["rooms"].values():
                 room["temperature_c"] = room_c
             m.add("table", "table", "living", pos=[2, 2], material="wood")
-            glass(m, "g", "table", spos=[0.0, 0.0], liquid="water", liquid_l=0.3, _mix={"water": 0.3}, temperature_c=drink_c,
-                  ice_g=60.0 if drink_c < 5 else 0.0)
+            glass(m, "g", "table", spos=[0.0, 0.0], liquid="water", liquid_l=0.3, _mix={"water": 0.3},
+                  temperature_c=drink_c, ice_g=60.0 if drink_c < 5 else 0.0)
             e = m.env(room="living", pos=[1, 2])
             wait(self, e, 3600)
             self.assertEqual(bool(ent(e, "table").get("water_ring")), ring, (room_c, drink_c))

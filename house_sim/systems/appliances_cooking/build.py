@@ -525,7 +525,7 @@ def _counter_end(p, room, type_name, eid=None, **props):
                 saved_kids, dropped = _respot_or_move(p, room, cid, kids, shift, axis=idx)
                 moved_mounts = {}
                 free_kept = sorted(c for c in kept if not _low_mounts_over(p, room, [c], height))
-                # generation 1 is pinned: there a cabinet may land over a window, a neighbour or off the wall (KNOWN_LIMITS)
+                # generation 1 is pinned: there one may land over a window, a neighbour or off the wall (KNOWN_LIMITS)
                 gen2 = ((p.c.get("household") or {}).get("profile") or {}).get("gen") == 2
                 for m in _low_mounts_over(p, room, cut, height):
                     spot = next((c for c in free_kept if not gen2 or _hangs_free(p, room, m, c)), None)

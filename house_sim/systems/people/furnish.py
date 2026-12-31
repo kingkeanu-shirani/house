@@ -185,7 +185,7 @@ def people_items(config, rng, opts, registry):
                 else:
                     p.on(spot, "storybook", owner=pid, home=spot, text=title)
             if age < 9:
-                p.mount(home, "night_light", owner=pid, height=0.3, strict="reach")      # or none, where nobody could switch it
+                p.mount(home, "night_light", owner=pid, height=0.3, strict="reach")   # or none: it must be switched
     if any(v.get("role") == "child" for v in people.values()) and living in rooms:
         shelf = _first(p, ["bookshelf", "cabinet", "tv_stand"], living)
         if shelf:
