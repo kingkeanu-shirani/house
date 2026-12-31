@@ -1386,6 +1386,21 @@ class GardenWorkTests(Case):
         do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
         self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
 
+    def test_a_clean_edge_gives_no_more_sod(self):
+        y = Yard()
+        grid = y.c["entities"][y.lawn]["grid"]
+        lawn, paving = L.idx(grid, 5, 3), L.idx(grid, 5, 2)
+        grid["kind"] = grid["kind"][:paving] + "H" + grid["kind"][paving + 1:]
+        grid["edge"][lawn] = 0.4
+        y.hold("edger", "half_moon_edger")
+        env = y.env()
+        for edge, sod in ((None, 150.0), (None, 150.0), (0.4, 300.0)):     # cut, cut again, grown over and cut
+            if edge:
+                ent(env, y.lawn)["grid"]["edge"][lawn] = edge
+            do(self, env, "edge", y.lawn, along="hardscape")
+            self.assertEqual(ent(env, y.lawn)["grid"]["stray"][paving], sod)
+            self.assertEqual(ent(env, y.lawn)["grid"]["edge"][lawn], 1.0)
+
     def test_a_shrub_is_clipped_from_the_height_it_has(self):
         y = Yard()
         y.add("box", "shrub", "yard", pos=[7, 6], species="boxwood", size_m=[0.6, 0.6, 1.2])

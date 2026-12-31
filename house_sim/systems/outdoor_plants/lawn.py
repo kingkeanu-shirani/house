@@ -1029,11 +1029,12 @@ def edge_lawn(ctx, lid, tool_id, along, depth_cm, line):
         if not any(0 <= cc < cols and 0 <= rr < int(g["rows"]) and g["kind"][rr * cols + cc] in want for cc, rr in neighbors):
             continue
         quality = 1.0 if line in (None, "existing") else 0.5
+        overgrown = g["edge"][i] < quality          # a clean edge has no more sod to give
         g["edge"][i] = quality
         if line == "freehand":
             g["thin"][i] = round(min(1.0, g["thin"][i] + 0.2), 3)
         for (cc, rr) in neighbors:
-            if 0 <= cc < cols and 0 <= rr < int(g["rows"]) and g["kind"][rr * cols + cc] == "H":
+            if overgrown and 0 <= cc < cols and 0 <= rr < int(g["rows"]) and g["kind"][rr * cols + cc] == "H":
                 g["stray"][rr * cols + cc] = round(g["stray"][rr * cols + cc] + 150.0, 1)
         count += 1
         for line_rec in m.get("_buried", []) or []:
